@@ -40,7 +40,7 @@ test("the rules for the first stage, one stage at a time, deploy waits, growth, 
   assert.match(s, /write the file only once they confirm/);
   assert.match(s, /write no file and go on as one hub/);
   assert.match(s, /Stage 1 starts in the session that cut the project/);
-  assert.match(s, /Run one stage at a time/);
+  assert.match(s, /and no other stage of the project is running \(unless the developer asks to run both\)/);
   assert.match(s, /stays `todo` with an `ext` naming the wait/);
   assert.match(s, /items in lanes with `countsAsPr: true` are not merged yet/);
   assert.match(s, /bring this stage back to 12/);

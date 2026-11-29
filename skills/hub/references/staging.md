@@ -47,9 +47,9 @@ A stage's state is not written in the table, because a hub from an older version
 
 ## Starting a stage
 
-A stage can start when every stage it needs is closed and its hub folder does not exist yet or holds no `state.js`. Stage 1 starts in the session that cut the project, once the developer confirms the table. If that session ends before stage 1's folder exists, stage 1 starts like a later stage. Start every later stage only in a new session the developer opens ([Closing a stage](#closing-a-stage)).
+A stage can start when every stage it needs is closed and its hub folder does not exist yet or holds no `state.js`, and no other stage of the project is running (unless the developer asks to run both). Stage 1 starts in the session that cut the project, once the developer confirms the table. If that session ends before stage 1's folder exists, stage 1 starts like a later stage. Start every later stage only in a new session the developer opens ([Closing a stage](#closing-a-stage)).
 
-When the developer asks for a stage that cannot start, name what it waits for (the stages it needs that are not closed, or the stage of the project that is running), offer to resume a running one or start a startable one, and build no folder. Run one stage at a time: a stage whose needs are closed still waits while another stage of the project runs, unless the developer asks to run both.
+When the developer asks for a stage that cannot start, name what it waits for (the stages it needs that are not closed, or the stage of the project that is running), offer to resume a running one or start a startable one, and build no folder.
 
 Do not apply the bullets of "Is a hub worth it here?" ([SKILL.md](../SKILL.md)): the stage is a hub by decision. Then:
 
