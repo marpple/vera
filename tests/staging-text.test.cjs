@@ -38,7 +38,7 @@ test("staging.md has the sections SKILL.md and cleanup.md send the hub to", () =
 test("the rules for the first stage, one stage at a time, deploy waits, growth, and dropping", () => {
   const s = read("references/staging.md");
   assert.match(s, /write the file only once they confirm/);
-  assert.match(s, /write no file, record the answer as an `answered` decision, and go on as one hub/);
+  assert.match(s, /write no file, record the answer, with the estimate it was given for, as an `answered` decision, and go on as one hub/);
   assert.match(s, /Stage 1 starts in the session that cut the project/);
   assert.match(s, /and no other stage of the project is running \(unless the developer asks to run both\)/);
   assert.match(s, /stays `todo` with an `ext` naming the wait/);
@@ -83,8 +83,8 @@ test("the hub folder table names the project file", () => {
 test("a stage's hand-off is written before closed: true, and a hub the developer left whole is not staged again", () => {
   const s = read("references/staging.md");
   assert.match(s, /Before you set `closed: true` \(\[cleanup\.md\]\(cleanup\.md\), "Closing the hub", step 3\), update the project file's "Carried forward"/);
-  assert.match(s, /Skip this section when an answered decision in `state\.js` says the developer keeps this work in one hub or declined a move, unless the count has grown since/);
+  assert.match(s, /Skip this section when an answered decision in `state\.js` says the developer keeps this work in one hub or declined a move, unless the count is now above the number that decision names/);
   assert.match(s, /A hub that was not part of a project asks at every autonomy level, `high` included/);
-  assert.match(s, /Before you cut, list `<root>\/_hub\/\*\.project\.md`/);
+  assert.match(s, /Before you estimate, list `<root>\/_hub\/\*\.project\.md`/);
   assert.match(s, /Every stage of a project runs in the runtime and on the computer that hold this file/);
 });
