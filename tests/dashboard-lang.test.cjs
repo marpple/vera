@@ -381,7 +381,7 @@ const renderStaged = (extra, lang) => render(current(), { states: [withLang({ ..
 
 test("a stage hub's header names the stage and the project, in both languages", async () => {
   assert.ok(metaOf((await renderStaged(STAGED, "en")).html).includes("stage 2 of 3 · Search quality"));
-  assert.ok(metaOf((await renderStaged(STAGED, "ko")).html).includes("Search quality 3단계 중 2단계"));
+  assert.ok(metaOf((await renderStaged(STAGED, "ko")).html).includes("Search quality · 스테이지 2/3"));
 });
 
 test("the stage is left out unless project is text and stage and stages are whole numbers with 1 <= stage <= stages", async () => {
