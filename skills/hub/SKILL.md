@@ -47,7 +47,7 @@ The developer's language is the language they write to you in. This section is t
 
 - **The developer's language**, always, for what only the developer reads: the dashboard, walkthrough sentences, your messages, reports, and questions, and the workers' `SUMMARY:` lines.
 - **The repo's convention** for what stays in the repo: PR bodies, commit messages, and PR comments. Take it from the repo's rule documents, then its recent PRs and commits; with none, the developer's language. This is the **PR language**.
-- **`lang`**: when you build the folder, write `lang` into `state.js`: `"ko"` when the developer writes Korean, `"en"` for any other language. It sets the pages' own labels; a `state.js` without it renders in Korean. Fill `protocol.md`'s `<PR language>` and `<the developer's language>` slots by the same rules, and the reviewer brief's "Write in" slot with the PR language.
+- **`lang`**: when you build the folder, write `lang` into `state.js`: `"ko"` when the developer writes Korean, `"en"` for any other language. It sets the pages' own labels; a `state.js` without it renders in Korean. Fill `protocol.md`'s `<PR language>` and `<the developer's language>` slots by the same rules, and the PR language into the reviewer brief's language line ([references/review.md](references/review.md), "Brief").
 - Quoted strings in this file are examples, in English, as in the references: write the same meaning in the developer's language. A phrase the developer types ("merge W1", "later", "drop it") is a recognition example: the same intent in any language counts. A quoted page label is the English one; the `ko` tables in `templates/dashboard.html` and `templates/walkthrough.html` have the Korean ones.
 
 ## Autonomy levels
