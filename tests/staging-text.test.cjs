@@ -28,10 +28,24 @@ test("the project file, the stage folder, and the first line of a stage's spec h
 test("a stage starts in a new session the developer opens, at every autonomy level", () => {
   const s = read("references/staging.md");
   assert.match(s, /Never start the next stage yourself, at any autonomy level/);
-  assert.match(s, /in a new session/);
-  assert.match(s, /confirm[^\n]*deploy/i);
+  assert.match(s, /only in a new session the developer opens/);
+  assert.match(s, /Ask the developer[^\n]*confirm[^\n]*deploy wait/);
 });
 test("staging.md has the sections SKILL.md and cleanup.md send the hub to", () => {
   for (const h of ["When to stage", "Cutting the stages", "The project file", "Starting a stage", "While a stage runs", "A plan that grew", "Closing a stage"])
     assert.match(read("references/staging.md"), new RegExp(`^## ${h}$`, "m"));
+});
+test("the rules for the first stage, one stage at a time, deploy waits, growth, and dropping", () => {
+  const s = read("references/staging.md");
+  assert.match(s, /write the file only once they confirm/);
+  assert.match(s, /write no file and go on as one hub/);
+  assert.match(s, /Stage 1 starts in the session that cut the project/);
+  assert.match(s, /Run one stage at a time/);
+  assert.match(s, /stays `todo` with an `ext` naming the wait/);
+  assert.match(s, /items in lanes with `countsAsPr: true` are not merged yet/);
+  assert.match(s, /bring this stage back to 12/);
+  assert.match(s, /with itself as stage 1 under its own folder name/);
+  assert.match(s, /`project`, `stage: 1`, and `stages` to `state\.js`/);
+  assert.match(s, /write "Dropped: <reason>" under its subheading/);
+  assert.match(s, /set `Status: dropped`/);
 });
