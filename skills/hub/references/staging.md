@@ -51,7 +51,7 @@ A stage can start when every stage it needs is closed and its hub folder does no
 
 When the developer asks for a stage that cannot start, name what it waits for (the stages it needs that are not closed, or the stage of the project that is running), offer to resume a running one or start a startable one, and build no folder. Run one stage at a time: a stage whose needs are closed still waits while another stage of the project runs, unless the developer asks to run both.
 
-Do not apply "Is a hub worth it here?" ([SKILL.md](../SKILL.md)): the stage is a hub by decision. Then:
+Do not apply the bullets of "Is a hub worth it here?" ([SKILL.md](../SKILL.md)): the stage is a hub by decision. Then:
 
 1. Write its `spec.md` from the project file's lines for this stage and the previous stages' entries under "Carried forward". The first line is `Project: <project-slug>.project.md · stage <n> of <total>`: the file's name only, so a documentation PR never holds a path on this computer.
 2. Ask the developer, at every autonomy level, to confirm that each deploy wait in the rows of the stages this one needs, and each wait in this stage's Needs, is done. An item that needs a wait they do not confirm stays `todo` with an `ext` naming the wait, and starts only once they confirm it. A contract-cleanup step ([splitting.md](splitting.md), "Where to cut", step 6) whose deploy they confirm now may go into this stage.

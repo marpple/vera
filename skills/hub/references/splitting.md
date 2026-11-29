@@ -30,7 +30,7 @@ Cut along the dependency order, so each PR builds on merged PRs or on one open P
 3. **Domain logic** with its tests: services, rules, transactions. One risky area per PR.
 4. **Contract**: API endpoints or events, with the regenerated client in the same PR. Generated files do not count toward the size.
 5. **Screens**: the entry point last.
-6. **Contract cleanup**: dropping old columns or code. It needs the earlier PRs *deployed*, not just merged. Keep it out of this run as a follow-up in the final report, unless the developer confirms the deploy during the run. A stage whose row in the project file lists a deploy wait may hold it once the developer confirmed that deploy at the stage's start.
+6. **Contract cleanup**: dropping old columns or code. It needs the earlier PRs *deployed*, not just merged. Keep it out of this run as a follow-up in the final report, unless the developer confirms the deploy during the run. In a stage hub, it may go into this run once the developer confirmed its deploy at the stage's start ([staging.md](staging.md), "Starting a stage", step 2).
 
 A rename of something stored is expand → switch → contract: add the new name (and backfill), move the readers and writers to it, then drop the old name later (step 6). A rename in code only (an ORM field mapped to the old column) is a mechanical PR.
 

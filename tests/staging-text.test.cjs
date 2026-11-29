@@ -1,4 +1,4 @@
-// Keeps the staging rules true: a project is cut into stages only above 12 PRs and into the fewest that pass the checks,
+// Keeps the staging rules true: a stage is offered only when no feature was discussed, the close reads staging.md before the report and saves report.md, a project is cut into stages only above 12 PRs and into the fewest that pass the checks,
 // the project file, the stage folder, and the first line of a stage's spec have one form, a stage starts only in a
 // session the developer opens, and the section titles that SKILL.md and cleanup.md send the hub to exist.
 const test = require("node:test");
@@ -57,13 +57,15 @@ test("SKILL.md sends work over 12 PRs to staging.md, and a stage hub is not stag
   assert.match(sec, /\*\*Stage it\*\* when your estimate is over 12 PRs: read \[references\/staging\.md\]\(references\/staging\.md\)/);
   assert.match(sec, /A hub whose `spec\.md` starts with a `Project:` line is a stage already: this bullet does not apply to it/);
   assert.match(sec, /more than 15 PR items that are not merged/);
-  // the two bullets that were there stay word for word
+  assert.match(sec, /"While a stage runs", when/);
+  // the two bullets that were there stay (their opening words)
   assert.match(sec, /\*\*Use a hub\*\* when the work is two or more PRs by \[references\/splitting\.md\]/);
   assert.match(sec, /\*\*Say so and stop\*\* when it is one PR within the size target/);
 });
 test("a stage is offered only when this conversation has not discussed a feature", () => {
   const step1 = read("SKILL.md").split("\n").find(l => l.startsWith("1. **Find the hub.**"));
   assert.match(step1, /`<root>\/_hub\/\*\.project\.md`/);
+  assert.match(step1, /\*\.project\.md` with `Status: open`/);
   assert.match(step1, /only when this conversation has not discussed a feature to build/);
   assert.match(step1, /none, this is a new hub/); // the sentence that was there stays
 });
@@ -71,6 +73,7 @@ test("the close writes report.md, and a stage's close goes to staging.md", () =>
   const close = read("references/cleanup.md").split("## Closing the hub")[1];
   assert.match(close, /save the same report as `<hub>\/report\.md`/);
   assert.match(close, /\[staging\.md\]\(staging\.md\), "Closing a stage"/);
+  assert.ok(close.indexOf('"Closing a stage"') < close.indexOf("Final report per item"));
 });
 test("the hub folder table names the project file", () => {
   assert.match(read("SKILL.md"), /^\| `\.\.\/<project-slug>\.project\.md` \| you, for a project cut into stages/m);
