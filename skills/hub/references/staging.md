@@ -8,7 +8,7 @@ Staging exists to keep each session small enough, and for no other reason. So cu
 
 ## When to stage
 
-Estimate the PRs first (the PR rules are at the end of the next section), counting only work that is not merged yet. Stage the work only when your estimate is over 12 PRs. Twelve or fewer is one hub, however many outcomes it has. The number of stages to aim for is the estimate divided by 12, rounded up. Use more only when a check below forces it, and say which check.
+Estimate the PRs first (the PR rules are at the end of the next section), counting only work that is not merged yet (a PR of this project that is already open counts as work that is not merged). Stage the work only when your estimate is over 12 PRs. Twelve or fewer is one hub, however many outcomes it has. The number of stages to aim for is the estimate divided by 12, rounded up. Use more only when a check below forces it, and say which check.
 
 ## Cutting the stages
 
@@ -21,12 +21,12 @@ Check every stage. Move PRs between neighbouring stages until every answer is ye
 3. **Merged code only.** It needs nothing from a later stage, and nothing from a PR that is still open when it starts, in this project or outside it. Work that waits on an open PR, in this project or outside it, goes into the latest stage that can hold it, and that stage's row names what it waits for.
 4. **Questions.** The product questions that shape it are answered, or the developer can answer them when it starts. A question for someone else (infrastructure, security) is named with who answers it, in the row of the first stage it blocks.
 
-One check is for the whole cut: every completion criterion of the spec (its C lines) is delivered by the end of some stage, and each stage's row lists the criteria it finishes. A criterion that several stages must each keep (a limit, an invariant) is listed in the first stage that establishes it. Work the spec describes without any criterion is listed in its stage's row as "no criterion", and you ask the developer about it when they confirm the stages. Do not write a criterion yourself: a criterion you invent has no one who decided it.
+One check is for the whole cut: every completion criterion of the spec (its C lines) is delivered by the end of some stage, and each stage's row lists the criteria it finishes. A criterion is listed in the stage at whose end it can be checked; one that several stages must each keep (a limit, an invariant) is listed in the first stage where it can be checked. Work the spec describes without any criterion is listed in its stage's row as "no criterion", and you ask the developer about it when they confirm the stages. Do not write a criterion yourself: a criterion you invent has no one who decided it.
 
 Where to cut:
 
 - Follow the dependency order of the PRs. A stage boundary goes between two PRs, where check 1 holds.
-- Put the thinnest path a user can exercise through the main flow in stage 1, so the project is usable early. When the project has two unrelated halves, the second half does not have to start at a stage boundary: its thin path goes in the stage where that half begins.
+- Put the thinnest path a user can exercise through the main flow in stage 1, so the project is usable early. A half is a part of the project with its own user flow, whether or not it shares code with the other. When the project has two halves, the second half does not have to start at a stage boundary: its thin path goes in the stage where that half begins. When a half's own order puts what the user sees last, follow that order and place no thin path for it.
 - **Prefer a boundary at a deploy wait.** When a PR can merge only after earlier PRs are deployed (dropping an old column, switching readers to a new version), a boundary just before it lets the deploy happen between two sessions. Name a wait at a boundary in the Deploy waits column of the stage before the boundary. When no boundary there passes checks 1 and 2, keep the wait inside the stage and name it in the row.
 - Steps that are not PRs (running a migration, loading data, measuring a result) belong to the stage whose PRs they follow. List them in its row; they do not count toward its size.
 - PRs in another repository (infrastructure) count like any other.
@@ -36,7 +36,7 @@ PR rules for the estimate: one PR has one outcome a reviewer can verify in one s
 
 ## The project file
 
-Only the session that discussed the project can see that discussion, so one file holds everything every stage needs: `<root>/_hub/<project-slug>.project.md`, in the `_hub` folder that holds the hub folders ([SKILL.md](../SKILL.md), "Hub folder"; on the Claude app, the folder [claude-app.md](claude-app.md), "Hub folder", names). It is a file, not a folder, so no hub's folder can collide with it and the search for open hubs (`<root>/_hub/*/state.js`) does not see it. Show the developer the spec summary and the stage table, and write the file only once they confirm; then start stage 1. If they answer that one hub is enough, write no file and go on as one hub: a file left behind would offer a stage to every later session.
+Only the session that discussed the project can see that discussion, so one file holds everything every stage needs: `<root>/_hub/<project-slug>.project.md`, in the `_hub` folder that holds the hub folders ([SKILL.md](../SKILL.md), "Hub folder"; on the Claude app, the folder [claude-app.md](claude-app.md), "Hub folder", names). Choose `<project-slug>` as you would a feature slug, and `<stage-slug>` as one or two words for the stage's outcome; both are lowercase English words joined by `-`. The project file is a file, not a folder, so no hub's folder can collide with it and the search for open hubs (`<root>/_hub/*/state.js`) does not see it. Show the developer the spec summary and the stage table, and write the file only once they confirm; then start stage 1. If they answer that one hub is enough, write no file and go on as one hub: a file left behind would offer a stage to every later session.
 
 - `Status: open`, `closed`, or `dropped`: one line at the top. Write `Status: open` when you create the file.
 - `## Spec`: the same sections and IDs as `spec.md` ([SKILL.md](../SKILL.md), "Start or resume", step 2). Each open question names the stages it affects.
