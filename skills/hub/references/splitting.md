@@ -24,13 +24,13 @@ Estimate before you start a worker: list the files the task's Scope names and co
 
 Cut along the dependency order, so each PR builds on merged PRs or on one open PR:
 
-0. **Product doc**: when the repo keeps product specs, a docs-only PR records `spec.md` there first (it has no code, so its evidence is the repo's doc checks). Answers that arrive later are collected in `spec.md` and recorded by one more docs-only PR before the last item, not inside code PRs, so parallel PRs never edit the same doc.
+0. **Product doc**: when the repo keeps product specs, a docs-only PR records `spec.md` there first (it has no code, so its evidence is the repo's doc checks). Answers that arrive later are collected in `spec.md` and recorded by one more docs-only PR before the last item, not inside code PRs, so parallel PRs never edit the same doc. In a stage hub the first stage's docs PR records the project's whole spec from the project file, without the `Project:` line, and a later stage's docs PR amends that document ([staging.md](staging.md)).
 1. **Mechanical prep**: a move or rename the later PRs need (for example, a helper moved into a shared package).
 2. **Schema expand**: additive migrations only (new tables, nullable or defaulted columns), alone in a PR.
 3. **Domain logic** with its tests: services, rules, transactions. One risky area per PR.
 4. **Contract**: API endpoints or events, with the regenerated client in the same PR. Generated files do not count toward the size.
 5. **Screens**: the entry point last.
-6. **Contract cleanup**: dropping old columns or code. It needs the earlier PRs *deployed*, not just merged. Keep it out of this run as a follow-up in the final report, unless the developer confirms the deploy during the run.
+6. **Contract cleanup**: dropping old columns or code. It needs the earlier PRs *deployed*, not just merged. Keep it out of this run as a follow-up in the final report, unless the developer confirms the deploy during the run. A stage whose row in the project file lists a deploy wait may hold it once the developer confirmed that deploy at the stage's start.
 
 A rename of something stored is expand → switch → contract: add the new name (and backfill), move the readers and writers to it, then drop the old name later (step 6). A rename in code only (an ORM field mapped to the old column) is a mechanical PR.
 
