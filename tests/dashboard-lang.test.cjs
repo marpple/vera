@@ -373,3 +373,27 @@ test("C11 watching decisions sit under their own heading, and an empty answer dr
     assert.ok(!noWatch.includes(t.watchDecH), `${lang}: no heading without watching rows`);
   }
 });
+
+// A stage hub (references/staging.md) names its stage and project in the header; every other hub's page is unchanged.
+const metaOf = html => html.match(/<div class="meta">([\s\S]*?)<\/div>/)[1];
+const STAGED = { project: "Search quality", stage: 2, stages: 3 };
+const renderStaged = (extra, lang) => render(current(), { states: [withLang({ ...SAMPLE, ...extra }, lang)], live: LIVE });
+
+test("a stage hub's header names the stage and the project, in both languages", async () => {
+  assert.ok(metaOf((await renderStaged(STAGED, "en")).html).includes("stage 2 of 3 · Search quality"));
+  assert.ok(metaOf((await renderStaged(STAGED, "ko")).html).includes("Search quality 3단계 중 2단계"));
+});
+
+test("the stage is left out unless project is text and stage and stages are whole numbers with 1 <= stage <= stages", async () => {
+  const plain = (await renderStaged({}, "en")).html;
+  const cases = [
+    {}, { project: "Search quality" }, { ...STAGED, stage: "2" }, { ...STAGED, stage: 0 },
+    { ...STAGED, stage: 4 }, { project: "Search quality", stage: 2 }, { ...STAGED, project: "" }
+  ];
+  for (const c of cases) assert.strictEqual((await renderStaged(c, "en")).html, plain, JSON.stringify(c));
+});
+
+test("the project name is escaped", async () => {
+  const html = (await renderStaged({ ...STAGED, project: "<img src=x onerror=1>" }, "en")).html;
+  assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
+});
