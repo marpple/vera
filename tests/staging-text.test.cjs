@@ -48,4 +48,6 @@ test("the rules for the first stage, one stage at a time, deploy waits, growth, 
   assert.match(s, /`project`, `stage: 1`, and `stages` to `state\.js`/);
   assert.match(s, /write "Dropped: <reason>" under its subheading/);
   assert.match(s, /set `Status: dropped`/);
+  assert.match(s, /When the developer confirms a move[^\n]*and this hub was not part of a project, first write/);
+  assert.match(s, /is dropped, whatever its folder shows/);
 });
