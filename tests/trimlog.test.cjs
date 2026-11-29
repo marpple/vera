@@ -266,6 +266,36 @@ test("it refuses and leaves both files when it cannot be sure", () => {
   }
 });
 
+// These inputs get past every earlier check, so only the re-run comparison at the end of main() stops them.
+test("it refuses when the cut text, run again, does not give the old state back", () => {
+  const strings = n => entries(n).map(e => JSON.stringify(e));
+  const wrap = items => `window.HUB_STATE = {\n  title: "x",\n  log: [\n    ${items.join(",\n    ")}\n  ]\n};\n`;
+  const cases = [
+    // The comma inside the regular expression is counted as an element break, so the cut keeps 29 entries.
+    { name: "a regular expression with a comma in the first entry", text: wrap(["/a,b/.source"].concat(strings(44))) },
+    // The scanner takes the first `log: [` at depth 1, which belongs to another object, and cuts that array.
+    { name: "an earlier object has its own log array", text: `var OTHER = {\n  log: [${strings(45).join(", ")}]\n};\n` + wrap(strings(45)) },
+  ];
+  for (const c of cases) {
+    const dir = hub(c.text);
+    const r = run(dir);
+    assert.strictEqual(r.status, 2, `${c.name}: ${r.stdout}`);
+    assert.strictEqual(r.stdout.trim(), "refused: the result did not match", c.name);
+    assert.strictEqual(read(dir, "state.js"), c.text, c.name);
+    assert.deepStrictEqual(fs.readdirSync(dir), ["state.js"], c.name);
+  }
+});
+
+test("it refuses a log that is cut by an expression even when the array has 30 commas or more", () => {
+  const text = `window.HUB_STATE = {\n  log: ${JSON.stringify(entries(45))}.slice(0, 40)\n};\n`;
+  const dir = hub(text);
+  const r = run(dir);
+  assert.strictEqual(r.status, 2, r.stdout);
+  assert.strictEqual(r.stdout.trim(), "refused: cannot read the end of the log as a plain list");
+  assert.strictEqual(read(dir, "state.js"), text);
+  assert.deepStrictEqual(fs.readdirSync(dir), ["state.js"]);
+});
+
 // The instruction text that tells the hub when to run trimlog.cjs and to read log.md.
 const readSkill = f => fs.readFileSync(path.join(__dirname, "..", "skills", "hub", f), "utf8");
 
