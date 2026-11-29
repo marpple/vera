@@ -37,6 +37,9 @@ A hub costs a spec, a plan, a worker and worktree per PR, a review and a walkthr
 
 - **Use a hub** when the work is two or more PRs by [references/splitting.md](references/splitting.md) (more than one outcome, or over its size target of 15 files / 300 changed lines), and at least two of them can run at the same time or stack.
 - **Say so and stop** when it is one PR within the size target (a fix, a small change, one outcome), or its parts cannot be separated into PRs that merge alone. Tell the developer in two sentences why a hub would only add waiting, and offer to do the work directly in this session with the repo's normal PR workflow. Start a hub anyway only when they ask for it again.
+- **Stage it** when your estimate is over 12 PRs: read [references/staging.md](references/staging.md), which cuts the project into stages, each run by its own hub in its own session, and start only the first. A hub whose `spec.md` starts with a `Project:` line is a stage already: this bullet does not apply to it. This bullet outranks the first.
+
+**While it runs.** A stage hub reads [references/staging.md](references/staging.md), "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub that comes to hold more than 15 PR items that are not merged reads its "A plan that grew".
 
 ## Language
 
@@ -91,6 +94,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 | `spec.md` | you, once at the start, from this conversation; amended when the developer decides something |
 | `state.js` | you, after every event: the only file you edit for the dashboard |
 | `log.md` | `trimlog.cjs`: the log lines it moved out of `state.js`, newest first; read at the close |
+| `report.md` | you, at the close: the final report as given in the chat ([references/cleanup.md](references/cleanup.md), "Closing the hub") |
 | `live.js`, `sync.pid`, `sync.log` | `sync.cjs`: worker activity, prompt waits, and CI, every 15-60 s |
 | `protocol.md` | you, from [references/worker-spec.md](references/worker-spec.md): at step 5, and again on a resume after the protocol changed |
 | `specs/<item-id>.md` | you, one per worker |
@@ -98,10 +102,11 @@ The developer picks a level when the hub starts (default `low`) and may change i
 | `walkthroughs/<item-id>-w<n>.diff.js` | `walkcheck.cjs`: that round's per-file diff, from git |
 | `reviews/<item-id>-r<n>.md` | you, one per review round |
 | `handoff/<branch-slug>.patch` | workers, for code that belongs to a later PR (`/` in the branch name becomes `-`); you, for uncommitted leftovers at cleanup |
+| `../<project-slug>.project.md` | you, for a project cut into stages: its spec, its stage table, and what each stage hands to the next ([references/staging.md](references/staging.md)) |
 
 ## Start or resume
 
-1. **Find the hub.** A hub is resumed by invoking this skill by name: it never starts from a description match. If you do not know the feature slug (a new session), list `<root>/_hub/*/state.js` and keep the ones without `closed: true`: one is this hub; several, ask the developer which; none, this is a new hub. A new hub: run `node <this skill's folder>/scripts/preflight.cjs` before anything else, with `--runtime claude-app` on the Claude app. If it prints `missing:` lines, relay every one to the developer in their language and stop until they say it is fixed; then run it again. When it prints one `ok:` line, go to step 2.
+1. **Find the hub.** A hub is resumed by invoking this skill by name: it never starts from a description match. If you do not know the feature slug (a new session), list `<root>/_hub/*/state.js` and keep the ones without `closed: true`: one is this hub; several, ask the developer which; none, this is a new hub. Also, only when this conversation has discussed no new feature to build, list `<root>/_hub/*.project.md` with `Status: open` (read each one's stage table and "Carried forward", and take each stage's state from the folders: [references/staging.md](references/staging.md), "The project file"): a stage that can start ([references/staging.md](references/staging.md), "Starting a stage") is offered beside the open hubs (then even a single open hub is asked about, not resumed), and with no open hub it is what you offer. A new hub: run `node <this skill's folder>/scripts/preflight.cjs` before anything else, with `--runtime claude-app` on the Claude app. If it prints `missing:` lines, relay every one to the developer in their language and stop until they say it is fixed; then run it again. When it prints one `ok:` line, go to step 2.
    **Resume** an existing hub:
    - Run `node <this skill's folder>/scripts/trimlog.cjs <hub>` first: it moves the log lines after the 30th from `state.js` to `<hub>/log.md` and changes nothing else, so the file you read next stays small. A `refused:` line changes nothing: go on, and tell the developer its reason at the next checkpoint. Read `state.js` and `spec.md`. No `v: 2`, or no `hubWorktree`, `hubWorktreeOldName`, or `hubWorktreeOldNameMode` field in `state.js`: it was built by an older version of this skill; upgrade it first ([references/upgrade.md](references/upgrade.md)). Otherwise copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, and `diffhash.cjs` from `templates/` again (they are never edited, so this only brings them up to date). If `sync.cjs` changed, stop the running copy with `node <hub>/sync.cjs --stop` (it ends only a sync: after a reboot the pid in `sync.pid` can belong to another program); starting a new one while it runs does nothing.
    - Run `node <this skill's folder>/scripts/preflight.cjs` (with `--runtime claude-app` on the Claude app) and handle its `missing:` lines as for a new hub, before `run-use`.
