@@ -403,3 +403,11 @@ test("a hash the resume could not convert is reviewed, not sent back for a round
   assert.match(bullet, /If the hash you kept after APPROVED already equals what the command without --v1 prints, there is nothing to do/);
   assert.match(skill, /7\. A PR that changes what guards the run or the repo: CI workflows/);
 });
+
+test("SKILL.md sends the PR language to the line of the reviewer brief that takes it", () => {
+  const lang = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("- **`lang`**"));
+  assert.match(lang, /the PR language into the reviewer brief's language line/);
+  assert.doesNotMatch(lang, /"Write in"/);
+  const brief = read(path.join(refDir, "review.md"));
+  assert.match(brief, /^Write the three parts of each finding in <the PR language: SKILL\.md, "Language">/m);
+});

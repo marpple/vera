@@ -9,6 +9,7 @@ window.HUB_STATE = {
   baseSha: "a1b2c3d",
   workerCap: 2,
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
+  // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.
   repo: "acme/app",          // GitHub owner/name: sync.cjs runs `gh pr view --repo` with it
   runId: "run_xxxxxxxx",     // bookkeeping for resume
   hubWorktree: "",           // the parent workspace in Orca's sidebar, the hub's own or the repo's main one ("" until SKILL.md step 5): workers are its children
@@ -99,7 +100,7 @@ window.HUB_STATE = {
       options: ["Off by default", "On by default"], recommend: "Off by default", items: ["N2", "N4"] },
     { id: "P2", status: "answered", text: "Who merges?", answer: "The hub merges once the developer approves" }
   ],
-  // Newest first. The page shows the first 8; keep about 30 entries.
+  // Newest first. The page shows the first 8. On a resume and after a compaction, scripts/trimlog.cjs moves the lines after the 30th to log.md.
   log: [
     "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
     "14:05 · N2 saw its 6 tests fail and started the code",

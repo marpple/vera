@@ -160,3 +160,22 @@ test("protocol.md keeps the live autonomy level and hub session", () => {
 test("the old-layout upgrade records protocolFrom when it replaces protocol.md", () => {
   assert.match(read("references/upgrade.md"), /3\. \*\*protocol\.md\.\*\* Replace it [^\n]*set `protocolFrom` as SKILL\.md step 5 does/);
 });
+
+// Step 2 of "Start or resume" writes spec.md, which creates the hub folder; state.js comes in step 5. A compaction
+// between the two must send the hub back to the step it was on, not to a state.js that is not there.
+test("a compaction before state.js exists continues the start, since trimlog.cjs refuses such a folder", () => {
+  const text = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
+  const para = text.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
+  assert.match(para, /if the hub folder holds no `state\.js` yet \(a compaction during "Start or resume" steps 2-5\), continue the step you were on, and otherwise run `trimlog\.cjs`/);
+  assert.doesNotMatch(para, /hub folder does not exist yet/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-start-"));
+  try {
+    fs.writeFileSync(path.join(dir, "spec.md"), "- G1. A goal.\n");
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "skills", "hub", "scripts", "trimlog.cjs"), dir], { encoding: "utf8" });
+    assert.strictEqual(run.status, 2);
+    assert.match(run.stdout, /^refused: state\.js cannot be read/);
+    assert.deepStrictEqual(fs.readdirSync(dir), ["spec.md"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

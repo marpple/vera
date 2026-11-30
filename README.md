@@ -18,6 +18,7 @@ Vera is a set of agent skills by ddevkim for work that is verified before it is 
 
 - Use a hub when the work is two or more PRs (more than one outcome, or over the size target of ≤ 15 files / 300 changed lines, counting hand-written code and tests), and at least two of them can run at the same time or stack.
 - Skip it for one small PR, or for work that cannot be split into PRs that merge alone. The hub says so and offers to do the work in your session instead.
+- Work the hub estimates at more than 12 PRs is cut into stages, each run by its own hub in its own session. The hub shows you the stage table and waits for your answer, and you may answer that one hub is enough. When a stage closes, the hub names the stage that can start, and you open a new session for it. A project stays in the runtime and on the computer it started on.
 
 ### Prerequisites
 
@@ -78,7 +79,7 @@ npx skills add marpple/vera --skill hub
 1. Discuss the feature with your agent until you agree on what to build: in an Orca terminal, or in a Claude desktop app session.
 2. Invoke the skill: `/vera:hub` in Claude Code (`/hub` when installed with `npx skills`), `$vera:hub` in Codex (`$hub` when installed with `npx skills`). In another agent, ask it to use the hub skill.
 
-In Orca, the sidebar shows the hub's workspace as one entry named after the feature, with every worker beneath it. Run the hub from any Orca terminal: when the terminal belongs to no workspace, the hub uses the repo's main workspace. When the hub closes, it gives that workspace its old name back.
+In Orca, the sidebar shows the hub's workspace as one entry named after the feature, with every worker beneath it. Run the hub from any Orca terminal: when the terminal belongs to no workspace, the hub uses the repo's main workspace. When the hub closes, it gives that workspace its old name back and saves its final report as `report.md` in the hub folder.
 
 The hub then asks you for:
 
