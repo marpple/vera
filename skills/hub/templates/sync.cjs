@@ -20,9 +20,9 @@
                                 without ask, question, or done; exits 1 when state.js stays unreadable, 2 when the hub is not
                                 claude-app. One wait per hub folder (wait.pid): a new one replaces the running one, which exits 3
                                 and prints nothing; one ended from outside exits 143. Each VERA line is followed by its
-                                message's body, indented by four spaces. The hub runs it in the background so a worker's message wakes it: in the app
-                                SendMessage always asks the developer, so workers end their turn with the VERA message as its
-                                text instead (references/claude-app.md).
+                                message's body, indented by four spaces. The hub runs it in the background so a worker's
+                                message wakes it: in the app SendMessage always asks the developer, so workers end their turn
+                                with the VERA message as its text instead (references/claude-app.md).
    node <hub>/sync.cjs --wait --now   the same lines at once (none when nothing waits), then exit; never touches wait.pid
    node <hub>/sync.cjs --stop   stop the running loop, when sync.pid names one */
 "use strict";
@@ -197,10 +197,13 @@ const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "w
 const ms = t => { const v = Date.parse(t || ""); return Number.isFinite(v) ? v : 0; };
 
 // One VERA message (references/claude-app.md, "Worker to hub") from a worker's text or a SendMessage call, or null.
+// The message starts at the block's first VERA line, so a summary the worker wrote above it does not hide it.
 function parseVera(text, at) {
-  const lines = String(text || "").split("\n");
-  const m = (lines[0] || "").trim().match(VERA);
-  if (!m) return null;
+  const all = String(text || "").split("\n");
+  const from = all.findIndex(l => VERA.test(l.trim()));
+  if (from < 0) return null;
+  const lines = all.slice(from);
+  const m = lines[0].trim().match(VERA);
   const opts = Object.fromEntries((m[3].match(/[a-z]+=\S+/g) || []).map(kv => kv.split("=")));
   const hit = SUMMARY_LINE.exec(lines.slice(1).join("\n"));
   const raw = m[4] || "";
@@ -225,11 +228,13 @@ function transcriptOf(worktree) {
 // Reads only the bytes appended since the last cycle. Lines are cut at a newline byte, so a multibyte
 // character split across two reads is decoded whole.
 const transcripts = new Map();
-// A turn that writes the same VERA message again (a Stop hook asked it to rewrite its text, say) sent it once: keep the first
-// one's time, so a hub that handled it is not woken again, and take the later body.
+// A turn ends with at most one ask, question, or done for an item, so a second one in the same turn is that message written
+// again (a Stop hook asked it to rewrite its text, say), whatever its subject: keep the first one's time, so a hub that
+// handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts.
+const ENDS_TURN = new Set(["ask", "question", "done"]);
 function addVera(c, v) {
   const t = c.turnVera;
-  if (t && t.kind === v.kind && t.item === v.item && t.subject === v.subject) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
+  if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
   c.vera.push(v);
   c.turnVera = v;
 }

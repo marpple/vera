@@ -120,11 +120,11 @@ test("readTranscript counts a VERA message the worker wrote as its turn's text, 
     const text = (at, t, stop) => JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: stop, content: [{ type: "text", text: t }] } });
     fs.writeFileSync(file, [
       text("2026-11-23T00:00:00Z", "Running the tests now.", "tool_use"),
-      text("2026-11-23T00:01:00Z", "VERA question S1: 결제 수단 화면을 어떻게 할까요?\n(a) 버튼 (b) 고정", "end_turn")
+      text("2026-11-23T00:01:00Z", "VERA question S1: How should the payment screen look?\n(a) A button (b) Fixed", "end_turn")
     ].join("\n") + "\n");
     const c = sync.readTranscript(file);
     assert.deepStrictEqual(c.vera.map(v => [v.kind, v.item, v.subject, v.at]),
-      [["question", "S1", "결제 수단 화면을 어떻게 할까요?", "2026-11-23T00:01:00Z"]]);
+      [["question", "S1", "How should the payment screen look?", "2026-11-23T00:01:00Z"]]);
     assert.strictEqual(c.ended, true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -166,11 +166,11 @@ const within = (ms, p) => Promise.race([p, new Promise(r => setTimeout(() => r(n
 test("sync.cjs --wait exits at once with a VERA message the hub has not handled", async () => {
   const l = waitLab("2026-11-23T00:00:00Z");
   try {
-    l.add("2026-11-23T00:01:00Z", "VERA question S1: 화면을 어떻게 할까요?", "end_turn");
+    l.add("2026-11-23T00:01:00Z", "VERA question S1: How should the screen look?", "end_turn");
     const r = await within(5000, l.start().exited);
     assert.ok(r, "--wait did not exit");
     assert.strictEqual(r.code, 0, r.out);
-    assert.match(r.out, /^2026-11-23T00:01:00Z VERA question S1: 화면을 어떻게 할까요\?$/m);
+    assert.match(r.out, /^2026-11-23T00:01:00Z VERA question S1: How should the screen look\?$/m);
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
 
@@ -220,7 +220,7 @@ test("sync.cjs --wait exits at once for a worker that stopped without ask, quest
 test("sync.cjs --wait does not wake again for a stop the hub handled, nor for a worker waiting on the hub's reply", async () => {
   for (const [lastMsgAt, text] of [
     ["2026-11-23T00:02:00.000Z", "I am stuck on the fixture."], // lastMsgAt set to the stopped line's time
-    ["2026-11-23T00:02:00Z", "VERA question S1: 화면을 어떻게 할까요?"] // handled; the reply has not reached it yet
+    ["2026-11-23T00:02:00Z", "VERA question S1: How should the screen look?"] // handled; the reply has not reached it yet
   ]) {
     const l = waitLab(lastMsgAt);
     try {
@@ -236,8 +236,8 @@ test("sync.cjs --wait does not wake again for a stop the hub handled, nor for a 
 test("sync.cjs --wait counts a worker as stopped when the turn after the hub's reply ends without a VERA message", async () => {
   const l = waitLab("2026-11-23T00:02:00Z");
   try {
-    l.add("2026-11-23T00:02:00Z", "VERA question S1: 화면을 어떻게 할까요?", "end_turn"); // handled
-    l.peer("2026-11-23T00:03:00Z", "(a) 로 해 주세요."); // the hub's reply starts a new turn
+    l.add("2026-11-23T00:02:00Z", "VERA question S1: How should the screen look?", "end_turn"); // handled
+    l.peer("2026-11-23T00:03:00Z", "Go with (a)."); // the hub's reply starts a new turn
     l.add("2026-11-23T00:04:00Z", "Done, I think.", "end_turn");
     const r = await within(5000, l.start().exited);
     assert.ok(r, "--wait did not exit");
@@ -247,12 +247,12 @@ test("sync.cjs --wait counts a worker as stopped when the turn after the hub's r
 
 test("sync.cjs --wait does not count a worker as stopped between the hub's reply and its first answer, nor after a task notification while it waits", async () => {
   for (const after of [
-    l => l.peer("2026-11-23T00:03:00Z", "(a) 로 해 주세요."), // the reply arrived; the worker has not written yet
+    l => l.peer("2026-11-23T00:03:00Z", "Go with (a)."), // the reply arrived; the worker has not written yet
     l => { l.note("2026-11-23T00:03:00Z", "<task-notification>tests done</task-notification>"); l.add("2026-11-23T00:03:01Z", "Waiting for the hub.", "end_turn"); }
   ]) {
     const l = waitLab("2026-11-23T00:02:00Z");
     try {
-      l.add("2026-11-23T00:02:00Z", "VERA question S1: 화면을 어떻게 할까요?", "end_turn"); // handled
+      l.add("2026-11-23T00:02:00Z", "VERA question S1: How should the screen look?", "end_turn"); // handled
       after(l);
       const w = l.start();
       const r = await within(800, w.exited);
@@ -265,7 +265,7 @@ test("sync.cjs --wait does not count a worker as stopped between the hub's reply
 test("sync.cjs --wait counts a worker as stopped when its last VERA names another item", async () => {
   const l = waitLab("2026-11-23T00:01:00Z");
   try {
-    l.add("2026-11-23T00:02:00Z", "VERA question s1: 화면을 어떻게 할까요?", "end_turn"); // wrong id: the hub never sees it
+    l.add("2026-11-23T00:02:00Z", "VERA question s1: How should the screen look?", "end_turn"); // wrong id: the hub never sees it
     const r = await within(5000, l.start().exited);
     assert.ok(r, "--wait did not exit");
     assert.match(r.out, /^2026-11-23T00:02:00\.000Z stopped S1: VERA question s1/m);
@@ -275,8 +275,8 @@ test("sync.cjs --wait counts a worker as stopped when its last VERA names anothe
 test("sync.cjs --wait counts a worker as stopped when the developer's own prompt in its session ends without a VERA message", async () => {
   const l = waitLab("2026-11-23T00:02:00Z");
   try {
-    l.add("2026-11-23T00:02:00Z", "VERA question S1: 화면을 어떻게 할까요?", "end_turn"); // handled
-    l.user("2026-11-23T00:03:00Z", "왜 멈췄어?"); // typed in the worker's session: a new turn
+    l.add("2026-11-23T00:02:00Z", "VERA question S1: How should the screen look?", "end_turn"); // handled
+    l.user("2026-11-23T00:03:00Z", "Why did you stop?"); // typed in the worker's session: a new turn
     l.add("2026-11-23T00:04:00Z", "I was waiting for the hub.", "end_turn");
     const r = await within(5000, l.start().exited);
     assert.ok(r, "--wait did not exit");
@@ -290,8 +290,10 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   assert.match(app, /Read <hub>\/specs\/<id>\.md in full before anything else and follow it exactly\. Write every hub message as your own text, never with SendMessage\./);
   assert.match(app, /0\. MESSAGES\. Never call SendMessage: in the app it stops on a prompt the developer cannot answer\./);
   assert.match(app, /For a question, list the options in the body as \(a\), \(b\), \(c\) with your recommendation; the hub asks the developer with them\./);
-  assert.match(app, /End every hub turn with `node <hub>\/sync\.cjs --wait` run in the background/);
-  assert.match(app, /set `lastMsgAt` to the newest time among the lines you handled, so a handled stop does not wake you again/);
+  // Before step 5 there is no sync.cjs in the hub folder to run.
+  assert.match(app, /From step 5 on, once `sync\.cjs` is in the hub folder, end every hub turn with `node <hub>\/sync\.cjs --wait` run in the background/);
+  assert.match(app, /set `lastMsgAt` to the newest time among the lines it printed, including a line that needs nothing, so a handled stop does not wake you again/);
+  assert.match(app, /set `lastMsgAt` to the newest time among the `sync\.cjs --wait` lines it printed, including a line that needs nothing/);
   assert.doesNotMatch(app, /HUB MOVED/);
   // A no-reply notice wakes a worker that waits on the hub, which then stops without a message.
   const skill = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
@@ -300,7 +302,10 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   assert.match(app, /One runs per hub folder: a new wait replaces the running one, which exits 3 and prints nothing/);
   // The loop's question row still decides who answers (high, technical) and what the ask carries (impact, recommendation).
   assert.match(app, /start from the \(a\), \(b\), \(c\) options in the body, keeping their words, add impact and your recommendation as that row says, and never offer an option the body does not give; at `high`, or for a technical question, decide as that row says\./);
-  assert.match(app, /such as 143 when something outside ended the wait, leaves no wait running: start it again\./);
+  assert.match(app, /\| Any other exit, such as 143 when something outside ended the wait \| No wait is running: start it again\. \|/);
+  // A sync.cjs copied before --wait existed runs the plain loop: it prints a line that is neither VERA nor stopped and exits 0.
+  assert.match(app, /\| Exit 0 with any other line, such as `sync already running \(pid N\)` \| The hub folder holds a `sync\.cjs` from before `--wait`: copy `sync\.cjs` from this skill's `templates\/` into it again, then start the wait\. \|/);
+  assert.match(app, /First copy `sync\.cjs` from this skill's `templates\/` into the hub folder again: a plugin update may have left an older one there/);
   // A replaced wait's own exit would wake the hub; starting another then would replace the running one, and so on.
   assert.match(app, /a turn that only its exit started ends without starting another wait/);
   // Stops are not in live.js: resume and every move of lastMsgAt read them from --wait --now.
@@ -309,6 +314,8 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   // A message can reach the hub twice (an earlier wait's exit, the app's own note): only lines after lastMsgAt count.
   assert.match(app, /A line whose time is not after `lastMsgAt` was handled already \(an earlier wait printed it too\): skip it\./);
   assert.match(app, /Handle a stop only from that line, which carries the time to set `lastMsgAt` to\./);
+  // An old-rule worker's SendMessage starts a hub turn directly and also comes back as a wait line.
+  assert.match(app, /So does a VERA message that reaches you as a message from a worker's session \(a worker still on the old rule 0, right after an upgrade\): handle it from its wait line\./);
   assert.doesNotMatch(app, /So at every wake, check `mcp__ccd_session_mgmt__list_sessions`/);
   assert.match(skill, /or that waits on your answer to its ask or question, wakes for this `send`[^\n]*\(on the Claude app, a `stopped` line\) needs nothing, while an ask or question it waited on still waits for your answer/);
 });
@@ -350,7 +357,7 @@ test("a second sync.cjs --wait replaces the first, which exits 3 without a line,
     assert.ok(r1, "the first wait did not leave");
     assert.strictEqual(r1.code, 3, r1.out);
     assert.strictEqual(r1.out, "");
-    l.add("2026-11-23T00:03:00Z", "VERA question S1: 화면을 어떻게 할까요?", "end_turn");
+    l.add("2026-11-23T00:03:00Z", "VERA question S1: How should the screen look?", "end_turn");
     const r2 = await within(5000, second.exited);
     if (!r2) second.p.kill();
     assert.ok(r2, "the second wait did not exit");
@@ -395,10 +402,10 @@ test("sync.cjs --wait never ends this hub's sync loop when wait.pid names it", a
 test("sync.cjs --wait prints a VERA message's body under its line, so the hub asks with the worker's own options", async () => {
   const l = waitLab("2026-11-23T00:01:00Z");
   try {
-    l.add("2026-11-23T00:02:00Z", "VERA question S1: 버튼 문구를 골라 주세요\n(a) \"다시 주문하기\"\n(b) \"재주문\"\n추천: (a)", "end_turn");
+    l.add("2026-11-23T00:02:00Z", "VERA question S1: Pick the button label\n(a) \"Order again\"\n(b) \"Reorder\"\nRecommended: (a)", "end_turn");
     const r = await within(5000, l.start().exited);
     assert.ok(r, "--wait did not exit");
-    assert.match(r.out, /^2026-11-23T00:02:00Z VERA question S1: 버튼 문구를 골라 주세요\n {4}\(a\) "다시 주문하기"\n {4}\(b\) "재주문"\n {4}추천: \(a\)$/m);
+    assert.match(r.out, /^2026-11-23T00:02:00Z VERA question S1: Pick the button label\n {4}\(a\) "Order again"\n {4}\(b\) "Reorder"\n {4}Recommended: \(a\)$/m);
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
 
@@ -430,7 +437,7 @@ test("sync.cjs --wait ended from outside exits 143 and removes wait.pid, so the 
 test("sync.cjs --wait does not count a compaction's summary in the worker's session as a new prompt", async () => {
   const l = waitLab("2026-11-23T00:02:00Z");
   try {
-    l.add("2026-11-23T00:02:00Z", "VERA question S1: 화면을 어떻게 할까요?", "end_turn"); // handled
+    l.add("2026-11-23T00:02:00Z", "VERA question S1: How should the screen look?", "end_turn"); // handled
     fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: "2026-11-23T00:03:00Z", isCompactSummary: true, message: { content: "This session is being continued from a previous conversation." } }) + "\n");
     l.add("2026-11-23T00:03:01Z", "Still waiting for the hub.", "end_turn");
     const w = l.start();
@@ -471,12 +478,12 @@ test("sync.cjs --wait counts a VERA message the worker writes again in the same 
   try {
     l.add("2026-11-23T00:02:00Z", "VERA ask S1: ready for review: w1. Head abc.\nThe work is ready.", "end_turn");
     // A Stop hook sends the turn back (an isMeta line, no new prompt) and the worker writes the message again.
-    fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: "2026-11-23T00:02:05Z", isMeta: true, message: { content: "Stop hook feedback:\nRewrite it in Korean." } }) + "\n");
-    l.add("2026-11-23T00:02:09Z", "VERA ask S1: ready for review: w1. Head abc.\n작업이 준비됐습니다.", "end_turn");
+    fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: "2026-11-23T00:02:05Z", isMeta: true, message: { content: "Stop hook feedback:\nRewrite it." } }) + "\n");
+    l.add("2026-11-23T00:02:09Z", "VERA ask S1: ready for review: w1. Head abc.\nThe work is ready, rewritten.", "end_turn");
     const r = await within(5000, l.start().exited);
     assert.ok(r, "--wait did not exit");
     assert.strictEqual((r.out.match(/VERA ask S1/g) || []).length, 1, r.out);
-    assert.match(r.out, /^2026-11-23T00:02:00Z VERA ask S1: ready for review: w1\. Head abc\.\n {4}작업이 준비됐습니다\.$/m);
+    assert.match(r.out, /^2026-11-23T00:02:00Z VERA ask S1: ready for review: w1\. Head abc\.\n {4}The work is ready, rewritten\.$/m);
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
 
@@ -484,8 +491,8 @@ test("sync.cjs --wait does not wake again when the worker rewrites a message the
   const l = waitLab("2026-11-23T00:02:00Z"); // the first copy was handled
   try {
     l.add("2026-11-23T00:02:00Z", "VERA ask S1: ready for review: w1. Head abc.", "end_turn");
-    fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: "2026-11-23T00:02:05Z", isMeta: true, message: { content: "Stop hook feedback:\nRewrite it in Korean." } }) + "\n");
-    l.add("2026-11-23T00:02:09Z", "VERA ask S1: ready for review: w1. Head abc.\n작업이 준비됐습니다.", "end_turn");
+    fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: "2026-11-23T00:02:05Z", isMeta: true, message: { content: "Stop hook feedback:\nRewrite it." } }) + "\n");
+    l.add("2026-11-23T00:02:09Z", "VERA ask S1: ready for review: w1. Head abc.\nThe work is ready, rewritten.", "end_turn");
     const w = l.start();
     const r = await within(1500, w.exited);
     if (!r) w.p.kill();
@@ -493,3 +500,69 @@ test("sync.cjs --wait does not wake again when the worker rewrites a message the
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
 
+
+// Only ask, question, and done end a turn, so only they can be a rewrite. A status is not: a worker at low writes the
+// same approval status before each prompt it waits at, and the hub tells the developer each time.
+test("readTranscript keeps every status in a turn and counts an ask written again with another subject once", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tr-"));
+  try {
+    const sync = require(path.join(skillDir, "templates", "sync.cjs"));
+    const file = path.join(dir, "t.jsonl");
+    const text = (at, t, stop) => JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: stop, content: [{ type: "text", text: t }] } });
+    fs.writeFileSync(file, [
+      text("2026-11-23T00:00:00Z", "VERA status S1 phase=approval: git push", "tool_use"),
+      text("2026-11-23T00:01:00Z", "VERA status S1 phase=approval: git push", "tool_use"),
+      text("2026-11-23T00:02:00Z", "VERA status S1 phase=red: tests", "tool_use"),
+      text("2026-11-23T00:03:00Z", "VERA status S1 phase=green: tests", "tool_use"),
+      text("2026-11-23T00:04:00Z", "VERA ask S1: ready for review: w1. Head abc.", "end_turn"),
+      JSON.stringify({ type: "user", timestamp: "2026-11-23T00:04:05Z", isMeta: true, message: { content: "Stop hook feedback:\nRewrite it." } }),
+      text("2026-11-23T00:04:09Z", "VERA ask S1: w1 is ready for review at abc.\nRewritten.", "end_turn")
+    ].join("\n") + "\n");
+    const c = sync.readTranscript(file);
+    assert.deepStrictEqual(c.vera.map(v => [v.kind, v.phase, v.at]), [
+      ["status", "approval", "2026-11-23T00:00:00Z"], ["status", "approval", "2026-11-23T00:01:00Z"],
+      ["status", "red", "2026-11-23T00:02:00Z"], ["status", "green", "2026-11-23T00:03:00Z"],
+      ["ask", null, "2026-11-23T00:04:00Z"]
+    ]);
+    assert.strictEqual(c.vera[4].body, "Rewritten.", "the rewrite's body replaces the first one's");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Only tool calls split a turn's text into blocks, so a worker that writes a summary before its VERA line puts both in one.
+test("readTranscript reads a VERA message that follows a summary in the same text block", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tr-"));
+  try {
+    const sync = require(path.join(skillDir, "templates", "sync.cjs"));
+    const file = path.join(dir, "t.jsonl");
+    fs.writeFileSync(file, JSON.stringify({ type: "assistant", timestamp: "2026-11-23T00:01:00Z", message: { stop_reason: "end_turn",
+      content: [{ type: "text", text: "All tests pass.\n\nVERA question S1: which label?\n(a) X (b) Y" }] } }) + "\n");
+    const c = sync.readTranscript(file);
+    assert.deepStrictEqual(c.vera.map(v => [v.kind, v.item, v.subject, v.body]), [["question", "S1", "which label?", "(a) X (b) Y"]]);
+    assert.strictEqual(sync.readTranscript(file).vera.length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("sync.cjs --wait prints a VERA message a worker on the old rule 0 sent with SendMessage", async () => {
+  const l = waitLab("2026-11-23T00:01:00Z");
+  try {
+    l.sent("2026-11-23T00:02:00Z", "VERA question S1: which label?\n(a) X (b) Y", "x");
+    l.add("2026-11-23T00:02:01Z", "Asked the hub.", "end_turn");
+    const r = await within(5000, l.start().exited);
+    assert.ok(r, "--wait did not exit");
+    assert.strictEqual(r.code, 0);
+    assert.match(r.out, /^2026-11-23T00:02:00Z VERA question S1: which label\?\n {4}\(a\) X \(b\) Y$/m);
+    assert.doesNotMatch(r.out, /stopped S1/, "a worker waiting on its question has not stopped");
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+test("sync.cjs --wait prints no stop for a worker whose turn ended after it wrote done", async () => {
+  const l = waitLab("2026-11-23T00:02:00Z"); // the done was handled
+  try {
+    l.add("2026-11-23T00:02:00Z", "VERA done S1: merged", "tool_use");
+    l.add("2026-11-23T00:02:30Z", "Finished.", "end_turn");
+    const w = l.start();
+    const r = await within(1500, w.exited);
+    if (!r) w.p.kill();
+    assert.strictEqual(r, null, `--wait exited: ${r && r.out}`);
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
