@@ -19,7 +19,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `template-copies.test.cjs` | The four template copy lists match the `templates` folder |
 | `worker-model.test.cjs` | The instructions name no model, and the model rule in `worker-model.md` stays |
 | `resume-protocol.test.cjs` | `protocolhash.cjs` and the resume step that sends a changed protocol to live workers |
-| `claude-app.test.cjs` | The Claude desktop app runtime: preflight, and `sync.cjs` reading transcripts |
+| `claude-app.test.cjs` | The Claude desktop app runtime: preflight, `sync.cjs` reading transcripts, and `sync.cjs --wait` |
 | `preflight.test.cjs` | `preflight.cjs`: one `ok:` line, or a `missing:` line per missing prerequisite |
 | `allow.test.cjs` | `allow.cjs`: the rules written into a worker's worktree, and their removal |
 | `diffhash.test.cjs` | `diffhash.cjs`: the changed-lines hash across rebases, edits, and file kinds |
