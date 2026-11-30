@@ -411,3 +411,61 @@ test("SKILL.md sends the PR language to the line of the reviewer brief that take
   const brief = read(path.join(refDir, "review.md"));
   assert.match(brief, /^Write the three parts of each finding in <the PR language: SKILL\.md, "Language">/m);
 });
+
+// A hub once asked "start the batch merge?" and merged into a branch that deploys to production by itself, before the
+// check that repo requires. The question never said what the merge would set off. Each repo requires something
+// different before a merge, and many nothing, so the hub says only what the repo's own documents say.
+test("SKILL.md reads and confirms what a merge sets off and what the repo requires before one", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const step2 = skill.split("\n").find((l) => l.startsWith("2. **Read the repo, then capture the spec.**"));
+  assert.match(step2, /From those documents and the documents and skills they point to, also read what a merge into `main` sets off[^\n]*what the repo requires before a merge/);
+  assert.match(step2, /always one line for what a merge sets off and one for what the repo requires before a merge/);
+  assert.match(step2, /write `unknown`, never a guess/);
+  const step3 = skill.slice(skill.indexOf("3. **Confirm the spec and the standing choices.**"), skill.indexOf("4. **Plan items**"));
+  assert.match(step3, /show the two constraint lines with the document each came from/);
+  assert.match(step3, /does a merge into `main` deploy by itself, and what must be done before one/);
+  assert.match(step3, /When the developer says nothing is required, write `none`, and never ask about a step again in that hub/);
+  assert.match(step3, /A skipped question or "I don't know" leaves the line `unknown`, and every merge question says so and asks it again/);
+  assert.match(step3, /Every merge question you ask later opens with the answer/);
+  assert.match(section(skill, "Autonomy levels"), /8\. A merge before the developer has said that each step the repo requires before a merge is done, or while what the merge sets off or what the repo requires before one is `unknown` or missing from `spec\.md`/);
+  const mistake = skill.split("\n").find((l) => l.startsWith('| Asking "merge?" or offering a batch merge'));
+  assert.ok(mistake, "SKILL.md has no common-mistake row for a bare merge question");
+  assert.match(mistake, /asking about a step no document of the repo requires/);
+  assert.match(mistake, /only the developer says a step is done/);
+});
+
+test("merging.md opens every merge question with what the merge sets off and the required steps not yet done", () => {
+  const merging = read(path.join(refDir, "merging.md"));
+  assert.match(merging, /The approval message opens with what the merge sets off and the required steps not yet done/);
+  const sets = section(merging, "What a merge sets off");
+  assert.ok(sets, "merging.md has no '## What a merge sets off' section");
+  assert.match(sets, /say only what this repo's documents and the developer's answer say, in their words, and never add a step of your own/);
+  assert.match(sets, /A rule that only asks the developer to confirm the merge itself is a rule to ask for confirmation[^\n]*not a step; work to do first, or someone else's sign-off, is a step/);
+  assert.match(sets, /Read them again before each merge question/);
+  assert.match(sets, /a hub whose `spec\.md` lacks them[^\n]*reads them as step 2 does and confirms them as step 3 does, once, before its next merge question \(at `high`, before its next merge\), and adds the lines/);
+  assert.match(sets, /Every message that asks for a merge or offers one, for one item or many, opens with both/);
+  assert.match(sets, /named as its document names it and with that document/);
+  assert.match(sets, /A repo that requires nothing gets no such line and no question about one/);
+  assert.match(sets, /A line still `unknown`, either of the two, is said as unknown and asked, never left out/);
+  assert.match(sets, /While a required step is not done, or either line is `unknown`, the question is about that step or that line first and the merge second \("Do that first, or merge as it is\?"\)/);
+  assert.match(sets, /in the message and in `ask`; never "merge\?" alone/);
+  assert.match(sets, /Merging without the step is the developer's choice, and only theirs/);
+  assert.match(sets, /A step is done only when the developer says so/);
+  assert.match(sets, /Green CI, a passed review, a worker's report, or your own reading of a deploy never makes one done/);
+  assert.match(sets, /Record it as an `answered` decision with their words and the items it covers, each with the walkthrough round it was said at[^\n]*and a choice to merge without the step the same way/);
+  assert.match(sets, /The rounds go in `text` and the ids in `items`/);
+  assert.match(sets, /Their word covers the PR's own lines as they were/);
+  assert.match(sets, /whose `walkthrough` is now a later round than the one recorded, the step is open again, and the next message says so; a base update alone \(`gh pr update-branch`\) does not reopen it/);
+  assert.match(sets, /Read it from that decision, never from memory/);
+  const approval = merging.slice(merging.indexOf("## Approval"), merging.indexOf("## At High"));
+  assert.match(approval, /or before what the merge sets off and the required steps not yet done were said/);
+  assert.match(approval, /An answer to an offer of yours that left them out[^\n]*is not approval either/);
+  const high = merging.slice(merging.indexOf("## At High"), merging.indexOf("## Merge method"));
+  assert.match(high, /a required step the developer has not said is done, or either line `unknown` or missing from `spec\.md`, is such a hit \(stop 8\)/);
+});
+
+test("dashboard.md keeps the merge facts in ask even when the merge is the only to-do", () => {
+  const dashboard = read(path.join(refDir, "dashboard.md"));
+  const ask = dashboard.split("\n").find((l) => l.startsWith("| `ask` |"));
+  assert.match(ask, /except a merge approval with a required step not done or either line `unknown`: then it says what the merge sets off and asks about that step or that line first/);
+});
