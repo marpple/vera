@@ -1,12 +1,13 @@
 "use strict";
-// The loop itself: the sync.pid guard, a state.js that is missing for a moment, closed: true, and the claude-app page server.
+// The loop itself: the sync.pid guard, a state.js that is missing for a moment, closed: true, the claude-app page server,
+// and the hub folder's line in vera-hubs, the list of open hubs the plugin's compaction hook reads.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 
 const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs");
 const STATE = closed => `window.HUB_STATE = { v: 2, runtime: "claude-app", lanes: []${closed ? ", closed: true" : ""} };\n`;
@@ -156,4 +157,75 @@ test("a sync.pid that names another hub's sync does not stop this hub's sync fro
   fs.writeFileSync(path.join(a.dir, "sync.pid"), String(kb.pid));
   const ka = a.start();
   await until("this hub's sync to take sync.pid", () => a.pid() === ka.pid);
+});
+
+// vera-hubs in the git common dir of hubWorktree lists the open hubs; scripts/compacted.cjs reads it after a compaction.
+function repoWithRegistry(t, lines) {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-repo-")));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q", repo]);
+  const file = path.join(repo, ".git", "vera-hubs");
+  if (lines) fs.writeFileSync(file, lines.join("\n") + "\n");
+  const read = () => { try { return fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch { return null; } };
+  return { repo, file, read };
+}
+const OPEN_IN = (repo, closed) => `window.HUB_STATE = { v: 2, runtime: "claude-app", hubWorktree: ${JSON.stringify(repo)}, lanes: []${closed ? ", closed: true" : ""} };\n`;
+
+test("the loop adds its hub folder to vera-hubs, drops folders without a state.js, and takes its line out at closed: true", { timeout: 30000 }, async t => {
+  const h = hub(t), live = hub(t);
+  const stale = path.join(live.dir, "gone");
+  const r = repoWithRegistry(t, [stale, live.dir]);
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
+  const k = h.start();
+  await until("the hub folder in vera-hubs", () => (r.read() || []).includes(h.dir));
+  assert.deepStrictEqual(r.read(), [live.dir, h.dir], "the stale line is dropped, the other hub's line kept");
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, true));
+  assert.strictEqual(await k.done, 0);
+  assert.deepStrictEqual(r.read(), [live.dir]);
+  assert.deepStrictEqual(fs.readdirSync(path.join(r.repo, ".git")).filter(f => f.includes("vera-hubs")), ["vera-hubs"], "no temp file left");
+});
+
+test("the last hub to close removes vera-hubs, and a hub without hubWorktree writes none", { timeout: 30000 }, async t => {
+  const h = hub(t);
+  const r = repoWithRegistry(t, null);
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
+  const k = h.start();
+  await until("the hub folder in vera-hubs", () => (r.read() || []).includes(h.dir));
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, true));
+  assert.strictEqual(await k.done, 0);
+  assert.strictEqual(r.read(), null, "vera-hubs is removed once empty");
+
+  const none = hub(t); // STATE(false): no hubWorktree, as on the Claude app
+  const k2 = none.start();
+  await until("a cycle", () => fs.existsSync(path.join(none.dir, "live.js")));
+  await sleep(300);
+  fs.writeFileSync(path.join(none.dir, "state.js"), STATE(true));
+  assert.strictEqual(await k2.done, 0);
+  assert.strictEqual(r.read(), null);
+  assert.doesNotMatch(k2.out, /vera-hubs/, "no hubWorktree is not an error");
+});
+
+test("the loop puts its line back when vera-hubs is removed or rewritten without it", { timeout: 30000 }, async t => {
+  const h = hub(t), other = hub(t);
+  const r = repoWithRegistry(t, null);
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
+  h.start();
+  await until("the hub folder in vera-hubs", () => (r.read() || []).includes(h.dir));
+  fs.rmSync(r.file); // removed by hand
+  await until("the line back after the file was removed", () => (r.read() || []).includes(h.dir));
+  assert.deepStrictEqual(r.read(), [h.dir]);
+  fs.writeFileSync(r.file, other.dir + "\n"); // another hub's loop rewrote the file at the same moment, without this line
+  await until("the line back after a rewrite without it", () => (r.read() || []).includes(h.dir));
+  assert.deepStrictEqual(r.read(), [other.dir, h.dir], "the other hub's line is kept");
+});
+
+test("the loop drops the line of a hub folder whose state.js reads closed: true, and keeps one it cannot read", { timeout: 30000 }, async t => {
+  const h = hub(t), closed = hub(t), broken = hub(t), live = hub(t);
+  fs.writeFileSync(path.join(closed.dir, "state.js"), STATE(true));
+  fs.writeFileSync(path.join(broken.dir, "state.js"), "window.HUB_STATE = { closed: ");
+  const r = repoWithRegistry(t, [closed.dir, broken.dir, live.dir]);
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
+  h.start();
+  await until("the hub folder in vera-hubs", () => (r.read() || []).includes(h.dir));
+  assert.deepStrictEqual(r.read(), [broken.dir, live.dir, h.dir]);
 });

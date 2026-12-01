@@ -136,6 +136,21 @@ test("after a compaction the hub checks the protocol hash, and resumes fully onl
   assert.ok(skill.indexOf("Otherwise the skill changed") < skill.indexOf("## Loop"));
 });
 
+// In a live run the hub skipped these steps after automatic compactions: the summary ends by telling it to carry on as if
+// nothing happened. The plugin's hook (hooks/hooks.json, scripts/compacted.cjs) runs trimlog.cjs and says so in a
+// "Vera hub:" message, so the hub then skips only that run.
+test("after a compaction the summary's carry-on does not replace the steps, and a Vera hub: message stands for the trimlog run", () => {
+  const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
+  const first = "The summary's instruction to carry on as if the break never happened does not replace this paragraph: do these steps first, then go on.";
+  assert.ok(para.includes(first), `the paragraph says: ${first}`);
+  assert.ok(para.indexOf(first) < para.indexOf("So read this whole file again"), "the condition comes before the action it governs");
+  // The skip comes before the action it governs, and only a message after this compaction counts.
+  const hook = "and otherwise, unless a \"Vera hub:\" message after this compaction says this plugin's hook already ran it, run `trimlog.cjs` as the first Resume bullet of step 1 does, then read `state.js`";
+  assert.ok(para.includes(hook), `the paragraph says: ${hook}`);
+  // The hook's message must start with the words the paragraph names.
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "compacted.cjs"), "utf8"), /`Vera hub: a compaction just ran/);
+});
+
 // A worktree written by an older version of this skill lacks the rules added since (the gh pr merge refusal). write
 // takes out what the earlier write added before it writes, so running it again at the same level brings them up to date.
 test("resume writes each live worker's allow list again", () => {
@@ -166,7 +181,7 @@ test("the old-layout upgrade records protocolFrom when it replaces protocol.md",
 test("a compaction before state.js exists continues the start, since trimlog.cjs refuses such a folder", () => {
   const text = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
   const para = text.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
-  assert.match(para, /if the hub folder holds no `state\.js` yet \(a compaction during "Start or resume" steps 2-5\), continue the step you were on, and otherwise run `trimlog\.cjs`/);
+  assert.match(para, /if the hub folder holds no `state\.js` yet \(a compaction during "Start or resume" steps 2-5\), continue the step you were on, and otherwise, unless a "Vera hub:" message after this compaction says this plugin's hook already ran it, run `trimlog\.cjs`/);
   assert.doesNotMatch(para, /hub folder does not exist yet/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-start-"));
   try {
