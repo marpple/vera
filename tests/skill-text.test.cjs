@@ -469,3 +469,18 @@ test("dashboard.md keeps the merge facts in ask even when the merge is the only 
   const ask = dashboard.split("\n").find((l) => l.startsWith("| `ask` |"));
   assert.match(ask, /except a merge approval with a required step not done or either line `unknown`: then it says what the merge sets off and asks about that step or that line first/);
 });
+
+// A real Orca run: "Worker approval closed ... Closed without an answer Orca can name" arrived while the prompt was still
+// open, the hub cleared the worker's wait, and the worker sat on the prompt for 25 minutes.
+test("the Loop has a row for a permission wait that checks live.js before an unnamed close clears it", () => {
+  const skill = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
+  const loopAt = skill.indexOf("\n## Loop");
+  const loopEnd = skill.indexOf("\n## ", loopAt + 1);
+  const row = skill.slice(loopAt, loopEnd).split("\n").find(l => l.startsWith("|") && l.includes("Worker approval closed"));
+  assert.ok(row, "the Loop table has no row that names 'Worker approval closed'");
+  const escalationAt = skill.indexOf("| `escalation` with `stopReason`");
+  assert.ok(escalationAt > loopAt && skill.indexOf(row) > escalationAt, "the row comes after the escalation row");
+  assert.match(row, /not proof/);
+  assert.match(row, /`workers\.<item>\.wait` in `<hub>\/live\.js`/);
+  assert.match(row, /clear the wait in `state\.js` only when/);
+});
