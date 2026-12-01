@@ -263,7 +263,7 @@ const focusAt = () => { const f = L && L.focus; return f && Number.isInteger(f.p
 const openSession = (id, sw) => {
   if (!okId(id) || !sw || sw.tone === "done") return "";
   if (S.runtime === "claude-app") return APP_SESSION.test(String(sw.session || "")) ? `<a class="wn-open" href="claude://code/continue?session=${sw.session}" title="${T.openTip.app}">${T.openSession}</a>` : "";
-  return focusAt() && typeof sw.path === "string" && sw.path ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
+  return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
 };
 let CARDS = new Set(); // ids that have a card on the page
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름

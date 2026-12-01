@@ -11,10 +11,11 @@
    With state.js runtime "claude-app" (references/claude-app.md) it reads each worker's Claude Code transcript instead of Orca
    (the newest .jsonl in the home directory's .claude/projects/<worktree path, non-alphanumerics as "-">) for its activity and the VERA messages it sent,
    because the app's browser pane shows file:// pages outside the project only as static snapshots.
-   In loop mode it serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port). On an Orca hub the same
-   server takes one request that is not a read, POST /focus/<item id>?t=<token>, from the dashboard's "Open session": it
-   runs `orca worktree activate` for the path state.js holds for that item's live worker. live.js carries the port and
-   the token (focus), so the file:// page can ask and another site cannot.
+   In loop mode a claude-app hub's sync serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port).
+   An Orca hub's sync serves no file there: its dashboard is a file:// page. It takes one request on that port,
+   POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
+   state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
+   reads the hub folder from disk can see.
 
    node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true,
                                 state.js has been missing for 4 cycles, or sync.pid names another process
@@ -436,7 +437,9 @@ function waitForWorkers(now) {
 const TOKEN = crypto.randomBytes(16).toString("hex");
 let focusing = false;
 function focusWorker(req, res, id, token) {
-  const end = code => res.writeHead(code, { "access-control-allow-origin": "*", "cache-control": "no-store" }).end(); // the page reads only the status
+  // Only the success is readable from another origin, which the file:// page is: a refusal reaches the page as a failed
+  // request, and tells a page that probes ports nothing.
+  const end = code => res.writeHead(code, { ...(code === 204 ? { "access-control-allow-origin": "*" } : {}), "cache-control": "no-store" }).end();
   if (req.method !== "POST") return end(405);
   const given = Buffer.from(String(token || "")), mine = Buffer.from(TOKEN);
   if (given.length !== mine.length || !crypto.timingSafeEqual(given, mine)) return end(403);
@@ -448,10 +451,14 @@ function focusWorker(req, res, id, token) {
   if (!w || typeof w.path !== "string" || !path.isAbsolute(w.path)) return end(404);
   if (focusing) return end(429); // one at a time: clicks cannot pile commands up
   focusing = true;
-  execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { timeout: 15000 }, err => { focusing = false; end(err ? 502 : 204); });
+  // execFile throws at once for an argument it cannot pass (a NUL in the path): that must not end the sync.
+  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { timeout: 15000 }, err => { focusing = false; end(err ? 502 : 204); }); }
+  catch { focusing = false; end(502); }
 }
 
-// Static server for the pages, read-only but for /focus: only .html, .js, and .md files inside the hub folder.
+// The server of loop mode. A claude-app hub gets its pages from it, read-only: only .html, .js, and .md files inside the
+// hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus: state.js and the token in
+// live.js stay off HTTP, where a page on another port of this machine could read them.
 function serve() {
   const http = require("http");
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
@@ -467,6 +474,9 @@ function serve() {
     const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
     if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
     if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
+    let app = false;
+    try { app = readState().runtime === "claude-app"; } catch {}
+    if (!app) { res.writeHead(404).end(); return; }
     const type = TYPES[path.extname(rel)];
     // The real path, so a link inside the hub folder cannot serve a file outside it.
     let file = null;

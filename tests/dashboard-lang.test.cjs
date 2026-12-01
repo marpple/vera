@@ -473,7 +473,7 @@ const openState = (more = {}) => {
   const row = (id, tone, extra) => ({ lane: "b", item: id, worktree: "wt", state: "coding", tone, ...extra });
   const bad = 'x"><b>';
   return { ...PROG, lang: "en", lanes: [{ name: "b", countsAsPr: true, items: [item("P1", "active"), item("P2", "active"), item("P3", "active"), item("P4", "review"), item(bad, "active")] }],
-    workers: [row("P1", "active", { path: "/w/p1", session: "local_p1-0a" }), row("P2", "active"), row("P3", "done", { path: "/w/old", session: "local_old" }), row("P3", "active", { path: "/w/p3", session: 'local_x" onclick="x' }),
+    workers: [row("P1", "active", { path: "/w/p1", session: "local_p1-0a" }), row("P2", "active", { path: "relative/p2" }), row("P3", "done", { path: "/w/old", session: "local_old" }), row("P3", "active", { path: "/w/p3", session: 'local_x" onclick="x' }),
       row("P4", "support", { path: "/w/p4", session: "local_p4" }), row(bad, "active", { path: "/w/bad", session: "local_bad" })], ...more };
 };
 const opens = html => Object.fromEntries(nowRows(html).map(x => [x.id, x.open]));
@@ -482,7 +482,7 @@ test("on Orca a working-now line offers its worker's session only when the sync 
   for (const lang of ["ko", "en"]) {
     const r = await render(current(), { states: [openState({ lang })], live: { at: ago(0.2), focus: FOCUS } }), t = r.table[lang];
     const button = id => `<button type="button" class="wn-open" data-focus="${id}" title="${t.openTip.orca}">${t.openSession}</button>`;
-    // P2's worker has no path; P3 follows its second worker, not the cleaned-up one; P4 is in review and its worker's worktree is still there.
+    // P2's worker has no absolute path; P3 follows its second worker, not the cleaned-up one; P4 is in review and its worker's worktree is still there.
     assert.deepStrictEqual(opens(r.html), { P1: button("P1"), P2: "", P3: button("P3"), P4: button("P4"), "x&quot;&gt;&lt;b&gt;": "" }, lang);
     assert.ok(nowRows(r.html).filter(x => x.id.startsWith("P")).every(x => x.tag === "a" && x.href === x.id), lang + ": the jump to the card stays on every line");
     assert.ok(!r.html.includes("/w/p1") && !r.html.includes(TOKEN), lang + ": neither the path nor the token is in the markup");

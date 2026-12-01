@@ -164,8 +164,14 @@ test("POST /focus shows a live worker's worktree in Orca, and nothing a request 
 
   const ok = `/focus/N1?t=${focus.token}`;
   assert.strictEqual(await post(ok), 204);
+  // An Orca hub's pages are file:// pages: nothing in the folder is served, so no page on another port reads the token.
+  for (const file of ["/live.js", "/state.js", "/"]) assert.strictEqual((await get(port, file)).status, 404, file);
+  const answer = await new Promise((resolve, reject) => http.request({ host: "127.0.0.1", port, path: ok, method: "POST" }, res => { res.resume(); resolve(res.headers["access-control-allow-origin"]); }).on("error", reject).end());
+  assert.strictEqual(answer, "*", "the file:// page may read the success");
+  const refused = await new Promise((resolve, reject) => http.request({ host: "127.0.0.1", port, path: "/focus/N1?t=x", method: "POST" }, res => { res.resume(); resolve(res.headers["access-control-allow-origin"]); }).on("error", reject).end());
+  assert.strictEqual(refused, undefined, "a refusal is not readable from another origin");
   assert.strictEqual(await post(ok, { "sec-fetch-site": "cross-site" }), 204, "a file:// page's request is cross-site: the token stands in");
-  assert.deepStrictEqual(shown(), Array(2).fill(`worktree activate --worktree path:${wt} --json`), "one fixed command, with the path from state.js");
+  assert.deepStrictEqual(shown(), Array(3).fill(`worktree activate --worktree path:${wt} --json`), "one fixed command, with the path from state.js");
 
   assert.strictEqual(await post("/focus/N1"), 403, "no token");
   assert.strictEqual(await post(`/focus/N1?t=${"0".repeat(32)}`), 403, "another token");
@@ -179,7 +185,7 @@ test("POST /focus shows a live worker's worktree in Orca, and nothing a request 
   assert.strictEqual(await post(`/focus/N1/extra?t=${focus.token}`), 404);
   fs.writeFileSync(path.join(h.dir, "state.js"), state({ runtime: "claude-app" }));
   assert.strictEqual(await post(ok), 404, "a claude-app hub has no Orca worktree to show");
-  assert.strictEqual(shown().length, 2, "no refused request ran the command");
+  assert.strictEqual(shown().length, 3, "no refused request ran the command");
   assert.strictEqual((await get(port, "/state.js", { "sec-fetch-site": "cross-site" })).status, 403, "the pages still refuse a cross-site read");
 });
 
