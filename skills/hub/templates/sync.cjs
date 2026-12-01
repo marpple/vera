@@ -529,11 +529,19 @@ function registryOf(worktree) {
   if (!out) throw new Error("git printed no common dir");
   return path.join(path.resolve(worktree, out), "vera-hubs");
 }
-// Rewrites the list with this hub folder in it or out of it, dropping folders that no longer hold a state.js.
+// Is the hub folder closed? A state.js that cannot be read is not: its line stays.
+function closedHub(dir) {
+  try {
+    const ctx = { window: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(dir, "state.js"), "utf8"), ctx, { timeout: 1000, microtaskMode: "afterEvaluate" });
+    return !!ctx.window.HUB_STATE && ctx.window.HUB_STATE.closed === true;
+  } catch { return false; }
+}
+// Rewrites the list with this hub folder in it or out of it, dropping folders that no longer hold a state.js or are closed.
 function keepRegistry(file, add) {
   let lines = [];
   try { lines = fs.readFileSync(file, "utf8").split("\n"); } catch (e) { if (e.code !== "ENOENT") throw e; }
-  const keep = [...new Set(lines.map(l => l.trim()).filter(l => l && l !== HUB && fs.existsSync(path.join(l, "state.js"))))];
+  const keep = [...new Set(lines.map(l => l.trim()).filter(l => l && l !== HUB && fs.existsSync(path.join(l, "state.js")) && !closedHub(l)))];
   if (add) keep.push(HUB);
   if (!keep.length) { fs.rmSync(file, { force: true }); return; }
   const tmp = `${file}.${process.pid}.tmp`;

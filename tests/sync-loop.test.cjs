@@ -218,3 +218,14 @@ test("the loop puts its line back when vera-hubs is removed or rewritten without
   await until("the line back after a rewrite without it", () => (r.read() || []).includes(h.dir));
   assert.deepStrictEqual(r.read(), [other.dir, h.dir], "the other hub's line is kept");
 });
+
+test("the loop drops the line of a hub folder whose state.js reads closed: true, and keeps one it cannot read", { timeout: 30000 }, async t => {
+  const h = hub(t), closed = hub(t), broken = hub(t), live = hub(t);
+  fs.writeFileSync(path.join(closed.dir, "state.js"), STATE(true));
+  fs.writeFileSync(path.join(broken.dir, "state.js"), "window.HUB_STATE = { closed: ");
+  const r = repoWithRegistry(t, [closed.dir, broken.dir, live.dir]);
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
+  h.start();
+  await until("the hub folder in vera-hubs", () => (r.read() || []).includes(h.dir));
+  assert.deepStrictEqual(r.read(), [broken.dir, live.dir, h.dir]);
+});

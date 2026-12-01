@@ -208,6 +208,8 @@ npx skills:
 npx skills remove hub
 ```
 
+While a hub is open, the plugin keeps a small `vera-hubs` file in the repo's git folder (`.git/vera-hubs`). It is removed when the last open hub closes, and it is safe to delete.
+
 ### Moving from ddevkim/vera
 
 Vera was first published in a marketplace named `vera` at `ddevkim/vera`. That marketplace is deprecated and gets no more releases. Remove the old install, then [install](#install) again. The skill keeps its name, `/vera:hub`, and a hub folder you already have is not touched.

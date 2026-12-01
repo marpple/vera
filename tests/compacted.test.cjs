@@ -137,8 +137,50 @@ test("hooks/hooks.json runs compacted.cjs on SessionStart after a compaction, an
   assert.strictEqual(entry.matcher, "compact");
   assert.strictEqual(entry.hooks.length, 1);
   assert.strictEqual(entry.hooks[0].type, "command");
+  assert.strictEqual(entry.hooks[0].timeout, 30, "a hook that hangs must not hold the session longer");
   const m = entry.hooks[0].command.match(/^node "\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)"$/);
   assert.ok(m, entry.hooks[0].command);
   assert.strictEqual(path.join(ROOT, m[1]), SCRIPT);
   assert.ok(fs.existsSync(SCRIPT));
+});
+
+// macOS keeps a folder's name in the form it was created in and matches either form, while git prints the on-disk form
+// and state.js holds what the hub typed: a Hangul folder name can differ only in Unicode normalization.
+for (const [disk, typed] of [["NFC", "NFD"], ["NFD", "NFC"]]) {
+  test(`a hubWorktree written in ${typed} matches a repo folder named in ${disk}`, t => {
+    const parent = tmp("compacted-nfc-");
+    const name = "repo-한글";
+    const r = path.join(parent, name.normalize(disk));
+    fs.mkdirSync(r);
+    if (!fs.existsSync(path.join(parent, name.normalize(typed)))) return t.skip("this filesystem keeps the two forms apart");
+    execFileSync("git", ["init", "-q", r]);
+    const h = hub(path.join(parent, name.normalize(typed)));
+    registry(r, [h]);
+    const res = run(json(r));
+    assert.strictEqual(res.status, 0, res.stderr);
+    assert.strictEqual(res.stdout, block(h, TRIMMED));
+  });
+}
+
+test("the trimlog line says whether trimlog.cjs ran, and asks the hub to run it when it did not", () => {
+  const { blockOf } = require(SCRIPT);
+  const h = path.join(os.tmpdir(), "some-hub");
+  const ran = blockOf(h, TRIMMED).split("\n");
+  assert.strictEqual(ran[3], `trimlog.cjs already ran: ${TRIMMED}`);
+  const not = blockOf(h, "").split("\n");
+  assert.strictEqual(not[3], "trimlog.cjs did not run: run it yourself as that paragraph says");
+  assert.ok(!not.join("\n").includes("already ran"));
+  assert.strictEqual(not.length, ran.length);
+});
+
+test("a state.js that queues promise jobs forever is skipped, and the script still ends with exit 0", () => {
+  const r = repo(), loop = hub(r), good = hub(r);
+  fs.writeFileSync(path.join(loop, "state.js"), "(function f(){ Promise.resolve().then(f) })();\n" + stateText(r, 45));
+  registry(r, [loop, good]);
+  const started = Date.now();
+  const res = spawnSync(process.execPath, [SCRIPT], { input: json(r), encoding: "utf8", cwd: os.tmpdir(), timeout: 15000 });
+  assert.strictEqual(res.signal, null, "the script did not end by itself");
+  assert.strictEqual(res.status, 0);
+  assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
+  assert.strictEqual(res.stdout, block(good, TRIMMED));
 });
