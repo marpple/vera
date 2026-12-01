@@ -19,6 +19,8 @@
   --idle-bg: rgba(0,0,0,.05);
   --serif: "Noto Serif KR", Georgia, "Times New Roman", serif;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* corner radius by the size of the box: a 20px box, a one-line chip, a box inside a card, a card, a pill */
+  --r-xs: .25rem; --r-sm: .375rem; --r-md: .5rem; --r-lg: .75rem; --r-full: 999rem;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #151515; --soft: #0b0b0b; --card: #1f1f1f;
@@ -39,31 +41,49 @@ h2 { font-size: 22px; line-height: 1.3; margin-bottom: 14px; }
 h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px; }
 /* overall progress: checkpoints reached over 8 per PR; green merged, clay reached but not merged */
 .prog { display: flex; align-items: center; gap: 12px; padding-top: 14px; }
-.prog-track { flex: 1 1 auto; min-width: 0; height: 10px; border-radius: 999px; background: var(--idle-bg); overflow: hidden; display: flex; }
+.prog-track { flex: 1 1 auto; min-width: 0; height: 10px; border-radius: var(--r-full); background: var(--idle-bg); overflow: hidden; display: flex; }
 .prog-done { background: var(--good); } .prog-move { background: var(--clay); }
 .prog-text { flex: 0 0 auto; font-size: 13px; color: var(--text-2); white-space: nowrap; } .prog-text b { color: var(--text); font-weight: 600; }
 .meta { font-size: 13px; color: var(--text-2); border-bottom: 1px solid var(--line); padding: 12px 0; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 20px; }
+/* working now: one row per agent at work, between the header line and the headline; the columns line up across rows */
+.wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.wn-h span { font-weight: 400; color: var(--text-3); }
+.wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto; column-gap: .625rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.wn-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: .5rem .75rem; font-size: 14px; color: inherit; text-decoration: none; }
+.wn-row + .wn-row { border-top: 1px solid var(--line); }
+a.wn-row:hover { background: var(--soft); }
+.wn-dot { width: .5rem; height: .5rem; border-radius: var(--r-full); background: var(--clay); position: relative; }
+.wn-dot.live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: wn-ping 1.8s ease-out infinite; }
+@keyframes wn-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wn-dot.live::after { animation: none; } }
+.wn-id { font-size: 13px; font-weight: 600; }
+.wn-say, .wn-tool { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wn-tool, .wn-age { font-size: 12px; color: var(--text-3); }
+.wn-age { text-align: right; white-space: nowrap; }
+.wn-row.t-watch .wn-dot { background: var(--watch); } .wn-row.t-watch .wn-age { color: var(--watch); }
+.wn-row.t-bad { background: var(--bad-bg); } .wn-row.t-bad .wn-dot { background: var(--bad); } .wn-row.t-bad .wn-say { color: var(--bad); }
+@media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto; } .wn-tool { display: none; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 20px; }
 .num { font-size: 40px; font-weight: 500; line-height: 1; white-space: nowrap; }
-.pill { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.pill { display: inline-block; border-radius: var(--r-full); padding: 2px 10px; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .good { color: var(--good); background: var(--good-bg); } .bad { color: var(--bad); background: var(--bad-bg); } .watch { color: var(--watch); background: var(--watch-bg); }
 .clay { color: var(--clay-strong); background: var(--clay-bg); } .idle { color: var(--text-2); background: var(--idle-bg); }
 section { margin-top: 28px; }
-.ask { margin-top: 14px; padding: 14px 18px; border-left: 4px solid var(--clay); background: var(--clay-bg); border-radius: 10px; font-size: 16px; }
+.ask { margin-top: 14px; padding: 14px 18px; border-left: 4px solid var(--clay); background: var(--clay-bg); border-radius: 0 var(--r-md) var(--r-md) 0; font-size: 16px; }
 .ask b { color: var(--clay-strong); }
 .ask.calm { border-left-color: var(--good); background: var(--good-bg); }
 /* the developer's to-do list: one row per thing only they can do */
 ol.todo { list-style: none; padding: 0; margin: 10px 0 0; counter-reset: todo; }
 ol.todo li { counter-increment: todo; padding: 10px 0 10px 34px; border-top: 1px solid var(--line); position: relative; font-size: 15px; }
-ol.todo li::before { content: counter(todo); position: absolute; left: 0; top: 10px; width: 24px; height: 24px; border-radius: 999px; background: var(--clay-strong); color: #fff; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+ol.todo li::before { content: counter(todo); position: absolute; left: 0; top: 10px; width: 24px; height: 24px; border-radius: var(--r-full); background: var(--clay-strong); color: #fff; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 ol.todo .how { font-size: 13px; color: var(--text-2); margin-top: 4px; }
 ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
-.opt { border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; font-size: 13px; background: var(--card); }
+.opt { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px 8px; font-size: 13px; background: var(--card); }
 .opt.rec { border-color: var(--clay); }
 .refs { margin-top: 12px; font-size: 13px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 4px 14px; }
 /* stage strip: where every PR is, left to right */
 .stages { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
-.stage { flex: 1 1 110px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.stage { flex: 1 1 110px; border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; background: var(--card); }
 .stage .n { font-size: 28px; font-weight: 500; line-height: 1.1; }
 .stage .lbl { font-size: 13px; color: var(--text-2); }
 .stage .ids { font-size: 13px; margin-top: 4px; min-height: 18px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
@@ -76,7 +96,7 @@ ul.know { margin: 14px 0 0; padding: 0 0 0 20px; font-size: 15px; } ul.know li {
 .lane { margin-bottom: 18px; }
 .lane-h { font-size: 13px; color: var(--text-2); margin-bottom: 8px; font-weight: 600; }
 .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
-.node { min-width: 180px; flex: 1 1 180px; max-width: 260px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.node { min-width: 180px; flex: 1 1 180px; max-width: 260px; border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; background: var(--card); }
 .node.s-merged { border-color: var(--good); }
 .node.s-active, .node.s-pr, .node.s-hub { border-color: var(--clay); box-shadow: 0 0 0 2px var(--clay-bg); }
 .node.s-review { border-color: var(--watch); box-shadow: 0 0 0 2px var(--watch-bg); }
@@ -101,7 +121,7 @@ table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 14p
 th, td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: center; }
 th { font-size: 13px; color: var(--text-2); font-weight: 600; }
 td.l, th.l { text-align: left; }
-.box { display: inline-flex; width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--line); align-items: center; justify-content: center; vertical-align: middle; }
+.box { display: inline-flex; width: 20px; height: 20px; border-radius: var(--r-xs); border: 1.5px solid var(--line); align-items: center; justify-content: center; vertical-align: middle; }
 .box.on { background: var(--good); border-color: var(--good); }
 .box.now { border-color: var(--clay); background: var(--clay-bg); }
 .box.late { border-color: var(--bad); border-style: dashed; }
@@ -158,7 +178,8 @@ const L10N = {
     hubGoes: "허브가 이어서 진행", level: { medium: "자율 단계: 중간", high: "자율 단계: 높음" },
     levelTip: { medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
-    progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`
+    progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
+    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`
   },
   en: {
     lang: "en", docTitle: t => `${t} progress`,
@@ -196,7 +217,8 @@ const L10N = {
     hubGoes: "Hub carries on", level: { medium: "Autonomy: medium", high: "Autonomy: high" },
     levelTip: { medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
-    progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`
+    progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
+    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`
   }
 };
 let T = L10N.ko;
@@ -311,16 +333,46 @@ function render() {
     : todoN ? T.headTodo(S.title, S.owner, todoN) : T.headNone(S.title, S.owner);
 
   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
-  const liveSignal = (w, item) => {
-    if (w.wait) return `<span class="pill bad">${esc(waitLabel(w))}</span>`;
-    if (item && item.waiting) return ""; // the hub marked a legitimate wait; node() shows it
-    if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return ""; // it reported; the hub has not read it yet
+  // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
+  const signal = (w, item) => {
+    if (w.wait) return ["bad", waitLabel(w)];
+    if (item && item.waiting) return null; // the hub marked a legitimate wait; node() shows it
+    if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return null; // it reported; the hub has not read it yet
     const m = mins(w.at);
     const itemStatus = item ? item.status : "";
-    if (w.state !== "working" && itemStatus === "active" && m >= STOPPED_MIN) return `<span class="pill watch">${T.stopped(m)}</span>`;
-    if (w.state === "working" && m >= SAME_STEP_MIN) return `<span class="pill watch">${T.sameStep(m)}</span>`;
-    return "";
+    if (w.state !== "working" && itemStatus === "active" && m >= STOPPED_MIN) return ["watch", T.stopped(m)];
+    if (w.state === "working" && m >= SAME_STEP_MIN) return ["watch", T.sameStep(m)];
+    return null;
   };
+  const liveSignal = (w, item) => { const s = signal(w, item); return s ? `<span class="pill ${s[0]}">${esc(s[1])}</span>` : ""; };
+  // Working now: every agent at work, one line each. A worker counts while it does item work (tone active), was just found
+  // started, runs again after its worker_done, or waits at a prompt. An item in review counts for its reviewer, which
+  // live.js does not follow: its line shows the status, and the item's own worker only when that worker waits at a prompt.
+  const fresh = id => Object.prototype.hasOwnProperty.call(NEW, id);
+  const agentOf = id => {
+    const i = items[id], rows = S.workers.filter(x => x && String(x.item) === id);
+    const sw = rows.find(x => x.tone !== "done") || rows[0]; // a replacement worker's row, not the cleaned-up one before it
+    const inReview = !!i && i.status === "review";
+    return { i, sw, inReview, w: W[id] && (!inReview || W[id].wait) ? W[id] : null };
+  };
+  const atWork = id => {
+    const { i, sw, w, inReview } = agentOf(id);
+    if ((i && i.status === "merged") || (sw && sw.tone === "done") || !(i || fresh(id))) return false; // a row without its item is stale
+    return !!(fresh(id) || (sw && sw.tone === "active") || inReview || (w && (w.wait || w.state === "working")));
+  };
+  const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
+  const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
+    const { i, sw, w, inReview } = agentOf(id);
+    const started = fresh(id) && (!i || i.status === "todo"); // found running before the hub recorded it
+    const sig = w ? signal(w, started ? { ...i, status: "active" } : i) : null;
+    const tone = sig ? sig[0] : inReview ? "watch" : "clay";
+    const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
+    const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
+    const live = w && w.state === "working" && !sig;
+    const tag = okId(id) && CARDS.has(id) ? ["a", ` href="#i-${id}"`] : ["div", ""];
+    return { tone, html: `<${tag[0]} class="wn-row t-${tone}"${tag[1]}><span class="wn-dot${live ? " live" : ""}"></span><span class="wn-id">${esc(id)}</span><span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span></${tag[0]}>` };
+  }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
+  const now = nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}</span></div><div class="wn">${nowRows.map(r => r.html).join("")}</div>` : "";
   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
   const ciPill = i => {
     const p = i.pr && P[i.pr];
@@ -395,6 +447,7 @@ function render() {
 ${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
 <div class="meta"><span>${T.meta(esc(S.title), esc(S.owner), esc(S.baseSha))}${typeof S.project === "string" && S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages ? ` · ${T.projectStage(S.stage, S.stages, esc(S.project))}` : ""}${LEVEL === "low" ? "" : ` · <span title="${esc(T.levelTip[LEVEL])}">${T.level[LEVEL]}</span>`}</span><span>${T.updated(esc(S.updatedAt))} · ${sync}${syncErr}</span></div>
+${now}
 <h1>${esc(headline)}</h1>
 ${asks}
 <div class="stages">${stages}</div>
