@@ -211,10 +211,10 @@ const page = (css, body, script = "") => `<!doctype html><html lang="en"><head><
 body { margin: 0; background: #fff; color: var(--text); font: 15px/1.45 var(--sans); }
 .wrap { width: 900px; padding: 24px; position: relative; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-.pill { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.pill { display: inline-block; border-radius: var(--r-full); padding: 1px 9px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .good { color: var(--good); background: var(--good-bg); } .bad { color: var(--bad); background: var(--bad-bg); }
 .clay { color: var(--clay-strong); background: var(--clay-bg); } .idle { color: var(--text-2); background: var(--idle-bg); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 14px 16px; }
 ${css}</style></head><body><div class="wrap">${body}</div>${script}</body></html>`;
 
 const ARROW = dir => `<svg width="76" height="12" viewBox="0 0 76 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${
@@ -231,19 +231,19 @@ const HUB_FLOW = page(`
 .card.you-soft { background: var(--bad-bg); border-color: transparent; box-shadow: none; }
 .card.hub { border-color: var(--clay); box-shadow: 0 0 0 2px var(--clay-bg); }
 .do { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; } .do + .do { margin-top: 12px; }
-.n { flex: 0 0 22px; height: 22px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+.n { flex: 0 0 22px; height: 22px; border-radius: var(--r-full); background: var(--bad); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
 .k { font-size: 12px; font-weight: 600; color: var(--bad); margin-bottom: 6px; }
 ul.l { margin: 0; padding-left: 18px; font-size: 14px; } ul.l li { margin: 2px 0; }
 ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 ol.steps li { counter-increment: s; position: relative; padding: 9px 0 9px 32px; font-size: 14px; line-height: 1.4; border-top: 1px solid var(--line); }
 ol.steps li:first-child { border-top: 0; padding-top: 0; }
-ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 9px; width: 22px; height: 22px; border-radius: 999px; background: var(--clay-strong); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 9px; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--clay-strong); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
 ol.steps li:first-child::before { top: 0; }
 .gut { display: flex; flex-direction: column; justify-content: center; gap: 56px; padding: 44px 8px 0; }
 .arr { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; line-height: 1.3; color: var(--text-2); text-align: center; }
 .arr svg { color: var(--text-3); }
 .lane-h { font-size: 12px; font-weight: 600; color: var(--text-2); }
-.node { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: var(--card); }
+.node { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; background: var(--card); }
 .node.good { border-color: var(--good); box-shadow: 0 0 0 2px var(--good-bg); background: var(--card); }
 .node.clay { border-color: var(--clay); box-shadow: 0 0 0 2px var(--clay-bg); background: var(--card); }
 .node.bad { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad-bg); background: var(--card); }
@@ -309,8 +309,8 @@ const CHECKPOINTS = page(`
 .g small { font-weight: 400; color: var(--text-2); }
 .row { position: relative; margin-top: 14px; }
 .row::before { content: ""; position: absolute; left: 6%; right: 6%; top: 25px; border-top: 2px solid var(--line); }
-.step { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 12px 8px 10px; text-align: center; }
-.step .c { width: 28px; height: 28px; margin: 0 auto 8px; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+.step { position: relative; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); padding: 12px 8px 10px; text-align: center; }
+.step .c { width: 28px; height: 28px; margin: 0 auto 8px; border-radius: var(--r-full); color: #fff; font-size: 13px; font-weight: 600; display: grid; place-items: center; }
 .step .lbl { font-size: 14px; font-weight: 600; line-height: 1.25; }
 .step .sub { font-size: 12px; color: var(--text-2); line-height: 1.3; margin-top: 4px; }
 .worker { --tone: var(--clay-strong); --tone-bg: var(--clay-bg); }

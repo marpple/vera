@@ -397,3 +397,65 @@ test("the project name is escaped", async () => {
   const html = (await renderStaged({ ...STAGED, project: "<img src=x onerror=1>" }, "en")).html;
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
 });
+
+// Working now: one line per agent at work, between the header line and the headline.
+const nowList = html => (html.match(/<div class="wn">([\s\S]*?)<\/div>\n<h1>/) || [])[1] || "";
+const nowRows = html => [...nowList(html).matchAll(/<(a|div) class="wn-row t-(\w+)"(?: href="#i-([\w-]+)")?><span class="wn-dot( live)?"><\/span><span class="wn-id">([^<]*)<\/span><span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><span class="wn-age">([^<]*)<\/span>/g)]
+  .map(m => ({ tag: m[1], tone: m[2], href: m[3], live: !!m[4], id: m[5], say: m[6], tool: m[7], age: m[8] }));
+
+test("the working-now list holds every agent at work, prompt waits first, then what to watch", async () => {
+  for (const lang of ["ko", "en"]) {
+    const r = await renderVariant(current(), VARIANTS.full, lang), t = r.table[lang], rows = nowRows(r.html);
+    // A6, A4, A5 wait at a prompt; A3 and A12 are in review; A1 was found started; A2 does item work.
+    // A7's worker is done and has no live entry, and A11 has no worker row, so neither is listed.
+    assert.deepStrictEqual(rows.map(x => x.tone + " " + x.id), ["bad A6", "bad A4", "bad A5", "watch A3", "watch A12", "clay A1", "clay A2"], lang);
+    assert.ok(r.html.includes('<div class="wn-h">' + t.nowH + "<span>" + t.nowCount(7) + "</span></div>"), lang + ": heading with the count");
+    const by = Object.fromEntries(rows.map(x => [x.id, x]));
+    assert.deepStrictEqual([by.A2.say, by.A2.tool, by.A2.age], ["Looking.", "Bash: ls", t.minAgo(10)], lang + ": the worker's last sentence, its command, its age");
+    assert.strictEqual(by.A5.say, t.waitReason("Allow push?"), lang + ": a wait says what it waits for");
+    assert.strictEqual(by.A4.tool, "", lang + ": a wait names its command once, in the sentence");
+    assert.strictEqual(by.A1.say, t.startedNew, lang + ": a worker the hub has not recorded yet");
+    // The reviewer is not in live.js: a review line shows the status alone, never the item's own worker.
+    assert.deepStrictEqual([by.A3.say, by.A3.age, by.A3.live, by.A12.age], [t.st.review, "", false, ""], lang + ": a review line");
+    assert.ok(!by.A4.live && !by.A6.live, lang + ": a waiting worker's dot is still");
+    assert.ok(rows.every(x => x.tag === "a" && x.href === x.id), lang + ": each line jumps to its card");
+    assert.ok(r.html.indexOf('<div class="meta">') < r.html.indexOf('<div class="wn-h">'), lang + ": below the header line");
+  }
+});
+
+test("the working-now dot moves only for a worker that is working with nothing to flag", async () => {
+  const s = { ...PROG, lang: "en", lanes: AUTO.lanes, workers: [{ lane: "b", item: "P1", worktree: "wt-p1", state: "Writing <the> code", tone: "active" }, { lane: "b", item: "R1", worktree: "wt-r1", state: "waiting", tone: "support" }] };
+  const rows = live => render(current(), { states: [s], live }).then(r => nowRows(r.html).map(x => [x.id, x.live, x.say]));
+  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { P1: { state: "working", at: ago(1), say: "Running tests" } } }), [["P1", true, "Running tests"]]);
+  // Without live.js the hub's own sentence for the worker shows, escaped; a support worker that is not running is left out.
+  assert.deepStrictEqual(await rows(undefined), [["P1", false, "Writing &lt;the&gt; code"]]);
+  assert.deepStrictEqual((await render(current(), { states: [s], live: { at: ago(0.2), workers: { P1: { state: "working", at: ago(40) } } } }).then(r => nowRows(r.html)))
+    .map(x => [x.id, x.tone, x.live, x.age]), [["P1", "watch", false, "Same step for 40 min"]], "a watch signal takes the age's place and stills the dot");
+  // A support worker that runs again (a rebase, review fixes) is at work.
+  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { R1: { state: "working", at: ago(1) } } }), [["P1", false, "Writing &lt;the&gt; code"], ["R1", true, "waiting"]]);
+});
+
+test("no agent at work, or a closed run, draws no working-now list", async () => {
+  const none = (await render(current(), { states: [PROG], live: undefined })).html;
+  const closed = (await render(current(), { states: [{ ...SAMPLE, closed: true }], live: LIVE })).html;
+  for (const [name, html] of [["no worker", none], ["closed", closed]]) assert.ok(!html.includes("wn-h") && !html.includes('class="wn"'), name);
+});
+
+test("the working-now list follows the worker row that is not done, whatever the id's type", async () => {
+  const lanes = [{ name: "b", countsAsPr: true, items: [item("P1", "active"), item(7, "active"), item("D1", "pr", { pr: 3 }), item("M1", "merged", { pr: 4 })] }];
+  const row = (id, tone, state) => ({ lane: "b", item: id, worktree: "wt", state, tone });
+  // P1's first worker was cleaned up and a second one started; 7 is a numeric id; D1's and M1's workers are done but still in live.js.
+  const s = { ...PROG, lang: "en", lanes, workers: [row("P1", "done", "gone"), row("P1", "active", "Second try"), row(7, "active", "Numeric"), row("D1", "done", "gone"), row("M1", "support", "x")] };
+  const live = { at: ago(0.2), workers: { P1: { state: "working", at: ago(1), wait: "Allow?" }, D1: { state: "working", at: ago(1), wait: "Allow?" }, M1: { state: "working", at: ago(1) } } };
+  const rows = nowRows((await render(current(), { states: [s], live })).html);
+  assert.deepStrictEqual(rows.map(x => [x.id, x.tone, x.say]), [["P1", "bad", "Waiting for input: Allow?"], ["7", "clay", "Numeric"]]);
+});
+
+test("a working-now line whose id cannot be a link target is plain text, escaped", async () => {
+  const bad = 'x"><b>';
+  const s = { ...PROG, lang: "en", lanes: [{ name: "b", countsAsPr: true, items: [item(bad, "active")] }], workers: [{ lane: "b", item: bad, worktree: "wt", state: "coding", tone: "active" }] };
+  const html = (await render(current(), { states: [s], live: { at: ago(0.2), discovered: { Z9: { path: "/w/z9" } }, workers: { Z9: { state: "idle", at: ago(20) } } } })).html;
+  assert.ok(html.includes('<div class="wn-row t-clay"><span class="wn-dot"></span><span class="wn-id">x&quot;&gt;&lt;b&gt;</span>'), "no href, escaped id");
+  // A worker found running that state.js does not know yet: no card to jump to, and it is flagged when it stops.
+  assert.deepStrictEqual(nowRows(html).filter(x => x.id === "Z9").map(x => [x.tag, x.tone, x.age]), [["div", "watch", "Worker stopped 20 min"]]);
+});
