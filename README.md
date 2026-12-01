@@ -112,6 +112,8 @@ The dashboard opens in an Orca tab, or in the Claude desktop app's browser pane,
 
 ![The Vera hub dashboard with to-dos, the stage strip, the lanes, and the checkpoint table](docs/dashboard.png)
 
+In Claude Code the plugin also runs a hook after every compaction: it trims the hub's log and reminds the hub of the steps it takes after a compaction, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
+
 ### Autonomy levels
 
 Tell the hub at the start, or at any time, to run at another level.

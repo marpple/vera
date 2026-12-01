@@ -5,7 +5,9 @@
    - `orca orchestration worker-list`, `task-list`, and `inbox` for the hub's Run, so it sees workers the hub has not
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
    - every 4th cycle `gh pr view` for each open PR (CI),
-   and writes live.js. dashboard.html re-reads live.js every 5 s. It writes only live.js and sync.pid; state.js stays the hub's.
+   and writes live.js. dashboard.html re-reads live.js every 5 s. It writes only live.js, sync.pid, and, in loop mode, this hub
+   folder's line in vera-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
+   compaction hook reads), removed again at closed: true; state.js stays the hub's.
    With state.js runtime "claude-app" (references/claude-app.md) it reads each worker's Claude Code transcript instead of Orca
    (the newest .jsonl in the home directory's .claude/projects/<worktree path, non-alphanumerics as "-">) for its activity and the VERA messages it sent,
    and in loop mode serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port), because the app's
@@ -519,6 +521,38 @@ function isSync(pid) {
 }
 const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 
+// vera-hubs: one open hub folder per line, in the git common dir of the hub's hubWorktree. scripts/compacted.cjs (the
+// plugin's compaction hook) reads it to find the hub of the session's folder. Only the loop keeps it.
+function registryOf(worktree) {
+  const out = execFileSync("git", ["-C", worktree, "rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  if (!out) throw new Error("git printed no common dir");
+  return path.join(path.resolve(worktree, out), "vera-hubs");
+}
+// Rewrites the list with this hub folder in it or out of it, dropping folders that no longer hold a state.js.
+function keepRegistry(file, add) {
+  let lines = [];
+  try { lines = fs.readFileSync(file, "utf8").split("\n"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  const keep = [...new Set(lines.map(l => l.trim()).filter(l => l && l !== HUB && fs.existsSync(path.join(l, "state.js"))))];
+  if (add) keep.push(HUB);
+  if (!keep.length) { fs.rmSync(file, { force: true }); return; }
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, keep.join("\n") + "\n");
+  fs.renameSync(tmp, file);
+}
+const registered = new Map(); // hubWorktree → its vera-hubs file, or null when that failed (tried once per hubWorktree)
+function register(S) {
+  const wt = S.hubWorktree;
+  if (typeof wt !== "string" || !wt || registered.has(wt)) return; // no hubWorktree (claude-app, or before step 5): nothing to register
+  registered.set(wt, null);
+  try { const file = registryOf(wt); keepRegistry(file, true); registered.set(wt, file); }
+  catch (e) { console.error(new Date().toISOString(), "vera-hubs:", oneLine(e.stderr || e.message, 120)); }
+}
+function unregister(S) {
+  const files = new Set([...registered.values()].filter(Boolean));
+  try { if (typeof S.hubWorktree === "string" && S.hubWorktree) files.add(registryOf(S.hubWorktree)); } catch {}
+  for (const file of files) { try { keepRegistry(file, false); } catch {} }
+}
+
 if (require.main !== module) {
   module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript }; // loaded by tests: export the pure functions, start nothing
 } else if (process.argv.includes("--wait")) {
@@ -553,7 +587,8 @@ if (require.main !== module) {
     if (missing >= MISSING_CYCLES) stop();
     let S = null;
     try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
-    if (S && S.closed) stop(); // the hub set closed: true after the final sweep
+    if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
+    if (S) register(S);
     if (S && S.runtime === "claude-app" && !serving) { serving = true; serve(); } // once state.js reads as a claude-app hub
     setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
   };

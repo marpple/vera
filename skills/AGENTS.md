@@ -47,6 +47,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem; installs nothing |
 | `allow.cjs` | Writes a worker's permission rules for an autonomy level into its worktree, and takes them back |
 | `protocolhash.cjs` | Hashes the text a hub's `protocol.md` is written from, so a resumed hub can tell the worker protocol changed |
+| `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: runs `trimlog.cjs` for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, and reminds the hub of "After a compaction"; prints nothing anywhere else |
 | `trimlog.cjs` | Moves the log lines after the 30th out of a hub's `state.js` into `log.md`, and changes nothing else |
 | `verdict.cjs` | Reads a saved review verdict: records the round in the walkthrough's `review`, prints the blocking findings, and prints the `REVIEW:` message for the worker |
 
@@ -57,7 +58,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `dashboard.html` | The dashboard page; draws `state.js` and `live.js` |
 | `walkthrough.html` | The walkthrough page for one round of one item |
 | `state.js` | The sample state; the only template the hub fills and then edits |
-| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops |
+| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs` |
 | `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head |
 | `diffhash.cjs` | The changed-lines hash of a PR that the review and the merge compare |
 

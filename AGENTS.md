@@ -16,6 +16,7 @@ Three folders have their own guide, with a table of the files in them: `skills/A
 - `skills/hub/scripts/`: scripts the hub runs from this skill's folder, never copied.
 - The worker protocol: the parts of `skills/hub/references/` that `skills/hub/scripts/protocolhash.cjs` hashes. A hub that resumes after one of them changed sends the new text to its live workers, so write each rule to hold for a worker that started under the old one.
 - `docs/`: the images `README.md` shows. `docs/render.cjs` makes all of them from `skills/hub/templates/dashboard.html`, `skills/hub/templates/walkthrough.html`, and one sample feature. After a change that a user would see in either page, or in what the diagrams draw (the autonomy levels in `skills/hub/SKILL.md`, `skills/hub/references/review.md`), run `node docs/render.cjs` and commit the images with the change. Draw a new diagram in `docs/render.cjs`, in the pages' own style, not in Mermaid.
+- `hooks/`: the plugin's Claude Code hooks. `hooks.json` runs `skills/hub/scripts/compacted.cjs` after every compaction. A hook runs in every session of every user who has the plugin, so it must print nothing outside a hub and never fail.
 - `.claude-plugin/`: the plugin and marketplace manifests. Change `version` in `.claude-plugin/plugin.json` only in a release pull request.
 - `skills/hub/agents/openai.yaml`: how Codex shows the skill. It keeps the hub direct-invocation only, as the frontmatter of `skills/hub/SKILL.md` does on Claude Code.
 

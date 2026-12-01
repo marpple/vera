@@ -1,0 +1,8 @@
+{
+  "description": "After a compaction, trims an open hub's log and tells the hub to run its compaction steps.",
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "compact", "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/hub/scripts/compacted.cjs\"" } ] }
+    ]
+  }
+}
