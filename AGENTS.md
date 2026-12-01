@@ -6,6 +6,7 @@ Vera is a set of agent skills shipped as one plugin for Claude Code and Codex. T
 
 - Run `node --test` from the repo root before you push. CI runs the same command on Node 18 (the oldest `README.md` allows) and Node 26, and there is no build step.
 - Many tests read the instruction text itself (`tests/skill-text.test.cjs`, `tests/readme.test.cjs`). When you reword a sentence a test quotes, change the test in the same commit and say why in the PR.
+- The tests cannot show what a hub does over a long session, such as a compaction or a resume. For a change to that, run a real hub in the sandbox repo: see "Trying a change in a real hub" in `tests/AGENTS.md`.
 
 ## Where things live
 

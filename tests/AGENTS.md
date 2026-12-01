@@ -1,7 +1,7 @@
 # tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-11-24 · **Updated:** 2026-11-24
+**Generated:** 2026-11-24 · **Updated:** 2026-12-01
 
 ## Purpose
 
@@ -77,3 +77,14 @@ Every test must pass on Node 18 and on Node 26, which is what CI runs. To run on
 ## Manual Notes
 
 Notes under this heading are written by people and kept when this file is regenerated.
+
+### Trying a change in a real hub
+
+`node --test` cannot show what a hub does over a long session: a compaction, a resume, a stage that closes and the next one that starts, a review that goes several rounds. For a change to one of those, run a real hub before the release.
+
+`marpple/vera-sandbox` exists for this. It is a private repo for maintainers: a small notes CLI in plain Node with its own CI and its own `AGENTS.md`, where a hub can start real workers, open real pull requests, and merge them. Nothing in it is used anywhere else, so ask the hub for any feature of the notes CLI that is large enough for the case you want to see.
+
+- **Load only the copy under test.** With the installed plugin on as well, you cannot tell which hub runs. In your clone of the sandbox, turn the install off with `"enabledPlugins": { "vera@mco": false }` in `.claude/settings.local.json`, and start Claude Code there with `--plugin-dir <your vera worktree>`. To check a release as users get it, turn the install on again and leave `--plugin-dir` out.
+- **Bring a compaction on early.** Start the session with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=<percent>` to make Claude Code compact at a smaller share of the context window, so a hub with two or three pull requests reaches an automatic compaction.
+- **Say what you saw.** Put the hub's steps and what it printed under `## Verification` in the pull request, and say plainly which cases you did not reach.
+- **Leave it clean.** Close the hub, check that no worker, worktree, or branch is left, and delete the hub folder. `main` there stays green, and a feature you dropped halfway leaves no open pull request.
