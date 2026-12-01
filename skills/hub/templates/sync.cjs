@@ -10,8 +10,11 @@
    compaction hook reads), removed again at closed: true; state.js stays the hub's.
    With state.js runtime "claude-app" (references/claude-app.md) it reads each worker's Claude Code transcript instead of Orca
    (the newest .jsonl in the home directory's .claude/projects/<worktree path, non-alphanumerics as "-">) for its activity and the VERA messages it sent,
-   and in loop mode serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port), because the app's
-   browser pane shows file:// pages outside the project only as static snapshots.
+   because the app's browser pane shows file:// pages outside the project only as static snapshots.
+   In loop mode it serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port). On an Orca hub the same
+   server takes one request that is not a read, POST /focus/<item id>?t=<token>, from the dashboard's "Open session": it
+   runs `orca worktree activate` for the path state.js holds for that item's live worker. live.js carries the port and
+   the token (focus), so the file:// page can ask and another site cannot.
 
    node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true,
                                 state.js has been missing for 4 cycles, or sync.pid names another process
@@ -32,6 +35,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const vm = require("vm");
+const crypto = require("crypto");
 const { execFile, execFileSync } = require("child_process");
 
 const HUB = __dirname;
@@ -423,7 +427,31 @@ function waitForWorkers(now) {
   tick();
 }
 
-// Read-only static server for the pages: only .html, .js, and .md files inside the hub folder.
+// ---- end of the Claude app runtime ----
+
+// The one thing a page can make the sync do: show a worker's worktree in Orca (the dashboard's "Open session").
+// The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
+// request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
+// the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
+const TOKEN = crypto.randomBytes(16).toString("hex");
+let focusing = false;
+function focusWorker(req, res, id, token) {
+  const end = code => res.writeHead(code, { "access-control-allow-origin": "*", "cache-control": "no-store" }).end(); // the page reads only the status
+  if (req.method !== "POST") return end(405);
+  const given = Buffer.from(String(token || "")), mine = Buffer.from(TOKEN);
+  if (given.length !== mine.length || !crypto.timingSafeEqual(given, mine)) return end(403);
+  let w = null;
+  try {
+    const S = readState();
+    if (S.runtime !== "claude-app" && !S.closed) w = rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
+  } catch {}
+  if (!w || typeof w.path !== "string" || !path.isAbsolute(w.path)) return end(404);
+  if (focusing) return end(429); // one at a time: clicks cannot pile commands up
+  focusing = true;
+  execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { timeout: 15000 }, err => { focusing = false; end(err ? 502 : 204); });
+}
+
+// Static server for the pages, read-only but for /focus: only .html, .js, and .md files inside the hub folder.
 function serve() {
   const http = require("http");
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
@@ -432,10 +460,13 @@ function serve() {
     // Only this machine's own pages: a Host other than 127.0.0.1/localhost is DNS rebinding, and a cross-site
     // request is another site pulling state.js in with <script src>.
     const host = String(req.headers.host || "").replace(/:\d+$/, "");
-    if (!["127.0.0.1", "localhost"].includes(host) || req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-    let rel;
-    try { rel = decodeURIComponent(new URL(`http://x${req.url}`).pathname).replace(/^\/+/, "") || "dashboard.html"; }
+    if (!["127.0.0.1", "localhost"].includes(host)) { res.writeHead(403).end(); return; }
+    let rel, url;
+    try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
     catch { res.writeHead(400).end(); return; }
+    const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
+    if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
+    if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
     const type = TYPES[path.extname(rel)];
     // The real path, so a link inside the hub folder cannot serve a file outside it.
     let file = null;
@@ -453,7 +484,6 @@ function serve() {
     console.log(`serving http://127.0.0.1:${server.address().port}/dashboard.html`);
   });
 }
-// ---- end of the Claude app runtime ----
 
 async function syncPrs(S, errors) {
   const items = arr(S.lanes).flatMap(l => arr(l.items)).filter(i => i.pr && i.status !== "merged");
@@ -504,7 +534,8 @@ async function syncOnce(withGh) {
   const workers = await syncWorkers(S, ps, discovered, errors);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
   prev = { workers: ps ? workers : prev.workers, prs, discovered, hub };
-  writeLive({ at: new Date().toISOString(), cycleMs: Date.now() - started, ...prev, errors });
+  const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
+  writeLive({ at: new Date().toISOString(), cycleMs: Date.now() - started, ...prev, ...focus, errors });
   return S;
 }
 
@@ -604,7 +635,7 @@ if (require.main !== module) {
     try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
     if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
     if (S) register(S);
-    if (S && S.runtime === "claude-app" && !serving) { serving = true; serve(); } // once state.js reads as a claude-app hub
+    if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
   };
   loop();

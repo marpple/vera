@@ -48,10 +48,14 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 /* working now: one row per agent at work, between the header line and the headline; the columns line up across rows */
 .wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .wn-h span { font-weight: 400; color: var(--text-3); }
-.wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto; column-gap: .625rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
-.wn-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: .5rem .75rem; font-size: 14px; color: inherit; text-decoration: none; }
+.wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto auto; column-gap: .625rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.wn-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: .5rem .75rem; font-size: 14px; position: relative; }
 .wn-row + .wn-row { border-top: 1px solid var(--line); }
-a.wn-row:hover { background: var(--soft); }
+/* two clicks on a row: anywhere on it jumps to the item's card (the id's link, stretched over the row), and the button at its end opens the worker's session */
+a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: ""; position: absolute; inset: 0; }
+.wn-row:has(a.wn-id):hover { background: var(--soft); }
+.wn-open { position: relative; z-index: 1; font: inherit; font-size: 12px; line-height: 1.4; padding: .125rem .5rem; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--card); color: var(--text-2); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.wn-open:hover { color: var(--text); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
 .wn-dot { width: .5rem; height: .5rem; border-radius: var(--r-full); background: var(--clay); position: relative; }
 .wn-dot.live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: wn-ping 1.8s ease-out infinite; }
 @keyframes wn-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
@@ -62,7 +66,7 @@ a.wn-row:hover { background: var(--soft); }
 .wn-age { text-align: right; white-space: nowrap; }
 .wn-row.t-watch .wn-dot { background: var(--watch); } .wn-row.t-watch .wn-age { color: var(--watch); }
 .wn-row.t-bad { background: var(--bad-bg); } .wn-row.t-bad .wn-dot { background: var(--bad); } .wn-row.t-bad .wn-say { color: var(--bad); }
-@media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto; } .wn-tool { display: none; } }
+@media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .wn-tool { display: none; } }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 20px; }
 .num { font-size: 40px; font-weight: 500; line-height: 1; white-space: nowrap; }
 .pill { display: inline-block; border-radius: var(--r-full); padding: 2px 10px; font-size: 13px; font-weight: 500; white-space: nowrap; }
@@ -179,7 +183,8 @@ const L10N = {
     levelTip: { medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
-    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`
+    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`,
+    toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함"
   },
   en: {
     lang: "en", docTitle: t => `${t} progress`,
@@ -218,7 +223,8 @@ const L10N = {
     levelTip: { medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
-    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`
+    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`,
+    toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open"
   }
 };
 let T = L10N.ko;
@@ -249,6 +255,16 @@ const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(
 const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
 const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
 const okId = id => /^[A-Za-z0-9_-]+$/.test(String(id || ""));
+const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude app takes in claude://code/continue?session=
+// live.js focus: where the sync takes "Open session" on an Orca hub (sync.cjs, POST /focus). Null when no sync serves it.
+const focusAt = () => { const f = L && L.focus; return f && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
+// "Open session" on a working-now row. On the Claude app a link the app handles itself; on Orca a button that asks the
+// sync, which runs one fixed orca command with the path state.js holds. Empty when the row has no live worker to show.
+const openSession = (id, sw) => {
+  if (!okId(id) || !sw || sw.tone === "done") return "";
+  if (S.runtime === "claude-app") return APP_SESSION.test(String(sw.session || "")) ? `<a class="wn-open" href="claude://code/continue?session=${sw.session}" title="${T.openTip.app}">${T.openSession}</a>` : "";
+  return focusAt() && typeof sw.path === "string" && sw.path ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
+};
 let CARDS = new Set(); // ids that have a card on the page
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
 const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
@@ -369,8 +385,8 @@ function render() {
     const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
     const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
     const live = w && w.state === "working" && !sig;
-    const tag = okId(id) && CARDS.has(id) ? ["a", ` href="#i-${id}"`] : ["div", ""];
-    return { tone, html: `<${tag[0]} class="wn-row t-${tone}"${tag[1]}><span class="wn-dot${live ? " live" : ""}"></span><span class="wn-id">${esc(id)}</span><span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span></${tag[0]}>` };
+    const idCell = okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
+    return { tone, html: `<div class="wn-row t-${tone}"><span class="wn-dot${live ? " live" : ""}"></span>${idCell}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
   }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
   const now = nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}</span></div><div class="wn">${nowRows.map(r => r.html).join("")}</div>` : "";
   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
@@ -472,6 +488,16 @@ ${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>
 }
 
 tick();
+// "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
+// until the next draw.
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("button[data-focus]") : null, f = focusAt();
+  if (!b || !f || !okId(b.dataset.focus)) return;
+  b.disabled = true;
+  fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}`, { method: "POST" })
+    .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
+    .catch(() => { b.textContent = T.openFail; });
+});
 setInterval(tick, POLL_MS);
 </script>
 </body>

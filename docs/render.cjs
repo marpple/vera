@@ -67,7 +67,7 @@ const lanes = (a1, a2, a3, a4) => [
   { name: "API lane", countsAsPr: true, items: [a3] },
   { name: "UI lane", countsAsPr: true, items: [a4] }
 ];
-const w = (id, lane, tone) => ({ lane, item: id, worktree: `app-saved-${id.toLowerCase()}`, state: "", tone });
+const w = (id, lane, tone) => ({ lane, item: id, worktree: `app-saved-${id.toLowerCase()}`, path: `/work/app-saved-${id.toLowerCase()}`, state: "", tone });
 
 // The dashboard over one feature, from the first workers to the last merge.
 const FRAMES = [
@@ -342,7 +342,7 @@ function showDashboard(frame, out, extraCss = "") {
   write("state.js", "HUB_STATE", base({ updatedAt: `2026-11-13 ${frame.at}`, ...frame.s }));
   const workers = Object.fromEntries(Object.entries(frame.live || {}).map(([id, v]) => [id, { at: iso(1), state: "working", ...v }]));
   const prs = Object.fromEntries(Object.entries(frame.prs || {}).map(([id, v]) => [pr[id], v])); // live.js keys PRs by number
-  write("live.js", "HUB_LIVE", { at: iso(0.5), workers, prs, hub: { count: 0, items: {} } });
+  write("live.js", "HUB_LIVE", { at: iso(0.5), workers, prs, hub: { count: 0, items: {} }, focus: { port: 4321, token: "0".repeat(32) } }); // focus: a running sync, so a worker's row shows "Open session"
   let file = path.join(HUB, "dashboard.html");
   if (extraCss) {
     file = path.join(HUB, "dashboard-still.html");

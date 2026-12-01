@@ -1,5 +1,6 @@
 "use strict";
-// The loop itself: the sync.pid guard, a state.js that is missing for a moment, closed: true, the claude-app page server,
+// The loop itself: the sync.pid guard, a state.js that is missing for a moment, closed: true, the page server and the one
+// request on it that runs a command (the dashboard's "Open session"),
 // and the hub folder's line in vera-hubs, the list of open hubs the plugin's compaction hook reads.
 const test = require("node:test");
 const assert = require("node:assert");
@@ -7,6 +8,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
+const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 
 const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs");
@@ -31,8 +33,8 @@ function hub(t) {
   fs.writeFileSync(path.join(dir, "state.js"), STATE(false));
   fs.mkdirSync(path.join(dir, "transcripts"));
   t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(dir, { recursive: true, force: true }); });
-  const start = (cycle = "100") => {
-    const k = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts") } });
+  const start = (cycle = "100", env = {}) => {
+    const k = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), ...env } });
     k.out = "";
     k.stdout.on("data", d => { k.out += d; });
     k.stderr.on("data", d => { k.out += d; });
@@ -45,9 +47,9 @@ function hub(t) {
   return { dir, start, other, pid };
 }
 
-function get(port, urlPath, headers = {}) {
+function get(port, urlPath, headers = {}, method = "GET") {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, path: urlPath, headers }, res => {
+    const req = http.request({ host: "127.0.0.1", port, path: urlPath, headers, method }, res => {
       let body = "";
       res.on("data", d => { body += d; });
       res.on("end", () => resolve({ status: res.statusCode, body }));
@@ -130,6 +132,55 @@ test("the page server gives only this machine the hub folder's own pages", { tim
   assert.strictEqual((await get(port, "/%2e%2e/%2e%2e/etc/hosts")).status, 404);
   assert.strictEqual((await get(port, "/link.js")).status, 404, "a link to a file outside the hub folder");
   assert.strictEqual((await get(port, "/linkdir/secret.js")).status, 404, "a link to a folder outside the hub folder");
+  // A claude-app page opens a session with a claude:// link, so live.js offers no focus request.
+  const live = await until("live.js", () => readLive(h.dir));
+  assert.ok(!("focus" in live), "no focus in a claude-app hub's live.js");
+  assert.strictEqual((await get(port, "/focus/N1?t=x", {}, "POST")).status, 403);
+});
+
+function readLive(dir) {
+  const ctx = { window: {} };
+  try { vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); } catch { return null; }
+  return ctx.window.HUB_LIVE || null;
+}
+
+// The one request that makes the sync run a command: it names an item, and the sync runs one fixed orca command with
+// the path state.js holds for that item's live worker.
+test("POST /focus shows a live worker's worktree in Orca, and nothing a request could choose", { timeout: 30000 }, async t => {
+  const h = hub(t);
+  const bin = path.join(h.dir, "bin"), log = path.join(h.dir, "orca.log"), wt = path.join(h.dir, "wt n1");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$ORCA_LOG"\necho '{}'\n`, { mode: 0o755 });
+  const row = (item, tone, p) => ({ lane: "b", item, worktree: "wt", state: "x", tone, path: p });
+  const state = more => `window.HUB_STATE = ${JSON.stringify({ v: 2, lanes: [], workers: [row("N1", "active", wt), row("N2", "done", wt), row("N3", "active", "relative/wt"), row("N4", "active")], ...more })};\n`;
+  fs.writeFileSync(path.join(h.dir, "state.js"), state({}));
+  h.start("100", { PATH: bin + path.delimiter + process.env.PATH, ORCA_LOG: log });
+  const focus = await until("focus in live.js", () => (readLive(h.dir) || {}).focus);
+  const port = Number(fs.readFileSync(path.join(h.dir, "sync.port"), "utf8"));
+  assert.strictEqual(focus.port, port, "live.js names the port of the page server");
+  assert.match(focus.token, /^[0-9a-f]{32}$/);
+  const post = (urlPath, headers = {}, method = "POST") => get(port, urlPath, headers, method).then(r => r.status);
+  const shown = () => fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(l => l.startsWith("worktree activate")) : [];
+
+  const ok = `/focus/N1?t=${focus.token}`;
+  assert.strictEqual(await post(ok), 204);
+  assert.strictEqual(await post(ok, { "sec-fetch-site": "cross-site" }), 204, "a file:// page's request is cross-site: the token stands in");
+  assert.deepStrictEqual(shown(), Array(2).fill(`worktree activate --worktree path:${wt} --json`), "one fixed command, with the path from state.js");
+
+  assert.strictEqual(await post("/focus/N1"), 403, "no token");
+  assert.strictEqual(await post(`/focus/N1?t=${"0".repeat(32)}`), 403, "another token");
+  assert.strictEqual(await post(ok, { host: "evil.example" }), 403, "another Host is DNS rebinding");
+  assert.strictEqual(await post(ok, {}, "GET"), 405, "a link or an image cannot ask");
+  assert.strictEqual(await post(`/focus/N2?t=${focus.token}`), 404, "a worker that is done");
+  assert.strictEqual(await post(`/focus/N3?t=${focus.token}`), 404, "a path that is not absolute");
+  assert.strictEqual(await post(`/focus/N4?t=${focus.token}`), 404, "a worker without a path");
+  assert.strictEqual(await post(`/focus/N9?t=${focus.token}`), 404, "not a worker of this hub");
+  assert.strictEqual(await post(`/focus/N1%3Btouch%20x?t=${focus.token}`), 404, "an id outside [A-Za-z0-9_-]");
+  assert.strictEqual(await post(`/focus/N1/extra?t=${focus.token}`), 404);
+  fs.writeFileSync(path.join(h.dir, "state.js"), state({ runtime: "claude-app" }));
+  assert.strictEqual(await post(ok), 404, "a claude-app hub has no Orca worktree to show");
+  assert.strictEqual(shown().length, 2, "no refused request ran the command");
+  assert.strictEqual((await get(port, "/state.js", { "sec-fetch-site": "cross-site" })).status, 403, "the pages still refuse a cross-site read");
 });
 
 test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { timeout: 30000 }, async t => {

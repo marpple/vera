@@ -58,7 +58,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `dashboard.html` | The dashboard page; draws `state.js` and `live.js` |
 | `walkthrough.html` | The walkthrough page for one round of one item |
 | `state.js` | The sample state; the only template the hub fills and then edits |
-| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs` |
+| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs` |
 | `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head |
 | `diffhash.cjs` | The changed-lines hash of a PR that the review and the merge compare |
 
