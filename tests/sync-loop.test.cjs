@@ -204,3 +204,17 @@ test("the last hub to close removes vera-hubs, and a hub without hubWorktree wri
   assert.strictEqual(r.read(), null);
   assert.doesNotMatch(k2.out, /vera-hubs/, "no hubWorktree is not an error");
 });
+
+test("the loop puts its line back when vera-hubs is removed or rewritten without it", { timeout: 30000 }, async t => {
+  const h = hub(t), other = hub(t);
+  const r = repoWithRegistry(t, null);
+  fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
+  h.start();
+  await until("the hub folder in vera-hubs", () => (r.read() || []).includes(h.dir));
+  fs.rmSync(r.file); // removed by hand
+  await until("the line back after the file was removed", () => (r.read() || []).includes(h.dir));
+  assert.deepStrictEqual(r.read(), [h.dir]);
+  fs.writeFileSync(r.file, other.dir + "\n"); // another hub's loop rewrote the file at the same moment, without this line
+  await until("the line back after a rewrite without it", () => (r.read() || []).includes(h.dir));
+  assert.deepStrictEqual(r.read(), [other.dir, h.dir], "the other hub's line is kept");
+});

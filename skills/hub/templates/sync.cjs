@@ -522,7 +522,8 @@ function isSync(pid) {
 const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 
 // vera-hubs: one open hub folder per line, in the git common dir of the hub's hubWorktree. scripts/compacted.cjs (the
-// plugin's compaction hook) reads it to find the hub of the session's folder. Only the loop keeps it.
+// plugin's compaction hook) reads it to find the hub of the session's folder. Only the loop keeps it: every cycle it checks
+// that the line is still there (another hub's rewrite at the same moment, or a removed file, can drop it) and puts it back.
 function registryOf(worktree) {
   const out = execFileSync("git", ["-C", worktree, "rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
   if (!out) throw new Error("git printed no common dir");
@@ -539,12 +540,18 @@ function keepRegistry(file, add) {
   fs.writeFileSync(tmp, keep.join("\n") + "\n");
   fs.renameSync(tmp, file);
 }
-const registered = new Map(); // hubWorktree → its vera-hubs file, or null when that failed (tried once per hubWorktree)
+const registered = new Map(); // hubWorktree → its vera-hubs file, or null when git could not name it (asked once per hubWorktree)
+const listed = file => { try { return fs.readFileSync(file, "utf8").split("\n").some(l => l.trim() === HUB); } catch { return false; } };
 function register(S) {
   const wt = S.hubWorktree;
-  if (typeof wt !== "string" || !wt || registered.has(wt)) return; // no hubWorktree (claude-app, or before step 5): nothing to register
+  if (typeof wt !== "string" || !wt) return; // no hubWorktree (claude-app, or before step 5): nothing to register
+  if (registered.has(wt)) { // later cycles: one read, and a silent rewrite only when the line went missing
+    const file = registered.get(wt);
+    if (file && !listed(file)) { try { keepRegistry(file, true); } catch {} }
+    return;
+  }
   registered.set(wt, null);
-  try { const file = registryOf(wt); keepRegistry(file, true); registered.set(wt, file); }
+  try { const file = registryOf(wt); registered.set(wt, file); keepRegistry(file, true); }
   catch (e) { console.error(new Date().toISOString(), "vera-hubs:", oneLine(e.stderr || e.message, 120)); }
 }
 function unregister(S) {
