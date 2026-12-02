@@ -525,7 +525,8 @@ function writeLive(live) {
 
 let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
 let ghErrors = []; // what the last gh run could not read: shown until the next one, not only in the cycle that ran it
-// When state.js was last written: the page shows it as how long ago the hub wrote its state, which the hub cannot get wrong.
+// When state.js was last written: the page shows it as how long ago the hub wrote its state, without a field the hub must keep.
+// Anything that rewrites the file moves it too (scripts/trimlog.cjs on a resume or after a compaction).
 const stateAt = () => { try { return iso(fs.statSync(STATE).mtimeMs); } catch { return null; } };
 async function syncOnce(withGh) {
   const started = Date.now(), errors = [];

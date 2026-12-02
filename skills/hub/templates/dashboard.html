@@ -155,7 +155,7 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
 <script>
 /* Fixed renderer. Never edit this file: the hub edits state.js, sync.cjs writes live.js.
    Both are re-read every few seconds with <script> tags, because fetch() of local files is blocked on file://. */
-const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 15;
+const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
 /* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
    Arguments arrive already escaped. A new language is one more table with the same keys. */
 const L10N = {
@@ -175,7 +175,7 @@ const L10N = {
     waitText: (id, w) => `작업자 ${id} 가 터미널에서 답을 기다립니다 (${w}).`, waitHow: "Orca 사이드바에서 그 작업자를 열어 답합니다.", waitHowApp: "앱 사이드바에서 그 작업자 세션을 열어 답합니다.",
     needHow: "끝나면 허브 대화에 알려 줍니다.", recommend: " · 허브 권장", decHow: "허브 대화에서 답합니다.", decWaits: ids => ` 이 답을 기다리는 작업: ${ids}`,
     walkHow: "워크스루를 읽고 허브 대화에서 승인하거나 질문합니다. 승인해야 PR 이 열립니다.", changed: "승인 뒤 변경",
-    mergeHow: id => `허브 대화에 "${id} 병합해" 라고 답합니다.`, mergeHold: f => `${f}. 승인하기 전에 허브 대화에서 확인합니다.`, blockedHow: "허브 대화에서 어떻게 풀지 정합니다.",
+    mergeHow: id => `허브 대화에 "${id} 병합해" 라고 답합니다.`, mergeHold: f => `${f}. 승인하기 전에 허브 대화에서 확인합니다.`, mergeGone: f => `${f}. 허브 대화에 알립니다. 승인할 것이 없습니다.`, blockedHow: "허브 대화에서 어떻게 풀지 정합니다.",
     headAllMerged: (t, n) => `${t}: PR ${n}개를 모두 병합했다`, headTodo: (t, o, n) => `${t}: ${o}님이 할 일이 ${n}건 있다`, headNone: (t, o) => `${t}: 지금 ${o}님이 할 일은 없다`,
     stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
@@ -183,17 +183,17 @@ const L10N = {
     startedPending: "작업자 시작됨 · 허브 반영 전", reportedPhase: p => `작업자 보고: ${p} · 허브 반영 전`, msgPending: m => `${m} · 허브 반영 전`,
     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `PR ${pr} 로 병합했습니다${sha}`,
     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncStale: m => `실시간 동기화가 ${m}분째 멈췄습니다`, syncLive: a => `실시간 · ${a}`, syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
-    syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다.`,
+    syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
     askHead: o => `${o}님이 지금 할 일`, calm: o => `지금 ${o}님이 할 일은 없습니다.`,
     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
     meta: (t, o, sha) => `${t} 진행 현황 · 허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
-    hubWrote: a => `허브 기록 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 허브 대화를 확인하세요.",
+    hubWrote: a => `허브 상태 기록 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
     refsLabel: "이 작업이 따르는 문서:", flowH: "개발 흐름",
     legend: ["병합됨·병합 준비됨", "작업 중·PR 열림", "리뷰 중·위험 표시·승인 뒤 변경", "대기", "막힘·승인 대기·입력 대기"],
     checkH: "PR별 체크포인트: 칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
-    rosterH: "작업자", logH: "기록", startedNew: "시작됨 · 허브 반영 전",
+    rosterH: "작업자", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
     hubGoes: "허브가 이어서 진행", level: { medium: "자율 단계: 중간", high: "자율 단계: 높음" },
     levelTip: { medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
@@ -217,7 +217,7 @@ const L10N = {
     waitText: (id, w) => `Worker ${id} waits for an answer in its terminal (${w}).`, waitHow: "Open that worker in the Orca sidebar and answer.", waitHowApp: "Open that worker's session in the app sidebar and answer.",
     needHow: "Tell the hub when it is done.", recommend: " · hub suggests", decHow: "Answer in the hub chat.", decWaits: ids => ` Waiting on this: ${ids}`,
     walkHow: "Read the walkthrough, then approve or ask in the hub chat. The PR opens after you approve.", changed: "Changed after OK",
-    mergeHow: id => `Reply "merge ${id}" in the hub chat.`, mergeHold: f => `${f}. Check in the hub chat before you approve.`, blockedHow: "Decide in the hub chat how to unblock it.",
+    mergeHow: id => `Reply "merge ${id}" in the hub chat.`, mergeHold: f => `${f}. Check in the hub chat before you approve.`, mergeGone: f => `${f}. Tell the hub: there is nothing left to approve.`, blockedHow: "Decide in the hub chat how to unblock it.",
     headAllMerged: (t, n) => n === 1 ? `${t}: the PR is merged` : `${t}: all ${n} PRs are merged`,
     headTodo: (t, o, n) => `${t}: ${o} has ${n} ${n === 1 ? "thing" : "things"} to do`, headNone: (t, o) => `${t}: ${o} has nothing to do right now`,
     stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
@@ -226,17 +226,17 @@ const L10N = {
     startedPending: "Worker started · hub not updated", reportedPhase: p => `Worker says: ${p} · hub not updated`, msgPending: m => `${m} · hub not updated`,
     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
     syncDone: "Sync ended (done)", syncOff: "Live sync off", syncStale: m => `Live sync has been stopped for ${m} min`, syncLive: a => `Live · ${a}`, syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
-    syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then.`,
+    syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
     askHead: o => `What ${o} needs to do now`, calm: o => `${o} has nothing to do right now.`,
     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
     meta: (t, o, sha) => `${t} progress · hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
-    hubWrote: a => `Hub wrote the state ${a}`, hubQuiet: "Workers are at work and the hub has not written its state. Check the hub chat.",
+    hubWrote: a => `Hub wrote the state ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
     refsLabel: "Documents this work follows:", flowH: "Work flow",
     legend: ["Merged · ready", "Working · PR open", "In review · risk · changed after OK", "Waiting", "Blocked · needs OK · waiting for input"],
     checkH: "Checkpoints per PR: click a box to open the walkthrough or PR", thPr: "PR", thLane: "Lane",
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
-    rosterH: "Workers", logH: "Log", startedNew: "Started · hub not updated",
+    rosterH: "Workers", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
     hubGoes: "Hub carries on", level: { medium: "Autonomy: medium", high: "Autonomy: high" },
     levelTip: { medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
@@ -355,17 +355,23 @@ function render() {
   const started = new Set(S.workers.map(w => w.item));
   // What GitHub says about an open PR beyond its CI (sync.cjs reads both with one call): only what is out of the ordinary,
   // so a clean PR, an unknown merge state, and a PR that live.js does not hold show nothing.
+  // An answer gh could not renew (sync.cjs kept it), or any answer once the sync stopped, is old: it shows without its colour.
+  const oldPr = p => !!(p.stale || stale);
   const ghFacts = i => {
     const p = i.pr && i.status !== "merged" && P[i.pr];
     if (!p) return [];
-    if (p.state === "MERGED") return [["watch", T.ghMerged]];
-    if (p.state === "CLOSED") return [["bad", T.ghClosed]];
-    return [p.merge === "DIRTY" ? ["bad", T.ghConflict] : p.merge === "BEHIND" ? ["watch", T.ghBehind] : null, p.review === "CHANGES_REQUESTED" ? ["watch", T.ghChanges] : null].filter(Boolean);
+    const facts = p.state === "MERGED" ? [["watch", T.ghMerged]] : p.state === "CLOSED" ? [["bad", T.ghClosed]]
+      : [p.merge === "DIRTY" ? ["bad", T.ghConflict] : p.merge === "BEHIND" ? ["watch", T.ghBehind] : null, p.review === "CHANGES_REQUESTED" ? ["watch", T.ghChanges] : null].filter(Boolean);
+    return facts.map(([tone, text]) => [oldPr(p) ? "idle" : tone, text]);
   };
   // state.js says ready, live.js says the merge cannot go as asked: the row says that, where it would say how to approve.
+  // A PR that is merged or closed has nothing left to approve; an old answer says when it was read.
   const mergeStop = i => {
     const p = i.pr && P[i.pr];
-    return !p ? "" : p.state === "MERGED" ? T.ghMerged : p.state === "CLOSED" ? T.ghClosed : p.merge === "DIRTY" ? T.ghConflict : p.ci === "fail" ? T.ciFail(esc(p.fail)) : "";
+    const gone = !!p && (p.state === "MERGED" || p.state === "CLOSED");
+    const why = !p ? "" : p.state === "MERGED" ? T.ghMerged : p.state === "CLOSED" ? T.ghClosed : p.merge === "DIRTY" ? T.ghConflict : p.ci === "fail" ? T.ciFail(esc(p.fail)) : "";
+    const read = why && oldPr(p) ? ago(p.at) : "";
+    return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
   };
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
@@ -375,7 +381,7 @@ function render() {
       opts: list(d.options).map(o => `<span class="opt ${o === d.recommend ? "rec" : ""}">${esc(o)}${o === d.recommend ? T.recommend : ""}</span>`).join(""),
       how: `${T.decHow}${list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : ""}` })),
     ...walks.map(i => ({ kind: T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: T.walkHow })),
-    ...approvals.map(i => ({ kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: mergeStop(i) ? T.mergeHold(mergeStop(i)) : T.mergeHow(esc(i.id)) })),
+    ...approvals.map(i => ({ kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: mergeStop(i) || T.mergeHow(esc(i.id)) })),
     ...blockedAll.map(i => ({ kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow })),
   ];
   const todoN = todo.length || (S.ask ? 1 : 0);
@@ -424,7 +430,8 @@ function render() {
     const idCell = okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
     return { tone, html: `<div class="wn-row t-${tone}"><span class="wn-dot${live ? " live" : ""}"></span>${idCell}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
   }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
-  const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active, esc(S.workerCap))}` : ""; // workers at item work against the limit: why the count above can be larger
+  // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
+  const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
   const now = nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div><div class="wn">${nowRows.map(r => r.html).join("")}</div>` : "";
   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
   const ciPill = i => {
@@ -434,7 +441,7 @@ function render() {
       : p.ci === "pending" ? ["watch", T.ciPending(esc(p.pass), esc((p.pass || 0) + (p.fail || 0) + (p.pending || 0)))] : [];
     if (!label) return "";
     // gh could not read this PR last time (sync.cjs kept its answer), or the sync stopped: never in its colour, and with its age.
-    const old = p.stale || stale, read = old ? ago(p.at) : "";
+    const old = oldPr(p), read = old ? ago(p.at) : "";
     return `<span class="pill ${old ? "idle" : tone}">${read ? T.ciRead(label, read) : label}</span>`;
   };
   const reported = i => {
@@ -490,6 +497,7 @@ function render() {
   const syncErr = errs.length ? ` <span class="pill watch" title="${esc(errs.join("\n"))}">${errs.length > 1 ? T.syncErrN(errs.length, esc(errs[0])) : T.syncErr(esc(errs[0]))}</span>` : "";
   // When the hub last wrote state.js, from the file's own time (sync.cjs): the typed updatedAt only without a live sync.
   // Amber when it is old while a worker works and nothing waits on the developer: a hub that waits for an answer is quiet by design.
+  // The hub writes after an event, and a worker that works without reporting sends none, so the mark asks for a look, not for alarm.
   const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
   const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
   const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
@@ -528,8 +536,8 @@ ${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>
 </section>
 <section class="grid2">
   <div class="card"${hubDec.length ? ' id="decided"' : ""}><h2>${T.decidedH}</h2>${hubList}${hubDec.length ? decSplit : `<ul class="items">${rest.map(decLi).join("") || `<li>${T.decidedNone}</li>`}</ul>`}</div>
-  <div class="card"><h2>${T.rosterH}</h2><ul class="items">${Object.entries(NEW).map(([id, d]) => `<li><span class="pill clay">${T.startedNew}</span> <b>${esc(id)}</b> · <span class="mono">${esc(String(d.path || "").split("/").pop())}</span></li>`).join("")}${S.workers.map(w => `<li><span class="pill ${TONE[w.tone] || "idle"}">${esc(w.state)}</span> <b>${esc(w.lane)} ${esc(w.item)}</b> · <span class="mono">${esc(w.worktree)}</span></li>`).join("")}</ul></div>
-  <div class="card"><h2>${T.logH}</h2><ul class="items">${S.log.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+  <div class="card"><h2>${T.rosterH}</h2><ul class="items">${Object.entries(NEW).map(([id, d]) => `<li><span class="pill clay">${T.startedNew}</span> <b>${esc(id)}</b> · <span class="mono">${esc(String(d.path || "").split("/").pop())}</span></li>`).join("")}${S.workers.map(w => `<li><span class="pill ${TONE[w.tone] || "idle"}">${esc(w.state)}</span> <b>${esc(w.lane)} ${esc(w.item)}</b> · <span class="mono">${esc(w.worktree)}</span></li>`).join("") || (Object.keys(NEW).length ? "" : `<li>${T.noneYet}</li>`)}</ul></div>
+  <div class="card"><h2>${T.logH}</h2><ul class="items">${S.log.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("") || `<li>${T.noneYet}</li>`}</ul></div>
 </section>`;
 }
 
