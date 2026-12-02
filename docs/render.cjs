@@ -8,8 +8,8 @@
 // Run `node docs/render.cjs` after a change that a user would see in dashboard.html or walkthrough.html, or in what the
 // diagrams draw (SKILL.md's autonomy levels, references/review.md), and commit the images. It replaces the five only
 // when all of them were made. It needs Google Chrome or Chromium (set CHROME to its path when it is not found) and
-// ImageMagick (`magick` or `convert`). The pages load their fonts from Google Fonts, as the real ones do, so run it
-// online. A Chromium installed as a snap cannot read the system temp folder: set TMPDIR to a folder in your home.
+// ImageMagick (`magick` or `convert`). The pages use the system's own fonts, so the images differ a little from one
+// machine to the next. A Chromium installed as a snap cannot read the system temp folder: set TMPDIR to a folder in your home.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -193,12 +193,11 @@ const STILL = { at: "10:50", s: { ask: "Approve the merge of A1 first. A2 is sta
     log: ["10:50 · CI passed on A1 (#12), so I asked for the merge approval", "10:40 · You approved the A1 walkthrough, and PR #12 is open", "10:30 · A3 passed round 2 of the independent review, and I explained its walkthrough"] },
   live: { A2: { say: "Running the full test suite", tool: "Bash: node --test" } }, prs: { A1: { ci: "pass", pass: 5 } } };
 
-// The diagrams: plain pages in the dashboard's own colours, fonts, and English labels, read from dashboard.html so they
+// The diagrams: plain pages in the dashboard's own colours, type, and English labels, read from dashboard.html so they
 // follow it. Each read throws when the template no longer has what it looks for, rather than drawing a stale picture.
 const DASH = fs.readFileSync(path.join(TEMPLATES, "dashboard.html"), "utf8");
 const need = (m, what) => { if (!m) throw new Error(`dashboard.html no longer has ${what}: update docs/render.cjs`); return m; };
 const TOKENS = need(DASH.match(/:root \{[\s\S]*?\n\}/), "its :root colour tokens")[0];
-const FONT = need(DASH.match(/https:\/\/fonts\.googleapis\.com\/css2\?[^"]+/), "its Google Fonts link")[0];
 const EN = need(DASH.match(/\n  en: \{[\s\S]*?\n  \}/), "an `en` label table")[0];
 const literal = (key, what) => vm.runInNewContext("(" + need(EN.match(new RegExp(`\\n    ${key}: (\\[[^\\]]*\\]|\\{[^}]*\\})`)), what)[1] + ")");
 const PHASE = literal("phases", "the `en` phases list");   // the eight checkpoint names
@@ -206,15 +205,15 @@ const ST = literal("st", "the `en` status labels");          // the status pills
 need(PHASE.length === 8 || null, "eight phases");
 need(DASH.includes('<section class="grid2">') || null, 'the <section class="grid2"> the still hides');
 const page = (css, body, script = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<link href="${FONT}" rel="stylesheet"><style>${TOKENS}
+<style>${TOKENS}
 * { box-sizing: border-box; }
-body { margin: 0; background: #fff; color: var(--text); font: 15px/1.45 var(--sans); }
+body { margin: 0; background: #fff; color: var(--text); font: 15px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
 .wrap { width: 900px; padding: 24px; position: relative; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-.pill { display: inline-block; border-radius: var(--r-full); padding: 1px 9px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-.good { color: var(--good); background: var(--good-bg); } .bad { color: var(--bad); background: var(--bad-bg); }
-.clay { color: var(--clay-strong); background: var(--clay-bg); } .idle { color: var(--text-2); background: var(--idle-bg); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 14px 16px; }
+.pill { display: inline-block; border-radius: var(--r-full); padding: 1px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.pill.good { color: var(--on-solid); background: var(--good); } .pill.bad { color: var(--on-solid); background: var(--bad); }
+.pill.clay { color: var(--on-solid); background: var(--clay-strong); } .pill.idle { color: var(--text); background: var(--idle-bg); }
+.card { background: var(--card); border: 2px solid var(--text); border-radius: var(--r-lg); padding: 14px 16px; }
 ${css}</style></head><body><div class="wrap">${body}</div>${script}</body></html>`;
 
 const ARROW = dir => `<svg width="76" height="12" viewBox="0 0 76 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${
@@ -225,14 +224,14 @@ const node = (id, title, tone, status, ext = "") => `<div class="node ${tone}"><
 const HUB_FLOW = page(`
 .flow { display: grid; grid-template-columns: 196px 92px 236px 92px 1fr; }
 .col { display: flex; flex-direction: column; gap: 10px; }
-.who { font-family: var(--serif); font-size: 21px; line-height: 1.2; min-height: 44px; }
-.who small { display: block; font-family: var(--sans); font-size: 12px; color: var(--text-2); margin-top: 3px; }
-.card.you { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad-bg); }
-.card.you-soft { background: var(--bad-bg); border-color: transparent; box-shadow: none; }
-.card.hub { border-color: var(--clay); box-shadow: 0 0 0 2px var(--clay-bg); }
+.who { font-size: 22px; font-weight: 800; letter-spacing: -.03em; line-height: 1.2; min-height: 44px; }
+.who small { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--text-2); margin-top: 3px; }
+.card.you { border-color: var(--bad); }
+.card.you-soft { background: var(--bad-bg); border-color: transparent; }
+.card.hub { border-color: var(--clay-strong); }
 .do { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; } .do + .do { margin-top: 12px; }
 .n { flex: 0 0 22px; height: 22px; border-radius: var(--r-full); background: var(--bad); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
-.k { font-size: 12px; font-weight: 600; color: var(--bad); margin-bottom: 6px; }
+.k { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
 ul.l { margin: 0; padding-left: 18px; font-size: 14px; } ul.l li { margin: 2px 0; }
 ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 ol.steps li { counter-increment: s; position: relative; padding: 9px 0 9px 32px; font-size: 14px; line-height: 1.4; border-top: 1px solid var(--line); }
@@ -242,13 +241,12 @@ ol.steps li:first-child::before { top: 0; }
 .gut { display: flex; flex-direction: column; justify-content: center; gap: 56px; padding: 44px 8px 0; }
 .arr { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; line-height: 1.3; color: var(--text-2); text-align: center; }
 .arr svg { color: var(--text-3); }
-.lane-h { font-size: 12px; font-weight: 600; color: var(--text-2); }
-.node { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; background: var(--card); }
-.node.good { border-color: var(--good); box-shadow: 0 0 0 2px var(--good-bg); background: var(--card); }
-.node.clay { border-color: var(--clay); box-shadow: 0 0 0 2px var(--clay-bg); background: var(--card); }
-.node.bad { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad-bg); background: var(--card); }
-.node.idle { background: var(--card); }
-.node .id { font-size: 12px; color: var(--text-3); font-weight: 600; } .node .t { font-size: 13px; line-height: 1.3; margin: 2px 0 6px; color: var(--text); }
+.lane-h { font-size: 12px; font-weight: 700; }
+.node { border: 2px solid var(--line); border-top-width: 6px; border-radius: var(--r-md); padding: 8px 10px; background: var(--card); }
+.node.good { border-color: var(--good); background: var(--good-bg); }
+.node.clay { border-color: var(--clay); }
+.node.bad { border-color: var(--bad); background: var(--bad-bg); }
+.node .id { font-size: 12px; color: var(--text-2); font-weight: 800; } .node .t { font-size: 13px; font-weight: 650; line-height: 1.3; margin: 2px 0 6px; color: var(--text); }
 .node .ext { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 `, `<div class="flow">
   <div class="col">
@@ -305,20 +303,20 @@ let stepNo = 0;
 const CHECKPOINTS = page(`
 .cp { position: relative; padding-bottom: 64px; }
 .groups, .row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; }
-.g { font-size: 13px; font-weight: 600; padding: 0 0 6px 2px; border-bottom: 3px solid; }
+.g { font-size: 13px; font-weight: 800; padding: 0 0 6px 2px; border-bottom: 4px solid; }
 .g small { font-weight: 400; color: var(--text-2); }
 .row { position: relative; margin-top: 14px; }
 .row::before { content: ""; position: absolute; left: 6%; right: 6%; top: 25px; border-top: 2px solid var(--line); }
-.step { position: relative; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); padding: 12px 8px 10px; text-align: center; }
+.step { position: relative; border: 2px solid var(--line); border-radius: var(--r-md); background: var(--card); padding: 12px 8px 10px; text-align: center; }
 .step .c { width: 28px; height: 28px; margin: 0 auto 8px; border-radius: var(--r-full); color: #fff; font-size: 13px; font-weight: 600; display: grid; place-items: center; }
-.step .lbl { font-size: 14px; font-weight: 600; line-height: 1.25; }
+.step .lbl { font-size: 14px; font-weight: 700; line-height: 1.25; }
 .step .sub { font-size: 12px; color: var(--text-2); line-height: 1.3; margin-top: 4px; }
-.worker { --tone: var(--clay-strong); --tone-bg: var(--clay-bg); }
-.reviewer { --tone: var(--watch); --tone-bg: var(--watch-bg); }
-.you { --tone: var(--bad); --tone-bg: var(--bad-bg); }
-.github { --tone: var(--good); --tone-bg: var(--good-bg); }
+.worker { --tone: var(--clay-strong); }
+.reviewer { --tone: var(--watch); }
+.you { --tone: var(--bad); }
+.github { --tone: var(--good); }
 .g { color: var(--tone); border-color: var(--tone); }
-.step { border-color: var(--tone); box-shadow: 0 0 0 2px var(--tone-bg); } .step .c { background: var(--tone); }
+.step { border-color: var(--tone); } .step .c { background: var(--tone); }
 #back { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; color: var(--watch); }
 #back text { font: 600 12px var(--sans); fill: var(--watch); }
 `, `<div class="cp">
