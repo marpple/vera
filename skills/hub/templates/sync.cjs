@@ -4,8 +4,9 @@
    - `orca worktree ps --agent-wait` (what each worker is doing, prompt waits),
    - `orca orchestration worker-list`, `task-list`, and `inbox` for the hub's Run, so it sees workers the hub has not
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
-   - every 4th cycle `gh pr view` for each open PR (CI),
-   and writes live.js. dashboard.html re-reads live.js every 5 s. It writes only live.js, sync.pid, and, in loop mode, this hub
+   - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
+     its last answer, marked stale with the time it was read, and the error stays in live.js until gh runs again,
+   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes only live.js, sync.pid, and, in loop mode, this hub
    folder's line in vera-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
    compaction hook reads), removed again at closed: true; state.js stays the hub's.
    With state.js runtime "claude-app" (references/claude-app.md) it reads each worker's Claude Code transcript instead of Orca
@@ -495,9 +496,10 @@ function serve() {
   });
 }
 
+// errors: this gh run's own list. syncOnce keeps it in live.js until the next run, three cycles later.
 async function syncPrs(S, errors) {
   const items = arr(S.lanes).flatMap(l => arr(l.items)).filter(i => i.pr && i.status !== "merged");
-  const out = {};
+  const out = {}, at = new Date().toISOString();
   await Promise.all(items.map(async i => {
     try {
       const args = ["pr", "view", String(i.pr)];
@@ -505,8 +507,12 @@ async function syncPrs(S, errors) {
       if (repo) args.push("--repo", repo);
       args.push("--json", "state,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid");
       const p = await run("gh", args);
-      out[i.pr] = { state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
-    } catch (e) { errors.push(errLine(`gh pr view ${i.pr}`, e)); }
+      out[i.pr] = { at, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
+    } catch (e) {
+      errors.push(errLine(`gh pr view ${i.pr}`, e));
+      // The last answer, marked: the page shows it muted with the time it was read, where a missing entry would only drop the CI pill.
+      if (prev.prs[i.pr]) out[i.pr] = { ...prev.prs[i.pr], stale: true };
+    }
   }));
   return out;
 }
@@ -518,16 +524,21 @@ function writeLive(live) {
 }
 
 let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
+let ghErrors = []; // what the last gh run could not read: shown until the next one, not only in the cycle that ran it
+// When state.js was last written: the page shows it as how long ago the hub wrote its state, without a field the hub must keep.
+// Anything that rewrites the file moves it too (scripts/trimlog.cjs on a resume or after a compaction).
+const stateAt = () => { try { return iso(fs.statSync(STATE).mtimeMs); } catch { return null; } };
 async function syncOnce(withGh) {
   const started = Date.now(), errors = [];
   let S;
   try { S = readState(); }
-  catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), ...prev, errors }); return null; }
+  catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
+  const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
   if (S.runtime === "claude-app") {
-    const prs = withGh ? await syncPrs(S, errors) : prev.prs;
+    const prs = await readPrs();
     const { workers, vera } = syncAppWorkers(S, errors);
     prev = { workers, prs, discovered: {}, hub: appPending(S, vera) };
-    writeLive({ at: new Date().toISOString(), cycleMs: Date.now() - started, ...prev, errors });
+    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
     return S;
   }
   const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
@@ -538,14 +549,14 @@ async function syncOnce(withGh) {
     runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
     runArgs ? soft("orca task-list", run("orca", ["orchestration", "task-list", ...runArgs])) : null,
     S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,
-    withGh ? syncPrs(S, errors) : Promise.resolve(prev.prs)
+    readPrs()
   ]);
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
   prev = { workers: ps ? workers : prev.workers, prs, discovered, hub };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
-  writeLive({ at: new Date().toISOString(), cycleMs: Date.now() - started, ...prev, ...focus, errors });
+  writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
   return S;
 }
 
