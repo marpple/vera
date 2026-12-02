@@ -40,7 +40,12 @@ test("the hub decides alone and only the developer's own words override it", () 
   // A hub started before this rule recorded a model as a kept default: that is not the developer naming one.
   assert.match(rule, /A model that an older hub's standing choices listed as a default and the developer only kept is not one they named/);
   assert.match(read("references/review.md"), /with the model and effort from \[worker-model\.md\]\(worker-model\.md\), "The reviewer"/);
-  assert.match(rule, /A reviewer you start as an Orca worker[^\n]*Never a step down/);
+  // Every reviewer, a subagent too, gets a model and effort, and steps down only after an item that stepped down.
+  assert.match(rule, /Every reviewer \(\[review\.md\]\(review\.md\), "Who"\) gets a model and effort too[^\n]*when the item's current worker ran one step from it, in the same direction and on the axis that worker used\. So a reviewer steps down only for an item that stepped down\. This skill asks you to set both\. Log a choice that is not the baseline as you log a worker's\./);
+  assert.match(rule, /- A subagent: pass them in your agent tool's model and effort fields\./);
+  assert.match(rule, /Without a model field it runs on its agent type's model, and without an effort field at the session's effort: a step on that axis becomes no step\. Log that once\./);
+  assert.match(rule, /Read "The reviewer" before you start a reviewer\./);
+  assert.match(rule, /- An Orca worker: `--model` and `--effort` as for any worker/);
   // The standing-choices question tells the developer who chooses; it offers no model to pick.
   assert.match(skill, /workers run `--agent claude`, and you choose each item's model and effort yourself \(\[references\/worker-model\.md\]\(references\/worker-model\.md\)\)/);
 });

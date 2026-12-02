@@ -30,9 +30,9 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `claude-app.md` | it runs in the Claude desktop app: replaces every Orca command with the app's tools |
 | `splitting.md` | it plans items, or a worker reports a diff over its budget |
 | `worker-spec.md` | it writes a worker's spec; holds the worker protocol |
-| `worker-model.md` | it starts a worker: chooses the model and the effort |
+| `worker-model.md` | it starts a worker or a reviewer: chooses the model and the effort |
 | `review.md` | an item needs its independent review |
-| `reviewer.md` | never: the reviewer reads it, for the six checks and the form of its answer |
+| `reviewer.md` | the reviewer reads it, for the six checks, what blocks, and the form of its answer; the hub reads "What blocks" for which findings are severe |
 | `walkthrough.md` | a worker is ready for review, a review passes, or lines change after an approval |
 | `dashboard.md` | it fills `state.js`: every sentence on the dashboard |
 | `merging.md` | it asks for a merge approval, and before it merges |

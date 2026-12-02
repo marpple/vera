@@ -73,7 +73,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 3. Changing secrets or permission scopes.
 4. An unconditional force push (`--force`, `-f`; `--force-with-lease` is fine).
 5. A merge that bypasses branch protection (`--admin`).
-6. A review blocked three rounds on the same finding.
+6. A finding you overruled after it blocked the round before too ([references/review.md](references/review.md), "After the verdict", step 6).
 7. A PR that changes what guards the run or the repo: CI workflows (`.github/workflows`), CODEOWNERS, branch protection, or a repo rule document you read your instructions from.
 8. A merge before the developer has said that each step the repo requires before a merge is done, or while what the merge sets off or what the repo requires before one is `unknown` or missing from `spec.md` ([references/merging.md](references/merging.md), "What a merge sets off").
 

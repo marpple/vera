@@ -418,6 +418,83 @@ test("after the verdict the hub saves it as it came, runs verdict.cjs, and sends
   assert.match(after, /`fix` is always yours to write, in the same kind of heredoc, and it is never the reviewer's suggested fix: the page shows it as how the finding was handled\. On a new finding it stays `""`, in a round you write yourself too; the script leaves it empty there and keeps the ones already written/);
 });
 
+test("a later round reviews what changed since the previous head, and the whole diff when it cannot tell", () => {
+  const review = readSkill("references/review.md"), reviewer = readSkill("references/reviewer.md");
+  const brief = review.split("## Brief")[1].split("## After the verdict")[0];
+  assert.match(brief, /Since the last review: <the worker's "finding → commit" lines, and its reason for each finding it answered without a change \|/);
+  assert.match(brief, /The previous round reviewed head <the `head` of the previous review round in the walkthrough's `review`, in the previous walkthrough round's file when this round's file is new>: review as reviewer\.md, "A later round", says\./);
+  assert.ok(!brief.includes("review the whole diff again"), "the brief still sends a later round over the whole diff");
+  // The previous head comes from the walkthrough's review, where record --head writes reviewHead; a round written by hand says the same.
+  assert.match(review.split("## After the verdict")[1], /where `head` is the round's `reviewHead`, with `verdict` exactly/);
+  const later = reviewer.split("## A later round")[1].split("## Answer")[0];
+  assert.match(later, /1\. Check each previous blocking finding the brief lists: fixed, or answered with a reason you accept\. One that is neither stays blocking\./);
+  assert.match(later, /2\. Run checks 1-5 on the lines changed since that head \(`git -C <path> diff <that head>\.\.HEAD`\) and the code that calls them or that they call\. Run check 6 on the whole walkthrough: the worker writes it again every round\./);
+  // A rebase or a missing head leaves nothing safe to diff against, so the round falls back to the whole diff rather than to an empty one.
+  assert.match(later, /3\. Run all six checks on the whole diff instead when the brief names no previous head, when that head is not an ancestor of HEAD \(`git -C <path> merge-base --is-ancestor <that head> HEAD` fails: a rebase came between\), or when the changes reshape the item/);
+  assert.match(later, /A problem you notice in the item's own lines outside what changed is non-blocking, unless the change causes it or it is severe\. Lines the item does not change follow "What blocks"\./);
+});
+
+test("what blocks is one bar per check, each confirmed, with the severe ones named", () => {
+  const reviewer = readSkill("references/reviewer.md");
+  const blocks = reviewer.split("## What blocks")[1].split("## A later round")[0];
+  assert.match(blocks, /A finding is blocking only when it is one of these:/);
+  for (const name of ["Spec", "Correctness", "Tests", "Risk", "Shape", "Walkthrough"]) assert.match(blocks, new RegExp(`^- ${name}: `, "m"));
+  // Only correctness is limited to reachable paths: a missing test, an oversized diff, or a false sentence blocks wherever it is.
+  assert.match(blocks, /- Correctness: a wrong result, a crash, lost or corrupted data, a security hole, or a race or transaction bug, on a path the spec or the existing code reaches\./);
+  assert.match(blocks, /Cite the walkthrough file and the sentence's line\. When the sentence states the spec and the code does otherwise, the finding is about the code: write it as Spec or Correctness, on the code's line\./);
+  assert.match(blocks, /Lost or corrupted data, a security hole, and every Risk finding except a risk missing from the walkthrough's `risks` are \*\*severe\*\*: the hub never sets one aside for its cost\./);
+  // Borrowed from the official code-review plugin: confirm before blocking, quote the rule, scope a rule document, and leave out what is not worth a reviewer's line.
+  assert.match(blocks, /Confirm each blocking finding before you write it, and name in why it matters what confirms it: for Correctness, the path from where the spec or the existing code enters to the line; for the others, the spec line, the missing test, the budget, the rule, or the code the sentence gets wrong\./);
+  assert.match(blocks, /A finding against a repo rule quotes the rule and names its document; an `AGENTS\.md` or `CLAUDE\.md` applies to the files in its folder and below, and any other rule document where it says\. One you cannot confirm is non-blocking\./);
+  assert.match(blocks, /Anything else is non-blocking: hardening beyond the spec, an input or environment no path the spec or the existing code reaches, a problem in lines this item does not change unless its change causes it/);
+  assert.match(blocks, /Leave out what a senior engineer would not raise, unless it is one of the blocking kinds above: style and formatting nitpicks, what the repo's own checks already catch/);
+  assert.ok(!reviewer.includes("TODO"), "reviewer.md still holds a TODO");
+  // The example's blocking finding names what confirms it, as the rule asks.
+  assert.match(reviewer.split("## Example")[1], /\[blocking\] src\/notify\/rules\.js:42 — night hours are compared in UTC — the digest job calls `isNight` with the server's clock, so a user in Seoul gets notified at 4 am — /);
+});
+
+test("from the third CHANGES verdict in a row the hub decides, and a walkthrough-only verdict goes back as FIX-DOC", () => {
+  const review = readSkill("references/review.md"), after = review.split("## After the verdict")[1];
+  assert.match(after, /From the third CHANGES verdict in a row, step 6 comes first\. When step 7 holds, it takes the place of this step\./);
+  assert.match(after, /6\. From the third CHANGES verdict in a row, decide each blocking finding before anything goes to the worker, and log what you decided:/);
+  assert.match(after, /- One that also blocked the round before is not sent again: overrule it, recorded as step 5 says, when it is technical and not severe \(reviewer\.md, "What blocks"\); otherwise set the item `blocked` and ask the developer\./);
+  assert.match(after, /- One whose risk does not justify another round: overrule it the same way, unless it is severe\./);
+  assert.match(readSkill("SKILL.md"), /6\. A finding you overruled after it blocked the round before too \(\[references\/review\.md\]\(references\/review\.md\), "After the verdict", step 6\)\./);
+  // Step 7's condition reads only what the files hold, so a resume or a round already under way cannot make it true by accident.
+  assert.match(after, /7\. \*\*Only the walkthrough\.\*\* This step holds while the last round's verdict in the walkthrough's `review` is still `"CHANGES"`, at least one of its blocking findings is not overruled, every one of those is in the walkthrough file \(`<hub>\/walkthroughs\/<id>-w<n>\.js`\) with its `fix` still empty, and the head still equals that round's `head`/);
+  // A finding rerouted to the code is marked in its fix, so the worker's next ask starts a review round instead of returning here.
+  assert.match(after, /a sentence that states the spec while the code does otherwise is a finding about the code\. Then write in that finding's `fix` that it is about the code, naming the spec line, so this step no longer holds, and send the round by step 4 with `REVIEW:` written yourself/);
+  assert.match(after, /A round that step 7 settled gets step 7's PR comment right after it\./);
+  assert.ok(after.includes('--body "FIX-DOC:${body#REVIEW:}"'));
+  assert.match(after, /On the Claude app, send the text the script prints with `FIX-DOC:` in place of its `REVIEW:`\./);
+  assert.match(after, /The corrected page gets no new review round, as with a wording fix after a review/);
+  assert.match(after, /set the round's `verdict` in `review` to `"PASS"`, as step 4 does for an overrule\. With the PR open, say so in a PR comment[^\n]*Then go on as in step 3 \(PASS\)\./);
+  // Every way into a review round passes the check first: review.md before it sets reviewHead, and both places in walkthrough.md that start one.
+  const when = review.split("## Changed-lines hash")[0];
+  const check = "Before you start a round, look at the last one: when step 7 of \"After the verdict\" holds for it, finish that step from \"When the worker comes back\" and start no round.";
+  assert.ok(when.includes(check), "review.md has no check before a round starts");
+  assert.ok(when.indexOf(check) < when.indexOf("At the start of each round set the item `review`"), "the check comes before reviewHead is set");
+  const walk = readSkill("references/walkthrough.md");
+  assert.match(walk, /Clean: start the independent review \(\[review\.md\]\(review\.md\)\), unless its "When" sends you to finish a walkthrough correction\./);
+  assert.match(walk, /when review\.md, "When", sends you to finish a walkthrough correction instead, the item stays `active`/);
+  // FIX-DOC is a reply the worker protocol already has, so no hashed protocol text changes for this.
+  assert.match(readSkill("references/worker-spec.md"), /`FIX-DOC: <list>` → fix only the walkthrough file/);
+});
+
+test("the FIX-DOC message is reply's message with its first word replaced, and nothing is sent when reply refuses", () => {
+  const v = verdictFile(CHANGES);
+  const go = (...extra) => spawnSync("sh", ["-c", 'a="$1"; b="$2"; c="$3"; shift 3; body=$("$a" "$b" reply "$c" "$@") && printf \'%s\' "FIX-DOC:${body#REVIEW:}"', "sh", process.execPath, SCRIPT, v, ...extra], { encoding: "utf8" });
+  const direct = run("reply", v).out.replace(/\n$/, "");
+  assert.ok(direct.startsWith("REVIEW:\n"), direct);
+  const sent = go();
+  assert.strictEqual(sent.status, 0);
+  assert.strictEqual(sent.stdout, "FIX-DOC:" + direct.slice("REVIEW:".length));
+  assert.match(sent.stdout, /^FIX-DOC:\n1\. src\/a\.js:12 — /);
+  const refused = go("--except", "1,2");
+  assert.notStrictEqual(refused.status, 0);
+  assert.strictEqual(refused.stdout, "");
+});
+
 const TWO = "tests/trimlog.test.cjs:191 — the interrupted-run test enforces the exact-dedup behaviour above and no test covers a legitimate batch that matches the head of log.md, so the C4 loss goes undetected — add a test where a second batch has the same text as the first and assert that no line is missing from log.md";
 
 test("a finding that joins what is wrong and why is read as what and fix", () => {
