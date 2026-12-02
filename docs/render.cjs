@@ -244,8 +244,8 @@ ol.steps li:first-child::before { top: 0; }
 .arr svg { color: var(--text-3); }
 .lane-h { font-size: 12px; font-weight: 700; }
 .node { --tone-bg: var(--idle-bg); --tone-ink: var(--text-2); border: 2px solid var(--line); border-radius: var(--r-md); overflow: hidden; padding: 0 10px 8px; background: var(--card); }
-.node.good { --tone-bg: var(--good-bg); --tone-ink: var(--good); }
-.node.clay { --tone-bg: var(--clay-bg); --tone-ink: var(--clay-strong); }
+.node.good { --tone-bg: var(--good-bg); --tone-ink: color-mix(in srgb, var(--good) 80%, var(--text)); }
+.node.clay { --tone-bg: var(--clay-bg); --tone-ink: color-mix(in srgb, var(--clay-strong) 80%, var(--text)); }
 .node.bad { --tone-bg: var(--bad); --tone-ink: var(--on-solid); border-color: var(--bad); }
 .node .hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin: 0 -10px; padding: 4px 10px; background: var(--tone-bg); }
 .node .id { font-size: 12px; color: var(--text); font-weight: 800; } .node.bad .id { color: var(--on-solid); }

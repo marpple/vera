@@ -230,12 +230,16 @@ test("C11 a card the hub carries on does not ask the developer to act", async ()
   for (const lang of ["ko", "en"]) {
     const low = (await renderAuto("low", lang)), t = low.table[lang];
     assert.ok(t.hubGoes, "hubGoes label exists");
-    assert.deepStrictEqual(card(low.html, "W1"), ["node s-walk", "bad", t.st.walk]);
-    assert.deepStrictEqual(card(low.html, "R1"), ["node s-ready s-you", "bad", t.waitsMerge]);
+    assert.deepStrictEqual(card(low.html, "W1"), ["node s-walk act", "bad", t.st.walk]);
+    assert.deepStrictEqual(card(low.html, "R1"), ["node s-ready s-you act", "bad", t.waitsMerge]);
+    // A walkthrough or a review still missing is red, but the developer has nothing to do yet: the band is only tinted.
+    assert.deepStrictEqual(card(low.html, "R3"), ["node s-ready", "bad", t.needWalk]);
+    assert.deepStrictEqual(card(low.html, "R4"), ["node s-ready", "bad", t.needReview]);
+    assert.deepStrictEqual(card(low.html, "X1"), ["node s-blocked act", "bad", t.st.blocked]);
     assert.strictEqual(stageCls(low.html, t.stage.walk), "you");
     const med = (await renderAuto("medium", lang)).html, high = (await renderAuto("high", lang)).html;
     assert.deepStrictEqual(card(med, "W1"), ["node s-hub", "clay", t.hubGoes], `${lang} medium walk`);
-    assert.deepStrictEqual(card(med, "R1"), ["node s-ready s-you", "bad", t.waitsMerge], `${lang} medium ready`);
+    assert.deepStrictEqual(card(med, "R1"), ["node s-ready s-you act", "bad", t.waitsMerge], `${lang} medium ready`);
     assert.strictEqual(stageCls(med, t.stage.walk), "", `${lang} medium stage`);
     assert.deepStrictEqual(card(high, "W1"), ["node s-hub", "clay", t.hubGoes], `${lang} high walk`);
     assert.deepStrictEqual(card(high, "R1"), ["node s-hub", "clay", t.hubGoes], `${lang} high ready`);
