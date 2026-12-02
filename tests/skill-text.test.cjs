@@ -137,7 +137,7 @@ test("dashboard.md's stage words are the page's en phase and stage labels", () =
 });
 
 const STOP_LIST = ["drops a column or table", "spending money", "secrets or permission scopes",
-  "unconditional force push", "`--admin`", "three rounds"];
+  "unconditional force push", "`--admin`", "blocked the round before too"];
 
 test("SKILL.md has the autonomy section with its three levels and the six stops", () => {
   const section = read(path.join(skillDir, "SKILL.md")).match(/\n## Autonomy levels\n([\s\S]*?)(?=\n## )/);

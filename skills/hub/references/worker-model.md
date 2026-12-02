@@ -1,6 +1,6 @@
 # Choosing a worker's model and effort
 
-Read this before you start a worker: in step 6, for each later item, and for a worker that replaces another.
+Read this before you start a worker: in step 6, for each later item, and for a worker that replaces another. Read "The reviewer" before you start a reviewer.
 
 You choose the model and the reasoning effort for each item yourself, when you start its worker. Do not ask the developer, and do not leave the choice to the worker. If the developer names a model or an effort, for the run or for one item, use what they named and record it as an `answered` decision (and in `spec.md` when it is for the run); that is the only thing that overrides this file. A model that an older hub's standing choices listed as a default and the developer only kept is not one they named: choose by this file.
 
@@ -44,7 +44,10 @@ A running worker keeps the model and effort it started with: a `send` continues 
 
 ## The reviewer
 
-A reviewer you start as an Orca worker ([review.md](review.md), "Who") gets a model and effort too: the baseline, or one step up when the item itself ran a step up: a step on the reviewer's own agent, on the axis the item used. Never a step down.
+Every reviewer ([review.md](review.md), "Who") gets a model and effort too, chosen on the reviewer's own agent: the baseline, or one step from it when the item's current worker ran one step from it, in the same direction and on the axis that worker used. So a reviewer steps down only for an item that stepped down. This skill asks you to set both. Log a choice that is not the baseline as you log a worker's.
+
+- A subagent: pass them in your agent tool's model and effort fields. The tool's model choices are what this agent offers: order them as "What the agent offers" says. Without a model field it runs on its agent type's model, and without an effort field at the session's effort: a step on that axis becomes no step. Log that once.
+- An Orca worker: `--model` and `--effort` as for any worker ("Starting and recording").
 
 ## Starting and recording
 
