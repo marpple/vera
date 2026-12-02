@@ -195,8 +195,8 @@ const renderAuto = (autonomy, lang, s = AUTO) =>
 // Each to-do row as "<kind> <item id or ->".
 const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="pill bad">([^<]*)<\/span> ([\s\S]*?)<div class="how">/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
-// A card's classes, then the tone and label of its status pill.
-const card = (html, id) => { const m = html.match(new RegExp(`<div class="(node[^"]*)" id="i-${id}">[\\s\\S]*?<div class="pills"><span class="pill (\\w+)">([^<]*)</span>`)); return m && m.slice(1); };
+// A card's classes, then the tone and label of the status in its band.
+const card = (html, id) => { const m = html.match(new RegExp(`<div class="(node[^"]*) t-(\\w+)" id="i-${id}"><div class="hd">[\\s\\S]*?<span class="st">([^<]*)</span>`)); return m && m.slice(1); };
 const stageCls = (html, label) => (html.match(new RegExp(`<div class="stage ([^"]*)"><div class="n">\\d+</div><div class="lbl">${label}<`)) || [])[1];
 
 test("C11 the to-do list holds exactly what each level leaves to the developer", async () => {

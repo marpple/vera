@@ -104,27 +104,35 @@ ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
 .stage.you a, .stage.done a { color: inherit; }
 .node:target { outline: 3px solid var(--clay); outline-offset: 2px; }
 ul.know { margin: 14px 0 0; padding: 0 0 0 20px; font-size: 16px; } ul.know li { margin: 4px 0; }
-/* flow: the bar on top of a card is its status colour; a card the developer must act on is tinted red, a ready one green */
+/* flow: a card opens with a band that holds its id and status, tinted in the status colour, and the band of a card the
+   developer must act on is filled red. Its links and records sit under a rule at its foot, level across a row of cards.
+   The border is one width all round: a thicker side bends the inner curve of the corners next to it. */
 .lane { margin-bottom: 18px; }
 .lane-h { font-size: 14px; margin-bottom: 8px; font-weight: 700; }
 .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
-.node { min-width: 180px; flex: 1 1 180px; max-width: 260px; border: 2px solid var(--line); border-top-width: 7px; border-radius: var(--r-md); padding: 12px 14px; background: var(--card); }
-.node.s-merged { border-color: var(--good); }
-.node.s-active, .node.s-pr, .node.s-hub { border-color: var(--clay); }
-.node.s-review { border-color: var(--amber); }
-.node.s-ready { border-color: var(--good); background: var(--good-bg); }
-.node.s-walk, .node.s-you { border-color: var(--bad); background: var(--bad-bg); }
-.node.s-blocked { border-color: var(--bad); border-style: dashed; border-top-style: solid; }
-.node .pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.node { --tone-bg: var(--idle-bg); --tone-ink: var(--text-2); display: flex; flex-direction: column; min-width: 180px; flex: 1 1 180px; max-width: 260px; border: 2px solid var(--line); border-radius: var(--r-md); overflow: hidden; padding: 0 14px 12px; background: var(--card); }
+.node.t-good { --tone-bg: var(--good-bg); --tone-ink: var(--good); }
+.node.t-clay { --tone-bg: var(--clay-bg); --tone-ink: var(--clay-strong); }
+.node.t-watch { --tone-bg: var(--watch-bg); --tone-ink: var(--watch); }
+.node.t-bad { --tone-bg: var(--bad); --tone-ink: var(--on-solid); border-color: var(--bad); }
+.node.s-blocked { border-style: dashed; }
+.node .hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin: 0 -14px; padding: 7px 14px; background: var(--tone-bg); }
+.node .st { font-size: 13px; font-weight: 800; color: var(--tone-ink); }
+.node .bd { flex: 1 1 auto; }
+.node .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.node .foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 2px; font-size: 13px; line-height: 1.45; color: var(--text-3); }
+.node .links { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.node a { color: var(--text-2); text-decoration-color: var(--line); }
+.node a:hover { color: var(--clay-strong); text-decoration-color: currentColor; }
+.node.t-bad .hd .id, .node.t-bad .hd a { color: var(--on-solid); text-decoration-color: currentColor; }
 .now { margin-top: 8px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .now .pill { margin-bottom: 4px; }
 .node .pill, ol.todo .pill, .items .pill { white-space: normal; } /* a long label wraps inside its card */
 .now .age { color: var(--text-3); font-size: 12px; margin-top: 2px; }
 .warnbar { border-color: var(--bad); background: var(--bad-bg); }
-.node .id { font-size: 13px; color: var(--text-2); font-weight: 800; }
-.node .t { font-size: 15px; font-weight: 650; line-height: 1.35; margin: 4px 0 8px; }
-.node .sofar { font-size: 13px; line-height: 1.45; margin: 0 0 8px; padding-left: 8px; border-left: 2px solid var(--line); }
-.node .ext { font-size: 13px; color: var(--text-3); margin-top: 6px; }
+.node .id { font-size: 13px; color: var(--text); font-weight: 800; }
+.node .t { font-size: 15px; font-weight: 700; line-height: 1.4; letter-spacing: -.01em; margin-top: 10px; }
+.node .sofar { font-size: 13px; line-height: 1.5; color: var(--text-2); margin-top: 6px; }
 .arrow { align-self: center; flex: 0 0 auto; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 /* checklist */
@@ -457,9 +465,12 @@ function render() {
   const node = i => {
     const [label, tone] = statusOf(i);
     const risks = (i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("");
-    const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join(" · ");
+    const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
     const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
-    return `<div class="node s-${hubLed(i) ? "hub" : esc(i.status)}${yours(i) ? " s-you" : ""}"${okId(i.id) ? ` id="i-${i.id}"` : ""}><div class="id">${esc(i.id)} ${prLink(i)}</div><div class="t">${esc(i.title)}</div>${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}<div class="pills"><span class="pill ${tone}">${label}</span>${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}</div>${docs ? `<div class="ext">${docs}${changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div class="ext">${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div class="ext">${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.ext ? `<div class="ext">${esc(i.ext)}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>`;
+    const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
+    // The foot: the card's links, then its records.
+    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
+    return `<div class="node s-${hubLed(i) ? "hub" : esc(i.status)}${yours(i) ? " s-you" : ""} t-${tone}"${okId(i.id) ? ` id="i-${i.id}"` : ""}><div class="hd"><span class="id">${esc(i.id)} ${prLink(i)}</span><span class="st">${label}</span></div><div class="bd"><div class="t">${esc(i.title)}</div>${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   const rows = own.flatMap(l => l.items.map(i => {
     const done = i.phases || 0;
