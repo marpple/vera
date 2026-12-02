@@ -98,10 +98,12 @@ test("C5 English render has no Hangul in any variant", async () => {
   }
 });
 
+// The sample's sync is stale (200 min), which holds back what the page works out from a worker's age: these need a live sync.
+const FRESH = { ...VARIANTS.full, live: { ...LIVE, at: ago(1) } };
 test("every label with a count or an age renders in the sample", async () => {
-  const en = visible(await renderVariant(current(), VARIANTS.full, "en"));
+  const en = visible(await renderVariant(current(), FRESH, "en"));
   for (const s of ["CI failed: 2", "Same step for 35 min", "Worker stopped 70 min", "1 h 10 min ago"]) assert.ok(en.includes(s), s);
-  const ko = visible(await renderVariant(current(), VARIANTS.full, undefined));
+  const ko = visible(await renderVariant(current(), FRESH, undefined));
   for (const s of ["CI 실패 2건", "같은 단계 35분째", "작업자 멈춤 70분", "1시간 10분 전"]) assert.ok(ko.includes(s), s);
 });
 
@@ -412,7 +414,7 @@ test("the working-now list holds every agent at work, prompt waits first, then w
     // A6, A4, A5 wait at a prompt; A3 and A12 are in review; A1 was found started; A2 does item work.
     // A7's worker is done and has no live entry, and A11 has no worker row, so neither is listed.
     assert.deepStrictEqual(rows.map(x => x.tone + " " + x.id), ["bad A6", "bad A4", "bad A5", "watch A3", "watch A12", "clay A1", "clay A2"], lang);
-    assert.ok(r.html.includes('<div class="wn-h">' + t.nowH + "<span>" + t.nowCount(7) + "</span></div>"), lang + ": heading with the count");
+    assert.ok(r.html.includes('<div class="wn-h">' + t.nowH + "<span>" + t.nowCount(7) + " · " + t.nowCap(1, 2) + "</span></div>"), lang + ": heading with the count, and the worker limit in use");
     const by = Object.fromEntries(rows.map(x => [x.id, x]));
     assert.deepStrictEqual([by.A2.say, by.A2.tool, by.A2.age], ["Looking.", "Bash: ls", t.minAgo(10)], lang + ": the worker's last sentence, its command, its age");
     assert.strictEqual(by.A5.say, t.waitReason("Allow push?"), lang + ": a wait says what it waits for");
@@ -522,4 +524,123 @@ test("a click on Open session asks the sync with a POST, and a refusal shows on 
   r.click({});
   await click(button("P1/../x")); // an id the page did not write
   assert.deepStrictEqual(calls, []);
+});
+
+// What GitHub says about a PR (live.js prs: state, merge, review) shows when it is out of the ordinary, and a merge
+// approval that cannot go as asked says why in place of how to approve.
+const cardOf = (html, id) => html.split('<div class="node ').find(c => c.includes(`id="i-${id}"`)) || "";
+const todoLis = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("<li>").slice(1);
+const ready = (id, pr) => item(id, "ready", { base: "main", pr, phases: 7 });
+const GH_STATE = { ...SAMPLE, ask: "", needs: [], decisions: [], workers: [], lanes: [{ name: "b", countsAsPr: true, items: [
+  ready("G1", 1), ready("G2", 2), item("G3", "pr", { pr: 3 }), item("G4", "pr", { pr: 4 }), ready("G5", 5), ready("G6", 6), item("G7", "merged", { pr: 7 }), ready("G8", 8)] }] };
+const GH_LIVE = { at: ago(0.2), prs: {
+  1: { state: "MERGED", ci: "pass" }, 2: { state: "OPEN", merge: "CLEAN", ci: "fail", fail: 2 }, 3: { state: "OPEN", merge: "BEHIND", review: "CHANGES_REQUESTED", ci: "pending", pass: 1, pending: 1 },
+  4: { state: "OPEN", merge: "UNKNOWN", review: "APPROVED", ci: "pass" }, 5: { state: "CLOSED", ci: "pass" }, 6: { state: "OPEN", merge: "DIRTY", ci: "pass" },
+  7: { state: "MERGED", ci: "pass" }, 8: { state: "OPEN", merge: "CLEAN", review: null, ci: "pass" } } };
+
+test("a card shows what GitHub says about its PR only when it is out of the ordinary", async () => {
+  for (const lang of ["ko", "en"]) {
+    const r = await render(current(), { states: [{ ...GH_STATE, lang }], live: GH_LIVE }), t = r.table[lang];
+    const facts = [t.ghMerged, t.ghClosed, t.ghBehind, t.ghConflict, t.ghChanges];
+    const shown = id => facts.filter(f => cardOf(r.html, id).includes(f));
+    assert.deepStrictEqual(shown("G1"), [t.ghMerged], lang + ": merged on GitHub while state.js says ready");
+    assert.deepStrictEqual(shown("G3"), [t.ghBehind, t.ghChanges], lang);
+    assert.deepStrictEqual(shown("G5"), [t.ghClosed], lang);
+    assert.deepStrictEqual(shown("G6"), [t.ghConflict], lang);
+    for (const id of ["G2", "G4", "G7", "G8"]) assert.deepStrictEqual(shown(id), [], `${lang} ${id}: a clean, unknown, or already recorded state shows nothing`);
+    const none = await render(current(), { states: [{ ...GH_STATE, lang }], live: { at: ago(0.2) } });
+    assert.ok(!facts.some(f => none.html.includes(f)), lang + ": nothing without the PR in live.js");
+  }
+});
+
+test("a merge approval whose PR is merged, closed, in conflict, or red says so in place of how to approve", async () => {
+  for (const lang of ["ko", "en"]) {
+    const r = await render(current(), { states: [{ ...GH_STATE, lang }], live: GH_LIVE }), t = r.table[lang];
+    const row = id => todoLis(r.html).find(x => x.includes(`href="#i-${id}"`)) || "";
+    for (const [id, why] of [["G1", t.ghMerged], ["G2", t.ciFail(2)], ["G5", t.ghClosed], ["G6", t.ghConflict]]) {
+      assert.ok(row(id).includes(`<div class="how">${t.mergeHold(why)}</div>`), `${lang} ${id}: ${row(id)}`);
+      assert.ok(!row(id).includes(t.mergeHow(id)), `${lang} ${id}: no "reply merge"`);
+    }
+    assert.ok(row("G8").includes(`<div class="how">${t.mergeHow("G8")}</div>`), lang + ": a clean PR is approved as before");
+    const none = await render(current(), { states: [{ ...GH_STATE, lang }], live: undefined });
+    assert.ok(todoLis(none.html).every(x => !x.includes(t.mergeHold(""))) && none.html.includes(t.mergeHow("G1")), lang + ": without live.js every row says how to approve");
+  }
+});
+
+// The header says how long ago the hub wrote state.js, from the file's own time in live.js (stateAt).
+const QUIET = { ...SAMPLE, lang: "en", ask: "", needs: [], decisions: [], workers: [{ lane: "b", item: "C1", worktree: "wt-c1", state: "coding", tone: "active" }],
+  lanes: [{ name: "b", countsAsPr: true, items: [item("C1", "active", { pr: 9 })] }] };
+const working = at => ({ C1: { state: "working", at: ago(at), say: "Rerunning." } });
+const headerOf = html => (html.match(/<div class="meta">([\s\S]*?)<\/div>\n/) || [])[1] || "";
+
+test("the header shows when the hub last wrote its state, amber when it is old while a worker works and nothing waits on the developer", async () => {
+  const meta = async (state, live) => { const r = await render(current(), { states: [state], live }); return [headerOf(r.html), r.table.en]; };
+  const [quiet, t] = await meta(QUIET, { at: ago(0.2), stateAt: ago(20), workers: working(1) });
+  assert.ok(quiet.includes(`<span class="pill watch" title="${t.hubQuiet}">${t.hubWrote(t.minAgo(20))}</span>`), quiet);
+  assert.ok(!quiet.includes("2026-11-13 11:50"), "the typed time gives way to the file's");
+  const plain = t.hubWrote(t.minAgo(20)) + " · ";
+  const [recent] = await meta(QUIET, { at: ago(0.2), stateAt: ago(5), workers: working(1) });
+  assert.ok(recent.includes(t.hubWrote(t.minAgo(5)) + " · ") && !recent.includes("pill watch"), "a recent write is plain");
+  const [asked] = await meta({ ...QUIET, decisions: [{ id: "Q1", status: "open", text: "Which?" }] }, { at: ago(0.2), stateAt: ago(20), workers: working(1) });
+  assert.ok(asked.includes(plain) && !asked.includes("pill watch"), "a hub that waits on the developer is quiet by design");
+  const [idle] = await meta(QUIET, { at: ago(0.2), stateAt: ago(20), workers: { C1: { state: "idle", at: ago(1) } } });
+  assert.ok(idle.includes(plain) && !idle.includes("pill watch"), "no worker works");
+  for (const [name, live] of [["no stateAt", { at: ago(0.2), workers: working(1) }], ["a stopped sync", { at: ago(10), stateAt: ago(20), workers: working(12) }], ["no live.js", undefined]]) {
+    const [typed] = await meta(QUIET, live);
+    assert.ok(typed.includes(t.updated("2026-11-13 11:50")) && !typed.includes(t.hubWrote("")), name + ": the typed updatedAt");
+  }
+  const [closed] = await meta({ ...QUIET, closed: true }, { at: ago(0.2), stateAt: ago(20), workers: working(1) });
+  assert.ok(closed.includes(t.updated("2026-11-13 11:50")), "a closed run shows the typed time");
+});
+
+test("a stopped sync gets a banner, and no warning worked out from the age of what it last wrote", async () => {
+  for (const lang of ["ko", "en"]) {
+    const s = { ...QUIET, lang };
+    const r = await render(current(), { states: [s], live: { at: ago(35), workers: working(37), prs: { 9: { ci: "pass", at: ago(36) } } } }), t = r.table[lang];
+    assert.ok(r.html.includes(`<div class="ask warnbar">${t.syncStaleBar(35)}</div>`), lang + ": the banner");
+    assert.ok(!r.html.includes(t.sameStep(37)) && !r.html.includes(t.stopped(37)), lang + ": the worker worked two minutes before the sync stopped");
+    assert.deepStrictEqual(nowRows(r.html).map(x => [x.id, x.tone, x.live, x.age]), [["C1", "clay", false, t.minAgo(37)]], lang + ": its age stays, its dot is still");
+    assert.ok(r.html.includes(`<span class="pill idle">${t.ciRead(t.ciPass, t.minAgo(36))}</span>`) && !r.html.includes(`<span class="pill good">${t.ciPass}`), lang + ": CI as it was, not in green");
+    // A prompt wait is a fact the sync read, not an age: it stays a to-do.
+    const wait = await render(current(), { states: [s], live: { at: ago(35), workers: { C1: { state: "working", at: ago(37), wait: "Allow push?" } } } });
+    assert.ok(wait.html.includes(t.waitReason("Allow push?")), lang + ": a prompt wait still shows");
+    const live = await render(current(), { states: [s], live: { at: ago(0.2), workers: working(37) } });
+    assert.ok(live.html.includes(t.sameStep(37)) && !live.html.includes(t.syncStaleBar(0)), lang + ": with a live sync the same worker is flagged, and there is no banner");
+    const closed = await render(current(), { states: [{ ...s, closed: true }], live: { at: ago(35), workers: working(37) } });
+    assert.ok(!closed.html.includes("warnbar"), lang + ": a closed run's sync ended on purpose");
+  }
+});
+
+test("a PR that gh could not read keeps its CI pill, muted, with the time it was read", async () => {
+  const pills = async prs => { const r = await render(current(), { states: [QUIET], live: { at: ago(0.2), workers: working(1), prs } }); return [cardOf(r.html, "C1"), r.table.en]; };
+  const [kept, t] = await pills({ 9: { ci: "fail", fail: 1, stale: true, at: ago(3) } });
+  assert.ok(kept.includes(`<span class="pill idle">${t.ciRead(t.ciFail(1), t.minAgo(3))}</span>`), kept);
+  const [noTime] = await pills({ 9: { ci: "pass", stale: true } });
+  assert.ok(noTime.includes(`<span class="pill idle">${t.ciPass}</span>`), "an entry without its time is still muted");
+  const [fresh] = await pills({ 9: { ci: "pass", at: ago(1) } });
+  assert.ok(fresh.includes(`<span class="pill good">${t.ciPass}</span>`), "a fresh answer is in its colour, without an age");
+});
+
+test("the header counts the sync's errors and holds all of them in its tooltip", async () => {
+  const meta = async errors => { const r = await render(current(), { states: [QUIET], live: { at: ago(0.2), errors } }); return [headerOf(r.html), r.table.en]; };
+  const [three, t] = await meta(["gh pr view 9: HTTP 502", "orca <ps>: down", "third"]);
+  assert.ok(three.includes(`<span class="pill watch" title="gh pr view 9: HTTP 502\norca &lt;ps&gt;: down\nthird">${t.syncErrN(3, "gh pr view 9: HTTP 502")}</span>`), three);
+  const [one] = await meta(["only"]);
+  assert.ok(one.includes(`title="only">${t.syncErr("only")}</span>`), one);
+  const [none] = await meta([]);
+  assert.ok(!none.includes(t.syncErr("")), "no error, no pill");
+});
+
+// Each worker's live line once in Working now and once on its card; the list at the bottom is a roster, and the log
+// has its own heading.
+test("the bottom of the page lists the workers without their live lines, and the log under its own heading", async () => {
+  for (const lang of ["ko", "en"]) {
+    const r = await renderVariant(current(), FRESH, lang), t = r.table[lang];
+    const cards = r.html.split('<section class="grid2">')[1].split('<div class="card"').slice(1);
+    assert.strictEqual(cards.length, 3, lang + ": decided, workers, log");
+    assert.ok(cards[1].includes(`<h2>${t.rosterH}</h2>`) && cards[1].includes("wt-a2") && cards[1].includes("wt-a7"), lang + ": every worker row, the cleaned-up one too");
+    assert.ok(!cards[1].includes('class="now"') && !cards[1].includes("11:50 started"), lang + ": no live line and no log line among the workers");
+    assert.ok(cards[2].includes(`<h2>${t.logH}</h2>`) && cards[2].includes("<li>11:50 started</li>"), lang + ": the log");
+    assert.strictEqual(r.html.split("Looking.").length - 1, 2, lang + ": a worker's sentence is in its working-now line and on its card, nowhere else");
+  }
 });

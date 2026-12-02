@@ -286,3 +286,36 @@ test("the loop drops the line of a hub folder whose state.js reads closed: true,
   await until("the hub folder in vera-hubs", () => (r.read() || []).includes(h.dir));
   assert.deepStrictEqual(r.read(), [broken.dir, live.dir, h.dir]);
 });
+
+// live.js beyond the loop's bookkeeping: when state.js was written, and what gh said last when it cannot be asked.
+test("live.js says when state.js was written, and a PR that gh cannot read keeps its last answer and its error until gh runs again", { timeout: 30000 }, async t => {
+  const h = hub(t);
+  const bin = path.join(h.dir, "bin"), ok = path.join(h.dir, "gh-ok"), stateFile = path.join(h.dir, "state.js");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(ok, "");
+  const answer = JSON.stringify({ state: "OPEN", mergeStateStatus: "CLEAN", reviewDecision: "", headRefOid: "abc", statusCheckRollup: [{ __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" }] });
+  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\n[ -f "$GH_OK" ] || { echo "HTTP 502" >&2; exit 1; }\necho '${answer}'\n`, { mode: 0o755 });
+  fs.writeFileSync(stateFile, `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items: [{ id: "N1", status: "pr", pr: 7 }] }] })};\n`);
+  h.start("60", { PATH: bin + path.delimiter + process.env.PATH, GH_OK: ok });
+  const first = await until("the PR in live.js", () => { const l = readLive(h.dir); return l && l.prs && l.prs[7] && l; });
+  assert.strictEqual(first.stateAt, new Date(fs.statSync(stateFile).mtimeMs).toISOString(), "the time state.js was written");
+  assert.deepStrictEqual([first.prs[7].ci, first.prs[7].state, first.prs[7].stale], ["pass", "OPEN", undefined]);
+  assert.ok(!Number.isNaN(Date.parse(first.prs[7].at)), "each answer carries the time it was read");
+  assert.strictEqual(first.errors.length, 0, JSON.stringify(first.errors));
+
+  fs.rmSync(ok); // gh fails from here on
+  const failedAt = Date.now();
+  await until("the kept answer", () => { const l = readLive(h.dir); return l && l.prs[7] && l.prs[7].stale; });
+  // gh runs every fourth cycle: over the cycles between two runs the answer and the error must both still be there.
+  const seen = new Map();
+  await until("eight more cycles", () => { const l = readLive(h.dir); if (l) seen.set(l.at, l); return seen.size >= 8; });
+  for (const l of seen.values()) {
+    assert.deepStrictEqual([l.prs[7].ci, l.prs[7].state, l.prs[7].stale], ["pass", "OPEN", true], "the last answer, marked stale");
+    assert.ok(Date.parse(l.prs[7].at) <= failedAt, "with the time it was read, not the time of the failure");
+    assert.deepStrictEqual(l.errors.filter(e => e.startsWith("gh pr view 7: ")).length, 1, `the error stays between gh runs, once: ${JSON.stringify(l.errors)}`);
+  }
+
+  fs.writeFileSync(ok, ""); // and gh answers again
+  const back = await until("a fresh answer", () => { const l = readLive(h.dir); return l && l.prs[7] && !l.prs[7].stale && l; });
+  assert.ok(Date.parse(back.prs[7].at) >= failedAt && back.errors.length === 0, "a fresh answer replaces the kept one and clears the error");
+});
