@@ -17,13 +17,14 @@ const current = () => fs.readFileSync(path.join(ROOT, REL), "utf8");
 const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 // Runs the page script. states: what state.js assigns on each tick (undefined = file missing).
-async function render(html, { states, live, ticks = states.length }) {
-  const app = { innerHTML: "" };
+// fetch: what the page's fetch does. The result's click(target) fires the page's click handler.
+async function render(html, { states, live, ticks = states.length, fetch }) {
+  const app = { innerHTML: "" }, on = {};
   let tickFn = null, n = 0;
-  const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; } };
+  const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; }, fetch };
   ctx.window = ctx;
   ctx.document = {
-    title: "", documentElement: { lang: "ko" }, getElementById: () => app, createElement: () => ({ remove() {} }),
+    title: "", documentElement: { lang: "ko" }, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { on[type] = fn; },
     head: { appendChild(el) {
       const file = el.src.split("?")[0];
       const v = file === "state.js" ? states[Math.min(n++, states.length - 1)] : live;
@@ -37,7 +38,7 @@ async function render(html, { states, live, ticks = states.length }) {
   const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
   await settle();
   for (let k = 1; k < ticks; k++) { tickFn(); await settle(); }
-  return { html: app.innerHTML, title: ctx.document.title, lang: ctx.document.documentElement.lang, table: ctx.__L10N };
+  return { html: app.innerHTML, title: ctx.document.title, lang: ctx.document.documentElement.lang, table: ctx.__L10N, click: target => on.click({ target }), settle };
 }
 
 // Sample hub data is ASCII, so any Hangul in an English render came from the template.
@@ -400,8 +401,10 @@ test("the project name is escaped", async () => {
 
 // Working now: one line per agent at work, between the header line and the headline.
 const nowList = html => (html.match(/<div class="wn">([\s\S]*?)<\/div>\n<h1>/) || [])[1] || "";
-const nowRows = html => [...nowList(html).matchAll(/<(a|div) class="wn-row t-(\w+)"(?: href="#i-([\w-]+)")?><span class="wn-dot( live)?"><\/span><span class="wn-id">([^<]*)<\/span><span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><span class="wn-age">([^<]*)<\/span>/g)]
-  .map(m => ({ tag: m[1], tone: m[2], href: m[3], live: !!m[4], id: m[5], say: m[6], tool: m[7], age: m[8] }));
+// A row is a div: its id is the link to the card (tag "a") or plain text (tag "span"), and open is the "Open session"
+// control at its end, "" when the row has none.
+const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot( live)?"><\/span><(a|span) class="wn-id"(?: href="#i-([\w-]+)" title="[^"]*")?>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><span class="wn-age">([^<]*)<\/span>((?:<(a|button) [^>]*>[^<]*<\/\10>)?)<\/div>/g)]
+  .map(m => ({ tone: m[1], live: !!m[2], tag: m[3], href: m[4], id: m[5], say: m[6], tool: m[7], age: m[8], open: m[9] }));
 
 test("the working-now list holds every agent at work, prompt waits first, then what to watch", async () => {
   for (const lang of ["ko", "en"]) {
@@ -419,6 +422,8 @@ test("the working-now list holds every agent at work, prompt waits first, then w
     assert.deepStrictEqual([by.A3.say, by.A3.age, by.A3.live, by.A12.age], [t.st.review, "", false, ""], lang + ": a review line");
     assert.ok(!by.A4.live && !by.A6.live, lang + ": a waiting worker's dot is still");
     assert.ok(rows.every(x => x.tag === "a" && x.href === x.id), lang + ": each line jumps to its card");
+    assert.ok(r.html.includes(`<a class="wn-id" href="#i-A2" title="${t.toCard}">A2</a>`), lang + ": the id is the link, and says where it goes");
+    assert.ok(rows.every(x => x.open === ""), lang + ": no sync to ask and no worker path, so no line offers its session");
     assert.ok(r.html.indexOf('<div class="meta">') < r.html.indexOf('<div class="wn-h">'), lang + ": below the header line");
   }
 });
@@ -457,5 +462,64 @@ test("a working-now line whose id cannot be a link target is plain text, escaped
   const html = (await render(current(), { states: [s], live: { at: ago(0.2), discovered: { Z9: { path: "/w/z9" } }, workers: { Z9: { state: "idle", at: ago(20) } } } })).html;
   assert.ok(html.includes('<div class="wn-row t-clay"><span class="wn-dot"></span><span class="wn-id">x&quot;&gt;&lt;b&gt;</span>'), "no href, escaped id");
   // A worker found running that state.js does not know yet: no card to jump to, and it is flagged when it stops.
-  assert.deepStrictEqual(nowRows(html).filter(x => x.id === "Z9").map(x => [x.tag, x.tone, x.age]), [["div", "watch", "Worker stopped 20 min"]]);
+  assert.deepStrictEqual(nowRows(html).filter(x => x.id === "Z9").map(x => [x.tag, x.tone, x.age]), [["span", "watch", "Worker stopped 20 min"]]);
+});
+
+// "Open session": the second click on a working-now row. On Orca a button that asks the sync named in live.js focus;
+// on the Claude app a claude:// link.
+const TOKEN = "0123456789abcdef0123456789abcdef";
+const FOCUS = { port: 4321, token: TOKEN };
+const openState = (more = {}) => {
+  const row = (id, tone, extra) => ({ lane: "b", item: id, worktree: "wt", state: "coding", tone, ...extra });
+  const bad = 'x"><b>';
+  return { ...PROG, lang: "en", lanes: [{ name: "b", countsAsPr: true, items: [item("P1", "active"), item("P2", "active"), item("P3", "active"), item("P4", "review"), item(bad, "active")] }],
+    workers: [row("P1", "active", { path: "/w/p1", session: "local_p1-0a" }), row("P2", "active", { path: "relative/p2" }), row("P3", "done", { path: "/w/old", session: "local_old" }), row("P3", "active", { path: "/w/p3", session: 'local_x" onclick="x' }),
+      row("P4", "support", { path: "/w/p4", session: "local_p4" }), row(bad, "active", { path: "/w/bad", session: "local_bad" })], ...more };
+};
+const opens = html => Object.fromEntries(nowRows(html).map(x => [x.id, x.open]));
+
+test("on Orca a working-now line offers its worker's session only when the sync can be asked and the worker has a path", async () => {
+  for (const lang of ["ko", "en"]) {
+    const r = await render(current(), { states: [openState({ lang })], live: { at: ago(0.2), focus: FOCUS } }), t = r.table[lang];
+    const button = id => `<button type="button" class="wn-open" data-focus="${id}" title="${t.openTip.orca}">${t.openSession}</button>`;
+    // P2's worker has no absolute path; P3 follows its second worker, not the cleaned-up one; P4 is in review and its worker's worktree is still there.
+    assert.deepStrictEqual(opens(r.html), { P1: button("P1"), P2: "", P3: button("P3"), P4: button("P4"), "x&quot;&gt;&lt;b&gt;": "" }, lang);
+    assert.ok(nowRows(r.html).filter(x => x.id.startsWith("P")).every(x => x.tag === "a" && x.href === x.id), lang + ": the jump to the card stays on every line");
+    assert.ok(!r.html.includes("/w/p1") && !r.html.includes(TOKEN), lang + ": neither the path nor the token is in the markup");
+  }
+  const none = live => render(current(), { states: [openState()], live }).then(r => Object.values(opens(r.html)).join(""));
+  assert.strictEqual(await none(undefined), "", "no live.js");
+  assert.strictEqual(await none({ at: ago(0.2) }), "", "a sync that serves no focus");
+  for (const focus of [{ port: 4321, token: "short" }, { port: "4321/x", token: TOKEN }, { port: 70000, token: TOKEN }, { port: 4321, token: TOKEN + '"' }, "x"])
+    assert.strictEqual(await none({ at: ago(0.2), focus }), "", "a focus the page cannot trust: " + JSON.stringify(focus));
+});
+
+test("on the Claude app a working-now line links its worker's session, built only from a session id of the app's form", async () => {
+  for (const lang of ["ko", "en"]) {
+    const r = await render(current(), { states: [openState({ lang, runtime: "claude-app" })], live: { at: ago(0.2), focus: FOCUS } }), t = r.table[lang];
+    const link = sid => `<a class="wn-open" href="claude://code/continue?session=${sid}" title="${t.openTip.app}">${t.openSession}</a>`;
+    // P2 has no session, P3's is not an id the app takes, and focus in live.js means nothing here: no button.
+    assert.deepStrictEqual(opens(r.html), { P1: link("local_p1-0a"), P2: "", P3: "", P4: link("local_p4"), "x&quot;&gt;&lt;b&gt;": "" }, lang);
+    assert.ok(!r.html.includes("data-focus") && !r.html.includes("onclick"), lang);
+  }
+});
+
+test("a click on Open session asks the sync with a POST, and a refusal shows on the button", async () => {
+  const calls = [];
+  let answer = () => Promise.resolve({ ok: true, status: 204 });
+  const r = await render(current(), { states: [openState()], live: { at: ago(0.2), focus: FOCUS }, fetch: (url, init) => { calls.push([url, init.method]); return answer(); } });
+  const button = id => ({ dataset: { focus: id }, disabled: false, textContent: "Open session" });
+  const click = async b => { r.click({ closest: sel => sel === "button[data-focus]" ? b : null }); await r.settle(); return b; };
+  const done = await click(button("P1"));
+  assert.deepStrictEqual(calls, [[`http://127.0.0.1:4321/focus/P1?t=${TOKEN}`, "POST"]]);
+  assert.deepStrictEqual([done.disabled, done.textContent], [false, "Open session"]);
+  for (const [name, a] of [["refused", () => Promise.resolve({ ok: false, status: 404 })], ["no sync", () => Promise.reject(new Error("down"))]]) {
+    answer = a;
+    assert.strictEqual((await click(button("P1"))).textContent, r.table.en.openFail, name);
+  }
+  calls.length = 0;
+  await click(null); // a click anywhere else on the page
+  r.click({});
+  await click(button("P1/../x")); // an id the page did not write
+  assert.deepStrictEqual(calls, []);
 });

@@ -96,7 +96,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 | `state.js` | you, after every event: the only file you edit for the dashboard |
 | `log.md` | `trimlog.cjs`: the log lines it moved out of `state.js`, newest first; read at the close |
 | `report.md` | you, at the close: the final report as given in the chat ([references/cleanup.md](references/cleanup.md), "Closing the hub") |
-| `live.js`, `sync.pid`, `sync.log` | `sync.cjs`: worker activity, prompt waits, and CI, every 15-60 s |
+| `live.js`, `sync.pid`, `sync.log`, `sync.port` | `sync.cjs`: worker activity, prompt waits, and CI, every 15-60 s; `sync.port` is the port on `127.0.0.1` where it takes the dashboard's "Open session" request, which shows a worker's worktree in Orca |
 | `protocol.md` | you, from [references/worker-spec.md](references/worker-spec.md): at step 5, and again on a resume after the protocol changed |
 | `specs/<item-id>.md` | you, one per worker |
 | `walkthroughs/<item-id>-w<n>.js` | workers, one per walkthrough round: the data `walkthrough.html?w=<item-id>-w<n>` shows; you write the review result into its `review` and append the developer's questions and answers to its `qa` |
