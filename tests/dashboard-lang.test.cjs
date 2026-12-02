@@ -195,8 +195,8 @@ const renderAuto = (autonomy, lang, s = AUTO) =>
 // Each to-do row as "<kind> <item id or ->".
 const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="pill bad">([^<]*)<\/span> ([\s\S]*?)<div class="how">/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
-// A card's classes, then the tone and label of its status pill.
-const card = (html, id) => { const m = html.match(new RegExp(`<div class="(node[^"]*)" id="i-${id}">[\\s\\S]*?<div class="pills"><span class="pill (\\w+)">([^<]*)</span>`)); return m && m.slice(1); };
+// A card's classes, then the tone and label of the status in its band.
+const card = (html, id) => { const m = html.match(new RegExp(`<div class="(node[^"]*) t-(\\w+)" id="i-${id}"><div class="hd">[\\s\\S]*?<span class="st">([^<]*)</span>`)); return m && m.slice(1); };
 const stageCls = (html, label) => (html.match(new RegExp(`<div class="stage ([^"]*)"><div class="n">\\d+</div><div class="lbl">${label}<`)) || [])[1];
 
 test("C11 the to-do list holds exactly what each level leaves to the developer", async () => {
@@ -230,12 +230,16 @@ test("C11 a card the hub carries on does not ask the developer to act", async ()
   for (const lang of ["ko", "en"]) {
     const low = (await renderAuto("low", lang)), t = low.table[lang];
     assert.ok(t.hubGoes, "hubGoes label exists");
-    assert.deepStrictEqual(card(low.html, "W1"), ["node s-walk", "bad", t.st.walk]);
-    assert.deepStrictEqual(card(low.html, "R1"), ["node s-ready s-you", "bad", t.waitsMerge]);
+    assert.deepStrictEqual(card(low.html, "W1"), ["node s-walk act", "bad", t.st.walk]);
+    assert.deepStrictEqual(card(low.html, "R1"), ["node s-ready s-you act", "bad", t.waitsMerge]);
+    // A walkthrough or a review still missing is red, but the developer has nothing to do yet: the band is only tinted.
+    assert.deepStrictEqual(card(low.html, "R3"), ["node s-ready", "bad", t.needWalk]);
+    assert.deepStrictEqual(card(low.html, "R4"), ["node s-ready", "bad", t.needReview]);
+    assert.deepStrictEqual(card(low.html, "X1"), ["node s-blocked act", "bad", t.st.blocked]);
     assert.strictEqual(stageCls(low.html, t.stage.walk), "you");
     const med = (await renderAuto("medium", lang)).html, high = (await renderAuto("high", lang)).html;
     assert.deepStrictEqual(card(med, "W1"), ["node s-hub", "clay", t.hubGoes], `${lang} medium walk`);
-    assert.deepStrictEqual(card(med, "R1"), ["node s-ready s-you", "bad", t.waitsMerge], `${lang} medium ready`);
+    assert.deepStrictEqual(card(med, "R1"), ["node s-ready s-you act", "bad", t.waitsMerge], `${lang} medium ready`);
     assert.strictEqual(stageCls(med, t.stage.walk), "", `${lang} medium stage`);
     assert.deepStrictEqual(card(high, "W1"), ["node s-hub", "clay", t.hubGoes], `${lang} high walk`);
     assert.deepStrictEqual(card(high, "R1"), ["node s-hub", "clay", t.hubGoes], `${lang} high ready`);

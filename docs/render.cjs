@@ -201,7 +201,7 @@ const TOKENS = need(DASH.match(/:root \{[\s\S]*?\n\}/), "its :root colour tokens
 const EN = need(DASH.match(/\n  en: \{[\s\S]*?\n  \}/), "an `en` label table")[0];
 const literal = (key, what) => vm.runInNewContext("(" + need(EN.match(new RegExp(`\\n    ${key}: (\\[[^\\]]*\\]|\\{[^}]*\\})`)), what)[1] + ")");
 const PHASE = literal("phases", "the `en` phases list");   // the eight checkpoint names
-const ST = literal("st", "the `en` status labels");          // the status pills on the cards
+const ST = literal("st", "the `en` status labels");          // the status in the band of each card
 need(PHASE.length === 8 || null, "eight phases");
 need(DASH.includes('<section class="grid2">') || null, 'the <section class="grid2"> the still hides');
 const page = (css, body, script = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -218,8 +218,9 @@ ${css}</style></head><body><div class="wrap">${body}</div>${script}</body></html
 
 const ARROW = dir => `<svg width="76" height="12" viewBox="0 0 76 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${
   dir === "right" ? '<path d="M2 6h70M66 1l6 5-6 5"/>' : '<path d="M74 6H4M10 1L4 6l6 5"/>'}</svg>`;
-const node = (id, title, tone, status, ext = "") => `<div class="node ${tone}"><div class="id">${id}</div><div class="t">${title}</div>
-  <span class="pill ${tone}">${status}</span>${ext ? `<div class="ext">${ext}</div>` : ""}</div>`;
+// A card as the dashboard draws it: a band with the id and status, the title, then a record under a rule.
+const node = (id, title, tone, status, ext = "") => `<div class="node ${tone}"><div class="hd"><span class="id">${id}</span><span class="st">${status}</span></div>
+  <div class="t">${title}</div>${ext ? `<div class="foot">${ext}</div>` : ""}</div>`;
 
 const HUB_FLOW = page(`
 .flow { display: grid; grid-template-columns: 196px 92px 236px 92px 1fr; }
@@ -242,12 +243,15 @@ ol.steps li:first-child::before { top: 0; }
 .arr { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; line-height: 1.3; color: var(--text-2); text-align: center; }
 .arr svg { color: var(--text-3); }
 .lane-h { font-size: 12px; font-weight: 700; }
-.node { border: 2px solid var(--line); border-top-width: 6px; border-radius: var(--r-md); padding: 8px 10px; background: var(--card); }
-.node.good { border-color: var(--good); background: var(--good-bg); }
-.node.clay { border-color: var(--clay); }
-.node.bad { border-color: var(--bad); background: var(--bad-bg); }
-.node .id { font-size: 12px; color: var(--text-2); font-weight: 800; } .node .t { font-size: 13px; font-weight: 650; line-height: 1.3; margin: 2px 0 6px; color: var(--text); }
-.node .ext { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.node { --tone-bg: var(--idle-bg); --tone-ink: var(--text-2); border: 2px solid var(--line); border-radius: var(--r-md); overflow: hidden; padding: 0 10px 8px; background: var(--card); }
+.node.good { --tone-bg: var(--good-bg); --tone-ink: color-mix(in srgb, var(--good) 80%, var(--text)); }
+.node.clay { --tone-bg: var(--clay-bg); --tone-ink: color-mix(in srgb, var(--clay-strong) 80%, var(--text)); }
+.node.bad { --tone-bg: var(--bad); --tone-ink: var(--on-solid); border-color: var(--bad); }
+.node .hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin: 0 -10px; padding: 4px 10px; background: var(--tone-bg); }
+.node .id { font-size: 12px; color: var(--text); font-weight: 800; } .node.bad .id { color: var(--on-solid); }
+.node .st { font-size: 12px; font-weight: 800; color: var(--tone-ink); }
+.node .t { font-size: 13px; font-weight: 700; line-height: 1.35; margin-top: 6px; color: var(--text); }
+.node .foot { font-size: 12px; color: var(--text-3); margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
 `, `<div class="flow">
   <div class="col">
     <div class="who">You</div>
