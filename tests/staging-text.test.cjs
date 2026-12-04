@@ -91,7 +91,7 @@ test("a stage's hand-off is written before closed: true, and a hub the developer
 test("a stage start takes only autonomy and workerCap from the closed stage's state.js, with a command that prints just those", () => {
   const s = read("references/staging.md");
   assert.match(s, /take `autonomy` and `workerCap` from its `state\.js` with this command, never by reading the file/);
-  assert.match(s, /An `autonomy` it does not print is `low`/);
+  assert.match(s, /An `autonomy` it does not print, or one other than `low`, `medium`, and `high`, is `low`/);
   const cmd = s.match(/`node -e '([^']+)' <that stage's folder>\/state\.js`/);
   assert.ok(cmd, "staging.md step 3 has no node -e command for the closed stage's state.js");
   const os = require("node:os");
