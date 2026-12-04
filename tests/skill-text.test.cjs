@@ -192,7 +192,7 @@ test("resume never records the hub's own name as the parent's old name", () => {
   const resume = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
   assert.match(startText(), /a resume never records/, "step 5 records the old name on every pass");
   assert.match(resume, /`hubWorktree` set: only re-parent its live workers/, "resume re-runs step 5 on a renamed parent");
-  assert.doesNotMatch(resume, /set the parent as in step 5 and re-parent/, "resume re-records the parent's current name");
+  assert.doesNotMatch(resume, /set the parent as in step 5[^.]*and re-parent/, "resume re-records the parent's current name");
   assert.match(startText(), /name already has a hub's `<Hub> · <feature>` form/, "a second hub would record the first hub's name");
 });
 
@@ -444,7 +444,7 @@ test("merging.md opens every merge question with what the merge sets off and the
   assert.match(sets, /say only what this repo's documents and the developer's answer say, in their words, and never add a step of your own/);
   assert.match(sets, /A rule that only asks the developer to confirm the merge itself is a rule to ask for confirmation[^\n]*not a step; work to do first, or someone else's sign-off, is a step/);
   assert.match(sets, /Read them again before each merge question/);
-  assert.match(sets, /a hub whose `spec\.md` lacks them[^\n]*reads them as step 2 does and confirms them as step 3 does, once, before its next merge question \(at `high`, before its next merge\), and adds the lines/);
+  assert.match(sets, /a hub whose `spec\.md` lacks them[^\n]*reads them as \[start\.md\]\(start\.md\) step 2 does and confirms them as its step 3 does, once, before its next merge question \(at `high`, before its next merge\), and adds the lines/);
   assert.match(sets, /Every message that asks for a merge or offers one, for one item or many, opens with both/);
   assert.match(sets, /named as its document names it and with that document/);
   assert.match(sets, /A repo that requires nothing gets no such line and no question about one/);
@@ -499,7 +499,9 @@ test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs the
   assert.match(step1, /When it prints one `ok:` line, go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
   const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
   assert.match(para, /So read this whole file again from this skill's folder before you handle the next event, and references\/start\.md too if you were following it;/);
-  assert.match(skill, /start items that can now start by step 6 of \[references\/start\.md\]\(references\/start\.md\)/);
+  // start.md is not reread after a compaction, so the loop tells the hub to read step 6 before each worker it starts.
+  assert.match(skill, /start items that can now start: read step 6 of \[references\/start\.md\]\(references\/start\.md\) before each one and start it by that step/);
+  assert.match(skill, /Every later worker, from the loop or as a replacement, starts by step 6 in start\.md too: read that step before you start one\./);
   assert.match(section(skill, "Start or resume"), /A new hub goes on after step 1 with steps 2-6 in \[references\/start\.md\]\(references\/start\.md\)/);
   // What every resume runs is written out in SKILL.md, so a resume reads start.md only for a step it names.
   const resume = skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1];
