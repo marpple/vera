@@ -1,6 +1,6 @@
 # Reviewing one item
 
-You were given a brief that names an item, a worktree, a base, a task spec, a walkthrough file, and the repo's rules. This file holds what every review checks and the form of your answer. You are read-only: do not commit, push, comment, approve, or edit files.
+You were given a brief that names an item, a worktree, a base, a task spec, a walkthrough file, and the repo's rules. This file holds what every review checks and the form of your answer. You are read-only except for one file, the one the brief names, `<hub>/reviews/<id>-r<n>.md`: do not commit, push, comment, approve, or edit any other file.
 
 Quoted strings in this file are examples, in English: write the same meaning in the language the brief names. The exception is what the script reads: `VERDICT: PASS`, `VERDICT: CHANGES`, `[blocking]`, `[non-blocking]`, and the ` — ` between the parts stay exactly as written, in every language. Only the three parts of a finding follow the brief's language.
 
@@ -44,11 +44,13 @@ A problem you notice in the item's own lines outside what changed is non-blockin
 
 ## Answer
 
-Answer with `VERDICT: PASS` or `VERDICT: CHANGES` on the first line, then one line per finding:
+Write your answer to the file the brief names, then reply with one line only: `VERDICT: <PASS|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of the file you wrote (`VERDICT: CHANGES, 2 blocking, 1 non-blocking`), with nothing before or after it. If you cannot write that file (a sandbox that keeps your writes in your own worktree, a permission you lack), reply with the whole answer instead, in the form below.
+
+The answer is exactly `VERDICT: PASS` or `VERDICT: CHANGES` on the first line, with no counts (those belong only in your one-line reply), then one line per finding:
 `[blocking|non-blocking] <file>:<line> — <what is wrong> — <why it matters> — <suggested fix>`.
 PASS means no blocking finding. CHANGES needs at least one.
 
-A script reads your answer, so it holds nothing else: no sentence before the verdict line, no headings, no code fences, no summary after the findings. Each finding is one line with a file, a line number (or `<from>-<to>`), and the three parts separated by ` — `. That is three ` — ` in every finding: before what is wrong, before why it matters, and before the fix. Keep why it matters as a part of its own, not as the end of the sentence that says what is wrong. For something that is missing, name the line where it belongs. Inside a part, do not write a dash with a space on both sides (` — ` or ` – `): the script takes the first three as the separators.
+A script reads the file, so it holds nothing else: no sentence before the verdict line, no headings, no code fences, no summary after the findings. Each finding is one line with a file, a line number (or `<from>-<to>`), and the three parts separated by ` — `. That is three ` — ` in every finding: before what is wrong, before why it matters, and before the fix. Keep why it matters as a part of its own, not as the end of the sentence that says what is wrong. For something that is missing, name the line where it belongs. Inside a part, do not write a dash with a space on both sides (` — ` or ` – `): the script takes the first three as the separators.
 
 ## Example
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 "use strict";
-// Reads a reviewer's saved answer (a VERDICT: line, then one line per finding) so the findings pass through the hub's context once.
+// Reads a reviewer's saved answer (a VERDICT: line, then one line per finding) so the hub reads no more of the findings than it must judge.
 //   node <this skill's folder>/scripts/verdict.cjs check  <verdict file>
 //   node <this skill's folder>/scripts/verdict.cjs record <verdict file> <walkthrough file> --round <n> --head <sha> [--from <earlier walkthrough file>]
 //   node <this skill's folder>/scripts/verdict.cjs reply  <verdict file> [--except <i>[,<i>...]]
 // check, record exit 0: "ok: <PASS|CHANGES>, <b> blocking, <n> non-blocking", then one line per blocking finding with its place and its first words:
 //   "<i>. <file>:<line> — <first 60 characters of what is wrong>" and "…" after them when what is wrong is longer ("<file>:<from>-<to>"
 //   for a range; i counts from 1, blocking findings only, in the file's order; characters are code points). The rest of a finding is
-//   not printed again: the hub has read it in the reviewer's answer.
+//   not printed again: it stays in the verdict file, which the reviewer wrote (or the hub saved, when the reviewer could not write it) and the hub reads only for the blocking lines it must judge.
 // record adds "; rounds <list>" to that first line: the numeric `round` values the walkthrough's review holds afterwards, in its order.
 // reply exit 0: "REVIEW:", then each blocking finding in full, "<i>. <file>:<line> — <the parts as written>", with the same numbers
 //   check and record gave, minus those named in --except.
