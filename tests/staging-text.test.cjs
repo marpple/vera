@@ -88,3 +88,28 @@ test("a stage's hand-off is written before closed: true, and a hub the developer
   assert.match(s, /Before you estimate, list `<root>\/_hub\/\*\.project\.md`/);
   assert.match(s, /Every stage of a project runs in the runtime and on the computer that hold this file/);
 });
+test("a stage start takes only autonomy and workerCap from the closed stage's state.js, with a command that prints just those", () => {
+  const s = read("references/staging.md");
+  assert.match(s, /take `autonomy` and `workerCap` from its `state\.js` with this command, never by reading the file/);
+  assert.match(s, /An `autonomy` it does not print is `low`/);
+  const cmd = s.match(/`node -e '([^']+)' <that stage's folder>\/state\.js`/);
+  assert.ok(cmd, "staging.md step 3 has no node -e command for the closed stage's state.js");
+  const os = require("node:os");
+  const { execFileSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-stage-fields-"));
+  try {
+    const run = text => {
+      const f = path.join(dir, "state.js");
+      fs.writeFileSync(f, text);
+      return JSON.parse(execFileSync(process.execPath, ["-e", cmd[1], f], { encoding: "utf8" }));
+    };
+    // The template's form: one field per line, with comments, and a large lanes list the command must not print.
+    assert.deepStrictEqual(run(read("templates/state.js")), { autonomy: "low", workerCap: 2 });
+    // A hub that rewrote the file on one line, with a comment after it.
+    assert.deepStrictEqual(run('window.HUB_STATE = {"lanes":[{"items":[{"id":"N1"}]}],"workerCap":3,"autonomy":"high"}; // end'), { autonomy: "high", workerCap: 3 });
+    // An older hub without either field prints neither.
+    assert.deepStrictEqual(run('window.HUB_STATE = {"lanes":[]};'), {});
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
