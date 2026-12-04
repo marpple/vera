@@ -1,7 +1,7 @@
 "use strict";
 // Keeps true: after a compaction the plugin's hook (hooks/hooks.json) runs compacted.cjs, which trims the log of each open hub
-// whose hubWorktree is the session's repo folder and reminds that hub of "After a compaction"; in any other session it
-// prints nothing, writes nothing, and exits 0.
+// whose hubWorktree is the session's repo folder, archives its history, and reminds that hub of "After a compaction"; in
+// any other session it prints nothing, writes nothing, and exits 0.
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -23,11 +23,12 @@ function repo() {
   fs.mkdirSync(path.join(dir, "sub", "deeper"), { recursive: true });
   return dir;
 }
-const stateText = (worktree, n, extra = "") =>
-  `window.HUB_STATE = {\n  v: 2,\n  hubWorktree: ${JSON.stringify(worktree)},${extra}\n  log: [\n${Array.from({ length: n }, (_, i) => `    "${i + 1} · line ${i + 1}"`).join(",\n")}\n  ]\n};\n`;
-function hub(worktree, n = 45, extra = "") {
+// lists: the hub's lanes, decisions, and workers; empty ones leave archive.cjs nothing to move.
+const stateText = (worktree, n, extra = "", lists = { lanes: [], decisions: [], workers: [] }) =>
+  `window.HUB_STATE = {\n  v: 2,\n  hubWorktree: ${JSON.stringify(worktree)},${extra}\n${Object.entries(lists).map(([k, v]) => `  ${k}: ${JSON.stringify(v)},\n`).join("")}  log: [\n${Array.from({ length: n }, (_, i) => `    "${i + 1} · line ${i + 1}"`).join(",\n")}\n  ]\n};\n`;
+function hub(worktree, n = 45, extra = "", lists) {
   const dir = tmp("compacted-hub-");
-  fs.writeFileSync(path.join(dir, "state.js"), stateText(worktree, n, extra));
+  fs.writeFileSync(path.join(dir, "state.js"), stateText(worktree, n, extra, lists));
   fs.writeFileSync(path.join(dir, "spec.md"), "- G1. A goal.\n");
   return dir;
 }
@@ -35,11 +36,13 @@ const registry = (r, lines) => fs.writeFileSync(path.join(r, ".git", "vera-hubs"
 const run = (stdin) => spawnSync(process.execPath, [SCRIPT], { input: stdin, encoding: "utf8", cwd: os.tmpdir() });
 const json = cwd => JSON.stringify({ cwd, session_id: "s1", source: "compact", hook_event_name: "SessionStart" });
 const logOf = dir => { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "state.js"), "utf8"), ctx); return ctx.window.HUB_STATE.log; };
-const block = (h, first) => [
+const NOTHING = "ok: nothing to move";
+const block = (h, first, moved = NOTHING) => [
   `Vera hub: a compaction just ran, and this folder has an open hub: ${h}`,
   `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
   `If you are that hub, before you go on with what you were doing: read that file whole again, then ${h}/state.js and ${h}/spec.md, then do the rest of that paragraph (the inbox reconcile and protocolhash.cjs).`,
   `trimlog.cjs already ran: ${first}`,
+  `archive.cjs already ran: ${moved}`,
   "If this session is not the hub (another session in the same folder), ignore this.",
   ""
 ].join("\n");
@@ -60,6 +63,26 @@ test("an open hub of the session's repo has its log trimmed and the hub is told 
   assert.strictEqual(res.stdout, block(h, TRIMMED));
   assert.strictEqual(logOf(h).length, 30);
   assert.strictEqual(fs.readFileSync(path.join(h, "log.md"), "utf8").trim().split("\n").length, 15);
+});
+
+test("an open hub's merged items, their decisions, and done worker rows move to archive.js after the log is trimmed", () => {
+  const r = repo();
+  const h = hub(r, 45, "", {
+    lanes: [{ name: "L", items: [{ id: "N1", title: "T", status: "merged", phases: 8, pr: 1, prUrl: "https://github.com/o/r/pull/1", branch: "b1" }] }],
+    decisions: [{ id: "Q1", status: "answered", text: "Q?", answer: "A", items: ["N1"] }],
+    workers: [{ item: "N1", worktree: "w1", state: "Cleaned up", tone: "done" }]
+  });
+  registry(r, [h]);
+  const res = run(json(r));
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout, block(h, TRIMMED, "ok: moved 1 item, 1 decision, and 1 worker row to archive.js"));
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(h, "state.js"), "utf8") + fs.readFileSync(path.join(h, "archive.js"), "utf8"), ctx);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.window.HUB_STATE.lanes[0].items)), [{ id: "N1", title: "T", status: "merged", phases: 8, pr: 1 }]);
+  assert.strictEqual(ctx.window.HUB_STATE.log.length, 30);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.window.HUB_ARCHIVE.items)), { N1: { prUrl: "https://github.com/o/r/pull/1", branch: "b1" } });
+  assert.strictEqual(ctx.window.HUB_ARCHIVE.decisions.length, 1);
+  assert.strictEqual(ctx.window.HUB_ARCHIVE.workers.length, 1);
 });
 
 test("a session in a subfolder of the repo finds the same hub", () => {
@@ -162,15 +185,20 @@ for (const [disk, typed] of [["NFC", "NFD"], ["NFD", "NFC"]]) {
   });
 }
 
-test("the trimlog line says whether trimlog.cjs ran, and asks the hub to run it when it did not", () => {
+test("the trimlog and archive lines say whether each script ran, and ask the hub to run it when it did not", () => {
   const { blockOf } = require(SCRIPT);
   const h = path.join(os.tmpdir(), "some-hub");
-  const ran = blockOf(h, TRIMMED).split("\n");
+  const ran = blockOf(h, TRIMMED, NOTHING).split("\n");
   assert.strictEqual(ran[3], `trimlog.cjs already ran: ${TRIMMED}`);
-  const not = blockOf(h, "").split("\n");
+  assert.strictEqual(ran[4], `archive.cjs already ran: ${NOTHING}`);
+  const not = blockOf(h, "", "").split("\n");
   assert.strictEqual(not[3], "trimlog.cjs did not run: run it yourself as that paragraph says");
+  assert.strictEqual(not[4], "archive.cjs did not run: run it yourself as that paragraph says");
   assert.ok(!not.join("\n").includes("already ran"));
   assert.strictEqual(not.length, ran.length);
+  const half = blockOf(h, TRIMMED, "").split("\n");
+  assert.strictEqual(half[3], `trimlog.cjs already ran: ${TRIMMED}`);
+  assert.strictEqual(half[4], "archive.cjs did not run: run it yourself as that paragraph says");
 });
 
 test("a state.js that queues promise jobs forever is skipped, and the script still ends with exit 0", () => {

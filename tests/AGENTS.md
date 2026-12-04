@@ -25,10 +25,11 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `diffhash.test.cjs` | `diffhash.cjs`: the changed-lines hash across rebases, edits, and file kinds |
 | `walkcheck.test.cjs` | `walkcheck.cjs`: a walkthrough data file checked against the committed head |
 | `trimlog.test.cjs` | `trimlog.cjs`: only the tail of the log leaves `state.js`, a second run changes nothing, and it refuses when it cannot be sure |
+| `archive.test.cjs` | `archive.cjs`: exactly the merged items' fields, their answered decisions, and the done worker rows leave `state.js`, a second run changes nothing, a field set on a stub wins, it refuses when it cannot be sure, the dashboard and walkthrough pages draw the same before and after, and `sync.cjs` still reads a moved worker row |
 | `staging-text.test.cjs` | The staging rules: when a project is cut into stages, the project file's form, that the hub never starts the next stage itself, that a stage is offered only when no feature was discussed, and that the close reads staging.md before the report and saves report.md |
 | `verdict.test.cjs` | `verdict.cjs`: the verdict form it accepts, the round it records without losing earlier rounds or fixes, and the message for the worker |
 | `sync-loop.test.cjs` | `sync.cjs` as a loop: the pid guard, a missing `state.js`, `closed: true`, the page server and its `POST /focus` request, its line in `vera-hubs`, and what `live.js` keeps when `gh` fails |
-| `compacted.test.cjs` | `compacted.cjs` and `hooks/hooks.json`: after a compaction, the log of each open hub of the session's repo folder is trimmed and the hub reminded; anywhere else nothing is printed or written |
+| `compacted.test.cjs` | `compacted.cjs` and `hooks/hooks.json`: after a compaction, the log of each open hub of the session's repo folder is trimmed, its history archived, and the hub reminded; anywhere else nothing is printed or written |
 | `sync-notes.test.cjs` | `sync.cjs` as a module: the notes it takes from worker messages |
 | `dashboard-lang.test.cjs` | `dashboard.html` renders its labels in the language `state.js` names |
 | `walkthrough-lang.test.cjs` | `walkthrough.html` renders its labels in the language `state.js` names |

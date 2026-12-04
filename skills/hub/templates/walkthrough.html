@@ -137,8 +137,9 @@ th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
 <main id="app"></main>
 <script>
 /* Fixed renderer for one PR walkthrough. Never edit this file: the worker writes walkthroughs/<id>-w<n>.js, the hub
-   appends the review result and Q&A to it, and walkcheck.cjs writes <id>-w<n>.diff.js beside it. state.js (the hub's)
-   gives the PR's place in the feature. Open as walkthrough.html?w=<id>-w<n>#<step>. Everything is re-read every 5 s. */
+   appends the review result and Q&A to it, and walkcheck.cjs writes <id>-w<n>.diff.js beside it. state.js (the hub's),
+   with archive.js under it, gives the PR's place in the feature. Open as walkthrough.html?w=<id>-w<n>#<step>.
+   Everything is re-read every 5 s. */
 const POLL_MS = 5000;
 /* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
    Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
@@ -220,7 +221,16 @@ const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const arr = x => Array.isArray(x) ? x : [];
 const id = new URLSearchParams(location.search).get("w") || "";
-let D = null, S = null, DIFF = null, broken = false, sel = 0, selNode = "", selFile = "", lastKey = "";
+let D = null, S = null, DIFF = null, broken = false, sel = 0, selNode = "", selFile = "", lastKey = "", raw = null, A = null;
+
+// archive.js (scripts/archive.cjs) holds the fields a merged item's stub in state.js no longer carries: the page reads the
+// item as its archived fields with the stub's over them. Without archive.js, state.js as it is.
+const withArchive = (s, a) => {
+  if (!s || !a) return s;
+  const items = a.items && typeof a.items === "object" ? a.items : {};
+  const own = i => i && typeof i === "object" && Object.prototype.hasOwnProperty.call(items, i.id);
+  return { ...s, lanes: arr(s.lanes).map(l => l && Array.isArray(l.items) ? { ...l, items: l.items.map(i => own(i) ? Object.assign({}, items[i.id], i) : i) } : l) };
+};
 
 const step = () => Math.min(Math.max(parseInt(location.hash.slice(1), 10) || 1, 1), T.steps.length);
 const go = n => { location.hash = "#" + Math.min(Math.max(n, 1), T.steps.length); };
@@ -456,7 +466,12 @@ async function tick() {
     if (x) DIFF = x;
   }
   const s = await load("state.js", "HUB_STATE");
-  if (s) S = s;
+  if (s) raw = s;
+  // After state.js, as dashboard.html reads it. A missing archive.js is a hub that moved nothing; one that does not run
+  // keeps the last good read.
+  const a = await load("archive.js", "HUB_ARCHIVE");
+  if (a === undefined) A = null; else if (a) A = a;
+  S = withArchive(raw, A);
   const key = JSON.stringify([D, broken, DIFF && DIFF.head, S && S.title, S && S.lang, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved])]);
   if (key !== lastKey) { lastKey = key; render(); }
 }

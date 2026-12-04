@@ -27,8 +27,9 @@ async function render(html, { states, live, ticks = states.length, fetch }) {
     title: "", documentElement: { lang: "ko" }, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { on[type] = fn; },
     head: { appendChild(el) {
       const file = el.src.split("?")[0];
-      const v = file === "state.js" ? states[Math.min(n++, states.length - 1)] : live;
-      const g = file === "state.js" ? "HUB_STATE" : "HUB_LIVE";
+      // No archive.js: these hubs never ran scripts/archive.cjs (tests/archive.test.cjs draws one that did).
+      const v = file === "state.js" ? states[Math.min(n++, states.length - 1)] : file === "live.js" ? live : undefined;
+      const g = file === "state.js" ? "HUB_STATE" : file === "live.js" ? "HUB_LIVE" : "HUB_ARCHIVE";
       queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[g] = structuredClone(v); el.onload(); });
     } }
   };

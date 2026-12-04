@@ -8,7 +8,8 @@
      its last answer, marked stale with the time it was read, and the error stays in live.js until gh runs again,
    and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes only live.js, sync.pid, and, in loop mode, this hub
    folder's line in vera-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
-   compaction hook reads), removed again at closed: true; state.js stays the hub's.
+   compaction hook reads), removed again at closed: true; state.js stays the hub's. The done worker rows that
+   scripts/archive.cjs moved from state.js to archive.js are read with state.js's own, as they were before the move.
    With state.js runtime "claude-app" (references/claude-app.md) it reads each worker's Claude Code transcript instead of Orca
    (the newest .jsonl in the home directory's .claude/projects/<worktree path, non-alphanumerics as "-">) for its activity and the VERA messages it sent,
    because the app's browser pane shows file:// pages outside the project only as static snapshots.
@@ -41,7 +42,7 @@ const crypto = require("crypto");
 const { execFile, execFileSync } = require("child_process");
 
 const HUB = __dirname;
-const STATE = path.join(HUB, "state.js"), LIVE = path.join(HUB, "live.js"), PID = path.join(HUB, "sync.pid"), PORT = path.join(HUB, "sync.port"), WAIT_PID = path.join(HUB, "wait.pid");
+const STATE = path.join(HUB, "state.js"), ARCHIVE = path.join(HUB, "archive.js"), LIVE = path.join(HUB, "live.js"), PID = path.join(HUB, "sync.pid"), PORT = path.join(HUB, "sync.port"), WAIT_PID = path.join(HUB, "wait.pid");
 const PROJECTS = process.env.VERA_TRANSCRIPTS || path.join(os.homedir(), ".claude", "projects"); // claude-app transcripts
 const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, GH_EVERY = 4, INBOX_LIMIT = 60, MISSING_CYCLES = 4;
 const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }; // status --phase → state.js phases
@@ -69,6 +70,20 @@ function readState() {
   vm.runInNewContext(fs.readFileSync(STATE, "utf8"), ctx, { timeout: 1000 });
   if (!ctx.window.HUB_STATE) throw new Error("state.js did not set window.HUB_STATE");
   return ctx.window.HUB_STATE;
+}
+
+// state.js with the done worker rows scripts/archive.cjs moved to archive.js after its own: a cleaned-up worker counts as
+// it did before the move (its dispatch and path are known, its transcript is still read). No archive.js, or one that
+// does not run, adds none.
+function readHub() {
+  const S = readState();
+  try {
+    const ctx = { window: {} };
+    vm.runInNewContext(fs.readFileSync(ARCHIVE, "utf8"), ctx, { timeout: 1000 });
+    const A = ctx.window.HUB_ARCHIVE;
+    if (A && Array.isArray(A.workers) && A.workers.length) S.workers = arr(S.workers).concat(A.workers);
+  } catch {}
+  return S;
 }
 
 function lastAssistantText(read) {
@@ -387,7 +402,7 @@ function waitForWorkers(now) {
   const leave = code => { try { if (ownsWait()) fs.unlinkSync(WAIT_PID); } catch {} process.exit(code); };
   if (now) { // --wait --now: the same lines at once, none when nothing waits; no lock, so it never replaces a running wait
     let S;
-    try { S = readState(); } catch (e) { console.error(`state.js: ${oneLine(e.message, 120)}`); process.exit(1); }
+    try { S = readHub(); } catch (e) { console.error(`state.js: ${oneLine(e.message, 120)}`); process.exit(1); }
     if (S.closed) { console.log("closed"); process.exit(0); }
     if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); process.exit(2); }
     const { workers, vera } = syncAppWorkers(S, []);
@@ -414,7 +429,7 @@ function waitForWorkers(now) {
       process.exit(next && next !== process.pid && alive(next) ? 3 : 143);
     }
     let S;
-    try { S = readState(); misses = 0; } catch (e) {
+    try { S = readHub(); misses = 0; } catch (e) {
       console.error(`state.js: ${oneLine(e.message, 120)}`);
       if (++misses >= 4) leave(1); // as the loop does: a hub folder without a readable state.js is gone
       return setTimeout(tick, every);
@@ -526,12 +541,12 @@ function writeLive(live) {
 let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
 let ghErrors = []; // what the last gh run could not read: shown until the next one, not only in the cycle that ran it
 // When state.js was last written: the page shows it as how long ago the hub wrote its state, without a field the hub must keep.
-// Anything that rewrites the file moves it too (scripts/trimlog.cjs on a resume or after a compaction).
+// Anything that rewrites the file moves it too (scripts/trimlog.cjs and scripts/archive.cjs on a resume or after a compaction).
 const stateAt = () => { try { return iso(fs.statSync(STATE).mtimeMs); } catch { return null; } };
 async function syncOnce(withGh) {
   const started = Date.now(), errors = [];
   let S;
-  try { S = readState(); }
+  try { S = readHub(); }
   catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
   const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
   if (S.runtime === "claude-app") {

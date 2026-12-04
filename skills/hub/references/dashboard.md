@@ -56,6 +56,14 @@ Write every field the way you would say it to a colleague who was not here.
 - **Governing documents**: `refs` holds what this run obeys beyond `spec.md` and `protocol.md`: the repo's `AGENTS.md`/`CLAUDE.md`, the product or design document the spec was written from, a ticket. `{ label, href }`, the label saying what the document is ("Repo rules"), the href `https://…` (the file on GitHub: `https://github.com/<repo>/blob/main/<path>`) or a path inside the hub folder. Add one when a decision or a review finding cites a rule the list lacks.
 - **Dependencies across lanes**: `after: ["N3"]` on the dependent item, so its card links to the one it waits for. Keep it true when an item is split or dropped.
 
+## archive.js
+
+On a resume and after a compaction, `scripts/archive.cjs` moves history you no longer edit from `state.js` to `<hub>/archive.js` (`window.HUB_ARCHIVE`), so the file you read whole stays small. It moves every field of a merged item with no live worker except `id`, `title`, `status`, `phases`, `pr`, `repo`, and `after` (that stub keeps its place in its lane), each answered decision whose `items` are all such items, and every `done` worker row. The dashboard and the walkthrough pages draw the two files as one, so nothing on them changes.
+
+- Never edit `archive.js`: only the script writes it.
+- A stub is complete: do not write its `done`, `prUrl`, `mergeSha`, or `branch` again. When you need an archived field (a merged item's `branch`, its `mergeSha`), read it from `archive.js`.
+- To change an archived field, set it on the stub in `state.js`. The page shows the stub's value, and the next run moves it over the archived one.
+
 ## Glance check, after every edit
 
 Read the page as the developer would (`state.js` top to bottom is enough once you know the page):

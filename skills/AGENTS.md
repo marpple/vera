@@ -47,16 +47,17 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem; installs nothing |
 | `allow.cjs` | Writes a worker's permission rules for an autonomy level into its worktree, and takes them back |
 | `protocolhash.cjs` | Hashes the text a hub's `protocol.md` is written from, so a resumed hub can tell the worker protocol changed |
-| `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: runs `trimlog.cjs` for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, and reminds the hub of "After a compaction"; prints nothing anywhere else |
+| `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: runs `trimlog.cjs` and then `archive.cjs` for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, and reminds the hub of "After a compaction"; prints nothing anywhere else |
 | `trimlog.cjs` | Moves the log lines after the 30th out of a hub's `state.js` into `log.md`, and changes nothing else |
+| `archive.cjs` | Moves merged items' fields (each keeps a stub), the answered decisions about them, and done worker rows out of a hub's `state.js` into `archive.js`, which the hub never edits |
 | `verdict.cjs` | Reads a saved review verdict: records the round in the walkthrough's `review`, prints the blocking findings, and prints the `REVIEW:` message for the worker |
 
 ### `hub/templates/`
 
 | File | Description |
 |------|-------------|
-| `dashboard.html` | The dashboard page; draws `state.js` and `live.js` |
-| `walkthrough.html` | The walkthrough page for one round of one item |
+| `dashboard.html` | The dashboard page; draws `state.js` with `archive.js` under it, and `live.js` |
+| `walkthrough.html` | The walkthrough page for one round of one item; reads the item's place from `state.js` with `archive.js` under it |
 | `state.js` | The sample state; the only template the hub fills and then edits |
 | `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs` |
 | `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head |
