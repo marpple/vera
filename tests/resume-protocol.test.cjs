@@ -93,14 +93,18 @@ test("state.js carries protocolFrom, empty by default", () => {
 });
 
 test("building the folder records protocolFrom from protocolhash.cjs", () => {
-  const step5 = skill.match(/\n5\. \*\*Build the folder\.\*\*[^\n]*/);
-  assert.ok(step5, "SKILL.md has no step 5");
+  // Steps 2-6 of "Start or resume" live in references/start.md.
+  const step5 = read("references/start.md").match(/\n5\. \*\*Build the folder\.\*\*[^\n]*/);
+  assert.ok(step5, "start.md has no step 5");
   assert.ok(step5[0].includes("set `protocolFrom` in `state.js` to the line `node <this skill's folder>/scripts/protocolhash.cjs` prints (with `--runtime claude-app` on the Claude app"), "step 5 sets protocolFrom");
-  assert.match(skill, /\| `protocol\.md` \| you, from \[references\/worker-spec\.md\]\(references\/worker-spec\.md\): at step 5, and again on a resume after the protocol changed \|/);
+  assert.match(skill, /\| `protocol\.md` \| you, from \[references\/worker-spec\.md\]\(references\/worker-spec\.md\): at step 5 of \[references\/start\.md\]\(references\/start\.md\), and again on a resume after the protocol changed \|/);
 });
 
+// The Resume bullets of step 1 end at the blank line after them.
+const resumeBullets = () => skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/);
+
 test("resume sends a changed protocol before it records it, with the live slots from state.js", () => {
-  const m = skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n2\. \*\*Read the repo/);
+  const m = resumeBullets();
   assert.ok(m, "SKILL.md has no Resume bullets in Start or resume step 1");
   const lines = m[1].split("\n");
   const start = lines.findIndex(l => l.startsWith("   - Protocol"));
@@ -124,7 +128,8 @@ test("resume sends a changed protocol before it records it, with the live slots 
 test("after a compaction the hub checks the protocol hash, and resumes fully only when the skill changed or a resume was cut short", () => {
   const m = skill.match(/\*\*After a compaction\.\*\*[^\n]*/);
   assert.ok(m, "SKILL.md has no After a compaction paragraph");
-  const order = ["run the inbox reconcile", "Then run `protocolhash.cjs` as step 5 does",
+  // Step 1's protocol bullet runs protocolhash.cjs with the command step 5 of references/start.md uses.
+  const order = ["run the inbox reconcile", "Then run `protocolhash.cjs` as step 1 does",
     // hashForm too: protocolhash.cjs does not see templates/, so a resume cut short after it copied a new diffhash.cjs would otherwise be skipped.
     "When it prints the `protocolFrom` in `state.js`, `state.js` has `hashForm: 2`, and `<hub>/protocol.new.md` does not exist, skip the rest of step 1",
     "Otherwise the skill changed, or a resume was cut short: do the Resume bullets of step 1 now, except the one about a review that ran in the old session",
@@ -154,7 +159,7 @@ test("after a compaction the summary's carry-on does not replace the steps, and 
 // A worktree written by an older version of this skill lacks the rules added since (the gh pr merge refusal). write
 // takes out what the earlier write added before it writes, so running it again at the same level brings them up to date.
 test("resume writes each live worker's allow list again", () => {
-  const m = skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n2\. \*\*Read the repo/);
+  const m = resumeBullets();
   const lines = m[1].split("\n");
   const bullet = lines.find(l => l.startsWith("   - Allow list"));
   assert.ok(bullet, "Resume has no allow list bullet");
@@ -173,15 +178,16 @@ test("protocol.md keeps the live autonomy level and hub session", () => {
 });
 
 test("the old-layout upgrade records protocolFrom when it replaces protocol.md", () => {
-  assert.match(read("references/upgrade.md"), /3\. \*\*protocol\.md\.\*\* Replace it [^\n]*set `protocolFrom` as SKILL\.md step 5 does/);
+  assert.match(read("references/upgrade.md"), /3\. \*\*protocol\.md\.\*\* Replace it [^\n]*set `protocolFrom` as \[start\.md\]\(start\.md\) step 5 does/);
 });
 
-// Step 2 of "Start or resume" writes spec.md, which creates the hub folder; state.js comes in step 5. A compaction
-// between the two must send the hub back to the step it was on, not to a state.js that is not there.
+// Step 2 of references/start.md writes spec.md, which creates the hub folder; state.js comes in step 5. A compaction
+// between the two must send the hub back to the step it was on, not to a state.js that is not there, and the hub then
+// holds start.md only as a file reference, so it reads that file again.
 test("a compaction before state.js exists continues the start, since trimlog.cjs refuses such a folder", () => {
   const text = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
   const para = text.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
-  assert.match(para, /if the hub folder holds no `state\.js` yet \(a compaction during "Start or resume" steps 2-5\), continue the step you were on, and otherwise, unless a "Vera hub:" message after this compaction says this plugin's hook already ran them, run `trimlog\.cjs`/);
+  assert.match(para, /and references\/start\.md too if you were following it; if the hub folder holds no `state\.js` yet \(a compaction during start\.md steps 2-5\), continue the step you were on, and otherwise, unless a "Vera hub:" message after this compaction says this plugin's hook already ran them, run `trimlog\.cjs`/);
   assert.doesNotMatch(para, /hub folder does not exist yet/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-start-"));
   try {

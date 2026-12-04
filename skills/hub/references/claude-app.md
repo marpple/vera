@@ -28,11 +28,11 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## The hub's identity
 
-`mcp__ccd_session_mgmt__get_session` with `session_id: "self"` gives this session's id (`local_…`) and title. In SKILL.md step 5, in place of `run-create`, store them in `state.js` as `hubSession` and `hubOldTitle`, with `runtime: "claude-app"`. Workers never message `hubSession`: they write their VERA messages into their own transcripts ("Worker to hub").
+`mcp__ccd_session_mgmt__get_session` with `session_id: "self"` gives this session's id (`local_…`) and title. In [start.md](start.md) step 5, in place of `run-create`, store them in `state.js` as `hubSession` and `hubOldTitle`, with `runtime: "claude-app"`. Workers never message `hubSession`: they write their VERA messages into their own transcripts ("Worker to hub").
 
 ## Starting a worker
 
-In SKILL.md step 6, in place of `orca orchestration worker-start` and the `orca worktree` commands around it, call `mcp__ccd_session__start_session` once per item:
+In [start.md](start.md) step 6, in place of `orca orchestration worker-start` and the `orca worktree` commands around it, call `mcp__ccd_session__start_session` once per item:
 
 | Field | Value |
 |---|---|
@@ -47,9 +47,9 @@ In SKILL.md step 6, in place of `orca orchestration worker-start` and the `orca 
 | `model` | the alias you choose for this item ([worker-model.md](worker-model.md)); omit it only when the lookup there failed, to use the hub's model. The tool has no effort field here: that file says what a step is without one |
 | `permission_mode` | omit it: the worker inherits the hub's mode. A worker in another mode holds the hub's messages for approval |
 
-**Which turns can start a worker.** The app refuses `start_session` in a turn that another session's message or an automated event started (the exit of `sync.cjs --wait`, a message from a worker, or a `<side-sessions-event>` that does not follow the developer's own turn) and offers a proposal card instead. So start workers only in a turn the developer started: step 6 on a new hub, a resume, or any turn where the developer answered or asked something. When a worker's message frees a slot (a `worker_done`, a merge approval you handled in that turn), do not call `start_session` and do not propose a card: set each item that can now start to `ext` "Starts at your next message", add one to-do to `ask` saying that any reply to the hub starts it ("Reply anything to the hub and N3 starts"), and start it in the developer's next turn. A refusal in a turn you thought was the developer's means the same: leave the item waiting as above, never retry in a loop.
+**Which turns can start a worker.** The app refuses `start_session` in a turn that another session's message or an automated event started (the exit of `sync.cjs --wait`, a message from a worker, or a `<side-sessions-event>` that does not follow the developer's own turn) and offers a proposal card instead. So start workers only in a turn the developer started: start.md step 6 on a new hub, a resume, or any turn where the developer answered or asked something. When a worker's message frees a slot (a `worker_done`, a merge approval you handled in that turn), do not call `start_session` and do not propose a card: set each item that can now start to `ext` "Starts at your next message", add one to-do to `ask` saying that any reply to the hub starts it ("Reply anything to the hub and N3 starts"), and start it in the developer's next turn. A refusal in a turn you thought was the developer's means the same: leave the item waiting as above, never retry in a loop.
 
-The result gives the worker's session id. `mcp__ccd_session_mgmt__get_session` on that id gives its worktree path. Write `session`, `path`, and the item's `branch` into its `workers` row before you start the next worker. At `medium` or `high`, run `allow.cjs write <its path> <level>` right after the receipt: the app creates the worktree as the session starts, so the list cannot exist before it, and a worker that still prompts is answered by the developer as at `low`.
+The result gives the worker's session id. `mcp__ccd_session_mgmt__get_session` on that id gives its worktree path. Write `session`, `path`, and the item's `branch` into its `workers` row before you start the next worker. At `medium` or `high`, run `allow.cjs write <its path> <level>` ([allow-list.md](allow-list.md)) right after the receipt: the app creates the worktree as the session starts, so the list cannot exist before it, and a worker that still prompts is answered by the developer as at `low`.
 
 ## Worker to hub
 
@@ -61,7 +61,7 @@ VERA <kind> <item-id>[ phase=<phase>][ outcome=<succeeded|failed>]: <subject>
 
 The body follows on the next lines. `sync.cjs` reads it from the worker's transcript.
 
-**Waking the hub.** From step 5 on, once `sync.cjs` is in the hub folder, end every hub turn with `node <hub>/sync.cjs --wait` run in the background (Bash with `run_in_background`). One runs per hub folder: a new wait replaces the running one, which exits 3 and prints nothing, so after a compaction or in a new session start it again without checking. It exits once a worker has something for you, printing one line each, after the line's time, and under a VERA line the message's body, each line indented by four spaces (the options and recommendation of a question, a `SUMMARY:`): a VERA message newer than `lastMsgAt`, or `stopped <id>: <its last text>` for a worker whose turn ended after `lastMsgAt` without `ask`, `question`, or `done`, whenever it ended ("Escalations"). Its exit starts your next turn.
+**Waking the hub.** From start.md step 5 on, once `sync.cjs` is in the hub folder, end every hub turn with `node <hub>/sync.cjs --wait` run in the background (Bash with `run_in_background`). One runs per hub folder: a new wait replaces the running one, which exits 3 and prints nothing, so after a compaction or in a new session start it again without checking. It exits once a worker has something for you, printing one line each, after the line's time, and under a VERA line the message's body, each line indented by four spaces (the options and recommendation of a question, a `SUMMARY:`): a VERA message newer than `lastMsgAt`, or `stopped <id>: <its last text>` for a worker whose turn ended after `lastMsgAt` without `ask`, `question`, or `done`, whenever it ended ("Escalations"). Its exit starts your next turn.
 
 A line whose time is not after `lastMsgAt` was handled already (an earlier wait printed it too): skip it. Handle every other line as the loop says (the developer's answers to product questions go through AskUserQuestion, with options), set `lastMsgAt` to the newest time among the lines it printed, including a line that needs nothing, so a handled stop does not wake you again, and start the wait again before you end the turn.
 
@@ -106,7 +106,7 @@ When you write `protocol.md` and each task part from [worker-spec.md](worker-spe
 
 ## Sidebar
 
-- In SKILL.md step 5, in place of the five sidebar sub-steps: rename this session to `<Hub> · <feature>` with `mcp__ccd_session_mgmt__set_session_title` (`"self"`), after recording `hubOldTitle`. If the old title already has a hub's `<Hub> · <feature>` form, ask the developer which title to give back and store their answer. Workers you start nest under this session by themselves, so the run is already one tree; `hubWorktree`, `hubWorktreeOldName`, and `hubWorktreeOldNameMode` stay "".
+- In [start.md](start.md) step 5, in place of the five sidebar sub-steps: rename this session to `<Hub> · <feature>` with `mcp__ccd_session_mgmt__set_session_title` (`"self"`), after recording `hubOldTitle`. If the old title already has a hub's `<Hub> · <feature>` form, ask the developer which title to give back and store their answer. Workers you start nest under this session by themselves, so the run is already one tree; `hubWorktree`, `hubWorktreeOldName`, and `hubWorktreeOldNameMode` stay "".
 - On resume, in place of the sidebar bullet: rename this session again when its title differs from `<Hub> · <feature>`; record nothing.
 - After every event, in place of the two `orca worktree set` bullets: set each live worker's title to `<id> · <short title> · <stage word>` (Working, In review, Walkthrough waiting, PR open, Ready to merge, Merged) with `set_session_title`, and mark the hub's session unread with `mcp__ccd_sidebar__set_unread` (`"self"`, `true`) when `ask` is not empty, read (`false`) when it is.
 

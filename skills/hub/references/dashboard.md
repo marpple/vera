@@ -21,7 +21,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 | Checkpoint table: eight boxes per PR, linked to the walkthrough and the PR | `phases` | nothing more |
 | What was decided; the workers, one row each with its label and worktree; the last 8 log lines under their own heading | answered `decisions`, `workers`, `log` | `answer`, worker `state`, `log` |
 
-When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), step 5.
+When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
 
 ## Sentences
 

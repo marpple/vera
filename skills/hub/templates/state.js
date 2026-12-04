@@ -16,7 +16,7 @@ window.HUB_STATE = {
   // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.
   repo: "acme/app",          // GitHub owner/name: sync.cjs runs `gh pr view --repo` with it
   runId: "run_xxxxxxxx",     // bookkeeping for resume
-  hubWorktree: "",           // the parent workspace in Orca's sidebar, the hub's own or the repo's main one ("" until SKILL.md step 5): workers are its children
+  hubWorktree: "",           // the parent workspace in Orca's sidebar, the hub's own or the repo's main one ("" until references/start.md step 5): workers are its children
   hubWorktreeOldName: "",    // the parent's display name before the hub renamed it ("" when the hub renamed nothing): restored at close
   hubWorktreeOldNameMode: "", // the parent's displayNameMode before the rename ("" when the hub renamed nothing)
   lastMsgId: "",             // id of the last Orca message handled: resume handles the inbox messages after it
@@ -25,7 +25,7 @@ window.HUB_STATE = {
   hubOldTitle: "",           // the hub session's title before the hub renamed it: restored at close
   lastMsgAt: "",             // ISO time of the newest worker message handled: sync.cjs marks later ones as not handled yet
   v: 2,                      // layout version: review before walkthrough. A state.js without it is upgraded first (references/upgrade.md)
-  protocolFrom: "",          // what scripts/protocolhash.cjs printed when protocol.md was written (SKILL.md step 5): a resume writes it again when this changes
+  protocolFrom: "",          // what scripts/protocolhash.cjs printed when protocol.md was written (references/start.md step 5): a resume writes it again when this changes
   hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (SKILL.md, "Resume")
   autonomy: "low",          // "low" | "medium" | "high": what the hub leaves to the developer (SKILL.md); absent or unknown = "low"
   lang: "en",                // "ko" or "en": the page's own labels; the hub's sentences follow SKILL.md, "Language"
