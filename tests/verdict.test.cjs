@@ -376,9 +376,11 @@ test("the six checks and the answer form live in reviewer.md, and the brief only
   assert.match(brief, /Write your answer, in that form, to <hub>\/reviews\/<id>-r<n>\.md, then answer with one line: `VERDICT: <PASS\|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of that file\. If you cannot write that file, answer with the whole answer instead\./);
   assert.match(review.split("## Who")[1].split("## Brief")[0], /told to change no file but its verdict file, with the brief's fallback for a sandbox that refuses the write/);
   const answer = reviewer.split("## Answer")[1].split("## Example")[0];
-  assert.match(reviewer.split("\n")[2], /You are read-only except for one file, the one the brief names, `<hub>\/reviews\/<id>-r<n>\.md`/);
+  assert.match(reviewer, /You are read-only except for one file, the one the brief names, `<hub>\/reviews\/<id>-r<n>\.md`/);
   assert.match(answer, /reply with one line only: `VERDICT: <PASS\|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of the file you wrote/);
   assert.match(answer, /If you cannot write that file \(a sandbox that keeps your writes in your own worktree, a permission you lack\), reply with the whole answer instead/);
+  // verdict.cjs reads only an exact verdict line: the counts belong to the reply, never to the file.
+  assert.match(answer, /The answer is exactly `VERDICT: PASS` or `VERDICT: CHANGES` on the first line, with no counts \(those belong only in your one-line reply\)/);
 });
 
 test("the form reviewer.md asks for is the form verdict.cjs reads", () => {
@@ -394,9 +396,13 @@ test("after the verdict the hub saves it as it came, runs verdict.cjs, and sends
   const after = readSkill("references/review.md").split("## After the verdict")[1];
   assert.match(after, /\*\*One line\*\* \(`VERDICT: <PASS\|CHANGES>, <b> blocking, <n> non-blocking`\): the reviewer wrote `<hub>\/reviews\/<id>-r<n>\.md` itself, so you do not write or rewrite it\./);
   assert.match(after, /compare the verdict and the counts after `ok: ` with the line: they must be equal\./);
-  assert.match(after, /move the file aside \(`mv <hub>\/reviews\/<id>-r<n>\.md <hub>\/reviews\/<id>-r<n>\.refused\.md`; never edit it\) and start the round again with the same round number\./);
+  // A file that is not the answer is moved aside only when it exists, the round starts again once, and from then on the
+  // reviewer answers in full: a write that never lands cannot restart the round forever.
+  assert.match(after, /Move it aside when it exists \(`mv <hub>\/reviews\/<id>-r<n>\.md <hub>\/reviews\/<id>-r<n>\.refused`; never edit it: without `\.md` it is not among the saved verdicts\), and start the round again once/);
+  assert.match(after, /`Do not write a file: answer with the whole answer, in that form\.` Brief every later round of this run the same way, and log it/);
+  assert.match(after, /When a whole answer you saved is not in the form, or the walkthrough's `review` is not a list, read the verdict file and write the round yourself \(a file the reviewer wrote that is not in the form is step 1's refusal instead\)\./);
   assert.match(after, /\*\*The whole answer\*\* \(the reviewer could not write the file\): save it as it came/);
-  assert.match(after, /A file in `<hub>\/reviews\/` for the round an item in `review` is on, found after a resume or a compaction, is a verdict that arrived: handle it from this step/);
+  assert.match(after, /A file in `<hub>\/reviews\/` for the round an item in `review` is on, found after a resume, or after a compaction once that round's reviewer has finished, is a verdict that arrived: handle it from this step/);
   assert.match(after, /on PASS you read no finding, and on CHANGES you read only the blocking lines of that file/);
   assert.match(after, /Never change the saved file afterwards: the script reads it\./);
   assert.ok(after.includes("body=$(cat \"<that file>\") && printf '## %s\\n\\n%s\\n' \"<heading>\" \"$body\" | gh pr comment <n> --body-file -`"));

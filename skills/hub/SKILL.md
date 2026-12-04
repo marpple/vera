@@ -101,7 +101,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 | `specs/<item-id>.md` | you, one per worker |
 | `walkthroughs/<item-id>-w<n>.js` | workers, one per walkthrough round: the data `walkthrough.html?w=<item-id>-w<n>` shows; you write the review result into its `review` and append the developer's questions and answers to its `qa` |
 | `walkthroughs/<item-id>-w<n>.diff.js` | `walkcheck.cjs`: that round's per-file diff, from git |
-| `reviews/<item-id>-r<n>.md` | you, one per review round |
+| `reviews/<item-id>-r<n>.md` | the reviewer, one per review round; you, when it could not write the file ([references/review.md](references/review.md), "After the verdict") |
 | `handoff/<branch-slug>.patch` | workers, for code that belongs to a later PR (`/` in the branch name becomes `-`); you, for uncommitted leftovers at cleanup |
 | `../<project-slug>.project.md` | you, for a project cut into stages: its spec, its stage table, and what each stage hands to the next ([references/staging.md](references/staging.md)) |
 

@@ -46,7 +46,7 @@ A problem you notice in the item's own lines outside what changed is non-blockin
 
 Write your answer to the file the brief names, then reply with one line only: `VERDICT: <PASS|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of the file you wrote (`VERDICT: CHANGES, 2 blocking, 1 non-blocking`), with nothing before or after it. If you cannot write that file (a sandbox that keeps your writes in your own worktree, a permission you lack), reply with the whole answer instead, in the form below.
 
-The answer is `VERDICT: PASS` or `VERDICT: CHANGES` on the first line, then one line per finding:
+The answer is exactly `VERDICT: PASS` or `VERDICT: CHANGES` on the first line, with no counts (those belong only in your one-line reply), then one line per finding:
 `[blocking|non-blocking] <file>:<line> — <what is wrong> — <why it matters> — <suggested fix>`.
 PASS means no blocking finding. CHANGES needs at least one.
 
