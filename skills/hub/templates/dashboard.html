@@ -313,7 +313,7 @@ const waitLabel = e => {
 let S = null, L = null, A = null, raw = null, stateBroken = false, liveMissing = true, lastKey = "";
 
 // archive.js (scripts/archive.cjs) holds what was moved out of state.js: a merged item's fields, the answered decisions about
-// merged items, and done worker rows. The page draws state.js with it underneath: an item is its archived fields with the
+// merged items, and their done worker rows. The page draws state.js with it underneath: an item is its archived fields with the
 // stub's over them, and the decision and worker lists are archive.js's followed by state.js's: what moved is older than
 // what stayed, so the lists keep their order of being written as far as that holds. Without it, state.js as it is.
 const withArchive = (s, a) => {

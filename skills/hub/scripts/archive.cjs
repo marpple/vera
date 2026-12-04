@@ -7,11 +7,14 @@
 //   - an item with status "merged" and no live worker for its id: every field but id, title, status, phases, pr, repo, and
 //     after goes to items[<id>] in archive.js; the rest stays in its lane as a stub, so its card and the arrows still draw;
 //   - an answered decision whose `items` names at least one item, every one of them such a merged item;
-//   - every worker row with tone "done".
+//   - a worker row with tone "done" whose item is such a merged item. The done rows of an item still in work stay: the
+//     hub chooses a replacement worker from them (references/worker-model.md).
+// It moves nothing while dashboard.html, walkthrough.html, or sync.cjs in the hub folder does not read archive.js: a copy
+// from before archive.js (a skill update the hub has not resumed under yet) would drop what moved from the page.
 // State wins: the hub never edits archive.js. A field it sets on a stub shows on the page over the archived one, and the
 // next run moves it, replacing the archived value.
-// Exit 0: "ok: moved <a> items, <b> decisions, and <c> worker rows to archive.js", or "ok: nothing to move", which writes
-// no byte and creates no archive.js.
+// Exit 0: "ok: moved <a> items, <b> decisions, and <c> worker rows to archive.js"; or "ok: nothing to move", or "ok: nothing
+// moved: <files> in the hub folder do not read archive.js yet (...)", which write no byte and create no archive.js.
 // Exit 2: "refused: <reason>". A refusal leaves both files as they were and removes its own temp files, except the
 // refusal for a state.js that cannot be renamed into place, which comes after archive.js was replaced (below).
 // state.js is written again whole: its leading comment stays, comments inside the object do not, and every array of
@@ -26,9 +29,11 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const KEEP = ["id", "title", "status", "phases", "pr", "repo", "after"];
+// The hub folder's copies that draw or read what moves: each must read archive.js before anything moves.
+const PAGES = ["dashboard.html", "walkthrough.html", "sync.cjs"];
 const HEAD = [
   "/* Hub archive: what scripts/archive.cjs moved out of state.js. A merged item's fields (its stub stays in state.js),",
-  "   the answered decisions about merged items, and done worker rows. Only archive.cjs writes this file; dashboard.html",
+  "   the answered decisions about merged items, and their done worker rows. Only archive.cjs writes this file; dashboard.html",
   "   draws it under state.js. To change an archived field, set it on the item's stub in state.js. */"
 ];
 
@@ -203,14 +208,21 @@ function main() {
   }) }));
   const leaves = d => d.status === "answered" && Array.isArray(d.items) && d.items.length > 0 && d.items.every(x => typeof x === "string" && merged.has(x));
   const decisions = S.decisions.filter(d => leaves(d));
-  const workers = S.workers.filter(w => w.tone === "done");
+  // A done row moves with its item: the rows of an item still in work are what a replacement worker is chosen from.
+  const goes = w => w.tone === "done" && merged.has(String(w.item));
+  const workers = S.workers.filter(goes);
   const n = Object.keys(items).length;
   if (!n && !decisions.length && !workers.length) {
     console.log("ok: nothing to move");
     process.exit(0);
   }
+  const old = PAGES.filter(f => { try { return !fs.readFileSync(path.join(args[0], f), "utf8").includes("archive.js"); } catch { return true; } });
+  if (old.length) {
+    console.log(`ok: nothing moved: ${old.join(", ")} in the hub folder ${old.length === 1 ? "does" : "do"} not read archive.js yet (a resume copies the templates)`);
+    process.exit(0);
+  }
 
-  const out = { ...S, lanes, decisions: S.decisions.filter(d => !leaves(d)), workers: S.workers.filter(w => w.tone !== "done") };
+  const out = { ...S, lanes, decisions: S.decisions.filter(d => !leaves(d)), workers: S.workers.filter(w => !goes(w)) };
   const had = list => new Set(list.map(e => JSON.stringify(e)));
   const hadDecisions = had(A.decisions), hadWorkers = had(A.workers);
   const next = { ...A, items: { ...A.items },

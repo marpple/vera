@@ -23,7 +23,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## Closing the hub
 
-When the last item merged, or when the developer closes the hub early (park or drop each open item first, as above), do the steps below. They read `<hub>/archive.js` together with `state.js` when the file exists: it holds the done worker rows, the merged items' fields (`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`), and the answered decisions about them that `archive.cjs` moved.
+When the last item merged, or when the developer closes the hub early (park or drop each open item first, as above), do the steps below. They read `<hub>/archive.js` together with `state.js` when the file exists: it holds the done worker rows of merged items, the merged items' fields (`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`), and the answered decisions about them that `archive.cjs` moved.
 
 1. For every `workers` row in either file, clean it up again if `orca orchestration worker-list --run <runId> --json` shows a terminal that is not `released` for its dispatch or for any other dispatch whose `workspace` is its path, or `orca worktree list --repo id:<repoId> --json` still lists its path. Then run `allow.cjs check` on every worker path that still exists: any `left:` line fails the close, so tell the developer what it printed and do not set `closed`.
 2. Delete the remote branch of every merged item (its `branch` is in `archive.js` once it moved) that `git -C <repo path> ls-remote --heads origin <branch>` still shows.

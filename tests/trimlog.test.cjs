@@ -306,7 +306,7 @@ test("the hub trims the log before it reads state.js, on a resume and after a co
   assert.ok(para.indexOf("run `trimlog.cjs`") < para.indexOf("read `state.js` and `spec.md` in the hub folder next"));
   const bullet = skill.split("\n").find(l => l.startsWith("   - Run `node <this skill's folder>/scripts/trimlog.cjs <hub>`"));
   assert.ok(bullet, "no Resume bullet runs trimlog.cjs");
-  assert.match(bullet, /A `refused:` line changes nothing/);
+  assert.match(bullet, /A `refused:` line leaves `state\.js` as it was/);
   assert.match(bullet, /Read `state\.js` and `spec\.md`/);
 });
 test("the hub folder table names log.md, the close reads it, and the template no longer asks the hub to count", () => {

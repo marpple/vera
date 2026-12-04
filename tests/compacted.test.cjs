@@ -72,6 +72,8 @@ test("an open hub's merged items, their decisions, and done worker rows move to 
     decisions: [{ id: "Q1", status: "answered", text: "Q?", answer: "A", items: ["N1"] }],
     workers: [{ item: "N1", worktree: "w1", state: "Cleaned up", tone: "done" }]
   });
+  // The pages a resume copies: archive.cjs moves nothing while one of them does not read archive.js.
+  for (const f of ["dashboard.html", "walkthrough.html", "sync.cjs"]) fs.copyFileSync(path.join(ROOT, "skills", "hub", "templates", f), path.join(h, f));
   registry(r, [h]);
   const res = run(json(r));
   assert.strictEqual(res.status, 0, res.stderr);

@@ -3,8 +3,9 @@
    After each edit run `node --check state.js`: a syntax error makes the page keep its last good screen with a warning.
    The renderer ignores fields it does not know, so hub bookkeeping can live here too.
    On a resume and after a compaction, scripts/archive.cjs moves history to archive.js: a merged item keeps only id, title,
-   status, phases, pr, repo, and after here, and the answered decisions about merged items and the done worker rows leave
-   this file. The page draws both. Never edit archive.js: set a field on the stub here to change it (references/dashboard.md). */
+   status, phases, pr, repo, and after here, and the answered decisions about merged items and their done worker rows leave
+   this file. The page draws both. Never edit archive.js: set a field on the stub here to change it (references/dashboard.md).
+   Keep notes in fields, not in comments: archive.cjs writes this file again and keeps only this leading comment. */
 window.HUB_STATE = {
   title: "Notification settings",
   owner: "Alex",

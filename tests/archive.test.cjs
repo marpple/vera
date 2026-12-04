@@ -1,5 +1,6 @@
 // Keeps true: archive.cjs moves exactly a merged item's fields (its stub stays in its lane), the answered decisions about
-// merged items, and the done worker rows out of state.js into archive.js; a second run changes nothing; a field set on a
+// merged items, and their done worker rows out of state.js into archive.js, and nothing while a page in the hub folder
+// does not read archive.js; a second run changes nothing; a field set on a
 // stub wins; a run cut short adds no second copy; it refuses without touching either file when it cannot be sure; and
 // dashboard.html draws the same page from the two files as it drew from state.js alone.
 const { test, after } = require("node:test");
@@ -17,6 +18,7 @@ const dirs = [];
 after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
 
 const KEEP = ["id", "title", "status", "phases", "pr", "repo", "after"];
+const PAGES = ["dashboard.html", "walkthrough.html", "sync.cjs"];
 const pick = (o, keys) => Object.fromEntries(Object.keys(o).filter(k => keys.includes(k)).map(k => [k, o[k]]));
 const omit = (o, keys) => Object.fromEntries(Object.keys(o).filter(k => !keys.includes(k)).map(k => [k, o[k]]));
 
@@ -61,7 +63,9 @@ function sample() {
     log: ["11:50 · M5 merged", "11:40 · started"]
   };
 }
+// P1 is on hold, not merged: its done row stays, since a replacement worker is chosen from an item's rows.
 const MOVED_ITEMS = ["M1", "M3", "M5"], MOVED_DECISIONS = ["K1", "K2", "H1"];
+const movedRow = w => w.tone === "done" && ["M1", "M3"].includes(w.item);
 
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "archive-")); dirs.push(d); return d; };
 const text = (S, head = "") => `${head}window.HUB_STATE = ${JSON.stringify(S, null, 2)};\n`;
@@ -69,7 +73,12 @@ function hub(stateJs, archiveJs) {
   const dir = tmp();
   if (stateJs !== null) fs.writeFileSync(path.join(dir, "state.js"), stateJs);
   if (archiveJs !== undefined) fs.writeFileSync(path.join(dir, "archive.js"), archiveJs);
+  for (const f of PAGES) fs.copyFileSync(path.join(HUB, "templates", f), path.join(dir, f)); // what a resume copies
   return dir;
+}
+// The folder's files other than the pages hub() copies.
+function own(dir) {
+  return fs.readdirSync(dir).filter(f => !PAGES.includes(f)).sort();
 }
 const run = dir => {
   const r = spawnSync(process.execPath, [SCRIPT, dir], { encoding: "utf8", timeout: 20000 });
@@ -86,18 +95,18 @@ const state = dir => load(dir, "state.js", "HUB_STATE");
 const archive = dir => load(dir, "archive.js", "HUB_ARCHIVE");
 const nodeCheck = f => spawnSync(process.execPath, ["--check", f], { encoding: "utf8" }).status;
 
-test("moves exactly the merged items' fields, the answered decisions about them, and the done worker rows", () => {
+test("moves exactly the merged items' fields, the answered decisions about them, and their done worker rows", () => {
   const S = sample();
   const dir = hub(text(S));
   const r = run(dir);
   assert.strictEqual(r.status, 0, r.stdout);
-  assert.strictEqual(r.stdout, "ok: moved 3 items, 3 decisions, and 3 worker rows to archive.js\n");
+  assert.strictEqual(r.stdout, "ok: moved 3 items, 3 decisions, and 2 worker rows to archive.js\n");
   const now = state(dir), A = archive(dir);
   const items = S.lanes.flatMap(l => l.items);
   const expected = { ...S,
     lanes: S.lanes.map(l => ({ ...l, items: l.items.map(i => MOVED_ITEMS.includes(i.id) ? pick(i, KEEP) : i) })),
     decisions: S.decisions.filter(d => !MOVED_DECISIONS.includes(d.id)),
-    workers: S.workers.filter(w => w.tone !== "done") };
+    workers: S.workers.filter(w => !movedRow(w)) };
   assert.deepStrictEqual(now, expected);
   assert.deepStrictEqual(Object.keys(now), Object.keys(S), "the top keys keep their order");
   // A stub keeps the kept fields it had, in their order, and gains none.
@@ -106,12 +115,12 @@ test("moves exactly the merged items' fields, the answered decisions about them,
   assert.deepStrictEqual(A, {
     items: Object.fromEntries(MOVED_ITEMS.map(id => [id, omit(items.find(i => i.id === id), KEEP)])),
     decisions: S.decisions.filter(d => MOVED_DECISIONS.includes(d.id)),
-    workers: S.workers.filter(w => w.tone === "done")
+    workers: S.workers.filter(movedRow)
   });
   assert.strictEqual(nodeCheck(file(dir, "state.js")), 0);
   assert.strictEqual(nodeCheck(file(dir, "archive.js")), 0);
   assert.match(fs.readFileSync(file(dir, "archive.js"), "utf8"), /^\/\* Hub archive: [^]*Only archive\.cjs writes this file[^]*\*\/\nwindow\.HUB_ARCHIVE = \{\n/);
-  assert.deepStrictEqual(fs.readdirSync(dir).sort(), ["archive.js", "state.js"]);
+  assert.deepStrictEqual(own(dir), ["archive.js", "state.js"]);
 });
 
 test("a merged item whose worker is still live, and every decision that names something else, stay", () => {
@@ -121,7 +130,7 @@ test("a merged item whose worker is still live, and every decision that names so
   assert.deepStrictEqual(now.lanes[1].items[1], sample().lanes[1].items[1], "M2 keeps every field while its support worker lives");
   assert.ok(!("M2" in A.items));
   assert.deepStrictEqual(now.decisions.map(d => d.id), ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8"]);
-  assert.deepStrictEqual(now.workers.map(w => w.item), ["A1", "M2"]);
+  assert.deepStrictEqual(now.workers.map(w => w.item), ["P1", "A1", "M2"], "P1 is not merged: its done row stays with it");
 });
 
 test("state.js is written with its leading comment, one record per line, and its own line ends", () => {
@@ -181,7 +190,7 @@ test("with nothing to move, neither file changes and no archive.js appears", () 
     assert.strictEqual(r.status, 0, r.stdout);
     assert.strictEqual(r.stdout, "ok: nothing to move\n");
     assert.strictEqual(fs.readFileSync(file(dir, "state.js"), "utf8"), src);
-    if (archiveJs === undefined) assert.deepStrictEqual(fs.readdirSync(dir), ["state.js"]);
+    if (archiveJs === undefined) assert.deepStrictEqual(own(dir), ["state.js"]);
     else assert.strictEqual(fs.readFileSync(file(dir, "archive.js"), "utf8"), archiveJs);
   }
 });
@@ -217,7 +226,7 @@ test("a run cut short after archive.js was written adds no second copy on the ne
   const dir = hub(src, fs.readFileSync(file(done, "archive.js"), "utf8"));
   const r = run(dir);
   assert.strictEqual(r.status, 0, r.stdout);
-  assert.strictEqual(r.stdout, "ok: moved 3 items, 3 decisions, and 3 worker rows to archive.js\n");
+  assert.strictEqual(r.stdout, "ok: moved 3 items, 3 decisions, and 2 worker rows to archive.js\n");
   assert.ok(bytes(dir, "archive.js").equals(bytes(done, "archive.js")));
   assert.ok(bytes(dir, "state.js").equals(bytes(done, "state.js")));
 });
@@ -230,12 +239,87 @@ test("a later run adds the newly moved entries after the archived ones", () => {
   S.workers.push(row("N9", "done"));
   fs.writeFileSync(file(dir, "state.js"), text(S));
   const r = run(dir);
-  assert.strictEqual(r.stdout, "ok: moved 1 item, 1 decision, and 2 worker rows to archive.js\n");
+  // N9 is in no lane, so it is not a merged item: its done row stays.
+  assert.strictEqual(r.stdout, "ok: moved 1 item, 1 decision, and 1 worker row to archive.js\n");
   const A = archive(dir);
   assert.deepStrictEqual(Object.keys(A.items), ["M1", "M3", "M5", "M2"]);
   assert.deepStrictEqual(A.decisions.map(d => d.id), ["K1", "K2", "H1", "Q4"]);
-  assert.deepStrictEqual(A.workers.map(w => w.item), ["M1", "M3", "P1", "M2", "N9"]);
-  assert.deepStrictEqual(state(dir).workers.map(w => w.item), ["A1"]);
+  assert.deepStrictEqual(A.workers.map(w => w.item), ["M1", "M3", "M2"]);
+  assert.deepStrictEqual(state(dir).workers.map(w => w.item), ["P1", "A1", "N9"]);
+});
+
+test("it moves nothing while a page in the hub folder does not read archive.js, and every template reads it", () => {
+  // A skill update that the hub has not resumed under leaves the old pages, which would drop what moved.
+  for (const f of PAGES) assert.ok(fs.readFileSync(path.join(HUB, "templates", f), "utf8").includes("archive.js"), `templates/${f} reads archive.js`);
+  const src = text(sample());
+  const cases = [
+    [d => fs.writeFileSync(file(d, "dashboard.html"), "<!doctype html><script src=\"state.js\"></script>\n"), "dashboard.html in the hub folder does not"],
+    [d => fs.rmSync(file(d, "walkthrough.html")), "walkthrough.html in the hub folder does not"],
+    [d => { fs.writeFileSync(file(d, "walkthrough.html"), "<!doctype html>\n"); fs.writeFileSync(file(d, "sync.cjs"), "// reads state.js\n"); }, "walkthrough.html, sync.cjs in the hub folder do not"]
+  ];
+  for (const [change, says] of cases) {
+    const dir = hub(src);
+    change(dir);
+    const r = run(dir);
+    assert.strictEqual(r.status, 0, r.stdout);
+    assert.strictEqual(r.stdout, `ok: nothing moved: ${says} read archive.js yet (a resume copies the templates)\n`);
+    assert.strictEqual(fs.readFileSync(file(dir, "state.js"), "utf8"), src);
+    assert.ok(!fs.existsSync(file(dir, "archive.js")));
+  }
+});
+
+// Preloaded into archive.cjs: FAIL_RENAME=<n> makes its nth fs.renameSync throw (a crash between the two renames when
+// n is 2), and EDIT_STATE=<state.js> appends a line to that file once both temp files are written (the hub writing
+// state.js while the script runs).
+const SHIM = `const fs = require("fs");
+const renameSync = fs.renameSync, fsyncSync = fs.fsyncSync;
+let renames = 0, syncs = 0;
+fs.renameSync = function () {
+  if (++renames === Number(process.env.FAIL_RENAME)) { const e = new Error("injected"); e.code = "EIO"; throw e; }
+  return renameSync.apply(this, arguments);
+};
+fs.fsyncSync = function () {
+  const r = fsyncSync.apply(this, arguments);
+  if (++syncs === 2 && process.env.EDIT_STATE) fs.appendFileSync(process.env.EDIT_STATE, "// the hub wrote this\\n");
+  return r;
+};
+`;
+
+test("a run cut short between the renames, or a state.js written while it runs, loses nothing and leaves no temp file", () => {
+  const shim = path.join(tmp(), "shim.cjs");
+  fs.writeFileSync(shim, SHIM);
+  const go = (dir, env) => spawnSync(process.execPath, ["--require", shim, SCRIPT, dir], { encoding: "utf8", timeout: 20000, env: { ...process.env, ...env } });
+  const temps = dir => fs.readdirSync(dir).filter(f => f.endsWith(".tmp"));
+  const src = text(sample());
+  const clean = hub(src);
+  assert.strictEqual(run(clean).status, 0);
+
+  // archive.js is replaced first: when state.js's rename fails, state.js is as it was and archive.js holds what moved.
+  const second = hub(src);
+  const r2 = go(second, { FAIL_RENAME: "2" });
+  assert.strictEqual(r2.status, 2, r2.stdout + r2.stderr);
+  assert.strictEqual(r2.stdout, "refused: state.js cannot be written (EIO)\n");
+  assert.strictEqual(fs.readFileSync(file(second, "state.js"), "utf8"), src, "state.js is not replaced before archive.js");
+  assert.deepStrictEqual(Object.keys(archive(second).items), MOVED_ITEMS);
+  assert.deepStrictEqual(temps(second), []);
+  assert.strictEqual(run(second).status, 0);
+  for (const f of ["state.js", "archive.js"]) assert.ok(bytes(second, f).equals(bytes(clean, f)), `${f} after the next run`);
+
+  // When archive.js's rename fails, neither file changes.
+  const first = hub(src);
+  const r1 = go(first, { FAIL_RENAME: "1" });
+  assert.strictEqual(r1.stdout, "refused: archive.js cannot be written (EIO)\n");
+  assert.strictEqual(fs.readFileSync(file(first, "state.js"), "utf8"), src);
+  assert.ok(!fs.existsSync(file(first, "archive.js")));
+  assert.deepStrictEqual(temps(first), []);
+
+  // The hub wrote state.js after the script read it: the script refuses, and the hub's write stays.
+  const edited = hub(src);
+  const r3 = go(edited, { EDIT_STATE: file(edited, "state.js") });
+  assert.strictEqual(r3.stdout, "refused: state.js or archive.js changed while the script ran\n");
+  assert.strictEqual(fs.readFileSync(file(edited, "state.js"), "utf8"), src + "// the hub wrote this\n");
+  assert.ok(!fs.existsSync(file(edited, "archive.js")));
+  assert.deepStrictEqual(temps(edited), []);
 });
 
 test("it refuses and leaves both files when it cannot be sure", () => {
@@ -307,7 +391,7 @@ test("it refuses a state.js that is not valid UTF-8 instead of rewriting it", ()
   assert.strictEqual(r.status, 2, r.stdout);
   assert.strictEqual(r.stdout, "refused: state.js is not valid UTF-8\n");
   assert.ok(bytes(dir, "state.js").equals(bad));
-  assert.deepStrictEqual(fs.readdirSync(dir), ["state.js"]);
+  assert.deepStrictEqual(own(dir), ["state.js"]);
 });
 
 // dashboard.html, or walkthrough.html?w=<walk>#1, with its script run in node:vm. Each <script> the page adds runs the file
@@ -443,7 +527,7 @@ test("the hub runs archive.cjs after trimlog.cjs and before it reads state.js, o
   const bullet = skill.split("\n").find(l => l.startsWith("   - Run `node <this skill's folder>/scripts/trimlog.cjs <hub>`"));
   const at = s => bullet.indexOf(s);
   assert.ok(at("Then run `node <this skill's folder>/scripts/archive.cjs <hub>`") > at("trimlog.cjs <hub>"));
-  assert.ok(at("A `refused:` line changes nothing") > at("archive.cjs <hub>"));
+  assert.ok(at("A `refused:` line leaves `state.js` as it was") > at("archive.cjs <hub>"));
   assert.ok(at("Read `state.js` and `spec.md`") > at("archive.cjs <hub>"));
   const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
   assert.ok(para.includes("run `trimlog.cjs` and `archive.cjs` as the first Resume bullet of step 1 does, then read `state.js`"));
@@ -456,7 +540,9 @@ test("dashboard.md says what archive.js holds, that the hub never edits it, and 
   assert.match(section, /every field of a merged item with no live worker except `id`, `title`, `status`, `phases`, `pr`, `repo`, and `after`/);
   assert.match(section, /Never edit `archive\.js`: only the script writes it\./);
   assert.match(section, /To change an archived field, set it on the stub in `state\.js`\. The page shows the stub's value, and the next run moves it over the archived one\./);
-  assert.match(section, /A stub is complete: do not write its `done`, `prUrl`, `mergeSha`, or `branch` again\./);
+  assert.match(section, /A stub is complete: do not write its `done`, `prUrl`, `walkthrough`, `ext`, `mergeSha`, `branch`, or any other moved field again\./);
+  assert.match(section, /the `done` worker rows of those items \(the rows of an item still in work stay: a replacement worker is chosen from them/);
+  assert.match(section, /It moves nothing while `dashboard\.html`, `walkthrough\.html`, or `sync\.cjs` in the hub folder is a copy from before `archive\.js`/);
   const tpl = read("templates/state.js");
   assert.match(tpl.slice(0, tpl.indexOf("*/")), /Never edit archive\.js: set a field on the stub here to change it/, "the header comment, which a rewrite keeps, says so");
   assert.doesNotMatch(tpl, /keep the row, the final sweep reads its path\)/);
@@ -465,7 +551,7 @@ test("dashboard.md says what archive.js holds, that the hub never edits it, and 
 test("the close reads archive.js for the worker sweep, the remote branches, and the final report", () => {
   const md = read("references/cleanup.md");
   const close = md.slice(md.indexOf("## Closing the hub"));
-  assert.match(close, /do the steps below\. They read `<hub>\/archive\.js` together with `state\.js` when the file exists: it holds the done worker rows, the merged items' fields \(`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`\), and the answered decisions about them/);
+  assert.match(close, /do the steps below\. They read `<hub>\/archive\.js` together with `state\.js` when the file exists: it holds the done worker rows of merged items, the merged items' fields \(`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`\), and the answered decisions about them/);
   assert.match(close, /1\. For every `workers` row in either file, clean it up again/);
   assert.match(close, /2\. Delete the remote branch of every merged item \(its `branch` is in `archive\.js` once it moved\)/);
   assert.match(md, /Touch only worktrees recorded in `workers`, in `state\.js` or, once `scripts\/archive\.cjs` moved a done row, in `<hub>\/archive\.js`/);

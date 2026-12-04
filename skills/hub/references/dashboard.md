@@ -58,15 +58,15 @@ Write every field the way you would say it to a colleague who was not here.
 
 ## archive.js
 
-On a resume and after a compaction, `scripts/archive.cjs` moves history you no longer edit from `state.js` to `<hub>/archive.js` (`window.HUB_ARCHIVE`), so the file you read whole stays small. It moves every field of a merged item with no live worker except `id`, `title`, `status`, `phases`, `pr`, `repo`, and `after` (that stub keeps its place in its lane), each answered decision whose `items` are all such items, and every `done` worker row. The dashboard and the walkthrough pages draw the two files as one, so nothing on them changes.
+On a resume and after a compaction, `scripts/archive.cjs` moves history you no longer edit from `state.js` to `<hub>/archive.js` (`window.HUB_ARCHIVE`), so the file you read whole stays small. It moves every field of a merged item with no live worker except `id`, `title`, `status`, `phases`, `pr`, `repo`, and `after` (that stub keeps its place in its lane), each answered decision whose `items` are all such items, and the `done` worker rows of those items (the rows of an item still in work stay: a replacement worker is chosen from them, [worker-model.md](worker-model.md)). The dashboard and the walkthrough pages draw the two files as one, so nothing on them changes. It moves nothing while `dashboard.html`, `walkthrough.html`, or `sync.cjs` in the hub folder is a copy from before `archive.js` (a skill update you have not resumed under yet), since that copy would drop what moved: its `ok: nothing moved` line names the file, and the next resume copies the templates.
 
 - Never edit `archive.js`: only the script writes it.
-- A stub is complete: do not write its `done`, `prUrl`, `mergeSha`, or `branch` again. When you need an archived field (a merged item's `branch`, its `mergeSha`), read it from `archive.js`.
+- A stub is complete: do not write its `done`, `prUrl`, `walkthrough`, `ext`, `mergeSha`, `branch`, or any other moved field again. When you need an archived field (a merged item's `branch`, its `mergeSha`), read it from `archive.js`.
 - To change an archived field, set it on the stub in `state.js`. The page shows the stub's value, and the next run moves it over the archived one.
 
 ## Glance check, after every edit
 
-Read the page as the developer would (`state.js` top to bottom is enough once you know the page):
+Read the page as the developer would (`state.js` top to bottom is enough once you know the page; a merged stub's sentence and links are in `archive.js`):
 
 1. Is everything only the developer can do in the to-do list, and nothing else? An answered decision still `open`, or a blocked item without the reason in its `ext`, fails.
 2. Does `ask` name the one to do first? Is it empty when the list is empty?

@@ -49,7 +49,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `protocolhash.cjs` | Hashes the text a hub's `protocol.md` is written from, so a resumed hub can tell the worker protocol changed |
 | `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: runs `trimlog.cjs` and then `archive.cjs` for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, and reminds the hub of "After a compaction"; prints nothing anywhere else |
 | `trimlog.cjs` | Moves the log lines after the 30th out of a hub's `state.js` into `log.md`, and changes nothing else |
-| `archive.cjs` | Moves merged items' fields (each keeps a stub), the answered decisions about them, and done worker rows out of a hub's `state.js` into `archive.js`, which the hub never edits |
+| `archive.cjs` | Moves merged items' fields (each keeps a stub), the answered decisions about them, and their done worker rows out of a hub's `state.js` into `archive.js`, which the hub never edits |
 | `verdict.cjs` | Reads a saved review verdict: records the round in the walkthrough's `review`, prints the blocking findings, and prints the `REVIEW:` message for the worker |
 
 ### `hub/templates/`
