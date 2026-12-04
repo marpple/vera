@@ -310,7 +310,20 @@ const waitLabel = e => {
   return (m === null ? T.wait : T.waitMin(m)) +(e.tool ? ` · ${String(e.tool).slice(0, 40)}` : "");
 };
 
-let S = null, L = null, stateBroken = false, liveMissing = true, lastKey = "";
+let S = null, L = null, A = null, raw = null, stateBroken = false, liveMissing = true, lastKey = "";
+
+// archive.js (scripts/archive.cjs) holds what was moved out of state.js: a merged item's fields, the answered decisions about
+// merged items, and their done worker rows. The page draws state.js with it underneath: an item is its archived fields with the
+// stub's over them, and the decision and worker lists are archive.js's followed by state.js's: what moved is older than
+// what stayed, so the lists keep their order of being written as far as that holds. Without it, state.js as it is.
+const withArchive = (s, a) => {
+  if (!s || !a) return s;
+  const arr = x => Array.isArray(x) ? x : [];
+  const items = a.items && typeof a.items === "object" ? a.items : {};
+  const own = i => i && typeof i === "object" && Object.prototype.hasOwnProperty.call(items, i.id);
+  return { ...s, lanes: arr(s.lanes).map(l => l && Array.isArray(l.items) ? { ...l, items: l.items.map(i => own(i) ? Object.assign({}, items[i.id], i) : i) } : l),
+    decisions: [...arr(a.decisions), ...arr(s.decisions)], workers: [...arr(a.workers), ...arr(s.workers)] };
+};
 
 // Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error, half-written file), undefined when the file is missing.
 function load(file, global) {
@@ -326,11 +339,15 @@ function load(file, global) {
 
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
-  if (s) { S = s; stateBroken = false; } else stateBroken = true;
+  if (s) { raw = s; stateBroken = false; } else stateBroken = true;
+  // After state.js, which archive.cjs writes second: a pair read while it runs can show a moved entry twice, never lose one.
+  // A missing archive.js is a hub that moved nothing; one that does not run keeps the last good read.
+  const a = await load("archive.js", "HUB_ARCHIVE");
+  if (a === undefined) A = null; else if (a) A = a;
   const l = await load("live.js", "HUB_LIVE");
   if (l === undefined) { L = null; liveMissing = true; } else if (l) { L = l; liveMissing = false; }
-  const key = JSON.stringify([S, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
-  if (key !== lastKey) { lastKey = key; render(); }
+  const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
+  if (key !== lastKey) { lastKey = key; S = withArchive(raw, A); render(); }
 }
 
 function render() {

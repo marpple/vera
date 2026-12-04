@@ -1,6 +1,6 @@
 # Cleaning up, parking, and closing
 
-Read this when an item's PR merged (after its children have their rebase instructions), when the developer parks or drops an item, when you restart an item with a new worker, and when the last item merged. Touch only worktrees recorded in `state.js` `workers`: the repo's other worktrees belong to someone else.
+Read this when an item's PR merged (after its children have their rebase instructions), when the developer parks or drops an item, when you restart an item with a new worker, and when the last item merged. Touch only worktrees recorded in `workers`, in `state.js` or, once `scripts/archive.cjs` moved a done row, in `<hub>/archive.js`: the repo's other worktrees belong to someone else.
 
 Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 
@@ -11,7 +11,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 3. **Uncommitted work.** If `git -C <path> status --porcelain` prints anything, save it first, leaving out the allow list files: `git -C <path> add -A -- . ':!.claude/settings.local.json' ':!.codex/rules/vera-hub.rules' && git -C <path> diff --cached --binary HEAD > <hub>/handoff/<branch-slug>-leftover.patch`, check that the patch is not empty, and name it in the log. When it changes tracked files, tell the developer at the next checkpoint: it may be work that belongs in a PR. Ignored files (build output, local env copies) are not saved.
 4. **Worktree.** `orca worktree rm --worktree path:<path> --json`. Add `--force` only after step 3 saved the changes. Add `--run-hooks` when `orca repo list --json` shows a non-empty `hookSettings.scripts.archive` for the repo: that hook is the repo's own teardown for one worktree (containers, ports). If it fails (`worktree_archive_hook_failed`), the worktree stays: log it and tell the developer; do not add `--allow-failed-archive-hook` yourself.
 5. **Branches, merged PRs only.** `orca worktree rm` keeps the local branch. If `gh pr view <n> --json state,headRefOid` says `MERGED` and `git -C <repo path> rev-parse <branch>` equals that `headRefOid`, run `git -C <repo path> branch -D <branch>` (`-D` because a squash merge leaves the branch looking unmerged; `<repo path>` from `orca repo list --json`). Delete the remote branch with `git -C <repo path> push origin --delete <branch>` once `gh pr list --base <branch> --state open` is empty and no worker builds on it; for the bottom of a stack that is right after its last child was retargeted ([merging.md](merging.md), "Merging the bottom of a stack"). A parked, dropped, or failed item keeps both branches: they hold its only copy.
-6. **state.js.** Keep the worker row with `tone: "done"` and a `state` saying it is cleaned up ("Cleaned up").
+6. **state.js.** Keep the worker row with `tone: "done"` and a `state` saying it is cleaned up ("Cleaned up"). `archive.cjs` moves it to `archive.js` on the next resume or compaction.
 
 ## Parking or dropping an item
 
@@ -23,10 +23,10 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## Closing the hub
 
-When the last item merged, or when the developer closes the hub early (park or drop each open item first, as above):
+When the last item merged, or when the developer closes the hub early (park or drop each open item first, as above), do the steps below. They read `<hub>/archive.js` together with `state.js` when the file exists: it holds the done worker rows of merged items, the merged items' fields (`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`), and the answered decisions about them that `archive.cjs` moved.
 
-1. For every `workers` row, clean it up again if `orca orchestration worker-list --run <runId> --json` shows a terminal that is not `released` for its dispatch or for any other dispatch whose `workspace` is its path, or `orca worktree list --repo id:<repoId> --json` still lists its path. Then run `allow.cjs check` on every worker path that still exists: any `left:` line fails the close, so tell the developer what it printed and do not set `closed`.
-2. Delete the remote branch of every merged item that `git -C <repo path> ls-remote --heads origin <branch>` still shows.
+1. For every `workers` row in either file, clean it up again if `orca orchestration worker-list --run <runId> --json` shows a terminal that is not `released` for its dispatch or for any other dispatch whose `workspace` is its path, or `orca worktree list --repo id:<repoId> --json` still lists its path. Then run `allow.cjs check` on every worker path that still exists: any `left:` line fails the close, so tell the developer what it printed and do not set `closed`.
+2. Delete the remote branch of every merged item (its `branch` is in `archive.js` once it moved) that `git -C <repo path> ls-remote --heads origin <branch>` still shows.
 3. A stage hub (its `spec.md` starts with a `Project:` line) first reads [staging.md](staging.md), "Closing a stage". Set `closed: true` (the sync writes once more and exits). With `hubWorktree` set, first read every other hub folder's `state.js` (`<root>/_hub/*/state.js` without `closed: true`): if another open hub records the same `hubWorktree`, leave the parent's name and comment as they are, since that hub still shows under it, and say so in `log`. Otherwise give the parent back by the first rule that applies:
    1. `hubWorktreeOldNameMode` is not "" and `hubWorktreeOldName` is not "" (the name is known): `orca worktree set --worktree path:<hubWorktree> --display-name "<hubWorktreeOldName>" --comment "" --read`. A mode other than `fixed` comes back as a fixed name, since no command returns a workspace to its automatic name (`--display-name ""` is accepted and changes nothing): tell the developer.
    2. Otherwise, if the parent still carries the hub's name: ask the developer which name to give back (an upgraded hub lost it), then the same command with their answer.

@@ -1,7 +1,11 @@
 /* Hub dashboard state. The hub edits ONLY this file; dashboard.html re-reads it every 5 s, and sync.cjs reads it
    to know which workers and PRs to watch (it writes their live activity and CI to live.js, never here).
    After each edit run `node --check state.js`: a syntax error makes the page keep its last good screen with a warning.
-   The renderer ignores fields it does not know, so hub bookkeeping can live here too. */
+   The renderer ignores fields it does not know, so hub bookkeeping can live here too.
+   On a resume and after a compaction, scripts/archive.cjs moves history to archive.js: a merged item keeps only id, title,
+   status, phases, pr, repo, and after here, and the answered decisions about merged items and their done worker rows leave
+   this file. The page draws both. Never edit archive.js: set a field on the stub here to change it (references/dashboard.md).
+   Keep notes in fields, not in comments: archive.cjs writes this file again and keeps only this leading comment. */
 window.HUB_STATE = {
   title: "Notification settings",
   owner: "Alex",
@@ -45,7 +49,8 @@ window.HUB_STATE = {
   ],
   workers: [
     // tone: active (item work up to its worker_done, counts toward workerCap) | support (PR open after worker_done: waits for merge,
-    //       or is reopened for a rebase or review fixes; does not count) | done (cleaned up; keep the row, the final sweep reads its path)
+    //       or is reopened for a rebase or review fixes; does not count) | done (cleaned up; keep the row: archive.cjs moves
+    //       it to archive.js later, and the final sweep reads its path in either file)
     { lane: "Base", item: "N2", worktree: "app-notify-n2-rules", state: "Writing the code", tone: "active",
       dispatch: "ctx_xxxxxxxx", path: "/Users/me/orca/workspaces/app/app-notify-n2-rules" },  // dispatch, path: sync.cjs and cleanup use them (claude-app: session in place of dispatch)
     // model, effort (bookkeeping, not rendered): what the hub chose for this worker when it started it (references/worker-model.md)
