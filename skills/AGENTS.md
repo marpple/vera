@@ -11,7 +11,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 
 | File | Description |
 |------|-------------|
-| `hub/SKILL.md` | What the hub agent follows: the five rules for every PR, the runtime, autonomy levels, the hub folder, start or resume, and the loop |
+| `hub/SKILL.md` | What the hub agent follows: the five rules for every PR, the runtime, autonomy levels, the hub folder, finding or resuming a hub, and the loop. The hub reads it whole at the start and after every compaction, so the steps only a new hub needs and the allow list are references |
 | `hub/agents/openai.yaml` | How Codex shows the skill, and the policy that keeps it direct-invocation only |
 
 ## Subdirectories
@@ -28,6 +28,8 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | File | The hub reads it when |
 |------|-----------------------|
 | `claude-app.md` | it runs in the Claude desktop app: replaces every Orca command with the app's tools |
+| `start.md` | a new hub has passed step 1 of "Start or resume": steps 2-6, from the spec to the first workers; again for step 6 whenever it starts a worker from the loop, and after a compaction during those steps |
+| `allow-list.md` | it runs `allow.cjs write` for a worker: a worker's start at `medium` or `high`, a level change, and a resume |
 | `splitting.md` | it plans items, or a worker reports a diff over its budget |
 | `worker-spec.md` | it writes a worker's spec; holds the worker protocol |
 | `worker-model.md` | it starts a worker or a reviewer: chooses the model and the effort |
@@ -68,7 +70,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 ### Working In This Directory
 
 - Write to the hub agent as "you", in English, and state each rule once: a section that owns a rule says so, and the others point to it.
-- A template is listed in four places (the hub folder table, "Resume", and step 5 in `hub/SKILL.md`, and step 1 of the second part of `hub/references/upgrade.md`). Add, rename, or remove one in all four.
+- A template is listed in four places (the hub folder table and "Resume" in `hub/SKILL.md`, step 5 in `hub/references/start.md`, and step 1 of the second part of `hub/references/upgrade.md`). Add, rename, or remove one in all four.
 - The worker protocol is the text `hub/scripts/protocolhash.cjs` hashes. A running hub sends a changed protocol to its live workers, so write each rule to hold for a worker that started under the old one.
 - Nothing here may hold only on your machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
 - Name no model in the instructions: the hub looks up what the agent offers.

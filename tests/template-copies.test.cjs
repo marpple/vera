@@ -37,7 +37,8 @@ function copyLists() {
 
 test("the four places that copy the templates are all found", () => {
   const at = copyLists().map(l => l.at.replace(/:\d+$/, ""));
-  assert.deepStrictEqual(at.sort(), ["SKILL.md", "SKILL.md", "SKILL.md", "references/upgrade.md"],
+  // The hub folder table and "Resume" in SKILL.md, step 5 "Build the folder" in references/start.md, and the upgrade.
+  assert.deepStrictEqual(at.sort(), ["SKILL.md", "SKILL.md", "references/start.md", "references/upgrade.md"],
     "a copy list was reworded so this test no longer finds it, or a new one was added: update LISTS or the expected places");
 });
 

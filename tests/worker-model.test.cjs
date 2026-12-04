@@ -11,6 +11,7 @@ const skillDir = path.join(__dirname, "..", "skills", "hub");
 const read = f => fs.readFileSync(path.join(skillDir, f), "utf8");
 const rule = read("references/worker-model.md");
 const skill = read("SKILL.md");
+const start = read("references/start.md"); // steps 2-6 of "Start or resume": the standing choices and the start command
 
 test("no instruction or template names a model", () => {
   const files = ["../../README.md", "agents/openai.yaml", "SKILL.md", "templates/state.js", ...fs.readdirSync(path.join(skillDir, "references")).map(n => `references/${n}`)];
@@ -47,7 +48,7 @@ test("the hub decides alone and only the developer's own words override it", () 
   assert.match(rule, /Read "The reviewer" before you start a reviewer\./);
   assert.match(rule, /- An Orca worker: `--model` and `--effort` as for any worker/);
   // The standing-choices question tells the developer who chooses; it offers no model to pick.
-  assert.match(skill, /workers run `--agent claude`, and you choose each item's model and effort yourself \(\[references\/worker-model\.md\]\(references\/worker-model\.md\)\)/);
+  assert.match(start, /workers run `--agent claude`, and you choose each item's model and effort yourself \(\[worker-model\.md\]\(worker-model\.md\)\)/);
 });
 
 test("the choice stays within one step of the baseline, on one axis", () => {
@@ -64,8 +65,9 @@ test("the choice stays within one step of the baseline, on one axis", () => {
 });
 
 test("the start commands carry the choice and state.js records it", () => {
-  assert.match(skill, /--agent <agent> --model <model> --effort <effort> --json/);
+  assert.match(start, /--agent <agent> --model <model> --effort <effort> --json/);
   assert.doesNotMatch(skill, /\[--model <model>\]/);
+  assert.doesNotMatch(start, /\[--model <model>\]/);
   assert.match(skill, /The worker failed at the work itself: clean it up and start a new worker one step up, or set the item `blocked` when that section says so \(references\/worker-model\.md, "A replacement worker"\)/);
   assert.match(rule, /an item that ran a step down gets the baseline, and an item at the baseline goes up/);
   assert.match(rule, /An item that was already one step up, or whose replacement also fails at the work, gets no further worker: set it `blocked`/);

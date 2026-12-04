@@ -15,7 +15,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `repo-setup.test.cjs` | The issue forms, the pull request template, the rulesets on record, the workflows, and the Language rule |
 | `manifests.test.cjs` | `.claude-plugin/marketplace.json` and `plugin.json`, the license, and the Codex interface file |
 | `readme.test.cjs` | `README.md`: every install, update, and uninstall command, the release steps, links, and no Hangul |
-| `skill-text.test.cjs` | The hub instructions: every path they name exists, nothing holds only on one machine, the language rules stay |
+| `skill-text.test.cjs` | The hub instructions: every path and every `SKILL.md` or `start.md` step they name exists, nothing holds only on one machine, the language rules stay |
 | `template-copies.test.cjs` | The four template copy lists match the `templates` folder |
 | `worker-model.test.cjs` | The instructions name no model, and the model rule in `worker-model.md` stays |
 | `resume-protocol.test.cjs` | `protocolhash.cjs` and the resume step that sends a changed protocol to live workers |

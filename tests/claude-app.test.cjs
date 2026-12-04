@@ -290,8 +290,8 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   assert.match(app, /Read <hub>\/specs\/<id>\.md in full before anything else and follow it exactly\. Write every hub message as your own text, never with SendMessage\./);
   assert.match(app, /0\. MESSAGES\. Never call SendMessage: in the app it stops on a prompt the developer cannot answer\./);
   assert.match(app, /For a question, list the options in the body as \(a\), \(b\), \(c\) with your recommendation; the hub asks the developer with them\./);
-  // Before step 5 there is no sync.cjs in the hub folder to run.
-  assert.match(app, /From step 5 on, once `sync\.cjs` is in the hub folder, end every hub turn with `node <hub>\/sync\.cjs --wait` run in the background/);
+  // Before step 5 of references/start.md there is no sync.cjs in the hub folder to run.
+  assert.match(app, /From start\.md step 5 on, once `sync\.cjs` is in the hub folder, end every hub turn with `node <hub>\/sync\.cjs --wait` run in the background/);
   assert.match(app, /set `lastMsgAt` to the newest time among the lines it printed, including a line that needs nothing, so a handled stop does not wake you again/);
   assert.match(app, /set `lastMsgAt` to the newest time among the `sync\.cjs --wait` lines it printed, including a line that needs nothing/);
   assert.doesNotMatch(app, /HUB MOVED/);

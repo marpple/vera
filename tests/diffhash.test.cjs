@@ -368,7 +368,7 @@ const skillDir = path.join(__dirname, "..", "skills", "hub");
 const doc = f => fs.readFileSync(path.join(skillDir, f), "utf8");
 
 test("a resumed hub converts the hashes it holds in the old form, once", () => {
-  const m = doc("SKILL.md").match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n2\. \*\*Read the repo/);
+  const m = doc("SKILL.md").match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/); // the Resume bullets end at a blank line
   const bullet = m[1].split("\n").find(l => l.startsWith("   - Hash form"));
   assert.ok(bullet, "Resume has no hash form bullet");
   assert.match(bullet, /No `hashForm: 2` in `state\.js`/);

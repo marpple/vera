@@ -1,6 +1,6 @@
 # Choosing a worker's model and effort
 
-Read this before you start a worker: in step 6, for each later item, and for a worker that replaces another. Read "The reviewer" before you start a reviewer.
+Read this before you start a worker: in step 6 of [start.md](start.md), for each later item, and for a worker that replaces another. Read "The reviewer" before you start a reviewer.
 
 You choose the model and the reasoning effort for each item yourself, when you start its worker. Do not ask the developer, and do not leave the choice to the worker. If the developer names a model or an effort, for the run or for one item, use what they named and record it as an `answered` decision (and in `spec.md` when it is for the run); that is the only thing that overrides this file. A model that an older hub's standing choices listed as a default and the developer only kept is not one they named: choose by this file.
 

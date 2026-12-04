@@ -105,7 +105,7 @@ function ciOf(rollup) {
   return { ci: !(pass + fail + pending) ? "none" : fail ? "fail" : pending ? "pending" : "pass", pass, fail, pending };
 }
 
-// Item ids in state.js; a task titled "<id>: <title>" (SKILL.md, step 6) belongs to that item.
+// Item ids in state.js; a task titled "<id>: <title>" (references/start.md, step 6) belongs to that item.
 function itemOfTitle(title, ids) {
   const m = String(title || "").match(/^([A-Za-z0-9_-]+):/);
   return m && ids.has(m[1]) ? m[1] : null;
@@ -619,7 +619,7 @@ const registered = new Map(); // hubWorktree → its vera-hubs file, or null whe
 const listed = file => { try { return fs.readFileSync(file, "utf8").split("\n").some(l => l.trim() === HUB); } catch { return false; } };
 function register(S) {
   const wt = S.hubWorktree;
-  if (typeof wt !== "string" || !wt) return; // no hubWorktree (claude-app, or before step 5): nothing to register
+  if (typeof wt !== "string" || !wt) return; // no hubWorktree (claude-app, or before references/start.md step 5): nothing to register
   if (registered.has(wt)) { // later cycles: one read, and a silent rewrite only when the line went missing
     const file = registered.get(wt);
     if (file && !listed(file)) { try { keepRegistry(file, true); } catch {} }

@@ -175,10 +175,13 @@ test("dashboard.md's to-do, ask, and needs rows say how the list differs by auto
 });
 
 const section = (text, heading) => (text.match(new RegExp(`\\n## ${heading}\\n([\\s\\S]*?)(?=\\n## |$)`)) || [])[1] || "";
+// Steps 2-6 of "Start or resume" live in references/start.md, and the allow list in references/allow-list.md.
+const startText = () => read(path.join(refDir, "start.md"));
+const allowText = () => read(path.join(refDir, "allow-list.md"));
 
-test("SKILL.md builds one sidebar tree: a parent recorded with its old name, workers re-parented under it", () => {
-  const start = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
-  assert.match(start, /`hubWorktreeOldName`/, "no hubWorktreeOldName in Start or resume");
+test("the start builds one sidebar tree: a parent recorded with its old name, workers re-parented under it", () => {
+  const start = startText();
+  assert.match(start, /`hubWorktreeOldName`/, "no hubWorktreeOldName in start.md");
   assert.match(start, /`isMainWorktree: true`/, "does not say how the main workspace is found");
   assert.match(start, /orca worktree set --worktree path:<worker path> --parent-worktree path:<hubWorktree>/,
     "no re-parent command for a top-level worker");
@@ -186,11 +189,11 @@ test("SKILL.md builds one sidebar tree: a parent recorded with its old name, wor
 });
 
 test("resume never records the hub's own name as the parent's old name", () => {
-  const start = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
-  assert.match(start, /a resume never records/, "step 5 records the old name on every pass");
-  assert.match(start, /`hubWorktree` set: only re-parent its live workers/, "resume re-runs step 5 on a renamed parent");
-  assert.doesNotMatch(start, /set the parent as in step 5 and re-parent/, "resume re-records the parent's current name");
-  assert.match(start, /name already has a hub's `<Hub> · <feature>` form/, "a second hub would record the first hub's name");
+  const resume = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
+  assert.match(startText(), /a resume never records/, "step 5 records the old name on every pass");
+  assert.match(resume, /`hubWorktree` set: only re-parent its live workers/, "resume re-runs step 5 on a renamed parent");
+  assert.doesNotMatch(resume, /set the parent as in step 5 and re-parent/, "resume re-records the parent's current name");
+  assert.match(startText(), /name already has a hub's `<Hub> · <feature>` form/, "a second hub would record the first hub's name");
 });
 
 test("cleanup restores the parent's old name when the hub closes, and upgrade sets the parent", () => {
@@ -218,13 +221,14 @@ test("the push rules name their exact forms and the allow list names its limits"
   assert.match(rule(13), /upstream/, "rule 13 does not say the bare push needs the upstream set first");
   assert.match(rule(13), /`\+<ref>` are asked or refused/, "rule 13 must say other push forms are asked or refused");
   assert.match(rule(13), /unless <the developer>'s own settings ask/, "rule 13 must not promise no prompt unconditionally");
-  assert.match(autonomy0(), /ask and deny rules outrank allow from any settings file/, "the allow list must say user ask or deny rules still prompt");
-  assert.match(autonomy0(), /never edits user settings/);
-  const autonomy = section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels");
+  assert.match(allowText(), /ask and deny rules outrank allow from any settings file/, "the allow list must say user ask or deny rules still prompt");
+  assert.match(allowText(), /never edits user settings/);
+  const autonomy = autonomy0();
   assert.match(autonomy, /`\+<ref>` are asked or refused/);
   assert.doesNotMatch(autonomy, /`\+<ref>` are refused/);
-  assert.match(autonomy, /"don't ask again" answer in a worker terminal is stored by Claude Code for the main checkout and outlives the worktree/,
-    "the allow-list paragraph does not warn about a stored answer");
+  assert.doesNotMatch(allowText(), /`\+<ref>` are refused/);
+  assert.match(allowText(), /"don't ask again" answer in a worker terminal is stored by Claude Code for the main checkout and outlives the worktree/,
+    "the allow list does not warn about a stored answer");
 });
 
 test("the hub records whether the parent's name was automatic and asks when it cannot give a name back", () => {
@@ -234,9 +238,8 @@ test("the hub records whether the parent's name was automatic and asks when it c
   const keys = Object.keys(sandbox.window.HUB_STATE);
   assert.strictEqual(sandbox.window.HUB_STATE.hubWorktreeOldNameMode, "");
   assert.strictEqual(keys.indexOf("hubWorktreeOldNameMode"), keys.indexOf("hubWorktreeOldName") + 1);
-  const start = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
-  assert.match(start, /`hubWorktreeOldNameMode` \(the mode\)/, "step 5 does not record the name mode");
-  assert.match(start, /rename it again when its name differs from the hub's/, "resume leaves an unrenamed parent");
+  assert.match(startText(), /`hubWorktreeOldNameMode` \(the mode\)/, "step 5 does not record the name mode");
+  assert.match(section(read(path.join(skillDir, "SKILL.md")), "Start or resume"), /rename it again when its name differs from the hub's/, "resume leaves an unrenamed parent");
   const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
   assert.match(closing, /no command returns a workspace to its automatic name/, "the close hides that an automatic name comes back fixed");
   assert.match(closing, /Otherwise, if the parent still carries the hub's name: ask the developer which name to give back/);
@@ -245,7 +248,7 @@ test("the hub records whether the parent's name was automatic and asks when it c
 });
 
 test("step 5 reads and records the parent's name in one edit before it renames, once per hub folder", () => {
-  const start = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
+  const start = startText();
   const steps = ["1. Find the parent:", "2. Read that row's `displayName` and `displayNameMode`", "3. A parent whose name already has a hub's",
     "4. Write `hubWorktree`", "5. Only then rename:"].map((s) => start.indexOf(s));
   assert.ok(steps.every((i) => i >= 0), `a sub-step is missing: ${steps}`);
@@ -269,11 +272,11 @@ test("the close leaves a parent another open hub still shows under", () => {
 });
 
 test("Codex workers get the allow list, push only in the forms their prefix rules can name, and report refusals", () => {
-  const autonomy = section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels");
-  assert.doesNotMatch(autonomy, /Codex workers keep prompting/, "the allow list still says Codex gets nothing");
-  assert.match(autonomy, /`<worktree>\/\.codex\/rules\/vera-hub\.rules`/);
-  assert.match(autonomy, /Codex refuses a `prompt` command instead of asking/);
-  assert.doesNotMatch(section(read(path.join(skillDir, "SKILL.md")), "Start or resume"), /with a Claude worker, create the worktree first/,
+  const allow = allowText();
+  assert.doesNotMatch(allow, /Codex workers keep prompting/, "the allow list still says Codex gets nothing");
+  assert.match(allow, /`<worktree>\/\.codex\/rules\/vera-hub\.rules`/);
+  assert.match(allow, /Codex refuses a `prompt` command instead of asking/);
+  assert.doesNotMatch(startText(), /with a Claude worker, create the worktree first/,
     "step 6 writes the allow list for Claude workers only");
   const rule13 = read(path.join(refDir, "worker-spec.md")).split("\n").find((l) => l.startsWith("13. ")) || "";
   assert.match(rule13, /As a Codex worker[^.]*`git push -u origin HEAD` in place of the bare `git push` in rules 6d, 6e and 11, and `git push --force-with-lease` after a rebase/);
@@ -300,7 +303,7 @@ test("the Codex rules are described as prefixes that also allow what follows, an
 });
 
 test("the allow list says each half is written on its own", () => {
-  const autonomy = section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels");
+  const autonomy = allowText();
   assert.doesNotMatch(autonomy, /nothing was written, and that worker keeps its prompts/, "the old all-or-nothing refusal is still documented");
   assert.match(autonomy, /writes each half on its own/);
   assert.match(autonomy, /tracks `\.claude\/settings\.local\.json`/);
@@ -310,9 +313,8 @@ test("the allow list says each half is written on its own", () => {
 });
 
 test("the page owner is the gh login of whoever runs the hub, never the repo owner", () => {
-  const skill = read(path.join(skillDir, "SKILL.md"));
-  const step5 = skill.match(/\n5\. \*\*Build the folder\.\*\*[^\n]*/);
-  assert.ok(step5, "SKILL.md has no step 5");
+  const step5 = startText().match(/\n5\. \*\*Build the folder\.\*\*[^\n]*/);
+  assert.ok(step5, "start.md has no step 5");
   assert.match(step5[0], /`owner` from `gh api user -q \.login`/);
   assert.match(step5[0], /never the repo's owner/);
   assert.match(read(path.join(refDir, "dashboard.md")), /`owner`: the `gh api user -q \.login` of whoever runs the hub/);
@@ -359,7 +361,7 @@ test("an approval that carries a comment is read by what the comment asks for", 
 test("the skill says when rewritten rules reach a running worker, and to record the dispatch id a send returns", () => {
   const skill = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
   const cleanup = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "cleanup.md"), "utf8");
-  assert.match(skill, /reaches a Claude Code worker at once, and a Codex worker only when its session next starts/);
+  assert.match(allowText(), /reaches a Claude Code worker at once, and a Codex worker only when its session next starts/);
   const bullet = skill.split("\n").find(l => l.startsWith("- `send` to a worker that already sent `worker_done`"));
   assert.ok(bullet, "the Loop has no bullet about the dispatch id a send returns");
   assert.ok(skill.indexOf(bullet) > skill.indexOf("## Loop"));
@@ -415,13 +417,13 @@ test("SKILL.md sends the PR language to the line of the reviewer brief that take
 // A hub once asked "start the batch merge?" and merged into a branch that deploys to production by itself, before the
 // check that repo requires. The question never said what the merge would set off. Each repo requires something
 // different before a merge, and many nothing, so the hub says only what the repo's own documents say.
-test("SKILL.md reads and confirms what a merge sets off and what the repo requires before one", () => {
-  const skill = read(path.join(skillDir, "SKILL.md"));
-  const step2 = skill.split("\n").find((l) => l.startsWith("2. **Read the repo, then capture the spec.**"));
+test("the start reads and confirms what a merge sets off and what the repo requires before one", () => {
+  const skill = read(path.join(skillDir, "SKILL.md")), start = startText();
+  const step2 = start.split("\n").find((l) => l.startsWith("2. **Read the repo, then capture the spec.**"));
   assert.match(step2, /From those documents and the documents and skills they point to, also read what a merge into `main` sets off[^\n]*what the repo requires before a merge/);
   assert.match(step2, /always one line for what a merge sets off and one for what the repo requires before a merge/);
   assert.match(step2, /write `unknown`, never a guess/);
-  const step3 = skill.slice(skill.indexOf("3. **Confirm the spec and the standing choices.**"), skill.indexOf("4. **Plan items**"));
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
   assert.match(step3, /show the two constraint lines with the document each came from/);
   assert.match(step3, /does a merge into `main` deploy by itself, and what must be done before one/);
   assert.match(step3, /When the developer says nothing is required, write `none`, and never ask about a step again in that hub/);
@@ -486,4 +488,57 @@ test("the Loop has a row for a permission wait that checks the worker before an 
   assert.match(row, /`send` the worker nothing, and answer or deny the prompt only when the developer says so\./);
   assert.match(row, /at `high` too/);
   assert.match(row, /this row, not the one above/);
+});
+
+// The hub reads SKILL.md whole at the start and after every compaction, so the steps only a new hub needs (2-6 of "Start
+// or resume") live in references/start.md and the allow list in references/allow-list.md. SKILL.md must still send the
+// hub to each where it needs it, and a resume must not need start.md for what it runs every time.
+test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs them", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
+  assert.match(step1, /When it prints one `ok:` line, go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
+  const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
+  assert.match(para, /So read this whole file again from this skill's folder before you handle the next event, and references\/start\.md too if you were following it;/);
+  assert.match(skill, /start items that can now start by step 6 of \[references\/start\.md\]\(references\/start\.md\)/);
+  assert.match(section(skill, "Start or resume"), /A new hub goes on after step 1 with steps 2-6 in \[references\/start\.md\]\(references\/start\.md\)/);
+  // What every resume runs is written out in SKILL.md, so a resume reads start.md only for a step it names.
+  const resume = skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1];
+  assert.match(resume, /Run `node <this skill's folder>\/scripts\/protocolhash\.cjs` \(with `--runtime claude-app` on the Claude app\)/);
+  assert.match(resume, /Start the sync \(`nohup node <hub>\/sync\.cjs >> <hub>\/sync\.log 2>&1 &`; it exits at once if it is already running\), open the dashboard tab \(`orca tab create --url "file:\/\/<hub>\/dashboard\.html" --split right --json`\)/);
+  assert.match(resume, /with `orca worktree set --worktree path:<worker path> --parent-worktree path:<hubWorktree>`/);
+  assert.match(startText(), /^Read this when a new hub has passed step 1 of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Start or resume"/m);
+  assert.match(allowText(), /^Read this before you run `allow\.cjs write` for a worker/m);
+  assert.match(section(skill, "Autonomy levels"), /\*\*Allow list\.\*\*[^\n]*read \[references\/allow-list\.md\]\(references\/allow-list\.md\) before every `allow\.cjs write`/);
+  // Every other place that runs allow.cjs write leads to allow-list.md.
+  const unled = docs().filter((f) => path.basename(f) !== "allow-list.md").flatMap((f) => read(f).split("\n")
+    .filter((l) => l.includes("allow.cjs write") && !l.includes("allow-list.md")).map((l) => `${path.relative(root, f)}: ${l.slice(0, 80)}`));
+  assert.deepStrictEqual(unled, []);
+});
+
+// A file names a step of SKILL.md or start.md by the file before it ("start.md step 5", "[SKILL.md](../SKILL.md),
+// "Start or resume", step 1") or after it ("step 6 of [start.md](start.md)"); inside SKILL.md and start.md a step named
+// alone is one of their own. Every such step must exist, so no file sends the hub to a step that moved.
+test("every step of SKILL.md or start.md that the skill's files name exists there", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const steps = {
+    "SKILL.md": new Set([...section(skill, "Start or resume").matchAll(/^(\d+)\. /gm)].map((m) => m[1])),
+    "start.md": new Set([...startText().matchAll(/^(\d+)\. /gm)].map((m) => m[1]))
+  };
+  assert.ok(steps["SKILL.md"].has("1") && steps["start.md"].size > 0, "the steps were not found");
+  const bad = [];
+  for (const file of walk(skillDir)) {
+    const own = path.basename(file);
+    read(file).split("\n").forEach((line, i) => {
+      for (const m of line.matchAll(/(?<!sub-)\b[Ss]teps? (\d+)(?:-(\d+))?/g)) {
+        const pre = line.slice(0, m.index).match(/(?:([\w-]+\.md)(?:\]\([^)]*\))?|"([^"]+)"),? $/);
+        const post = line.slice(m.index + m[0].length).match(/^ (?:of|in) \[?(?:\.\.\/|references\/)?([\w-]+\.md)/);
+        // A quoted section other than "Start or resume" is not a SKILL.md or start.md step list.
+        const target = pre ? pre[1] || (pre[2] === "Start or resume" ? "SKILL.md" : null) : post ? post[1] : own;
+        if (!steps[target]) continue;
+        for (const n of [m[1], m[2]].filter(Boolean))
+          if (!steps[target].has(n)) bad.push(`${path.relative(root, file)}:${i + 1}: "${m[0]}" names ${target} step ${n}`);
+      }
+    });
+  }
+  assert.deepStrictEqual(bad, []);
 });
