@@ -32,6 +32,21 @@
                                 message wakes it: in the app SendMessage always asks the developer, so workers end their turn
                                 with the VERA message as its text instead (references/claude-app.md).
    node <hub>/sync.cjs --wait --now   the same lines at once (none when nothing waits), then exit; never touches wait.pid
+                                It also prints "unread <item> <n>: <first line>" for a worker that rests idle while the hub's
+                                reply n is its oldest unread one, or the first its last wait printed with no line of the
+                                worker after it, 3 minutes after the later of two times: when n was written (when that wait
+                                printed it) and when the worker's turn ended.
+   node <hub>/sync.cjs --wait-reply <item>   claude-app, for a worker: the hub's replies at high (references/claude-app.md,
+                                "Hub to worker") are the files replies/<item>/<n>.md. Exits 0 once a reply newer than
+                                replies/<item>/seen is there, printing each under a "--- REPLY <item> <n> <time>" line and
+                                writing to seen the newest number and the first it printed, so no reply is printed twice. Exits 0 with "closed" once state.js
+                                has closed: true, and with "autonomy <level>" once the level is not high (unread replies first).
+                                Exits 1 when state.js stays unreadable, 2 for an item state.js does not name or a hub that is
+                                not claude-app. One wait per item (replies/<item>/wait.pid): a new one replaces the running one,
+                                which exits 3 and prints nothing (one that already took a reply prints it and exits 0); one
+                                ended from outside exits 143. Writes only seen and wait.pid.
+   node <hub>/sync.cjs --wait-reply <item> --now [--from <n>]   the same at once, then exit (nothing when no reply is new);
+                                --from prints every reply from number n on, read or not; never touches wait.pid
    node <hub>/sync.cjs --stop   stop the running loop, when sync.pid names one */
 "use strict";
 const fs = require("fs");
@@ -215,7 +230,7 @@ async function syncWorkers(S, ps, discovered, errors) {
 
 // ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
 const APP_WAIT_MS = 5 * 60000; // a tool call open this long may be a permission prompt
-const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+=\S+)*)\s*(?::\s*(.*))?$/;
+const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+=[^\s:]+)*)\s*(?::\s*(.*))?$/;
 const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "worker_done" }; // VERA kind → Orca type
 const ms = t => { const v = Date.parse(t || ""); return Number.isFinite(v) ? v : 0; };
 
@@ -227,12 +242,13 @@ function parseVera(text, at) {
   if (from < 0) return null;
   const lines = all.slice(from);
   const m = lines[0].trim().match(VERA);
-  const opts = Object.fromEntries((m[3].match(/[a-z]+=\S+/g) || []).map(kv => kv.split("=")));
+  const opts = Object.fromEntries((m[3].match(/[a-z]+=[^\s:]+/g) || []).map(kv => kv.split("=")));
   const hit = SUMMARY_LINE.exec(lines.slice(1).join("\n"));
   const raw = m[4] || "";
   const subject = raw.startsWith(`${m[2]}:`) ? raw.slice(m[2].length + 1).trim() : raw; // Orca subjects already start with the id
   const body = lines.slice(1).join("\n").trim();
-  return { kind: m[1], item: m[2], phase: opts.phase || null, outcome: opts.outcome || null, subject, at, summary: hit ? hit[1].trim() : null, body };
+  const reply = /^[0-9]+$/.test(opts.reply || "") ? Number(opts.reply) : null; // the newest hub reply the worker handled, at high
+  return { kind: m[1], item: m[2], phase: opts.phase || null, outcome: opts.outcome || null, reply, subject, at, summary: hit ? hit[1].trim() : null, body };
 }
 
 // The worker's transcript: the newest top-level .jsonl in its worktree's project folder, and how many there are.
@@ -254,18 +270,31 @@ const transcripts = new Map();
 // A turn ends with at most one ask, question, or done for an item, so a second one in the same turn is that message written
 // again (a Stop hook asked it to rewrite its text, say), whatever its subject: keep the first one's time, so a hub that
 // handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts.
+// At high the hub's reply comes as the exit of --wait-reply, a task notification, not a new prompt, so the turn tells
+// nothing: the worker says it instead. Its VERA line carries reply=<n>, the newest reply of the hub it has handled for
+// the item (references/claude-app.md, rule 0). When both lines carry it, a different number is a new message (a
+// follow-up done after a rebase, "ready for review" again after REVIEW or FIX-DOC) and the same number the same message
+// again. A line without it keeps the old rule at low and medium, where a reply is a prompt: the same message again. At
+// high a worker that left it out may have handled a reply since, once the hub has written its item one (a reply file
+// older than the line; none yet means no reply to handle, whatever the level was when the line was written): then only
+// a line with no task notification since the first one (a Stop hook asked for the text again in that turn) is the same
+// message, and the hub may hear a message twice, never lose one.
 const ENDS_TURN = new Set(["ask", "question", "done"]);
 function addVera(c, v) {
   const t = c.turnVera;
-  if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
+  const same = t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item &&
+    (t.reply !== null && v.reply !== null ? t.reply === v.reply : !(c.high && c.woke && repliedBefore(v.item, ms(v.at))));
+  if (same) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
   c.vera.push(v);
   c.turnVera = v;
+  c.woke = false;
 }
 const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reason (end_turn, max_tokens, refusal, …) ends the turn
-function readTranscript(file) {
+function readTranscript(file, high) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), vera: [], turnVera: null };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), vera: [], turnVera: null, woke: false };
+  c.high = !!high; // the level now decides how a line without reply= is read (addVera)
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -297,7 +326,10 @@ function readTranscript(file) {
           c.ended = false; // local slash commands start no turn
           // A prompt starts a new turn. A task notification does too, but a worker that wakes for one while it waits on the hub still waits.
           // A compaction's summary is no prompt either: the worker still waits on what it asked.
-          if (from !== "task-notification" && !o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) c.turnVera = null;
+          if (!o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) {
+            if (from === "task-notification") c.woke = true;
+            else c.turnVera = null;
+          }
         }
         continue;
       }
@@ -335,17 +367,32 @@ function syncAppWorkers(S, errors) {
         continue;
       }
       if (found.count > 1 && w.tone !== "done") errors.push(`transcript ${w.item}: ${found.count} transcripts in its folder; showing the newest`);
-      const c = readTranscript(found.file);
+      const c = readTranscript(found.file, (S.autonomy || "low") === "high");
       vera.push(...c.vera.filter(v => v.item === w.item)); // a worker reports only on its own item
       if (w.tone === "done") continue;
       const open = [...c.open.values()].sort((x, y) => y.t - x.t)[0] || null;
       const i = open ? open.input : {};
       const arg = i.command || i.file_path || i.description || i.pattern || "";
+      const rest = !open && c.ended;
+      // The hub's reply at high: one its worker has not read, or read with no line of the worker after it (the turn its
+      // wait's exit starts has not come). Overdue once the worker rests idle REPLY_GRACE_MS after it.
+      const r = replyState(w.item);
+      // The oldest reply not read, or the first one the last wait printed: --from <n> then prints every one after it too.
+      const unread = r.list.find(x => x.n > r.seen);
+      // A printed reply with no line of the worker after it comes first, also when a newer one waits unread: the wake's
+      // --from must start at it, or the turn that never came would lose it.
+      const reply = r.seen && r.seenAt > c.at ? { n: r.first || r.seen, since: r.seenAt, read: true } : unread ? { n: unread.n, since: unread.at } : null;
+      const overdue = !!reply && rest && Date.now() - Math.max(reply.since, c.endedAt || 0) >= REPLY_GRACE_MS;
+      let turnKind = c.turnVera && c.turnVera.item === w.item ? c.turnVera.kind : null; // the last VERA kind of its latest turn: ask, question, or done means it waits on the hub
+      // It read a reply the hub wrote after its ask, question, or done: that is the answer, and it waits no more. A reply
+      // written before them (a rebase that came while it worked) is not.
+      if (turnKind && r.list.some(x => x.n <= r.seen && x.at > ms(c.turnVera.at))) turnKind = null;
       workers[w.item] = {
-        at: c.at ? new Date(c.at).toISOString() : null,
+        at: iso(Math.max(c.at, reply && reply.read && !overdue ? reply.since : 0)), // a reply just taken: its turn starts now
         endedAt: c.ended && c.endedAt ? new Date(c.endedAt).toISOString() : null,
-        state: open || !c.ended ? "working" : "idle",
-        turnKind: c.turnVera && c.turnVera.item === w.item ? c.turnVera.kind : null, // the last VERA kind of its latest turn: ask, question, or done means it waits on the hub
+        state: rest && !(reply && reply.read && !overdue) ? "idle" : "working", // a read reply starts a turn in a moment
+        turnKind,
+        reply: reply ? { n: reply.n, at: iso(reply.since), read: !!reply.read, overdue, overdueAt: iso(Math.max(reply.since, c.endedAt || 0) + REPLY_GRACE_MS) } : null,
         say: c.say,
         tool: open ? `${open.name}${arg ? `: ${oneLine(arg, 80)}` : ""}` : null,
         wait: open && open.t && Date.now() - open.t >= APP_WAIT_MS ? { source: "transcript", since: open.t, reason: null } : null
@@ -374,7 +421,7 @@ function appPending(S, vera) {
 
 // --wait: the lines that end the wait, or none. Each starts with the time to set lastMsgAt to once it is handled.
 // The body follows its line, each line indented by four spaces: the options of a question, a SUMMARY:, the background.
-const veraLine = v => `${v.at} VERA ${v.kind} ${v.item}${v.phase ? ` phase=${v.phase}` : ""}${v.outcome ? ` outcome=${v.outcome}` : ""}: ${oneLine(v.subject, 200)}` +
+const veraLine = v => `${v.at} VERA ${v.kind} ${v.item}${v.phase ? ` phase=${v.phase}` : ""}${v.outcome ? ` outcome=${v.outcome}` : ""}${v.reply != null ? ` reply=${v.reply}` : ""}: ${oneLine(v.subject, 200)}` +
   (v.body ? "\n" + (v.body.length > 4000 ? `${v.body.slice(0, 4000)}\n… (cut here: read the rest with list_events)` : v.body).split("\n").map(l => `    ${l}`).join("\n") : "");
 const WAITS_ON_HUB = new Set(["ask", "question", "done"]);
 function waitLines(S, workers, vera) {
@@ -385,7 +432,130 @@ function waitLines(S, workers, vera) {
   for (const [item, w] of Object.entries(workers)) {
     if (ids.has(item) && w.state === "idle" && !WAITS_ON_HUB.has(w.turnKind) && w.endedAt && ms(w.endedAt) > after) out.push(`${w.endedAt} stopped ${item}: ${w.say || ""}`);
   }
+  // A reply its worker's wait did not take (the wait died, or never ran): once, at the moment it became overdue.
+  for (const [item, w] of Object.entries(workers)) {
+    const r = w.reply;
+    if (ids.has(item) && r && r.overdue && ms(r.overdueAt) > after) out.push(`${r.overdueAt} unread ${item} ${r.n}: ${oneLine(replyText(item, r.n), 200)}`);
+  }
   return out;
+}
+
+// ---- The hub's replies at high (references/claude-app.md, "Hub to worker"): replies/<item>/<n>.md, read by --wait-reply ----
+const REPLIES = path.join(HUB, "replies");
+const REPLY_GRACE_MS = Number(process.env.VERA_REPLY_GRACE_MS) || 3 * 60000;
+const REPLY_FILE = /^([1-9][0-9]{0,8})\.md$/;
+const replyDir = item => path.join(REPLIES, String(item));
+const replyText = (item, n) => { try { return fs.readFileSync(path.join(replyDir(item), `${n}.md`), "utf8"); } catch { return ""; } };
+// The replies there: their numbers, the newest one's number and time, and what --wait-reply has printed (seen: the newest
+// number, and the first one its last take printed) and when.
+// A reply counts once it is not empty and was written at least a second ago, so a file the hub is still writing waits.
+function replyState(item) {
+  const out = { list: [], last: 0, lastAt: 0, seen: 0, first: 0, seenAt: 0 };
+  const dir = replyDir(item);
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return out; }
+  const now = Date.now();
+  for (const f of names) {
+    const m = REPLY_FILE.exec(f);
+    if (!m) continue;
+    let st;
+    try { st = fs.statSync(path.join(dir, f)); } catch { continue; }
+    if (!st.isFile() || !st.size || now - st.mtimeMs < 1000) continue;
+    const n = Number(m[1]);
+    out.list.push({ n, at: st.mtimeMs });
+    if (n > out.last) { out.last = n; out.lastAt = st.mtimeMs; }
+  }
+  out.list.sort((a, b) => a.n - b.n);
+  try {
+    const p = path.join(dir, "seen");
+    const [top, first] = fs.readFileSync(p, "utf8").trim().split(/\s+/).map(Number); // "<newest printed> <first printed by the last take>"
+    out.seen = top || 0;
+    out.first = first || 0;
+    out.seenAt = fs.statSync(p).mtimeMs;
+  } catch {}
+  return out;
+}
+
+const repliedBefore = (item, at) => replyState(item).list.some(x => x.at < at); // the hub wrote that item a reply before then
+
+// --wait-reply: prints the replies after seen (or from --from on), then records the newest printed as seen.
+function takeReplies(item, from) {
+  const r = replyState(item);
+  const take = r.list.filter(x => (from ? x.n >= from : x.n > r.seen));
+  if (!take.length) return "";
+  const text = take.map(x => `--- REPLY ${item} ${x.n} ${iso(x.at)}\n${replyText(item, x.n).replace(/\n*$/, "")}`).join("\n") + "\n";
+  let now = 0; // a --now beside a live wait may have written seen meanwhile: never move it back
+  try { now = Number(fs.readFileSync(path.join(replyDir(item), "seen"), "utf8").trim().split(/\s+/)[0]) || 0; } catch {}
+  const top = Math.max(r.seen, now, take[take.length - 1].n);
+  const seen = path.join(replyDir(item), "seen"), tmp = `${seen}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${top} ${take[0].n}\n`);
+  fs.renameSync(tmp, seen);
+  return text;
+}
+
+function isReplyWait(pid, item) {
+  if (!isSync(pid)) return false;
+  try { return new RegExp(`\\s--wait-reply\\s+${item}(\\s|$)`).test(execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 })); }
+  catch { return false; } // without ps, end nothing: a stale pid may name something else
+}
+function waitForReply(item, now, from) {
+  const every = Number(process.env.VERA_WAIT_MS) || 5000;
+  const PIDF = path.join(replyDir(item), "wait.pid");
+  const owns = () => { try { return fs.readFileSync(PIDF, "utf8").trim() === String(process.pid); } catch { return false; } };
+  const leave = code => { try { if (!now && owns()) fs.unlinkSync(PIDF); } catch {} process.exit(code); };
+  // Exit once a piped stdout has it all. What it prints is already marked seen, so a SIGTERM from a new wait meanwhile
+  // must not turn this exit into 3, whose output the worker drops: the reply would be lost.
+  let saying = false;
+  const say = (text, code) => { saying = true; process.stdout.write(text, () => leave(code)); };
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(String(item || ""))) { console.error("usage: sync.cjs --wait-reply <item> [--now [--from <n>]]"); process.exit(2); }
+  // One check: the replies, or why the wait is over. Returns true when it has ended the process.
+  let misses = 0;
+  const check = () => {
+    let S;
+    try { S = readState(); misses = 0; } catch (e) {
+      console.error(`state.js: ${oneLine(e.message, 120)}`);
+      if (now || ++misses >= 4) leave(1);
+      return false;
+    }
+    if (S.closed) { say(`${takeReplies(item, from)}closed\n`, 0); return true; }
+    if (S.runtime !== "claude-app") { console.error("--wait-reply is for a claude-app hub"); leave(2); return true; }
+    if (!arr(S.lanes).flatMap(l => arr(l.items)).some(i => i && String(i.id) === item)) { console.error(`no item ${item} in state.js`); leave(2); return true; }
+    const text = takeReplies(item, from);
+    if ((S.autonomy || "low") !== "high") { say(`${text}autonomy ${S.autonomy || "low"}\n`, 0); return true; }
+    if (text || now) { say(text, 0); return true; }
+    return false;
+  };
+  if (now) return void check();
+  // A call that would end at once (an item state.js does not name, a hub that is not claude-app) must not replace a running
+  // wait first.
+  // An unreadable state.js is left to the loop, which gives up after four reads, as the hub's own --wait does.
+  try {
+    const S = readState();
+    if (!S.closed && S.runtime !== "claude-app") { console.error("--wait-reply is for a claude-app hub"); process.exit(2); }
+    if (!S.closed && !arr(S.lanes).flatMap(l => arr(l.items)).some(i => i && String(i.id) === item)) { console.error(`no item ${item} in state.js`); process.exit(2); }
+  } catch {}
+  fs.mkdirSync(replyDir(item), { recursive: true });
+  // As --wait: replaced, it exits 3; ended from outside while it still owns wait.pid, 143.
+  process.on("SIGTERM", () => {
+    if (saying) return;
+    if (owns()) leave(143);
+    let next = 0;
+    try { next = Number(fs.readFileSync(PIDF, "utf8").trim()); } catch {}
+    process.exit(next && next !== process.pid && isReplyWait(next, item) ? 3 : 143);
+  });
+  let other = 0;
+  try { other = Number(fs.readFileSync(PIDF, "utf8").trim()); } catch {}
+  fs.writeFileSync(PIDF, String(process.pid)); // first, so the replaced wait, which removes only its own pid, leaves it
+  if (other && other !== process.pid && isReplyWait(other, item)) { try { process.kill(other, "SIGTERM"); } catch {} }
+  const tick = () => {
+    if (!owns()) {
+      let next = 0;
+      try { next = Number(fs.readFileSync(PIDF, "utf8").trim()); } catch {}
+      process.exit(next && next !== process.pid && alive(next) ? 3 : 143);
+    }
+    if (!check()) setTimeout(tick, every);
+  };
+  tick();
 }
 
 // One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
@@ -636,7 +806,10 @@ function unregister(S) {
 }
 
 if (require.main !== module) {
-  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript }; // loaded by tests: export the pure functions, start nothing
+  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, replyState }; // loaded by tests: export the pure functions, start nothing
+} else if (process.argv.includes("--wait-reply")) {
+  const a = process.argv, at = a.indexOf("--wait-reply"), f = a.indexOf("--from");
+  waitForReply(a[at + 1], a.includes("--now"), f > 0 ? Number(a[f + 1]) || 0 : 0);
 } else if (process.argv.includes("--wait")) {
   waitForWorkers(process.argv.includes("--now"));
 } else if (process.argv.includes("--once")) {
