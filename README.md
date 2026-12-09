@@ -144,6 +144,7 @@ The hub also runs in a Claude desktop app session (Code tab), without Orca. It f
 - Install the plugin as for Claude Code, run `/reload-plugins` in the app session, then invoke `/vera:hub`.
 - The dashboard opens in the app's browser pane from a local address the hub's sync serves, because the pane shows local files outside the project only as snapshots.
 - Workers inherit the hub session's permission mode, and every worker is a Claude Code session: Codex workers need Orca.
+- At Low and Medium the app asks you to allow each message the hub sends a worker, which is your look at the instruction before it goes. At High the hub writes its messages to workers as files in the hub folder and each worker reads its own, so an ordinary message needs no prompt and you give that look up. The app still asks when the hub changes the level, resumes after an update that changed the worker protocol, or reaches a worker that stopped or missed a reply. A worker takes a reply file as the hub's word, which rests on only the hub writing those files: the protocol tells workers not to, and nothing enforces it. In a mode that asks before commands, each worker prompts you every time it checks for a reply, and High saves you no prompts there.
 - The hub folder is `.vera/workspaces/<repo>/_hub/<feature>/` in your home directory.
 
 [skills/hub/references/claude-app.md](skills/hub/references/claude-app.md) lists how each Orca command maps to the app.
