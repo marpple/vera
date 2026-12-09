@@ -661,3 +661,18 @@ test("the bottom of the page lists the workers without their live lines, and the
     assert.strictEqual(empty.html.split('<section class="grid2">')[1].split(`<li>${t.noneYet}</li>`).length - 1, 2, lang + ": an empty roster and an empty log say so");
   }
 });
+
+// On the Claude app at high the hub's replies are files a worker's wait takes (references/claude-app.md, "Hub to worker").
+// One that sat unread is a worker waiting on a reply it never got: its card says so in red.
+test("a worker whose wait did not take the hub's reply is flagged on its card", async () => {
+  for (const lang of ["ko", "en"]) {
+    const s = { ...QUIET, lang };
+    const flag = async reply => { const r = await render(current(), { states: [s], live: { at: ago(0.2), workers: { C1: { state: "idle", at: ago(6), reply } } } }); return [cardOf(r.html, "C1"), r.table[lang]]; };
+    const [late, t] = await flag({ n: 2, at: ago(4), overdue: true });
+    assert.ok(late.includes(`<span class="pill bad">${t.replyUnread(2, 4)}</span>`), lang + ": " + late);
+    const [took] = await flag({ n: 2, at: ago(5), read: true, overdue: true });
+    assert.ok(took.includes(`<span class="pill bad">${t.replyIdle(2, 5)}</span>`) && !took.includes(t.replyUnread(2, 5)), lang + ": a reply its wait printed with no turn after it");
+    const [soon] = await flag({ n: 2, at: ago(1), overdue: false });
+    assert.ok(!soon.includes(t.replyUnread(2, 1)), lang + ": a reply its wait is about to take");
+  }
+});

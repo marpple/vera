@@ -20,6 +20,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `worker-model.test.cjs` | The instructions name no model, and the model rule in `worker-model.md` stays |
 | `resume-protocol.test.cjs` | `protocolhash.cjs` and the resume step that sends a changed protocol to live workers |
 | `claude-app.test.cjs` | The Claude desktop app runtime: preflight, `sync.cjs` reading transcripts, and `sync.cjs --wait` |
+| `reply-wait.test.cjs` | The hub's replies as files at `high` on the Claude app: `sync.cjs --wait-reply` exits with a new reply, never prints one twice, and is replaced by a newer wait; the hub's `--wait` prints `unread` for a reply no wait took |
 | `preflight.test.cjs` | `preflight.cjs`: one `ok:` line, or a `missing:` line per missing prerequisite |
 | `allow.test.cjs` | `allow.cjs`: the rules written into a worker's worktree, and their removal |
 | `diffhash.test.cjs` | `diffhash.cjs`: the changed-lines hash across rebases, edits, and file kinds |
