@@ -566,3 +566,139 @@ test("sync.cjs --wait prints no stop for a worker whose turn ended after it wrot
     assert.strictEqual(r, null, `--wait exited: ${r && r.out}`);
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
+
+// A worker that starts its checks in the background and ends its turn is not stopped: the task's end starts its next turn.
+// Seen on 2026-12-10: every such turn woke the hub with a stopped line it then had to read and drop. The shapes below are
+// the app's own (toolUseResult fields, a task notification as a prompt or as a queued_command attachment, a TaskStop result).
+const bgStart = (l, at, id, kind) => {
+  const tid = `toolu_${id}`;
+  const shapes = {
+    bash: [`Command running in background with ID: ${id}. Output is being written to: /tmp/x/tasks/${id}.output.`, { stdout: "", stderr: "", backgroundTaskId: id }],
+    moved: [`Command did not complete within its 120s timeout and was moved to the background (ID: ${id}).`, { stdout: "", backgroundTaskId: id, backgroundOutputPath: `/tmp/x/tasks/${id}.output` }],
+    agent: [`Async agent launched successfully. agentId: ${id} (internal ID).`, { isAsync: true, status: "async_launched", agentId: id }],
+    workflow: [`Workflow launched in the background. Task ID: ${id}.`, { status: "async_launched", taskId: id, taskType: "local_workflow" }]
+  };
+  const [text, result] = shapes[kind];
+  const tool = { agent: "Agent", workflow: "Workflow" }[kind] || "Bash";
+  fs.appendFileSync(l.file, JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: "tool_use", content: [{ type: "tool_use", id: tid, name: tool, input: { command: "pnpm test", run_in_background: true } }] } }) + "\n");
+  fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: at, toolUseResult: result, message: { content: [{ type: "tool_result", tool_use_id: tid, content: text }] } }) + "\n");
+};
+const notice = id => `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>toolu_${id}</tool-use-id>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>`;
+const bgEnd = (l, at, id, how) => {
+  if (how === "prompt") return l.note(at, notice(id));
+  if (how === "queued") return fs.appendFileSync(l.file, JSON.stringify({ type: "attachment", timestamp: at, attachment: { type: "queued_command", prompt: notice(id) } }) + "\n");
+  if (how === "status") return fs.appendFileSync(l.file, JSON.stringify({ type: "attachment", timestamp: at, attachment: { type: "task_status", taskId: id, status: "completed" } }) + "\n");
+  if (how === "enqueue") return fs.appendFileSync(l.file, JSON.stringify({ type: "queue-operation", operation: "enqueue", timestamp: at, content: notice(id) }) + "\n");
+  if (how === "output") { // the worker waited on it with TaskOutput: the end is in that result alone
+    fs.appendFileSync(l.file, JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: "tool_use", content: [{ type: "tool_use", id: `toolu_out_${id}`, name: "TaskOutput", input: { task_id: id, block: true } }] } }) + "\n");
+    return fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: at, toolUseResult: { retrieval_status: "success", task: { task_id: id, task_type: "local_bash", status: "completed", output: "ok" } }, message: { content: [{ type: "tool_result", tool_use_id: `toolu_out_${id}`, content: "ok" }] } }) + "\n");
+  }
+  // how === "stop": the worker ended it with TaskStop, which may bring no notification at all
+  fs.appendFileSync(l.file, JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: "tool_use", content: [{ type: "tool_use", id: `toolu_stop_${id}`, name: "TaskStop", input: { task_id: id } }] } }) + "\n");
+  fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: at, toolUseResult: { message: `Successfully stopped task: ${id}`, task_id: id, task_type: "local_bash" }, message: { content: [{ type: "tool_result", tool_use_id: `toolu_stop_${id}`, content: `Successfully stopped task: ${id}` }] } }) + "\n");
+};
+const iso = msAgo => new Date(Date.now() - msAgo).toISOString();
+
+test("sync.cjs --wait prints no stop while a background task the worker started runs, and one after the turn that follows its end", async () => {
+  for (const [kind, how] of [["bash", "prompt"], ["agent", "prompt"], ["moved", "prompt"], ["workflow", "prompt"], ["bash", "queued"], ["agent", "status"], ["bash", "stop"], ["bash", "output"], ["workflow", "enqueue"]]) {
+    const l = waitLab(iso(60000));
+    try {
+      l.add(iso(30000), "Running the full check in the background.", "tool_use");
+      bgStart(l, iso(29000), "bgcheck1", kind);
+      l.add(iso(28000), "The full check runs in the background; I go on when it ends.", "end_turn");
+      const w = l.start();
+      const r1 = await within(800, w.exited);
+      if (r1) assert.fail(`${kind}/${how}: --wait exited while the task ran: ${r1.out}`);
+      bgEnd(l, iso(2000), "bgcheck1", how);
+      const ended = iso(1000);
+      l.add(ended, "The check passed, but I cannot push.", "end_turn");
+      const r = await within(5000, w.exited);
+      if (!r) w.p.kill();
+      assert.ok(r, `${kind}/${how}: --wait did not exit after the turn that followed the task's end`);
+      assert.match(r.out, new RegExp(`^${ended.replace(/[.]/g, "\\.")} stopped S1: The check passed, but I cannot push\\.$`, "m"), `${kind}/${how}`);
+    } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+  }
+});
+
+test("sync.cjs --wait counts a worker as stopped once its background task has run for an hour with no end", async () => {
+  const l = waitLab(iso(3 * 3600000));
+  try {
+    bgStart(l, iso(2 * 3600000), "bglost1", "bash"); // an app restart ended it: no notification will come
+    l.add(iso(2 * 3600000 - 1000), "Waiting for the tests.", "end_turn");
+    const r = await within(5000, l.start().exited);
+    assert.ok(r, "--wait did not exit");
+    assert.match(r.out, /stopped S1: Waiting for the tests\./);
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+test("sync.cjs --wait reports a worker whose task with no end stopped counting, though the hub handled other lines since its turn ended", async () => {
+  const l = waitLab(iso(90 * 60000)); // the hub handled another worker's line half an hour after this turn ended
+  try {
+    bgStart(l, iso(2 * 3600000), "bglost2", "bash");
+    l.add(iso(2 * 3600000 - 1000), "Waiting for the tests.", "end_turn");
+    const r = await within(5000, l.start().exited);
+    assert.ok(r, "--wait did not exit: the stop was hidden behind lastMsgAt");
+    const line = r.out.split("\n").find(x => / stopped S1: Waiting for the tests\.$/.test(x));
+    assert.ok(line, r.out);
+    const at = Date.parse(line.split(" ")[0]);
+    assert.ok(Math.abs(at - (Date.now() - 3600000)) < 60000, `the line takes the time the task stopped counting: ${line}`);
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+test("sync.cjs --wait keeps a task running when a message only quotes its id", async () => {
+  const l = waitLab(iso(60000));
+  try {
+    bgStart(l, iso(30000), "bgquote2", "bash");
+    l.add(iso(29000), "The check runs in the background.", "end_turn");
+    fs.appendFileSync(l.file, JSON.stringify({ type: "attachment", timestamp: iso(20000), attachment: { type: "queued_command", prompt: "is <task-id>bgquote2</task-id> done?" } }) + "\n");
+    const w = l.start();
+    const r = await within(1500, w.exited);
+    if (!r) w.p.kill();
+    assert.strictEqual(r, null, `--wait exited while the task ran: ${r && r.out}`);
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+test("sync.cjs --wait counts a worker as stopped when it only quoted a background start in a file it read", async () => {
+  const l = waitLab(iso(60000));
+  try {
+    const quoted = "Command running in background with ID: bquoted1. Async agent launched successfully. agentId: aquoted1";
+    fs.appendFileSync(l.file, JSON.stringify({ type: "assistant", timestamp: iso(30000), message: { stop_reason: "tool_use", content: [{ type: "tool_use", id: "toolu_read1", name: "Read", input: { file_path: "/tmp/log" } }] } }) + "\n");
+    fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: iso(29000), toolUseResult: { type: "text", file: { content: quoted } }, message: { content: [{ type: "tool_result", tool_use_id: "toolu_read1", content: quoted }] } }) + "\n");
+    l.add(iso(28000), "I read the log and stop here.", "end_turn");
+    const r = await within(5000, l.start().exited);
+    assert.ok(r, "--wait did not exit");
+    assert.match(r.out, /stopped S1: I read the log and stop here\./);
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+test("live.js counts the worker's running background tasks, and the dashboard does not call such a worker stopped", () => {
+  const sync = require(path.join(skillDir, "templates", "sync.cjs"));
+  const l = waitLab(iso(60000));
+  try {
+    bgStart(l, iso(30000), "bgone", "bash");
+    bgStart(l, iso(29000), "bgtwo", "agent");
+    bgStart(l, iso(2 * 3600000), "bgold", "bash"); // started two hours ago with no end: no longer counted
+    bgEnd(l, iso(20000), "bgone", "queued");
+    l.add(iso(10000), "Waiting on the agent.", "end_turn");
+    const c = sync.readTranscript(l.file);
+    assert.deepStrictEqual([...c.bg.keys()].sort(), ["bgold", "bgtwo"]);
+    const S = { runtime: "claude-app", workers: [{ item: "S1", path: "/w/app/.claude/worktrees/s1" }], lanes: [{ items: [{ id: "S1", status: "active" }] }] };
+    const prev = process.env.VERA_TRANSCRIPTS;
+    process.env.VERA_TRANSCRIPTS = path.join(l.dir, "projects");
+    const fresh = (delete require.cache[require.resolve(path.join(skillDir, "templates", "sync.cjs"))], require(path.join(skillDir, "templates", "sync.cjs")));
+    if (prev === undefined) delete process.env.VERA_TRANSCRIPTS; else process.env.VERA_TRANSCRIPTS = prev;
+    assert.strictEqual(fresh.syncAppWorkers(S, []).workers.S1.background, 1);
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+  const html = fs.readFileSync(path.join(skillDir, "templates", "dashboard.html"), "utf8");
+  assert.match(html, /if \(w\.state !== "working" && !w\.background && itemStatus === "active" && m >= STOPPED_MIN\)/);
+});
+
+test("claude-app.md says a stop waits for the worker's background work and the app's 'waiting on the user' is no prompt", () => {
+  const app = fs.readFileSync(path.join(skillDir, "references", "claude-app.md"), "utf8");
+  assert.match(app, /while no background command, agent, or workflow it started still runs \(one with no end after an hour counts as gone\)/);
+  const esc = app.slice(app.indexOf("## Escalations"), app.indexOf("\n## Sidebar"));
+  assert.match(esc, /that a worker "reported that it was waiting on the user" is the app's guess from how its turn ended, not a prompt/);
+  assert.match(esc, /Never tell the developer to open a worker's session or allow something there from such a note/);
+  assert.match(esc, /only a worker whose `state` in `mcp__ccd_session_mgmt__list_sessions` is `needs_input` has a prompt waiting for the developer; when the row has no `state`, read the worker with `list_events`/);
+  assert.match(esc, /idle for five minutes, with no background task of its own running, on an active item/);
+});
