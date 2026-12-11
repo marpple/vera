@@ -22,7 +22,7 @@ S is the one commit the whole preflight is about: the commit GitHub shows as the
 - Hash differs from `reviewedDiff`: the PR's own lines changed after the review. It gets a new walkthrough round and a review first ([walkthrough.md](walkthrough.md), "Changes after the approval").
 - `mergeStateStatus: BEHIND`: say so. After approval, run `gh pr update-branch <n>`, wait for green CI, and run the preflight again for its new S: hash unchanged, merge S without asking again; changed (the update touched the PR's own lines), treat it as a change after the approval and ask again.
 - `merge-tree` exits non-zero: name the conflicting files and send the rebase to the PR's worker.
-- `reviewDecision` is not `APPROVED` while the repo requires review: name the reviewer to ask. A force-push after an approval dismisses it; say it needs approval again ("Needs approval again").
+- `reviewDecision` is not `APPROVED` while the repo requires review: name the reviewer to ask, unless the developer approved the bypass for this item ("Approval"), `reviewDecision` is `REVIEW_REQUIRED`, and no review asks for changes: that missing review is what `--admin` bypasses, so it stops nothing, and the merge adds `--admin`. A review that asks for changes (`CHANGES_REQUESTED`) is someone's objection, never covered by an answer given before it: name the reviewer, and at `high` it is a stop 5 hit asked again. A force-push after an approval dismisses it; say it needs approval again ("Needs approval again").
 - A required check shown as `CANCELLED` blocks the merge even when another run of the same check passed (CI ran twice and one run was cancelled). Re-run it: `gh run rerun <run-id>`.
 - `deleteBranchOnMerge: true`: GitHub deletes the head branch at merge time no matter which flags you pass, so the stack steps below cannot keep it. Tell the developer before the first stacked merge and offer to have the setting turned off while the stack exists. If it stays on, check every child right after the merge with `gh pr view <child> --json state,baseRefName`; a child that closed is rebased as in step 3 and reopened as a new PR from the same branch (`gh pr create --base main`), with the new number in `state.js` and on its sidebar card.
 
@@ -45,6 +45,10 @@ A step is done only when the developer says so ("it is checked", "the data team 
 
 Only an explicit approval that names the items counts: "merge W1", choosing W1 in a question, or "merge all" in answer to a message that listed the items; the same intent in any language counts. "merge all" covers exactly the items listed in the approval message it answers, never an item that became ready after it. "looks good", silence, or approval given before the preflight facts were shown, or before what the merge sets off and the required steps not yet done were said ("What a merge sets off"), is not approval: ask. An answer to an offer of yours that left them out ("Start the batch merge?" answered "start merging") is not approval either: say them, then ask again. An item whose hash changed after the approval (an `update-branch` that touched its own lines, a new review fix), or that gained a walkthrough round the approval message did not list, needs a new approval.
 
+An approval answers your merge question and agrees with it. A message that names an item but disagrees with what your question said (another base branch, another repo, a PR number that is not the item's), or that says what should happen without telling you to do it ("W1 should be merged soon"), is not approval: say what differs and ask. The developer may be talking about other work, because item ids repeat across hubs: "W1 should go to `develop` soon" while your W1 merges into `main` is about another W1.
+
+At every level, a merge that bypasses branch protection is approved only by an answer that names the bypass: "merge W1 with `--admin`" or choosing that option. "merge W1" approves the merge, not the bypass: say that the merge needs the bypass, and ask again. At `high`, any stop-list hit ([SKILL.md](../SKILL.md), "Stop list at High") is approved only by an answer that names the stopped step, or that chooses it in a question that named it ("merge as it is" after the question named the step not done, as "What a merge sets off" asks), and the `--admin` answer the developer gave with the plan ([SKILL.md](../SKILL.md), "Asked once, with the plan") counts for the items it lists; the rules above about the preflight facts are for a merge approval, and at `high` the preflight still runs before that merge ("At High").
+
 An approval that carries a comment ("merge W1, but rename the function") is read by what the comment asks for, and the comment is never dropped:
 
 - A change to this PR before it merges, or you cannot tell whether they mean now or later: it is not an approval. Set the item `pr`, phases 6, and `send` the worker `CHANGES: <each change, with file:line>` (protocol rule 6c); the changed lines get a walkthrough round and a review ([walkthrough.md](walkthrough.md), "Changes after the approval"), and you ask again.
@@ -53,7 +57,7 @@ An approval that carries a comment ("merge W1, but rename the function") is read
 
 ## At High
 
-At `high` ([SKILL.md](../SKILL.md), "Autonomy levels") check the stop list first: a hit becomes a to-do with its reason, and nothing below runs for that item; a required step the developer has not said is done, or either line `unknown` or missing from `spec.md`, is such a hit (stop 8), so its to-do opens as "What a merge sets off" says. Otherwise the preflight passing on green CI is the approval: merge as below without asking, log it, then run the deploy steps the repo documents (its rule documents or a deploy document the spec names), checking the stop list before each; never invent a step. The developer reads about it in the final report.
+At `high` ([SKILL.md](../SKILL.md), "Autonomy levels") check the stop list first: a hit becomes a to-do with its reason, and nothing below runs for that item, unless the only hit is stop 5 and the developer's `--admin` answer given with the plan covers that item ([SKILL.md](../SKILL.md), "Asked once, with the plan"); a required step the developer has not said is done, or either line `unknown` or missing from `spec.md`, is such a hit (stop 8), so its to-do opens as "What a merge sets off" says. Otherwise the preflight passing on green CI is the approval: merge as below without asking, log it, then run the deploy steps the repo documents (its rule documents or a deploy document the spec names), checking the stop list before each; never invent a step. The developer reads about it in the final report.
 
 ## Merge method
 
@@ -61,7 +65,7 @@ Use the method the repo's PR rules name. Otherwise `--squash` when `squashMergeA
 
 ## Merging a PR with nothing stacked on it
 
-`gh pr list --base <its branch> --state open` is empty and no active worker builds on its branch: `gh pr merge <n> --<method> --match-head-commit <S>` (the preflight's S). Record `mergeSha` from `gh pr view <n> --json mergeCommit -q .mergeCommit.oid`, then clean up the item.
+`gh pr list --base <its branch> --state open` is empty and no active worker builds on its branch: `gh pr merge <n> --<method> --match-head-commit <S>` (the preflight's S), with `--admin` added only for an item whose bypass the developer approved ("Approval"). Record `mergeSha` from `gh pr view <n> --json mergeCommit -q .mergeCommit.oid`, then clean up the item.
 
 ## Merging the bottom of a stack
 
@@ -70,7 +74,7 @@ A PR whose base is another PR's branch is **stacked**. If the parent's branch is
 For a stack `main ← A ← B ← C`, plus `A ← D` where D's worker has not opened a PR yet:
 
 1. Record the head SHA of every branch built on A, directly or not, with or without a PR: `old-A`, `old-B`, `old-C`, `old-D`.
-2. `gh pr merge A --<method> --match-head-commit <old-A>`, where `old-A` is the S of A's preflight.
+2. `gh pr merge A --<method> --match-head-commit <old-A>`, where `old-A` is the S of A's preflight, with `--admin` added only when the developer approved the bypass for A ("Approval").
 3. A squash or rebase merge gives A's commits new hashes, so a plain rebase would replay them as duplicates. Each child rebases only its own commits. Send each worker its command, with the SHA you recorded:
    - Direct child with a PR (B): `git fetch origin && git rebase --onto origin/main <old-A> <B-branch>`, re-verify, `git push --force-with-lease`; then you run `gh pr edit <B> --base main` and set B's `base` to `main` in `state.js`.
    - Grandchild (C), after B's force-push lands: `git rebase --onto origin/<B-branch> <old-B> <C-branch>`, `git push --force-with-lease`. Its PR base stays `<B-branch>`.

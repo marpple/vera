@@ -544,3 +544,52 @@ test("every step of SKILL.md or start.md that the skill's files name exists ther
   }
   assert.deepStrictEqual(bad, []);
 });
+
+// A developer who runs two hubs typed "S1 should be merged to develop soon" into the wrong one. That hub had an S1 waiting
+// for an --admin merge on main, read the sentence as the answer, and merged.
+test("merging.md refuses an approval that disagrees with the question, a wish, and a bypass nobody named", () => {
+  const merging = read(path.join(refDir, "merging.md"));
+  const approval = merging.slice(merging.indexOf("## Approval"), merging.indexOf("## At High"));
+  assert.match(approval, /disagrees with what your question said \(another base branch, another repo, a PR number that is not the item's\)/);
+  assert.match(approval, /item ids repeat across hubs/);
+  assert.match(approval, /says what should happen without telling you to do it \("W1 should be merged soon"\)/);
+  assert.match(approval, /is not approval: say what differs and ask/);
+  assert.match(approval, /At every level, a merge that bypasses branch protection is approved only by an answer that names the bypass/);
+  assert.match(approval, /"merge W1" approves the merge, not the bypass/);
+  assert.match(approval, /At `high`, any stop-list hit .* is approved only by an answer that names the stopped step/);
+  const skill = read(path.join(skillDir, "SKILL.md")).match(/\*\*Stop list at High\.\*\*[^\n]*/)[0];
+  assert.match(skill, /an answer that names the stopped step \(\[references\/merging\.md\]\(references\/merging\.md\), "Approval"\)/);
+});
+
+// Two hubs at high asked the developer one stop at a time (then --admin for each PR), and the developer asked why a high
+// hub asks so much. A new hub asks ahead, once, only about the planned --admin merges, whose answer the code cannot change.
+test("at high a new hub asks ahead once only about planned --admin merges, and only the developer's own yes counts", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const high = skill.match(/\*\*Asked once, with the plan\.\*\*[^\n]*/);
+  assert.ok(high, "SKILL.md has no 'Asked once, with the plan' paragraph");
+  assert.match(high[0], /about the one stop whose answer the code cannot change: each planned merge that will need `--admin` \(stop 5\)/);
+  assert.match(high[0], /at most 4 per AskUserQuestion/);
+  assert.match(high[0], /it counts only when the developer agreed in their own words, never one you took alone \(`by: "hub"`\), a refusal, a "later", or a skipped question/);
+  assert.match(high[0], /when you cannot tell from the repo's rules whether a merge will need it, do not ask it ahead/);
+  assert.match(skill, /\*\*Stop list at High\.\*\*[^\n]*for stop 5 that answer may already be there \("Asked once, with the plan"\)/);
+  assert.match(high[0], /never the code: the preflight, the hash comparison, the review, and every other stop still run/);
+  assert.match(high[0], /an item planned later, or a hub raised to `high` after the plan, asks stop 5 when it reaches it/);
+  assert.match(high[0], /Every other stop is asked when you reach it, never ahead/);
+  assert.match(skill, /\| When the developer hears from you \| every checkpoint \| every checkpoint \| the `--admin` merges asked with the plan, a stop-list hit/);
+  assert.match(skill, /At `high`, only the `--admin` merges asked with the plan, a stop-list hit, a blocked item, and the end\./);
+  assert.match(skill, /A level change away from `high` ends it for good: add ` \(ended by a level change\)` to its `text`, never count a decision that says so, and back at `high`, ask stop 5 when you reach it/);
+  // the bypass approved ahead must be usable at the merge: the preflight's review line and the merge command allow for it
+  const merging = read(path.join(refDir, "merging.md"));
+  assert.match(merging, /name the reviewer to ask, unless the developer approved the bypass for this item \("Approval"\), `reviewDecision` is `REVIEW_REQUIRED`, and no review asks for changes: that missing review is what `--admin` bypasses/);
+  // a reviewer's objection is never bypassed on an answer given before it
+  assert.match(merging, /A review that asks for changes \(`CHANGES_REQUESTED`\) is someone's objection, never covered by an answer given before it: name the reviewer, and at `high` it is a stop 5 hit asked again/);
+  assert.match(merging, /`gh pr merge <n> --<method> --match-head-commit <S>` \(the preflight's S\), with `--admin` added only for an item whose bypass the developer approved/);
+  assert.match(merging, /2\. `gh pr merge A --<method> --match-head-commit <old-A>`, where `old-A` is the S of A's preflight, with `--admin` added only when the developer approved the bypass for A/);
+  assert.match(skill, /leaving `high`, mark its `--admin` decisions ended \("Asked once, with the plan"\)/);
+  // stop 8's own question ("Do that first, or merge as it is?") is answered by choosing an option
+  assert.match(merging, /or that chooses it in a question that named it \("merge as it is" after the question named the step not done/);
+  const start = read(path.join(refDir, "start.md"));
+  assert.match(start, /on a new hub at `high` only, ask about the planned `--admin` merges \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Asked once, with the plan"\); a worker started later from the loop asks nothing again/);
+  const atHigh = merging.slice(merging.indexOf("## At High"), merging.indexOf("## Merge method"));
+  assert.match(atHigh, /unless the only hit is stop 5 and the developer's `--admin` answer given with the plan covers that item/);
+});
