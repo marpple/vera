@@ -566,3 +566,13 @@ test("sync.cjs --wait prints no stop for a worker whose turn ended after it wrot
     assert.strictEqual(r, null, `--wait exited: ${r && r.out}`);
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
+
+// On 2026-12-10 a hub that thought its wait had gone quiet ran pkill -f "sync.cjs --wait", which also ended the wait of
+// another hub on the same machine. A new wait already replaces the old one, so nothing needs a kill.
+test("claude-app.md forbids ending a sync.cjs process by name, which reaches other hubs", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "claude-app.md"), "utf8");
+  const waking = app.slice(app.indexOf("**Waking the hub.**"), app.indexOf("\n## Hub to worker"));
+  assert.match(waking, /Never end a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`, stopping the background task\): stop the loop with `node <hub>\/sync\.cjs --stop`, and leave the wait alone/);
+  assert.match(waking, /matches the waits and loops of every hub on this machine, so another hub spends a turn starting its wait again, or its dashboard stops updating until that hub resumes/);
+  assert.match(waking, /A wait that seems quiet is replaced by starting one again; `--wait --now` reads the lines without touching the running one\./);
+});
