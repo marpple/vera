@@ -428,7 +428,7 @@ function render() {
     if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return null; // it reported; the hub has not read it yet
     const m = mins(w.at);
     const itemStatus = item ? item.status : "";
-    if (w.state !== "working" && itemStatus === "active" && m >= STOPPED_MIN) return ["watch", T.stopped(m)];
+    if (w.state !== "working" && !w.background && itemStatus === "active" && m >= STOPPED_MIN) return ["watch", T.stopped(m)];
     if (w.state === "working" && m >= SAME_STEP_MIN) return ["watch", T.sameStep(m)];
     return null;
   };

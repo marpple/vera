@@ -25,7 +25,8 @@
    node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
                                 something for the hub, printing one line each, after its time: a VERA message newer than state.js
                                 lastMsgAt, or "stopped <item>: <its last text>" for a worker whose turn ended after lastMsgAt
-                                without ask, question, or done; exits 1 when state.js stays unreadable, 2 when the hub is not
+                                without ask, question, or done, while no background command, agent, or workflow it started
+                                still runs (one with no end after an hour counts as gone); exits 1 when state.js stays unreadable, 2 when the hub is not
                                 claude-app. One wait per hub folder (wait.pid): a new one replaces the running one, which exits 3
                                 and prints nothing; one ended from outside exits 143. Each VERA line is followed by its
                                 message's body, indented by four spaces. The hub runs it in the background so a worker's
@@ -215,6 +216,22 @@ async function syncWorkers(S, ps, discovered, errors) {
 
 // ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
 const APP_WAIT_MS = 5 * 60000; // a tool call open this long may be a permission prompt
+// A background command, agent, or workflow the worker started: its end starts the worker's next turn, so a turn that ended
+// while one runs is no stop. The transcript says so in fields, never only in text the worker could have quoted: a tool
+// result's toolUseResult names the task it started (backgroundTaskId, also for a command moved to the background after a
+// timeout; agentId or taskId with an async launch). It ends with a task notification (a prompt line, or a queued_command
+// attachment while the worker was in a turn, or only a queue-operation line when the session ended first), a task_status
+// attachment that is no longer running, a TaskOutput result that is no longer running, or a TaskStop result.
+// One with no end after an hour (an app restart ended it) no longer counts, and the worker counts as stopped from then on.
+const BG_MAX_MS = 60 * 60000;
+const TASK_IDS = /<task-id>([^<]+)<\/task-id>/g;
+const bgStarted = r => !r || typeof r !== "object" || Array.isArray(r) ? null
+  : r.backgroundTaskId || ((r.isAsync || r.status === "async_launched") && (r.agentId || r.taskId)) || null;
+function bgEnded(c, text) {
+  text = String(text || "");
+  if (!text.includes("<task-notification>")) return; // only the app's own notice, never a message that quotes a task id
+  for (const m of text.matchAll(TASK_IDS)) c.bg.delete(m[1].trim());
+}
 const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+=\S+)*)\s*(?::\s*(.*))?$/;
 const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "worker_done" }; // VERA kind → Orca type
 const ms = t => { const v = Date.parse(t || ""); return Number.isFinite(v) ? v : 0; };
@@ -265,7 +282,7 @@ const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reas
 function readTranscript(file) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), vera: [], turnVera: null };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), vera: [], turnVera: null };
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -277,9 +294,25 @@ function readTranscript(file) {
     c.rest = all.subarray(cut);
     for (const line of all.subarray(0, cut).toString("utf8").split("\n")) {
       let o; try { o = JSON.parse(line); } catch { continue; }
+      if (o.type === "attachment" && o.attachment) { // the app's notes in the transcript: only how background work ended matters here
+        const a = o.attachment;
+        if (a.type === "queued_command") bgEnded(c, typeof a.prompt === "string" ? a.prompt : JSON.stringify(a.prompt || ""));
+        if (a.type === "task_status" && a.taskId && a.status && a.status !== "running") c.bg.delete(String(a.taskId));
+        continue;
+      }
+      if (o.type === "queue-operation") { // a notice queued for a turn that never came
+        if (o.operation === "enqueue") bgEnded(c, typeof o.content === "string" ? o.content : JSON.stringify(o.content || ""));
+        continue;
+      }
       if (o.type !== "assistant" && o.type !== "user") continue;
       const t = ms(o.timestamp), msg = o.message || {}, content = msg.content;
       if (t) c.at = Math.max(c.at, t);
+      if (o.type === "user") {
+        const r = o.toolUseResult, started = bgStarted(r);
+        if (started) c.bg.set(String(started), t || c.at);
+        else if (r && typeof r === "object" && r.task_id && !r.backgroundTaskId) c.bg.delete(String(r.task_id)); // a TaskStop result
+        else if (r && r.task && typeof r.task === "object" && r.task.task_id && r.task.status && r.task.status !== "running") c.bg.delete(String(r.task.task_id)); // TaskOutput saw it end
+      }
       if (o.type === "user") {
         for (const b of arr(content)) {
           if (b.type !== "tool_result") continue;
@@ -291,6 +324,7 @@ function readTranscript(file) {
         }
         const text = typeof content === "string" ? content : arr(content).filter(b => b.type === "text").map(b => b.text || "").join("");
         const from = typeof o.origin === "string" ? o.origin : o.origin && o.origin.kind;
+        if (from === "task-notification") bgEnded(c, text);
         if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; } // an interrupt ends the turn
         else if (from === "peer") { c.ended = false; c.turnVera = null; } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
         else if (!o.isMeta && !/^\s*<(command-name|local-command-)/.test(text)) {
@@ -341,12 +375,16 @@ function syncAppWorkers(S, errors) {
       const open = [...c.open.values()].sort((x, y) => y.t - x.t)[0] || null;
       const i = open ? open.input : {};
       const arg = i.command || i.file_path || i.description || i.pattern || "";
+      const now = Date.now(), bg = [...c.bg.values()].filter(t => t);
+      const gone = bg.filter(t => now - t >= BG_MAX_MS).map(t => t + BG_MAX_MS); // when each task with no end stopped counting
       workers[w.item] = {
         at: c.at ? new Date(c.at).toISOString() : null,
         endedAt: c.ended && c.endedAt ? new Date(c.endedAt).toISOString() : null,
         state: open || !c.ended ? "working" : "idle",
         turnKind: c.turnVera && c.turnVera.item === w.item ? c.turnVera.kind : null, // the last VERA kind of its latest turn: ask, question, or done means it waits on the hub
         say: c.say,
+        background: bg.length - gone.length, // background commands, agents, and workflows still running
+        bgGoneAt: gone.length ? new Date(Math.max(...gone)).toISOString() : null, // the latest a task with no end stopped counting
         tool: open ? `${open.name}${arg ? `: ${oneLine(arg, 80)}` : ""}` : null,
         wait: open && open.t && Date.now() - open.t >= APP_WAIT_MS ? { source: "transcript", since: open.t, reason: null } : null
       };
@@ -381,9 +419,14 @@ function waitLines(S, workers, vera) {
   const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
   const after = ms(S.lastMsgAt);
   const out = vera.filter(v => ids.has(v.item) && ms(v.at) > after).sort((a, b) => ms(a.at) - ms(b.at)).map(veraLine);
-  // A worker whose turn ended after lastMsgAt without ask, question, or done stopped on its own, whenever that happened.
+  // A worker whose turn ended after lastMsgAt without ask, question, or done stopped on its own, whenever that happened,
+  // unless a background command, agent, or workflow it started still runs: that one's end starts its next turn.
+  // A task with no end stops counting after an hour, and the worker stopped then: the line takes that time, so a hub that
+  // handled another worker's line in that hour (lastMsgAt past the turn's end) still hears of it.
   for (const [item, w] of Object.entries(workers)) {
-    if (ids.has(item) && w.state === "idle" && !WAITS_ON_HUB.has(w.turnKind) && w.endedAt && ms(w.endedAt) > after) out.push(`${w.endedAt} stopped ${item}: ${w.say || ""}`);
+    if (!ids.has(item) || w.state !== "idle" || w.background || WAITS_ON_HUB.has(w.turnKind) || !w.endedAt) continue;
+    const at = w.bgGoneAt && ms(w.bgGoneAt) > ms(w.endedAt) ? w.bgGoneAt : w.endedAt;
+    if (ms(at) > after) out.push(`${at} stopped ${item}: ${w.say || ""}`);
   }
   return out;
 }
@@ -636,7 +679,7 @@ function unregister(S) {
 }
 
 if (require.main !== module) {
-  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript }; // loaded by tests: export the pure functions, start nothing
+  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
 } else if (process.argv.includes("--wait")) {
   waitForWorkers(process.argv.includes("--now"));
 } else if (process.argv.includes("--once")) {
