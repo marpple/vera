@@ -126,9 +126,9 @@ Tell the hub at the start, or at any time, to run at another level.
 | Merge | you approve each | you approve each | the hub merges on green CI |
 | Deploy steps | you run them | you run them | the hub runs the steps the repo documents |
 | Worker permission prompts | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | as Medium |
-| You hear from the hub | at every checkpoint | at every checkpoint | at a risky step, a blocked PR, and the end |
+| You hear from the hub | at every checkpoint | at every checkpoint | once with the plan about merges that need `--admin`, then at a risky step, a blocked PR, and the end |
 
-At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
+At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. One of those stops is asked ahead, once, with the plan: a merge that will need GitHub's `--admin` bypass because the branch rule wants a review nobody else can give. Your yes there lets the hub merge those PRs with `--admin` when it gets to them, unless a reviewer has asked for changes by then; `--admin` skips every rule on the branch, not only the review. Whatever the level, a merge that bypasses branch protection needs an answer that names the bypass: "merge it" is not enough, and neither is a message meant for another hub. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
 
 <details>
 <summary>How the hub picks each worker's model</summary>
