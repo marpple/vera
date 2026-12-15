@@ -286,9 +286,13 @@ test("sync.cjs --wait counts a worker as stopped when the developer's own prompt
 
 test("the app instructions keep workers off SendMessage and the hub on sync.cjs --wait", () => {
   const app = fs.readFileSync(path.join(skillDir, "references", "claude-app.md"), "utf8");
-  // The prompt comes from the developer's own hook or ask rule, not from the app (measured 2026-12-15).
+  // In auto or bypass permissions mode, between sessions in the same mode, the prompt comes from the developer's own hook or
+  // ask rule, not from the app (measured 2026-12-15; manual mode was not measured).
   assert.match(app, /The app itself does not ask before it in auto or bypass permissions mode/);
-  assert.match(app, /In auto or bypass permissions mode it goes through with no prompt, unless a hook or an ask rule in the developer's own settings asks/);
+  assert.match(app, /When the worker is in the hub's own mode, and that mode is auto or bypass permissions, it goes through with no prompt, unless a hook or an ask rule in the developer's own settings asks \("Worker to hub"\); manual mode was not measured and may ask\./);
+  // Measured too: auto to bypass permissions showed no prompt and the worker never ran the message.
+  assert.match(app, /A worker in another mode may never run the message, and no prompt says so: the result then reads `delivery: unconfirmed`\. Do not send it again at once and keep `askId`/);
+  assert.match(app, /clear it when your reply is delivered\./);
   assert.doesNotMatch(app, /always stops on a prompt|The app asks the developer to allow each one/);
   assert.match(app, /Read <hub>\/specs\/<id>\.md in full before anything else and follow it exactly\. Write every hub message as your own text, never with SendMessage\./);
   assert.match(app, /0\. MESSAGES\. Never call SendMessage: it can stop on a prompt the developer cannot answer\./);
