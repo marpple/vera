@@ -109,7 +109,7 @@ test("sync.cjs reads the documented approval line, skips local slash commands, a
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-// In the app, SendMessage always stops on a prompt the developer must allow, whatever the permission rules say, and
+// A developer's own hook or ask rule can stop SendMessage on a prompt, whatever the worktree's allow rules say, and
 // that prompt shows the worker's question with only Deny and Allow. So a worker ends its turn with the VERA message
 // as its text, and the hub waits on sync.cjs --wait, which exits as soon as a worker has something for it.
 test("readTranscript counts a VERA message the worker wrote as its turn's text, without SendMessage", () => {
@@ -286,9 +286,12 @@ test("sync.cjs --wait counts a worker as stopped when the developer's own prompt
 
 test("the app instructions keep workers off SendMessage and the hub on sync.cjs --wait", () => {
   const app = fs.readFileSync(path.join(skillDir, "references", "claude-app.md"), "utf8");
-  // In the app SendMessage always asks the developer, with only Deny and Allow (measured 2026-11-23).
+  // The prompt comes from the developer's own hook or ask rule, not from the app (measured 2026-12-15).
+  assert.match(app, /The app itself does not ask before it in auto or bypass permissions mode/);
+  assert.match(app, /In auto or bypass permissions mode it goes through with no prompt, unless a hook or an ask rule in the developer's own settings asks/);
+  assert.doesNotMatch(app, /always stops on a prompt|The app asks the developer to allow each one/);
   assert.match(app, /Read <hub>\/specs\/<id>\.md in full before anything else and follow it exactly\. Write every hub message as your own text, never with SendMessage\./);
-  assert.match(app, /0\. MESSAGES\. Never call SendMessage: in the app it stops on a prompt the developer cannot answer\./);
+  assert.match(app, /0\. MESSAGES\. Never call SendMessage: it can stop on a prompt the developer cannot answer\./);
   assert.match(app, /For a question, list the options in the body as \(a\), \(b\), \(c\) with your recommendation; the hub asks the developer with them\./);
   // Before step 5 of references/start.md there is no sync.cjs in the hub folder to run.
   assert.match(app, /From start\.md step 5 on, once `sync\.cjs` is in the hub folder, end every hub turn with `node <hub>\/sync\.cjs --wait` run in the background/);
