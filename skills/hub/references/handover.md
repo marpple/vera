@@ -1,0 +1,78 @@
+# Handing the hub to a fresh session
+
+Read this after step 3 of [start.md](start.md) on a new hub; when step 1 of [SKILL.md](../SKILL.md), "Start or resume", finds a hub folder without a `state.js`; when the developer asks a running hub to move to another session; when you resume a hub from another workspace; and when you find that you are not the hub any more.
+
+A hub's context has to hold every PR that passes through it, and the discussion that led to the feature fills much of it before the first one. So the session that discussed the feature only **prepares** the hub: it writes down and confirms what nobody else can see. A fresh session then reads that from disk, becomes the hub, and runs the loop.
+
+Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
+
+## Who hands over
+
+The first row that fits decides:
+
+| This session | What you do |
+|---|---|
+| A new hub, and the invocation is the first message of this session | Stay: you are the fresh session. Go on with step 4 of [start.md](start.md) |
+| You took a handover, or you resumed a hub that has a `state.js` | Stay, however long the run gets: you are the hub |
+| A later stage of a project | Stay. The developer opens its session, never a hub ([staging.md](staging.md), "Closing a stage") |
+| The developer wants the hub in this session | Stay, and write their answer as an S line in `spec.md` |
+| A new hub, and this conversation held anything before the developer invoked this skill (a discussion, other work, a summary of either) | Prepare it, then hand it over, at every autonomy level |
+
+## Preparing the hub
+
+You have done steps 2-3 of [start.md](start.md), so `<hub>/spec.md` is written and the developer confirmed it. The preparing session goes no further in start.md. It makes no plan, no Run, and no `state.js`, and starts no sync and no worker, so nothing has to change owner. Then:
+
+1. Read `spec.md` as someone who saw none of this conversation: with only that file and the repo, could they plan every item, write its worker's spec, and answer the developer about it? Add what is missing: the developer's answers from step 3, the standing choices (S lines), and the notes for the plan (H lines), above all for the items that will start last. Copy a file that only this session can reach (a draft in a temp folder) into the hub folder and name it in the line that needs it; describe in words an image that exists only in the chat.
+2. Write `<hub>/ready.md`, last, and only when the folder holds neither it nor `taken.md` (with `taken.md` there, a session took the hub already: go to 4). While `ready.md` exists, the spec is complete and confirmed, and no session is the hub yet. It holds one line each for `Feature:` (its name in the developer's words), `Runtime:` (`orca` or `claude-app`), `Language:` (the developer's language) and `PR language:` ([SKILL.md](../SKILL.md), "Language"), `Invocation:` (the line from "Launching the session"), and `Prepared:` (the time, and the workspace's path).
+3. Launch the session, and check that it took the hub ("Launching the session").
+4. Tell the developer in two or three sentences that the hub now runs in the new session, where it is ("in the new tab of this workspace, which names itself 'Hub · Notification settings'"), and that everything about this feature goes there from now on. End your turn. You are not the hub ("One hub session at a time").
+
+## Launching the session
+
+The invocation is what the developer types to run this skill in the agent you run as, followed by the hub's slug: `/vera:hub <slug>`, `/hub <slug>` when the skill was installed without the plugin, `$vera:hub <slug>` or `$hub <slug>` in Codex. Use the form that started this session.
+
+- **Orca:** `orca agent launch --agent <agent> --worktree path:<workspace> --focus --prompt '<invocation>' --json`, with single quotes, since the shell would read `$vera` as a variable. `<agent>` is the agent you run as (`claude`, `codex`). `<workspace>` is the parent that [start.md](start.md) step 5 finds for this session: its own workspace, or the repo's main one when it has none. The hub then shows where the developer started it. `--focus` shows the developer the session they talk to from now on, with any prompt it stops on. Add no `--model`, unless the developer named one for the hub. When the reply is lost, run the same command again with the `--retry-launch` id its error names, never a second launch.
+- **Claude app:** [claude-app.md](claude-app.md), "Handing the hub over".
+
+A launch that reports success is not a hub: the new session can stop on a sign-in or a permission prompt, or not have this skill. So wait until `ready.md` is gone: run `for i in $(seq 20); do [ -e <hub>/ready.md ] || break; sleep 5; done; ls <hub>`, and once more when it is still there.
+
+When `ready.md` is still there after that, look at what the new session shows (`orca terminal read --terminal <handle> --screen`, with the handle the launch gave; when it opened a chat, which has no handle, ask the developer what the new tab shows) and tell the developer: a prompt that waits there is theirs to answer. When it cannot go on, or the launch failed, say what went wrong in one sentence and give the developer the exact line to type and where: "Open a new session in this workspace and type `/vera:hub notify-settings`." The files stay as they are, so that line works now or tomorrow, and a slow launch does no harm: one session takes the hub, and the other is told so. Do not become the hub yourself because the launch failed, unless the developer asks for that: then take it ("Taking the hub") and go on here.
+
+## Taking the hub
+
+You were invoked with the slug of a hub folder that holds `ready.md` and no `state.js`, or the developer chose it in step 1 of [SKILL.md](../SKILL.md), "Start or resume". After that step's preflight:
+
+1. `mv <hub>/ready.md <hub>/taken.md`. It succeeds for one session only. When it fails because the file is gone, another session took the hub: say so and stop.
+2. Read `spec.md` and `taken.md` whole. Write to the developer in the `Language:` it names from your first message on, since they have written nothing to you yet, and set `lang` from it. Tell them in one sentence that the hub runs here.
+3. Go on with steps 4-6 of [start.md](start.md). Do not repeat steps 2 and 3: the developer confirmed the spec. Read the code the plan depends on, from the H lines. In step 5, the answers and the S lines of `spec.md` become the `answered` decisions and the standing choices. When `spec.md` starts with a `Project:` line, this hub is a stage: step 5 also writes the fields that [staging.md](staging.md), "Starting a stage", names.
+
+You never hand this hub over again ("Who hands over").
+
+## A handover that was cut short
+
+A hub folder without a `state.js` is a start that did not finish. What it holds says how to go on:
+
+| The folder holds | What happened | What you do |
+|---|---|---|
+| `spec.md` and `ready.md` | It is ready, and nobody took it: the launch failed, or the preparing session ended before it | Take it ("Taking the hub"). The session that prepared it launches again instead. When the developer does not want this hub any more, delete the folder once they say so: it holds only the spec |
+| `spec.md` and `taken.md` | A session took it, and is still planning or ended before `state.js` existed | Unless you are that session, ask the developer whether it is still open. If it is, the hub is there: stop. If it is gone, go on as "Taking the hub" does from its step 2. A Run it may have created stays unused, which does no harm |
+| `spec.md` alone, its first line `Project:` | The start of a stage ended early, or a session is still at it | Ask the developer whether the session that wrote it is still open: if it is, it finishes there. If it is gone, go on with [staging.md](staging.md), "Starting a stage", from its step 2, so that its deploy waits are still confirmed |
+| `spec.md` alone otherwise | The preparing session ended, or is still at it, before the spec was complete | Tell the developer that only that session still has the discussion, and ask whether it is open: if it is, it finishes there. If it is gone, go on here with step 3 of [start.md](start.md), telling them what `spec.md` does not say. Then "Who hands over" applies |
+
+## One hub session at a time
+
+Until `state.js` exists, nobody is the hub: the session that writes `spec.md` prepares it, and the session that renamed `ready.md` starts it. From then on, the hub is the session bound to the Run: `orca orchestration run-current --json` prints the `runId` of `state.js` there. Everywhere else it prints another id or `null`, because the `run-use` of a resume takes the Run away from the session that had it. On the Claude app, the hub is the session whose own id is `hubSession`.
+
+A session that handed the hub over, or that the check does not show as the hub, leaves this hub alone: write nothing in the hub folder, message no worker, start no sync, and run no `run-use`. Other work the developer asks for in that session is not affected. When their message is about this hub, say what you know: "I handed this hub to the session in the other tab: please say that there", or "This session is not connected to the hub's Run any more: another session resumed it, or Orca lost the connection." Only when they answer that this session is to be the hub, resume it here ([SKILL.md](../SKILL.md), "Start or resume"), which takes it back.
+
+**Moving a running hub.** When the developer asks a hub that has a `state.js` to go on in a new session, handle the events that are waiting, bring `state.js` and `spec.md` up to date (the H lines of the items that have not started, above all), and launch as above, without a `ready.md`: the new session finds `state.js` and resumes. It took the hub once `run-current` here no longer prints the `runId` (on the Claude app, once `hubSession` is not your id); check that in place of `ready.md`. Then take the hub's name off your own session, so that one session carries it: `orca terminal rename` without `--title`, `orca chat rename --name "<feature>"` in an Orca chat, or, on the Claude app, the `hubOldTitle` you read before the launch, since the new session replaces it. You are not the hub any more.
+
+## When the hub's workspace changes
+
+`hubWorktree` is the workspace the hub's session runs in: the workers show under it, and the plugin's compaction hook finds the hub by it. A new hub records it in [start.md](start.md) step 5, which the session that took the handover runs, so it is right from the start. A resume can come from another workspace. Compare `hubWorktree` with the `path` that `orca worktree current --json` gives.
+
+Keep `hubWorktree`, and do the rest of the sidebar bullet of "Start or resume" as it says, when they are equal, when the command gives no path (a floating terminal), and when the path is a worker's worktree or belongs to another repo. Otherwise move the tree to this session's workspace, in this order, so that a resume cut short can do it again:
+
+1. Give the old parent back by the check for another open hub and the three rules in [cleanup.md](cleanup.md), "Closing the hub", step 3, and nothing else of that step: this hub goes on, so do not set `closed`. Skip this when that workspace is gone.
+2. Record and rename the new parent with the ordered sidebar sub-steps of [start.md](start.md) step 5. They read its name before they rename it, so the old name they store is never the hub's.
+3. Re-parent every live worker to it, with the command in the sidebar bullet of "Start or resume", and log the move.

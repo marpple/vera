@@ -190,7 +190,7 @@ test("the start builds one sidebar tree: a parent recorded with its old name, wo
 
 test("resume never records the hub's own name as the parent's old name", () => {
   const resume = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
-  assert.match(startText(), /a resume never records/, "step 5 records the old name on every pass");
+  assert.match(startText(), /a resume never records, except when it moves the tree to another workspace/, "step 5 records the old name on every pass");
   assert.match(resume, /`hubWorktree` set: only re-parent its live workers/, "resume re-runs step 5 on a renamed parent");
   assert.doesNotMatch(resume, /set the parent as in step 5[^.]*and re-parent/, "resume re-records the parent's current name");
   assert.match(startText(), /name already has a hub's `<Hub> · <feature>` form/, "a second hub would record the first hub's name");
@@ -254,7 +254,7 @@ test("step 5 reads and records the parent's name in one edit before it renames, 
   assert.ok(steps.every((i) => i >= 0), `a sub-step is missing: ${steps}`);
   assert.deepStrictEqual([...steps].sort((a, b) => a - b), steps, "the sub-steps are out of order");
   assert.match(start, /Write `hubWorktree` \(the path\), `hubWorktreeOldName` \(the name\), and `hubWorktreeOldNameMode` \(the mode\) into `state\.js` in one edit/);
-  assert.match(start, /This recording happens exactly once per hub folder: on a new hub, or on an upgrade whose `hubWorktree` was ""; a resume never records\./);
+  assert.match(start, /This recording happens exactly once per hub folder: on a new hub, or on an upgrade whose `hubWorktree` was ""; a resume never records, except when it moves the tree to another workspace \(\[handover\.md\]\(handover\.md\)/);
   assert.doesNotMatch(start, /only while `hubWorktree` is still ""/, "the guard follows the store");
   const vm = require("node:vm");
   const sandbox = { window: {} };
