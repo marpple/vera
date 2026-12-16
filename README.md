@@ -81,7 +81,7 @@ npx skills add marpple/vera --skill hub
 
 In Orca, the sidebar shows the hub's workspace as one entry named after the feature, with every worker beneath it. Run the hub from any Orca terminal: when the terminal belongs to no workspace, the hub uses the repo's main workspace. When the hub closes, it gives that workspace its old name back and saves its final report as `report.md` in the hub folder.
 
-The hub then asks you for:
+Your session asks for the first two of these, with the decisions the first PRs need. The hub, in the new session it opens, asks for the rest:
 
 - confirmation of the spec it wrote from your discussion,
 - once, whether to keep its run defaults (the worker agent, how many workers run at a time, the PR assignee),
@@ -94,9 +94,9 @@ That list is the **Low** autonomy level, the default.
 
 ### How it works
 
-Once you invoke it, your session becomes the hub: it writes the spec, splits the work into small PRs, and starts one worker per PR, each in its own worktree.
+Once you invoke it, your session writes the spec from your discussion and confirms it with you. Then it opens a fresh session, which becomes the hub: that one splits the work into small PRs and starts one worker per PR, each in its own worktree. The hub starts with an empty context this way, and your discussion session is done. Invoke the skill as the first message of a new session, or say that you want the hub where you are, and it stays in that session.
 
-![You discuss a feature and invoke the hub. The hub writes the spec, splits it into small PRs in lanes, starts one worker per PR, has each PR reviewed, walks you through it, and merges what you approve. Workers send progress and questions back, and the hub turns what only you can answer into to-dos on the dashboard.](docs/hub-flow.png)
+![You discuss a feature and invoke the hub, and your session writes the spec. The hub, in a fresh session, splits it into small PRs in lanes, starts one worker per PR, has each PR reviewed, walks you through it, and merges what you approve. Workers send progress and questions back, and the hub turns what only you can answer into to-dos on the dashboard.](docs/hub-flow.png)
 
 Every PR passes the same eight checkpoints, and the dashboard ticks each one off. The reviewer starts from a fresh context and did not write, plan, or split the code: by default it is a subagent the hub starts, never the hub itself and never the PR's worker.
 

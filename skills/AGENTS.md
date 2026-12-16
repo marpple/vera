@@ -29,6 +29,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 |------|-----------------------|
 | `claude-app.md` | it runs in the Claude desktop app: replaces every Orca command with the app's tools |
 | `start.md` | a new hub has passed step 1 of "Start or resume": steps 2-6, from the spec to the first workers; again for step 6 whenever it starts a worker from the loop, and after a compaction during those steps |
+| `handover.md` | step 3 of a new hub is done (the session that discussed the feature prepares the hub, and a fresh one runs it); a hub folder has no `state.js`; a running hub moves to another session or workspace; it is not the hub any more |
 | `allow-list.md` | it runs `allow.cjs write` for a worker: a worker's start at `medium` or `high`, a level change, and a resume |
 | `splitting.md` | it plans items, or a worker reports a diff over its budget |
 | `worker-spec.md` | it writes a worker's spec; holds the worker protocol |
