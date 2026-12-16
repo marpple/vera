@@ -164,7 +164,24 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 
 ### Update
 
+When a hub starts or resumes, it checks whether a newer Vera is out. It reads the version on `main` of this repo, once, and gives up after 2 seconds, saying nothing when it is offline. When there is one, it shows you an `update:` line with the commands for your install and asks whether to update now. It runs them only if you say yes. Set `VERA_UPDATE_CHECK=0` to turn the check off.
+
+A session keeps the version it loaded. After an update while a hub is open, run `/reload-plugins` (in Codex, open a new session) and invoke `/vera:hub` again: the hub resumes on the new version and sends a changed worker protocol to its running workers.
+
 Claude Code can update Vera on its own, but third-party marketplaces such as this one start with auto-update off. Turn it on once on each machine: in a Claude Code session run `/plugin`, open the **Marketplaces** tab, select `mco`, then **Enable auto-update**. Claude Code then checks for a new version in the background after a session starts. The running session keeps its version until you run `/reload-plugins`, and the next session loads the new one. If `DISABLE_AUTOUPDATER=1` or `DISABLE_UPDATES=1` is set, the toggle is hidden; set `FORCE_AUTOUPDATE_PLUGINS=1` as well to keep plugin updates.
+
+To turn it on for everyone who works in a repo, add the marketplace with `autoUpdate` to the repo's `.claude/settings.json`. It applies to each person once they trust the folder:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "mco": {
+      "source": { "source": "github", "repo": "marpple/vera" },
+      "autoUpdate": true
+    }
+  }
+}
+```
 
 To update by hand instead (restart the session after):
 
@@ -234,7 +251,7 @@ An install made with `npx skills` has no marketplace: run `npx skills remove hub
 
 For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes.
 
-1. Open a pull request that changes only `version` in `.claude-plugin/plugin.json`, titled `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
+1. Open a pull request that changes only the version, in both places that hold it: `version` in `.claude-plugin/plugin.json`, and `skills/hub/VERSION`, which a hub compares with `main` to tell its user that a newer version is out. Title it `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
 2. Merge it once CI passes and a reviewer has approved. `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
 
    ```sh

@@ -13,6 +13,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 |------|-------------|
 | `hub/SKILL.md` | What the hub agent follows: the five rules for every PR, the runtime, autonomy levels, the hub folder, finding or resuming a hub, and the loop. The hub reads it whole at the start and after every compaction, so the steps a new hub follows (the loop reads step 6 of them again for each worker it starts) and the allow list are references |
 | `hub/agents/openai.yaml` | How Codex shows the skill, and the policy that keeps it direct-invocation only |
+| `hub/VERSION` | The skill's own version, equal to `version` in `.claude-plugin/plugin.json`; a release changes both. `latest.cjs` reads it, because an install made with `npx skills` holds only this folder |
 
 ## Subdirectories
 
@@ -48,6 +49,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | File | Description |
 |------|-------------|
 | `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem; installs nothing |
+| `latest.cjs` | Compares `VERSION` with `version` in `plugin.json` on `main` and prints one `update:` line, with the commands for this install, when `main` is newer; prints nothing otherwise, offline, or with `VERA_UPDATE_CHECK=0`; installs nothing |
 | `allow.cjs` | Writes a worker's permission rules for an autonomy level into its worktree, and takes them back |
 | `protocolhash.cjs` | Hashes the text a hub's `protocol.md` is written from, so a resumed hub can tell the worker protocol changed |
 | `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: runs `trimlog.cjs` and then `archive.cjs` for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, and reminds the hub of "After a compaction"; prints nothing anywhere else |
@@ -84,7 +86,7 @@ Run `node --test` from the repo root. The tests that read these files are listed
 ### Common Patterns
 
 - Scripts are CommonJS (`.cjs`), use only Node's standard library, and run on Node 18.
-- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`); keep those words when you change a message.
+- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`); keep those words when you change a message.
 - Page labels live in per-language tables inside the two HTML templates (`ko`, `en`); a new label goes into both.
 
 ## Dependencies

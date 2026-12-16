@@ -21,6 +21,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `resume-protocol.test.cjs` | `protocolhash.cjs` and the resume step that sends a changed protocol to live workers |
 | `claude-app.test.cjs` | The Claude desktop app runtime: preflight, `sync.cjs` reading transcripts, and `sync.cjs --wait` |
 | `preflight.test.cjs` | `preflight.cjs`: one `ok:` line, or a `missing:` line per missing prerequisite |
+| `latest.test.cjs` | `latest.cjs`, against a local server standing in for `main`: one `update:` line with the commands for a Claude Code, Codex, or `npx skills` install when a newer version is out; nothing, exit 0, when the copy is current or ahead, the lookup fails or times out, or `VERA_UPDATE_CHECK=0`, which makes no request |
 | `allow.test.cjs` | `allow.cjs`: the rules written into a worker's worktree, and their removal |
 | `diffhash.test.cjs` | `diffhash.cjs`: the changed-lines hash across rebases, edits, and file kinds |
 | `walkcheck.test.cjs` | `walkcheck.cjs`: a walkthrough data file checked against the committed head |
