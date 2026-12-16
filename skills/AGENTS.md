@@ -87,7 +87,7 @@ Run `node --test` from the repo root. The tests that read these files are listed
 ### Common Patterns
 
 - Scripts are CommonJS (`.cjs`), use only Node's standard library, and run on Node 18.
-- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`, and `specreview.cjs`'s `open:`, `decided:`, `skipped:`, `failed:`, `decision:`); keep those words when you change a message.
+- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`, and `specreview.cjs`'s `open:`, `decided:`, `skipped:`, `failed:`, `decision:`, `feedback:`, `stopped:`, `nothing open:`); keep those words when you change a message.
 - Page labels live in per-language tables inside the two HTML templates (`ko`, `en`); a new label goes into both.
 
 ## Dependencies

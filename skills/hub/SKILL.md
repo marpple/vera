@@ -95,7 +95,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 |---|---|
 | `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs` | copied from this skill's `templates/`, never edited |
 | `spec.md` | you, once at the start, from this conversation; amended when the developer decides something, and when you learn something a later item needs (its notes for the plan, H lines) |
-| `spec-review/` | `scripts/specreview.cjs`, only when Plannotator is installed: one round per look at `spec.md` in its page at [references/start.md](references/start.md) step 3 (`r<n>.json`, the developer's decision; `r<n>.log`; `open.json` while a page is open) |
+| `spec-review/` | `scripts/specreview.cjs`, only when Plannotator is installed: one round per look at `spec.md` in its page at [references/start.md](references/start.md) step 3 (`r<n>.json`, the developer's decision; `r<n>.log`; `open.json` while a page is open, with the `spec.md` it shows) |
 | `ready.md`, then `taken.md` | the session that prepared the hub; renamed by the session that took it ([references/handover.md](references/handover.md)) |
 | `state.js` | you, after every event: the only file you edit for the dashboard |
 | `log.md` | `trimlog.cjs`: the log lines it moved out of `state.js`, newest first; read at the close |

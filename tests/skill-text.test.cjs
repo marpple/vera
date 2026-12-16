@@ -603,7 +603,11 @@ test("step 3 opens the spec in Plannotator through specreview.cjs and reads it o
   assert.match(block, /\| `approved` \| The spec is confirmed\. Lines after `feedback:` are the developer's words/);
   assert.match(block, /\| `annotated` \| Apply each note after `feedback:` to `spec\.md`[^\n]*run `start` again for the next round/);
   assert.match(block, /\| `dismissed` or `none` \| The page gave no answer: the developer's chat answer to the summary question decides, as without Plannotator/);
-  assert.match(block, /Run `node <this skill's folder>\/scripts\/specreview\.cjs stop <hub>` only when you leave this step without reading/);
+  // A page with no decision stays open (the developer may still be writing notes), so the hub ends it itself.
+  assert.match(block, /\| `pending` \| The page is still open, and the developer may still be writing notes in it\. When their chat answer confirms the spec, run `stop`\. When it asks for changes, make them and run `start` again/);
+  assert.match(block, /When `stop` prints `decided:`, the developer decided in the page just then: run `read` and act on it\./);
+  assert.match(block, /Run `start` only until `spec\.md` records the spec as confirmed, a resume included\./);
+  assert.match(block, /Before you leave this step, run `node <this skill's folder>\/scripts\/specreview\.cjs stop <hub>`, so that no page stays open/);
   assert.doesNotMatch(block, /run_in_background|Monitor|sleep/, "no runtime-only way to wait");
   assert.match(step3, /- Is the spec summary right \(3-6 lines, plus the open questions\)\? With the spec open in Plannotator \(below\), ask instead whether `spec\.md` is right as they approved or annotated it in that tab, and still show the summary\./);
   const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| `spec-review/` |"));
