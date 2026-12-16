@@ -40,7 +40,7 @@ const HEAD = [
 const tmps = [];
 const refuse = why => {
   for (const t of tmps) { try { fs.rmSync(t, { force: true }); } catch {} }
-  console.log(`refused: ${String(why).replace(/\s*\n\s*/g, " ")}`); // one line: compacted.cjs passes on only the first
+  console.log(`refused: ${String(why).replace(/\s*\n\s*/g, " ")}`); // one line: the hub relays the reason as it was printed
   process.exit(2);
 };
 const args = process.argv.slice(2);
