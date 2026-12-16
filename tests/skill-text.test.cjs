@@ -584,3 +584,89 @@ test("SKILL.md runs latest.cjs at a new hub and a resume, and updates only with 
   const runs = docs().flatMap((f) => read(f).split("\n").filter((l) => l.includes("scripts/latest.cjs")).map(() => path.basename(f)));
   assert.deepStrictEqual(runs, ["SKILL.md", "SKILL.md"]);
 });
+
+// The autonomy level decides what the developer is asked for over the whole run, and it was one entry near the end of
+// the "keep these defaults?" list, by name alone: "keep all" never told them that other levels exist.
+const LEVELS = ["low", "medium", "high"];
+const settings = () => section(startText(), "The settings questions");
+const rowsOf = (text) => text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"))
+  .map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+
+test("a new hub asks the autonomy level as its own question, after the spec and before the other defaults", () => {
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  const at = (s) => { const i = step3.indexOf(s); assert.ok(i >= 0, `step 3 lacks: ${s}`); return i; };
+  assert.ok(at("Is the spec summary right") < at("The autonomy level"), "the spec summary is not first");
+  assert.ok(at("The autonomy level") < at("The other defaults"), "the level comes after the defaults");
+  assert.match(step3, /Ask at most 4 questions per AskUserQuestion call/);
+  assert.match(step3, /"The settings questions" below/);
+  assert.doesNotMatch(step3, /autonomy level `low`/, "the level is still an entry of the defaults");
+});
+
+test("the table the developer chooses a level from agrees with the Autonomy levels table", () => {
+  const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels"));
+  const shown = rowsOf(settings()).slice(0, 2 + LEVELS.length);
+  const ruleRow = { Walkthrough: "Walkthrough", "Product decisions": "Product decisions", Merge: "Merge" };
+  const columns = shown[0].slice(1);
+  assert.deepStrictEqual(columns.map((c) => c.split(",")[0]), Object.keys(ruleRow));
+  LEVELS.forEach((level, i) => {
+    const row = shown[2 + i];
+    assert.match(row[0].toLowerCase(), new RegExp(`\\*\\*${level}\\*\\*`));
+    columns.forEach((c, j) => {
+      const cell = rule.find((r) => r[0] === ruleRow[c.split(",")[0]])[1 + i];
+      assert.strictEqual(row[1 + j].startsWith("✋"), cell.startsWith("the developer"), `${level}, ${c}: "${row[1 + j]}" against "${cell}"`);
+    });
+  });
+});
+
+test("low is the recommended level and what a skipped answer means", () => {
+  const text = settings();
+  assert.match(text, /`low` first and recommended/);
+  assert.match(text, /At the start, a skipped or unclear answer is `low`/);
+  assert.match(text, /A level the developer chose for this hub in the conversation/);
+  assert.match(text, /a remark about what they might do later is not a choice/);
+  const defaults = text.slice(text.indexOf("**The other defaults.**")).split("\n").filter((l) => l.startsWith("- "));
+  assert.ok(defaults.length >= 5);
+  assert.deepStrictEqual(defaults.filter((l) => /autonomy|level|approve/i.test(l)), [], "the level is an entry of the other defaults");
+  assert.match(text, /no other icon/);
+  assert.match(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels"), /absent means `low`/);
+});
+
+// In a sandbox hub, Claude Code showed the developer only a one-line summary of the message right before the question, so a
+// table there was never seen. Each option therefore carries its own row of the table.
+test("each level's option carries its row of the table, because the message before a question may not be shown", () => {
+  const text = settings();
+  assert.match(text, /the developer may see only the question/);
+  const shown = rowsOf(text).slice(0, 2 + LEVELS.length);
+  const names = shown[0].slice(1).map((c) => c.split(",")[0]);
+  for (const row of shown.slice(2)) {
+    const label = row[0].replace(/\*\*| \(recommended\)/g, "");
+    const option = text.split("\n").find((l) => l.startsWith(`- "${label}`));
+    assert.ok(option, `no option for ${label}`);
+    const marks = names.map((n, i) => `${n} ${row[1 + i].replace("*", "")}`).join(" · ");
+    assert.ok(option.includes(marks), `${label}: the option lacks "${marks}"`);
+  }
+});
+
+test("the settings can be seen and changed while the hub runs, and a later stage recommends the last stage's level", () => {
+  const choosing = section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels").split("\n").find((l) => l.startsWith("**Choosing and changing.**"));
+  assert.match(choosing, /asks to see the settings/);
+  // A question after the table would cut it out of the developer's view, as at the start.
+  assert.match(choosing, /as the last message of your turn, with no question after it/);
+  // Asked again in a running hub, a closed question would have lowered the level as a skipped answer.
+  assert.match(settings(), /A running hub never asks them again by itself/);
+  assert.match(choosing, /the S lines of `spec\.md`/);
+  assert.match(choosing, /\[references\/start\.md\]\(references\/start\.md\), "The settings questions"/);
+  assert.match(read(path.join(refDir, "staging.md")), /recommend that `autonomy` in place of `low`/);
+});
+
+// A sandbox hub at medium deleted the worker rule that announces a push prompt, because the level had settled who answers
+// prompts. The level can go back to low during the run, and the worker would then wait on a prompt without a word.
+test("protocol.md keeps the sentence about the low level's prompts at every level", () => {
+  // Where protocol.md is written: a fresh session that took the hub over reads step 5, not step 3.
+  const step5 = startText().split("\n").find((l) => l.startsWith("5. **Build the folder.**"));
+  assert.match(step5, /write `protocol\.md` with the standing choices \(keep rule 7's "At low" sentence at every level: the level can change while the hub runs\)/);
+  assert.match(read(path.join(refDir, "worker-spec.md")), /> At low, right before `git push`/);
+  // A resume writes it again by the same step.
+  assert.match(read(path.join(skillDir, "SKILL.md")), /Write `<hub>\/protocol\.new\.md` as step 5 in \[start\.md\]\(references\/start\.md\) writes `protocol\.md`/);
+});

@@ -9,12 +9,14 @@ Quoted strings in this file are examples, in English: write the same meaning in 
    - Is the spec summary right (3-6 lines, plus the open questions)?
    - The open questions that the first items depend on (2-4 options each, with impact on users, operations, and revenue, and your recommendation).
    - What a merge sets off and what comes before one: show the two constraint lines with the document each came from and ask whether they are right. For one that is `unknown`, ask it here: does a merge into `main` deploy by itself, and what must be done before one? When the developer says nothing is required, write `none`, and never ask about a step again in that hub. A skipped question or "I don't know" leaves the line `unknown`, and every merge question says so and asks it again. Every merge question you ask later opens with the answer ([merging.md](merging.md), "What a merge sets off").
-   - One question "keep these defaults?" listing: workers open PRs and the developer approves each merge; the developer approves permission prompts in worker terminals; PR assignee is the current gh login (`gh api user -q .login`); workers run `--agent claude`, and you choose each item's model and effort yourself ([worker-model.md](worker-model.md)); <cap> workers at a time, the number of independent items that can start, limited by what the machine and CI hold (splitting.md, "How many workers at once"); reviewer is a fresh code-review subagent; PR bodies, commit messages, and PR comments in <PR language> ([SKILL.md](../SKILL.md), "Language"); autonomy level `low` ([SKILL.md](../SKILL.md), "Autonomy levels"); the hub runs in a fresh session that you open (only when [handover.md](handover.md), "Who hands over", says this session hands over). Options: keep all, or say which to change.
+   - The autonomy level, as "The settings questions" below asks it: what the developer checks themselves and what goes on without them ([SKILL.md](../SKILL.md), "Autonomy levels").
+   - The other defaults in one question, as "The settings questions" below asks it.
+   When these do not fit in one call, the level and the other defaults go together in the last one.
    Record the answers in `spec.md`; step 5 writes them into `state.js` as `answered` decisions and into `protocol.md`.
 
    **Hand over here.** Read [handover.md](handover.md), "Who hands over", now: a session that held the discussion prepares the handover and stops, and the fresh session it opens does steps 4-6.
 4. **Plan items** with [splitting.md](splitting.md): one item = one PR = one worktree = one worker, each passing its seven checks, cut in dependency order, with an estimate and a size budget. Each remaining open question becomes an `open` decision. Waiting items are `todo`; `blocked` is only for something that stops work. You write the plan into `state.js` in step 5.
-5. **Build the folder.** Run `orca orchestration run-create --objective "<feature>"` and store `runId`. `mkdir -p <hub>/specs <hub>/handoff <hub>/walkthroughs <hub>/reviews`. Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, and `state.js` from this skill's `templates/`, fill `state.js` by [dashboard.md](dashboard.md) (with `owner` from `gh api user -q .login`, the person running this hub on this machine, never the repo's owner or a name from another file, `autonomy` from the standing choices, `refs` to the repo rules and product documents the spec names, `repo` from `gh repo view --json nameWithOwner -q .nameWithOwner`, `baseSha` from `git -C <repo path> fetch origin && git -C <repo path> rev-parse --short origin/main`), write `protocol.md` with the standing choices, and set `protocolFrom` in `state.js` to the line `node <this skill's folder>/scripts/protocolhash.cjs` prints (with `--runtime claude-app` on the Claude app; a `cannot hash:` line is not a hash: leave `protocolFrom` "" and tell the developer its reason). Start the live sync: `nohup node <hub>/sync.cjs >> <hub>/sync.log 2>&1 &`. Open the page with `orca tab create --url "file://<hub>/dashboard.html" --split right --json`; it re-reads its files every 5 s, so it never needs a reload. Give the run one parent in Orca's sidebar, so the hub and its workers show as one tree, in this order:
+5. **Build the folder.** Run `orca orchestration run-create --objective "<feature>"` and store `runId`. `mkdir -p <hub>/specs <hub>/handoff <hub>/walkthroughs <hub>/reviews`. Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, and `state.js` from this skill's `templates/`, fill `state.js` by [dashboard.md](dashboard.md) (with `owner` from `gh api user -q .login`, the person running this hub on this machine, never the repo's owner or a name from another file, `autonomy` from the standing choices, `refs` to the repo rules and product documents the spec names, `repo` from `gh repo view --json nameWithOwner -q .nameWithOwner`, `baseSha` from `git -C <repo path> fetch origin && git -C <repo path> rev-parse --short origin/main`), write `protocol.md` with the standing choices (keep rule 7's "At low" sentence at every level: the level can change while the hub runs), and set `protocolFrom` in `state.js` to the line `node <this skill's folder>/scripts/protocolhash.cjs` prints (with `--runtime claude-app` on the Claude app; a `cannot hash:` line is not a hash: leave `protocolFrom` "" and tell the developer its reason). Start the live sync: `nohup node <hub>/sync.cjs >> <hub>/sync.log 2>&1 &`. Open the page with `orca tab create --url "file://<hub>/dashboard.html" --split right --json`; it re-reads its files every 5 s, so it never needs a reload. Give the run one parent in Orca's sidebar, so the hub and its workers show as one tree, in this order:
    1. Find the parent: the `path` that `orca worktree current --json` gives, or, when it gives none (`selector_not_found`: the hub runs in a floating terminal), the `path` of the row of `orca worktree list --repo id:<repoId> --json` with `isMainWorktree: true`.
    2. Read that row's `displayName` and `displayNameMode` from `orca worktree list --repo id:<repoId> --json`.
    3. A parent whose name already has a hub's `<Hub> · <feature>` form belongs to another hub: ask the developer which name to give back, and use their answer as the name with mode `fixed`.
@@ -30,3 +32,36 @@ Quoted strings in this file are examples, in English: write the same meaning in 
    4. Write the item's `branch`, and the receipt's dispatch id and worktree path in its `workers` row, into `state.js` right after each receipt, before you start the next worker: `sync.cjs` watches only the workers `state.js` names.
 
    Then ask the remaining `open` product decisions (at most 4 per call; at `high` decide them: [SKILL.md](../SKILL.md), "Autonomy levels"). End your turn.
+
+## The settings questions
+
+Step 3 asks these two. A running hub never asks them again by itself: it shows the settings when the developer asks to see them, and changes what they name ([SKILL.md](../SKILL.md), "Autonomy levels").
+
+**The autonomy level.** The developer compares the levels by this table:
+
+| | Walkthrough, before the PR opens | Product decisions | Merge |
+|---|:-:|:-:|:-:|
+| 👀 **Low** (recommended) | ✋ | ✋ | ✋ |
+| 🤝 **Medium** | – | ✋ | ✋ |
+| 🚀 **High** | – | – | –* |
+
+Ask "How much do you want to check yourself? (✋ you check it, – it goes on by itself)", one option per level, `low` first and recommended. While a question is open the developer may see only the question: Claude Code was seen to cut the message before a question down to one line, and a table there is then never read. So each option's description starts with its row of the table and then says in one sentence what they will do:
+
+- "👀 Low": "Walkthrough ✋ · Product decisions ✋ · Merge ✋. You approve each PR before it opens and before it merges, and you answer the workers' permission prompts."
+- "🤝 Medium": "Walkthrough – · Product decisions ✋ · Merge ✋. PRs open by themselves once the independent review passes."
+- "🚀 High": "Walkthrough – · Product decisions – · Merge –. The hub also runs the deploy steps the repo documents, and stops for you before a risky step, such as deleting data or spending money, or when something is blocked."
+
+On a runtime without AskUserQuestion, where your message is what the developer reads, show the table itself above the numbered list, with the marks explained above it and "* High still stops and asks before a risky step, such as deleting data or spending money" below it. Show it the same way when they ask to see the settings.
+
+Use these icons and no other icon in the two questions. A level the developer chose for this hub in the conversation is their answer: say which one you took, and do not ask; a remark about what they might do later is not a choice. At the start, a skipped or unclear answer is `low`: say so, and that they can change it at any time.
+
+**The other defaults.** One question, "Start with these, or change some?", with each default in the question itself as a short name and its value:
+
+- PR assignee: the current gh login (`gh api user -q .login`).
+- Worker agent: workers run `--agent claude`, and you choose each item's model and effort yourself ([worker-model.md](worker-model.md)).
+- Workers at a time: <cap>, the number of independent items that can start, limited by what the machine and CI hold ([splitting.md](splitting.md), "How many workers at once").
+- Reviewer: a fresh code-review subagent.
+- Language of PR bodies, commit messages, and PR comments: <PR language> ([SKILL.md](../SKILL.md), "Language").
+- Session: the hub runs in a fresh session that you open (only when [handover.md](handover.md), "Who hands over", says this session hands over).
+
+Options: start with these (recommended), or change some. Ask about single defaults only after "change some", and only about the ones they name. Who approves merges and who answers the workers' permission prompts is not in this list: the level settles both.
