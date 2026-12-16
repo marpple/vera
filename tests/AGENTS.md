@@ -22,6 +22,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `claude-app.test.cjs` | The Claude desktop app runtime: preflight, `sync.cjs` reading transcripts, and `sync.cjs --wait` |
 | `preflight.test.cjs` | `preflight.cjs`: one `ok:` line, or a `missing:` line per missing prerequisite |
 | `latest.test.cjs` | `latest.cjs`, against a local server standing in for `main`: one `update:` line with the commands for a Claude Code, Codex, or `npx skills` install when a newer version is out; nothing, exit 0, when the copy is current or ahead, the lookup fails or times out, or `VERA_UPDATE_CHECK=0`, which makes no request |
+| `specreview.test.cjs` | `specreview.cjs`, with a fake `plannotator`: `skipped:` without it; one detached `annotate` of `spec.md`, gated, into `r<n>.json`, with no browser of its own, and its address again rather than a second page; `read` gives each decision with the developer's words, waits for one still on its way, ends a page left open through its own exit or a signal, and never a process that is not the round's; and all of it without `ps` |
 | `allow.test.cjs` | `allow.cjs`: the rules written into a worker's worktree, and their removal |
 | `diffhash.test.cjs` | `diffhash.cjs`: the changed-lines hash across rebases, edits, and file kinds |
 | `walkcheck.test.cjs` | `walkcheck.cjs`: a walkthrough data file checked against the committed head |
