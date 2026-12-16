@@ -59,7 +59,8 @@ test("a directory guide names every file in its folder, and only files that exis
 
   const skills = fs.readFileSync(path.join(root, "skills", "AGENTS.md"), "utf8");
   const hub = path.join(root, "skills", "hub");
-  const expected = ["hub/SKILL.md", "hub/agents/openai.yaml",
+  const own = (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+  const expected = [...own(hub).map((n) => `hub/${n}`), ...own(path.join(hub, "agents")).map((n) => `hub/agents/${n}`),
     ...["references", "scripts", "templates"].flatMap((d) => fs.readdirSync(path.join(hub, d)))].sort();
   assert.deepStrictEqual(listed(skills).sort(), expected, "skills/AGENTS.md lists every file of the hub skill");
 });

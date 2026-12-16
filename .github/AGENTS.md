@@ -42,7 +42,7 @@ How the repo itself is run on GitHub: the forms an issue starts from, the pull r
 ### Internal
 
 - `AGENTS.md` and `CONTRIBUTING.md` state the rules these files carry out.
-- `.claude-plugin/plugin.json` holds the `version` the release workflow reads.
+- `.claude-plugin/plugin.json` holds the `version` the release workflow reads; `skills/hub/VERSION` holds the same version for the hub's update check.
 
 ## Manual Notes
 

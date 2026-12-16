@@ -80,6 +80,15 @@ test("plugin manifest has its required fields", () => {
   assert.strictEqual(p.license, "MIT");
 });
 
+// latest.cjs compares skills/hub/VERSION with plugin.json on main: an install made with `npx skills` holds only the
+// skill's folder, so the skill states its own version, and a release changes both.
+test("the hub skill's VERSION file holds the plugin's version", () => {
+  const p = readJson(".claude-plugin/plugin.json");
+  const text = fs.readFileSync(path.join(root, "skills/hub/VERSION"), "utf8");
+  assert.match(text, /^\d+\.\d+\.\d+\n$/, "skills/hub/VERSION is not one x.y.z line");
+  assert.strictEqual(text.trim(), p.version, "skills/hub/VERSION differs from version in plugin.json");
+});
+
 test("the mco marketplace lists the vera plugin, at the marpple/vera repo", () => {
   const m = readJson(".claude-plugin/marketplace.json");
   const p = readJson(".claude-plugin/plugin.json");

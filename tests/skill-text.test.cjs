@@ -496,7 +496,7 @@ test("the Loop has a row for a permission wait that checks the worker before an 
 test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs them", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
-  assert.match(step1, /When it prints one `ok:` line, go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
+  assert.match(step1, /When it prints one `ok:` line, run `node <this skill's folder>\/scripts\/latest\.cjs` and handle what it prints \("A newer Vera" below\), then go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
   const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
   assert.match(para, /So read this whole file again from this skill's folder before you handle the next event, and references\/start\.md too if you were following it;/);
   // start.md is not reread after a compaction, so the loop tells the hub to read step 6 before each worker it starts.
@@ -543,4 +543,37 @@ test("every step of SKILL.md or start.md that the skill's files name exists ther
     });
   }
   assert.deepStrictEqual(bad, []);
+});
+
+// A newer Vera is offered where updating is safe: before a new hub starts, in the session that takes a prepared hub, and
+// when a hub resumes, never in the loop, and never in a session that will hand the hub over, which would go on with old
+// text beside new files. The hub updates only on the developer's yes, and then the developer reloads and invokes the skill
+// again (in another agent, the hub moves to a new session), so a resume carries an open hub across the change. A "no" is
+// kept in `needs`, so a compaction or a later resume does not ask again.
+test("SKILL.md runs latest.cjs at a new hub and a resume, and updates only with a reload and a new invocation", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
+  assert.match(step1, /run the preflight and `latest\.cjs` below and go on by \[references\/handover\.md\]\(references\/handover\.md\), "A handover that was cut short"/);
+  const resume = skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1];
+  const bullet = resume.split("\n").find((l) => l.includes("scripts/preflight.cjs"));
+  assert.match(bullet, /before `run-use`\. Then run `node <this skill's folder>\/scripts\/latest\.cjs` and handle what it prints \("A newer Vera" below\)\./);
+  const para = skill.match(/\n\*\*A newer Vera\.\*\*[^\n]*/);
+  assert.ok(para, "SKILL.md has no \"A newer Vera\" paragraph");
+  const text = para[0];
+  assert.ok(skill.indexOf(text) > skill.indexOf(resume) && skill.indexOf(text) < skill.indexOf("\n## Loop"), "the paragraph sits after step 1, before the Loop");
+  assert.match(text, /A session that will hand a new hub over \(\[references\/handover\.md\]\(references\/handover\.md\), "Who hands over"\) does not run `latest\.cjs`: the session that takes the hub runs it\./);
+  assert.match(text, /It prints nothing, or one `update:` line/);
+  assert.match(text, /When `needs` in `state\.js` already holds an `update:` entry, replace it with this line and go on without asking\./);
+  assert.match(text, /relay the line in the developer's language and ask whether to update now, and run the commands only on their yes\./);
+  assert.match(text, /run `claude plugin list --json` and repeat the update with `--scope <scope>` for each `vera@mco` entry still at the old version/);
+  assert.match(text, /you must not go on with this file's old text beside the new scripts/);
+  assert.match(text, /ask the developer to run `\/reload-plugins` and invoke this skill again/);
+  assert.match(text, /a hub that has a `state\.js` moves to a new session as \[references\/handover\.md\]\(references\/handover\.md\), "Moving a running hub", says/);
+  assert.match(text, /An invocation after an update keeps this session's place in "Who hands over"\./);
+  assert.match(text, /a resume carries it across the change/);
+  assert.match(text, /record the line in `needs` \(`text` the `update:` line, `how` its commands; a new hub adds it when it builds `state\.js`\)/);
+  assert.match(text, /When `latest\.cjs` prints nothing, remove any `update:` entry from `needs`\./);
+  // Only these two places run it.
+  const runs = docs().flatMap((f) => read(f).split("\n").filter((l) => l.includes("scripts/latest.cjs")).map(() => path.basename(f)));
+  assert.deepStrictEqual(runs, ["SKILL.md", "SKILL.md"]);
 });

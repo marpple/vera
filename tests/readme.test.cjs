@@ -132,7 +132,19 @@ test("README tells a maintainer how to release: the version file, the PR title, 
   const start = text.indexOf("\n## Releasing\n");
   assert.ok(start > 0, "README has no Releasing section");
   const section = text.slice(start, text.indexOf("\n## ", start + 1));
-  for (const needle of [".claude-plugin/plugin.json", "`Release X.Y.Z`", "--scope user", "--scope project", "CODEX_HOME", "gh release create vX.Y.Z"]) {
+  for (const needle of [".claude-plugin/plugin.json", "skills/hub/VERSION", "`Release X.Y.Z`", "--scope user", "--scope project", "CODEX_HOME", "gh release create vX.Y.Z"]) {
     assert.ok(section.includes(needle), `Releasing section does not mention ${needle}`);
+  }
+});
+
+// A hub that starts or resumes says when a newer Vera is out (skills/hub/scripts/latest.cjs); the README says so, how to
+// turn it off, how a team turns Claude Code's auto-update on for everyone, and what to do after an update with a hub open.
+test("README's Update section describes the hub's update notice, its opt-out, the team setting, and the re-invocation", () => {
+  const text = readme();
+  const start = text.indexOf("\n### Update\n");
+  assert.ok(start > 0, "README has no Update section");
+  const section = text.slice(start, text.indexOf("\n### ", start + 1));
+  for (const needle of ["`update:`", "VERA_UPDATE_CHECK=0", "extraKnownMarketplaces", "\"autoUpdate\": true", ".claude/settings.json", "invoke `/vera:hub` again"]) {
+    assert.ok(section.includes(needle), `Update section does not mention ${needle}`);
   }
 });
