@@ -241,7 +241,14 @@ test("the hub records whether the parent's name was automatic and asks when it c
   assert.match(startText(), /`hubWorktreeOldNameMode` \(the mode\)/, "step 5 does not record the name mode");
   assert.match(section(read(path.join(skillDir, "SKILL.md")), "Start or resume"), /rename it again when its name differs from the hub's/, "resume leaves an unrenamed parent");
   const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
-  assert.match(closing, /no command returns a workspace to its automatic name/, "the close hides that an automatic name comes back fixed");
+  // `orca worktree set --display-name ""` returns a workspace to its automatic name (Orca 1.4.311), so an automatic name is
+  // given back as automatic, and as a fixed name only when an older Orca ignores the empty name.
+  assert.doesNotMatch(closing, /no command returns a workspace to its automatic name/, "the close still says an automatic name cannot come back");
+  assert.match(closing, /With mode `automatic`: `orca worktree set --worktree path:<hubWorktree> --display-name "" --comment "" --read`/,
+    "the close does not return an automatic name to automatic");
+  assert.match(closing, /With any other mode: the same command with `--display-name "<hubWorktreeOldName>"`/, "the close does not give a fixed name back");
+  assert.match(closing, /When that command fails, or the workspace's row in `orca worktree list --repo id:<repoId> --json` then shows a `displayNameMode` other than `automatic` \(an older Orca accepts the empty name and changes nothing\), run the same command with `--display-name "<hubWorktreeOldName>"` and tell the developer that the name came back fixed/,
+    "the close does not check that the name became automatic, or does not fall back to the fixed name");
   assert.match(closing, /Otherwise, if the parent still carries the hub's name: ask the developer which name to give back/);
   assert.match(closing, /`--workspace-status`/, "the close does not say what happens to the parent's board status");
   assert.match(read(path.join(refDir, "upgrade.md")), /an existing `hubWorktree` is kept/);
