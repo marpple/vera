@@ -871,7 +871,7 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   // Lowered first, the hub would answer the worker's next ask with a plain COMMIT, and the unread commit would come back.
   assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run/);
   assert.match(change, /the level stays `very-low` until that commit is read: do "Every commit approved" for it, then run `leave` again/);
-  assert.match(read(path.join(skillDir, "SKILL.md")), /A change from `very-low` does the first step of \[references\/code-review\.md\]\(references\/code-review\.md\), "When the level changes, and cleanup", before any of this/);
+  assert.match(read(path.join(skillDir, "SKILL.md")), /A change from `very-low` does the \*\*From `very-low`\*\* item of \[references\/code-review\.md\]\(references\/code-review\.md\), "When the level changes, and cleanup", before any of this, and a change to `very-low` does its \*\*To `very-low`\*\* item after it/);
   assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
   assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);
   assert.match(change, /\*\*From `very-low`\*\*[^\n]*reply `COMMIT` with no tree/);
