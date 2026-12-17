@@ -10,6 +10,7 @@
 //   node <this skill's folder>/scripts/codereview.cjs stop <hub> [<item>]
 //   node <this skill's folder>/scripts/codereview.cjs check <hub> <item> <worktree> origin/<base> [<head>]
 //   node <this skill's folder>/scripts/codereview.cjs accept <hub> <item> <worktree> origin/<base>
+//   node <this skill's folder>/scripts/codereview.cjs leave <hub> <item> <worktree>
 // One change shown is one unit, numbered per item. What was shown is kept as a git tree of the whole worktree (changed,
 // staged, and new files, without the ignored ones), so "commit exactly what was shown" can be checked: the commit's tree
 // is that tree. The tree is made with a copy of the index: the worker's index, branch, and files stay as they are.
@@ -47,7 +48,7 @@ const MAX = 256 * 1024 * 1024;
 class Stop extends Error { constructor(word, why) { super(`${word}: ${why}`); } }
 const refuse = why => { throw new Stop("refused", why); };
 const cannot = why => { throw new Stop("cannot check", why); };
-const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base>";
+const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base> | leave <hub> <item> <worktree>";
 
 // The objects this script makes (the blobs and tree of what it shows, and the commit it hashes) go into the hub folder,
 // and git reads the repository's own beside them. A hub writes nothing into the repository: a Codex hub's sandbox would
@@ -55,8 +56,12 @@ const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [
 let side = {};
 function sideObjects(s, wt) {
   const own = path.join(s.dir, "objects");
-  fs.mkdirSync(own, { recursive: true });
-  side = { GIT_OBJECT_DIRECTORY: own, GIT_ALTERNATE_OBJECT_DIRECTORIES: path.resolve(wt, git(wt, ["rev-parse", "--git-path", "objects"])) };
+  side = {}; // asked with this set, git would name the hub's folder as the repository's
+  const repo = path.resolve(wt, git(wt, ["rev-parse", "--git-path", "objects"]));
+  fs.mkdirSync(path.join(own, "info"), { recursive: true });
+  // a file, not GIT_ALTERNATE_OBJECT_DIRECTORIES: git splits that variable at each colon of a path
+  fs.writeFileSync(path.join(own, "info", "alternates"), `${repo}\n`);
+  side = { GIT_OBJECT_DIRECTORY: own };
 }
 
 function git(wt, args, env) {
@@ -279,6 +284,8 @@ async function approve(hub, item) {
     if (d && d.decision !== "dismissed") { settle(s, u); return said(u); }
     if (!ended) refuse(`unit ${u.n}'s page did not end when asked: ask the developer to close it`);
   }
+  // A page this script took for closed may have given a decision since: that one counts, as in read.
+  if (u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n)) && settle(s, u)) return said(u);
   if (u.state === "annotated") refuse(`unit ${u.n} was annotated: its change is shown again first`);
   if (["shown", "closed"].includes(u.state)) approveUnit(s, u, "");
   return said(u);
@@ -302,12 +309,12 @@ async function stop(hub, item) {
   return out.length ? out : ["nothing open: no code review page is open"];
 }
 
-// The branch's own commits, oldest first, each with its tree and its first parent.
+// The branch's own commits, oldest first, each with its tree and its parents.
 function commitsOf(wt, base, head = "HEAD") {
   if ([base, head].some(r => String(r).startsWith("-"))) cannot(`${base} or ${head} is not a ref`);
   try {
     const out = git(wt, ["log", "--reverse", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
-    return out.split("\n").filter(Boolean).map(l => { const [sha, tree, parents, ...subject] = l.split("\t"); return { sha, tree, parent: parents.split(" ")[0], subject: subject.join(" ") }; });
+    return out.split("\n").filter(Boolean).map(l => { const [sha, tree, parents, ...subject] = l.split("\t"); const ps = parents.split(" ").filter(Boolean); return { sha, tree, parent: ps[0], parents: ps, subject: subject.join(" ") }; });
   } catch (e) { return cannot(e.message); }
 }
 const count = n => `${n} commit${n === 1 ? "" : "s"}`;
@@ -318,19 +325,38 @@ function check(hub, item, wtArg, base, head = "HEAD") {
   const trees = new Set(ok.map(u => u.tree)), shas = new Set(s.data.accepted.map(b => b.sha));
   const hashes = new Set([...ok, ...s.data.accepted].map(x => x.hash).filter(Boolean));
   const commits = commitsOf(wt, base, head);
-  const bad = commits.filter(c => !trees.has(c.tree) && !shas.has(c.sha) && !(c.parent && hashes.has(hashOf(wt, c.parent, c.sha))));
+  sideObjects(s, wt); // the merge below is made again, which writes objects
+  // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
+  const plainMerge = c => {
+    if (c.parents.length !== 2) return false;
+    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]]).split("\n")[0] === c.tree; } catch { return false; }
+  };
+  const bad = commits.filter(c => !trees.has(c.tree) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
   if (bad.length) process.exitCode = 1;
   return bad.length ? bad.map(c => `unapproved: ${c.sha} ${c.subject}`) : [`ok: ${count(commits.length)}, each approved`];
 }
 
 function accept(hub, item, wtArg, base) {
-  const wt = worktreeOf(wtArg), s = store(hub, item), commits = commitsOf(wt, base);
-  // Once only, before any change was shown: a second run would accept commits nobody read.
-  if (s.data.acceptedAt || s.data.units.length) refuse(`${item} already has a record: accept runs once, when the level becomes very-low`);
+  const wt = worktreeOf(wtArg), s = store(hub, item);
+  // The first time it takes the branch as it is. After that only what was committed since leave: a run with no leave
+  // before it would accept commits nobody read.
+  const first = !s.data.acceptedAt && !s.data.units.length && !s.data.leftAt;
+  if (!first && !s.data.leftAt) refuse(`${item} already has a record and did not leave very-low since: accept takes only the commits made at another level`);
+  const commits = first ? commitsOf(wt, base) : commitsOf(wt, base).filter(c => { try { git(wt, ["merge-base", "--is-ancestor", c.sha, s.data.leftAt]); return false; } catch { return true; } });
   s.data.acceptedAt = new Date().toISOString();
-  s.data.accepted = commits.map(c => ({ sha: c.sha, hash: c.parent ? hashOf(wt, c.parent, c.sha) : null }));
+  delete s.data.leftAt;
+  s.data.accepted = [...s.data.accepted, ...commits.map(c => ({ sha: c.sha, hash: c.parents.length === 1 ? hashOf(wt, c.parent, c.sha) : null }))];
   s.save();
   return [`ok: ${count(commits.length)} accepted as ${commits.length === 1 ? "it is" : "they are"}`];
+}
+
+// The level stops being very-low: the head as it is now, so a later accept knows which commits came after.
+function leave(hub, item, wtArg) {
+  const wt = worktreeOf(wtArg), s = store(hub, item);
+  fs.mkdirSync(s.dir, { recursive: true });
+  s.data.leftAt = git(wt, ["rev-parse", "HEAD"]);
+  s.save();
+  return [`ok: ${item} left very-low at ${s.data.leftAt}`];
 }
 
 const okItem = id => /^[A-Za-z0-9_-]+$/.test(String(id));
@@ -345,12 +371,12 @@ function options(args) {
 
 async function main([cmd, hubArg, item, ...rest]) {
   if (cmd === "tool" && !hubArg) { const bin = pn.find(); return [bin ? `ok: ${bin}` : "missing: plannotator is not installed, neither on PATH nor in ~/.local/bin"]; }
-  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, stop: n => n === 0, check: n => n === 2 || n === 3, accept: n => n === 2 }[cmd];
+  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, stop: n => n === 0, check: n => n === 2 || n === 3, accept: n => n === 2, leave: n => n === 1 }[cmd];
   if (!arity || !hubArg || !arity(rest.length) || (cmd !== "stop" && !item) || (item && !okItem(item))) refuse(USAGE);
   const hub = path.resolve(hubArg);
   if (!fs.existsSync(hub)) refuse(`there is no folder ${hub}`);
   if (cmd === "start") return start(hub, item, rest[0], options(rest.slice(1)));
-  return { read, approve, stop, check, accept }[cmd](hub, item, ...rest);
+  return { read, approve, stop, check, accept, leave }[cmd](hub, item, ...rest);
 }
 
 if (process.argv[2] === "page") page(...process.argv.slice(3));

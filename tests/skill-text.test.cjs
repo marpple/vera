@@ -834,7 +834,10 @@ test("at very-low a worker commits only what the hub answered with COMMIT, and a
   assert.match(rule, /Orca's notice that the hub stopped without answering is not that answer \(rule 8\)/);
   // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
   assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
-  assert.match(rule, /For a split \(rule 2\), first write the patch of what remains and take it out of the worktree, then ask about the part that stays/);
+  // Rule 2's own `git reset --hard` would delete the part that stays, which is still uncommitted here.
+  assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --cached <patch> && git apply -R <patch>`[^\n]*then ask about the part that stays/);
+  assert.match(text, /While a decision of this rule waits, work on the parts it does not affect\./);
+  assert.match(body, /neither does a stop whose resolution leaves nothing to commit \(`git rebase --skip`\)/);
   assert.match(body, /`COMMIT` with no tree → the level is no longer very-low/);
   assert.match(body, /`CODE-CHANGES: <notes>` → [^\n]*ask again/);
   assert.match(body, /`UNCOMMIT: <sha>`[^\n]*`git reset --mixed <sha>~1`/);
@@ -863,10 +866,12 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
   assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`/);
   const change = section(text, "When the level changes, and cleanup");
+  assert.match(change, /\*\*From `very-low`\*\*: run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path>` for each item that has a worker/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first/);
   assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
   assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);
   assert.match(change, /\*\*From `very-low`\*\*[^\n]*reply `COMMIT` with no tree/);
-  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `start` again/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first[^\n]*Otherwise run `start` again/);
   const skill = read(path.join(skillDir, "SKILL.md"));
   assert.match(skill, /\| `ask` "review before commit", or a message "<item-id>: code review decided" \(only at `very-low`\) \| \[references\/code-review\.md\]/);
   assert.match(skill, /\n0\. At `very-low`: `codereview\.cjs check` first/);

@@ -379,8 +379,10 @@ test("a hub folder and a linked worktree with non-ASCII names and a space work, 
 // an edit that keeps a file's size within the same second would go unseen.
 test("an edit right after a commit that keeps the file's size is still seen", async () => {
   const ctx = setup();
+  await sleep(1000 - (Date.now() % 1000) + 20); // the commit and the edit below fall in one second
   write(ctx, "b.txt", "aaaa\n"); commit(ctx, "b");
   write(ctx, "b.txt", "bbbb\n");
+  await sleep(1100); // a copy of the index made now is newer than the edit: with its own time it would hide it
   assert.match((await start(ctx)).out, /^open: \S+ \(unit 1\)\nfiles:\nb\.txt \+1 -1$/);
   await run(ctx, ["stop", ctx.hub, "N1"]);
 });
@@ -399,4 +401,81 @@ test("showing and approving a change writes nothing into the repository's .git",
   assert.strictEqual(listing(), before);
   assert.strictEqual(commit(ctx, "b"), treeOf(ok.out));
   assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, "ok: 1 commit, each approved");
+});
+
+// The files of a real repository were committed long ago, so git does not hash them again and their blobs are only in
+// the repository. One run that takes two snapshots (start, finding an approval nobody read yet) must still read them.
+test("start after an approval nobody read answers approved, in a repository whose files are old", async () => {
+  const ctx = setup();
+  execFileSync("touch", ["-t", "202001010000", path.join(ctx.wt, "a.txt"), path.join(ctx.wt, ".gitignore")]);
+  await sleep(1100);
+  git(ctx.wt, "update-index", "--refresh");
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "approved", message: "" });
+  await sleep(500);
+  const again = await start(ctx);
+  assert.match(again.out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
+  assert.strictEqual(commit(ctx, "b"), treeOf(again.out));
+});
+
+test("a repository whose path holds a colon works", async () => {
+  const ctx = setup();
+  const wt = path.join(ctx.hub, "re:po");
+  execFileSync("git", ["clone", "-q", ctx.wt, wt]);
+  execFileSync("touch", ["-t", "202001010000", path.join(wt, "a.txt"), path.join(wt, ".gitignore")]);
+  await sleep(1100);
+  git(wt, "update-index", "--refresh");
+  const c = { ...ctx, wt };
+  write(c, "b.txt", "b\n");
+  assert.match((await start(c)).out, /^open: \S+ \(unit 1\)\nfiles:\nb\.txt \+1 -0$/);
+  await run(c, ["stop", ctx.hub, "N1"]);
+});
+
+// GitHub's "Update branch" puts a merge of the base on the PR's head. Nobody wrote it, so it is approved when its tree is
+// what git makes of its two parents, and not when someone changed a line in it.
+test("check accepts a merge of the base that git made by itself, and not one with a change of its own", async () => {
+  const ctx = setup();
+  await unit(ctx, "b.txt", "b\n");
+  git(ctx.wt, "switch", "-q", "main"); write(ctx, "c.txt", "theirs\n"); commit(ctx, "theirs");
+  git(ctx.wt, "switch", "-q", "feat/x");
+  git(ctx.wt, "merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feat/x", "main");
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, "ok: 2 commits, each approved");
+  git(ctx.wt, "switch", "-q", "main"); write(ctx, "d.txt", "theirs\n"); commit(ctx, "more");
+  git(ctx.wt, "switch", "-q", "feat/x");
+  git(ctx.wt, "merge", "-q", "--no-ff", "--no-commit", "main");
+  write(ctx, "b.txt", "slipped in\n");
+  commit(ctx, "Merge with a change");
+  const bad = await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"]);
+  assert.strictEqual(bad.code, 1);
+  assert.match(bad.out, /^unapproved: [0-9a-f]{40} Merge with a change$/);
+});
+
+test("leave marks where very-low ended, and accept then takes only the commits made since", async () => {
+  const ctx = setup();
+  await unit(ctx, "b.txt", "b\n");
+  write(ctx, "sneaked.txt", "x\n"); const sneaked = git(ctx.wt, "rev-parse", "HEAD"); commit(ctx, "sneaked in at very-low");
+  assert.match((await run(ctx, ["leave", ctx.hub, "N1", ctx.wt])).out, /^ok: N1 left very-low at [0-9a-f]{40}$/);
+  write(ctx, "c.txt", "c\n"); commit(ctx, "made at low");
+  assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).out, "ok: 1 commit accepted as it is");
+  const r = await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"]);
+  assert.match(r.out, /^unapproved: [0-9a-f]{40} sneaked in at very-low$/, "what very-low did not approve stays unapproved");
+  assert.notStrictEqual(sneaked, "");
+  assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).code, 2, "no second accept without a leave");
+});
+
+// A page this script could not see (closed) may still give its decision later: read and approve both take it.
+test("a decision that arrives from a page taken for closed is taken, by read and by approve", async () => {
+  for (const cmd of ["read", "approve"]) {
+    const ctx = setup();
+    write(ctx, "b.txt", "b\n");
+    await start(ctx);
+    const file = path.join(ctx.hub, "code-review", "N1", "record.json");
+    const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    rec.units[0].state = "closed";
+    fs.writeFileSync(file, JSON.stringify(rec));
+    decide(ctx, { decision: "annotated", message: "b.txt: no." });
+    await sleep(500);
+    assert.strictEqual((await run(ctx, [cmd, ctx.hub, "N1"])).out, "annotated: unit 1\nmessage:\nb.txt: no.", cmd);
+  }
 });
