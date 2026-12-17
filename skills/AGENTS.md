@@ -50,6 +50,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 |------|-------------|
 | `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem; installs nothing |
 | `latest.cjs` | Compares `VERSION` with `version` in `plugin.json` on `main` and prints one `update:` line, with the commands for this install, when `main` is newer; prints nothing otherwise, offline, or with `VERA_UPDATE_CHECK=0`; installs nothing |
+| `specreview.cjs` | Opens `spec.md` in Plannotator, when it is installed, for the developer to approve or annotate at `start.md` step 3, runs it detached, and reads the decision when the developer answers in the chat; prints `skipped:` without Plannotator; installs nothing |
 | `allow.cjs` | Writes a worker's permission rules for an autonomy level into its worktree, and takes them back |
 | `protocolhash.cjs` | Hashes the text a hub's `protocol.md` is written from, so a resumed hub can tell the worker protocol changed |
 | `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, reminds the hub of "After a compaction"; writes nothing, since the session may not be the hub, and prints nothing anywhere else |
@@ -86,7 +87,7 @@ Run `node --test` from the repo root. The tests that read these files are listed
 ### Common Patterns
 
 - Scripts are CommonJS (`.cjs`), use only Node's standard library, and run on Node 18.
-- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`); keep those words when you change a message.
+- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`, and `specreview.cjs`'s `open:`, `decided:`, `skipped:`, `failed:`, `decision:`, `feedback:`, `stopped:`, `nothing open:`); keep those words when you change a message.
 - Page labels live in per-language tables inside the two HTML templates (`ko`, `en`); a new label goes into both.
 
 ## Dependencies

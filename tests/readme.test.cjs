@@ -148,3 +148,17 @@ test("README's Update section describes the hub's update notice, its opt-out, th
     assert.ok(section.includes(needle), `Update section does not mention ${needle}`);
   }
 });
+
+// Plannotator is optional: the README says what it adds at the spec confirmation, outside the prerequisites, and the
+// preflight neither checks for it nor asks for it.
+test("README names Plannotator as optional, outside the prerequisites, and preflight.cjs does not check it", () => {
+  const text = readme();
+  const start = text.indexOf("\n### Prerequisites\n");
+  assert.ok(start > 0, "README has no Prerequisites section");
+  const section = text.slice(start, text.indexOf("\n### ", start + 1));
+  const list = section.split("\n").filter((l) => l.startsWith("- "));
+  assert.ok(list.length >= 4 && list.every((l) => !/plannotator/i.test(l)), "Plannotator is not in the prerequisites list");
+  assert.match(section, /\nOptional: with \[Plannotator\]\(https:\/\/github\.com\/backnotprop\/plannotator\) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it[^\n]*Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes\./);
+  const preflight = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "preflight.cjs"), "utf8");
+  assert.doesNotMatch(preflight, /plannotator/i);
+});
