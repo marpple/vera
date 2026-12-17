@@ -63,6 +63,7 @@ test("nothing under skills/ holds only on the author's machine", () => {
       }
       for (const [p] of line.matchAll(/(?:~|\$HOME|\$\{HOME\})\/[^\s"'`)]*/g)) {
         if (rel === "skills/hub/SKILL.md" && p === "~/orca/workspaces/<repo>") continue; // Orca's documented default
+        if (/^~\/\.local\/bin[,.:;]?$/.test(p)) continue; // where Plannotator's installer puts its binary, for every user
         found.push(`${rel}:${i + 1}: ${p}`);
       }
       for (const [w] of line.matchAll(/noslop|ddevkim|jaemin/gi)) found.push(`${rel}:${i + 1}: ${w}`);
@@ -139,16 +140,16 @@ test("dashboard.md's stage words are the page's en phase and stage labels", () =
 const STOP_LIST = ["drops a column or table", "spending money", "secrets or permission scopes",
   "unconditional force push", "`--admin`", "blocked the round before too"];
 
-test("SKILL.md has the autonomy section with its three levels and the six stops", () => {
+test("SKILL.md has the autonomy section with its four levels and the stops", () => {
   const section = read(path.join(skillDir, "SKILL.md")).match(/\n## Autonomy levels\n([\s\S]*?)(?=\n## )/);
   assert.ok(section, "SKILL.md has no '## Autonomy levels' section");
-  for (const level of ["`low`", "`medium`", "`high`"]) assert.ok(section[1].includes(level), `no ${level}`);
+  for (const level of ["`very-low`", "`low`", "`medium`", "`high`"]) assert.ok(section[1].includes(level), `no ${level}`);
   assert.deepStrictEqual(STOP_LIST.filter((s) => !section[1].includes(s)), [], "stop list entries missing");
 });
 
 test("the worker protocol has the autonomy level slot", () => {
   const protocol = read(path.join(refDir, "worker-spec.md")).match(/## Hub protocol[\s\S]*?\n```/)[0];
-  assert.match(protocol, /AUTONOMY: <low \| medium \| high>/);
+  assert.match(protocol, /AUTONOMY: <very-low \| low \| medium \| high>/);
 });
 
 test("cleanup removes and checks the allow list", () => {
@@ -587,7 +588,7 @@ test("SKILL.md runs latest.cjs at a new hub and a resume, and updates only with 
 
 // The autonomy level decides what the developer is asked for over the whole run, and it was one entry near the end of
 // the "keep these defaults?" list, by name alone: "keep all" never told them that other levels exist.
-const LEVELS = ["low", "medium", "high"];
+const LEVELS = ["very-low", "low", "medium", "high"];
 const settings = () => section(startText(), "The settings questions");
 const rowsOf = (text) => text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"))
   .map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
@@ -606,14 +607,15 @@ test("a new hub asks the autonomy level as its own question, after the spec and 
 test("the table the developer chooses a level from agrees with the Autonomy levels table", () => {
   const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels"));
   const shown = rowsOf(settings()).slice(0, 2 + LEVELS.length);
-  const ruleRow = { "Work plan": "Work plan", Walkthrough: "Walkthrough", "Product decisions": "Product decisions", Merge: "Merge" };
+  const ruleRow = { "Work plan": "Work plan", Code: "Code before each commit", Walkthrough: "Walkthrough", "Product decisions": "Product decisions", Merge: "Merge" };
   const columns = shown[0].slice(1);
   assert.deepStrictEqual(columns.map((c) => c.split(",")[0]), Object.keys(ruleRow));
   LEVELS.forEach((level, i) => {
     const row = shown[2 + i];
-    assert.match(row[0].toLowerCase(), new RegExp(`\\*\\*${level}\\*\\*`));
+    assert.match(row[0].toLowerCase(), new RegExp(`\\*\\*${level.replace("-", " ")}\\*\\*`));
     columns.forEach((c, j) => {
-      const cell = rule.find((r) => r[0] === ruleRow[c.split(",")[0]])[1 + i];
+      let cell = rule.find((r) => r[0] === ruleRow[c.split(",")[0]])[1 + i];
+      if (cell === "as Low") cell = rule.find((r) => r[0] === ruleRow[c.split(",")[0]])[2];
       const mark = cell.startsWith("the developer") ? "✋" : "🤖";
       assert.ok(row[1 + j].startsWith(mark), `${level}, ${c}: "${row[1 + j]}" against "${cell}"`);
     });
@@ -698,8 +700,8 @@ test("the plan is the last message of a turn, and only low waits for an answer",
   assert.match(text, /At `medium` and `high`[^\n]*do not wait[^\n]*in the message that ends the turn in which you started the workers/);
   const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels")).find((r) => r[0] === "Work plan");
   assert.ok(rule, "SKILL.md has no Work plan row");
-  assert.match(rule[1], /^the developer approves it before any worker starts/);
-  for (const cell of rule.slice(2)) assert.match(cell, /^you start, and show it/);
+  for (const cell of rule.slice(1, 3)) assert.match(cell, /^the developer approves it before any worker starts/);
+  for (const cell of rule.slice(3)) assert.match(cell, /^you start, and show it/);
 });
 
 // Step 6 ended its turn with the remaining product decisions, so the plan would have been the text before a question.
@@ -797,4 +799,108 @@ test("what the developer must read is in the question itself or in a message tha
   assert.match(skill.split("\n").find((l) => l.startsWith("| `question` from a worker |")), /ask the developer \(background, in the question itself,/);
   // A first call can come back annotated before the level and the other defaults were ever asked: those still follow.
   assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open, together with any question of this step you have not asked yet \|/);
+});
+
+// very-low: the developer reads each change before the worker commits it (issue #81). The level is `low` plus that one
+// thing, so the steps that say "at `low`" are not repeated; codereview.cjs keeps the record that makes a commit approved.
+const codeReview = () => read(path.join(refDir, "code-review.md"));
+
+test("very-low is low plus the review before each commit, and is never the default", () => {
+  const levels = section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels");
+  assert.match(levels, /`very-low` is `low` plus one thing, the review before each commit: wherever this skill says "at `low`", it holds at `very-low` too/);
+  assert.match(levels, /\(default `low`\)/);
+  const row = rowsOf(levels).find((r) => r[0] === "Code before each commit");
+  assert.match(row[1], /^the developer approves each change before the worker commits it/);
+  for (const cell of row.slice(2)) assert.doesNotMatch(cell, /^the developer/);
+  assert.match(settings(), /`low` first and recommended, then the others in the table's order\. These four are all a question holds: add no other option/);
+  assert.match(settings(), /At the start, a skipped or unclear answer is `low`/);
+  const protocol = read(path.join(refDir, "worker-spec.md"));
+  assert.match(protocol, /Very-low is low plus rule 14: wherever this protocol says low, it holds at very-low too/);
+});
+
+test("at very-low a worker commits only what the hub answered with COMMIT, and a worker under the old protocol is not broken", () => {
+  const rule = read(path.join(refDir, "worker-spec.md")).split("\n").find((l) => l.startsWith("14. REVIEW BEFORE EACH COMMIT."));
+  assert.ok(rule, "no rule 14");
+  const text = read(path.join(refDir, "worker-spec.md"));
+  const body = text.slice(text.indexOf("14. REVIEW BEFORE EACH COMMIT."), text.indexOf("\n```", text.indexOf("14. REVIEW BEFORE EACH COMMIT.")));
+  assert.match(rule, /Only while the level in rule 13 is very-low; at every other level this rule asks nothing/);
+  assert.match(rule, /never make a commit the hub has not answered with `COMMIT`/);
+  assert.match(rule, /leave all of it uncommitted, `orca orchestration ask --question "<item-id>: review before commit: /);
+  assert.match(rule, /Change nothing in the worktree until the reply/);
+  assert.match(body, /`COMMIT: <tree>` → `git add -A && git write-tree` must print `<tree>`[^\n]*commit nothing and ask again[^\n]*`git rev-parse HEAD\^\{tree\}`: it must print `<tree>` too[^\n]*`git reset --mixed HEAD~1` and ask again/);
+  // In a sandbox hub the worker asked, got Orca's notice that the hub had stopped without answering and that it should
+  // decide itself, and committed twice. The hub stops like that every time it waits for the developer.
+  assert.match(text, /8\. DECISIONS\.[^\n]*While the hub waits for <the developer>, Orca may tell you that your coordinator stopped without answering and that you should decide it yourself\. That notice is not an answer to any `ask` of this protocol: do nothing the answer was to allow, and end your turn again/);
+  assert.match(rule, /Orca's notice that the hub stopped without answering is not that answer \(rule 8\)/);
+  // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
+  assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
+  // Rule 2's own `git reset --hard` would delete the part that stays, which is still uncommitted here.
+  assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --cached <patch> && git apply -R <patch>`[^\n]*then ask about the part that stays/);
+  assert.match(text, /While a decision of this rule waits, work on the parts it does not affect\./);
+  assert.match(body, /neither does a stop whose resolution leaves nothing to commit \(`git rebase --skip`\)/);
+  assert.match(body, /`COMMIT` with no tree → the level is no longer very-low/);
+  assert.match(body, /`CODE-CHANGES: <notes>` → [^\n]*ask again/);
+  assert.match(body, /`UNCOMMIT: <sha>`[^\n]*`git reset --mixed <sha>~1`/);
+  assert.match(body, /Commits you made before the level became very-low stay as they are, unless the hub names one with `UNCOMMIT`/);
+  assert.match(body, /After `APPROVED`, every later change \(rules 6d, 6f, 9, 11\) is asked the same way, before its commit and its push/);
+});
+
+test("the hub shows each change, replies COMMIT only for a recorded approval, and keeps the wait in state.js", () => {
+  const text = codeReview();
+  assert.match(text, /Only that record makes a commit approved\. An approval that only your summary holds is not one/);
+  const ask = section(text, "A worker asks \"review before commit\"");
+  assert.match(ask, /`\{ id: "CODE-<item-id>", status: "open", text: [^\n]*items: \["<item-id>"\] \}`/);
+  assert.match(ask, /codereview\.cjs start <hub> <item-id> <worktree path> --title "[^"]*" --run <runId>` \(on the Claude app, without `--run`\)/);
+  assert.match(ask, /Show it in the message that ends your turn, with no question tool after it/);
+  assert.match(ask, /`chat: \(unit <n>\) <why>`: there is no page/);
+  const decision = section(text, "The decision");
+  assert.match(decision, /run `node <this skill's folder>\/scripts\/codereview\.cjs read <hub> <item-id>` first/);
+  assert.match(decision, /\| `approved: unit <n>`, then `commit: <tree>` \| Reply `COMMIT: <tree>`/);
+  assert.match(decision, /\| `annotated: unit <n>` \| Reply `CODE-CHANGES: /);
+  assert.match(decision, /\| `closed:` \| The page ended without a decision\. That is not an approval/);
+  assert.match(decision, /\| `changed:` \| The worktree changed after it was shown, so nothing is approved/);
+  assert.match(decision, /Silence, "looks good" about something else, an answer to another question, and a closed page are not approvals/);
+  // In a sandbox hub, seven decided pages stayed open as tabs beside the dashboard.
+  assert.match(decision, /After each reply, close that unit's tab when you opened one \(`orca tab close --page <the page id that tab create printed>`/);
+  const every = section(text, "Every commit approved");
+  assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
+  assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`/);
+  const change = section(text, "When the level changes, and cleanup");
+  assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path> origin\/<base>` for each item that has a worker/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first/);
+  // Lowered first, the hub would answer the worker's next ask with a plain COMMIT, and the unread commit would come back.
+  assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run/);
+  assert.match(change, /the level stays `very-low` until that commit is read: do "Every commit approved" for it, then run `leave` again/);
+  assert.match(read(path.join(skillDir, "SKILL.md")), /A change from `very-low` does the \*\*From `very-low`\*\* item of \[references\/code-review\.md\]\(references\/code-review\.md\), "When the level changes, and cleanup", before any of this, and a change to `very-low` does its \*\*To `very-low`\*\* item after it/);
+  assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
+  assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);
+  assert.match(change, /\*\*From `very-low`\*\*[^\n]*reply `COMMIT` with no tree/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first[^\n]*Otherwise run `start` again/);
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  assert.match(skill, /\| `ask` "review before commit", or a message "<item-id>: code review decided" \(only at `very-low`\) \| \[references\/code-review\.md\]/);
+  assert.match(skill, /\n0\. At `very-low`: `codereview\.cjs check` first/);
+  assert.match(skill, /\| `code-review\/<item-id>\/` \| `scripts\/codereview\.cjs`, only at `very-low`/);
+  assert.match(read(path.join(refDir, "walkthrough.md")), /At `very-low`, first run `codereview\.cjs check`/);
+  assert.match(read(path.join(refDir, "merging.md")), /at `very-low`, for which `codereview\.cjs check` with `origin\/<branch>` as its head prints `ok:`/);
+  assert.match(read(path.join(refDir, "cleanup.md")), /At `very-low`, first `node <skill folder>\/scripts\/codereview\.cjs stop <hub> <item-id>`/);
+});
+
+test("Plannotator is offered only when very-low is chosen and it is missing, and installed only on an explicit yes", () => {
+  const offer = section(codeReview(), "Plannotator, asked once");
+  assert.match(offer, /Right after the developer chooses `very-low`[^\n]*and at no other level, run `node <this skill's folder>\/scripts\/codereview\.cjs tool`/);
+  assert.match(offer, /`ok: <path>`: it is installed\. Ask nothing/);
+  assert.match(offer, /`missing:`: ask once for this hub, with all of this in the question itself/);
+  assert.match(offer, /Install only on an explicit yes to this question: a skipped or unclear answer is "review in the chat"/);
+  assert.match(offer, /`curl -fsSL https:\/\/plannotator\.ai\/install\.sh \| bash -s -- --minimal`/);
+  assert.match(offer, /no hook, skill, or setting is added to any agent/);
+  assert.match(offer, /go on in the chat: never retry by yourself, and never install it another way/);
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  assert.match(step3, /When the answer is `very-low`, and only then, do \[code-review\.md\]\(code-review\.md\), "Plannotator, asked once"/);
+  // No other file tells the hub to install anything.
+  for (const f of docs()) if (path.basename(f) !== "code-review.md") assert.doesNotMatch(read(f), /install\.sh/, path.basename(f));
+  const agents = read(path.join(root, "AGENTS.md"));
+  assert.match(agents, /installs only after the developer said yes to that question/);
+  assert.match(agents, /it never becomes a prerequisite, and `preflight\.cjs` does not check it/);
+  assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /plannotator/i);
 });

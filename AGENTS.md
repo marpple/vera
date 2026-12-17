@@ -23,7 +23,7 @@ Three folders have their own guide, with a table of the files in them: `skills/A
 
 ## Portability
 
-Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or local tools beyond the prerequisites in `README.md`. `tests/skill-text.test.cjs` checks for the common cases. `README.md` holds no Hangul.
+Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or local tools beyond the prerequisites in `README.md`. One kind of tool may go beyond them: an optional one that the skill uses only when it finds it, works without, and installs only after the developer said yes to that question. Today that is Plannotator, which `skills/hub/scripts/plannotator.cjs` finds; it never becomes a prerequisite, and `preflight.cjs` does not check it. `tests/skill-text.test.cjs` checks for the common cases. `README.md` holds no Hangul.
 
 ## Language
 

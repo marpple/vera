@@ -206,8 +206,8 @@ const L10N = {
     checkH: "PR별 체크포인트: 칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
     rosterH: "작업자", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
-    hubGoes: "허브가 이어서 진행", level: { medium: "자율 단계: 중간", high: "자율 단계: 높음" },
-    levelTip: { medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
+    hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
+    levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
     nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
@@ -249,8 +249,8 @@ const L10N = {
     checkH: "Checkpoints per PR: click a box to open the walkthrough or PR", thPr: "PR", thLane: "Lane",
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
     rosterH: "Workers", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
-    hubGoes: "Hub carries on", level: { medium: "Autonomy: medium", high: "Autonomy: high" },
-    levelTip: { medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
+    hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
+    levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
     nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
@@ -270,7 +270,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const app = document.getElementById("app");
 const onMain = i => i.base === "main";
 const waitsApproval = i => i.status === "ready" && onMain(i) && !i.walkPending && !i.reviewPending;
-// state.js autonomy: "low" (default), "medium" (the hub carries walkthroughs on), "high" (it also merges ready PRs on main).
+// state.js autonomy: "very-low" (as low for everything below; only the header names it), "low" (default), "medium" (the hub carries walkthroughs on), "high" (it also merges ready PRs on main).
 let LEVEL = "low";
 const hubLed = i => (LEVEL !== "low" && i.status === "walk") || (LEVEL === "high" && waitsApproval(i));
 const yours = i => waitsApproval(i) && !hubLed(i);
@@ -359,6 +359,7 @@ function render() {
   }
   document.title = T.docTitle(S.title);
   LEVEL = ["medium", "high"].includes(S.autonomy) ? S.autonomy : "low";
+  const SHOWN = S.autonomy === "very-low" ? "very-low" : LEVEL;
   for (const k of ["lanes", "workers", "decisions", "log"]) if (!Array.isArray(S[k])) S[k] = [];
   for (const l of S.lanes) if (!Array.isArray(l.items)) l.items = [];
   const W = (L && L.workers) || {}, P = (L && L.prs) || {}, NEW = (L && L.discovered) || {};
@@ -548,7 +549,7 @@ function render() {
 ${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
 ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
-<div class="meta"><span>${T.meta(esc(S.title), esc(S.owner), esc(S.baseSha))}${typeof S.project === "string" && S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages ? ` · ${T.projectStage(S.stage, S.stages, esc(S.project))}` : ""}${LEVEL === "low" ? "" : ` · <span title="${esc(T.levelTip[LEVEL])}">${T.level[LEVEL]}</span>`}</span><span>${hubAt} · ${sync}${syncErr}</span></div>
+<div class="meta"><span>${T.meta(esc(S.title), esc(S.owner), esc(S.baseSha))}${typeof S.project === "string" && S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages ? ` · ${T.projectStage(S.stage, S.stages, esc(S.project))}` : ""}${SHOWN === "low" ? "" : ` · <span title="${esc(T.levelTip[SHOWN])}">${T.level[SHOWN]}</span>`}</span><span>${hubAt} · ${sync}${syncErr}</span></div>
 ${now}
 <h1>${esc(headline)}</h1>
 ${asks}
