@@ -606,7 +606,7 @@ test("a new hub asks the autonomy level as its own question, after the spec and 
 test("the table the developer chooses a level from agrees with the Autonomy levels table", () => {
   const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels"));
   const shown = rowsOf(settings()).slice(0, 2 + LEVELS.length);
-  const ruleRow = { Walkthrough: "Walkthrough", "Product decisions": "Product decisions", Merge: "Merge" };
+  const ruleRow = { "Work plan": "Work plan", Walkthrough: "Walkthrough", "Product decisions": "Product decisions", Merge: "Merge" };
   const columns = shown[0].slice(1);
   assert.deepStrictEqual(columns.map((c) => c.split(",")[0]), Object.keys(ruleRow));
   LEVELS.forEach((level, i) => {
@@ -670,6 +670,47 @@ test("protocol.md keeps the sentence about the low level's prompts at every leve
   assert.match(read(path.join(refDir, "worker-spec.md")), /> At low, right before `git push`/);
   // A resume writes it again by the same step.
   assert.match(read(path.join(skillDir, "SKILL.md")), /Write `<hub>\/protocol\.new\.md` as step 5 in \[start\.md\]\(references\/start\.md\) writes `protocol\.md`/);
+});
+
+// The split, the order, and the worker count were seen only on the dashboard, after workers had started on them. At low the
+// developer approves them first. The wait is an open decision in state.js, so a resume or a compaction still finds it.
+const plan = () => section(startText(), "The work plan");
+
+test("at low no worker starts before the developer approved the plan, and the wait is kept in state.js", () => {
+  const start = startText();
+  const step = (n) => start.split("\n").find((l) => l.startsWith(`${n}. **`));
+  assert.match(step(5), /at `low`, the open `PLAN` decision \("The work plan" below\)/);
+  assert.match(step(6), /^6\. \*\*Start items that can start\*\*, but none while the `PLAN` decision is open \("The work plan" below\): up to the cap/);
+  const text = plan();
+  assert.match(text, /`\{ id: "PLAN", status: "open", text: [^\n]*options: [^\n]*recommend: [^\n]*items: \[<every item id>\] \}`/);
+  assert.match(text, /While it is open, start no worker: not from step 6, not from the loop, not on a resume/);
+  assert.match(text, /Silence, a skipped or unclear answer, a question, and an answer to something else are not an approval/);
+  assert.match(text, /After a resume or a compaction with `PLAN` still open, show the plan again/);
+  assert.match(text, /No `PLAN` decision in `state\.js` means there is nothing to approve/);
+});
+
+test("the plan is the last message of a turn, and only low waits for an answer", () => {
+  const text = plan();
+  assert.match(text, /as the last message of your turn, with no question tool after it/);
+  assert.match(text, /one line per item, in the order they start: its id, its outcome, and what it waits for/);
+  assert.match(text, /which items start first and how many workers run at a time/);
+  assert.match(text, /At `medium` and `high`[^\n]*do not wait[^\n]*in the message that ends the turn in which you started the workers/);
+  const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels")).find((r) => r[0] === "Work plan");
+  assert.ok(rule, "SKILL.md has no Work plan row");
+  assert.match(rule[1], /^the developer approves it before any worker starts/);
+  for (const cell of rule.slice(2)) assert.match(cell, /^you start, and show it/);
+});
+
+test("a level change before the first worker settles or adds the plan approval", () => {
+  assert.match(plan(), /raises the level while `PLAN` is open[^\n]*set it to `answered` with their words/);
+  assert.match(plan(), /lowers it to `low` before any worker started[^\n]*add `PLAN`/);
+});
+
+test("the resume, the handover, and the loop's starts point at the plan approval", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const later = skill.split("\n").find((l) => l.startsWith("A new hub goes on after step 1"));
+  assert.match(later, /While the `PLAN` decision in `state\.js` is open, no worker starts, after a resume or a compaction either/);
+  assert.match(read(path.join(refDir, "handover.md")), /At `low` they have not seen the plan yet: \[start\.md\]\(start\.md\), "The work plan"/);
 });
 
 // Plannotator is optional (AGENTS.md, "Portability"). When it is installed, step 3 opens spec.md in it through

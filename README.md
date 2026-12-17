@@ -87,6 +87,7 @@ Your session asks for the first two of these, with the decisions the first PRs n
 
 - confirmation of the spec it wrote from your discussion,
 - once, how much you want to check yourself, with what you check at each of the three [autonomy levels](#autonomy-levels) side by side, and whether to keep its other defaults (the worker agent, how many workers run at a time, the PR assignee),
+- approval of the work plan: how the feature is split into PRs, in what order, and how many workers run at a time,
 - product decisions it should not guess,
 - a walkthrough of each PR before the PR opens,
 - approval of each merge,
@@ -122,6 +123,7 @@ You choose the level when you confirm the spec, and Low is the recommended one. 
 
 | What | **Low** (default) | **Medium** | **High** |
 |---|---|---|---|
+| Work plan | you approve it before any worker starts | the hub starts and shows it | the hub starts and shows it |
 | Product decisions | you answer | you answer | the hub decides by its recommendation and records it |
 | Walkthrough | you approve it before the PR opens | the hub approves it once the review passes; you read it with the merge approval | the hub approves it once the review passes; the final report links it |
 | PR opens | after your walkthrough approval | once the review passes | once the review passes |

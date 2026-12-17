@@ -44,7 +44,7 @@ You were invoked with the slug of a hub folder that holds `ready.md` and no `sta
 
 1. `mv <hub>/ready.md <hub>/taken.md`. It succeeds for one session only. When it fails because the file is gone, another session took the hub: say so and stop.
 2. Read `spec.md` and `taken.md` whole. Write to the developer in the `Language:` it names from your first message on, since they have written nothing to you yet, and set `lang` from it. Tell them in one sentence that the hub runs here.
-3. Go on with steps 4-6 of [start.md](start.md). Do not repeat steps 2 and 3: the developer confirmed the spec. Read the code the plan depends on, from the H lines. In step 5, the answers and the S lines of `spec.md` become the `answered` decisions and the standing choices. When `spec.md` starts with a `Project:` line, this hub is a stage: step 5 also writes the fields that [staging.md](staging.md), "Starting a stage", names.
+3. Go on with steps 4-6 of [start.md](start.md). Do not repeat steps 2 and 3: the developer confirmed the spec. At `low` they have not seen the plan yet: [start.md](start.md), "The work plan", says how they approve it. Read the code the plan depends on, from the H lines. In step 5, the answers and the S lines of `spec.md` become the `answered` decisions and the standing choices. When `spec.md` starts with a `Project:` line, this hub is a stage: step 5 also writes the fields that [staging.md](staging.md), "Starting a stage", names.
 
 You never hand this hub over again ("Who hands over").
 
