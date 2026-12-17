@@ -85,7 +85,7 @@ Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>` 
 
 1. Lead your message with the item id, the outcome sentence, and the page URL.
 2. Walk the developer through the seven steps in order, naming the step they should look at ("node 3 of step 3, Execution flow"): purpose and intent and where this PR sits, then the structure map, then the execution flow node by node with each `file:line`, then how it was built and why, then which tests prove which spec line, then the risks and what the reviewer found. Your message adds what the page cannot: how the pieces connect and why. Do not paste the page back into the chat.
-3. Ask (AskUserQuestion, or a numbered list on a runtime without it), in the developer's language: approve and open the PR · I have a question · something needs a fix · park it (**Open the PR (approve)** · **I have a question** · **Something needs a fix** · **Park it**).
+3. End the message with the four choices as a numbered list, in the developer's language: approve and open the PR · I have a question · something needs a fix · park it (**Open the PR (approve)** · **I have a question** · **Something needs a fix** · **Park it**). Then end your turn: no AskUserQuestion and no other tool call after this message (on the Claude app, start `sync.cjs --wait` before you write it). The developer answers in the chat, with a number or in their own words. Text written in the same message as an AskUserQuestion call may never reach the developer ([SKILL.md](../SKILL.md), "Asking without stalling"), so steps 1-3 are one message, and it is the last thing you write in the turn.
 
 ## Questions and answers
 
@@ -96,7 +96,7 @@ The developer may ask as many questions as they need, in any order, before the a
 - Append each answer you gave yourself to `qa` (`{ q, a, refs }`; the worker appends its own): in a `node - <<'QA'` heredoc as in the template, load the file, push the entry, write it back with `JSON.stringify`. The open page shows it within 5 s, under Q&A, so the record stays with the walkthrough.
 - A question that turns out to be a product decision goes through the decision flow (SKILL.md, `question` row); one that reveals a defect becomes a change request.
 
-After answering, ask the same four-way question again. Approval comes only from an explicit answer about this item ("open the PR", "approved", choosing that option, or the same intent in any language). "looks good", silence, or approval of a different item is not approval: ask. An approval that carries a comment is read as in [merging.md](merging.md), "Approval": a change they want now is **Changes** below, not **Approved**; work for later is logged as a follow-up and the approval counts; a question is answered first.
+After answering, end that message with the four choices again, as step 3 above does. Approval comes only from an explicit answer about this item ("open the PR", "approved", the number of that choice when your last numbered list to the developer was this item's, or the same intent in any language). "looks good", silence, or approval of a different item is not approval: ask. An approval that carries a comment is read as in [merging.md](merging.md), "Approval": a change they want now is **Changes** below, not **Approved**; work for later is logged as a follow-up and the approval counts; a question is answered first.
 
 ## The answer
 
@@ -119,6 +119,6 @@ The merge approval message links the latest round and lists the `changes` of eve
 
 ## An open PR without an approved walkthrough
 
-Two cases reach here: an upgraded hub's open PRs (`walkPending: true`, [upgrade.md](upgrade.md)), and a worker that pushed before approval (a `pr-open` with no phase 5). The second breaks top rule 4: tell the developer and ask whether to walk through it now (recommended) or close the PR.
+Two cases reach here: an upgraded hub's open PRs (`walkPending: true`, [upgrade.md](upgrade.md)), and a worker that pushed before approval (a `pr-open` with no phase 5). The second breaks top rule 4: tell the developer and ask whether to walk through it now (recommended) or close the PR, with what happened in the question itself ([SKILL.md](../SKILL.md), "Asking without stalling").
 
 To walk through an open PR: set `walkPending: true`, and `send` the worker "<id>: write walkthrough round <n> for your open PR at its head and ask 'ready for review' (protocol rule 6e)". Note the item's previous status in the log line and follow this file from "Check it, then have it reviewed" (an item that also has `reviewPending` gets its review here). On approval: as in "The answer", "Approved" (PR already open). The worker answers with `worker_done` "follow-up: walkthrough" (protocol rule 6e). The dashboard does not list an item with `walkPending` or `reviewPending` for merge approval.
