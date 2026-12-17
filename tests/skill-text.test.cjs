@@ -866,7 +866,7 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
   assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`/);
   const change = section(text, "When the level changes, and cleanup");
-  assert.match(change, /\*\*From `very-low`\*\*: run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path>` for each item that has a worker/);
+  assert.match(change, /\*\*From `very-low`\*\*: run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path> origin\/<base>` for each item that has a worker/);
   assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first/);
   assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
   assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);

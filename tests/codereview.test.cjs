@@ -455,8 +455,13 @@ test("leave marks where very-low ended, and accept then takes only the commits m
   const ctx = setup();
   await unit(ctx, "b.txt", "b\n");
   write(ctx, "sneaked.txt", "x\n"); const sneaked = git(ctx.wt, "rev-parse", "HEAD"); commit(ctx, "sneaked in at very-low");
-  assert.match((await run(ctx, ["leave", ctx.hub, "N1", ctx.wt])).out, /^ok: N1 left very-low at [0-9a-f]{40}$/);
+  assert.match((await run(ctx, ["leave", ctx.hub, "N1", ctx.wt, "main"])).out, /^ok: N1 left very-low at [0-9a-f]{40}$/);
+  // The base moves and the worker rebases at low: every commit gets a new name, and the unread one is still unread.
+  git(ctx.wt, "switch", "-q", "main"); write(ctx, "base.txt", "theirs\n"); commit(ctx, "theirs");
+  git(ctx.wt, "switch", "-q", "feat/x"); git(ctx.wt, "rebase", "-q", "main");
   write(ctx, "c.txt", "c\n"); commit(ctx, "made at low");
+  // a second leave by mistake does not move the mark past the commit made at low
+  await run(ctx, ["leave", ctx.hub, "N1", ctx.wt, "main"]);
   assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).out, "ok: 1 commit accepted as it is");
   const r = await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"]);
   assert.match(r.out, /^unapproved: [0-9a-f]{40} sneaked in at very-low$/, "what very-low did not approve stays unapproved");
@@ -478,4 +483,17 @@ test("a decision that arrives from a page taken for closed is taken, by read and
     await sleep(500);
     assert.strictEqual((await run(ctx, [cmd, ctx.hub, "N1"])).out, "annotated: unit 1\nmessage:\nb.txt: no.", cmd);
   }
+});
+
+// The developer closed the page without deciding and then said yes in the chat: that approval is recorded.
+test("after a page closed without a decision, the chat's approval is recorded", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "dismissed", message: "" });
+  await sleep(500);
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^closed: unit 1/);
+  const ok = await run(ctx, ["approve", ctx.hub, "N1"]);
+  assert.match(ok.out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
+  assert.strictEqual(commit(ctx, "b"), treeOf(ok.out));
 });
