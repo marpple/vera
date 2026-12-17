@@ -696,8 +696,40 @@ test("step 3 opens the spec in Plannotator through specreview.cjs and reads it o
   assert.match(block, /Run `start` only until `spec\.md` records the spec as confirmed, a resume included\./);
   assert.match(block, /Before you leave this step, run `node <this skill's folder>\/scripts\/specreview\.cjs stop <hub>`, so that no page stays open/);
   assert.doesNotMatch(block, /run_in_background|Monitor|sleep/, "no runtime-only way to wait");
-  assert.match(step3, /- Is the spec summary right \(3-6 lines, plus the open questions\)\? With the spec open in Plannotator \(below\), ask instead whether `spec\.md` is right as they approved or annotated it in that tab, and still show the summary\./);
+  assert.match(step3, /With the spec open in Plannotator \(below\), ask instead whether `spec\.md` is right as they approved or annotated it in that tab, with the summary still in the question\./);
   const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| `spec-review/` |"));
   assert.ok(row, "the hub folder table has no spec-review/ row");
   assert.match(row, /`scripts\/specreview\.cjs`, only when Plannotator is installed/);
+});
+
+// In sandbox hubs on Claude Code, a response that called AskUserQuestion held the text written before the call in only 4 of
+// 24 cases; the rest held a one-line summary in its place, so the spec summary written above its question never reached the
+// developer. Every response that ended a turn with no tool call held its text (192 of 192). So what the developer must read
+// goes in the question itself, or in a message that ends the turn.
+test("what the developer must read is in the question itself or in a message that ends the turn, never only before a question", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const asking = skill.split("\n").find((l) => l.startsWith("**Asking without stalling.**"));
+  assert.match(asking, /What the developer must read to answer goes in the question itself \(its text and its options\), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them/);
+  assert.match(asking, /A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat/);
+  assert.doesNotMatch(asking, /put only the four-way question in AskUserQuestion/);
+
+  const show = section(read(path.join(refDir, "walkthrough.md")), "Show it to the developer");
+  assert.match(show, /3\. End the message with the four choices as a numbered list, in the developer's language/);
+  assert.match(show, /Then end your turn: no AskUserQuestion and no other tool call after this message \(on the Claude app, start `sync\.cjs --wait` before you write it\)/);
+  assert.match(show, /so steps 1-3 are one message, and it is the last thing you write in the turn/);
+  assert.doesNotMatch(show, /Ask \(AskUserQuestion/);
+  const qa = section(read(path.join(refDir, "walkthrough.md")), "Questions and answers");
+  assert.match(qa, /After answering, end that message with the four choices again, as step 3 above does\./);
+  assert.doesNotMatch(qa, /four-way question/);
+  // A bare number answers only the latest numbered list: another item's list may have come in between.
+  assert.match(qa, /the number of that choice when your last numbered list to the developer was this item's/);
+
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  assert.match(step3, /- Is the spec summary right\? Put the summary \(3-6 lines, plus the open questions\) in the question itself, never only in your message before it/);
+  assert.match(step3, /Keep the summary in the question, so a developer can also answer from the chat alone\./);
+  assert.match(step3, /show the two constraint lines with the document each came from in the question itself/);
+  assert.match(skill.split("\n").find((l) => l.startsWith("| `question` from a worker |")), /ask the developer \(background, in the question itself,/);
+  // A first call can come back annotated before the level and the other defaults were ever asked: those still follow.
+  assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open, together with any question of this step you have not asked yet \|/);
 });
