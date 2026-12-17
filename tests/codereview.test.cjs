@@ -370,7 +370,9 @@ test("a hub folder and a linked worktree with non-ASCII names and a space work, 
   decide(c, { decision: "approved", message: "" });
   const ok = await run(c, ["read", hub, "N1"], env);
   assert.strictEqual(commit(c, "b"), treeOf(ok.out));
-  assert.strictEqual((await run(c, ["check", hub, "N1", wt.normalize("NFD"), "main"], env)).out, "ok: 1 commit, each approved");
+  assert.strictEqual((await run(c, ["check", hub, "N1", wt, "main"], env)).out, "ok: 1 commit, each approved");
+  // macOS finds a folder by either form of its name, and git answers with the one on disk: the same worktree, not another.
+  if (process.platform === "darwin") assert.strictEqual((await run(c, ["check", hub, "N1", wt.normalize("NFD"), "main"], env)).out, "ok: 1 commit, each approved");
 });
 
 // git trusts an index entry only when it is older than the index file. A copy of the index is newer than every entry, so
