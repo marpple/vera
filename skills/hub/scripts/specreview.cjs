@@ -10,7 +10,7 @@
 // the developer answers in the chat. It waits for the page's address and prints one line:
 //   "open: <url> (round <n>)"   the page is up; the same line again while that round's page is open on the same spec.md
 //   "decided: round <n> ..."    that round already has a decision: run read
-//   "skipped: ..."              plannotator is not on PATH
+//   "skipped: ..."              plannotator is not installed: neither on PATH nor in ~/.local/bin
 //   "failed: ..."               it did not start; the reason and the end of its log follow. Exits 1
 // When spec.md changed since the open round's page started, start ends that page and opens the next round on the new text.
 // read prints "decision: approved|annotated|dismissed (round <n>...)", then "feedback:" and the developer's words when
@@ -19,10 +19,11 @@
 // "nothing open: ...", or "decided: ..." when a decision came first. A usage error prints "refused: ..." and exits 2.
 //   VERA_SPEC_REVIEW_WAIT_MS: how long start waits for the address, 10000 by default; VERA_SPEC_REVIEW_GRACE_MS: how
 //   long read waits for a decision on its way from a page that is still open, 4000 by default (tests).
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const pn = require("./plannotator.cjs");
 
 const WAIT_MS = Math.min(Math.max(Number(process.env.VERA_SPEC_REVIEW_WAIT_MS) || 10000, 100), 60000);
 const GRACE_MS = Math.min(Math.max(Number(process.env.VERA_SPEC_REVIEW_GRACE_MS) || 4000, 100), 60000);
@@ -49,18 +50,6 @@ const result = n => path.join(dir, `r${n}.json`);
 const logOf = n => path.join(dir, `r${n}.log`);
 const readyOf = n => path.join(dir, `r${n}.ready`);
 
-// The plannotator executable on PATH, or null.
-function which(name) {
-  for (const d of (process.env.PATH || "").split(path.delimiter)) {
-    if (!d) continue;
-    const f = path.join(d, name);
-    try {
-      if (fs.statSync(f).isFile()) { fs.accessSync(f, fs.constants.X_OK); return f; }
-    } catch { /* not here */ }
-  }
-  return null;
-}
-
 const specHash = () => { try { return crypto.createHash("sha1").update(fs.readFileSync(spec)).digest("hex"); } catch { return null; } };
 const real = f => { try { return fs.realpathSync(f); } catch { return f; } };
 
@@ -82,103 +71,18 @@ function decisionOf(n) {
 // "dismissed": after this script ends a page, only an approval, notes, or a closed tab came from the developer.
 const theirs = d => d && !(d.decision === "dismissed" && !d.closedBy);
 
-function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } }
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-// One request to the page; resolves { status, body } once it answers, or null on an error or after 2 s. Plannotator
-// prints a localhost address but may listen on 127.0.0.1 alone, and Node 18 can resolve localhost to ::1 first, so both
-// loopback forms are tried. Only a local http page is ever asked: the one start opened.
-async function ask(url, route, method) {
-  let u;
-  try { u = new URL(route, url); } catch { return null; }
-  if (u.protocol !== "http:") return null;
-  const hosts = u.hostname === "localhost" ? ["127.0.0.1", "[::1]"] : [u.hostname];
-  for (const host of hosts) {
-    const v = new URL(u.href);
-    v.hostname = host;
-    const got = await new Promise(resolve => {
-      let req;
-      const timer = setTimeout(() => { if (req) req.destroy(); resolve(null); }, 2000);
-      const done = r => { clearTimeout(timer); resolve(r); };
-      try {
-        req = require("node:http").request(v, { method }, res => {
-          let body = "";
-          res.setEncoding("utf8");
-          res.on("data", c => { if (body.length < 65536) body += c; });
-          res.on("end", () => done({ status: res.statusCode, body }));
-        });
-        req.on("error", () => done(null));
-        req.end();
-      } catch { done(null); }
-    });
-    if (got) return got;
-  }
-  return null;
-}
-
 // Does the page at url show this hub's spec.md? Plannotator's annotate page names its file at /api/plan.
 async function pageShowsSpec(url) {
   if (!url) return false;
-  const r = await ask(url, "/api/plan", "GET");
+  const r = await pn.ask(url, "/api/plan", "GET");
   if (!r || r.status !== 200) return false;
   try { return real(JSON.parse(r.body).filePath) === real(spec); } catch { return false; }
 }
 
-// Is pid the Plannotator session of round n? "ours" when ps shows its command line naming plannotator and this round's
-// result file; "other" when ps shows something else (after a reboot the pid can belong to another program); "gone".
-// Without ps to ask (a sandbox can refuse it), "page" when the round's page still answers with this spec.md: it counts
-// as open, but it is only asked to end through its page, never signalled.
-async function whose(pid, n, url) {
-  if (!alive(pid)) return "gone";
-  const r = spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 });
-  if (!r.error && r.status === 0) return r.stdout.includes("plannotator") && r.stdout.includes(result(n)) ? "ours" : "other";
-  return (await pageShowsSpec(url)) ? "page" : "gone";
-}
-const isOpen = async o => ["ours", "page"].includes(await whose(o.pid, o.round, o.url));
-
-// Signals the process group start made pid the leader of: SIGTERM, then SIGKILL if it is still there after 2 s.
-async function signalGroup(pid, stillThere) {
-  try { process.kill(-pid, "SIGTERM"); } catch { try { process.kill(pid, "SIGTERM"); } catch { return; } }
-  for (let i = 0; i < 20 && await stillThere(); i++) await sleep(100);
-  if (await stillThere()) { try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } } }
-}
-
-// Ends the open round: first through the page itself (POST /api/exit, what its own Close does), so Plannotator shuts down
-// as it does when the developer closes it, then, when that does not end it and ps shows it is this round's session, with
-// a signal. True when it ended.
-async function end(o) {
-  const w = await whose(o.pid, o.round, o.url);
-  if (w !== "ours" && w !== "page") return false;
-  await ask(o.url, "/api/exit", "POST");
-  for (let i = 0; i < 40 && await isOpen(o); i++) await sleep(100);
-  if (!await isOpen(o)) return true;
-  if (await whose(o.pid, o.round, o.url) !== "ours") return false;
-  await signalGroup(o.pid, async () => await whose(o.pid, o.round, o.url) === "ours");
-  return true;
-}
-
-function tail(file, lines = 5) {
-  let text = "";
-  try { text = fs.readFileSync(file, "utf8"); } catch { return "(no log)"; }
-  const t = text.split("\n").map(l => l.trim()).filter(Boolean).slice(-lines).join(" | ");
-  return t || "(empty log)";
-}
-
-// The page's address: from the ready file Plannotator writes when PLANNOTATOR_READY_FILE is set, or, from a version that
-// has none, the line "Plannotator session ready: <url>" in its output.
-function address(n) {
-  try {
-    const first = fs.readFileSync(readyOf(n), "utf8").split("\n").find(Boolean);
-    const url = first && JSON.parse(first).url;
-    if (typeof url === "string" && /^https?:\/\//.test(url)) return url;
-  } catch { /* not written yet, or no ready file in this version */ }
-  try {
-    const m = fs.readFileSync(logOf(n), "utf8").match(/Plannotator session ready:\s*(https?:\/\/\S+)/);
-    if (m) return m[1];
-  } catch { /* no log yet */ }
-  return null;
-}
+// An open round as plannotator.cjs knows it: its command line names this round's result file.
+const session = o => ({ pid: o.pid, mark: result(o.round), url: o.url, shows: () => pageShowsSpec(o.url) });
+const isOpen = o => pn.isOpen(session(o));
+const end = o => pn.end(session(o));
 
 function nextRound() {
   let n = 0;
@@ -195,8 +99,8 @@ const decidedLine = n => ({ out: `decided: round ${n} has a decision; run read`,
 
 async function start() {
   if (!fs.existsSync(spec)) refuse(`no spec.md in ${hub}`);
-  const bin = which("plannotator");
-  if (!bin) return { out: "skipped: plannotator is not on PATH; confirm the spec in the chat", code: 0 };
+  const bin = pn.find();
+  if (!bin) return { out: "skipped: plannotator is not installed; confirm the spec in the chat", code: 0 };
 
   const open = readOpen();
   if (open) {
@@ -228,25 +132,8 @@ async function start() {
   } finally {
     fs.closeSync(log);
   }
-  let exited = null;
-  child.on("exit", (code, signal) => { exited = signal || code; });
-  child.on("error", e => { exited = e.message; });
-  child.unref();
-
-  const until = Date.now() + WAIT_MS;
-  let url = null;
-  while (Date.now() < until) {
-    url = address(n);
-    if (url || exited !== null) break;
-    await sleep(100);
-  }
-  fs.rmSync(readyOf(n), { force: true });
-  if (!url) {
-    const why = exited === null ? `no address within ${WAIT_MS} ms` : `it exited (${exited})`;
-    // still this command's own child, not yet reaped, so its pid is no one else's: no ps needed to end it
-    if (exited === null) await signalGroup(child.pid, async () => exited === null);
-    return { out: `failed: plannotator gave no page address: ${why}. Its log ends: ${tail(logOf(n))}`, code: 1 };
-  }
+  const { url, why } = await pn.opened(child, readyOf(n), logOf(n), WAIT_MS);
+  if (!url) return { out: `failed: ${why}`, code: 1 };
   fs.writeFileSync(openFile, JSON.stringify({ pid: child.pid, round: n, url, spec: hash }) + "\n");
   return { out: `open: ${url} (round ${n})`, code: 0 };
 }
@@ -265,7 +152,7 @@ async function read() {
     while (!decided && Date.now() < until) {
       if (endedAt === null && !await isOpen(open)) endedAt = Date.now();
       if (endedAt !== null && Date.now() - endedAt > 1000) break;
-      await sleep(100);
+      await pn.sleep(100);
       decided = decisionOf(n);
     }
   }
@@ -280,7 +167,7 @@ async function read() {
   // A page still open is left open: the developer may be writing notes in it. stop ends it.
   if (open && await isOpen(open)) return { out: `decision: pending (round ${n}): the page is still open, with no decision yet`, code: 0 };
   fs.rmSync(openFile, { force: true });
-  return { out: `decision: none (round ${n}): the session ended without a decision. Its log ends: ${tail(logOf(n))}`, code: 0 };
+  return { out: `decision: none (round ${n}): the session ended without a decision. Its log ends: ${pn.tail(logOf(n))}`, code: 0 };
 }
 
 async function stop() {

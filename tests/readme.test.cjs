@@ -121,9 +121,9 @@ test("LICENSE exists and README links it", () => {
   assert.match(readme(), /\]\(LICENSE\)/, "README does not link LICENSE");
 });
 
-test("README names the three autonomy levels and that the walkthrough page follows lang", () => {
+test("README names the four autonomy levels and that the walkthrough page follows lang", () => {
   const text = readme();
-  for (const level of ["Low", "Medium", "High"]) assert.match(text, new RegExp(`\\*\\*${level}\\*\\*`));
+  for (const level of ["Very low", "Low", "Medium", "High"]) assert.match(text, new RegExp(`\\*\\*${level}\\*\\*`));
   assert.match(text, /walkthrough page[^.\n]*`lang`|`lang`[^.\n]*walkthrough page/);
 });
 

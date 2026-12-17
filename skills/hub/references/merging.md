@@ -6,7 +6,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## Preflight before asking for approval
 
-Ask for approval only for an item that is `ready` (green CI on code the reviewer passed; `walkApproved` is set, by the developer at `low` and by you at `medium` and `high`, and anything changed since is listed in this message), whose PR's base is `main`, and that has no `walkPending` or `reviewPending` (those come first: [walkthrough.md](walkthrough.md)), and only with these facts in the same message:
+Ask for approval only for an item that is `ready` (green CI on code the reviewer passed; `walkApproved` is set, by the developer at `low` and by you at `medium` and `high`, and anything changed since is listed in this message), whose PR's base is `main`, and that has no `walkPending` or `reviewPending` (those come first: [walkthrough.md](walkthrough.md)), and, at `very-low`, for which `codereview.cjs check` prints `ok:` ([code-review.md](code-review.md), "Every commit approved"), and only with these facts in the same message:
 
 ```bash
 gh pr view <n> --json url,baseRefName,headRefOid,mergeStateStatus,reviewDecision,statusCheckRollup

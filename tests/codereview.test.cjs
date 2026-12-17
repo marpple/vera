@@ -1,0 +1,329 @@
+"use strict";
+// Keeps true: codereview.cjs, which a hub at very-low runs for each change a worker wants to commit (references/
+// code-review.md). It shows the worktree's uncommitted change, new files included, and records exactly what it showed as
+// a git tree; only an approval of that tree, in Plannotator's page or in the chat, gives a `commit: <tree>`; a change
+// made after it was shown is not approved, and neither is a page closed without a decision; `check` names every commit
+// the developer did not approve, and a rebase without a conflict keeps the approvals; on Orca a decision wakes the hub,
+// and a page the hub ended itself does not; without Plannotator the same record is kept for a review in the chat; the
+// worker's index, branch, and files are never touched.
+// A fake `plannotator` stands in for the real one: it serves a page on 127.0.0.1, takes a decision from decide.json next
+// to its log, or from POST /api/exit, and prints one JSON line, as `plannotator review --gate --json` does. A fake `orca`
+// records what it is asked to send.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFile, execFileSync } = require("node:child_process");
+
+const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
+
+const FAKE = `#!/usr/bin/env node
+"use strict";
+const fs = require("fs"), http = require("http"), path = require("path");
+const args = process.argv.slice(2);
+const log = d => fs.appendFileSync(process.env.FAKE_RECORD, JSON.stringify(d) + "\\n");
+log({ pn: args, browser: process.env.PLANNOTATOR_BROWSER, pid: process.pid });
+if (process.env.FAKE_PN_MODE === "fail") { console.error("no such folder"); process.exit(1); }
+const session = "s" + process.pid;
+let settled = false;
+const settle = d => { if (settled) return; settled = true; setTimeout(() => { console.log("a line that is not JSON"); console.log(JSON.stringify(d)); process.exit(0); }, Number(process.env.FAKE_PN_DELAY || 100)); };
+const srv = http.createServer((req, res) => {
+  if (req.method === "POST" && req.url === "/api/exit") { res.end('{"ok":true}'); settle({ decision: "dismissed", message: "Review session closed without feedback." }); }
+  else if (req.url === "/api/diff") res.end(JSON.stringify({ rawPatch: "x".repeat(200000), serverSession: session }));
+  else { res.statusCode = 404; res.end(); }
+});
+srv.listen(0, "127.0.0.1", () => fs.writeFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url: "http://localhost:" + srv.address().port }) + "\\n"));
+const decide = path.join(path.dirname(process.env.PLANNOTATOR_READY_FILE), "decide.json");
+setInterval(() => {
+  if (!fs.existsSync(decide)) return;
+  const d = JSON.parse(fs.readFileSync(decide, "utf8"));
+  fs.unlinkSync(decide);
+  if (d.crash) process.exit(3);
+  settle(d);
+}, 30);
+`;
+const FAKE_ORCA = `#!/usr/bin/env node
+require("fs").appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ orca: process.argv.slice(2) }) + "\\n");
+`;
+
+const dirs = [], pids = [];
+const tmp = name => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name))); dirs.push(d); return d; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+test.after(() => {
+  for (const p of pids) { try { process.kill(-p, "SIGKILL"); } catch { /* ended */ } }
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+
+const git = (wt, ...a) => execFileSync("git", ["-C", wt, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const write = (ctx, f, text) => { fs.mkdirSync(path.dirname(path.join(ctx.wt, f)), { recursive: true }); fs.writeFileSync(path.join(ctx.wt, f), text); };
+
+// A repo with one commit on main, a branch checked out, and a hub folder beside it.
+function setup({ plannotator = true, withPs = true } = {}) {
+  const wt = tmp("codereview-wt-"), hub = tmp("codereview-hub-"), bin = tmp("codereview-bin-");
+  execFileSync("git", ["init", "-q", "-b", "main", wt]);
+  fs.writeFileSync(path.join(wt, "a.txt"), Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
+  fs.writeFileSync(path.join(wt, ".gitignore"), "ignored.log\n");
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "first");
+  git(wt, "switch", "-qc", "feat/x");
+  if (plannotator) fs.writeFileSync(path.join(bin, "plannotator"), FAKE, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "orca"), FAKE_ORCA, { mode: 0o755 });
+  fs.symlinkSync(process.execPath, path.join(bin, "node"));
+  const gitBin = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  fs.symlinkSync(gitBin, path.join(bin, "git"));
+  const record = path.join(bin, "record");
+  fs.writeFileSync(record, "");
+  return { wt, hub, bin, record, PATH: withPs ? `${bin}:/usr/bin:/bin` : bin };
+}
+const run = (ctx, args, env = {}) => new Promise(resolve => {
+  execFile(process.execPath, [SCRIPT, ...args], {
+    env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_RECORD: ctx.record, VERA_CODE_REVIEW_GRACE_MS: "1500", ...env }, encoding: "utf8", timeout: 30000,
+  }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
+});
+const records = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
+const decide = (ctx, d, item = "N1") => fs.writeFileSync(path.join(ctx.hub, "code-review", item, "decide.json"), JSON.stringify(d));
+const start = async (ctx, extra = [], env = {}, item = "N1") => {
+  const r = await run(ctx, ["start", ctx.hub, item, ctx.wt, ...extra], env);
+  for (const p of records(ctx).filter(x => x.pn)) pids.push(p.pid);
+  return r;
+};
+const treeOf = out => (out.match(/^commit: ([0-9a-f]{40})$/m) || [])[1];
+// Commits everything in the worktree, as the worker does after `commit:`.
+const commit = (ctx, msg) => { git(ctx.wt, "add", "-A"); git(ctx.wt, "commit", "-qm", msg); return git(ctx.wt, "rev-parse", "HEAD^{tree}"); };
+const unit = async (ctx, f, text) => {
+  write(ctx, f, text);
+  await start(ctx);
+  decide(ctx, { decision: "approved", message: "ok" });
+  const r = await run(ctx, ["read", ctx.hub, "N1"]);
+  assert.strictEqual(commit(ctx, `change ${f}`), treeOf(r.out), r.out);
+};
+
+test("a wrong call is refused with exit 2", async () => {
+  const ctx = setup();
+  for (const args of [[], ["start"], ["start", ctx.hub, "N1"], ["start", ctx.hub, "../x", ctx.wt], ["start", ctx.hub, "N1", ctx.wt, "--title"],
+    ["start", ctx.hub, "N1", ctx.hub], ["read", ctx.hub], ["check", ctx.hub, "N1", ctx.wt], ["approve", ctx.hub, "N1", "x"]]) {
+    const r = await run(ctx, args);
+    assert.strictEqual(r.code, 2, JSON.stringify(args));
+    assert.match(r.out, /^refused: /);
+  }
+});
+
+test("tool says whether Plannotator is installed, in ~/.local/bin too", async () => {
+  const ctx = setup();
+  assert.deepStrictEqual(await run(ctx, ["tool"]), { code: 0, out: `ok: ${path.join(ctx.bin, "plannotator")}` });
+  const local = path.join(ctx.hub, ".local", "bin");
+  fs.mkdirSync(local, { recursive: true });
+  fs.renameSync(path.join(ctx.bin, "plannotator"), path.join(local, "plannotator"));
+  assert.strictEqual((await run(ctx, ["tool"])).out, `ok: ${path.join(local, "plannotator")}`);
+  fs.unlinkSync(path.join(local, "plannotator"));
+  assert.match((await run(ctx, ["tool"])).out, /^missing: plannotator is not installed/);
+});
+
+test("start opens the worktree's uncommitted change, gated, with no browser of its own, and lists its files", async () => {
+  const ctx = setup();
+  write(ctx, "a.txt", "changed\n"); write(ctx, "src/new.js", "1\n2\n"); write(ctx, "ignored.log", "noise\n");
+  const before = [git(ctx.wt, "status", "--porcelain"), git(ctx.wt, "rev-parse", "HEAD")];
+  const r = await start(ctx, ["--title", "N1: tags"]);
+  assert.match(r.out, /^open: http:\/\/localhost:\d+ \(unit 1\)\n/);
+  assert.match(r.out, /\nfiles:\na\.txt \+1 -20\nsrc\/new\.js \+2 -0$/);
+  const [p] = records(ctx);
+  assert.deepStrictEqual(p.pn, ["review", "--git", "--diff-type", "uncommitted", "--no-git-remote-check", "--gate", "--json", "--title", "N1: tags", ctx.wt]);
+  assert.strictEqual(p.browser, "none");
+  assert.deepStrictEqual([git(ctx.wt, "status", "--porcelain"), git(ctx.wt, "rev-parse", "HEAD")], before, "the index and the branch are as they were");
+  assert.strictEqual((await start(ctx)).out, r.out, "the same page while the change is the same");
+  assert.strictEqual(records(ctx).filter(x => x.pn).length, 1);
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub, "N1"])).out, "stopped: N1 unit 1");
+  await sleep(200);
+  assert.ok(!alive(p.pid));
+});
+
+test("start with nothing uncommitted says nothing: and opens no page", async () => {
+  const ctx = setup();
+  assert.match((await start(ctx)).out, /^nothing: /);
+  assert.deepStrictEqual(records(ctx), []);
+});
+
+test("an approval gives the tree that was shown, and the commit of it passes check", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "approved", message: "Looks right." });
+  const r = await run(ctx, ["read", ctx.hub, "N1"]);
+  assert.match(r.out, /^approved: unit 1\ncommit: [0-9a-f]{40}\nmessage:\nLooks right\.$/);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, r.out, "a second read, after a compaction, says the same");
+  assert.strictEqual((await start(ctx)).out, r.out, "so does start, while the change is still that one");
+  assert.strictEqual(commit(ctx, "b"), treeOf(r.out));
+  assert.deepStrictEqual(await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"]), { code: 0, out: "ok: 1 commit, each approved" });
+});
+
+test("notes give annotated: with the message and no tree, and the next start is the next unit", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "annotated", message: "b.txt: rename it." });
+  const r = await run(ctx, ["read", ctx.hub, "N1"]);
+  assert.strictEqual(r.out, "annotated: unit 1\nmessage:\nb.txt: rename it.");
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^refused: unit 1 was annotated/);
+  write(ctx, "b.txt", "better\n");
+  assert.match((await start(ctx)).out, /^open: \S+ \(unit 2\)/);
+  await run(ctx, ["stop", ctx.hub, "N1"]);
+});
+
+test("a change made after it was shown is not approved, in the page or in the chat", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  write(ctx, "b.txt", "something else\n");
+  decide(ctx, { decision: "approved", message: "ok" });
+  let r = await run(ctx, ["read", ctx.hub, "N1"]);
+  assert.match(r.out, /^changed: /);
+  assert.strictEqual(treeOf(r.out), undefined);
+  assert.match((await start(ctx)).out, /^open: \S+ \(unit 2\)/);
+  write(ctx, "c.txt", "c\n");
+  r = await run(ctx, ["approve", ctx.hub, "N1"]);
+  assert.match(r.out, /^changed: /);
+  commit(ctx, "sneaked in");
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 1);
+});
+
+test("a page closed without a decision, or that ended by itself, is not an approval; the chat can still approve", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, "pending: unit 1, the page is still open with no decision yet");
+  decide(ctx, { decision: "dismissed", message: "Review session closed without feedback." });
+  let r = await run(ctx, ["read", ctx.hub, "N1"]);
+  assert.match(r.out, /^closed: unit 1\b/);
+  assert.strictEqual(treeOf(r.out), undefined);
+  assert.match((await start(ctx)).out, /^open: \S+ \(unit 2\)/);
+  decide(ctx, { crash: true });
+  await sleep(300);
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^closed: unit 2\b/);
+  r = await run(ctx, ["approve", ctx.hub, "N1"]);
+  assert.strictEqual(commit(ctx, "b"), treeOf(r.out));
+});
+
+test("approve from the chat ends an open page, but a decision already made in the page comes first", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const pid = records(ctx)[0].pid;
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
+  await sleep(200);
+  assert.ok(!alive(pid));
+  commit(ctx, "b");
+  write(ctx, "c.txt", "c\n");
+  await start(ctx, [], { FAKE_PN_DELAY: "700" });
+  decide(ctx, { decision: "annotated", message: "no" });
+  await sleep(100);
+  assert.strictEqual((await run(ctx, ["approve", ctx.hub, "N1"])).out, "annotated: unit 2\nmessage:\nno");
+});
+
+test("check names every commit without an approval, and a rebase without a conflict keeps the approvals", async () => {
+  const ctx = setup();
+  await unit(ctx, "b.txt", "b\n");
+  await unit(ctx, "a.txt", fs.readFileSync(path.join(ctx.wt, "a.txt"), "utf8").replace("line 18", "line eighteen"));
+  git(ctx.wt, "switch", "-q", "main");
+  write(ctx, "a.txt", "line 0\n" + fs.readFileSync(path.join(ctx.wt, "a.txt"), "utf8"));
+  commit(ctx, "main moved");
+  git(ctx.wt, "switch", "-q", "feat/x");
+  git(ctx.wt, "rebase", "-q", "main");
+  assert.deepStrictEqual(await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"]), { code: 0, out: "ok: 2 commits, each approved" });
+  write(ctx, "c.txt", "c\n");
+  commit(ctx, "Nobody saw this");
+  const r = await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"]);
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.out, `unapproved: ${git(ctx.wt, "rev-parse", "HEAD")} Nobody saw this`);
+  const bad = await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "origin/none"]);
+  assert.strictEqual(bad.code, 2);
+  assert.match(bad.out, /^cannot check: /);
+});
+
+test("a conflict resolved in a rebase is shown before the rebase goes on", async () => {
+  const ctx = setup();
+  await unit(ctx, "a.txt", "mine\n");
+  git(ctx.wt, "switch", "-q", "main"); write(ctx, "a.txt", "theirs\n"); commit(ctx, "theirs");
+  git(ctx.wt, "switch", "-q", "feat/x");
+  assert.throws(() => git(ctx.wt, "rebase", "main"));
+  write(ctx, "a.txt", "both\n");
+  await start(ctx);
+  decide(ctx, { decision: "approved", message: "ok" });
+  const tree = treeOf((await run(ctx, ["read", ctx.hub, "N1"])).out);
+  git(ctx.wt, "add", "-A");
+  git(ctx.wt, "-c", "core.editor=true", "rebase", "--continue");
+  assert.strictEqual(git(ctx.wt, "rev-parse", "HEAD^{tree}"), tree);
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
+});
+
+test("accept records the commits made at another level, and only those", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n"); commit(ctx, "at low");
+  assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).out, "ok: 1 commit accepted as it is");
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
+  write(ctx, "c.txt", "c\n"); commit(ctx, "at very-low");
+  assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^unapproved: [0-9a-f]{40} at very-low$/);
+});
+
+test("on Orca a decision wakes the hub; a page the hub ended does not", async () => {
+  const ctx = setup();
+  const sent = () => records(ctx).filter(x => x.orca).map(x => x.orca);
+  write(ctx, "b.txt", "b\n");
+  await start(ctx, ["--run", "run_1"]);
+  await run(ctx, ["stop", ctx.hub, "N1"]);
+  await sleep(400);
+  assert.deepStrictEqual(sent(), []);
+  await start(ctx, ["--run", "run_1"]);
+  decide(ctx, { decision: "approved", message: "ok" });
+  await sleep(900);
+  const [m] = sent();
+  assert.strictEqual(sent().length, 1);
+  const opt = k => m[m.indexOf(k) + 1];
+  assert.deepStrictEqual(m.slice(0, 2), ["orchestration", "send"]);
+  assert.strictEqual(opt("--to"), "run:run_1");
+  assert.strictEqual(opt("--type"), "question", "a status wakes no one");
+  assert.strictEqual(opt("--subject"), "N1: code review decided");
+  assert.match(opt("--body"), /codereview\.cjs read/);
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 2\n/);
+});
+
+test("without Plannotator, or when its page does not open, start says chat: and the chat's approval is recorded the same way", async () => {
+  const ctx = setup({ plannotator: false });
+  write(ctx, "b.txt", "b\n");
+  const r = await start(ctx);
+  assert.strictEqual(r.out, "chat: (unit 1) Plannotator is not installed: show the change in the chat\nfiles:\nb.txt +1 -0");
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, "pending: unit 1, shown in the chat with no answer recorded yet");
+  const ok = await run(ctx, ["approve", ctx.hub, "N1"]);
+  assert.strictEqual(commit(ctx, "b"), treeOf(ok.out));
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
+
+  const broken = setup();
+  write(broken, "b.txt", "b\n");
+  assert.match((await start(broken, [], { FAKE_PN_MODE: "fail" })).out, /^chat: \(unit 1\) the page did not open: .*no such folder/);
+  assert.match((await run(broken, ["approve", broken.hub, "N1"])).out, /^approved: unit 1\n/);
+});
+
+test("without ps the page is still recognised and ended, and stop without an item ends every page", async () => {
+  const ctx = setup({ withPs: false });
+  write(ctx, "b.txt", "b\n");
+  const a = await start(ctx);
+  assert.match(a.out, /^open: /);
+  assert.strictEqual((await start(ctx)).out, a.out);
+  await start(ctx, [], {}, "N2");
+  assert.deepStrictEqual((await run(ctx, ["stop", ctx.hub])).out.split("\n").sort(), ["stopped: N1 unit 1", "stopped: N2 unit 1"]);
+  await sleep(200);
+  for (const p of records(ctx).filter(x => x.pn)) assert.ok(!alive(p.pid));
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: no code review page is open");
+});
+
+test("a hook that changes what is committed is found by check", async () => {
+  const ctx = setup();
+  fs.writeFileSync(path.join(ctx.wt, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho formatted >> b.txt\ngit add b.txt\n", { mode: 0o755 });
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "approved", message: "ok" });
+  const tree = treeOf((await run(ctx, ["read", ctx.hub, "N1"])).out);
+  assert.notStrictEqual(commit(ctx, "b"), tree);
+  assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^unapproved: /);
+});

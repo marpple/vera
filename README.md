@@ -37,7 +37,7 @@ It prints one `missing:` line per problem. A missing `orchestration` skill comes
 
 The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
 
-Optional: with [Plannotator](https://github.com/backnotprop/plannotator) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it, so you can read all of it and annotate the lines to change. You still answer in the chat. Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes.
+Optional: with [Plannotator](https://github.com/backnotprop/plannotator) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it, so you can read all of it and annotate the lines to change. You still answer in the chat. Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes. At the Very low level the hub also shows each change in Plannotator's code review page before the commit. Only when you choose that level and Plannotator is missing, the hub asks once whether to install it: on your yes it runs Plannotator's installer with `--minimal`, which puts the binary into `~/.local/bin` and adds no hook, skill, or setting to any agent, and on a no it shows each change in the chat instead.
 
 A worker runs as you, with your account's access. Read [What the checks cover](#what-the-checks-cover) before you start a hub.
 
@@ -86,14 +86,14 @@ In Orca, the sidebar shows the hub's workspace as one entry named after the feat
 Your session asks for the first two of these, with the decisions the first PRs need. The hub, in the new session it opens, asks for the rest:
 
 - confirmation of the spec it wrote from your discussion,
-- once, how much you want to check yourself, with what you check at each of the three [autonomy levels](#autonomy-levels) side by side, and whether to keep its other defaults (the worker agent, how many workers run at a time, the PR assignee),
+- once, how much you want to check yourself, with what you check at each of the four [autonomy levels](#autonomy-levels) side by side, and whether to keep its other defaults (the worker agent, how many workers run at a time, the PR assignee),
 - approval of the work plan: how the feature is split into PRs, in what order, and how many workers run at a time,
 - product decisions it should not guess,
 - a walkthrough of each PR before the PR opens,
 - approval of each merge,
 - permission prompts in worker terminals.
 
-That list is the **Low** autonomy level, the default.
+That list is the **Low** autonomy level, the default. At **Very low** you also read each change before a worker commits it.
 
 ### How it works
 
@@ -105,7 +105,7 @@ Every PR passes the same eight checkpoints, and the dashboard ticks each one off
 
 ![The eight checkpoints of one PR. The worker reaches 1 test fails, 2 code passes, and 3 full check. The independent reviewer reaches 4 review passed, or requests changes, which the worker fixes before the review runs again. You give 5 walkthrough OK. On GitHub come 6 PR open, 7 CI passed, and 8 merged, once you approve.](docs/checkpoints.png)
 
-Both pictures show the default level, Low. At Medium and High the hub approves the walkthrough itself, and at High it also merges: see [Autonomy levels](#autonomy-levels).
+Both pictures show the default level, Low. At Very low each commit of a worker also waits for your approval. At Medium and High the hub approves the walkthrough itself, and at High it also merges: see [Autonomy levels](#autonomy-levels).
 
 Each walkthrough is a page of seven steps: purpose, structure, execution flow, how it is built, tests, risks and review, and the questions you asked. At Low the hub explains it before the PR opens, and you approve it or ask in the hub chat until it is clear.
 
@@ -121,16 +121,19 @@ In Claude Code the plugin also runs a hook after every compaction: it reminds th
 
 You choose the level when you confirm the spec, and Low is the recommended one. Tell the hub at any time to run at another level, or ask it to show the settings.
 
-| What | **Low** (default) | **Medium** | **High** |
-|---|---|---|---|
-| Work plan | you approve it before any worker starts | the hub starts and shows it | the hub starts and shows it |
-| Product decisions | you answer | you answer | the hub decides by its recommendation and records it |
-| Walkthrough | you approve it before the PR opens | the hub approves it once the review passes; you read it with the merge approval | the hub approves it once the review passes; the final report links it |
-| PR opens | after your walkthrough approval | once the review passes | once the review passes |
-| Merge | you approve each | you approve each | the hub merges on green CI |
-| Deploy steps | you run them | you run them | the hub runs the steps the repo documents |
-| Worker permission prompts | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | as Medium |
-| You hear from the hub | at every checkpoint | at every checkpoint | at a risky step, a blocked PR, and the end |
+| What | **Very low** | **Low** (default) | **Medium** | **High** |
+|---|---|---|---|---|
+| Work plan | you approve it before any worker starts | you approve it before any worker starts | the hub starts and shows it | the hub starts and shows it |
+| Code before each commit | you approve each change before the worker commits it | the worker commits; the reviewer reads it | as Low | as Low |
+| Product decisions | you answer | you answer | you answer | the hub decides by its recommendation and records it |
+| Walkthrough | you approve it before the PR opens | you approve it before the PR opens | the hub approves it once the review passes; you read it with the merge approval | the hub approves it once the review passes; the final report links it |
+| PR opens | after your walkthrough approval | after your walkthrough approval | once the review passes | once the review passes |
+| Merge | you approve each | you approve each | you approve each | the hub merges on green CI |
+| Deploy steps | you run them | you run them | you run them | the hub runs the steps the repo documents |
+| Worker permission prompts | as Low | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | as Medium |
+| You hear from the hub | at every checkpoint, and for each change before its commit | at every checkpoint | at every checkpoint | at a risky step, a blocked PR, and the end |
+
+At Very low a worker stops before every commit, the hub shows you the uncommitted change, and the worker commits exactly what you approved; a change you annotate comes back for another look. It is the slowest level, for work you want to steer line by line.
 
 At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
 
