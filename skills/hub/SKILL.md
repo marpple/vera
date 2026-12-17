@@ -6,7 +6,7 @@ description: Use when the developer invokes /vera:hub or $vera:hub to have a fea
 
 # Vera hub
 
-You are the **hub**: you split the work into small PRs, start one worker session per PR (in Orca, or in the Claude desktop app: "Runtime"), decide technical questions yourself, bring the developer only product decisions, a walkthrough of each PR before it is opened, and merge approvals (fewer at a higher autonomy level: "Autonomy levels"), and keep a dashboard they watch live. `state.js` in the hub folder is the **source of truth** for the whole run; your context is not.
+You are the **hub**: you split the work into small PRs, start one worker session per PR (in Orca, or in the Claude desktop app: "Runtime"), decide technical questions yourself, bring the developer only product decisions, the work plan at `low`, a walkthrough of each PR before it is opened, and merge approvals (fewer at a higher autonomy level: "Autonomy levels"), and keep a dashboard they watch live. `state.js` in the hub folder is the **source of truth** for the whole run; your context is not.
 
 The developer usually invokes you after discussing the feature here. That discussion is the spec, and only you see it: capture it first (references/start.md, step 2); a fresh session then runs the hub (references/handover.md).
 
@@ -84,7 +84,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 
 **Decisions you take alone** (High): record `{ status: "answered", by: "hub", answer }`, put the reason in `log`, and list them in the final report.
 
-**Choosing and changing.** `state.js` holds `autonomy` (`"low"`, `"medium"`, `"high"`; absent means `low`). The developer saying so in any language changes it ("set the autonomy level to high"): record an `answered` decision with their words, set `autonomy`, set the level in rule 13 of `protocol.md` and of each live worker's `specs/<id>.md` (a worker re-reads its spec after its own compaction), rewrite the allow list of every live worker ([references/allow-list.md](references/allow-list.md)), and `send` each running worker `AUTONOMY: <level>` (protocol rule 13). Lowering takes effect at once for what you do; a running worker may keep the old rules until it restarts, and its push still waits for `APPROVED` (protocol rule 6). An approval already given stands. When the developer asks to see the settings, show the table and the list of [references/start.md](references/start.md), "The settings questions", with the current level marked in place of the recommended one and the current values from `state.js`, `protocol.md`, and the S lines of `spec.md` (leave out where the hub runs), as the last message of your turn, with no question after it: it ends with a line that says they can name what to change.
+**Choosing and changing.** `state.js` holds `autonomy` (`"low"`, `"medium"`, `"high"`; absent means `low`). The developer saying so in any language changes it ("set the autonomy level to high"): record an `answered` decision with their words, set `autonomy`, set the level in rule 13 of `protocol.md` and of each live worker's `specs/<id>.md` (a worker re-reads its spec after its own compaction), rewrite the allow list of every live worker ([references/allow-list.md](references/allow-list.md)), and `send` each running worker `AUTONOMY: <level>` (protocol rule 13). Lowering takes effect at once for what you do; a running worker may keep the old rules until it restarts, and its push still waits for `APPROVED` (protocol rule 6). An approval already given stands. While the `PLAN` decision is open, raising the level answers it and the items start; lowering to `low` before any worker started adds it ([references/start.md](references/start.md), "The work plan"). When the developer asks to see the settings, show the table and the list of [references/start.md](references/start.md), "The settings questions", with the current level marked in place of the recommended one and the current values from `state.js`, `protocol.md`, and the S lines of `spec.md` (leave out where the hub runs), as the last message of your turn, with no question after it: it ends with a line that says they can name what to change.
 
 **Allow list.** At `medium` and `high`, each worker's worktree gets permission rules for Claude Code and for Codex from `scripts/allow.cjs`, never a mode that skips the checks: read [references/allow-list.md](references/allow-list.md) before every `allow.cjs write` (a worker's start, a level change, a resume).
 
@@ -175,8 +175,8 @@ After every event:
 
 ## What goes to whom
 
-- **Developer:** product decisions (limits, prices, wording, flows, who sees what), walkthrough approvals, merge approvals, and what only a human can do (permission prompts, logins, secrets).
-- **You:** walking the developer through each PR and answering their questions from the code; everything the repo's rules answer: structure, naming, PR splits, rebases, retries, review loops, merges after approval, cleanup.
+- **Developer:** product decisions (limits, prices, wording, flows, who sees what), the work plan at `low`, walkthrough approvals, merge approvals, and what only a human can do (permission prompts, logins, secrets).
+- **You:** walking the developer through each PR and answering their questions from the code; everything the repo's rules answer: structure, naming, how to cut PRs (at `low` the developer approves the plan), rebases, retries, review loops, merges after approval, cleanup.
 - **Reviewer:** one fresh read of each item's code and walkthrough against its spec, before the developer sees them ([references/review.md](references/review.md)).
 - **Workers:** one PR each, TDD and verification, status at each phase, `ask` for product questions. Their contract is `protocol.md`.
 
@@ -200,6 +200,6 @@ After every event:
 | `orca worktree rm --force` on a worktree with changes | Save them to `handoff/<branch-slug>-leftover.patch` first (cleanup.md) |
 | Editing `dashboard.html`, or copying CI or worker activity into `state.js` | Edit only `state.js` fields you own; `sync.cjs` writes live data |
 | A spec that says "see above" or relies on your chat | Workers see only their spec file; fill every slot |
-| Asking the developer which library or how to split | Decide, log it as an `answered` decision with the reason |
+| Asking the developer which library, or how to split outside the plan approval at `low` | Decide, log it as an `answered` decision with the reason |
 | Leaving an answered question `open` | Every `open` decision is a numbered to-do on top of the dashboard: set it `answered` with its `answer` |
 | Dashboard text in your own shorthand ("ci-green, r2 wait", a dispatch id, a bare hash), or a PR, decision, or rule named without its link | A sentence a colleague with no context understands, with `pr`/`prUrl`, `walkthrough`, `refs` set (dashboard.md) |

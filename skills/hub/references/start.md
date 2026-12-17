@@ -47,21 +47,21 @@ Quoted strings in this file are examples, in English: write the same meaning in 
       At `medium` or `high`, create the worktree first so the allow list exists before the session reads its settings: `orca worktree create --name <branch-slug> --repo id:<repoId> --base-branch origin/<base> --branch <branch> --parent-worktree path:<hubWorktree> --json`, then `allow.cjs write <its path> <level>` ([allow-list.md](allow-list.md)), then the same `worker-start` with `--worktree path:<its path>` and no creation flags, then `orca worktree set --worktree path:<its path> --display-name "<id> · <short title>"`.
    4. Write the item's `branch`, and the receipt's dispatch id and worktree path in its `workers` row, into `state.js` right after each receipt, before you start the next worker: `sync.cjs` watches only the workers `state.js` names.
 
-   Then ask the remaining `open` product decisions (at most 4 per call; at `high` decide them: [SKILL.md](../SKILL.md), "Autonomy levels"). End your turn.
+   While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions (at most 4 per call; at `high` decide them: [SKILL.md](../SKILL.md), "Autonomy levels"). End your turn.
 
 ## The work plan
 
-The developer sees how the work is split before they see any code. Show the plan as the last message of your turn, with no question tool after it: what you write before a question may not reach them whole ("The settings questions" below). It holds one line per item, in the order they start: its id, its outcome, and what it waits for; then which items start first and how many workers run at a time. Say that the dashboard draws the same plan.
+The developer sees how the work is split before they see any code. Show the plan as the last message of your turn, with no question tool after it: text written in the same response as a question may never reach them ("The settings questions" below). It holds one line per item, in the order they start: its id, its outcome, and what it waits for; then which items start first and how many workers run at a time. Say that the dashboard's lanes show the same items and order. Never ask `PLAN` with a question tool.
 
 **At `low` the developer approves it.** In step 5, write the decision into `state.js` with the rest: `{ id: "PLAN", status: "open", text: "<Start with this plan? No worker starts before the answer.>", options: ["<Start with this plan>", "<Change the plan>"], recommend: "<Start with this plan>", items: [<every item id>] }`, its texts in the developer's language. While it is open, start no worker: not from step 6, not from the loop, not on a resume. End the plan message with how to answer: say "start", or say what to change. Then end your turn.
 
-- **Approved** (an explicit answer about the plan: "start", "go ahead", or the same intent in any language): set `PLAN` to `answered` with their words, and do step 6. An approval that names a change is an approval of the plan with that change: make it, say so, and start.
-- **A change**: plan again by [splitting.md](splitting.md), write the new plan and the new `items` of `PLAN` into `state.js`, and show the whole plan again.
+- **Approved** (an explicit answer about the plan: "start", "go ahead", or the same intent in any language): set `PLAN` to `answered` with their words, and do step 6. An approval that changes only the order or the number of workers (`workerCap`) is an approval of the plan with that change: make it, say so, and start. Once answered, set the `items` of `PLAN` to `[]`.
+- **A change** to the items themselves, even with "start" beside it: plan again by [splitting.md](splitting.md), write the new plan and the new `items` of `PLAN` into `state.js`, and show the whole plan again.
 - **Anything else.** Silence, a skipped or unclear answer, a question, and an answer to something else are not an approval. Answer the question, and say that the plan still waits.
 
-After a resume or a compaction with `PLAN` still open, show the plan again and wait. No `PLAN` decision in `state.js` means there is nothing to approve: the hub runs at another level, or its workers started under an older version of this skill. Items added or cut again later in the run need no new approval; say what changed in your next message.
+After a resume or a compaction with `PLAN` still open, show the plan again and wait. An approval that only your summary holds is not one. At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan. Otherwise a missing `PLAN` means there is nothing to approve. Items added or cut again later in the run need no new approval; say what changed in your next message.
 
-**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers.
+**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `medium`, ask the remaining open decisions first, so that the plan is still the last message.
 
 **When the level changes before the first worker.** When the developer raises the level while `PLAN` is open, set it to `answered` with their words, and start. When the developer lowers it to `low` before any worker started, add `PLAN` as above and show the plan.
 
@@ -77,7 +77,7 @@ Step 3 asks these two. A running hub never asks them again by itself: it shows t
 | 🤝 **Medium** | 🤖 | 🤖 | ✋ | ✋ |
 | 🚀 **High** | 🤖 | 🤖 | 🤖 | 🤖* |
 
-Ask "How much do you want to check yourself? (✋ you check it, 🤖 the hub takes care of it)", one option per level, `low` first and recommended. While a question is open the developer may see only the question: on Claude Code, the text a hub wrote before a question was seen to reach them only as a summary of a sentence or two, and a table there is then never read. So each option's description starts with its row of the table and then says in one sentence what they will do:
+Ask "How much do you want to check yourself? (✋ you check it, 🤖 the hub takes care of it)", one option per level, `low` first and recommended. While a question is open the developer may see only the question: text written in the same response as an AskUserQuestion call may never reach them (in Claude Code sessions it became a summary of a sentence or two), while a message that ends your turn does. A table above the question is then never read. So each option's description starts with its row of the table and then says in one sentence what they will do:
 
 - "👀 Low": "Work plan ✋ · Walkthrough ✋ · Product decisions ✋ · Merge ✋. You approve how the work is split before any worker starts, and each PR before it opens and before it merges, and you answer the workers' permission prompts."
 - "🤝 Medium": "Work plan 🤖 · Walkthrough 🤖 · Product decisions ✋ · Merge ✋. PRs open by themselves once the independent review passes."

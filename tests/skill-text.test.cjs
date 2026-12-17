@@ -686,7 +686,8 @@ test("at low no worker starts before the developer approved the plan, and the wa
   assert.match(text, /While it is open, start no worker: not from step 6, not from the loop, not on a resume/);
   assert.match(text, /Silence, a skipped or unclear answer, a question, and an answer to something else are not an approval/);
   assert.match(text, /After a resume or a compaction with `PLAN` still open, show the plan again/);
-  assert.match(text, /No `PLAN` decision in `state\.js` means there is nothing to approve/);
+  assert.match(text, /An approval that only your summary holds is not one/);
+  assert.match(text, /At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan/);
 });
 
 test("the plan is the last message of a turn, and only low waits for an answer", () => {
@@ -699,6 +700,29 @@ test("the plan is the last message of a turn, and only low waits for an answer",
   assert.ok(rule, "SKILL.md has no Work plan row");
   assert.match(rule[1], /^the developer approves it before any worker starts/);
   for (const cell of rule.slice(2)) assert.match(cell, /^you start, and show it/);
+});
+
+// Step 6 ended its turn with the remaining product decisions, so the plan would have been the text before a question.
+test("the plan is never asked with a question tool, and the remaining decisions do not push it out of view", () => {
+  const start = startText();
+  const step6 = start.slice(start.indexOf("6. **Start items that can start**"), start.indexOf("## The work plan"));
+  const stop = step6.indexOf("While `PLAN` is open, stop here: show the plan and end your turn");
+  assert.ok(stop >= 0 && stop < step6.indexOf("ask the remaining `open` product decisions"), "step 6 asks before it stops for the plan");
+  assert.match(plan(), /Never ask `PLAN` with a question tool/);
+  assert.match(plan(), /At `medium`, ask the remaining open decisions first/);
+});
+
+test("no list of who decides what still leaves the plan to the hub alone", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const line = (s) => { const l = skill.split("\n").find((x) => x.startsWith(s)); assert.ok(l, `no line starts with ${s}`); return l; };
+  assert.match(line("You are the **hub**"), /the work plan at `low`/);
+  assert.match(line("- **Developer:**"), /the work plan at `low`/);
+  assert.match(line("| Asking the developer which library"), /outside the plan approval at `low`/);
+  assert.match(line("**Choosing and changing.**"), /While the `PLAN` decision is open, raising the level answers it/);
+  const readme = fs.readFileSync(path.join(skillDir, "..", "..", "README.md"), "utf8");
+  const row = rowsOf(section(readme.replace("\n### Autonomy levels\n", "\n## Autonomy levels\n"), "Autonomy levels")).find((r) => r[0] === "Work plan");
+  assert.ok(row, "README has no Work plan row");
+  assert.match(row[1], /^you approve it before any worker starts/);
 });
 
 test("a level change before the first worker settles or adds the plan approval", () => {

@@ -97,7 +97,7 @@ That list is the **Low** autonomy level, the default.
 
 ### How it works
 
-Once you invoke it, your session writes the spec from your discussion and confirms it with you. Then it opens a fresh session, which becomes the hub: that one splits the work into small PRs and starts one worker per PR, each in its own worktree. The hub starts with an empty context this way, and your discussion session is done. Invoke the skill as the first message of a new session, or say that you want the hub where you are, and it stays in that session.
+Once you invoke it, your session writes the spec from your discussion and confirms it with you. Then it opens a fresh session, which becomes the hub: that one splits the work into small PRs, shows you the plan (at the Low level it waits for your approval), and starts one worker per PR, each in its own worktree. The hub starts with an empty context this way, and your discussion session is done. Invoke the skill as the first message of a new session, or say that you want the hub where you are, and it stays in that session.
 
 ![You discuss a feature and invoke the hub, and your session writes the spec. The hub, in a fresh session, splits it into small PRs in lanes, starts one worker per PR, has each PR reviewed, walks you through it, and merges what you approve. Workers send progress and questions back, and the hub turns what only you can answer into to-dos on the dashboard.](docs/hub-flow.png)
 
