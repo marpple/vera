@@ -475,6 +475,9 @@ test("leave marks where very-low ended, and accept then takes only the commits m
   const no = await run(ctx, ["leave", ctx.hub, "N1", ctx.wt, "main"]);
   assert.strictEqual(no.code, 1);
   assert.match(no.out, /^unapproved: [0-9a-f]{40} sneaked in at very-low$/);
+  // The refusal is remembered: an accept now would not be the first one, which takes the whole branch as it is.
+  assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).code, 2);
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 1);
   git(ctx.wt, "reset", "-q", "--hard", "HEAD~1");
   assert.match((await run(ctx, ["leave", ctx.hub, "N1", ctx.wt, "main"])).out, /^ok: N1 left very-low at [0-9a-f]{40}$/);
   // The base moves and the worker rebases at low: every commit gets a new name, and the unread one is still unread.

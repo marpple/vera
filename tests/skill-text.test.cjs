@@ -866,8 +866,12 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
   assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`/);
   const change = section(text, "When the level changes, and cleanup");
-  assert.match(change, /\*\*From `very-low`\*\*: run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path> origin\/<base>` for each item that has a worker/);
+  assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path> origin\/<base>` for each item that has a worker/);
   assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first/);
+  // Lowered first, the hub would answer the worker's next ask with a plain COMMIT, and the unread commit would come back.
+  assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run/);
+  assert.match(change, /the level stays `very-low` until that commit is read: do "Every commit approved" for it, then run `leave` again/);
+  assert.match(read(path.join(skillDir, "SKILL.md")), /A change from `very-low` does the first step of \[references\/code-review\.md\]\(references\/code-review\.md\), "When the level changes, and cleanup", before any of this/);
   assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
   assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);
   assert.match(change, /\*\*From `very-low`\*\*[^\n]*reply `COMMIT` with no tree/);

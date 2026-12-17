@@ -373,7 +373,8 @@ function leave(hub, item, wtArg, base) {
   if (!s.data.left) {
     // Every commit is approved when the level leaves very-low: one nobody read, amended later, would pass for a new one.
     const { commits, bad } = unapproved(s, wt, base);
-    if (bad.length) { process.exitCode = 1; return bad.map(c => `unapproved: ${c.sha} ${c.subject}`); }
+    // remembered, so an accept after this is not taken for the first one
+    if (bad.length) { s.data.acceptedAt = s.data.acceptedAt || new Date().toISOString(); s.save(); process.exitCode = 1; return bad.map(c => `unapproved: ${c.sha} ${c.subject}`); }
     s.data.left = commits.map(c => ({ sha: c.sha, hash: c.parents.length === 1 ? hashOf(wt, c.parent, c.sha) : null }));
     s.save();
   }
