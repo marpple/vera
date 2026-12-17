@@ -614,7 +614,8 @@ test("the table the developer chooses a level from agrees with the Autonomy leve
     assert.match(row[0].toLowerCase(), new RegExp(`\\*\\*${level}\\*\\*`));
     columns.forEach((c, j) => {
       const cell = rule.find((r) => r[0] === ruleRow[c.split(",")[0]])[1 + i];
-      assert.strictEqual(row[1 + j].startsWith("✋"), cell.startsWith("the developer"), `${level}, ${c}: "${row[1 + j]}" against "${cell}"`);
+      const mark = cell.startsWith("the developer") ? "✋" : "🤖";
+      assert.ok(row[1 + j].startsWith(mark), `${level}, ${c}: "${row[1 + j]}" against "${cell}"`);
     });
   });
 });
@@ -669,4 +670,34 @@ test("protocol.md keeps the sentence about the low level's prompts at every leve
   assert.match(read(path.join(refDir, "worker-spec.md")), /> At low, right before `git push`/);
   // A resume writes it again by the same step.
   assert.match(read(path.join(skillDir, "SKILL.md")), /Write `<hub>\/protocol\.new\.md` as step 5 in \[start\.md\]\(references\/start\.md\) writes `protocol\.md`/);
+});
+
+// Plannotator is optional (AGENTS.md, "Portability"). When it is installed, step 3 opens spec.md in it through
+// specreview.cjs, which runs the page detached, and the hub reads the decision when the developer answers in the chat:
+// the same on Claude Code, Codex, and the Claude app, with no runtime's way of waking a session on a background command.
+test("step 3 opens the spec in Plannotator through specreview.cjs and reads it on the chat answer, the same on every runtime", () => {
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  const block = step3.slice(step3.indexOf("**The spec in Plannotator.**"), step3.indexOf("**Hand over here.**"));
+  assert.ok(block.length > 0, "step 3 has no 'The spec in Plannotator' block before the handover");
+  assert.match(block, /is optional, and the skill never installs it/);
+  assert.match(block, /Before you ask the questions above, run `node <this skill's folder>\/scripts\/specreview\.cjs start <hub> --title "<feature>: spec"`/);
+  assert.match(block, /It runs the same way on every runtime: the page runs detached, and you read its decision only when the developer answers in the chat/);
+  assert.match(block, /`skipped:` \(Plannotator is not installed\) or `failed:`: ask the questions as above/);
+  assert.match(block, /`open: <url> \(round <n>\)`: open the URL as you open a hub page \(`orca tab create --url "<url>" --split right --json`; on the Claude app, `mcp__Claude_Browser__preview_start`/);
+  assert.match(block, /`decided:`[^\n]*run `read`/);
+  assert.match(block, /When the developer answers, run `node <this skill's folder>\/scripts\/specreview\.cjs read <hub>` before anything else/);
+  assert.match(block, /\| `approved` \| The spec is confirmed\. Lines after `feedback:` are the developer's words/);
+  assert.match(block, /\| `annotated` \| Apply each note after `feedback:` to `spec\.md`[^\n]*run `start` again for the next round/);
+  assert.match(block, /\| `dismissed` or `none` \| The page gave no answer: the developer's chat answer to the summary question decides, as without Plannotator/);
+  // A page with no decision stays open (the developer may still be writing notes), so the hub ends it itself.
+  assert.match(block, /\| `pending` \| The page is still open, and the developer may still be writing notes in it\. When their chat answer confirms the spec, run `stop`\. When it asks for changes, make them and run `start` again/);
+  assert.match(block, /When `stop` prints `decided:`, the developer decided in the page just then: run `read` and act on it\./);
+  assert.match(block, /Run `start` only until `spec\.md` records the spec as confirmed, a resume included\./);
+  assert.match(block, /Before you leave this step, run `node <this skill's folder>\/scripts\/specreview\.cjs stop <hub>`, so that no page stays open/);
+  assert.doesNotMatch(block, /run_in_background|Monitor|sleep/, "no runtime-only way to wait");
+  assert.match(step3, /- Is the spec summary right \(3-6 lines, plus the open questions\)\? With the spec open in Plannotator \(below\), ask instead whether `spec\.md` is right as they approved or annotated it in that tab, and still show the summary\./);
+  const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| `spec-review/` |"));
+  assert.ok(row, "the hub folder table has no spec-review/ row");
+  assert.match(row, /`scripts\/specreview\.cjs`, only when Plannotator is installed/);
 });

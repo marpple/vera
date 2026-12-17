@@ -37,6 +37,8 @@ It prints one `missing:` line per problem. A missing `orchestration` skill comes
 
 The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
 
+Optional: with [Plannotator](https://github.com/backnotprop/plannotator) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it, so you can read all of it and annotate the lines to change. You still answer in the chat. Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes.
+
 A worker runs as you, with your account's access. Read [What the checks cover](#what-the-checks-cover) before you start a hub.
 
 ### Install
