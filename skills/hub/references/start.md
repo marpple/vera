@@ -63,7 +63,7 @@ After a resume or a compaction with `PLAN` still open, show the plan again and w
 
 **At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `medium`, ask the remaining open decisions first, so that the plan is still the last message.
 
-**When the level changes before the first worker.** When the developer raises the level while `PLAN` is open, set it to `answered` with their words, and start. When the developer lowers it to `low` before any worker started, add `PLAN` as above and show the plan.
+**When the level changes before the first worker.** When the developer raises the level while `PLAN` is open, set it to `answered` with their words and its `items` to `[]`, and start. When the developer lowers it to `low` before any worker started, add `PLAN` as above and show the plan.
 
 ## The settings questions
 
