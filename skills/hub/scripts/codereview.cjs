@@ -320,23 +320,31 @@ function commitsOf(wt, base, head = "HEAD") {
 }
 const count = n => `${n} commit${n === 1 ? "" : "s"}`;
 
-function check(hub, item, wtArg, base, head = "HEAD") {
-  const wt = worktreeOf(wtArg), s = store(hub, item);
+// The commits of the branch, and those among them that nobody approved.
+function unapproved(s, wt, base, head = "HEAD") {
   const ok = s.data.units.filter(u => u.state === "approved");
-  const trees = new Set(ok.map(u => u.tree)), shas = new Set(s.data.accepted.map(b => b.sha));
+  // An approved tree counts on the parent it was shown on. On another parent it is another change: a conflict resolved
+  // to the branch's side has the approved tree, and drops what the base changed.
+  const shown = new Set(ok.map(u => `${u.head} ${u.tree}`)), shas = new Set(s.data.accepted.map(b => b.sha));
   const hashes = new Set([...ok, ...s.data.accepted].map(x => x.hash).filter(Boolean));
   const commits = commitsOf(wt, base, head);
   sideObjects(s, wt); // the merge below is made again, which writes objects
-  // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
   if (commits.some(c => c.parents.length === 2)) {
     const [major, minor] = (git(wt, ["version"]).match(/(\d+)\.(\d+)/) || []).slice(1).map(Number);
     if (!(major > 2 || (major === 2 && minor >= 38))) cannot(`the branch holds a merge commit, and git 2.38 or newer is needed to make that merge again (this is ${major}.${minor})`);
   }
+  // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
   const plainMerge = c => {
     if (c.parents.length !== 2) return false;
     try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]]).split("\n")[0] === c.tree; } catch { return false; }
   };
-  const bad = commits.filter(c => !trees.has(c.tree) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
+  const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
+  return { commits, bad };
+}
+
+function check(hub, item, wtArg, base, head = "HEAD") {
+  const wt = worktreeOf(wtArg), s = store(hub, item);
+  const { commits, bad } = unapproved(s, wt, base, head);
   if (bad.length) process.exitCode = 1;
   return bad.length ? bad.map(c => `unapproved: ${c.sha} ${c.subject}`) : [`ok: ${count(commits.length)}, each approved`];
 }
@@ -363,7 +371,10 @@ function leave(hub, item, wtArg, base) {
   const wt = worktreeOf(wtArg), s = store(hub, item), head = git(wt, ["rev-parse", "HEAD"]);
   // The first mark stays: a second leave would hide the commits made at the other level since.
   if (!s.data.left) {
-    s.data.left = commitsOf(wt, base).map(c => ({ sha: c.sha, hash: c.parents.length === 1 ? hashOf(wt, c.parent, c.sha) : null }));
+    // Every commit is approved when the level leaves very-low: one nobody read, amended later, would pass for a new one.
+    const { commits, bad } = unapproved(s, wt, base);
+    if (bad.length) { process.exitCode = 1; return bad.map(c => `unapproved: ${c.sha} ${c.subject}`); }
+    s.data.left = commits.map(c => ({ sha: c.sha, hash: c.parents.length === 1 ? hashOf(wt, c.parent, c.sha) : null }));
     s.save();
   }
   return [`ok: ${item} left very-low at ${head}`];
