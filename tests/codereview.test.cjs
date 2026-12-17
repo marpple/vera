@@ -382,3 +382,19 @@ test("an edit right after a commit that keeps the file's size is still seen", as
   assert.match((await start(ctx)).out, /^open: \S+ \(unit 1\)\nfiles:\nb\.txt \+1 -1$/);
   await run(ctx, ["stop", ctx.hub, "N1"]);
 });
+
+// A Codex hub's sandbox lets nothing write into the repository's .git, and a hub has no business there anyway: the
+// objects of what it shows go into the hub folder, with the repository's own objects read beside them.
+test("showing and approving a change writes nothing into the repository's .git", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n"); write(ctx, "a.txt", "changed\n");
+  const listing = () => execFileSync("find", [path.join(ctx.wt, ".git"), "-type", "f"], { encoding: "utf8" }).split("\n").sort().join("\n");
+  const before = listing();
+  assert.match((await start(ctx)).out, /^open: \S+ \(unit 1\)\nfiles:\na\.txt \+1 -20\nb\.txt \+1 -0$/);
+  decide(ctx, { decision: "approved", message: "" });
+  const ok = await run(ctx, ["read", ctx.hub, "N1"]);
+  assert.match(ok.out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
+  assert.strictEqual(listing(), before);
+  assert.strictEqual(commit(ctx, "b"), treeOf(ok.out));
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, "ok: 1 commit, each approved");
+});

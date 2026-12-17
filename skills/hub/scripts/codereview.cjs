@@ -49,8 +49,18 @@ const refuse = why => { throw new Stop("refused", why); };
 const cannot = why => { throw new Stop("cannot check", why); };
 const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base>";
 
+// The objects this script makes (the blobs and tree of what it shows, and the commit it hashes) go into the hub folder,
+// and git reads the repository's own beside them. A hub writes nothing into the repository: a Codex hub's sandbox would
+// refuse it. Only this script's own git calls get this, never the page: an object the page staged must be the repo's.
+let side = {};
+function sideObjects(s, wt) {
+  const own = path.join(s.dir, "objects");
+  fs.mkdirSync(own, { recursive: true });
+  side = { GIT_OBJECT_DIRECTORY: own, GIT_ALTERNATE_OBJECT_DIRECTORIES: path.resolve(wt, git(wt, ["rev-parse", "--git-path", "objects"])) };
+}
+
 function git(wt, args, env) {
-  const r = spawnSync("git", ["-c", "core.quotePath=false", "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...env } });
+  const r = spawnSync("git", ["-c", "core.quotePath=false", "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
   if (r.error || r.status !== 0) throw new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
   return r.stdout.trim();
 }
@@ -79,13 +89,14 @@ function worktreeOf(arg) {
 }
 
 const hashOf = (wt, base, head) => {
-  const r = spawnSync(process.execPath, [DIFFHASH, wt, base, head], { encoding: "utf8", maxBuffer: MAX });
+  const r = spawnSync(process.execPath, [DIFFHASH, wt, base, head], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side } });
   return /^[0-9a-f]{40}$/.test(String(r.stdout).trim()) ? r.stdout.trim() : null;
 };
 
 // The worktree as it is now: { head, tree }, the tree being what `git add -A` and a commit would hold.
 function snapshot(s, wt) {
   fs.mkdirSync(s.dir, { recursive: true });
+  sideObjects(s, wt);
   const tmp = path.join(s.dir, `index.${process.pid}`);
   try {
     const index = path.resolve(wt, git(wt, ["rev-parse", "--git-path", "index"]));
