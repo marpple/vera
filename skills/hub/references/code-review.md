@@ -21,7 +21,7 @@ The ask names what the change does and the commit message. The worker left the c
 
 1. Store the ask's message id as the item's `askId`, and set the item's `waiting` ("Code review: <what the change does>"). In `state.js`, write the decision `{ id: "CODE-<item-id>", status: "open", text: "<item-id>: <what the change does>. The worker commits it after your approval.", options: ["<Approve>", "<Ask for changes>"], items: ["<item-id>"] }`: one per item, opened again for each change, so the dashboard lists the wait as a to-do and a resume or a compaction finds it. An item that waits here counts as waiting for the developer ([splitting.md](splitting.md), "How many workers at once").
 2. Run `node <this skill's folder>/scripts/codereview.cjs start <hub> <item-id> <worktree path> --title "<item-id>: <what the change does>" --run <runId>` (on the Claude app, without `--run`). It changes nothing in the worktree. Act on its first word:
-   - `open: <url> (unit <n>)`: Plannotator shows the change. Open the URL as you open a hub page (`orca tab create --url "<url>" --split right --json`; on the Claude app, `mcp__Claude_Browser__preview_start` with that `url`).
+   - `open: <url> (unit <n>)`: Plannotator shows the change. Open the URL as you open a hub page (`orca tab create --url "<url>" --split right --json`, keeping the page id it prints; on the Claude app, `mcp__Claude_Browser__preview_start` with that `url`).
    - `chat: (unit <n>) <why>`: there is no page. When `<why>` is not that Plannotator is missing, say it in one line. Read the change yourself (`git -C <worktree path> status --short`, `git -C <worktree path> diff HEAD`, and each new file) to show it in the message below.
    - `nothing:`: the worktree holds no change. Reply `CODE-CHANGES: nothing is uncommitted in your worktree: say what you meant to show`, and clear the wait.
    - `approved:`, `annotated:`, `changed:`, or `closed:`: the developer already decided, about this same change (you are here again after a compaction) or, for `annotated:`, in the page of the change before it: go to "The decision".
@@ -41,7 +41,7 @@ It comes in one of two ways. On Orca, a decision in the page sends the run a mes
 
 Approval comes only from the page's Approve, or from an explicit chat answer about this item's change ("commit it", "approved", or the same intent in any language). Silence, "looks good" about something else, an answer to another question, and a closed page are not approvals. `approve` records a chat approval only when the worktree still holds exactly what was shown; when it prints `annotated:` or `changed:`, the page or the worktree said otherwise, and that holds.
 
-After each reply, set the `CODE-<item-id>` decision `answered` with the developer's words (or "approved in the page"), and clear `waiting` and `askId`. Every reply here is `orca orchestration reply --id <askId> --body "<reply>"`.
+After each reply, close that unit's tab when you opened one (`orca tab close --page <the page id that tab create printed>`; on the Claude app the pane shows the next page in its place), so a decided page does not stay beside the next one, set the `CODE-<item-id>` decision `answered` with the developer's words (or "approved in the page"), and clear `waiting` and `askId`. Every reply here is `orca orchestration reply --id <askId> --body "<reply>"`.
 
 ## Every commit approved
 

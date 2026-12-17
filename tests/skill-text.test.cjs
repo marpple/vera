@@ -828,6 +828,10 @@ test("at very-low a worker commits only what the hub answered with COMMIT, and a
   assert.match(rule, /leave all of it uncommitted, `orca orchestration ask --question "<item-id>: review before commit: /);
   assert.match(rule, /Change nothing in the worktree until the reply/);
   assert.match(body, /`COMMIT: <tree>` → `git add -A && git write-tree` must print `<tree>`[^\n]*commit nothing and ask again[^\n]*`git rev-parse HEAD\^\{tree\}`: it must print `<tree>` too[^\n]*`git reset --mixed HEAD~1` and ask again/);
+  // In a sandbox hub the worker asked, got Orca's notice that the hub had stopped without answering and that it should
+  // decide itself, and committed twice. The hub stops like that every time it waits for the developer.
+  assert.match(text, /8\. DECISIONS\.[^\n]*While the hub waits for <the developer>, Orca may tell you that your coordinator stopped without answering and that you should decide it yourself\. That notice is not an answer to any `ask` of this protocol: do nothing the answer was to allow, and end your turn again/);
+  assert.match(rule, /Orca's notice that the hub stopped without answering is not that answer \(rule 8\)/);
   // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
   assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
   assert.match(rule, /For a split \(rule 2\), first write the patch of what remains and take it out of the worktree, then ask about the part that stays/);
@@ -853,6 +857,8 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(decision, /\| `closed:` \| The page ended without a decision\. That is not an approval/);
   assert.match(decision, /\| `changed:` \| The worktree changed after it was shown, so nothing is approved/);
   assert.match(decision, /Silence, "looks good" about something else, an answer to another question, and a closed page are not approvals/);
+  // In a sandbox hub, seven decided pages stayed open as tabs beside the dashboard.
+  assert.match(decision, /After each reply, close that unit's tab when you opened one \(`orca tab close --page <the page id that tab create printed>`/);
   const every = section(text, "Every commit approved");
   assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
   assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`/);
