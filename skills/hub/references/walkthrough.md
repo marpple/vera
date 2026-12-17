@@ -1,6 +1,6 @@
 # Walkthrough: before the PR, and until the merge
 
-Read this when a worker asks "ready for review", when a review passes, and whenever a PR's lines change after the developer approved them. No PR is opened until an independent reviewer has passed the code and the developer has understood and approved it. The developer owns the code that merges; the walkthrough is where they build their picture of each PR, so it stays reachable from the dashboard and stays true to the code until the merge. Every item gets one, mechanical ones included, whatever the standing choices say about merges.
+Read this when a worker asks "ready for review", when a review passes, and whenever a PR's lines change after the developer approved them. No PR is opened until an independent reviewer has passed the code and the developer has understood and approved it. The developer owns the code that merges; the walkthrough is where they build their picture of each PR, so it stays reachable from the dashboard and stays true to the code until the merge. Every item gets one, mechanical ones included, whatever the autonomy level says about merges.
 
 Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 

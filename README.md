@@ -86,7 +86,7 @@ In Orca, the sidebar shows the hub's workspace as one entry named after the feat
 Your session asks for the first two of these, with the decisions the first PRs need. The hub, in the new session it opens, asks for the rest:
 
 - confirmation of the spec it wrote from your discussion,
-- once, whether to keep its run defaults (the worker agent, how many workers run at a time, the PR assignee),
+- once, how much you want to check yourself, with what you check at each of the three [autonomy levels](#autonomy-levels) side by side, and whether to keep its other defaults (the worker agent, how many workers run at a time, the PR assignee),
 - product decisions it should not guess,
 - a walkthrough of each PR before the PR opens,
 - approval of each merge,
@@ -118,7 +118,7 @@ In Claude Code the plugin also runs a hook after every compaction: it reminds th
 
 ### Autonomy levels
 
-Tell the hub at the start, or at any time, to run at another level.
+You choose the level when you confirm the spec, and Low is the recommended one. Tell the hub at any time to run at another level, or ask it to show the settings.
 
 | What | **Low** (default) | **Medium** | **High** |
 |---|---|---|---|
