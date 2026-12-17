@@ -261,7 +261,7 @@ ol.steps li:first-child::before { top: 0; }
     </div>
     <div class="card you-soft">
       <div class="k">Then answer what only you can</div>
-      <ul class="l"><li>Confirm the spec</li><li>Product decisions</li><li>A walkthrough per PR</li><li>Each merge approval</li><li>Permission prompts in worker terminals</li></ul>
+      <ul class="l"><li>Confirm the spec</li><li>Approve the work plan</li><li>Product decisions</li><li>A walkthrough per PR</li><li>Each merge approval</li><li>Permission prompts in worker terminals</li></ul>
     </div>
   </div>
   <div class="gut">
