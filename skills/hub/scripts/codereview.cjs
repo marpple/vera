@@ -8,7 +8,7 @@
 //   node <this skill's folder>/scripts/codereview.cjs read <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs approve <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs stop <hub> [<item>]
-//   node <this skill's folder>/scripts/codereview.cjs check <hub> <item> <worktree> origin/<base>
+//   node <this skill's folder>/scripts/codereview.cjs check <hub> <item> <worktree> origin/<base> [<head>]
 //   node <this skill's folder>/scripts/codereview.cjs accept <hub> <item> <worktree> origin/<base>
 // One change shown is one unit, numbered per item. What was shown is kept as a git tree of the whole worktree (changed,
 // staged, and new files, without the ignored ones), so "commit exactly what was shown" can be checked: the commit's tree
@@ -33,6 +33,7 @@
 //   VERA_CODE_REVIEW_WAIT_MS: how long start waits for the page's address, 10000 by default; VERA_CODE_REVIEW_GRACE_MS:
 //   how long read waits for a decision on its way from a page that is still open, 2000 by default (tests).
 const { spawn, spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const pn = require("./plannotator.cjs");
@@ -46,7 +47,7 @@ const MAX = 256 * 1024 * 1024;
 class Stop extends Error { constructor(word, why) { super(`${word}: ${why}`); } }
 const refuse = why => { throw new Stop("refused", why); };
 const cannot = why => { throw new Stop("cannot check", why); };
-const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> | accept <hub> <item> <worktree> origin/<base>";
+const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base>";
 
 function git(wt, args, env) {
   const r = spawnSync("git", ["-c", "core.quotePath=false", "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...env } });
@@ -64,7 +65,7 @@ function store(hub, item) {
   data = { units: [], accepted: [], ...data };
   return {
     dir, data, item, last: data.units[data.units.length - 1] || null,
-    result: n => path.join(dir, `u${n}.json`), log: n => path.join(dir, `u${n}.log`), ready: n => path.join(dir, `u${n}.ready`), ended: n => path.join(dir, `u${n}.ended`),
+    result: n => path.join(dir, `u${n}.json`), log: n => path.join(dir, `u${n}.log`), ready: n => path.join(dir, `u${n}.ready`), opened: n => path.join(dir, `u${n}.opened`), ended: n => path.join(dir, `u${n}.ended`),
     save() { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 1) + "\n"); fs.renameSync(`${file}.tmp`, file); },
   };
 }
@@ -73,7 +74,7 @@ function worktreeOf(arg) {
   const wt = fs.existsSync(arg) ? fs.realpathSync(arg) : path.resolve(arg);
   let top = null;
   try { top = fs.realpathSync(git(wt, ["rev-parse", "--show-toplevel"])); } catch { /* not a repo */ }
-  if (top !== wt) refuse(`${arg} is not the top of a git worktree`);
+  if (!top || top.normalize("NFC") !== wt.normalize("NFC")) refuse(`${arg} is not the top of a git worktree`);
   return wt;
 }
 
@@ -88,7 +89,12 @@ function snapshot(s, wt) {
   const tmp = path.join(s.dir, `index.${process.pid}`);
   try {
     const index = path.resolve(wt, git(wt, ["rev-parse", "--git-path", "index"]));
-    if (fs.existsSync(index)) fs.copyFileSync(index, tmp);
+    if (fs.existsSync(index)) {
+      fs.copyFileSync(index, tmp);
+      // git trusts an index entry only when it is older than the index file: the copy keeps the original's time
+      const st = fs.statSync(index);
+      fs.utimesSync(tmp, st.atime, st.mtime);
+    }
     git(wt, ["add", "-A"], { GIT_INDEX_FILE: tmp });
     return { head: git(wt, ["rev-parse", "HEAD"]), tree: git(wt, ["write-tree"], { GIT_INDEX_FILE: tmp }) };
   } finally {
@@ -124,7 +130,8 @@ async function sessionId(url) {
   const m = r && r.status === 200 && r.body.match(/"serverSession"\s*:\s*"([^"]+)"/);
   return m ? m[1] : null;
 }
-const session = (s, u) => ({ pid: u.pid, mark: s.result(u.n), url: u.url, shows: async () => !!u.session && await sessionId(u.url) === u.session });
+// The mark is a token of plain letters on the page process's command line: ps may escape the other characters of a path.
+const session = (s, u) => ({ pid: u.pid, mark: u.token || s.result(u.n), url: u.url, shows: async () => !!u.session && await sessionId(u.url) === u.session });
 const isOpen = async (s, u) => !!u.pid && pn.isOpen(session(s, u));
 
 // Ends a unit's page. The .ended file tells the process behind the page that the hub did it and needs no message.
@@ -179,24 +186,28 @@ async function start(hub, item, wtArg, opt) {
       if (!await endPage(s, last)) refuse(`unit ${last.n}'s page shows an older change and did not end when asked: ask the developer to close it, then run start again`);
       if (!settle(s, last)) { last.state = "closed"; s.save(); }
     }
+    // notes the developer wrote just now are not dropped for a newer change: the hub passes them on first
+    if (last.state === "annotated") return said(last);
   }
-  if (last && same(last, now) && ["approved", "annotated"].includes(last.state)) return said(last);
+  // An annotated change that comes back unchanged (the worker answered the notes) is shown again, as the next unit.
+  if (last && same(last, now) && last.state === "approved") return said(last);
   if (now.tree === git(wt, ["rev-parse", "HEAD^{tree}"])) return [`nothing: ${wt} has no uncommitted change`];
 
-  const u = { n: last ? last.n + 1 : 1, state: "shown", worktree: wt, ...now, hash: treeHash(wt, now.head, now.tree), at: new Date().toISOString() };
-  for (const f of [s.result(u.n), s.ended(u.n), s.ready(u.n), s.log(u.n)]) fs.rmSync(f, { force: true });
+  const u = { n: last ? last.n + 1 : 1, state: "shown", worktree: wt, ...now, hash: treeHash(wt, now.head, now.tree), at: new Date().toISOString(), token: `vera${crypto.randomBytes(8).toString("hex")}` };
+  for (const f of [s.result(u.n), s.ended(u.n), s.opened(u.n), s.ready(u.n), s.log(u.n)]) fs.rmSync(f, { force: true });
   s.data.units.push(u);
   const bin = pn.find();
   let why = "Plannotator is not installed";
   if (bin) {
     const log = fs.openSync(s.log(u.n), "a");
-    const child = spawn(process.execPath, [__filename, "page", bin, s.result(u.n), wt, opt.title || `${item}: review before the commit`, item, opt.run || "-"], {
+    const child = spawn(process.execPath, [__filename, "page", bin, s.result(u.n), wt, opt.title || `${item}: review before the commit`, item, opt.run || "-", u.token], {
       cwd: wt, detached: true, stdio: ["ignore", log, log],
       env: { ...process.env, PLANNOTATOR_BROWSER: "none", PLANNOTATOR_READY_FILE: s.ready(u.n) }, // the hub opens the page itself
     });
     fs.closeSync(log);
     const got = await pn.opened(child, s.ready(u.n), s.log(u.n), WAIT_MS);
     if (got.url) {
+      fs.writeFileSync(s.opened(u.n), "");
       Object.assign(u, { pid: child.pid, url: got.url, session: await sessionId(got.url) });
       s.save();
       return [`open: ${u.url} (unit ${u.n})`, ...filesOf(wt, u)];
@@ -218,7 +229,9 @@ function page(bin, result, wt, title, item, run) {
     const line = out.split("\n").reverse().find(l => { try { return !!JSON.parse(l).decision; } catch { return false; } });
     if (line) { fs.writeFileSync(`${result}.tmp`, line + "\n"); fs.renameSync(`${result}.tmp`, result); }
     else if (out.trim()) console.error(out.trim());
-    if (run === "-" || fs.existsSync(result.replace(/\.json$/, ".ended")) || (!line && code !== 0 && fs.existsSync(process.env.PLANNOTATOR_READY_FILE || ""))) process.exit(line ? 0 : 1);
+    // No message when the hub ended the page itself, or when the page never opened (start then said chat:).
+    const mark = ext => fs.existsSync(result.replace(/\.json$/, ext));
+    if (run === "-" || mark(".ended") || !mark(".opened")) process.exit(line ? 0 : 1);
     // A question, because a status wakes no one (Orca).
     const r = spawnSync("orca", ["orchestration", "send", "--to", `run:${run}`, "--type", "question", "--subject", `${item}: code review decided`,
       "--body", `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}. The hub's own script sent this, not a worker: it needs no reply.`], { encoding: "utf8", timeout: 30000 });
@@ -230,6 +243,8 @@ function page(bin, result, wt, title, item, run) {
 async function read(hub, item) {
   const s = store(hub, item), u = s.last;
   if (!u) return [`nothing: no change of ${item} was shown yet`];
+  // A page this script took for closed (it could not see the process) may still have given a decision since.
+  if (u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n))) settle(s, u);
   if (u.state !== "shown" || !u.url) return said(u);
   const until = Date.now() + GRACE_MS;
   let open = true;
@@ -277,20 +292,21 @@ async function stop(hub, item) {
 }
 
 // The branch's own commits, oldest first, each with its tree and its first parent.
-function commitsOf(wt, base) {
+function commitsOf(wt, base, head = "HEAD") {
+  if ([base, head].some(r => String(r).startsWith("-"))) cannot(`${base} or ${head} is not a ref`);
   try {
-    const out = git(wt, ["log", "--reverse", "--format=%H%x09%T%x09%P%x09%s", `${base}..HEAD`]);
+    const out = git(wt, ["log", "--reverse", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
     return out.split("\n").filter(Boolean).map(l => { const [sha, tree, parents, ...subject] = l.split("\t"); return { sha, tree, parent: parents.split(" ")[0], subject: subject.join(" ") }; });
   } catch (e) { return cannot(e.message); }
 }
 const count = n => `${n} commit${n === 1 ? "" : "s"}`;
 
-function check(hub, item, wtArg, base) {
+function check(hub, item, wtArg, base, head = "HEAD") {
   const wt = worktreeOf(wtArg), s = store(hub, item);
   const ok = s.data.units.filter(u => u.state === "approved");
   const trees = new Set(ok.map(u => u.tree)), shas = new Set(s.data.accepted.map(b => b.sha));
   const hashes = new Set([...ok, ...s.data.accepted].map(x => x.hash).filter(Boolean));
-  const commits = commitsOf(wt, base);
+  const commits = commitsOf(wt, base, head);
   const bad = commits.filter(c => !trees.has(c.tree) && !shas.has(c.sha) && !(c.parent && hashes.has(hashOf(wt, c.parent, c.sha))));
   if (bad.length) process.exitCode = 1;
   return bad.length ? bad.map(c => `unapproved: ${c.sha} ${c.subject}`) : [`ok: ${count(commits.length)}, each approved`];
@@ -298,6 +314,9 @@ function check(hub, item, wtArg, base) {
 
 function accept(hub, item, wtArg, base) {
   const wt = worktreeOf(wtArg), s = store(hub, item), commits = commitsOf(wt, base);
+  // Once only, before any change was shown: a second run would accept commits nobody read.
+  if (s.data.acceptedAt || s.data.units.length) refuse(`${item} already has a record: accept runs once, when the level becomes very-low`);
+  s.data.acceptedAt = new Date().toISOString();
   s.data.accepted = commits.map(c => ({ sha: c.sha, hash: c.parent ? hashOf(wt, c.parent, c.sha) : null }));
   s.save();
   return [`ok: ${count(commits.length)} accepted as ${commits.length === 1 ? "it is" : "they are"}`];
@@ -315,7 +334,7 @@ function options(args) {
 
 async function main([cmd, hubArg, item, ...rest]) {
   if (cmd === "tool" && !hubArg) { const bin = pn.find(); return [bin ? `ok: ${bin}` : "missing: plannotator is not installed, neither on PATH nor in ~/.local/bin"]; }
-  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, stop: n => n === 0, check: n => n === 2, accept: n => n === 2 }[cmd];
+  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, stop: n => n === 0, check: n => n === 2 || n === 3, accept: n => n === 2 }[cmd];
   if (!arity || !hubArg || !arity(rest.length) || (cmd !== "stop" && !item) || (item && !okItem(item))) refuse(USAGE);
   const hub = path.resolve(hubArg);
   if (!fs.existsSync(hub)) refuse(`there is no folder ${hub}`);

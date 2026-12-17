@@ -165,7 +165,19 @@ test("notes give annotated: with the message and no tree, and the next start is 
   const r = await run(ctx, ["read", ctx.hub, "N1"]);
   assert.strictEqual(r.out, "annotated: unit 1\nmessage:\nb.txt: rename it.");
   assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^refused: unit 1 was annotated/);
-  write(ctx, "b.txt", "better\n");
+  // The worker answered the notes without a change: the same change is shown again, and can then be approved.
+  assert.match((await start(ctx)).out, /^open: \S+ \(unit 2\)/);
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 2\ncommit: /);
+});
+
+test("notes written while the worktree was changing are given before the newer change is shown", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  write(ctx, "b.txt", "newer\n");
+  decide(ctx, { decision: "annotated", message: "b.txt: no." });
+  await sleep(400);
+  assert.strictEqual((await start(ctx)).out, "annotated: unit 1\nmessage:\nb.txt: no.");
   assert.match((await start(ctx)).out, /^open: \S+ \(unit 2\)/);
   await run(ctx, ["stop", ctx.hub, "N1"]);
 });
@@ -243,6 +255,7 @@ test("check names every commit without an approval, and a rebase without a confl
 test("a conflict resolved in a rebase is shown before the rebase goes on", async () => {
   const ctx = setup();
   await unit(ctx, "a.txt", "mine\n");
+  await unit(ctx, "later.txt", "a later commit, which the rebase replays without a conflict\n");
   git(ctx.wt, "switch", "-q", "main"); write(ctx, "a.txt", "theirs\n"); commit(ctx, "theirs");
   git(ctx.wt, "switch", "-q", "feat/x");
   assert.throws(() => git(ctx.wt, "rebase", "main"));
@@ -250,10 +263,15 @@ test("a conflict resolved in a rebase is shown before the rebase goes on", async
   await start(ctx);
   decide(ctx, { decision: "approved", message: "ok" });
   const tree = treeOf((await run(ctx, ["read", ctx.hub, "N1"])).out);
+  // as protocol rule 14 has the worker do it: commit at the stop, compare, then let the rebase replay the rest
   git(ctx.wt, "add", "-A");
-  git(ctx.wt, "-c", "core.editor=true", "rebase", "--continue");
+  assert.strictEqual(git(ctx.wt, "write-tree"), tree);
+  git(ctx.wt, "commit", "-q", "--no-edit");
   assert.strictEqual(git(ctx.wt, "rev-parse", "HEAD^{tree}"), tree);
-  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
+  git(ctx.wt, "-c", "core.editor=true", "rebase", "--continue");
+  assert.notStrictEqual(git(ctx.wt, "rev-parse", "HEAD^{tree}"), tree, "a later commit was replayed on top");
+  assert.deepStrictEqual(await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"]), { code: 0, out: "ok: 2 commits, each approved" });
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main", "HEAD~1"])).out, "ok: 1 commit, each approved", "check reads the head it is given");
 });
 
 test("accept records the commits made at another level, and only those", async () => {
@@ -263,6 +281,11 @@ test("accept records the commits made at another level, and only those", async (
   assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
   write(ctx, "c.txt", "c\n"); commit(ctx, "at very-low");
   assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^unapproved: [0-9a-f]{40} at very-low$/);
+  // A second run would accept the commit nobody read.
+  const again = await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"]);
+  assert.strictEqual(again.code, 2);
+  assert.match(again.out, /^refused: N1 already has a record/);
+  assert.strictEqual((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).code, 1);
 });
 
 test("on Orca a decision wakes the hub; a page the hub ended does not", async () => {
@@ -300,7 +323,9 @@ test("without Plannotator, or when its page does not open, start says chat: and 
 
   const broken = setup();
   write(broken, "b.txt", "b\n");
-  assert.match((await start(broken, [], { FAKE_PN_MODE: "fail" })).out, /^chat: \(unit 1\) the page did not open: .*no such folder/);
+  assert.match((await start(broken, ["--run", "run_1"], { FAKE_PN_MODE: "fail" })).out, /^chat: \(unit 1\) the page did not open: .*no such folder/);
+  await sleep(400);
+  assert.deepStrictEqual(records(broken).filter(x => x.orca), [], "a page that never opened wakes no one");
   assert.match((await run(broken, ["approve", broken.hub, "N1"])).out, /^approved: unit 1\n/);
 });
 
@@ -326,4 +351,34 @@ test("a hook that changes what is committed is found by check", async () => {
   const tree = treeOf((await run(ctx, ["read", ctx.hub, "N1"])).out);
   assert.notStrictEqual(commit(ctx, "b"), tree);
   assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^unapproved: /);
+});
+
+// macOS ps escapes the bytes of a non-ASCII path when no UTF-8 locale is set, so the page is recognised by a token of
+// plain letters, and the worktree may be a linked one whose path holds such characters.
+test("a hub folder and a linked worktree with non-ASCII names and a space work, with no locale set", async () => {
+  const ctx = setup();
+  const hub = path.join(ctx.hub, "허브 h"), wt = path.join(ctx.hub, "워크 트리");
+  fs.mkdirSync(hub);
+  git(ctx.wt, "worktree", "add", "-q", "-b", "feat/y", wt, "main");
+  const c = { ...ctx, hub, wt };
+  write(c, "b.txt", "b\n"); write(c, "ignored.log", "x\n");
+  const env = { LANG: "", LC_ALL: "C", HOME: ctx.hub };
+  const r = await start(c, [], env);
+  assert.match(r.out, /^open: \S+ \(unit 1\)\nfiles:\nb\.txt \+1 -0$/);
+  assert.strictEqual((await run(c, ["read", hub, "N1"], env)).out, "pending: unit 1, the page is still open with no decision yet");
+  assert.strictEqual((await start(c, [], env)).out, r.out);
+  decide(c, { decision: "approved", message: "" });
+  const ok = await run(c, ["read", hub, "N1"], env);
+  assert.strictEqual(commit(c, "b"), treeOf(ok.out));
+  assert.strictEqual((await run(c, ["check", hub, "N1", wt.normalize("NFD"), "main"], env)).out, "ok: 1 commit, each approved");
+});
+
+// git trusts an index entry only when it is older than the index file. A copy of the index is newer than every entry, so
+// an edit that keeps a file's size within the same second would go unseen.
+test("an edit right after a commit that keeps the file's size is still seen", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "aaaa\n"); commit(ctx, "b");
+  write(ctx, "b.txt", "bbbb\n");
+  assert.match((await start(ctx)).out, /^open: \S+ \(unit 1\)\nfiles:\nb\.txt \+1 -1$/);
+  await run(ctx, ["stop", ctx.hub, "N1"]);
 });

@@ -827,11 +827,14 @@ test("at very-low a worker commits only what the hub answered with COMMIT, and a
   assert.match(rule, /never make a commit the hub has not answered with `COMMIT`/);
   assert.match(rule, /leave all of it uncommitted, `orca orchestration ask --question "<item-id>: review before commit: /);
   assert.match(rule, /Change nothing in the worktree until the reply/);
-  assert.match(body, /`COMMIT: <tree>` → [^\n]*`git rev-parse HEAD\^\{tree\}`: it must print `<tree>`[^\n]*`git reset --mixed HEAD~1` and ask again/);
+  assert.match(body, /`COMMIT: <tree>` → `git add -A && git write-tree` must print `<tree>`[^\n]*commit nothing and ask again[^\n]*`git rev-parse HEAD\^\{tree\}`: it must print `<tree>` too[^\n]*`git reset --mixed HEAD~1` and ask again/);
+  // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
+  assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
+  assert.match(rule, /For a split \(rule 2\), first write the patch of what remains and take it out of the worktree, then ask about the part that stays/);
   assert.match(body, /`COMMIT` with no tree → the level is no longer very-low/);
   assert.match(body, /`CODE-CHANGES: <notes>` → [^\n]*ask again/);
   assert.match(body, /`UNCOMMIT: <sha>`[^\n]*`git reset --mixed <sha>~1`/);
-  assert.match(body, /Commits you made before the level became very-low stay as they are/);
+  assert.match(body, /Commits you made before the level became very-low stay as they are, unless the hub names one with `UNCOMMIT`/);
   assert.match(body, /After `APPROVED`, every later change \(rules 6d, 6f, 9, 11\) is asked the same way, before its commit and its push/);
 });
 
@@ -854,7 +857,8 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
   assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`/);
   const change = section(text, "When the level changes, and cleanup");
-  assert.match(change, /\*\*To `very-low`\*\*[^\n]*codereview\.cjs accept/);
+  assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
+  assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);
   assert.match(change, /\*\*From `very-low`\*\*[^\n]*reply `COMMIT` with no tree/);
   assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `start` again/);
   const skill = read(path.join(skillDir, "SKILL.md"));
@@ -862,7 +866,7 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(skill, /\n0\. At `very-low`: `codereview\.cjs check` first/);
   assert.match(skill, /\| `code-review\/<item-id>\/` \| `scripts\/codereview\.cjs`, only at `very-low`/);
   assert.match(read(path.join(refDir, "walkthrough.md")), /At `very-low`, first run `codereview\.cjs check`/);
-  assert.match(read(path.join(refDir, "merging.md")), /at `very-low`, for which `codereview\.cjs check` prints `ok:`/);
+  assert.match(read(path.join(refDir, "merging.md")), /at `very-low`, for which `codereview\.cjs check` with `origin\/<branch>` as its head prints `ok:`/);
   assert.match(read(path.join(refDir, "cleanup.md")), /At `very-low`, first `node <skill folder>\/scripts\/codereview\.cjs stop <hub> <item-id>`/);
 });
 
