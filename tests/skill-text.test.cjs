@@ -953,3 +953,14 @@ test("every status a worker sends on Orca carries a thread id, because Orca deli
   assert.match(app, /the one without `--phase` in rule 6c as `VERA status <item-id>: <s>`,/);
   assert.match(app, /Rule 7: leave out the sentence that starts "Keep `--thread-id <item-id>` on every status you send": a VERA line has no thread id\./);
 });
+
+test("a worker keeps the folders of the developer's machine out of what it writes on GitHub", () => {
+  // A pull request body carries pasted output (red evidence, a test log), and a stack trace names files by their
+  // absolute path, with the OS user name in it. The rule is in 6d, which the Claude app's protocol keeps as it is.
+  const protocol = read(path.join(skillDir, "references", "worker-spec.md")).split("## protocol.md")[1].split("\n## Task part")[0];
+  const d = protocol.split("\n").find(l => l.startsWith("   d. `git push -u origin HEAD`"));
+  assert.ok(d.includes("In that body, and in everything else you write on GitHub (a commit message, a comment, a later edit of the body), name a file by its path in the repo and no other folder of this machine: cut the folder off every path in output you paste there (a stack trace, a test log)"));
+  // A worker that opened its pull request under the old text gets this rule on a resume: it cleans what it already wrote.
+  assert.ok(d.includes("When a body or comment you already wrote holds such a path, edit it out (`gh pr edit <n> --body-file <file>`)."));
+  assert.doesNotMatch(read(path.join(skillDir, "references", "claude-app.md")), /Rule 6d: leave out/);
+});
