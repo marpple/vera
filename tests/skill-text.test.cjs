@@ -953,3 +953,17 @@ test("every status a worker sends on Orca carries a thread id, because Orca deli
   assert.match(app, /the one without `--phase` in rule 6c as `VERA status <item-id>: <s>`,/);
   assert.match(app, /Rule 7: leave out the sentence that starts "Keep `--thread-id <item-id>` on every status you send": a VERA line has no thread id\./);
 });
+
+test("a worker keeps the folders of the developer's machine out of what it writes on GitHub", () => {
+  // A pull request body carries pasted output (red evidence, a test log), and a stack trace names files by their
+  // absolute path, with the OS user name in it. The rule is in 6d, which the Claude app's protocol keeps as it is.
+  const protocol = read(path.join(skillDir, "references", "worker-spec.md")).split("## protocol.md")[1].split("\n## Task part")[0];
+  const d = protocol.split("\n").find(l => l.startsWith("   d. `git push -u origin HEAD`"));
+  assert.ok(d, "rule 6d starts with the first push");
+  assert.ok(d.includes("In that body, and in everything else you write on GitHub (a commit message, a comment, a later edit of the body), name a file by its path in the repo and no other folder of this machine: cut the folder off every path in output you paste there (a stack trace, a test log)"));
+  // A worker that opened its pull request under the old text gets this rule on a resume: it cleans what it already wrote.
+  // gh pr edit is not among the commands allow.cjs lets a worker run without a prompt, so the developer must hear that it waits.
+  assert.ok(d.includes("When the body of a pull request you already opened holds such a path, edit it out with `gh pr edit <n> --body-file <file>`, the file one in your worktree that you delete right after and never commit. That command asks <the developer> at every level, so send `--phase approval` with it first (rule 7). A commit message you already pushed stays as it is: never rewrite history for this."));
+  assert.doesNotMatch(read(path.join(skillDir, "scripts", "allow.cjs")), /gh pr edit/);
+  assert.doesNotMatch(read(path.join(skillDir, "references", "claude-app.md")), /Rule 6d: leave out/);
+});
