@@ -830,7 +830,7 @@ test("at very-low a worker commits only what the hub answered with COMMIT, and a
   assert.match(body, /`COMMIT: <tree>` → `git add -A && git write-tree` must print `<tree>`[^\n]*commit nothing and ask again[^\n]*`git rev-parse HEAD\^\{tree\}`: it must print `<tree>` too[^\n]*`git reset --mixed HEAD~1` and ask again/);
   // In a sandbox hub the worker asked, got Orca's notice that the hub had stopped without answering and that it should
   // decide itself, and committed twice. The hub stops like that every time it waits for the developer.
-  assert.match(text, /8\. DECISIONS\.[^\n]*While the hub waits for <the developer>, Orca may tell you that your coordinator stopped without answering and that you should decide it yourself\. That notice is not an answer to any `ask` of this protocol: do nothing the answer was to allow, and end your turn again/);
+  assert.match(text, /8\. DECISIONS\.[^\n]*While the hub waits for <the developer>, Orca may tell you that your coordinator stopped without answering and that you should decide it yourself\. That notice is not an answer to any `ask` of this protocol: do nothing the answer was to allow, send no worker_done, and end your turn again; the answer still reaches you\. A message from the hub that starts with `WAIT` means the same: the answer is not ready, so keep waiting\./);
   assert.match(rule, /Orca's notice that the hub stopped without answering is not that answer \(rule 8\)/);
   // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
   assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
@@ -903,4 +903,23 @@ test("Plannotator is offered only when very-low is chosen and it is missing, and
   assert.match(agents, /installs only after the developer said yes to that question/);
   assert.match(agents, /it never becomes a prerequisite, and `preflight\.cjs` does not check it/);
   assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /plannotator/i);
+});
+
+test("the hub keeps a worker waiting when its turn ends before the answer, and still answers one that did not wait", () => {
+  // Orca tells a worker whose coordinator stopped without answering to decide alone. In a sandbox hub one worker then sent
+  // worker_done with its commits unpushed, which settled its Dispatch before the review's answer; another worked on.
+  // A message on the question's thread keeps Orca from sending that notice.
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const loop = skill.split("## Loop: each time Orca or the developer wakes you")[1];
+  assert.ok(loop.includes('On Orca, before your turn ends with a worker\'s ask or question unanswered (the item\'s `askId` is set: the review runs, or the developer reads or decides), tell that worker to keep waiting, once for each ask: `orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: wait" --body "WAIT: <what the answer waits for>. Keep waiting and change nothing."`'));
+  assert.match(loop, /it sends no such notice after a message on the question's thread\. The worker reads your `WAIT` and ends its turn again, so the `escalation` that follows needs nothing \(its row above\)\. The answer itself still goes with `reply --id <askId>`\./);
+  const row = start => loop.split("\n").find(l => l.startsWith(start));
+  assert.match(row("| `escalation` with `stopReason`"), /Its item has an `askId` you have not answered, and the last output says it keeps waiting, after your `WAIT` or Orca's notice that you stopped without answering: nothing, since the answer is what it waits for\./);
+  const early = row("| `worker_done` from a worker whose ask you have not answered");
+  assert.ok(early, "no row for a worker_done that came before the answer");
+  assert.match(early, /It is not the item's report, so check nothing against rule 10 and set nothing from it\./);
+  assert.match(early, /give it with `orca orchestration send --to dispatch:<id>` wherever a reference says `reply --id <askId>`, then clear `askId`\. The `send` continues the worker under a new dispatch id: record it/);
+  // That row comes before the first-report row, which would send the report back as incomplete.
+  const lines = loop.split("\n");
+  assert.ok(lines.indexOf(early) < lines.indexOf(row("| `worker_done` succeeded, first report")));
 });
