@@ -80,7 +80,7 @@ window.HUB_STATE = {
       // walkPending / reviewPending: true for an upgraded hub's item that passed that checkpoint's place without it
       //   (rendered: the box late, no merge approval).
       // repo: only when the item's PR lives in another repo than the hub's (sync.cjs looks it up there).
-      // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reviewRound, reviewHead (head sent
+      // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), waitSent (the askId whose worker was told to keep waiting), reviewRound, reviewHead (head sent
       //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
       //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.
       { id: "N1", title: "Add the notification settings table", status: "ready", phases: 7, done: "The table that stores each user's night notification choice is added and 4 tests pass.", base: "main", risk: ["migration"],

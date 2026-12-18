@@ -907,19 +907,32 @@ test("Plannotator is offered only when very-low is chosen and it is missing, and
 
 test("the hub keeps a worker waiting when its turn ends before the answer, and still answers one that did not wait", () => {
   // Orca tells a worker whose coordinator stopped without answering to decide alone. In a sandbox hub one worker then sent
-  // worker_done with its commits unpushed, which settled its Dispatch before the review's answer; another worked on.
+  // worker_done with its commits unpushed, which settled its dispatch before the review's answer; another worked on.
   // A message on the question's thread keeps Orca from sending that notice.
   const skill = read(path.join(skillDir, "SKILL.md"));
   const loop = skill.split("## Loop: each time Orca or the developer wakes you")[1];
-  assert.ok(loop.includes('On Orca, before your turn ends with a worker\'s ask or question unanswered (the item\'s `askId` is set: the review runs, or the developer reads or decides), tell that worker to keep waiting, once for each ask: `orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: wait" --body "WAIT: <what the answer waits for>. Keep waiting and change nothing."`'));
-  assert.match(loop, /it sends no such notice after a message on the question's thread\. The worker reads your `WAIT` and ends its turn again, so the `escalation` that follows needs nothing \(its row above\)\. The answer itself still goes with `reply --id <askId>`\./);
-  const row = start => loop.split("\n").find(l => l.startsWith(start));
-  assert.match(row("| `escalation` with `stopReason`"), /Its item has an `askId` you have not answered, and the last output says it keeps waiting, after your `WAIT` or Orca's notice that you stopped without answering: nothing, since the answer is what it waits for\./);
-  const early = row("| `worker_done` from a worker whose ask you have not answered");
-  assert.ok(early, "no row for a worker_done that came before the answer");
-  assert.match(early, /It is not the item's report, so check nothing against rule 10 and set nothing from it\./);
-  assert.match(early, /give it with `orca orchestration send --to dispatch:<id>` wherever a reference says `reply --id <askId>`, then clear `askId`\. The `send` continues the worker under a new dispatch id: record it/);
-  // That row comes before the first-report row, which would send the report back as incomplete.
   const lines = loop.split("\n");
-  assert.ok(lines.indexOf(early) < lines.indexOf(row("| `worker_done` succeeded, first report")));
+  const line = start => lines.find(l => l.startsWith(start));
+  // An askId that outlives its reply would send WAIT to a worker that is fixing findings, and both would wait.
+  assert.match(line("- Clear `askId`"), /^- Clear `askId` in the same `state\.js` edit as every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
+  const wait = line("- On Orca, when your turn is about to end with an item's `askId` set");
+  assert.ok(wait, "no bullet for the wait message");
+  // The turn that waits for the developer ends with a message and no tool call after it, so the send comes first.
+  assert.match(wait, /tell that worker to keep waiting before you write the message that ends the turn: /);
+  // The body stands alone for a worker under an older protocol, and does not forbid the other work rule 8 allows.
+  assert.ok(wait.includes('`orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: wait" --body "WAIT: <what the answer waits for, with none of the protocol\'s reply words>. This is not the answer to your ask: do nothing its answer is to allow, send no worker_done, and end your turn."`'));
+  assert.match(wait, /Send it once for each ask: set the item's `waitSent` to that `askId`, send nothing while they are equal, and clear `waitSent` with `askId`\. Send none to a worker that sent `worker_done` in place of waiting/);
+  assert.match(wait, /it sends no such notice after a message on the question's thread\. The worker reads your `WAIT` and ends its turn again, so the `escalation` that follows needs nothing \(its row above\)\. When the result of the `send` gives a new `dispatchId`, record it \(next bullet\)\. The answer itself still goes with `reply --id <askId>`\.$/);
+  assert.match(read(path.join(skillDir, "templates", "state.js")), /waitSent \(the askId whose worker was told to keep waiting\)/);
+  assert.match(line("| `escalation` with `stopReason`"), /The item's `askId` is set, and the last message the worker received was your `WAIT` or Orca's notice that you stopped without answering, with no command run after it: nothing, since your answer is what wakes it\. A worker that did anything else after that message is handled by the rest of this row\./);
+  const early = line("| On Orca, `worker_done` succeeded from a worker that did not wait for your answer");
+  assert.ok(early, "no row for a worker_done that came before the answer");
+  // A parked worker answers with a failed worker_done while its askId may still be set: that is cleanup's, not this row's.
+  assert.match(early, /shows Orca's notice that you stopped without answering before it \(this row, not the next two; a failed one, "parked by the hub" included, is the `worker_done` failed row\)/);
+  assert.match(early, /It is not the item's report: check nothing against rule 10 and set nothing from it\./);
+  assert.match(early, /When the body says the worker changed or committed anything after its ask, the head moved: say so in the log, and start the review again at that head before any `APPROVED`\./);
+  // Protocol rule 6c reads CHANGES, FIX-DOC and QUESTION that come by send as sent after APPROVED, so the message says it is the reply.
+  assert.ok(early.includes('with the reply first in the body and this as its last line: "This is the reply to the ask you did not wait for, not a message after APPROVED: act on it as the protocol says for a reply." Then clear `askId`. The `send` continues the worker under a new dispatch id: record it'));
+  // It stands before the first-report row, which would send the report back as incomplete.
+  assert.ok(lines.indexOf(early) < lines.indexOf(line("| `worker_done` succeeded, first report")));
 });
