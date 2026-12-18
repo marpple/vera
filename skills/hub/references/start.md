@@ -9,7 +9,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
    - Is the spec summary right? Put the summary (3-6 lines, plus the open questions) in the question itself, never only in your message before it ([SKILL.md](../SKILL.md), "Asking without stalling"). With the spec open in Plannotator (below), ask instead whether `spec.md` is right as they approved or annotated it in that tab, with the summary still in the question.
    - The open questions that the first items depend on (2-4 options each, with impact on users, operations, and revenue, and your recommendation).
    - What a merge sets off and what comes before one: show the two constraint lines with the document each came from in the question itself, and ask whether they are right. For one that is `unknown`, ask it here: does a merge into `main` deploy by itself, and what must be done before one? When the developer says nothing is required, write `none`, and never ask about a step again in that hub. A skipped question or "I don't know" leaves the line `unknown`, and every merge question says so and asks it again. Every merge question you ask later opens with the answer ([merging.md](merging.md), "What a merge sets off").
-   - The autonomy level, as "The settings questions" below asks it: what the developer checks themselves and what goes on without them ([SKILL.md](../SKILL.md), "Autonomy levels").
+   - The autonomy level, as "The settings questions" below asks it: what the developer checks themselves and what goes on without them ([SKILL.md](../SKILL.md), "Autonomy levels"). When the answer is `very-low`, and only then, do [code-review.md](code-review.md), "Plannotator, asked once", right after it.
    - The other defaults in one question, as "The settings questions" below asks it.
    When these do not fit in one call, the level and the other defaults go together in the last one.
    Record the answers in `spec.md`; step 5 writes them into `state.js` as `answered` decisions and into `protocol.md`.
@@ -71,17 +71,19 @@ Step 3 asks these two. A running hub never asks them again by itself: it shows t
 
 **The autonomy level.** The developer compares the levels by this table:
 
-| | Work plan, before any worker starts | Walkthrough, before the PR opens | Product decisions | Merge |
-|---|:-:|:-:|:-:|:-:|
-| 👀 **Low** (recommended) | ✋ | ✋ | ✋ | ✋ |
-| 🤝 **Medium** | 🤖 | 🤖 | ✋ | ✋ |
-| 🚀 **High** | 🤖 | 🤖 | 🤖 | 🤖* |
+| | Work plan, before any worker starts | Code, before each commit | Walkthrough, before the PR opens | Product decisions | Merge |
+|---|:-:|:-:|:-:|:-:|:-:|
+| 🔬 **Very low** | ✋ | ✋ | ✋ | ✋ | ✋ |
+| 👀 **Low** (recommended) | ✋ | 🤖 | ✋ | ✋ | ✋ |
+| 🤝 **Medium** | 🤖 | 🤖 | 🤖 | ✋ | ✋ |
+| 🚀 **High** | 🤖 | 🤖 | 🤖 | 🤖 | 🤖* |
 
-Ask "How much do you want to check yourself? (✋ you check it, 🤖 the hub takes care of it)", one option per level, `low` first and recommended. While a question is open the developer may see only the question: text written in the same response as an AskUserQuestion call may never reach them (in Claude Code sessions it became a summary of a sentence or two), while a message that ends your turn does. A table above the question is then never read. So each option's description starts with its row of the table and then says in one sentence what they will do:
+Ask "How much do you want to check yourself? (✋ you check it, 🤖 the hub takes care of it)", one option per level, `low` first and recommended, then the others in the table's order. These four are all a question holds: add no other option. While a question is open the developer may see only the question: text written in the same response as an AskUserQuestion call may never reach them (in Claude Code sessions it became a summary of a sentence or two), while a message that ends your turn does. A table above the question is then never read. So each option's description starts with its row of the table and then says in one sentence what they will do:
 
-- "👀 Low": "Work plan ✋ · Walkthrough ✋ · Product decisions ✋ · Merge ✋. You approve how the work is split before any worker starts, and each PR before it opens and before it merges, and you answer the workers' permission prompts."
-- "🤝 Medium": "Work plan 🤖 · Walkthrough 🤖 · Product decisions ✋ · Merge ✋. PRs open by themselves once the independent review passes."
-- "🚀 High": "Work plan 🤖 · Walkthrough 🤖 · Product decisions 🤖 · Merge 🤖. The hub also runs the deploy steps the repo documents, and stops for you before a risky step, such as deleting data or spending money, or when something is blocked."
+- "👀 Low": "Work plan ✋ · Code 🤖 · Walkthrough ✋ · Product decisions ✋ · Merge ✋. You approve how the work is split before any worker starts, and each PR before it opens and before it merges, and you answer the workers' permission prompts."
+- "🔬 Very low": "Work plan ✋ · Code ✋ · Walkthrough ✋ · Product decisions ✋ · Merge ✋. As Low, and you also read each change before the worker commits it, in Plannotator's page or in the chat. The slowest level: every commit waits for you."
+- "🤝 Medium": "Work plan 🤖 · Code 🤖 · Walkthrough 🤖 · Product decisions ✋ · Merge ✋. PRs open by themselves once the independent review passes."
+- "🚀 High": "Work plan 🤖 · Code 🤖 · Walkthrough 🤖 · Product decisions 🤖 · Merge 🤖. The hub also runs the deploy steps the repo documents, and stops for you before a risky step, such as deleting data or spending money, or when something is blocked."
 
 On a runtime without AskUserQuestion, where your message is what the developer reads, show the table itself above the numbered list, with the marks explained above it and "* High still stops and asks before a risky step, such as deleting data or spending money" below it. Show it the same way when they ask to see the settings.
 

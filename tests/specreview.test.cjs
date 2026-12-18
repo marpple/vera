@@ -82,7 +82,7 @@ function setup({ withPs = true } = {}) {
 function run(ctx, args, env = {}) {
   return new Promise(resolve => {
     execFile(process.execPath, [SCRIPT, ...args], {
-      env: { PATH: ctx.PATH, FAKE_PN_RECORD: ctx.record, VERA_SPEC_REVIEW_GRACE_MS: "1500", ...env },
+      env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_PN_RECORD: ctx.record, VERA_SPEC_REVIEW_GRACE_MS: "1500", ...env },
       encoding: "utf8", timeout: 30000,
     }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
   });
@@ -111,13 +111,22 @@ async function opened(ctx, extra = [], env = {}) {
   return { url: m[1], round: Number(m[2]), pid: openJson(ctx).pid };
 }
 
-test("without plannotator on PATH, start prints skipped: and starts nothing", async () => {
+test("without plannotator on PATH or in ~/.local/bin, start prints skipped: and starts nothing", async () => {
   const ctx = setup();
   fs.unlinkSync(path.join(ctx.bin, "plannotator"));
   const r = await run(ctx, ["start", ctx.hub, "--title", "Tags: spec"]);
   assert.strictEqual(r.code, 0);
-  assert.match(r.out, /^skipped: plannotator is not on PATH; confirm the spec in the chat$/);
+  assert.match(r.out, /^skipped: plannotator is not installed; confirm the spec in the chat$/);
   assert.ok(!fs.existsSync(path.join(ctx.hub, "spec-review")), "nothing is written to the hub folder");
+});
+
+test("a plannotator in ~/.local/bin is found when PATH lacks that folder", async () => {
+  const ctx = setup();
+  const local = path.join(ctx.hub, ".local", "bin");
+  fs.mkdirSync(local, { recursive: true });
+  fs.renameSync(path.join(ctx.bin, "plannotator"), path.join(local, "plannotator"));
+  await opened(ctx);
+  await run(ctx, ["stop", ctx.hub]);
 });
 
 test("a wrong call or a hub with no spec.md is refused with exit 2", async () => {

@@ -61,11 +61,13 @@ function matches(rule, cmd) {
   return new RegExp(`^${re}$`).test(cmd);
 }
 
-test("low writes nothing", () => {
+test("low and very-low write nothing", () => {
   const l = lab();
   const before = snapshot(l.wt);
-  assert.strictEqual(l.run("write", l.wt, "low").code, 0);
-  assert.deepStrictEqual(snapshot(l.wt), before);
+  for (const level of ["low", "very-low"]) {
+    assert.strictEqual(l.run("write", l.wt, level).code, 0, level);
+    assert.deepStrictEqual(snapshot(l.wt), before, level);
+  }
 });
 
 test("medium and high write the same rules, kept out of git", () => {

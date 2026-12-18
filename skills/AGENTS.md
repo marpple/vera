@@ -32,6 +32,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `start.md` | a new hub has passed step 1 of "Start or resume": steps 2-6, from the spec to the first workers; again for step 6 whenever it starts a worker from the loop, and after a compaction during those steps |
 | `handover.md` | step 3 of a new hub is done (the session that discussed the feature prepares the hub, and a fresh one runs it); a hub folder has no `state.js`; a running hub moves to another session or workspace; it is not the hub any more |
 | `allow-list.md` | it runs `allow.cjs write` for a worker: a worker's start at `medium` or `high`, a level change, and a resume |
+| `code-review.md` | the level is `very-low`: the developer chooses it, a worker asks "review before commit", a decision about a change arrives, or a worker is cleaned up |
 | `splitting.md` | it plans items, or a worker reports a diff over its budget |
 | `worker-spec.md` | it writes a worker's spec; holds the worker protocol |
 | `worker-model.md` | it starts a worker or a reviewer: chooses the model and the effort |
@@ -51,6 +52,8 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem; installs nothing |
 | `latest.cjs` | Compares `VERSION` with `version` in `plugin.json` on `main` and prints one `update:` line, with the commands for this install, when `main` is newer; prints nothing otherwise, offline, or with `VERA_UPDATE_CHECK=0`; installs nothing |
 | `specreview.cjs` | Opens `spec.md` in Plannotator, when it is installed, for the developer to approve or annotate at `start.md` step 3, runs it detached, and reads the decision when the developer answers in the chat; prints `skipped:` without Plannotator; installs nothing |
+| `codereview.cjs` | At `very-low`, shows a worker's uncommitted change before each commit, in Plannotator's page when it is installed, records as a git tree what the developer approved, and checks that every commit of a branch was approved; on Orca a decision in the page wakes the hub; installs nothing |
+| `plannotator.cjs` | Required by `specreview.cjs` and `codereview.cjs`, never run by the hub: finds Plannotator on `PATH` or in `~/.local/bin`, and starts, recognises, and ends the detached process behind one of its pages |
 | `allow.cjs` | Writes a worker's permission rules for an autonomy level into its worktree, and takes them back |
 | `protocolhash.cjs` | Hashes the text a hub's `protocol.md` is written from, so a resumed hub can tell the worker protocol changed |
 | `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, reminds the hub of "After a compaction"; writes nothing, since the session may not be the hub, and prints nothing anywhere else |
@@ -87,7 +90,7 @@ Run `node --test` from the repo root. The tests that read these files are listed
 ### Common Patterns
 
 - Scripts are CommonJS (`.cjs`), use only Node's standard library, and run on Node 18.
-- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`, and `specreview.cjs`'s `open:`, `decided:`, `skipped:`, `failed:`, `decision:`, `feedback:`, `stopped:`, `nothing open:`); keep those words when you change a message.
+- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`, and `specreview.cjs`'s `open:`, `decided:`, `skipped:`, `failed:`, `decision:`, `feedback:`, `stopped:`, `nothing open:`, and `codereview.cjs`'s `chat:`, `nothing:`, `approved:`, `commit:`, `annotated:`, `pending:`, `closed:`, `changed:`, `unapproved:`, `cannot check:`); keep those words when you change a message.
 - Page labels live in per-language tables inside the two HTML templates (`ko`, `en`); a new label goes into both.
 
 ## Dependencies
