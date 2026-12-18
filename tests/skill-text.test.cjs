@@ -917,10 +917,12 @@ test("the hub keeps a worker waiting when its turn ends before the answer, and s
   assert.match(line("- Clear `askId`"), /^- Clear `askId` in the same `state\.js` edit as every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
   const wait = line("- On Orca, when you read an `ask` or a `question` whose answer is not your next command");
   assert.ok(wait, "no bullet for the wait message");
-  // In a sandbox hub the WAIT went out after the checks on "ready for review", and Orca's notice reached the worker first:
-  // the send is the first thing done for the ask. The turn that waits for the developer ends with a message and no tool
+  // In a sandbox hub the WAIT went out after the checks on "ready for review". Measured in a second run: when the ask finds
+  // the hub between turns, Orca sends its notice in the same second, so no WAIT precedes it; sent first, the WAIT follows
+  // within seconds. The turn that waits for the developer ends with a message and no tool
   // call after it, so the look before that message is the last chance.
   assert.match(wait, /tell that worker to keep waiting as the first thing you do for the ask, before the checks, the review, the page you open, or the question to the developer: /);
+  assert.match(wait, /Orca can send its notice \(below\) in the same second as the ask, when the ask finds you between turns: no `WAIT` comes before that one, and rule 8 of the protocol keeps the worker waiting through it\./);
   assert.match(wait, /Before every message or question to the developer that ends your turn, look once more: no item may have an `askId` that differs from its `waitSent`, except one whose worker sent `worker_done` in place of waiting\. Send it once for each ask/);
   // The rows and references that handle an ask name the WAIT before their first check, or a hub that follows them in order sends it late.
   assert.match(line('| `ask` "ready for review"'), /^\| `ask` "ready for review" \| Store its id as `askId` and, on Orca, send the worker `WAIT` \("After every event"\) before anything else\. At `very-low`, then `codereview\.cjs check`/);
