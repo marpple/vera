@@ -904,3 +904,17 @@ test("Plannotator is offered only when very-low is chosen and it is missing, and
   assert.match(agents, /it never becomes a prerequisite, and `preflight\.cjs` does not check it/);
   assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /plannotator/i);
 });
+
+test("every status a worker sends on Orca carries a thread id, because Orca delivers no other status to the hub", () => {
+  // Orca records a worker's status without --thread-id as a passive note on its task: it reaches no mailbox and wakes no one,
+  // so the loop's `status --phase` row would never run and sync.cjs would find no checkpoint in the inbox.
+  const spec = read(path.join(skillDir, "references", "worker-spec.md"));
+  const sends = spec.match(/orca orchestration send --type status[^`\n]*/g) || [];
+  assert.ok(sends.length >= 2, "worker-spec.md no longer writes its status commands");
+  for (const s of sends) assert.match(s, /^orca orchestration send --type status --thread-id <item-id> /, s);
+  assert.match(spec, /Keep `--thread-id <item-id>` on every status you send: Orca delivers a status to the hub only when it has one\. Without it Orca answers "Recorded as passive progress note … NOT delivered as mail", and the hub never sees that checkpoint: send it again with `--thread-id`\./);
+  // The Claude app has no thread ids: its protocol rewrites the command it finds in worker-spec.md and drops that sentence.
+  const app = read(path.join(skillDir, "references", "claude-app.md"));
+  assert.ok(app.includes('Write each `orca orchestration send --type status --thread-id <item-id> --phase <p> --subject "<item-id>: <s>" --body "<b>"` as `VERA status <item-id> phase=<p>: <s>`'));
+  assert.match(app, /Rule 7: leave out the sentence that starts "Keep `--thread-id <item-id>` on every status you send": a VERA line has no thread id\./);
+});
