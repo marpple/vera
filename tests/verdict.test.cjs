@@ -405,7 +405,6 @@ test("after the verdict the hub saves it as it came, runs verdict.cjs, and sends
   assert.match(after, /A file in `<hub>\/reviews\/` for the round an item in `review` is on, found after a resume, or after a compaction once that round's reviewer has finished, is a verdict that arrived: handle it from this step/);
   assert.match(after, /on PASS you read no finding, and on CHANGES you read only the blocking lines of that file/);
   assert.match(after, /Never change the saved file afterwards: the script reads it\./);
-  assert.ok(after.includes("body=$(cat \"<that file>\") && printf '## %s\\n\\n%s\\n' \"<heading>\" \"$body\" | gh pr comment <n> --body-file -`"));
   assert.match(after, /From the second walkthrough round on \(`k` above 1\), always add `--from <hub>\/walkthroughs\/<id>-w<k-1>\.js`: it copies the earlier rounds the new file lacks and changes nothing when they are there\./);
   assert.match(after, /`record` adds the rounds the file now holds, `; rounds 1, 2`: when a review round before this one is missing from that list, write it back by hand from its saved verdict in `<hub>\/reviews\/`/);
   assert.match(after, /the command is Orca's `orca orchestration reply --id <askId>` \(protocol rule 6c\); with the PR open it is Orca's `send` to the worker \(it reopens a closed worker; protocol rule 11\)/);
@@ -611,13 +610,105 @@ test("record prints the rounds the walkthrough now holds", () => {
   assert.strictEqual(first(args(dup, 2)), "ok: PASS, 0 blocking, 1 non-blocking; rounds 1, 1, 2");
 });
 
-test("a saved verdict is posted under a heading only when it can be read", () => {
-  const file = path.join(tmp(), "r2.md");
-  fs.writeFileSync(file, "VERDICT: PASS\n[non-blocking] a.js:1 — 100% — `x` — $(echo NO)\n");
-  const cmd = 'body=$(cat "$1") && printf "## %s\\n\\n%s\\n" "$2" "$body"';
-  const ok = spawnSync("sh", ["-c", cmd, "sh", file, "Round 2: passed"], { encoding: "utf8" });
-  assert.strictEqual(ok.stdout, "## Round 2: passed\n\n" + fs.readFileSync(file, "utf8"));
-  const bad = spawnSync("sh", ["-c", cmd, "sh", path.join(path.dirname(file), "nope.md"), "Round 2: passed"], { encoding: "utf8" });
+// A hub folder with a saved verdict, a worktree, and a home folder, all under one temp folder that stands for the developer's machine.
+function machine(text) {
+  const root = fs.realpathSync(tmp());
+  const home = path.join(root, "home", "dev"), hub = path.join(home, "ws", "_hub", "feat"), wt = path.join(home, "ws", "feat-n1");
+  for (const d of [path.join(hub, "reviews"), wt]) fs.mkdirSync(d, { recursive: true });
+  const file = path.join(hub, "reviews", "N1-r1.md");
+  fs.writeFileSync(file, text({ home, hub, wt }));
+  const comment = (...args) => {
+    const r = spawnSync(process.execPath, [SCRIPT, "comment", ...args], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } });
+    return { status: r.status, out: r.stdout };
+  };
+  return { root, home, hub, wt, file, comment };
+}
+
+test("comment prints the saved verdict without the developer's hub, worktree, and home folders", () => {
+  const m = machine(({ home, hub, wt }) => [
+    "VERDICT: CHANGES",
+    `[blocking] ${hub}/walkthroughs/N1-w1.js:120 — the flow says \`${wt}/src/a.js\` retries twice — the code in ${wt}/src/a.js:12 retries three times, and ${hub}/specs/N1.md asks for three — correct the sentence`,
+    `[non-blocking] ${wt}/src/a.js:40-44 — the rule in ${home}/.claude/rules.md asks for a name — the hub folder is ${hub}. — rename it (see ${wt})`,
+  ].join("\n") + "\n");
+  const before = fs.readFileSync(m.file, "utf8");
+  const r = m.comment(m.file, "--worktree", m.wt);
+  assert.strictEqual(r.status, 0, r.out);
+  assert.strictEqual(r.out, [
+    "VERDICT: CHANGES",
+    "[blocking] (hub)/walkthroughs/N1-w1.js:120 — the flow says `src/a.js` retries twice — the code in src/a.js:12 retries three times, and (hub)/specs/N1.md asks for three — correct the sentence",
+    "[non-blocking] src/a.js:40-44 — the rule in (home)/.claude/rules.md asks for a name — the hub folder is (hub). — rename it (see (worktree))",
+  ].join("\n") + "\n");
+  assert.ok(!r.out.includes(m.root), "a path of the machine is left");
+  // The saved file is what verdict.cjs record and reply read: it stays as it came.
+  assert.strictEqual(fs.readFileSync(m.file, "utf8"), before);
+  // GitHub drops an unknown tag such as <hub> when it renders a comment, and a ~ starts a strikethrough that runs on into the
+  // next finding, so the placeholders hold neither.
+  assert.ok(!/[<>~]/.test(r.out));
+});
+
+test("comment replaces a folder under every name the machine gives it, and no folder that only starts the same", () => {
+  // The hub and the worktree are named through a link here, as /tmp is on macOS; the reviewer may cite either form.
+  const m = machine(() => "");
+  const link = path.join(m.root, "link");
+  fs.symlinkSync(m.home, link);
+  const viaLink = p => path.join(link, path.relative(m.home, p));
+  fs.writeFileSync(m.file, [
+    "VERDICT: PASS",
+    `[non-blocking] ${viaLink(m.hub)}/walkthroughs/N1-w1.js:3 — a — ${viaLink(m.wt)}/src/a.js and ${m.wt}/src/b.js — ${m.hub}-2/x, ${m.hub}.project.md and ${m.wt}-old/y`,
+  ].join("\n") + "\n");
+  const r = spawnSync(process.execPath, [SCRIPT, "comment", viaLink(m.file), "--worktree", viaLink(m.wt)], { encoding: "utf8", env: { ...process.env, HOME: m.home } });
+  assert.strictEqual(r.status, 0, r.stdout);
+  assert.strictEqual(r.stdout, "VERDICT: PASS\n[non-blocking] (hub)/walkthroughs/N1-w1.js:3 — a — src/a.js and src/b.js — (home)/ws/_hub/feat-2/x, (home)/ws/_hub/feat.project.md and (home)/ws/feat-n1-old/y\n");
+});
+
+test("comment replaces the longest folder first, so one name inside another leaves nothing behind", () => {
+  // /tmp on macOS is a link to /private/tmp: the resolved name ends with the name it was given. The same holds for a link here.
+  const root = fs.realpathSync(tmp());
+  const real = path.join(root, "x", "l"), link = path.join(root, "l");
+  fs.mkdirSync(path.join(real, "hub", "reviews"), { recursive: true });
+  fs.mkdirSync(path.join(real, "hub", "wt"));
+  fs.symlinkSync(real, link);
+  // The worktree is inside the hub folder, and the hub folder is inside the home folder.
+  const file = path.join(link, "hub", "reviews", "N1-r1.md");
+  fs.writeFileSync(file, `VERDICT: PASS\n[non-blocking] ${real}/hub/walkthroughs/N1-w1.js:1 — ${real}/hub/wt/src/a.js — ${link}/hub/wt/src/b.js and ${link}/hub/specs/N1.md — ${real}/notes.md\n`);
+  const r = spawnSync(process.execPath, [SCRIPT, "comment", file, "--worktree", path.join(link, "hub", "wt")], { encoding: "utf8", env: { ...process.env, HOME: link } });
+  assert.strictEqual(r.status, 0, r.stdout);
+  assert.strictEqual(r.stdout, "VERDICT: PASS\n[non-blocking] (hub)/walkthroughs/N1-w1.js:1 — src/a.js — src/b.js and (hub)/specs/N1.md — (home)/notes.md\n");
+});
+
+test("comment posts a saved answer that is not in the form too, and refuses what it cannot make safe", () => {
+  // A whole answer the hub saved may not be in the form (review.md, step 2): it is still posted, without the machine's folders.
+  const m = machine(({ hub }) => `Looks fine overall.\nSee ${hub}/walkthroughs/N1-w1.js.\n`);
+  assert.strictEqual(m.comment(m.file, "--worktree", m.wt).out, "Looks fine overall.\nSee (hub)/walkthroughs/N1-w1.js.\n");
+  for (const args of [[m.file], [m.file, "--worktree"], [path.join(m.hub, "reviews", "nope.md"), "--worktree", m.wt], [m.file, "--worktree", "feat-n1"], [m.file, "--worktree", m.wt, "--round", "1"]]) {
+    const r = m.comment(...args);
+    assert.strictEqual(r.status, 2, args.join(" "));
+    assert.match(r.out, /^cannot parse: /);
+  }
+  // Outside a hub's reviews folder the hub folder is unknown, so nothing is printed to post.
+  const loose = path.join(m.wt, "N1-r1.md");
+  fs.writeFileSync(loose, "VERDICT: PASS\n");
+  const r = m.comment(loose, "--worktree", m.wt);
+  assert.strictEqual(r.status, 2);
+  assert.match(r.out, /^cannot parse: .* is not in a hub's reviews folder/);
+});
+
+test("the comment command posts only when comment printed the text, under its heading", () => {
+  const m = machine(({ hub }) => `VERDICT: PASS\n[non-blocking] ${hub}/walkthroughs/N1-w1.js:1 — 100% — \`x\` — $(echo NO)\n`);
+  const cmd = 'body=$("$1" "$2" comment "$3" --worktree "$4") && printf "## %s\\n\\n%s\\n" "$5" "$body"';
+  const sh = file => spawnSync("sh", ["-c", cmd, "sh", process.execPath, SCRIPT, file, m.wt, "Round 1: passed"], { encoding: "utf8", env: { ...process.env, HOME: m.home } });
+  assert.strictEqual(sh(m.file).stdout, "## Round 1: passed\n\nVERDICT: PASS\n[non-blocking] (hub)/walkthroughs/N1-w1.js:1 — 100% — `x` — $(echo NO)\n");
+  const bad = sh(path.join(m.hub, "reviews", "nope.md"));
   assert.strictEqual(bad.stdout, "");
   assert.notStrictEqual(bad.status, 0);
+});
+
+test("review.md posts a round through comment, and reviewer.md asks for paths that hold no folder of the machine", () => {
+  const after = readSkill("references/review.md").split("## After the verdict")[1];
+  assert.ok(after.includes("body=$(node <this skill's folder>/scripts/verdict.cjs comment \"<that file>\" --worktree \"<worktree path>\") && printf '## %s\\n\\n%s\\n' \"<heading>\" \"$body\" | gh pr comment <n> --body-file -`"));
+  assert.ok(!after.includes("$(cat "), "a saved verdict is still posted as it is");
+  assert.match(after, /Never post the saved file itself: the reviewer cites files by the paths the brief gave it, and those name folders of the developer's machine\./);
+  assert.match(after, /Write every other comment of yours on a PR the same way: a file of the repo by its path in the repo, a file of the hub folder as `\(hub\)\/<path>`, and no other folder of this machine\./);
+  const answer = readSkill("references/reviewer.md").split("## Answer")[1].split("## Example")[0];
+  assert.match(answer, /Name a file of the worktree by its path in the repo \(`src\/notify\/rules\.js`\) and a file of the hub folder as `\(hub\)\/<its path there>` \(`\(hub\)\/walkthroughs\/N1-w1\.js`\), never by the full path the brief gave: the hub posts your answer on the pull request/);
 });
