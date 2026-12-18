@@ -912,9 +912,12 @@ test("every status a worker sends on Orca carries a thread id, because Orca deli
   const sends = spec.match(/orca orchestration send --type status[^`\n]*/g) || [];
   assert.ok(sends.length >= 2, "worker-spec.md no longer writes its status commands");
   for (const s of sends) assert.match(s, /^orca orchestration send --type status --thread-id <item-id> /, s);
-  assert.match(spec, /Keep `--thread-id <item-id>` on every status you send: Orca delivers a status to the hub only when it has one\. Without it Orca answers "Recorded as passive progress note … NOT delivered as mail", and the hub never sees that checkpoint: send it again with `--thread-id`\./);
+  // The sentence is part of the protocol the worker gets (what protocolhash.cjs hashes), not of the hub's own text around it.
+  const protocol = spec.split("## protocol.md")[1].split("\n## Task part")[0];
+  assert.ok(protocol.includes('Keep `--thread-id <item-id>` on every status you send: Orca delivers to the hub only a status that carries a thread id. Without one Orca answers "Recorded as passive progress note … NOT delivered as mail", and the hub never sees that checkpoint: send that status again at once with `--thread-id`. Do not send again a status from before this rule reached you.'));
   // The Claude app has no thread ids: its protocol rewrites the command it finds in worker-spec.md and drops that sentence.
   const app = read(path.join(skillDir, "references", "claude-app.md"));
   assert.ok(app.includes('Write each `orca orchestration send --type status --thread-id <item-id> --phase <p> --subject "<item-id>: <s>" --body "<b>"` as `VERA status <item-id> phase=<p>: <s>`'));
+  assert.match(app, /the one without `--phase` in rule 6c as `VERA status <item-id>: <s>`,/);
   assert.match(app, /Rule 7: leave out the sentence that starts "Keep `--thread-id <item-id>` on every status you send": a VERA line has no thread id\./);
 });
