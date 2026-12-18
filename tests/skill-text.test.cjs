@@ -915,10 +915,13 @@ test("the hub keeps a worker waiting when its turn ends before the answer, and s
   const line = start => lines.find(l => l.startsWith(start));
   // An askId that outlives its reply would send WAIT to a worker that is fixing findings, and both would wait.
   assert.match(line("- Clear `askId`"), /^- Clear `askId` in the same `state\.js` edit as every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
-  const wait = line("- On Orca, when your turn is about to end with an item's `askId` set");
+  const wait = line("- On Orca, when you read an `ask` whose answer is not your next command");
   assert.ok(wait, "no bullet for the wait message");
-  // The turn that waits for the developer ends with a message and no tool call after it, so the send comes first.
-  assert.match(wait, /tell that worker to keep waiting before you write the message that ends the turn: /);
+  // In a sandbox hub the WAIT went out after the checks on "ready for review", and Orca's notice reached the worker first:
+  // the send is the first thing done for the ask. The turn that waits for the developer ends with a message and no tool
+  // call after it, so the look before that message is the last chance.
+  assert.match(wait, /tell that worker to keep waiting as the first thing you do for the ask, before the checks, the review, the page you open, or the question to the developer: /);
+  assert.match(wait, /Before every message that ends your turn, look once more: no item may have an `askId` that differs from its `waitSent`\. Send it once for each ask/);
   // The body stands alone for a worker under an older protocol, and does not forbid the other work rule 8 allows.
   assert.ok(wait.includes('`orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: wait" --body "WAIT: <what the answer waits for, with none of the protocol\'s reply words>. This is not the answer to your ask: do nothing its answer is to allow, send no worker_done, and end your turn."`'));
   assert.match(wait, /Send it once for each ask: set the item's `waitSent` to that `askId`, send nothing while they are equal, and clear `waitSent` with `askId`\. Send none to a worker that sent `worker_done` in place of waiting/);
