@@ -880,7 +880,7 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(skill, /\| `ask` "review before commit", or a message "<item-id>: code review decided" \(only at `very-low`\) \| \[references\/code-review\.md\]/);
   assert.match(skill, /\n0\. At `very-low`: `codereview\.cjs check` first/);
   assert.match(skill, /\| `code-review\/<item-id>\/` \| `scripts\/codereview\.cjs`, only at `very-low`/);
-  assert.match(read(path.join(refDir, "walkthrough.md")), /At `very-low`, first run `codereview\.cjs check`/);
+  assert.match(read(path.join(refDir, "walkthrough.md")), /At `very-low`, then run `codereview\.cjs check`/);
   assert.match(read(path.join(refDir, "merging.md")), /at `very-low`, for which `codereview\.cjs check` with `origin\/<branch>` as its head prints `ok:`/);
   assert.match(read(path.join(refDir, "cleanup.md")), /At `very-low`, first `node <skill folder>\/scripts\/codereview\.cjs stop <hub> <item-id>`/);
 });
@@ -915,10 +915,20 @@ test("the hub keeps a worker waiting when its turn ends before the answer, and s
   const line = start => lines.find(l => l.startsWith(start));
   // An askId that outlives its reply would send WAIT to a worker that is fixing findings, and both would wait.
   assert.match(line("- Clear `askId`"), /^- Clear `askId` in the same `state\.js` edit as every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
-  const wait = line("- On Orca, when your turn is about to end with an item's `askId` set");
+  const wait = line("- On Orca, when you read an `ask` or a `question` whose answer is not your next command");
   assert.ok(wait, "no bullet for the wait message");
-  // The turn that waits for the developer ends with a message and no tool call after it, so the send comes first.
-  assert.match(wait, /tell that worker to keep waiting before you write the message that ends the turn: /);
+  // In a sandbox hub the WAIT went out after the checks on "ready for review". Measured in a second run: when the ask finds
+  // the hub between turns, Orca sends its notice in the same second, so no WAIT precedes it; sent first, the WAIT follows
+  // within seconds. The turn that waits for the developer ends with a message and no tool
+  // call after it, so the look before that message is the last chance.
+  assert.match(wait, /tell that worker to keep waiting as the first thing you do for the ask, before the checks, the review, the page you open, or the question to the developer: /);
+  assert.match(wait, /Orca can send its notice \(below\) in the same second as the ask, when the ask finds you between turns: no `WAIT` comes before that one, and rule 8 of the protocol keeps the worker waiting through it\./);
+  assert.match(wait, /Before every message or question to the developer that ends your turn, look once more: no item may have an `askId` that differs from its `waitSent`, except one whose worker sent `worker_done` in place of waiting\. Send it once for each ask/);
+  // The rows and references that handle an ask name the WAIT before their first check, or a hub that follows them in order sends it late.
+  assert.match(line('| `ask` "ready for review"'), /^\| `ask` "ready for review" \| Store its id as `askId` and, on Orca, send the worker `WAIT` \("After every event"\) before anything else\. At `very-low`, then `codereview\.cjs check`/);
+  assert.match(line("| `question` from a worker"), /on Orca send the worker `WAIT` \("After every event"\), then ask the developer \(/);
+  assert.match(read(path.join(skillDir, "references", "walkthrough.md")), /Store the ask's message id as `askId` and, on Orca, send the worker `WAIT` \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "After every event"\) before any check: [^\n]*At `very-low`, then run `codereview\.cjs check`/);
+  assert.match(read(path.join(skillDir, "references", "code-review.md")), /On Orca, send the worker `WAIT` now \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "After every event"\), before the page\./);
   // The body stands alone for a worker under an older protocol, and does not forbid the other work rule 8 allows.
   assert.ok(wait.includes('`orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: wait" --body "WAIT: <what the answer waits for, with none of the protocol\'s reply words>. This is not the answer to your ask: do nothing its answer is to allow, send no worker_done, and end your turn."`'));
   assert.match(wait, /Send it once for each ask: set the item's `waitSent` to that `askId`, send nothing while they are equal, and clear `waitSent` with `askId`\. Send none to a worker that sent `worker_done` in place of waiting/);
