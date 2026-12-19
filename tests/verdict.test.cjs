@@ -475,7 +475,7 @@ test("from the third CHANGES verdict in a row the hub decides, and a walkthrough
   assert.match(after, /6\. From the third CHANGES verdict in a row, decide each blocking finding before anything goes to the worker, and log what you decided:/);
   assert.match(after, /- One that also blocked the round before is not sent again: overrule it, recorded as step 5 says, when it is technical and not severe \(reviewer\.md, "What blocks"\); otherwise set the item `blocked` and ask the developer\./);
   assert.match(after, /- One whose risk does not justify another round: overrule it the same way, unless it is severe\./);
-  assert.match(readSkill("SKILL.md"), /6\. A finding you overruled after it blocked the round before too \(\[references\/review\.md\]\(references\/review\.md\), "After the verdict", step 6\)\./);
+  assert.match(readSkill("SKILL.md"), /you overrule a finding that is not severe after it blocked twice, where a severe one sets the item `blocked` \(\[references\/review\.md\]\(references\/review\.md\), "After the verdict", step 6\);/);
   // Step 7's condition reads only what the files hold, so a resume or a round already under way cannot make it true by accident.
   assert.match(after, /7\. \*\*Only the walkthrough\.\*\* This step holds while the last round's verdict in the walkthrough's `review` is still `"CHANGES"`, at least one of its blocking findings is not overruled, every one of those is in the walkthrough file \(`<hub>\/walkthroughs\/<id>-w<n>\.js`\) with its `fix` still empty, and the head still equals that round's `head`/);
   // A finding rerouted to the code is marked in its fix, so the worker's next ask starts a review round instead of returning here.

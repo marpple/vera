@@ -12,7 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-// Claude Code rule syntax (code.claude.com/docs/en/permissions, verified on 2.1.323). A rule without `*`
+// Claude Code rule syntax (code.claude.com/docs/en/permissions, verified on 2.1.323). At medium, a rule without `*`
 // matches one exact command, so only the three pushes the protocol uses run without a prompt; every other
 // push asks, and the deny list refuses a plain force push as a second layer. It also refuses gh pr merge,
 // bare or with anything after it, because the hub runs every merge (a merge through gh api, a gh alias, or a
@@ -21,7 +21,7 @@ const { spawnSync } = require("node:child_process");
 // space; --base stays allowed for stacked PRs), or one whose body comes from a file outside the worktree
 // (--body-file or -F with a path that starts with /, ~ or $, or holds ..: gh would post that file to GitHub), still prompts. Rules match command text: a best-effort
 // limit, not a boundary.
-const RULES = {
+const MEDIUM = {
   allow: ["Bash(git push)", "Bash(git push -u origin HEAD)", "Bash(git push --force-with-lease)",
     "Bash(gh pr create *)", "Bash(rm *)"],
   ask: ["Bash(rm /*)", "Bash(rm * /*)", "Bash(rm *..*)", "Bash(rm *~*)", "Bash(rm *$*)",
@@ -34,6 +34,29 @@ const RULES = {
     "Bash(git push -f *)", "Bash(git push * -f)", "Bash(git push * -f *)", "Bash(git push * +*)",
     "Bash(gh pr merge)", "Bash(gh pr merge *)"],
 };
+// At high, a bare tool name allows every use of it, so every command and edit runs without a prompt, outside the
+// working directories too. Nothing asks, so a worker never waits for the developer: what high keeps out is refused
+// instead. That is medium's deny list, the rm forms medium asks about, a force push with -f bundled with other
+// flags (the Codex FORCE list), gh pr merge with -R or --repo before pr, and a push to main or master (the hub runs
+// every merge), with --mirror, --all and --branches, which push them too (--mirror forces it); the pushes also with
+// git -C <path> push. gh * pr merge * is not written: it would refuse the protocol's gh pr create of a PR whose title
+// holds "pr merge". The protocol's own pushes and gh pr create stay allowed. What still asks: the developer's own
+// ask rules, Claude Code's protected paths, an rm of a critical path, and tools no rule here names (MCP).
+const PUSH_FLAGS = ["--force", "-f", "-fu", "-uf", "-fd", "-df", "-fq", "-qf", "-fv", "-vf", "--mirror", "--all", "--branches"];
+const HIGH = {
+  allow: ["Bash", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"],
+  ask: [],
+  deny: [...new Set([...MEDIUM.deny, ...MEDIUM.ask.filter((r) => r.startsWith("Bash(rm ")),
+    "Bash(gh * pr merge)", "Bash(gh -R* pr merge *)", "Bash(gh --repo* pr merge *)",
+    // A trailing " *" matches the bare command only when it is the rule's one wildcard, so git -C * push needs the bare form too.
+    ...["git push", "git -C * push"].flatMap((p) => [
+      ...PUSH_FLAGS.flatMap((f) => [`Bash(${p} ${f} *)`, `Bash(${p} * ${f})`, `Bash(${p} * ${f} *)`, ...(p.includes("*") ? [`Bash(${p} ${f})`] : [])]),
+      `Bash(${p} * +*)`,
+      ...["main", "master"].flatMap((b) => [` ${b}`, `:${b}`, `:refs/heads/${b}`, ` refs/heads/${b}`])
+        .flatMap((t) => [`Bash(${p} *${t})`, `Bash(${p} *${t} *)`])])])],
+};
+const RULES = { medium: MEDIUM, high: HIGH };
+const KEYS = ["allow", "ask", "deny"];
 // Codex prefix_rule syntax (developers.openai.com/codex/rules, measured on Codex CLI 0.166.0): a rule
 // matches a command whose argument list starts with its pattern, each position a literal or a list of
 // alternatives, and the most restrictive match wins (forbidden, then prompt, then allow). There are no
@@ -55,7 +78,13 @@ const TARGET = [...MAIN, ...WIDE, "+HEAD"];
 const RM_FLAGS = ["-r", "-rf", "-fr", "-R", "-Rf", "-fR"];
 const RM_PATHS = ["~", "..", ".", ".git", "./.git"].flatMap((p) => [p, `${p}/`, `${p}/*`]).concat(["/", "/*", "*", ".*", "./.*"]);
 const NO_FORCE = "vera hub: no plain force push; use git push --force-with-lease";
-const CODEX_RULES = [
+const REPO_RULE = { pattern: ["gh", "pr", "create", ["--repo", "-R"]], decision: "prompt",
+  justification: "vera hub: a PR in another repo needs the developer",
+  match: ["gh pr create --repo o/r", "gh pr create -R o/r"], not_match: ["gh pr create --base feat/a"] };
+// The medium rules. At high the same allow rules stand, every rule that asks refuses instead (forbidden), so it
+// never waits for the developer, and the rule that asks for a PR in another repo goes. No rule can allow every
+// command: a command no rule names follows the session's own approval settings.
+const MEDIUM_CODEX = [
   { pattern: ["git", "push", "-u", "origin", "HEAD"], decision: "allow", justification: "vera hub: the push workers use",
     match: ["git push -u origin HEAD"], not_match: ["git push -u origin HEAD:main", "git push origin HEAD"] },
   { pattern: ["git", "push", PRE, "origin", "HEAD", [...TARGET, ...EXTRA]], decision: "prompt",
@@ -68,9 +97,7 @@ const CODEX_RULES = [
     match: ["git push --force-with-lease origin main", "git push --force-with-lease -u origin HEAD:main"], not_match: ["git push --force-with-lease"] },
   { pattern: ["gh", "pr", "create"], decision: "allow", justification: "vera hub: opening the item's PR",
     match: ["gh pr create --base feat/a --title t"], not_match: ["gh pr merge 1"] },
-  { pattern: ["gh", "pr", "create", ["--repo", "-R"]], decision: "prompt",
-    justification: "vera hub: a PR in another repo needs the developer",
-    match: ["gh pr create --repo o/r", "gh pr create -R o/r"], not_match: ["gh pr create --base feat/a"] },
+  REPO_RULE,
   { pattern: ["gh", "pr", "merge"], decision: "prompt", justification: "vera hub: workers never merge; the hub does, from its own session",
     match: ["gh pr merge 1", "gh pr merge 1 --admin"], not_match: ["gh pr create --title t"] },
   { pattern: ["rm", RM_FLAGS, RM_PATHS], decision: "prompt",
@@ -123,10 +150,12 @@ const CODEX_RULES = [
   { pattern: ["git", "push", "--force-with-lease", FORCE], decision: "forbidden", justification: NO_FORCE,
     match: ["git push --force-with-lease -f", "git push --force-with-lease -fu"], not_match: ["git push --force-with-lease origin"] },
 ];
-const CODEX_TEXT = `# vera hub allow.cjs: written for one worker and removed with its allow list.
+const CODEX_RULES = { medium: MEDIUM_CODEX,
+  high: MEDIUM_CODEX.filter((r) => r !== REPO_RULE).map((r) => (r.decision === "prompt" ? { ...r, decision: "forbidden" } : r)) };
+const codexText = (level) => `# vera hub allow.cjs: written for one worker and removed with its allow list.
 # Codex matches only the start of a command's argument list, so these rules are best-effort and weaker than
 # the Claude rules beside them, and anything appended after an allowed prefix also runs. Codex cannot say
-# "exactly this argument list", so the allow rules cannot be narrower: the prompt rules name the common words
+# "exactly this argument list", so the allow rules cannot be narrower: the ${level === "high" ? "forbidden" : "prompt"} rules name the common words
 # after "git push -u origin HEAD" and "git push --force-with-lease" that reach main or master, widen the push,
 # or change how it runs, and any other word there still runs. The bare git push and git push origin follow
 # git's push.default and upstream configuration and are not guarded. Not matched: another source before :main
@@ -140,9 +169,11 @@ const CODEX_TEXT = `# vera hub allow.cjs: written for one worker and removed wit
 # remotes other than origin, other rm flag spellings (-rfv, -r -f -v, --recursive --force),
 # a later operand (rm -rf src ..), a $ expansion, any absolute path other than / itself (rm -rf /tmp/x),
 # and other paths under the home directory or above the worktree (../x).
-# A session that bypasses approvals refuses a "prompt" command too.
+${level === "high" ? `# At high the rules that ask at medium refuse instead, and gh pr create may name another repo. A command no rule
+# names follows the session's own approval settings.` : `# A session that bypasses approvals refuses a "prompt" command too.`}
 
-` + CODEX_RULES.map((r) => `prefix_rule(\n${Object.entries(r).map(([k, v]) => `    ${k} = ${JSON.stringify(v)},\n`).join("")})\n`).join("\n");
+` + CODEX_RULES[level].map((r) => `prefix_rule(\n${Object.entries(r).map(([k, v]) => `    ${k} = ${JSON.stringify(v)},\n`).join("")})\n`).join("\n");
+const CODEX_TEXT = { medium: codexText("medium"), high: codexText("high") };
 const LEVELS = { "very-low": false, low: false, medium: true, high: true };
 const IGNORE = "# vera hub allow.cjs: removed with its allow list\nsettings.local.json\n.gitignore\n";
 const CODEX_IGNORE = "# vera hub allow.cjs: removed with its allow list\nrules/vera-hub.rules\n.gitignore\n";
@@ -184,7 +215,7 @@ const validSettings = (text) => {
   let s;
   try { s = JSON.parse(text); } catch { return false; }
   return isObject(s) && (s.permissions === undefined || (isObject(s.permissions)
-    && Object.keys(RULES).every((k) => s.permissions[k] === undefined || Array.isArray(s.permissions[k]))));
+    && KEYS.every((k) => s.permissions[k] === undefined || Array.isArray(s.permissions[k]))));
 };
 // remove and check read the file the script wrote; a shape the merge cannot read stops them with a plain message.
 const readSettings = (text) => (validSettings(text) ? JSON.parse(text) : fail(1, `not valid JSON settings: ${file}`));
@@ -208,7 +239,7 @@ function remove() {
     else fs.writeFileSync(file, claude.original);
   } else if (now !== null) { // changed since the write: take out only the rules it added
     const settings = readSettings(now);
-    for (const key of Object.keys(RULES)) {
+    for (const key of KEYS) {
       const list = settings.permissions && settings.permissions[key];
       if (list) settings.permissions[key] = list.filter((r) => !claude.added[key].includes(r));
     }
@@ -256,7 +287,7 @@ function write() {
     Object.assign(claude, { original: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null, madeDir: !fs.existsSync(dir), added: {} });
     const settings = claude.original === null ? {} : parse(claude.original, file);
     settings.permissions = settings.permissions || {};
-    for (const [key, rules] of Object.entries(RULES)) {
+    for (const [key, rules] of Object.entries(RULES[level])) {
       const list = settings.permissions[key] || [];
       claude.added[key] = rules.filter((r) => !list.includes(r));
       settings.permissions[key] = [...list, ...claude.added[key]];
@@ -274,7 +305,7 @@ function write() {
   if (codex) {
     fs.mkdirSync(rulesDir, { recursive: true });
     if (codex.madeIgnore) fs.writeFileSync(codexIgnore, CODEX_IGNORE);
-    fs.writeFileSync(rulesFile, CODEX_TEXT);
+    fs.writeFileSync(rulesFile, CODEX_TEXT[level]);
   }
   console.log(`wrote ${level} rules to ${[claude && file, codex && rulesFile].filter(Boolean).join(" and ")}`);
 }
@@ -285,8 +316,9 @@ function check() {
   const rec = readJson(record);
   if (rec) left.push(`record ${record}`);
   const linked = (paths) => paths.some(isLink); // never written through, so nothing of ours is behind it
-  for (const [f, text, paths] of [[ignore, IGNORE, CLAUDE_PATHS], [codexIgnore, CODEX_IGNORE, CODEX_PATHS], [rulesFile, CODEX_TEXT, CODEX_PATHS]]) {
-    if (!linked(paths) && fs.existsSync(f) && fs.readFileSync(f, "utf8") === text) left.push(`file ${f}`);
+  for (const [f, texts, paths] of [[ignore, [IGNORE], CLAUDE_PATHS], [codexIgnore, [CODEX_IGNORE], CODEX_PATHS],
+    [rulesFile, Object.values(CODEX_TEXT), CODEX_PATHS]]) {
+    if (!linked(paths) && fs.existsSync(f) && texts.includes(fs.readFileSync(f, "utf8"))) left.push(`file ${f}`);
   }
   const claude = claudeHalf(rec);
   const now = claude && !linked(CLAUDE_PATHS) && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;

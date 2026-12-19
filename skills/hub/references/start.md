@@ -9,7 +9,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
    - Is the spec summary right? Put the summary (3-6 lines, plus the open questions) in the question itself, never only in your message before it ([SKILL.md](../SKILL.md), "Asking without stalling"). With the spec open in Plannotator (below), ask instead whether `spec.md` is right as they approved or annotated it in that tab, with the summary still in the question.
    - The open questions that the first items depend on (2-4 options each, with impact on users, operations, and revenue, and your recommendation).
    - What a merge sets off and what comes before one: show the two constraint lines with the document each came from in the question itself, and ask whether they are right. For one that is `unknown`, ask it here: does a merge into `main` deploy by itself, and what must be done before one? When the developer says nothing is required, write `none`, and never ask about a step again in that hub. A skipped question or "I don't know" leaves the line `unknown`, and every merge question says so and asks it again. Every merge question you ask later opens with the answer ([merging.md](merging.md), "What a merge sets off").
-   - The autonomy level, as "The settings questions" below asks it: what the developer checks themselves and what goes on without them ([SKILL.md](../SKILL.md), "Autonomy levels"). When the answer is `very-low`, and only then, do [code-review.md](code-review.md), "Plannotator, asked once", right after it.
+   - The autonomy level, as "The settings questions" below asks it: what the developer checks themselves and what goes on without them ([SKILL.md](../SKILL.md), "Autonomy levels"). When the answer is `very-low`, and only then, do [code-review.md](code-review.md), "Plannotator, asked once", right after it. When it is `high`, the message that shows the plan ("At `medium` and `high`" below) opens with what High allows, once, with nothing to answer ([SKILL.md](../SKILL.md), "Telling the developer what High allows"); the option text of this question is a summary, not that telling.
    - The other defaults in one question, as "The settings questions" below asks it.
    When these do not fit in one call, the level and the other defaults go together in the last one.
    Record the answers in `spec.md`; step 5 writes them into `state.js` as `answered` decisions and into `protocol.md`.
@@ -47,7 +47,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
       At `medium` or `high`, create the worktree first so the allow list exists before the session reads its settings: `orca worktree create --name <branch-slug> --repo id:<repoId> --base-branch origin/<base> --branch <branch> --parent-worktree path:<hubWorktree> --json`, then `allow.cjs write <its path> <level>` ([allow-list.md](allow-list.md)), then the same `worker-start` with `--worktree path:<its path>` and no creation flags, then `orca worktree set --worktree path:<its path> --display-name "<id> · <short title>"`.
    4. Write the item's `branch`, and the receipt's dispatch id and worktree path in its `workers` row, into `state.js` right after each receipt, before you start the next worker: `sync.cjs` watches only the workers `state.js` names.
 
-   While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions (at most 4 per call; at `high` decide them: [SKILL.md](../SKILL.md), "Autonomy levels"). On a new hub at `high`, ask about the planned stop 7 merges too, which you never decide yourself ([merging.md](merging.md), "Asked ahead for stop 7"); a worker started later from the loop asks nothing again. End your turn.
+   While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions (at most 4 per call; at `high` decide them: [SKILL.md](../SKILL.md), "Autonomy levels"). End your turn.
 
 ## The work plan
 
@@ -61,7 +61,7 @@ The developer sees how the work is split before they see any code. Show the plan
 
 After a resume or a compaction with `PLAN` still open, show the plan again and wait. An approval that only your summary holds is not one. At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan. Otherwise a missing `PLAN` means there is nothing to approve. Items added or cut again later in the run need no new approval; say what changed in your next message.
 
-**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `medium`, ask the remaining open decisions first, so that the plan is still the last message. At `high`, ask the stop 7 question first for the same reason ([merging.md](merging.md), "Asked ahead for stop 7").
+**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `high`, that message first says what High allows, and you add `HIGH-TOLD` to `state.js` in that turn, not in step 5. At `medium`, ask the remaining open decisions first, so that the plan is still the last message.
 
 **When the level changes before the first worker.** When the developer raises the level while `PLAN` is open, set it to `answered` with their words and its `items` to `[]`, and start. When the developer lowers it to `low` before any worker started, add `PLAN` as above and show the plan.
 
@@ -83,9 +83,9 @@ Ask "How much do you want to check yourself? (✋ you check it, 🤖 the hub tak
 - "🔬 Very low": "Work plan ✋ · Code ✋ · Walkthrough ✋ · Product decisions ✋ · Merge ✋. You read each change before it is committed, so every commit waits for you."
 - "👀 Low": "Work plan ✋ · Code 🤖 · Walkthrough ✋ · Product decisions ✋ · Merge ✋. You approve the plan and each PR before it opens and merges, and answer the workers' permission prompts."
 - "🤝 Medium": "Work plan 🤖 · Code 🤖 · Walkthrough 🤖 · Product decisions ✋ · Merge ✋. PRs open on their own once the independent review passes."
-- "🚀 High": "Work plan 🤖 · Code 🤖 · Walkthrough 🤖 · Product decisions 🤖 · Merge 🤖. The hub also deploys as the repo documents, and stops before risky steps such as deleting data or spending money."
+- "🚀 High": "Work plan 🤖 · Code 🤖 · Walkthrough 🤖 · Product decisions 🤖 · Merge 🤖. Workers run without prompts; the hub deploys, and stops only to delete data, spend money, or change secrets."
 
-On a runtime without AskUserQuestion, where your message is what the developer reads, show the table itself above the numbered list, with the marks explained above it and "* High still stops and asks before a risky step, such as deleting data or spending money" below it. Show it the same way when they ask to see the settings.
+On a runtime without AskUserQuestion, where your message is what the developer reads, show the table itself above the numbered list, with the marks explained above it and "* High stops and asks only before deleting data, spending money, or changing secrets or permissions; once you choose it, the hub tells you what it and its workers do without asking" below it. Show it the same way when they ask to see the settings.
 
 Use these icons and no other icon in the two questions. A level the developer chose for this hub in the conversation is their answer: say which one you took, and do not ask; a remark about what they might do later is not a choice. At the start, a skipped or unclear answer is `low`: say so, and that they can change it at any time.
 

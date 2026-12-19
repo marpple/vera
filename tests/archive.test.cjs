@@ -58,7 +58,9 @@ function sample() {
       { id: "Q5", status: "answered", text: "Empty?", answer: "yes", items: [] },
       { id: "Q6", status: "answered", text: "A string?", answer: "yes", items: "M1" },
       { id: "Q7", status: "answered", text: "Gone?", answer: "yes", items: ["GONE"] },
-      { id: "Q8", status: "answered", text: "Parked with P1", answer: "later", items: ["P1"] }
+      { id: "Q8", status: "answered", text: "Parked with P1", answer: "later", items: ["P1"] },
+      // The record that the developer was told what High allows names no item, so it never moves: a resume reads it.
+      { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "workers run without prompts" }
     ],
     log: ["11:50 · M5 merged", "11:40 · started"]
   };
@@ -129,7 +131,7 @@ test("a merged item whose worker is still live, and every decision that names so
   const now = state(dir), A = archive(dir);
   assert.deepStrictEqual(now.lanes[1].items[1], sample().lanes[1].items[1], "M2 keeps every field while its support worker lives");
   assert.ok(!("M2" in A.items));
-  assert.deepStrictEqual(now.decisions.map(d => d.id), ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8"]);
+  assert.deepStrictEqual(now.decisions.map(d => d.id), ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "HIGH-TOLD"]);
   assert.deepStrictEqual(now.workers.map(w => w.item), ["P1", "A1", "M2"], "P1 is not merged: its done row stays with it");
 });
 
