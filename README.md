@@ -133,11 +133,11 @@ You choose the level when you confirm the spec, and Low is the recommended one. 
 | Merge | you approve each | you approve each | you approve each | the hub merges on green CI |
 | Deploy steps | you run them | you run them | you run them | the hub runs the steps the repo documents |
 | Worker permission prompts | as Low | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | as Medium |
-| You hear from the hub | at every checkpoint, and for each change before its commit | at every checkpoint | at every checkpoint | at a risky step, a blocked PR, and the end |
+| You hear from the hub | at every checkpoint, and for each change before its commit | at every checkpoint | at every checkpoint | ahead about the PRs that will change CI or the repo's rules, then at a risky step, a blocked PR, and the end |
 
 At Very low a worker stops before every commit, the hub shows you the uncommitted change, and the worker commits exactly what you approved; a change you annotate comes back for another look. It is the slowest level, for work you want to steer line by line.
 
-At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. Whatever the level, a merge that bypasses branch protection (GitHub's `--admin`) needs your answer to name the bypass, or a yes to the hub's question that named it: "merge it" is not enough, and neither is a message that only says what should happen. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
+At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. About a PR that will change CI or the repo's rules it asks you ahead, naming the files and what the change does and leaves alone; it then merges that PR by itself only when the PR does nothing beyond that, and asks again when it does. Whatever the level, a merge that bypasses branch protection (GitHub's `--admin`) needs your answer to name the bypass, or a yes to the hub's question that named it: "merge it" is not enough, and neither is a message that only says what should happen. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
 
 <details>
 <summary>How the hub picks each worker's model</summary>
@@ -261,7 +261,7 @@ An install made with `npx skills` has no marketplace: run `npx skills remove hub
 For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes.
 
 1. Open a pull request that changes only the version, in both places that hold it: `version` in `.claude-plugin/plugin.json`, and `skills/hub/VERSION`, which a hub compares with `main` to tell its user that a newer version is out. Title it `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
-2. Merge it once `test (18)` and `test (26)` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
+2. Before you merge it, run a real hub from the release branch in the sandbox repo and write it up under `### Sandbox run` in its body, as for any change under `skills/` (see [CONTRIBUTING.md](CONTRIBUTING.md)). Merge it once `test (18)`, `test (26)`, and `sandbox` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
 
    ```sh
    gh release create vX.Y.Z --target <full hash of the merge commit> --title "X.Y.Z" --generate-notes

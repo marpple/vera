@@ -47,7 +47,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
       At `medium` or `high`, create the worktree first so the allow list exists before the session reads its settings: `orca worktree create --name <branch-slug> --repo id:<repoId> --base-branch origin/<base> --branch <branch> --parent-worktree path:<hubWorktree> --json`, then `allow.cjs write <its path> <level>` ([allow-list.md](allow-list.md)), then the same `worker-start` with `--worktree path:<its path>` and no creation flags, then `orca worktree set --worktree path:<its path> --display-name "<id> · <short title>"`.
    4. Write the item's `branch`, and the receipt's dispatch id and worktree path in its `workers` row, into `state.js` right after each receipt, before you start the next worker: `sync.cjs` watches only the workers `state.js` names.
 
-   While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions (at most 4 per call; at `high` decide them: [SKILL.md](../SKILL.md), "Autonomy levels"). End your turn.
+   While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions (at most 4 per call; at `high` decide them: [SKILL.md](../SKILL.md), "Autonomy levels"). On a new hub at `high`, ask about the planned stop 7 merges too, which you never decide yourself ([merging.md](merging.md), "Asked ahead for stop 7"); a worker started later from the loop asks nothing again. End your turn.
 
 ## The work plan
 
@@ -61,7 +61,7 @@ The developer sees how the work is split before they see any code. Show the plan
 
 After a resume or a compaction with `PLAN` still open, show the plan again and wait. An approval that only your summary holds is not one. At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan. Otherwise a missing `PLAN` means there is nothing to approve. Items added or cut again later in the run need no new approval; say what changed in your next message.
 
-**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `medium`, ask the remaining open decisions first, so that the plan is still the last message.
+**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `medium`, ask the remaining open decisions first, so that the plan is still the last message. At `high`, ask the stop 7 question first for the same reason ([merging.md](merging.md), "Asked ahead for stop 7").
 
 **When the level changes before the first worker.** When the developer raises the level while `PLAN` is open, set it to `answered` with their words and its `items` to `[]`, and start. When the developer lowers it to `low` before any worker started, add `PLAN` as above and show the plan.
 
