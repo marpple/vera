@@ -8,10 +8,10 @@
 // Exit 1: one "refused: <reason>" per reason. The item must not be merged as it is.
 // Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, which says nothing about the item. Every
 //   item of a hub at very-low gets this line, because the script does not check yet that each commit was approved.
-// It prints no command, runs no merge, and writes nothing in the hub folder.
+// It prints no command, runs no merge, and writes nothing in the hub folder. In the repo path it runs `git fetch origin`.
 // Cheapest first, and the refusals of one step end the run there: state.js alone, which asks neither git nor gh; then
-// `git fetch origin` and S; then one `gh pr view`; then this skill's own templates/diffhash.cjs at S (never the hub folder's
-// copy) and `git merge-tree --write-tree`, which needs git 2.38 or newer.
+// `git fetch origin` in the repo path, and S; then one `gh pr view`; then this skill's own templates/diffhash.cjs at S (never
+// the hub folder's copy); then `git merge-tree --write-tree`, which needs git 2.38 or newer.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -19,7 +19,9 @@ const { run } = require("./statefile.cjs");
 
 const DIFFHASH = path.join(__dirname, "..", "templates", "diffhash.cjs");
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], RUNNING = ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"];
-const say = (code, word, lines) => { console.log(lines.map(l => `${word}: ${l}`).join("\n")); process.exit(code); };
+// One line per reason: a line break or another control character in a value from state.js, git, or gh becomes a space, so no
+// value can start a line of its own with a first word.
+const say = (code, word, lines) => { console.log(lines.map(l => `${word}: ${l.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")}`).join("\n")); process.exit(code); };
 const cannot = why => say(2, "cannot check", [why]);
 
 const args = process.argv.slice(2);
@@ -89,6 +91,7 @@ if (hash !== it.reviewedDiff) no.push(`the changed lines at ${S} hash to ${hash}
 // walkDiff stays at the approved round on purpose: a later round that lists the change is what the merge message carries.
 const walked = Boolean(it.walkDiff) && it.walkDiff !== hash;
 if (walked && it.walkthrough === it.walkApproved) no.push(`the changed lines hash to ${hash}, and walkDiff is ${it.walkDiff}: the code changed after the walkthrough approval ${it.walkApproved}, and no later round records the change`);
+if (no.length) say(1, "refused", no);
 
 // 5. A conflict with the base: exit 1, and the files after the tree's line.
 const merged = git("git merge-tree --write-tree (it needs git 2.38 or newer)", ["merge-tree", "--write-tree", "--name-only", "--no-messages", `origin/${it.base}`, S], [0, 1]);

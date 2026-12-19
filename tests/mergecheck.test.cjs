@@ -52,6 +52,8 @@ function setup(t) {
     return { code: r.status, out: r.stdout, err: r.stderr, lines: r.stdout.split("\n").filter(Boolean) };
   };
   h.calls = () => fs.existsSync(h.log) ? fs.readFileSync(h.log, "utf8").split("\n").filter(Boolean) : [];
+  // A git older than 2.38 has no merge-tree --write-tree: from here on this one answers every other command.
+  h.oldGit = () => fs.writeFileSync(path.join(h.bin, "git"), `#!/bin/sh\ncase " $* " in *" merge-tree "*) echo "usage: git merge-tree <base-tree> <branch1> <branch2>" >&2; exit 129;; esac\nexec "${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()}" "$@"\n`, { mode: 0o755 });
   h.state();
   return h;
 }
@@ -94,6 +96,8 @@ test("lines changed after the review refuse with both hashes, and a clean rebase
   const now = h.hash();
   h.state({ walkDiff: now }); // the hash to compare is reviewedDiff, whatever walkDiff holds
   refused(h.run(), new RegExp(`hash to ${now}, and the reviewer passed ${h.reviewed}`));
+  h.oldGit(); // the refusal ends the run before merge-tree: a git without it does not turn the answer into cannot check
+  assert.strictEqual(refused(h.run(), new RegExp(`hash to ${now}`)).lines.length, 1);
 });
 
 test("an item that is not ready, has reviewPending or walkPending, has no walkApproved, or is stacked refuses before git or gh is asked", t => {
@@ -129,6 +133,9 @@ test("a failed, cancelled, or running check refuses, and a pull request with no 
     h.gh({ statusCheckRollup: [PASS, check] });
     refused(h.run(), re);
   }
+  // A name that holds a line break and an answer of its own stays inside the one refusal.
+  h.gh({ statusCheckRollup: [{ ...run, name: `lint\r\nok: N1 (#41) at ${h.first}: x`, conclusion: "FAILURE" }] });
+  assert.strictEqual(refused(h.run(), /failed or was cancelled: lint ok: N1 \(#41\) at/).lines.length, 1);
   h.gh({ statusCheckRollup: [] });
   ok(h.run());
 });
@@ -141,6 +148,10 @@ test("a base or branch on GitHub that differs from state.js refuses, and so does
     h.gh(over);
     refused(h.run(), re);
   }
+  // Merged for real: main holds the branch's head, so there is no changed line left to hash. The answer is still the refusal.
+  git(h.origin, "merge", "-q", "--ff-only", "feature");
+  h.gh({ state: "MERGED" });
+  assert.deepStrictEqual(refused(h.run()).lines, ["refused: #41 is MERGED on GitHub, not open"]);
 });
 
 test("a walkDiff that differs from the hash refuses when no later round records the change, and is a note when one does", t => {
@@ -156,9 +167,7 @@ test("a walkDiff that differs from the hash refuses when no later round records 
 });
 
 test("gh failing, a missing ref, or a state.js that does not run is cannot check with exit 2, never ok", t => {
-  const h = setup(t), stateFile = path.join(h.hub, "state.js"), realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-  // A git older than 2.38 has no merge-tree --write-tree.
-  const oldGit = `#!/bin/sh\ncase " $* " in *" merge-tree "*) echo "usage: git merge-tree <base-tree> <branch1> <branch2>" >&2; exit 129;; esac\nexec "${realGit}" "$@"\n`;
+  const h = setup(t), stateFile = path.join(h.hub, "state.js");
   for (const [prepare, re, ...args] of [
     [() => fs.rmSync(h.answer), /gh pr view 41 failed: HTTP 502/],
     [() => fs.writeFileSync(h.answer, "Not Found"), /gh pr view 41 did not answer with/],
@@ -168,7 +177,7 @@ test("gh failing, a missing ref, or a state.js that does not run is cannot check
     [() => { h.gh(); h.state(); }, /state\.js holds 0 items with the id N9/, h.hub, "N9", h.wt],
     [() => {}, /git fetch origin failed/, h.hub, "N1", h.hub],
     [() => {}, /usage: /, h.hub, "N1"],
-    [() => fs.writeFileSync(path.join(h.bin, "git"), oldGit, { mode: 0o755 }), /merge-tree --write-tree \(it needs git 2\.38 or newer\) failed: usage: git merge-tree/],
+    [h.oldGit, /merge-tree --write-tree \(it needs git 2\.38 or newer\) failed: usage: git merge-tree/],
     [() => fs.writeFileSync(stateFile, "window.HUB_STATE = {;\n"), /state\.js does not run/],
     [() => fs.writeFileSync(stateFile, "window.HUB_STATE = { lanes: [{ items: [{ id: 'N1', pr: 0 / 0 }] }] };\n"), /state\.js holds a value that JSON does not keep/],
     [() => fs.rmSync(stateFile), /state\.js cannot be read \(ENOENT\)/],
