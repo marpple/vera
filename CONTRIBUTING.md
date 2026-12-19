@@ -11,7 +11,7 @@ Write issues, pull requests, commits, and review comments in English.
 | 1. Issue | Open an [issue](https://github.com/marpple/vera/issues/new/choose) for the problem or the proposal | Every required field of the form is filled |
 | 2. Branch | Branch from `origin/main`, or from your fork | One concern per pull request |
 | 3. Change and test | Make the change and run `node --test` | Every test passes |
-| 4. Pull request | Open it with the template filled | The `test (18)` and `test (26)` checks pass |
+| 4. Pull request | Open it with the template filled | The `test (18)`, `test (26)`, and `sandbox` checks pass |
 | 5. Review | Ask for one when the change is risky or you want a second reader | Every review conversation is resolved |
 | 6. Merge | A maintainer squash-merges it | The branch is up to date with `main` |
 
@@ -41,6 +41,7 @@ node --test
 
 - There is no build step. CI runs the same command on Linux with Node 18 and Node 26, and on macOS with Node 26. The macOS check reports but is not required.
 - Many tests read the instruction text itself. When you reword a sentence a test quotes, change the test in the same pull request.
+- A change to a file under `skills/` or `hooks/`, a release included, also needs a run of a real hub in the sandbox repo before it merges, written up under `### Sandbox run` in the pull request; the `sandbox` check waits for it. See "Check" in [AGENTS.md](AGENTS.md). The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in.
 - Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
 - `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request, together.
 

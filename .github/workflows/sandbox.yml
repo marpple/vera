@@ -1,0 +1,34 @@
+name: sandbox
+
+# Holds a pull request that changes skills/ or hooks/ until its body names a sandbox run of that same change
+# (AGENTS.md, "Check"). It runs on pull_request with a read-only token, as ci.yml does: GitHub blocks
+# pull_request_target in public repositories unless an Actions policy allows it. So, as with the tests, a pull
+# request that changes this file or the script is judged by its own copy, and its reviewer reads that change. The
+# script reads the body from the event file, never from the text of a run line, and edits re-run it.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    # The main ruleset requires this check by its name, sandbox.
+    name: sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The checkout is GitHub's test merge of the pull request: its first parent is the base branch's tip now,
+      # which base.sha is not until the head is pushed again.
+      - run: BASE_SHA="$(git rev-parse HEAD^1)" node .github/scripts/sandboxcheck.cjs
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
