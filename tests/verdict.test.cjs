@@ -561,6 +561,8 @@ test("a finding whose file path holds a space is read, with a line or a range", 
     "VERDICT: CHANGES\n[blocking] :3 — wrong — matters — fix it",
     "VERDICT: CHANGES\n[blocking]  :3 — wrong — matters — fix it",
     "VERDICT: CHANGES\n[blocking] :10-12 — wrong — matters — fix it",
+    "VERDICT: CHANGES\n[blocking] :3 — wrong — see src/a.js:4 — matters — fix it",
+    "VERDICT: CHANGES\n[blocking] src/a.js — fails at 10:30 — matters — fix it",
   ]) {
     const r = run("check", verdictFile(text));
     assert.strictEqual(r.status, 2, text);
