@@ -68,9 +68,9 @@ function tmp(name) {
 }
 
 // A hub folder with a spec.md, and a bin folder with the fake plannotator and node (so PATH can leave out everything else).
-// With a name, the hub folder has that name, inside a temp folder.
-function setup({ withPs = true, name = "" } = {}) {
-  const hub = path.join(tmp("specreview-hub-"), name);
+// With a name, the hub folder has that name, inside a temp folder, or inside top when two hubs share one.
+function setup({ withPs = true, name = "", top = tmp("specreview-hub-") } = {}) {
+  const hub = path.join(top, name);
   fs.mkdirSync(hub, { recursive: true });
   fs.writeFileSync(path.join(hub, "spec.md"), "# Spec\n\n- G1: tag notes.\n");
   const bin = tmp("specreview-bin-");
@@ -347,6 +347,7 @@ test("a pid in open.json that is not this round's session is never ended, not ev
 
 // Without a UTF-8 locale, as in a shell started from a GUI app, ps escapes the bytes of a path outside ASCII.
 const NO_LOCALE = { LANG: "", LC_ALL: "C" };
+const UTF8 = { LANG: "", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
 test("a hub folder with a non-ASCII name and a space works with no locale set: one page, pending, and stop ends it", async () => {
   const ctx = setup({ name: "허브 h (2)" });
   const o = await opened(ctx, [], NO_LOCALE);
@@ -368,6 +369,21 @@ test("a hub folder named in NFC by start and in NFD by stop, or the other way, i
     assert.strictEqual((await run(b, ["stop", b.hub])).out, `stopped: round ${o.round}`);
     await until("the page to end", () => !alive(o.pid));
   }
+});
+
+// After a reboot, open.json can name a pid that now belongs to another hub's page. Two names that differ only outside
+// ASCII must still be told apart, whatever locale the hub's shell has.
+test("two hub folders whose names differ only outside ASCII do not take each other's page for their own, with and without a locale", async () => {
+  const a = setup({ name: "알림 설정" });
+  const b = setup({ name: "결제 개편", top: path.dirname(a.hub) });
+  const theirs = await opened(b);
+  fs.mkdirSync(path.join(a.hub, "spec-review"));
+  for (const env of [NO_LOCALE, UTF8]) {
+    fs.writeFileSync(path.join(a.hub, "spec-review", "open.json"), JSON.stringify({ pid: theirs.pid, round: 1, url: theirs.url }));
+    assert.strictEqual((await run(a, ["stop", a.hub], env)).out, "nothing open: round 1 had already ended", `LC_ALL=${env.LC_ALL}`);
+    assert.ok(alive(theirs.pid), "the other hub's page is still open");
+  }
+  await run(b, ["stop", b.hub]);
 });
 
 test("without ps, as in a sandbox that refuses it, start, read, and stop still work and end the page through its exit", async () => {
