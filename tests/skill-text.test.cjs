@@ -240,7 +240,7 @@ test("at high the hub merges with --admin by itself only when a required review 
     "reviewThreads(first:100,after:$endCursor){nodes{isResolved}pageInfo{hasNextPage endCursor}}",
     "- The branch requires nothing else that S does not meet: no merge queue (`--admin` skips it), and no deployment or signed commits that S lacks.",
     "- No document of the repo forbids `--admin`",
-    "When one of these fails, or the merge with `--admin` fails (the account cannot bypass), set the item `blocked` and report it with the reason. Record each bypass as a decision taken alone, with the item, its walkthrough round, and S."])
+    "When one of these fails, or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), \"Precedence\"), set the item `blocked` and report it with the reason. Record each bypass as a decision taken alone, with the item, its walkthrough round, and S."])
     assert.ok(atHigh.includes(part), `merging.md, 'At High', does not say: ${part}`);
   assert.ok(read(path.join(skillDir, "scripts", "mergecheck.cjs")).includes('const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"]'),
     "mergecheck.cjs counts other conclusions as passed: say the same in merging.md");
@@ -1351,4 +1351,17 @@ test("a new hub at high records HIGH-TOLD only in the turn whose message says wh
   const at = start.split("\n").find((l) => l.startsWith("**At `medium` and `high`**")) || "";
   assert.ok(at.includes("show the plan in the message that ends the turn in which you started the workers. At `high`, that message first says what High allows, and you add `HIGH-TOLD` to `state.js` in that turn, not in step 5."),
     "the plan message at high does not say what High allows, or the record is not tied to it");
+});
+
+// Sandbox run of #142 at 1e32888: Claude Code's auto mode classifier refused the hub's `gh pr merge --admin`, and the
+// hub ran the same merge again without the guard in front of it, which went through. A refusal by the hub's own
+// session is oversight that no level outranks: the item is blocked and the developer is told.
+test("a hub never runs again a command its own session refused, at any level", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const prec = skill.split("\n").find((l) => l.startsWith("**Precedence.**")) || "";
+  assert.ok(prec.includes("Nor does the level outrank a refusal by your own session's permission checks (a deny rule, Claude Code's auto mode classifier, a prompt the developer answered No): do not run that command again, in another form or without the commands around it, and do not reach what it does another way. Set the item `blocked` and tell the developer the command and the reason the check gave; an answer that names the command lets you run it once, or they run it themselves."),
+    "Precedence does not keep a refusal by the hub's own session");
+  assert.match(skill.slice(skill.indexOf("## Common mistakes")), /\n\| Running a command again, or another form of it, after your own session's permission check refused it \| The refusal holds at every level: set the item `blocked` and tell the developer the command and the reason \("Precedence"\) \|\n/);
+  assert.ok(read(path.join(refDir, "merging.md")).includes('or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), "Precedence"), set the item `blocked` and report it with the reason.'),
+    "merging.md does not block an --admin merge the hub's session refused");
 });

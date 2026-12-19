@@ -69,7 +69,7 @@ At `high` ([SKILL.md](../SKILL.md), "Autonomy levels") check the stop list first
 - The branch requires nothing else that S does not meet: no merge queue (`--admin` skips it), and no deployment or signed commits that S lacks.
 - No document of the repo forbids `--admin` ([SKILL.md](../SKILL.md), "Precedence").
 
-When one of these fails, or the merge with `--admin` fails (the account cannot bypass), set the item `blocked` and report it with the reason. Record each bypass as a decision taken alone, with the item, its walkthrough round, and S.
+When one of these fails, or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), "Precedence"), set the item `blocked` and report it with the reason. Record each bypass as a decision taken alone, with the item, its walkthrough round, and S.
 
 ## Merge method
 
