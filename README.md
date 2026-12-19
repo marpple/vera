@@ -133,11 +133,11 @@ You choose the level when you confirm the spec, and Low is the recommended one. 
 | Merge | you approve each | you approve each | you approve each | the hub merges on green CI |
 | Deploy steps | you run them | you run them | you run them | the hub runs the steps the repo documents |
 | Worker permission prompts | as Low | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | as Medium |
-| You hear from the hub | at every checkpoint, and for each change before its commit | at every checkpoint | at every checkpoint | at a risky step, a blocked PR, and the end |
+| You hear from the hub | at every checkpoint, and for each change before its commit | at every checkpoint | at every checkpoint | ahead about the PRs that will change CI or the repo's rules, then at a risky step, a blocked PR, and the end |
 
 At Very low a worker stops before every commit, the hub shows you the uncommitted change, and the worker commits exactly what you approved; a change you annotate comes back for another look. It is the slowest level, for work you want to steer line by line.
 
-At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. Whatever the level, a merge that bypasses branch protection (GitHub's `--admin`) needs your answer to name the bypass, or a yes to the hub's question that named it: "merge it" is not enough, and neither is a message that only says what should happen. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
+At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. About a PR that will change CI or the repo's rules it asks you ahead, naming the files and what the change does and leaves alone; it then merges that PR by itself only when the PR does nothing beyond that, and asks again when it does. Whatever the level, a merge that bypasses branch protection (GitHub's `--admin`) needs your answer to name the bypass, or a yes to the hub's question that named it: "merge it" is not enough, and neither is a message that only says what should happen. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
 
 <details>
 <summary>How the hub picks each worker's model</summary>
