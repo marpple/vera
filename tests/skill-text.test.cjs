@@ -1072,3 +1072,12 @@ test("the notifier stays optional: no tool beyond the prerequisites is required,
   assert.match(syncSrc, /never required, and a notifier that is missing or fails is ignored without a word/);
   assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /osascript|notify-send/);
 });
+
+// Issue #127: a hub on Orca never reads claude-app.md, and its sync is the same process, so the rule that a hub never
+// ends a sync.cjs process itself lives in SKILL.md, which every hub reads whole. A pattern such as sync.cjs matches the
+// sync of every hub on the machine; --stop reads this hub's sync.pid and ends only that process.
+test("SKILL.md forbids ending a sync.cjs process by any means, and gives --stop for this hub's sync", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
+  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard and notifications stop until that hub starts it again \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
+});
