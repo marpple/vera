@@ -4,6 +4,7 @@
 //   node <this skill's folder>/scripts/verdict.cjs check  <verdict file>
 //   node <this skill's folder>/scripts/verdict.cjs record <verdict file> <walkthrough file> --round <n> --head <sha> [--from <earlier walkthrough file>]
 //   node <this skill's folder>/scripts/verdict.cjs reply  <verdict file> [--except <i>[,<i>...]]
+//   node <this skill's folder>/scripts/verdict.cjs comment <verdict file> --worktree <the item's worktree path>
 // check, record exit 0: "ok: <PASS|CHANGES>, <b> blocking, <n> non-blocking", then one line per blocking finding with its place and its first words:
 //   "<i>. <file>:<line> — <first 60 characters of what is wrong>" and "…" after them when what is wrong is longer ("<file>:<from>-<to>"
 //   for a range; i counts from 1, blocking findings only, in the file's order; characters are code points). The rest of a finding is
@@ -11,6 +12,12 @@
 // record adds "; rounds <list>" to that first line: the numeric `round` values the walkthrough's review holds afterwards, in its order.
 // reply exit 0: "REVIEW:", then each blocking finding in full, "<i>. <file>:<line> — <the parts as written>", with the same numbers
 //   check and record gave, minus those named in --except.
+// comment exit 0: the verdict file's text for the PR comment, as it is except that the hub folder, the worktree, and the home folder
+//   are not named in it, because the reviewer cites files by the absolute paths its brief gave it: "(hub)" for the hub folder (the
+//   parent of the reviews folder the file is in), the path in the repo for a file of the worktree ("(worktree)" for the worktree
+//   itself), and "(home)" for the home folder (a "~" would start a strikethrough on GitHub). Each folder is replaced as it was named
+//   and as the disk resolves it (a link such as /tmp), the longest first, and only where the name ends: "<hub>-2" and "<hub>.bak" are
+//   other folders. A path outside those three stays. The file need not be in the verdict form; one outside a reviews folder is refused.
 // Exit 2: "cannot parse: <reason>". Every refusal leaves every file as it was and removes its own temp file.
 // The verdict file: a BOM is dropped, lines split on \r?\n, each trimmed, blank lines dropped. The first line is exactly
 // "VERDICT: PASS" or "VERDICT: CHANGES"; every other line is "[blocking] " or "[non-blocking] ", then <file>:<line> or
@@ -23,6 +30,8 @@
 // kept exactly as they are (rounds without a numeric round sort last, in their order). --from copies every entry of the earlier walkthrough's review in its order, except a numbered round whose number the target held before the copy and an unnumbered entry the target already holds as identical JSON.
 // The walkthrough is written once, after every check, to a temp file next to it and renamed over it; text that would not change is not written.
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 const tmps = [];
 const refuse = why => {
@@ -36,7 +45,7 @@ function read(file) {
   catch (e) { return refuse(`${file} cannot be read (${e.code || e.message})`); }
 }
 
-const FINDING = /^\[(blocking|non-blocking)\] (\S+?):(\d+)(?:-(\d+))? [—–] (.+?) [—–] (?:(.+?) [—–] )?(.+)$/;
+const FINDING = /^\[(blocking|non-blocking)\] (\S(?:(?! [—–] ).)*?):(\d+)(?:-(\d+))? [—–] (.+?) [—–] (?:(.+?) [—–] )?(.+)$/;
 
 function parseVerdict(file) {
   const lines = read(file).replace(/^﻿/, "").split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
@@ -107,17 +116,48 @@ function record(v, walkFile, round, head, fromFile) {
   return w.review;
 }
 
+function comment(file, worktree) {
+  const text = read(file);
+  const reviews = path.dirname(path.resolve(file));
+  if (path.basename(reviews) !== "reviews") refuse(`${file} is not in a hub's reviews folder`);
+  if (!path.isAbsolute(worktree)) refuse("--worktree must be an absolute path");
+  // The home folder as the environment names it and as the account has it: HOME may point elsewhere in a sandbox.
+  const homes = [];
+  try { homes.push(os.homedir()); } catch {}
+  try { homes.push(os.userInfo().homedir); } catch {}
+  // [folder, what stands for it, whether that stays before a separator: a file of the worktree is named from the repo's root]
+  const swaps = [];
+  for (const [dir, name, stays] of [[path.dirname(reviews), "(hub)", true], [worktree, "(worktree)", false], ...homes.map(h => [h, "(home)", true])]) {
+    if (!dir || !path.isAbsolute(dir)) continue;
+    const named = path.resolve(dir);
+    let real = named;
+    try { real = fs.realpathSync(named); } catch {}
+    for (const p of new Set([named, real])) if (p !== path.parse(p).root) swaps.push([p, name, stays]);
+  }
+  swaps.sort((a, b) => b[0].length - a[0].length);
+  let out = text;
+  for (const [p, name, stays] of swaps) {
+    const re = new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:/|(?![\\w-]|\\.\\w))", "g");
+    out = out.replace(re, m => (m.length === p.length ? name : stays ? name + "/" : ""));
+  }
+  process.stdout.write(out);
+}
+
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
-  const known = { check: [], record: ["--round", "--head", "--from"], reply: ["--except"] };
-  if (!known[cmd]) return refuse("usage: verdict.cjs check|record|reply <verdict file> ...");
+  const known = { check: [], record: ["--round", "--head", "--from"], reply: ["--except"], comment: ["--worktree"] };
+  if (!known[cmd]) return refuse("usage: verdict.cjs check|record|reply|comment <verdict file> ...");
   const pos = [], opt = {};
   for (let i = 0; i < rest.length; i++) {
     if (!rest[i].startsWith("--")) { pos.push(rest[i]); continue; }
     if (!known[cmd].includes(rest[i]) || i + 1 >= rest.length || opt[rest[i]] !== undefined) return refuse(`unusable option ${rest[i]}`);
     opt[rest[i]] = rest[++i];
   }
-  if (pos.length !== (cmd === "record" ? 2 : 1)) return refuse(`usage: verdict.cjs ${cmd} <verdict file>${cmd === "record" ? " <walkthrough file> --round <n> --head <sha> [--from <file>]" : ""}`);
+  if (pos.length !== (cmd === "record" ? 2 : 1)) return refuse(`usage: verdict.cjs ${cmd} <verdict file>${cmd === "record" ? " <walkthrough file> --round <n> --head <sha> [--from <file>]" : cmd === "comment" ? " --worktree <path>" : ""}`);
+  if (cmd === "comment") {
+    if (opt["--worktree"] === undefined) return refuse("usage: verdict.cjs comment <verdict file> --worktree <path>");
+    return comment(pos[0], opt["--worktree"]);
+  }
   const v = parseVerdict(pos[0]);
   const lines = v.blocking.map((f, i) => show(f, i + 1));
   const places = v.blocking.map((f, i) => {

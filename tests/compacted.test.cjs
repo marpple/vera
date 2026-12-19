@@ -1,7 +1,8 @@
 "use strict";
-// Keeps true: after a compaction the plugin's hook (hooks/hooks.json) runs compacted.cjs, which trims the log of each open hub
-// whose hubWorktree is the session's repo folder, archives its history, and reminds that hub of "After a compaction"; in
-// any other session it prints nothing, writes nothing, and exits 0.
+// Keeps true: after a compaction the plugin's hook (hooks/hooks.json) runs compacted.cjs, which reminds each open hub
+// whose hubWorktree is the session's repo folder of "After a compaction". It writes nothing anywhere: the session that
+// compacts may not be the hub (since #69 the session that prepared the hub stays open in its workspace), and only the hub
+// writes its state.js. In a session whose folder has no open hub it prints nothing. It always exits 0.
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -36,17 +37,13 @@ const registry = (r, lines) => fs.writeFileSync(path.join(r, ".git", "vera-hubs"
 const run = (stdin) => spawnSync(process.execPath, [SCRIPT], { input: stdin, encoding: "utf8", cwd: os.tmpdir() });
 const json = cwd => JSON.stringify({ cwd, session_id: "s1", source: "compact", hook_event_name: "SessionStart" });
 const logOf = dir => { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "state.js"), "utf8"), ctx); return ctx.window.HUB_STATE.log; };
-const NOTHING = "ok: nothing to move";
-const block = (h, first, moved = NOTHING) => [
+const block = h => [
   `Vera hub: a compaction just ran, and this folder has an open hub: ${h}`,
   `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
-  `If you are that hub, before you go on with what you were doing: read that file whole again, then ${h}/state.js and ${h}/spec.md, then do the rest of that paragraph (the inbox reconcile and protocolhash.cjs).`,
-  `trimlog.cjs already ran: ${first}`,
-  `archive.cjs already ran: ${moved}`,
+  `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs and archive.cjs yourself (this hook runs neither), read ${h}/state.js and ${h}/spec.md, then the inbox reconcile and protocolhash.cjs.`,
   "If this session is not the hub (another session in the same folder), ignore this.",
   ""
 ].join("\n");
-const TRIMMED = "ok: moved 15 log lines to log.md, kept 30";
 // Every file under the folders, with its bytes: "nothing written" compares two of these.
 function snapshot(...roots) {
   const out = {};
@@ -55,36 +52,32 @@ function snapshot(...roots) {
   return out;
 }
 
-test("an open hub of the session's repo has its log trimmed and the hub is told to follow After a compaction", () => {
+test("an open hub of the session's repo is named, and the hub is told to follow After a compaction", () => {
   const r = repo(), h = hub(r);
   registry(r, [h]);
   const res = run(json(r));
   assert.strictEqual(res.status, 0, res.stderr);
-  assert.strictEqual(res.stdout, block(h, TRIMMED));
-  assert.strictEqual(logOf(h).length, 30);
-  assert.strictEqual(fs.readFileSync(path.join(h, "log.md"), "utf8").trim().split("\n").length, 15);
+  assert.strictEqual(res.stdout, block(h));
 });
 
-test("an open hub's merged items, their decisions, and done worker rows move to archive.js after the log is trimmed", () => {
+// The session that compacts may not be the hub: the hub can be editing state.js at that moment, and trimlog.cjs and
+// archive.cjs replace the file with a rename after their last compare, so an edit between the two is lost. The hub runs
+// both itself after a compaction, once it has checked that it is the hub.
+test("the hook writes nothing in the hub folder, even with a long log and merged history to move", () => {
   const r = repo();
   const h = hub(r, 45, "", {
     lanes: [{ name: "L", items: [{ id: "N1", title: "T", status: "merged", phases: 8, pr: 1, prUrl: "https://github.com/o/r/pull/1", branch: "b1" }] }],
     decisions: [{ id: "Q1", status: "answered", text: "Q?", answer: "A", items: ["N1"] }],
     workers: [{ item: "N1", worktree: "w1", state: "Cleaned up", tone: "done" }]
   });
-  // The pages a resume copies: archive.cjs moves nothing while one of them does not read archive.js.
   for (const f of ["dashboard.html", "walkthrough.html", "sync.cjs"]) fs.copyFileSync(path.join(ROOT, "skills", "hub", "templates", f), path.join(h, f));
   registry(r, [h]);
+  const before = snapshot(h);
   const res = run(json(r));
   assert.strictEqual(res.status, 0, res.stderr);
-  assert.strictEqual(res.stdout, block(h, TRIMMED, "ok: moved 1 item, 1 decision, and 1 worker row to archive.js"));
-  const ctx = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(h, "state.js"), "utf8") + fs.readFileSync(path.join(h, "archive.js"), "utf8"), ctx);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.window.HUB_STATE.lanes[0].items)), [{ id: "N1", title: "T", status: "merged", phases: 8, pr: 1 }]);
-  assert.strictEqual(ctx.window.HUB_STATE.log.length, 30);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.window.HUB_ARCHIVE.items)), { N1: { prUrl: "https://github.com/o/r/pull/1", branch: "b1" } });
-  assert.strictEqual(ctx.window.HUB_ARCHIVE.decisions.length, 1);
-  assert.strictEqual(ctx.window.HUB_ARCHIVE.workers.length, 1);
+  assert.strictEqual(res.stdout, block(h));
+  assert.deepStrictEqual(snapshot(h), before, "the hook changed the hub folder");
+  assert.strictEqual(logOf(h).length, 45);
 });
 
 test("a session in a subfolder of the repo finds the same hub", () => {
@@ -92,23 +85,14 @@ test("a session in a subfolder of the repo finds the same hub", () => {
   registry(r, [h]);
   const res = run(json(path.join(r, "sub", "deeper")));
   assert.strictEqual(res.status, 0, res.stderr);
-  assert.strictEqual(res.stdout, block(h, TRIMMED));
-  assert.strictEqual(logOf(h).length, 30);
-});
-
-test("a hub with a short log is named with trimlog's own line", () => {
-  const r = repo(), h = hub(r, 3);
-  registry(r, [h]);
-  assert.strictEqual(run(json(r)).stdout, block(h, "ok: nothing to move, 3 log lines"));
+  assert.strictEqual(res.stdout, block(h));
 });
 
 test("two open hubs of the same repo give two blocks", () => {
   const r = repo(), a = hub(r), b = hub(r);
   registry(r, [a, b, a]);
   const res = run(json(r));
-  assert.strictEqual(res.stdout, block(a, TRIMMED) + block(b, TRIMMED));
-  assert.strictEqual(logOf(a).length, 30);
-  assert.strictEqual(logOf(b).length, 30);
+  assert.strictEqual(res.stdout, block(a) + block(b));
 });
 
 test("a closed hub, or a hub of another folder, is left alone and nothing is printed", () => {
@@ -183,24 +167,17 @@ for (const [disk, typed] of [["NFC", "NFD"], ["NFD", "NFC"]]) {
     registry(r, [h]);
     const res = run(json(r));
     assert.strictEqual(res.status, 0, res.stderr);
-    assert.strictEqual(res.stdout, block(h, TRIMMED));
+    assert.strictEqual(res.stdout, block(h));
   });
 }
 
-test("the trimlog and archive lines say whether each script ran, and ask the hub to run it when it did not", () => {
+// The hook used to say "trimlog.cjs already ran", which stood for the hub's own runs; now the hub runs both itself.
+test("the message tells the hub to run trimlog.cjs and archive.cjs itself, and says nothing ran", () => {
   const { blockOf } = require(SCRIPT);
-  const h = path.join(os.tmpdir(), "some-hub");
-  const ran = blockOf(h, TRIMMED, NOTHING).split("\n");
-  assert.strictEqual(ran[3], `trimlog.cjs already ran: ${TRIMMED}`);
-  assert.strictEqual(ran[4], `archive.cjs already ran: ${NOTHING}`);
-  const not = blockOf(h, "", "").split("\n");
-  assert.strictEqual(not[3], "trimlog.cjs did not run: run it yourself as that paragraph says");
-  assert.strictEqual(not[4], "archive.cjs did not run: run it yourself as that paragraph says");
-  assert.ok(!not.join("\n").includes("already ran"));
-  assert.strictEqual(not.length, ran.length);
-  const half = blockOf(h, TRIMMED, "").split("\n");
-  assert.strictEqual(half[3], `trimlog.cjs already ran: ${TRIMMED}`);
-  assert.strictEqual(half[4], "archive.cjs did not run: run it yourself as that paragraph says");
+  const text = blockOf(path.join(os.tmpdir(), "some-hub"));
+  assert.match(text, /run trimlog\.cjs and archive\.cjs yourself \(this hook runs neither\)/);
+  assert.ok(text.indexOf('"Are you still the hub?"') < text.indexOf("trimlog.cjs"), "the hub checks that it is the hub before it writes state.js");
+  assert.ok(!text.includes("already ran"));
 });
 
 test("a state.js that queues promise jobs forever is skipped, and the script still ends with exit 0", () => {
@@ -212,5 +189,5 @@ test("a state.js that queues promise jobs forever is skipped, and the script sti
   assert.strictEqual(res.signal, null, "the script did not end by itself");
   assert.strictEqual(res.status, 0);
   assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
-  assert.strictEqual(res.stdout, block(good, TRIMMED));
+  assert.strictEqual(res.stdout, block(good));
 });

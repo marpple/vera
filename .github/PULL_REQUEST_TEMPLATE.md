@@ -18,5 +18,5 @@
 - [ ] I ran `node --test` from the repo root and every test passed.
 - [ ] Where I reworded a sentence a test quotes, I changed the test here and said why above.
 - [ ] Where I added, renamed, or removed a template, I updated all four copy lists.
-- [ ] `version` in `.claude-plugin/plugin.json` changes only in a release pull request.
+- [ ] `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request.
 - [ ] No commit and no text here names an AI agent.

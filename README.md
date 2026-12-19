@@ -37,6 +37,8 @@ It prints one `missing:` line per problem. A missing `orchestration` skill comes
 
 The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
 
+Optional: with [Plannotator](https://github.com/backnotprop/plannotator) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it, so you can read all of it and annotate the lines to change. You still answer in the chat. Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes. At the Very low level the hub also shows each change in Plannotator's code review page before the commit. Only when you choose that level and Plannotator is missing, the hub asks once whether to install it: on your yes it runs Plannotator's installer with `--minimal`, which puts the binary into `~/.local/bin` and adds no hook, skill, or setting to any agent, and on a no it shows each change in the chat instead.
+
 A worker runs as you, with your account's access. Read [What the checks cover](#what-the-checks-cover) before you start a hub.
 
 ### Install
@@ -81,28 +83,29 @@ npx skills add marpple/vera --skill hub
 
 In Orca, the sidebar shows the hub's workspace as one entry named after the feature, with every worker beneath it. Run the hub from any Orca terminal: when the terminal belongs to no workspace, the hub uses the repo's main workspace. When the hub closes, it gives that workspace its old name back and saves its final report as `report.md` in the hub folder.
 
-The hub then asks you for:
+Your session asks for the first two of these, with the decisions the first PRs need. The hub, in the new session it opens, asks for the rest:
 
 - confirmation of the spec it wrote from your discussion,
-- once, whether to keep its run defaults (the worker agent, how many workers run at a time, the PR assignee),
+- once, how much you want to check yourself, with what you check at each of the four [autonomy levels](#autonomy-levels) side by side, and whether to keep its other defaults (the worker agent, how many workers run at a time, the PR assignee),
+- approval of the work plan: how the feature is split into PRs, in what order, and how many workers run at a time,
 - product decisions it should not guess,
 - a walkthrough of each PR before the PR opens,
 - approval of each merge,
 - permission prompts in worker terminals.
 
-That list is the **Low** autonomy level, the default.
+That list is the **Low** autonomy level, the default. At **Very low** you also read each change before a worker commits it.
 
 ### How it works
 
-Once you invoke it, your session becomes the hub: it writes the spec, splits the work into small PRs, and starts one worker per PR, each in its own worktree.
+Once you invoke it, your session writes the spec from your discussion and confirms it with you. Then it opens a fresh session, which becomes the hub: that one splits the work into small PRs, shows you the plan (at the Low level it waits for your approval), and starts one worker per PR, each in its own worktree. The hub starts with an empty context this way, and your discussion session is done. Invoke the skill as the first message of a new session, or say that you want the hub where you are, and it stays in that session.
 
-![You discuss a feature and invoke the hub. The hub writes the spec, splits it into small PRs in lanes, starts one worker per PR, has each PR reviewed, walks you through it, and merges what you approve. Workers send progress and questions back, and the hub turns what only you can answer into to-dos on the dashboard.](docs/hub-flow.png)
+![You discuss a feature and invoke the hub, and your session writes the spec. The hub, in a fresh session, splits it into small PRs in lanes, starts one worker per PR, has each PR reviewed, walks you through it, and merges what you approve. Workers send progress and questions back, and the hub turns what only you can answer into to-dos on the dashboard.](docs/hub-flow.png)
 
 Every PR passes the same eight checkpoints, and the dashboard ticks each one off. The reviewer starts from a fresh context and did not write, plan, or split the code: by default it is a subagent the hub starts, never the hub itself and never the PR's worker.
 
 ![The eight checkpoints of one PR. The worker reaches 1 test fails, 2 code passes, and 3 full check. The independent reviewer reaches 4 review passed, or requests changes, which the worker fixes before the review runs again. You give 5 walkthrough OK. On GitHub come 6 PR open, 7 CI passed, and 8 merged, once you approve.](docs/checkpoints.png)
 
-Both pictures show the default level, Low. At Medium and High the hub approves the walkthrough itself, and at High it also merges: see [Autonomy levels](#autonomy-levels).
+Both pictures show the default level, Low. At Very low each commit of a worker also waits for your approval. At Medium and High the hub approves the walkthrough itself, and at High it also merges: see [Autonomy levels](#autonomy-levels).
 
 Each walkthrough is a page of seven steps: purpose, structure, execution flow, how it is built, tests, risks and review, and the questions you asked. At Low the hub explains it before the PR opens, and you approve it or ask in the hub chat until it is clear.
 
@@ -112,21 +115,27 @@ The dashboard opens in an Orca tab, or in the Claude desktop app's browser pane,
 
 ![The Vera hub dashboard with to-dos, the stage strip, the lanes, and the checkpoint table](docs/dashboard.png)
 
-In Claude Code the plugin also runs a hook after every compaction: it trims the hub's log and reminds the hub of the steps it takes after a compaction, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
+When something new lands on that to-do list, such as a walkthrough to approve, a merge to approve, a decision, or a worker's permission prompt, the hub's sync shows a desktop notification with a sound, and one more after 10 minutes if it is still waiting. It never switches the workspace you are looking at. On macOS it uses the built-in `osascript`, so the notification comes from Script Editor: clicking it opens Script Editor, not Orca, and the first one may need you to allow notifications for Script Editor in System Settings. A Focus mode keeps it in Notification Center, with no banner or sound, unless Script Editor is allowed in that Focus. On Linux it uses `notify-send` when it is installed; elsewhere there is none, and nothing else changes. The hub's own message about a wait starts with a line such as "Waiting for you: N1 walkthrough approval", which is also what Orca's notification shows when the hub's turn ends.
+
+In Claude Code the plugin also runs a hook after every compaction: it reminds the hub of the steps it takes after a compaction, which include trimming its log. The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
 
 ### Autonomy levels
 
-Tell the hub at the start, or at any time, to run at another level.
+You choose the level when you confirm the spec, and Low is the recommended one. Tell the hub at any time to run at another level, or ask it to show the settings.
 
-| What | **Low** (default) | **Medium** | **High** |
-|---|---|---|---|
-| Product decisions | you answer | you answer | the hub decides by its recommendation and records it |
-| Walkthrough | you approve it before the PR opens | the hub approves it once the review passes; you read it with the merge approval | the hub approves it once the review passes; the final report links it |
-| PR opens | after your walkthrough approval | once the review passes | once the review passes |
-| Merge | you approve each | you approve each | the hub merges on green CI |
-| Deploy steps | you run them | you run them | the hub runs the steps the repo documents |
-| Worker permission prompts | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | as Medium |
-| You hear from the hub | at every checkpoint | at every checkpoint | at a risky step, a blocked PR, and the end |
+| What | **Very low** | **Low** (default) | **Medium** | **High** |
+|---|---|---|---|---|
+| Work plan | you approve it before any worker starts | you approve it before any worker starts | the hub starts and shows it | the hub starts and shows it |
+| Code before each commit | you approve each change before the worker commits it | the worker commits; the reviewer reads it | as Low | as Low |
+| Product decisions | you answer | you answer | you answer | the hub decides by its recommendation and records it |
+| Walkthrough | you approve it before the PR opens | you approve it before the PR opens | the hub approves it once the review passes; you read it with the merge approval | the hub approves it once the review passes; the final report links it |
+| PR opens | after your walkthrough approval | after your walkthrough approval | once the review passes | once the review passes |
+| Merge | you approve each | you approve each | you approve each | the hub merges on green CI |
+| Deploy steps | you run them | you run them | you run them | the hub runs the steps the repo documents |
+| Worker permission prompts | as Low | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | as Medium |
+| You hear from the hub | at every checkpoint, and for each change before its commit | at every checkpoint | at every checkpoint | at a risky step, a blocked PR, and the end |
+
+At Very low a worker stops before every commit, the hub shows you the uncommitted change, and the worker commits exactly what you approved; a change you annotate comes back for another look. It is the slowest level, for work you want to steer line by line.
 
 At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
 
@@ -160,11 +169,28 @@ Run a hub on a repo, and with instructions, you would give an agent session anyw
 
 ### Language
 
-The dashboard and the walkthrough page show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
+The dashboard, the walkthrough page, and the hub's notifications show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
 
 ### Update
 
+When a hub starts or resumes, it checks whether a newer Vera is out. It reads the version on `main` of this repo, once, and gives up after 2 seconds, saying nothing when it is offline. When there is one, it shows you an `update:` line with the commands for your install and asks whether to update now. It runs them only if you say yes. Set `VERA_UPDATE_CHECK=0` to turn the check off.
+
+A session keeps the version it loaded. After an update while a hub is open, run `/reload-plugins` (in Codex, open a new session) and invoke `/vera:hub` again: the hub resumes on the new version and sends a changed worker protocol to its running workers.
+
 Claude Code can update Vera on its own, but third-party marketplaces such as this one start with auto-update off. Turn it on once on each machine: in a Claude Code session run `/plugin`, open the **Marketplaces** tab, select `mco`, then **Enable auto-update**. Claude Code then checks for a new version in the background after a session starts. The running session keeps its version until you run `/reload-plugins`, and the next session loads the new one. If `DISABLE_AUTOUPDATER=1` or `DISABLE_UPDATES=1` is set, the toggle is hidden; set `FORCE_AUTOUPDATE_PLUGINS=1` as well to keep plugin updates.
+
+To turn it on for everyone who works in a repo, add the marketplace with `autoUpdate` to the repo's `.claude/settings.json`. It applies to each person once they trust the folder:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "mco": {
+      "source": { "source": "github", "repo": "marpple/vera" },
+      "autoUpdate": true
+    }
+  }
+}
+```
 
 To update by hand instead (restart the session after):
 
@@ -234,7 +260,7 @@ An install made with `npx skills` has no marketplace: run `npx skills remove hub
 
 For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes.
 
-1. Open a pull request that changes only `version` in `.claude-plugin/plugin.json`, titled `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
+1. Open a pull request that changes only the version, in both places that hold it: `version` in `.claude-plugin/plugin.json`, and `skills/hub/VERSION`, which a hub compares with `main` to tell its user that a newer version is out. Title it `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
 2. Merge it once CI passes and a reviewer has approved. `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
 
    ```sh
