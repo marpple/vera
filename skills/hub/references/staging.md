@@ -60,7 +60,7 @@ Do not apply the bullets of "Is a hub worth it here?" ([SKILL.md](../SKILL.md)):
 
 ## While a stage runs
 
-A decision that affects a later stage goes into the project file's "Carried forward" as soon as it is made, together with `spec.md`. To tell what a later stage depends on, read the later stages' rows in the project file. A session may end at any point, and the next stage's hub reads only the file. A `GUARD-` decision is never carried forward ([merging.md](merging.md), "Asked ahead for stop 7").
+A decision that affects a later stage goes into the project file's "Carried forward" as soon as it is made, together with `spec.md`. To tell what a later stage depends on, read the later stages' rows in the project file. A session may end at any point, and the next stage's hub reads only the file.
 
 ## A plan that grew
 
