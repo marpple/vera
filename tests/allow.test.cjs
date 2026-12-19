@@ -326,6 +326,20 @@ test("refuses a path that is not a worktree, and broken JSON in a file it wrote,
   assert.strictEqual(fs.readFileSync(l.file, "utf8"), "{ not json");
 });
 
+// Exit 1 means "something it wrote is still there" to check and "wrote neither half" to write, so a crash must not exit 1.
+test("without git, each command says so in one line and exits 2", () => {
+  const l = lab();
+  const empty = path.join(l.root, "nobin");
+  fs.mkdirSync(empty);
+  const env = { ...process.env, PATH: empty };
+  for (const args of [["check", l.wt], ["remove", l.wt], ["write", l.wt, "medium"]]) {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: "utf8" });
+    assert.strictEqual(r.status, 2, args[0]);
+    assert.match(r.stderr, /^git did not run: .*\n$/, args[0]);
+    assert.strictEqual(r.stdout, "", args[0]);
+  }
+});
+
 test("an rm that names .git asks, and an ordinary rm still runs", () => {
   const l = lab();
   assert.strictEqual(l.run("write", l.wt, "medium").code, 0);
