@@ -583,13 +583,13 @@ test("sync.cjs --wait prints no stop for a worker whose turn ended after it wrot
 test("claude-app.md holds the rule against ending a sync.cjs process for the wait, since a pattern reaches every hub", () => {
   const app = fs.readFileSync(path.join(skillDir, "references", "claude-app.md"), "utf8");
   const waking = app.slice(app.indexOf("**Waking the hub.**"), app.indexOf("\n## Hub to worker"));
-  assert.match(waking, /The rule against ending a `sync\.cjs` process yourself \(SKILL\.md, "Common mistakes"\) holds for the wait: never end it, by any means \(`kill`, stopping its background task\)\./);
+  assert.match(waking, /The rule against ending a `sync\.cjs` process yourself \(SKILL\.md, "Common mistakes"\) holds for the wait too: never end it, by any means \(`pkill`, `killall`, `kill`, stopping its background task\)\./);
   assert.match(waking, /A pattern such as `sync\.cjs --wait` ends the wait of every hub on this machine, and each spends a turn starting its wait again\./);
   assert.match(waking, /A wait that seems quiet is replaced by starting one again, and `--wait --now` reads the lines without touching the running one\./);
   // One home for the sync's own rule: the stop command and the sync's harm are SKILL.md's, not repeated here.
   assert.doesNotMatch(waking, /sync\.cjs --stop|ends their syncs/);
-  // "It exits once" must still follow a sentence about the wait, the rule its own paragraph right after the wait's, and
-  // the next paragraph name the wait rather than say "it" after the sentence about --stop.
+  // "It exits once" must still follow a sentence about the wait, the rule be its own paragraph right after the wait's, and
+  // the next paragraph name the wait rather than say "it".
   assert.match(waking, /start it again without checking\. It exits once a worker has something for you/);
   assert.match(waking, /Its exit starts your next turn\.\n\nThe rule against ending a `sync\.cjs` process yourself/);
   assert.match(waking, /set `lastMsgAt` to the newest time among the lines the wait printed/);

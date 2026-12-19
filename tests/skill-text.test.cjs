@@ -1079,5 +1079,5 @@ test("the notifier stays optional: no tool beyond the prerequisites is required,
 test("SKILL.md forbids ending a sync.cjs process by any means, and gives --stop for this hub's sync", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
-  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard and notifications stop until that hub starts it again \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
+  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data and whose notifications stop until that hub starts it again, and after a reboot the pid in `sync\.pid` can belong to another program \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
 });
