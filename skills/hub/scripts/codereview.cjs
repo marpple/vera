@@ -91,7 +91,7 @@ function store(hub, item) {
 // lock, or one that cannot be read, is a holder's that has not written its pid yet, so only its age frees it. The
 // takeover is a rename, which one of two waiters wins. run's lines are returned after the lock is released: the caller
 // prints them and exits.
-const LOCK_MS = WAIT_MS + 30000;
+const LOCK_MS = Math.max(WAIT_MS, GRACE_MS) + 30000; // start waits WAIT_MS for a page, read GRACE_MS for a decision
 async function locked(hub, item, run) {
   const dir = path.join(hub, "code-review", item), lock = path.join(dir, "lock");
   fs.mkdirSync(dir, { recursive: true });

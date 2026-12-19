@@ -607,3 +607,23 @@ test("a command whose lock was taken over leaves the next holder's lock where it
   assert.strictEqual(pidIn(), process.pid, "the lock of the command that took over is still there");
   fs.rmSync(lockOf(ctx));
 });
+
+// read holds the lock for as long as it waits for a decision on its way, and the environment may make that longer than
+// start waits for a page: a lock is its holder's for the longer of the two, and a margin.
+test("a lock is held for as long as read may wait for a decision, not only as long as start waits for a page", async () => {
+  const ctx = setup({ plannotator: false });
+  write(ctx, "b.txt", "b\n");
+  fs.mkdirSync(itemDir(ctx), { recursive: true });
+  fs.writeFileSync(lockOf(ctx), `${process.pid}\n`); // its holder is alive
+  const made = new Date(Date.now() - 45000); // older than start's 10 s and the margin, younger than read's 60 s and the margin
+  fs.utimesSync(lockOf(ctx), made, made);
+  let done = false;
+  const answer = start(ctx, [], { VERA_CODE_REVIEW_GRACE_MS: "60000" }).then(r => { done = true; return r; });
+  await sleep(1000); // asserts that nothing happened: a start that took the lock over has answered long before this
+  assert.strictEqual(done, false, "start waits for the lock");
+  assert.strictEqual(Number(fs.readFileSync(lockOf(ctx), "utf8")), process.pid, "and leaves it to its holder");
+  fs.rmSync(lockOf(ctx)); // its holder is done
+  const r = await answer;
+  assert.deepStrictEqual([r.code, r.out.split("\n")[0]], [0, CHAT]);
+  assert.deepStrictEqual(leftover(ctx), []);
+});
