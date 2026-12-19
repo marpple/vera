@@ -17,16 +17,18 @@ const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs"
 const STATE = closed => `window.HUB_STATE = { v: 2, runtime: "claude-app", lanes: []${closed ? ", closed: true" : ""} };\n`;
 
 // A hub folder with a copy of sync.cjs, as the hub builds it. Every process started here is killed after the test.
-// With a name, the hub folder has that name, inside a temp folder, or inside top when two hubs share one.
+// With a name, the hub folder has that name, inside a temp folder, or beside another hub's folder: the two then share
+// one cleanup, so the folder is removed only once every process of both is killed.
 // start and stop run `node <via>/sync.cjs`, via the hub folder unless another path to it is given.
-function hub(t, name = "", top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-loop-")))) {
+function hub(t, name = "", beside = null) {
+  const top = beside ? beside.top : fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-loop-")));
   const dir = path.join(top, name);
   fs.mkdirSync(dir, { recursive: true });
-  const kids = [];
+  const kids = beside ? beside.kids : [];
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   fs.writeFileSync(path.join(dir, "state.js"), STATE(false));
   fs.mkdirSync(path.join(dir, "transcripts"));
-  t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(top, { recursive: true, force: true }); });
+  if (!beside) t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(top, { recursive: true, force: true }); });
   const start = (cycle = "100", env = {}, via = dir) => {
     const k = spawn(process.execPath, [path.join(via, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), ...env } });
     k.out = "";
@@ -39,7 +41,7 @@ function hub(t, name = "", top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmp
   const other = () => { const k = spawn("sleep", ["60"]); kids.push(k); return k; };
   const pid = () => { try { return Number(fs.readFileSync(path.join(dir, "sync.pid"), "utf8").trim()); } catch { return 0; } };
   const stop = (env = {}, via = dir) => execFileSync(process.execPath, [path.join(via, "sync.cjs"), "--stop"], { encoding: "utf8", env: { ...process.env, ...env } });
-  return { dir, start, other, pid, stop };
+  return { top, dir, kids, start, other, pid, stop };
 }
 
 function get(port, urlPath, headers = {}, method = "GET") {
@@ -250,7 +252,7 @@ test("a hub folder named in NFC by the sync and in NFD by --stop, or the other w
 test("two hub folders whose names differ only outside ASCII do not take each other's sync for their own, with and without a locale", { timeout: 30000 }, async t => {
   for (const env of [NO_LOCALE, UTF8]) {
     const a = hub(t, "알림 설정");
-    const b = hub(t, "결제 개편", path.dirname(a.dir));
+    const b = hub(t, "결제 개편", a);
     const kb = b.start("100", env);
     await until("the other hub's sync", () => b.pid() === kb.pid);
     fs.writeFileSync(path.join(a.dir, "sync.pid"), String(kb.pid));
