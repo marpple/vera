@@ -37,6 +37,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `sync-loop.test.cjs` | `sync.cjs` as a loop: the pid guard, a missing `state.js`, `closed: true`, the page server and its `POST /focus` request, its line in `vera-hubs`, and what `live.js` keeps when `gh` fails |
 | `compacted.test.cjs` | `compacted.cjs` and `hooks/hooks.json`: after a compaction, each open hub of the session's repo folder is named and reminded of "After a compaction", and nothing is written; anywhere else nothing is printed |
 | `helpers.cjs` | Not a test: what the tests that run another process share. `until(what, fn, ms)` waits for a state that process must reach and names it when the time runs out; `sleep` |
+| `notify.test.cjs` | `sync.cjs` telling the developer that the hub waits: the to-do rows it notifies at each autonomy level, one notification and one reminder after 10 minutes per wait and never a third, a new round as a new wait, nothing repeated by a restarted sync, and a missing or failing notifier that changes nothing and prints nothing |
 | `sync-notes.test.cjs` | `sync.cjs` as a module: the notes it takes from worker messages |
 | `dashboard-lang.test.cjs` | `dashboard.html` renders its labels in the language `state.js` names |
 | `walkthrough-lang.test.cjs` | `walkthrough.html` renders its labels in the language `state.js` names |

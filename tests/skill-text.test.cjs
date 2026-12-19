@@ -1037,3 +1037,38 @@ test("a worker keeps the folders of the developer's machine out of what it write
   assert.doesNotMatch(read(path.join(skillDir, "scripts", "allow.cjs")), /gh pr edit/);
   assert.doesNotMatch(read(path.join(skillDir, "references", "claude-app.md")), /Rule 6d: leave out/);
 });
+
+test("a message that leaves the developer a new wait starts with the waiting line, and the sync tells them too", () => {
+  // Orca shows a notification at the end of every agent turn, with the start of the agent's last message as its text, and
+  // the hub ends a turn after every worker message: the turn that left a walkthrough to approve read like all the others,
+  // and developers sat waiting without noticing that the hub was waiting for them (issue #109).
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const line = skill.split("\n").find(l => l.startsWith("**The waiting line.**"));
+  assert.ok(line, "SKILL.md has no paragraph on the waiting line");
+  assert.ok(line.includes("A message that leaves the developer something new to do starts with one short line of its own, in the developer's language: \"Waiting for you: <what they must do>\", such as \"Waiting for you: N1 walkthrough approval\"."));
+  assert.ok(line.includes("Orca shows a notification when your turn ends, with the start of your last message as its text"));
+  assert.ok(line.includes("A question you ask with a question tool needs no such line: the notification then shows the question."));
+  assert.ok(line.includes("`sync.cjs` also tells the developer by itself: one desktop notification for each new row of the dashboard's to-do list, and one more after 10 minutes while that row is still open."));
+  assert.ok(skill.indexOf(line) < skill.indexOf("**Asking without stalling.**"), "the paragraph comes with the checkpoint rule, before Asking without stalling");
+  // Each message that hands the developer a wait points to it.
+  const POINTER = /the waiting line \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "The waiting line"\)/i;
+  for (const [file, where] of [["walkthrough.md", "Show it to the developer"], ["merging.md", "Preflight before asking for approval"], ["code-review.md", "A worker asks \"review before commit\""], ["start.md", "The work plan"]]) {
+    const text = read(path.join(refDir, file));
+    const start = text.indexOf(`\n## ${where}\n`);
+    assert.ok(start >= 0, `${file} has no section ${where}`);
+    const body = text.slice(start, text.indexOf("\n## ", start + 1) >>> 0 || undefined);
+    assert.match(body, POINTER, `${file}, "${where}", does not point to the waiting line`);
+  }
+  // notified.json is the sync's, and the hub folder table says so.
+  assert.match(skill, /\| `live\.js`, `sync\.pid`, `sync\.log`, `sync\.port`, `notified\.json` \| `sync\.cjs`: [^\n]*`notified\.json` is the to-do rows it has told the developer about/);
+  // The notifications speak the developer's language, as the pages do.
+  const language = skill.match(/\n## Language\n([\s\S]*?)(?=\n## )/)[1];
+  assert.match(language, /It sets the pages' own labels and the words of the notifications `sync\.cjs` sends/);
+});
+
+test("the notifier stays optional: no tool beyond the prerequisites is required, and none is checked", () => {
+  const syncSrc = read(path.join(skillDir, "templates", "sync.cjs"));
+  assert.match(syncSrc, /osascript on macOS, notify-send on Linux when it is\s*\n?\s*\/?\/?\s*installed, nothing elsewhere/);
+  assert.match(syncSrc, /never required, and a notifier that is missing or fails is ignored without a word/);
+  assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /osascript|notify-send/);
+});

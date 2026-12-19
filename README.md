@@ -115,6 +115,8 @@ The dashboard opens in an Orca tab, or in the Claude desktop app's browser pane,
 
 ![The Vera hub dashboard with to-dos, the stage strip, the lanes, and the checkpoint table](docs/dashboard.png)
 
+When something new lands on that to-do list, such as a walkthrough to approve, a merge to approve, a decision, or a worker's permission prompt, the hub's sync shows a desktop notification with a sound, and one more after 10 minutes if it is still waiting. It never switches the workspace you are looking at. On macOS it uses the built-in `osascript`, so the notification comes from Script Editor: clicking it opens Script Editor, not Orca, and the first one may need you to allow notifications for Script Editor in System Settings. A Focus mode keeps it in Notification Center, with no banner or sound, unless Script Editor is allowed in that Focus. On Linux it uses `notify-send` when it is installed; elsewhere there is none, and nothing else changes. The hub's own message about a wait starts with a line such as "Waiting for you: N1 walkthrough approval", which is also what Orca's notification shows when the hub's turn ends.
+
 In Claude Code the plugin also runs a hook after every compaction: it reminds the hub of the steps it takes after a compaction, which include trimming its log. The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
 
 ### Autonomy levels
@@ -167,7 +169,7 @@ Run a hub on a repo, and with instructions, you would give an agent session anyw
 
 ### Language
 
-The dashboard and the walkthrough page show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
+The dashboard, the walkthrough page, and the hub's notifications show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
 
 ### Update
 
