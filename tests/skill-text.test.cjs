@@ -624,7 +624,7 @@ test("the table the developer chooses a level from agrees with the Autonomy leve
 
 test("low is the recommended level and what a skipped answer means", () => {
   const text = settings();
-  assert.match(text, /`low` first and recommended/);
+  assert.match(text, /Mark Low recommended where it stands, second, even where your question tool says to put a recommended option first/);
   assert.match(text, /At the start, a skipped or unclear answer is `low`/);
   assert.match(text, /A level the developer chose for this hub in the conversation/);
   assert.match(text, /a remark about what they might do later is not a choice/);
@@ -642,13 +642,37 @@ test("each level's option carries its row of the table, because the message befo
   assert.match(text, /the developer may see only the question/);
   const shown = rowsOf(text).slice(0, 2 + LEVELS.length);
   const names = shown[0].slice(1).map((c) => c.split(",")[0]);
+  const lines = text.split("\n");
+  const at = [];
   for (const row of shown.slice(2)) {
     const label = row[0].replace(/\*\*| \(recommended\)/g, "");
-    const option = text.split("\n").find((l) => l.startsWith(`- "${label}`));
+    const option = lines.find((l) => l.startsWith(`- "${label}`));
     assert.ok(option, `no option for ${label}`);
     const marks = names.map((n, i) => `${n} ${row[1 + i].replace("*", "")}`).join(" · ");
     assert.ok(option.includes(marks), `${label}: the option lacks "${marks}"`);
+    // A developer who has never heard of Plannotator reads these at the start: the option says what they do, not with what.
+    assert.doesNotMatch(option, /Plannotator/, `${label}: the option names Plannotator`);
+    // The developer reads four of these side by side: after the row, one short sentence ("How a question reads").
+    const sentence = option.slice(option.indexOf(marks) + marks.length).replace(/^\.\s*|"$/g, "");
+    assert.ok(sentence.split(/\s+/).length <= 20, `${label}: "${sentence}" is longer than 20 words`);
+    at.push(lines.indexOf(option));
   }
+  // The options follow the table, from the most the developer checks to the least, so the recommended Low stays second.
+  assert.deepStrictEqual(at, [...at].sort((a, b) => a - b), "the options are not in the table's order");
+});
+
+// The level question showed four options of two long sentences each, one naming a tool the developer had never heard of.
+// One rule now holds every question to the developer short and in their words.
+test("every question to the developer is short and plain, in their words", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const rule = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
+  assert.ok(rule, "SKILL.md has no 'How a question reads' paragraph");
+  assert.match(rule, /Every question to the developer, in a question tool or in a message, is short and plain, in the developer's language/);
+  assert.match(rule, /The question is one sentence\. What they need to answer it is a few short lines, not paragraphs/);
+  assert.match(rule, /its description one short sentence on what that choice leads to/);
+  assert.match(rule, /a tool they may not know is named only in the question that decides about it, with what it does/);
+  assert.match(settings(), /one short sentence with what the row does not say \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\)/);
+  assert.match(section(read(path.join(refDir, "code-review.md")), "Plannotator, asked once"), /"Install Plannotator, a page where you read each change and mark the lines to fix\?/);
 });
 
 test("the settings can be seen and changed while the hub runs, and a later stage recommends the last stage's level", () => {
@@ -812,7 +836,7 @@ test("very-low is low plus the review before each commit, and is never the defau
   const row = rowsOf(levels).find((r) => r[0] === "Code before each commit");
   assert.match(row[1], /^the developer approves each change before the worker commits it/);
   for (const cell of row.slice(2)) assert.doesNotMatch(cell, /^the developer/);
-  assert.match(settings(), /`low` first and recommended, then the others in the table's order\. These four are all a question holds: add no other option/);
+  assert.match(settings(), /one option per level in the table's order, from the most the developer checks to the least: Very low, Low, Medium, High\. Mark Low recommended[^\n]*These four are all a question holds: add no other option/);
   assert.match(settings(), /At the start, a skipped or unclear answer is `low`/);
   const protocol = read(path.join(refDir, "worker-spec.md"));
   assert.match(protocol, /Very-low is low plus rule 14: wherever this protocol says low, it holds at very-low too/);
