@@ -5,10 +5,10 @@
 // tests/AGENTS.md, "Trying a change in a real hub"). The check cannot see the run itself: it holds the merge until the
 // body names a commit with the same changes, and the reader of the pull request reads what the part says the hub did.
 //
-// It reads commits with git and never runs code from the pull request. Its inputs: BASE_SHA (the tip of the base
-// branch when the event fired) and HEAD_SHA (the pull request's head) from the environment, and the body from PR_BODY
-// when set, else from the event file GitHub names in GITHUB_EVENT_PATH (a body can be too long for an environment
-// variable). It needs git 2.40 or newer. It prints what it decided; exit 0 passes, exit 1 fails.
+// It only reads commits with git. Its inputs: BASE_SHA (the base branch's tip, the first parent of GitHub's test
+// merge) and HEAD_SHA (the pull request's head) from the environment, and the body from PR_BODY when set, else from
+// the event file GitHub names in GITHUB_EVENT_PATH (a body can be too long for an environment variable). It needs
+// git 2.40 or newer. It prints what it decided; exit 0 passes, exit 1 fails.
 "use strict";
 const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
@@ -37,7 +37,8 @@ const sameWatched = (a, b) => {
 // Replays the named commit's change since it left the base branch onto the pull request's own fork point, with the
 // merge git's own rebase uses, and says why that does not give the head's files under the watched folders, or ""
 // when it does. A clean rebase or a merge of the base branch gives them; any change made after the run (a line moved,
-// a space, a mode, a file renamed) does not.
+// a space, a mode, a file renamed) does not. The run's commits are replayed as one change, so a rare rebase that git
+// takes commit by commit (a file the run renamed and then added again) fails here and needs a new run.
 function replays(base, ran, head) {
   const fromRan = forkPoint(base, ran);
   if (!fromRan) return "it shares no history with the base branch.";
@@ -54,16 +55,17 @@ function replays(base, ran, head) {
 }
 
 // The lines a reader sees, each marked when it sits in a fenced code block. A comment is taken out as GitHub hides it:
-// a whole comment anywhere, and one that opens a line and is never closed up to the end of the body. The template
-// carries an example of the part inside a comment, and a body left as the template is must not pass.
+// a whole comment anywhere; one that opens a line, up to its end or the end of the body; and one that opens inside a
+// line, up to its end or a blank line. The template carries an example of the part inside a comment, and a body left
+// as the template is must not pass.
 function visible(body) {
   const out = [];
-  let fence = null, comment = false;
+  let fence = null, comment = null;
   for (let text of String(body || "").replace(/\r\n?/g, "\n").split("\n")) {
     if (comment) {
       const end = text.indexOf("-->");
-      if (end < 0) continue;
-      comment = false;
+      if (end < 0) { if (comment === "inline" && !text.trim()) comment = null; continue; }
+      comment = null;
       text = text.slice(end + 3);
     }
     if (fence) {
@@ -74,7 +76,9 @@ function visible(body) {
     const open = text.match(/^ {0,3}(`{3,}|~{3,})/);
     if (open) { fence = new RegExp(`^ {0,3}${open[1][0] === "`" ? "`" : "~"}{${open[1].length},}\\s*$`); continue; }
     text = text.replace(/<!--[\s\S]*?-->/g, "");
-    if (/^ {0,3}<!--/.test(text)) { comment = true; continue; }
+    if (/^ {0,3}<!--/.test(text)) { comment = "block"; continue; }
+    const open2 = text.indexOf("<!--");
+    if (open2 >= 0) { comment = "inline"; text = text.slice(0, open2); }
     out.push({ text, code: false });
   }
   return out;
@@ -84,10 +88,10 @@ function visible(body) {
 function part(body) {
   const lines = visible(body);
   const heading = (l, re) => !l.code && re.test(l.text);
-  const start = lines.findIndex((l) => heading(l, /^###\s+Sandbox run\s*$/));
+  const start = lines.findIndex((l) => heading(l, /^ {0,3}###[ \t]+Sandbox run[ \t]*(#+[ \t]*)?$/));
   if (start < 0) return null;
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => heading(l, /^#{1,3}\s/));
+  const end = rest.findIndex((l) => heading(l, /^ {0,3}#{1,3}([ \t]|$)/));
   return end < 0 ? rest : rest.slice(0, end);
 }
 
@@ -125,7 +129,8 @@ function main(env, say) {
   if (!lines) return fail(say, `${changed} Its body has no "### Sandbox run" part. ${HOW}`);
   const said = lines.filter((l) => !l.code);
   const named = said.map((l) => l.text.match(RAN)).filter(Boolean).map((m) => m[1].toLowerCase());
-  const full = [...new Set(named.filter((s) => /^[0-9a-f]{40}$/.test(s)))].slice(0, MAX_NAMED);
+  const unique = [...new Set(named.filter((s) => /^[0-9a-f]{40}$/.test(s)))];
+  const full = unique.slice(0, MAX_NAMED);
   if (!full.length) return fail(say, `${changed} Its "### Sandbox run" part names no commit by its full 40-character hash. ${HOW}`);
   if (!lines.some((l) => l.text.trim() && (l.code || !RAN.test(l.text)))) return fail(say, `${changed} Its "### Sandbox run" part names a commit but says nothing of what the hub did. ${HOW}`);
   const notes = [];
@@ -133,15 +138,19 @@ function main(env, say) {
     if (!fetched(sha)) { notes.push(`${sha}: not found. Push the commit the hub ran before you name it.`); continue; }
     // A release runs as it will merge: the named commit must hold the head's files under the watched folders, not
     // only the same version change on an older base.
-    const why = release
-      ? (sameWatched(sha, HEAD_SHA) ? "" : "a release names a run of the files its head holds under skills/ and hooks/, and these differ.")
-      : replays(BASE_SHA, sha, HEAD_SHA);
+    let why;
+    try {
+      why = release
+        ? (sameWatched(sha, HEAD_SHA) ? "" : "a release names a run of the files its head holds under skills/ and hooks/, and these differ.")
+        : replays(BASE_SHA, sha, HEAD_SHA);
+    } catch (e) { notes.push(`${sha}: git could not compare it: ${e.message.split("\n")[0]}`); continue; }
     if (!why) {
       say(`${changed} The sandbox run named in its body, on ${sha}, holds the same changes there: passed.`);
       return 0;
     }
     notes.push(`${sha}: ${why} A change made after the run needs a new run: run the hub again on the current head and name that commit.`);
   }
+  if (unique.length > MAX_NAMED) notes.push(`Only the first ${MAX_NAMED} of the ${unique.length} commits named were judged.`);
   return fail(say, `${changed} No commit named under "### Sandbox run" holds this pull request's changes there.\n${notes.join("\n")}`);
 }
 

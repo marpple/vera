@@ -401,3 +401,50 @@ test("an event file that cannot be read fails the check with a message, not a st
   assert.match(res.stdout, /The body cannot be read: the event file .* cannot be read/);
   assert.strictEqual(res.stderr, "");
 });
+
+test("a heading indented up to three spaces or closed with hashes starts the part, and a comment opened inside a line hides what follows up to a blank line", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "changed\n");
+  const head = r.commit("change");
+  for (const heading of ["  ### Sandbox run", "### Sandbox run ###"]) {
+    const res = r.run(body(heading, `Ran on: ${head}`, "The hub merged it."));
+    assert.strictEqual(res.code, 0, `${heading}: ${res.out}`);
+  }
+  let res = r.run(body("### Sandbox run", "A note <!--", `Ran on: ${head}`, "-->", "The hub merged it."));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /names no commit/);
+  res = r.run(body("### Sandbox run", "A note <!--", "", `Ran on: ${head}`, "The hub merged it."));
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("a conflict outside skills/ and hooks/ does not stop a run whose change there still matches", () => {
+  const r = repo();
+  r.write("skills/hub/a.md", "one\ntwo\nthree\nfour\nfive\n");
+  r.git("checkout", "-q", "main");
+  r.write("skills/hub/a.md", "one\ntwo\nthree\nfour\nfive\n");
+  r.commit("a file under skills/");
+  r.git("checkout", "-q", "-B", "pr");
+  r.git("mv", "skills/hub/a.md", "docs-a.md");
+  r.write("docs-a.md", "one\ntwo\nTHREE moved out\nfour\nfive\n");
+  const ran = r.commit("the change moves the file out of skills/ and edits it");
+  r.git("checkout", "-q", "main");
+  r.write("skills/hub/a.md", "one\ntwo\nthree, said on main\nfour\nfive\n");
+  r.commit("main edits the same line");
+  r.git("checkout", "-q", "pr");
+  assert.throws(() => r.git("rebase", "-q", "main"), "the rebase was meant to conflict in docs-a.md");
+  r.write("docs-a.md", "one\ntwo\nTHREE moved out\nfour\nfive\n");
+  r.git("add", "docs-a.md");
+  r.git("-c", "core.editor=true", "rebase", "--continue");
+  const res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("when more than ten commits are named, the output says that only ten were judged", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "changed\n");
+  r.commit("change");
+  const named = Array.from({ length: 11 }, (_, i) => `Ran on: ${(i + 10).toString(16).repeat(40).slice(0, 40)}`);
+  const res = r.run(body("### Sandbox run", ...named, "The hub merged it."));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /Only the first 10 of the 11 commits named were judged\./);
+});

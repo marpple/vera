@@ -60,22 +60,20 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   for (const name of [...nodes, "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
 });
 
-// The sandbox check holds a change to the hub until a real hub ran it (#137). It must judge every pull request with the
-// copy on main, so that a pull request cannot change what the check runs, and it must run nothing from the pull request.
-test("the sandbox check runs from main, reads the repo only, and runs nothing from the pull request", () => {
+// The sandbox check holds a change to the hub until a real hub ran it (#137). It runs on pull_request with a read-only
+// token: GitHub blocks pull_request_target in public repositories unless an Actions policy allows it.
+test("the sandbox check runs on every push and body edit, with read rights only, and reads the body from the event file", () => {
   const wf = read(".github/workflows/sandbox.yml");
-  assert.match(wf, /^on:\n  pull_request_target:\n    types: \[opened, edited, synchronize, reopened\]$/m, "sandbox.yml runs on pull_request_target, and again when the body is edited");
-  assert.doesNotMatch(wf, /^  pull_request:/m, "sandbox.yml would run the pull request's own copy of the check");
+  assert.match(wf, /^on:\n  pull_request:\n    types: \[opened, edited, synchronize, reopened\]$/m, "sandbox.yml runs on pull_request, and again when the body is edited");
+  assert.doesNotMatch(wf, /pull_request_target:/, "GitHub blocks pull_request_target in a public repository without an Actions policy");
   assert.match(wf, /^permissions:\n  contents: read$/m);
   assert.match(wf, /^    name: sandbox$/m, "the job keeps the name the main ruleset requires");
-  assert.match(wf, /- run: node \.github\/scripts\/sandboxcheck\.cjs\n/);
-  assert.doesNotMatch(wf, /github\.event\.pull_request\.(body|title|head\.ref)/, "the body, title, or branch name reaches the workflow's text; the script reads the body from the event file");
-  assert.match(wf, /BASE_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(wf, /^    timeout-minutes: 10$/m);
+  // The checkout is GitHub's test merge; its first parent is the base branch's tip.
+  assert.match(wf, /- run: BASE_SHA="\$\(git rev-parse HEAD\^1\)" node \.github\/scripts\/sandboxcheck\.cjs\n/);
   assert.match(wf, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
-  for (const line of wf.split("\n").filter((l) => /^\s*(- )?run: /.test(l)))
-    assert.doesNotMatch(line, /github\.event\.pull_request\.(body|title|head\.ref)/, `a run line takes text the author controls: ${line}`);
-  assert.doesNotMatch(wf, /^\s+ref:/m, "sandbox.yml checks out something other than main");
-  assert.doesNotMatch(wf, /uses: \.\//, "sandbox.yml runs an action from the checkout");
+  assert.doesNotMatch(wf, /github\.event\.pull_request\.(body|title|head\.ref)/, "the body, title, or branch name reaches the workflow's text; the script reads the body from the event file");
+  assert.doesNotMatch(wf, /^\s+ref:/m, "sandbox.yml checks out something other than GitHub's test merge");
   assert.match(wf, /persist-credentials: false/);
   for (const line of wf.split("\n").filter((l) => /^\s*- uses: /.test(l)))
     assert.match(line, /@[0-9a-f]{40} # v\d/, `an action is not pinned to a commit: ${line}`);
@@ -105,7 +103,7 @@ test("the rule documents say that a change to the hub merges only after a sandbo
     "**A release.**"])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
   const github = read(".github/AGENTS.md");
-  for (const needle of ["and the `sandbox` job of `workflows/sandbox.yml`", "`workflows/sandbox.yml` runs on `pull_request_target`", "| `scripts/` |",
+  for (const needle of ["and the `sandbox` job of `workflows/sandbox.yml`", "`workflows/sandbox.yml` runs on `pull_request`", "| `scripts/` |",
     "The check cannot see the run itself"])
     assert.ok(github.includes(needle), `.github/AGENTS.md does not say: ${needle}`);
 });

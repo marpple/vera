@@ -1,12 +1,12 @@
 name: sandbox
 
 # Holds a pull request that changes skills/ or hooks/ until its body names a sandbox run of that same change
-# (AGENTS.md, "Check"). pull_request_target runs this file and the script as they are on main, so a pull request
-# cannot change what this check runs. Nothing from the pull request runs: the script reads its commits with git, and
-# reads the body from the event file, never from the text of a run line. The one action is pinned to a commit because
-# this event runs with the base branch's rights, and the runner's own Node runs the script.
+# (AGENTS.md, "Check"). It runs on pull_request with a read-only token, as ci.yml does: GitHub blocks
+# pull_request_target in public repositories unless an Actions policy allows it. So, as with the tests, a pull
+# request that changes this file or the script is judged by its own copy, and its reviewer reads that change. The
+# script reads the body from the event file, never from the text of a run line, and edits re-run it.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -21,17 +21,14 @@ jobs:
     # The main ruleset requires this check by its name, sandbox.
     name: sandbox
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Fetch the pull request's commits
-        run: git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pull/head"
+      # The checkout is GitHub's test merge of the pull request: its first parent is the base branch's tip now,
+      # which base.sha is not until the head is pushed again.
+      - run: BASE_SHA="$(git rev-parse HEAD^1)" node .github/scripts/sandboxcheck.cjs
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-      - run: node .github/scripts/sandboxcheck.cjs
-        env:
-          # The tip of main when the event fired, which the checkout holds: base.sha changes only when the head is pushed.
-          BASE_SHA: ${{ github.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
