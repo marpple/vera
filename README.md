@@ -137,7 +137,7 @@ You choose the level when you confirm the spec, and Low is the recommended one. 
 
 At Very low a worker stops before every commit, the hub shows you the uncommitted change, and the worker commits exactly what you approved; a change you annotate comes back for another look. It is the slowest level, for work you want to steer line by line.
 
-At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
+At High the hub stops only for risky steps, such as dropping data, spending money, changing secrets, a PR that changes CI or the repo's rules, or a merge before a step the repo requires, and waits for your answer. Whatever the level, a merge that bypasses branch protection (GitHub's `--admin`) needs an answer that names the bypass: "merge it" is not enough, and neither is a message that only says what should happen. At every level, each PR is still built test-first, fully checked on its final code, and independently reviewed.
 
 <details>
 <summary>How the hub picks each worker's model</summary>

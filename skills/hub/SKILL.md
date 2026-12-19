@@ -70,7 +70,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 
 **Never changes.** TDD with red evidence, full verification on the final head, and the independent review (top rules 2-3), and the changed-lines hash comparison before every merge.
 
-**Stop list at High.** Check it before each merge and each deploy step. A hit is not done: it becomes a to-do for the developer (`ask`, with the reason) and waits for their explicit answer.
+**Stop list at High.** Check it before each merge and each deploy step. A hit is not done: it becomes a to-do for the developer (`ask`, with the reason) and waits for an answer that names the stopped step ([references/merging.md](references/merging.md), "Approval").
 
 1. An irreversible data change: a migration that drops a column or table, or deleting production data.
 2. A step that means spending money.

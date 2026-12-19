@@ -1072,3 +1072,27 @@ test("the notifier stays optional: no tool beyond the prerequisites is required,
   assert.match(syncSrc, /never required, and a notifier that is missing or fails is ignored without a word/);
   assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /osascript|notify-send/);
 });
+
+// On a machine with two hubs, a hub at high took "S1 should be merged soon", written for the other hub, as approval
+// and merged its own S1 with --admin. An approval must answer the hub's question, and a bypass must be named.
+test("merging.md refuses an approval that disagrees with the question, a wish, and a bypass nobody named", () => {
+  const merging = read(path.join(refDir, "merging.md"));
+  const approval = merging.slice(merging.indexOf("## Approval"), merging.indexOf("## At High"));
+  assert.ok(approval.length > 0, "merging.md has no Approval section before At High");
+  assert.match(approval, /An approval answers your merge question and agrees with it\./);
+  assert.match(approval, /disagrees with what your question said \(another base branch, another repo, a PR number that is not the item's\)/);
+  assert.match(approval, /says what should happen without telling you to do it \("W1 should be merged soon"\), is not approval: say what differs and ask/);
+  assert.match(approval, /item ids repeat across hubs/);
+  assert.match(approval, /At every level, a merge that bypasses branch protection \(`--admin`\) is approved only by an answer that names the bypass \("merge W1 with `--admin`"\), or that chooses or says yes to an option that named it\./);
+  assert.match(approval, /"merge W1" approves the merge, not the bypass: say that the merge needs the bypass, and ask again\./);
+  assert.match(approval, /When you ask, name `--admin` and say that it merges past every rule of the branch the PR does not meet, not only a missing review\./);
+  assert.match(approval, /At `high`, a stop-list hit \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Stop list at High"\) is approved the same way: only by an answer that names the stopped step/);
+  assert.match(merging, /When nobody else can give that review, the merge needs `--admin`, which only an answer that names it approves \("Approval"\)\./);
+  assert.match(merging, /`gh pr merge <n> --<method> --match-head-commit <S>` \(the preflight's S\), with `--admin` only for an item whose bypass the developer approved \("Approval"\)\./);
+  assert.match(merging, /where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A \("Approval"\)\./);
+  const stops = read(path.join(skillDir, "SKILL.md")).match(/\*\*Stop list at High\.\*\*[^\n]*/);
+  assert.ok(stops, "SKILL.md has no Stop list at High paragraph");
+  assert.match(stops[0], /waits for an answer that names the stopped step \(\[references\/merging\.md\]\(references\/merging\.md\), "Approval"\)\./);
+  const readme = read(path.join(root, "README.md"));
+  assert.match(readme, /Whatever the level, a merge that bypasses branch protection \(GitHub's `--admin`\) needs an answer that names the bypass: "merge it" is not enough, and neither is a message that only says what should happen\./);
+});
