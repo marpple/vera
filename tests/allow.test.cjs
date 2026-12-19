@@ -57,6 +57,22 @@ test("a gh pr create whose body file is outside the worktree asks, and one insid
   for (const cmd of ["gh pr create --title t --body-file pr-body.md", "gh pr create -F docs/pr.md --base feat/a"]) assert.ok(allowed(cmd), `${cmd} is no longer pre-allowed`);
 });
 
+// Protocol rule 13 (worker-spec.md) gives workers this form. The rules match command text, so a title can trip them:
+// `..` after --body-file or after any -F ("Pre-Flight checks..."), and " -R" or "--repo". Rule 13 keeps those out of the title.
+test("the gh pr create form protocol rule 13 gives runs, and the titles it rules out ask", () => {
+  const l = lab();
+  assert.strictEqual(l.run("write", l.wt, "high").code, 0);
+  const p = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
+  const allowed = (cmd) => p.allow.some((r) => matches(r, cmd)) && ![...p.ask, ...p.deny].some((r) => matches(r, cmd));
+  const form = (title) => `gh pr create --base main --assignee me --title "${title}" --body-file pr-body.md`;
+  for (const title of ["Add retries", "Refuse gh pr merge in a Claude worker's worktree", "Use $HOME and ~ in the docs", "Add a Pre-Flight check"])
+    assert.ok(allowed(form(title)), `asks: a title of ${title}`);
+  assert.ok(allowed("rm pr-body.md"), "rm of the body file asks");
+  for (const title of ["Add Pre-Flight checks...", "Read the -R flag of gh", "Explain --repo in the guide"])
+    assert.ok(!allowed(form(title)), `a title of ${title} now runs: rule 13 need not rule it out`);
+  assert.ok(!allowed('gh pr create --base main --body-file pr-body.md --title "Wait for CI..."'), "the body file before a title with .. now runs: say so in rule 13");
+});
+
 function matches(rule, cmd) {
   const body = rule.match(/^Bash\((.*)\)$/)[1];
   const esc = (s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&");

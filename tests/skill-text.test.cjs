@@ -208,6 +208,22 @@ test("the worker protocol has the autonomy level slot", () => {
   assert.match(protocol, /AUTONOMY: <very-low \| low \| medium \| high>/);
 });
 
+test("protocol rule 13 tells a worker the gh pr create form that runs without a prompt", () => {
+  // allow.cjs asks for a body file outside the worktree and for another repo. A worker that is not told so writes the
+  // body to a temp folder or adds --repo, and then waits at a prompt nobody sees while the hub runs at medium or high.
+  // tests/allow.test.cjs runs this form against the rules allow.cjs writes.
+  const rule = read(path.join(refDir, "worker-spec.md")).match(/\n13\. AUTONOMY: ([^\n]*)/);
+  assert.ok(rule, "worker-spec.md has no rule 13");
+  const runs = rule[1].match(/these run without a prompt unless [^:]*: (.*?) As a Claude Code worker,/);
+  assert.ok(runs, "rule 13 has no list of what runs without a prompt");
+  assert.ok(runs[1].includes("`gh pr create …` with its body in a file in the root of your worktree, passed by its name alone as `--body-file <name>`, last in a command of its own, with no `..`, ` -R`, or `--repo` in its title, and with no `--repo` and no `-R` flag (your worktree's repo is already the target);"),
+    "the list of what runs does not give the gh pr create form");
+  assert.ok(runs[1].includes("Delete that body file with `rm <name>` right after `gh pr create` returns, whether or not the PR opened, and never commit it."), "the body file is not deleted");
+  const asks = rule[1].match(/As a Claude Code worker, every other push form asks [^;]*;/);
+  assert.ok(asks && asks[0].includes("and so do `rm` of a path") && asks[0].includes("a `gh pr create` whose body file path has `/`, `~`, or `$` first (a temp folder, a shell variable) or that holds `..` anywhere after `--body-file` or after any `-F`")
+    && asks[0].includes("which is why the flag goes last and the title holds no `..`") && asks[0].includes("and one that names a repo, a title with ` -R` or `--repo` in it included;"), "the forms that ask are not in the Claude Code sentence");
+});
+
 test("cleanup removes and checks the allow list", () => {
   const text = read(path.join(refDir, "cleanup.md"));
   assert.match(text, /allow\.cjs remove/);
