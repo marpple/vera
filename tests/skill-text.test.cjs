@@ -63,6 +63,7 @@ test("nothing under skills/ holds only on the author's machine", () => {
       }
       for (const [p] of line.matchAll(/(?:~|\$HOME|\$\{HOME\})\/[^\s"'`)]*/g)) {
         if (rel === "skills/hub/SKILL.md" && p === "~/orca/workspaces/<repo>") continue; // Orca's documented default
+        if (/^~\/\.local\/bin[,.:;]?$/.test(p)) continue; // where Plannotator's installer puts its binary, for every user
         found.push(`${rel}:${i + 1}: ${p}`);
       }
       for (const [w] of line.matchAll(/noslop|ddevkim|jaemin/gi)) found.push(`${rel}:${i + 1}: ${w}`);
@@ -139,16 +140,16 @@ test("dashboard.md's stage words are the page's en phase and stage labels", () =
 const STOP_LIST = ["drops a column or table", "spending money", "secrets or permission scopes",
   "unconditional force push", "`--admin`", "blocked the round before too"];
 
-test("SKILL.md has the autonomy section with its three levels and the six stops", () => {
+test("SKILL.md has the autonomy section with its four levels and the stops", () => {
   const section = read(path.join(skillDir, "SKILL.md")).match(/\n## Autonomy levels\n([\s\S]*?)(?=\n## )/);
   assert.ok(section, "SKILL.md has no '## Autonomy levels' section");
-  for (const level of ["`low`", "`medium`", "`high`"]) assert.ok(section[1].includes(level), `no ${level}`);
+  for (const level of ["`very-low`", "`low`", "`medium`", "`high`"]) assert.ok(section[1].includes(level), `no ${level}`);
   assert.deepStrictEqual(STOP_LIST.filter((s) => !section[1].includes(s)), [], "stop list entries missing");
 });
 
 test("the worker protocol has the autonomy level slot", () => {
   const protocol = read(path.join(refDir, "worker-spec.md")).match(/## Hub protocol[\s\S]*?\n```/)[0];
-  assert.match(protocol, /AUTONOMY: <low \| medium \| high>/);
+  assert.match(protocol, /AUTONOMY: <very-low \| low \| medium \| high>/);
 });
 
 test("cleanup removes and checks the allow list", () => {
@@ -190,7 +191,7 @@ test("the start builds one sidebar tree: a parent recorded with its old name, wo
 
 test("resume never records the hub's own name as the parent's old name", () => {
   const resume = section(read(path.join(skillDir, "SKILL.md")), "Start or resume");
-  assert.match(startText(), /a resume never records/, "step 5 records the old name on every pass");
+  assert.match(startText(), /a resume never records, except when it moves the tree to another workspace/, "step 5 records the old name on every pass");
   assert.match(resume, /`hubWorktree` set: only re-parent its live workers/, "resume re-runs step 5 on a renamed parent");
   assert.doesNotMatch(resume, /set the parent as in step 5[^.]*and re-parent/, "resume re-records the parent's current name");
   assert.match(startText(), /name already has a hub's `<Hub> · <feature>` form/, "a second hub would record the first hub's name");
@@ -241,7 +242,14 @@ test("the hub records whether the parent's name was automatic and asks when it c
   assert.match(startText(), /`hubWorktreeOldNameMode` \(the mode\)/, "step 5 does not record the name mode");
   assert.match(section(read(path.join(skillDir, "SKILL.md")), "Start or resume"), /rename it again when its name differs from the hub's/, "resume leaves an unrenamed parent");
   const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
-  assert.match(closing, /no command returns a workspace to its automatic name/, "the close hides that an automatic name comes back fixed");
+  // `orca worktree set --display-name ""` returns a workspace to its automatic name (Orca 1.4.311), so an automatic name is
+  // given back as automatic, and as a fixed name only when an older Orca ignores the empty name.
+  assert.doesNotMatch(closing, /no command returns a workspace to its automatic name/, "the close still says an automatic name cannot come back");
+  assert.match(closing, /With mode `automatic`: `orca worktree set --worktree path:<hubWorktree> --display-name "" --comment "" --read`/,
+    "the close does not return an automatic name to automatic");
+  assert.match(closing, /With any other mode: the same command with `--display-name "<hubWorktreeOldName>"`/, "the close does not give a fixed name back");
+  assert.match(closing, /When that command fails, or the workspace's row in `orca worktree list --repo id:<repoId> --json` then shows a `displayNameMode` other than `automatic` \(an older Orca accepts the empty name and changes nothing\), run the same command with `--display-name "<hubWorktreeOldName>"` and tell the developer that the name came back fixed/,
+    "the close does not check that the name became automatic, or does not fall back to the fixed name");
   assert.match(closing, /Otherwise, if the parent still carries the hub's name: ask the developer which name to give back/);
   assert.match(closing, /`--workspace-status`/, "the close does not say what happens to the parent's board status");
   assert.match(read(path.join(refDir, "upgrade.md")), /an existing `hubWorktree` is kept/);
@@ -254,7 +262,7 @@ test("step 5 reads and records the parent's name in one edit before it renames, 
   assert.ok(steps.every((i) => i >= 0), `a sub-step is missing: ${steps}`);
   assert.deepStrictEqual([...steps].sort((a, b) => a - b), steps, "the sub-steps are out of order");
   assert.match(start, /Write `hubWorktree` \(the path\), `hubWorktreeOldName` \(the name\), and `hubWorktreeOldNameMode` \(the mode\) into `state\.js` in one edit/);
-  assert.match(start, /This recording happens exactly once per hub folder: on a new hub, or on an upgrade whose `hubWorktree` was ""; a resume never records\./);
+  assert.match(start, /This recording happens exactly once per hub folder: on a new hub, or on an upgrade whose `hubWorktree` was ""; a resume never records, except when it moves the tree to another workspace \(\[handover\.md\]\(handover\.md\)/);
   assert.doesNotMatch(start, /only while `hubWorktree` is still ""/, "the guard follows the store");
   const vm = require("node:vm");
   const sandbox = { window: {} };
@@ -496,7 +504,7 @@ test("the Loop has a row for a permission wait that checks the worker before an 
 test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs them", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
-  assert.match(step1, /When it prints one `ok:` line, go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
+  assert.match(step1, /When it prints one `ok:` line, run `node <this skill's folder>\/scripts\/latest\.cjs` and handle what it prints \("A newer Vera" below\), then go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
   const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
   assert.match(para, /So read this whole file again from this skill's folder before you handle the next event, and references\/start\.md too if you were following it;/);
   // start.md is not reread after a compaction, so the loop tells the hub to read step 6 before each worker it starts.
@@ -545,6 +553,526 @@ test("every step of SKILL.md or start.md that the skill's files name exists ther
   assert.deepStrictEqual(bad, []);
 });
 
+// A newer Vera is offered where updating is safe: before a new hub starts, in the session that takes a prepared hub, and
+// when a hub resumes, never in the loop, and never in a session that will hand the hub over, which would go on with old
+// text beside new files. The hub updates only on the developer's yes, and then the developer reloads and invokes the skill
+// again (in another agent, the hub moves to a new session), so a resume carries an open hub across the change. A "no" is
+// kept in `needs`, so a compaction or a later resume does not ask again.
+test("SKILL.md runs latest.cjs at a new hub and a resume, and updates only with a reload and a new invocation", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
+  assert.match(step1, /run the preflight and `latest\.cjs` below and go on by \[references\/handover\.md\]\(references\/handover\.md\), "A handover that was cut short"/);
+  const resume = skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1];
+  const bullet = resume.split("\n").find((l) => l.includes("scripts/preflight.cjs"));
+  assert.match(bullet, /before `run-use`\. Then run `node <this skill's folder>\/scripts\/latest\.cjs` and handle what it prints \("A newer Vera" below\)\./);
+  const para = skill.match(/\n\*\*A newer Vera\.\*\*[^\n]*/);
+  assert.ok(para, "SKILL.md has no \"A newer Vera\" paragraph");
+  const text = para[0];
+  assert.ok(skill.indexOf(text) > skill.indexOf(resume) && skill.indexOf(text) < skill.indexOf("\n## Loop"), "the paragraph sits after step 1, before the Loop");
+  assert.match(text, /A session that will hand a new hub over \(\[references\/handover\.md\]\(references\/handover\.md\), "Who hands over"\) does not run `latest\.cjs`: the session that takes the hub runs it\./);
+  assert.match(text, /It prints nothing, or one `update:` line/);
+  assert.match(text, /When `needs` in `state\.js` already holds an `update:` entry, replace it with this line and go on without asking\./);
+  assert.match(text, /relay the line in the developer's language and ask whether to update now, and run the commands only on their yes\./);
+  assert.match(text, /run `claude plugin list --json` and repeat the update with `--scope <scope>` for each `vera@mco` entry still at the old version/);
+  assert.match(text, /you must not go on with this file's old text beside the new scripts/);
+  assert.match(text, /ask the developer to run `\/reload-plugins` and invoke this skill again/);
+  assert.match(text, /a hub that has a `state\.js` moves to a new session as \[references\/handover\.md\]\(references\/handover\.md\), "Moving a running hub", says/);
+  assert.match(text, /An invocation after an update keeps this session's place in "Who hands over"\./);
+  assert.match(text, /a resume carries it across the change/);
+  assert.match(text, /record the line in `needs` \(`text` the `update:` line, `how` its commands; a new hub adds it when it builds `state\.js`\)/);
+  assert.match(text, /When `latest\.cjs` prints nothing, remove any `update:` entry from `needs`\./);
+  // Only these two places run it.
+  const runs = docs().flatMap((f) => read(f).split("\n").filter((l) => l.includes("scripts/latest.cjs")).map(() => path.basename(f)));
+  assert.deepStrictEqual(runs, ["SKILL.md", "SKILL.md"]);
+});
+
+// The autonomy level decides what the developer is asked for over the whole run, and it was one entry near the end of
+// the "keep these defaults?" list, by name alone: "keep all" never told them that other levels exist.
+const LEVELS = ["very-low", "low", "medium", "high"];
+const settings = () => section(startText(), "The settings questions");
+const rowsOf = (text) => text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"))
+  .map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+
+test("a new hub asks the autonomy level as its own question, after the spec and before the other defaults", () => {
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  const at = (s) => { const i = step3.indexOf(s); assert.ok(i >= 0, `step 3 lacks: ${s}`); return i; };
+  assert.ok(at("Is the spec summary right") < at("The autonomy level"), "the spec summary is not first");
+  assert.ok(at("The autonomy level") < at("The other defaults"), "the level comes after the defaults");
+  assert.match(step3, /Ask at most 4 questions per AskUserQuestion call/);
+  assert.match(step3, /"The settings questions" below/);
+  assert.doesNotMatch(step3, /autonomy level `low`/, "the level is still an entry of the defaults");
+});
+
+test("the table the developer chooses a level from agrees with the Autonomy levels table", () => {
+  const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels"));
+  const shown = rowsOf(settings()).slice(0, 2 + LEVELS.length);
+  const ruleRow = { "Work plan": "Work plan", Code: "Code before each commit", Walkthrough: "Walkthrough", "Product decisions": "Product decisions", Merge: "Merge" };
+  const columns = shown[0].slice(1);
+  assert.deepStrictEqual(columns.map((c) => c.split(",")[0]), Object.keys(ruleRow));
+  LEVELS.forEach((level, i) => {
+    const row = shown[2 + i];
+    assert.match(row[0].toLowerCase(), new RegExp(`\\*\\*${level.replace("-", " ")}\\*\\*`));
+    columns.forEach((c, j) => {
+      let cell = rule.find((r) => r[0] === ruleRow[c.split(",")[0]])[1 + i];
+      if (cell === "as Low") cell = rule.find((r) => r[0] === ruleRow[c.split(",")[0]])[2];
+      const mark = cell.startsWith("the developer") ? "✋" : "🤖";
+      assert.ok(row[1 + j].startsWith(mark), `${level}, ${c}: "${row[1 + j]}" against "${cell}"`);
+    });
+  });
+});
+
+test("low is the recommended level and what a skipped answer means", () => {
+  const text = settings();
+  assert.match(text, /Mark Low recommended where it stands, second, even where your question tool says to put a recommended option first/);
+  assert.match(text, /At the start, a skipped or unclear answer is `low`/);
+  assert.match(text, /A level the developer chose for this hub in the conversation/);
+  assert.match(text, /a remark about what they might do later is not a choice/);
+  const defaults = text.slice(text.indexOf("**The other defaults.**")).split("\n").filter((l) => l.startsWith("- "));
+  assert.ok(defaults.length >= 5);
+  assert.deepStrictEqual(defaults.filter((l) => /autonomy|level|approve/i.test(l)), [], "the level is an entry of the other defaults");
+  assert.match(text, /no other icon/);
+  assert.match(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels"), /absent means `low`/);
+});
+
+// In a sandbox hub, Claude Code showed the developer only a one-line summary of the message right before the question, so a
+// table there was never seen. Each option therefore carries its own row of the table.
+test("each level's option carries its row of the table, because the message before a question may not be shown", () => {
+  const text = settings();
+  assert.match(text, /the developer may see only the question/);
+  const shown = rowsOf(text).slice(0, 2 + LEVELS.length);
+  const names = shown[0].slice(1).map((c) => c.split(",")[0]);
+  const lines = text.split("\n");
+  const at = [];
+  for (const row of shown.slice(2)) {
+    const label = row[0].replace(/\*\*| \(recommended\)/g, "");
+    const option = lines.find((l) => l.startsWith(`- "${label}`));
+    assert.ok(option, `no option for ${label}`);
+    const marks = names.map((n, i) => `${n} ${row[1 + i].replace("*", "")}`).join(" · ");
+    assert.ok(option.includes(marks), `${label}: the option lacks "${marks}"`);
+    // A developer who has never heard of Plannotator reads these at the start: the option says what they do, not with what.
+    assert.doesNotMatch(option, /Plannotator/, `${label}: the option names Plannotator`);
+    // The developer reads four of these side by side: after the row, one short sentence ("How a question reads").
+    const sentence = option.slice(option.indexOf(marks) + marks.length).replace(/^\.\s*|"$/g, "");
+    assert.ok(sentence.split(/\s+/).length <= 20, `${label}: "${sentence}" is longer than 20 words`);
+    at.push(lines.indexOf(option));
+  }
+  // The options follow the table, from the most the developer checks to the least, so the recommended Low stays second.
+  assert.deepStrictEqual(at, [...at].sort((a, b) => a - b), "the options are not in the table's order");
+});
+
+// The level question showed four options of two long sentences each, one naming a tool the developer had never heard of.
+// One rule now holds every question to the developer short and in their words.
+test("every question to the developer is short and plain, in their words", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const rule = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
+  assert.ok(rule, "SKILL.md has no 'How a question reads' paragraph");
+  assert.match(rule, /Every question to the developer, in a question tool or in a message, is short and plain, in the developer's language/);
+  assert.match(rule, /The question is one sentence\. What they need to answer it is a few short lines, not paragraphs/);
+  assert.match(rule, /its description one short sentence on what that choice leads to/);
+  assert.match(rule, /a tool they may not know is named only in the question that decides about it, with what it does/);
+  assert.match(settings(), /one short sentence with what the row does not say \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\)/);
+  assert.match(section(read(path.join(refDir, "code-review.md")), "Plannotator, asked once"), /"Install Plannotator, a page where you read each change and mark the lines to fix\?/);
+});
+
+test("the settings can be seen and changed while the hub runs, and a later stage recommends the last stage's level", () => {
+  const choosing = section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels").split("\n").find((l) => l.startsWith("**Choosing and changing.**"));
+  assert.match(choosing, /asks to see the settings/);
+  // A question after the table would cut it out of the developer's view, as at the start.
+  assert.match(choosing, /as the last message of your turn, with no question after it/);
+  // Asked again in a running hub, a closed question would have lowered the level as a skipped answer.
+  assert.match(settings(), /A running hub never asks them again by itself/);
+  assert.match(choosing, /the S lines of `spec\.md`/);
+  assert.match(choosing, /\[references\/start\.md\]\(references\/start\.md\), "The settings questions"/);
+  assert.match(read(path.join(refDir, "staging.md")), /recommend that `autonomy` in place of `low`/);
+});
+
+// A sandbox hub at medium deleted the worker rule that announces a push prompt, because the level had settled who answers
+// prompts. The level can go back to low during the run, and the worker would then wait on a prompt without a word.
+test("protocol.md keeps the sentence about the low level's prompts at every level", () => {
+  // Where protocol.md is written: a fresh session that took the hub over reads step 5, not step 3.
+  const step5 = startText().split("\n").find((l) => l.startsWith("5. **Build the folder.**"));
+  assert.match(step5, /write `protocol\.md` with the standing choices \(keep rule 7's "At low" sentence at every level: the level can change while the hub runs\)/);
+  assert.match(read(path.join(refDir, "worker-spec.md")), /> At low, right before `git push`/);
+  // A resume writes it again by the same step.
+  assert.match(read(path.join(skillDir, "SKILL.md")), /Write `<hub>\/protocol\.new\.md` as step 5 in \[start\.md\]\(references\/start\.md\) writes `protocol\.md`/);
+});
+
+// The split, the order, and the worker count were seen only on the dashboard, after workers had started on them. At low the
+// developer approves them first. The wait is an open decision in state.js, so a resume or a compaction still finds it.
+const plan = () => section(startText(), "The work plan");
+
+test("at low no worker starts before the developer approved the plan, and the wait is kept in state.js", () => {
+  const start = startText();
+  const step = (n) => start.split("\n").find((l) => l.startsWith(`${n}. **`));
+  assert.match(step(5), /at `low`, the open `PLAN` decision \("The work plan" below\)/);
+  assert.match(step(6), /^6\. \*\*Start items that can start\*\*, but none while the `PLAN` decision is open \("The work plan" below\): up to the cap/);
+  const text = plan();
+  assert.match(text, /`\{ id: "PLAN", status: "open", text: [^\n]*options: [^\n]*recommend: [^\n]*items: \[<every item id>\] \}`/);
+  assert.match(text, /While it is open, start no worker: not from step 6, not from the loop, not on a resume/);
+  assert.match(text, /Silence, a skipped or unclear answer, a question, and an answer to something else are not an approval/);
+  assert.match(text, /After a resume or a compaction with `PLAN` still open, show the plan again/);
+  assert.match(text, /An approval that only your summary holds is not one/);
+  assert.match(text, /At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan/);
+});
+
+test("the plan is the last message of a turn, and only low waits for an answer", () => {
+  const text = plan();
+  assert.match(text, /as the last message of your turn, with no question tool after it/);
+  assert.match(text, /one line per item, in the order they start: its id, its outcome, and what it waits for/);
+  assert.match(text, /which items start first and how many workers run at a time/);
+  assert.match(text, /At `medium` and `high`[^\n]*do not wait[^\n]*in the message that ends the turn in which you started the workers/);
+  const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels")).find((r) => r[0] === "Work plan");
+  assert.ok(rule, "SKILL.md has no Work plan row");
+  for (const cell of rule.slice(1, 3)) assert.match(cell, /^the developer approves it before any worker starts/);
+  for (const cell of rule.slice(3)) assert.match(cell, /^you start, and show it/);
+});
+
+// Step 6 ended its turn with the remaining product decisions, so the plan would have been the text before a question.
+test("the plan is never asked with a question tool, and the remaining decisions do not push it out of view", () => {
+  const start = startText();
+  const step6 = start.slice(start.indexOf("6. **Start items that can start**"), start.indexOf("## The work plan"));
+  const stop = step6.indexOf("While `PLAN` is open, stop here: show the plan and end your turn");
+  assert.ok(stop >= 0 && stop < step6.indexOf("ask the remaining `open` product decisions"), "step 6 asks before it stops for the plan");
+  assert.match(plan(), /Never ask `PLAN` with a question tool/);
+  assert.match(plan(), /At `medium`, ask the remaining open decisions first/);
+});
+
+test("no list of who decides what still leaves the plan to the hub alone", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const line = (s) => { const l = skill.split("\n").find((x) => x.startsWith(s)); assert.ok(l, `no line starts with ${s}`); return l; };
+  assert.match(line("You are the **hub**"), /the work plan at `low`/);
+  assert.match(line("- **Developer:**"), /the work plan at `low`/);
+  assert.match(line("| Asking the developer which library"), /outside the plan approval at `low`/);
+  assert.match(line("**Choosing and changing.**"), /While the `PLAN` decision is open, raising the level answers it/);
+  const readme = fs.readFileSync(path.join(skillDir, "..", "..", "README.md"), "utf8");
+  const row = rowsOf(section(readme.replace("\n### Autonomy levels\n", "\n## Autonomy levels\n"), "Autonomy levels")).find((r) => r[0] === "Work plan");
+  assert.ok(row, "README has no Work plan row");
+  assert.match(row[1], /^you approve it before any worker starts/);
+});
+
+test("a level change before the first worker settles or adds the plan approval", () => {
+  assert.match(plan(), /raises the level while `PLAN` is open[^\n]*set it to `answered` with their words/);
+  assert.match(plan(), /lowers it to `low` before any worker started[^\n]*add `PLAN`/);
+});
+
+test("the resume, the handover, and the loop's starts point at the plan approval", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const later = skill.split("\n").find((l) => l.startsWith("A new hub goes on after step 1"));
+  assert.match(later, /While the `PLAN` decision in `state\.js` is open, no worker starts, after a resume or a compaction either/);
+  assert.match(read(path.join(refDir, "handover.md")), /At `low` they have not seen the plan yet: \[start\.md\]\(start\.md\), "The work plan"/);
+});
+
+// Plannotator is optional (AGENTS.md, "Portability"). When it is installed, step 3 opens spec.md in it through
+// specreview.cjs, which runs the page detached, and the hub reads the decision when the developer answers in the chat:
+// the same on Claude Code, Codex, and the Claude app, with no runtime's way of waking a session on a background command.
+test("step 3 opens the spec in Plannotator through specreview.cjs and reads it on the chat answer, the same on every runtime", () => {
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  const block = step3.slice(step3.indexOf("**The spec in Plannotator.**"), step3.indexOf("**Hand over here.**"));
+  assert.ok(block.length > 0, "step 3 has no 'The spec in Plannotator' block before the handover");
+  assert.match(block, /is optional, and the skill never installs it/);
+  assert.match(block, /Before you ask the questions above, run `node <this skill's folder>\/scripts\/specreview\.cjs start <hub> --title "<feature>: spec"`/);
+  assert.match(block, /It runs the same way on every runtime: the page runs detached, and you read its decision only when the developer answers in the chat/);
+  assert.match(block, /`skipped:` \(Plannotator is not installed\) or `failed:`: ask the questions as above/);
+  assert.match(block, /`open: <url> \(round <n>\)`: open the URL as you open a hub page \(`orca tab create --url "<url>" --split right --json`; on the Claude app, `mcp__Claude_Browser__preview_start`/);
+  assert.match(block, /`decided:`[^\n]*run `read`/);
+  assert.match(block, /When the developer answers, run `node <this skill's folder>\/scripts\/specreview\.cjs read <hub>` before anything else/);
+  assert.match(block, /\| `approved` \| The spec is confirmed\. Lines after `feedback:` are the developer's words/);
+  assert.match(block, /\| `annotated` \| Apply each note after `feedback:` to `spec\.md`[^\n]*run `start` again for the next round/);
+  assert.match(block, /\| `dismissed` or `none` \| The page gave no answer: the developer's chat answer to the summary question decides, as without Plannotator/);
+  // A page with no decision stays open (the developer may still be writing notes), so the hub ends it itself.
+  assert.match(block, /\| `pending` \| The page is still open, and the developer may still be writing notes in it\. When their chat answer confirms the spec, run `stop`\. When it asks for changes, make them and run `start` again/);
+  assert.match(block, /When `stop` prints `decided:`, the developer decided in the page just then: run `read` and act on it\./);
+  assert.match(block, /Run `start` only until `spec\.md` records the spec as confirmed, a resume included\./);
+  assert.match(block, /Before you leave this step, run `node <this skill's folder>\/scripts\/specreview\.cjs stop <hub>`, so that no page stays open/);
+  assert.doesNotMatch(block, /run_in_background|Monitor|sleep/, "no runtime-only way to wait");
+  assert.match(step3, /With the spec open in Plannotator \(below\), ask instead whether `spec\.md` is right as they approved or annotated it in that tab, with the summary still in the question\./);
+  const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| `spec-review/` |"));
+  assert.ok(row, "the hub folder table has no spec-review/ row");
+  assert.match(row, /`scripts\/specreview\.cjs`, only when Plannotator is installed/);
+});
+
+// In sandbox hubs on Claude Code, a response that called AskUserQuestion held the text written before the call in only 4 of
+// 24 cases; the rest held a one-line summary in its place, so the spec summary written above its question never reached the
+// developer. Every response that ended a turn with no tool call held its text (192 of 192). So what the developer must read
+// goes in the question itself, or in a message that ends the turn.
+test("what the developer must read is in the question itself or in a message that ends the turn, never only before a question", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const asking = skill.split("\n").find((l) => l.startsWith("**Asking without stalling.**"));
+  assert.match(asking, /What the developer must read to answer goes in the question itself \(its text and its options\), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them/);
+  assert.match(asking, /A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat/);
+  assert.doesNotMatch(asking, /put only the four-way question in AskUserQuestion/);
+
+  const show = section(read(path.join(refDir, "walkthrough.md")), "Show it to the developer");
+  assert.match(show, /3\. End the message with the four choices as a numbered list, in the developer's language/);
+  assert.match(show, /Then end your turn: no AskUserQuestion and no other tool call after this message \(on the Claude app, start `sync\.cjs --wait` before you write it\)/);
+  assert.match(show, /so steps 1-3 are one message, and it is the last thing you write in the turn/);
+  assert.doesNotMatch(show, /Ask \(AskUserQuestion/);
+  const qa = section(read(path.join(refDir, "walkthrough.md")), "Questions and answers");
+  assert.match(qa, /After answering, end that message with the four choices again, as step 3 above does\./);
+  assert.doesNotMatch(qa, /four-way question/);
+  // A bare number answers only the latest numbered list: another item's list may have come in between.
+  assert.match(qa, /the number of that choice when your last numbered list to the developer was this item's/);
+
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  assert.match(step3, /- Is the spec summary right\? Put the summary \(3-6 lines, plus the open questions\) in the question itself, never only in your message before it/);
+  assert.match(step3, /Keep the summary in the question, so a developer can also answer from the chat alone\./);
+  assert.match(step3, /show the two constraint lines with the document each came from in the question itself/);
+  assert.match(skill.split("\n").find((l) => l.startsWith("| `question` from a worker |")), /ask the developer \(background, in the question itself,/);
+  // A first call can come back annotated before the level and the other defaults were ever asked: those still follow.
+  assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open, together with any question of this step you have not asked yet \|/);
+});
+
+// very-low: the developer reads each change before the worker commits it (issue #81). The level is `low` plus that one
+// thing, so the steps that say "at `low`" are not repeated; codereview.cjs keeps the record that makes a commit approved.
+const codeReview = () => read(path.join(refDir, "code-review.md"));
+
+test("very-low is low plus the review before each commit, and is never the default", () => {
+  const levels = section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels");
+  assert.match(levels, /`very-low` is `low` plus one thing, the review before each commit: wherever this skill says "at `low`", it holds at `very-low` too/);
+  assert.match(levels, /\(default `low`\)/);
+  const row = rowsOf(levels).find((r) => r[0] === "Code before each commit");
+  assert.match(row[1], /^the developer approves each change before the worker commits it/);
+  for (const cell of row.slice(2)) assert.doesNotMatch(cell, /^the developer/);
+  assert.match(settings(), /one option per level in the table's order, from the most the developer checks to the least: Very low, Low, Medium, High\. Mark Low recommended[^\n]*These four are all a question holds: add no other option/);
+  assert.match(settings(), /At the start, a skipped or unclear answer is `low`/);
+  const protocol = read(path.join(refDir, "worker-spec.md"));
+  assert.match(protocol, /Very-low is low plus rule 14: wherever this protocol says low, it holds at very-low too/);
+});
+
+test("at very-low a worker commits only what the hub answered with COMMIT, and a worker under the old protocol is not broken", () => {
+  const rule = read(path.join(refDir, "worker-spec.md")).split("\n").find((l) => l.startsWith("14. REVIEW BEFORE EACH COMMIT."));
+  assert.ok(rule, "no rule 14");
+  const text = read(path.join(refDir, "worker-spec.md"));
+  const body = text.slice(text.indexOf("14. REVIEW BEFORE EACH COMMIT."), text.indexOf("\n```", text.indexOf("14. REVIEW BEFORE EACH COMMIT.")));
+  assert.match(rule, /Only while the level in rule 13 is very-low; at every other level this rule asks nothing/);
+  assert.match(rule, /never make a commit the hub has not answered with `COMMIT`/);
+  assert.match(rule, /leave all of it uncommitted, `orca orchestration ask --question "<item-id>: review before commit: /);
+  assert.match(rule, /Change nothing in the worktree until the reply/);
+  assert.match(body, /`COMMIT: <tree>` → `git add -A && git write-tree` must print `<tree>`[^\n]*commit nothing and ask again[^\n]*`git rev-parse HEAD\^\{tree\}`: it must print `<tree>` too[^\n]*`git reset --mixed HEAD~1` and ask again/);
+  // In a sandbox hub the worker asked, got Orca's notice that the hub had stopped without answering and that it should
+  // decide itself, and committed twice. The hub stops like that every time it waits for the developer.
+  // Later (#99): a worker that ended its turn to wait drew one escalation per ask, and the hub paid a whole turn for each.
+  // It now waits inside `ask --resume`, and the notice is one of the returns that are not a reply.
+  assert.match(text, /8\. DECISIONS\.[^\n]*These are not a reply, whether the command returns them or they reach you as mail: a timeout \(`ask_timeout`: the question is still pending\), a command your tool cut off at its own time limit, and Orca's notice that your coordinator stopped without answering and that you should decide it yourself, which comes each time the hub's turn ends before its answer, as it does whenever the hub waits for <the developer>\. After one of them do nothing the reply was to allow, send no worker_done, never ask the same question again, and run the same `ask --resume` command again, each time it returns without a reply\./);
+  assert.match(text, /8\. DECISIONS\.[^\n]*A message from the hub that starts with `WAIT` only says the reply is not ready\./);
+  assert.match(rule, /Orca's notice that the hub stopped without answering is not that answer \(rule 8\)/);
+  // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
+  assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
+  // Rule 2's own `git reset --hard` would delete the part that stays, which is still uncommitted here.
+  assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --cached <patch> && git apply -R <patch>`[^\n]*then ask about the part that stays/);
+  assert.match(text, /While a decision of this rule waits and other parts of the task do not depend on it, work on those parts after the `ask`, and start the wait once nothing else is left\./);
+  assert.match(body, /neither does a stop whose resolution leaves nothing to commit \(`git rebase --skip`\)/);
+  assert.match(body, /`COMMIT` with no tree → the level is no longer very-low/);
+  assert.match(body, /`CODE-CHANGES: <notes>` → [^\n]*ask again/);
+  assert.match(body, /`UNCOMMIT: <sha>`[^\n]*`git reset --mixed <sha>~1`/);
+  assert.match(body, /Commits you made before the level became very-low stay as they are, unless the hub names one with `UNCOMMIT`/);
+  assert.match(body, /After `APPROVED`, every later change \(rules 6d, 6f, 9, 11\) is asked the same way, before its commit and its push/);
+});
+
+test("the hub shows each change, replies COMMIT only for a recorded approval, and keeps the wait in state.js", () => {
+  const text = codeReview();
+  assert.match(text, /Only that record makes a commit approved\. An approval that only your summary holds is not one/);
+  const ask = section(text, "A worker asks \"review before commit\"");
+  assert.match(ask, /`\{ id: "CODE-<item-id>", status: "open", text: [^\n]*items: \["<item-id>"\] \}`/);
+  assert.match(ask, /codereview\.cjs start <hub> <item-id> <worktree path> --title "[^"]*" --run <runId>` \(on the Claude app, without `--run`\)/);
+  assert.match(ask, /Show it in the message that ends your turn, with no question tool after it/);
+  assert.match(ask, /`chat: \(unit <n>\) <why>`: there is no page/);
+  const decision = section(text, "The decision");
+  assert.match(decision, /run `node <this skill's folder>\/scripts\/codereview\.cjs read <hub> <item-id>` first/);
+  assert.match(decision, /\| `approved: unit <n>`, then `commit: <tree>` \| Reply `COMMIT: <tree>`/);
+  assert.match(decision, /\| `annotated: unit <n>` \| Reply `CODE-CHANGES: /);
+  assert.match(decision, /\| `closed:` \| The page ended without a decision\. That is not an approval/);
+  assert.match(decision, /\| `changed:` \| The worktree changed after it was shown, so nothing is approved/);
+  assert.match(decision, /Silence, "looks good" about something else, an answer to another question, and a closed page are not approvals/);
+  // In a sandbox hub, seven decided pages stayed open as tabs beside the dashboard.
+  assert.match(decision, /After each reply, close that unit's tab when you opened one \(`orca tab close --page <the page id that tab create printed>`/);
+  const every = section(text, "Every commit approved");
+  assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
+  // Sent with `send` while the worker waits on "ready for review", it could not ask again: rule 8 keeps one ask open.
+  assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`, with `reply --id <askId>` when the item's `askId` is set \(it waits on its "ready for review" ask; clear `askId`\) and with `send` when it is not:/);
+  const change = section(text, "When the level changes, and cleanup");
+  assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path> origin\/<base>` for each item that has a worker/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first/);
+  // Lowered first, the hub would answer the worker's next ask with a plain COMMIT, and the unread commit would come back.
+  assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run/);
+  assert.match(change, /the level stays `very-low` until that commit is read: do "Every commit approved" for it, then run `leave` again/);
+  assert.match(read(path.join(skillDir, "SKILL.md")), /A change from `very-low` does the \*\*From `very-low`\*\* item of \[references\/code-review\.md\]\(references\/code-review\.md\), "When the level changes, and cleanup", before any of this, and a change to `very-low` does its \*\*To `very-low`\*\* item after it/);
+  assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
+  assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);
+  assert.match(change, /\*\*From `very-low`\*\*[^\n]*reply `COMMIT` with no tree/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first[^\n]*Otherwise run `start` again/);
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  assert.match(skill, /\| `ask` "review before commit", or a message "<item-id>: code review decided" \(only at `very-low`\) \| \[references\/code-review\.md\]/);
+  assert.match(skill, /\n0\. At `very-low`: `codereview\.cjs check` first/);
+  assert.match(skill, /\| `code-review\/<item-id>\/` \| `scripts\/codereview\.cjs`, only at `very-low`/);
+  assert.match(read(path.join(refDir, "walkthrough.md")), /At `very-low`, then run `codereview\.cjs check`/);
+  assert.match(read(path.join(refDir, "merging.md")), /at `very-low`, for which `codereview\.cjs check` with `origin\/<branch>` as its head prints `ok:`/);
+  assert.match(read(path.join(refDir, "cleanup.md")), /At `very-low`, first `node <skill folder>\/scripts\/codereview\.cjs stop <hub> <item-id>`/);
+});
+
+test("Plannotator is offered only when very-low is chosen and it is missing, and installed only on an explicit yes", () => {
+  const offer = section(codeReview(), "Plannotator, asked once");
+  assert.match(offer, /Right after the developer chooses `very-low`[^\n]*and at no other level, run `node <this skill's folder>\/scripts\/codereview\.cjs tool`/);
+  assert.match(offer, /`ok: <path>`: it is installed\. Ask nothing/);
+  assert.match(offer, /`missing:`: ask once for this hub, with all of this in the question itself/);
+  assert.match(offer, /Install only on an explicit yes to this question: a skipped or unclear answer is "review in the chat"/);
+  assert.match(offer, /`curl -fsSL https:\/\/plannotator\.ai\/install\.sh \| bash -s -- --minimal`/);
+  assert.match(offer, /no hook, skill, or setting is added to any agent/);
+  assert.match(offer, /go on in the chat: never retry by yourself, and never install it another way/);
+  const start = startText();
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
+  assert.match(step3, /When the answer is `very-low`, and only then, do \[code-review\.md\]\(code-review\.md\), "Plannotator, asked once"/);
+  // No other file tells the hub to install anything.
+  for (const f of docs()) if (path.basename(f) !== "code-review.md") assert.doesNotMatch(read(f), /install\.sh/, path.basename(f));
+  const agents = read(path.join(root, "AGENTS.md"));
+  assert.match(agents, /installs only after the developer said yes to that question/);
+  assert.match(agents, /it never becomes a prerequisite, and `preflight\.cjs` does not check it/);
+  assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /plannotator/i);
+});
+
+test("a worker waits for the hub's answer with its turn open, and the hub still answers one that did not wait", () => {
+  // Orca tells a worker whose coordinator stopped without answering to decide alone. In a sandbox hub one worker then sent
+  // worker_done with its commits unpushed, which settled its dispatch before the review's answer; another worked on.
+  // 0.12 and 0.13 answered that with a WAIT on the question's thread, which keeps Orca from sending the notice. But Orca
+  // (1.4.313) stays quiet about a worker that ended its turn only while no mail reached it since its question, so each
+  // WAIT, like each notice, was followed by an escalation that woke the hub for nothing: 5 in a run of 4 asks (#99).
+  // A worker that never ends its turn gives Orca nothing to report: 0 escalations in a run of 7 asks.
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const loop = skill.split("## Loop: each time Orca or the developer wakes you")[1];
+  const lines = loop.split("\n");
+  const line = start => lines.find(l => l.startsWith(start));
+  assert.match(line("- Clear `askId`"), /^- Clear `askId` in the same `state\.js` edit as every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
+  const wait = line("- On Orca, a worker that waits on your answer inside its `ask` needs nothing from you until the answer");
+  assert.ok(wait, "no bullet for a worker that waits");
+  assert.match(wait, /a worker that waits on your answer inside its `ask` needs nothing from you until the answer: send it no `WAIT` and no other message that only tells it to keep waiting\. It waits inside `orca orchestration ask --resume` with its turn open \(protocol rule 8\), so Orca has no stopped worker to report to you, and your `reply --id <askId>` reaches it as that command's output\./);
+  // Measured with a Claude and a Codex worker: mail sent during a wait was read 6 s and 4 s later, and both waited on.
+  assert.match(wait, /A message with something to do \(`AUTONOMY:`, a machine quirk, a new protocol\) reaches it during the wait/);
+  // A resumed hub still has workers that wait the old way, and a state.js with the field the WAIT needed.
+  assert.match(wait, /A worker that ended its turn to wait, as one still on an earlier protocol does, draws an `escalation` each time its turn ends again after Orca's notice or mail from you: its row above ends that round with one message\. A `waitSent` an earlier version left in `state\.js` means nothing now\./);
+  // No row or reference sends a WAIT any more.
+  assert.doesNotMatch(loop, /send the worker (a )?`WAIT`/);
+  // Every `WAIT` left in the skill speaks of an earlier version's message: two in the escalation row, one in the bullet.
+  assert.equal(skill.split("`WAIT`").length - 1, 3);
+  assert.match(line('| `ask` "ready for review"'), /^\| `ask` "ready for review" \| Store its id as `askId`\. At `very-low`, then `codereview\.cjs check`/);
+  for (const f of ["walkthrough.md", "code-review.md"]) assert.doesNotMatch(read(path.join(skillDir, "references", f)), /`WAIT`/, f);
+  assert.doesNotMatch(read(path.join(skillDir, "templates", "state.js")), /waitSent/);
+  // The escalation of a worker under the old protocol costs the hub as little as a turn can: no state edit, no message.
+  assert.match(line("| `escalation` with `stopReason`"), /The item's `askId` is set, and the last message the worker received was Orca's notice that you stopped without answering, a `WAIT` of an earlier version, or another message of yours that asked for no reply, with no command run after it, or, after a message of yours, none beyond what that message asked: the worker ended its turn to wait, and it needs nothing but your answer\. Write the developer nothing about it, and change nothing in `state\.js` but `lastMsgId` \(on the Claude app, `lastMsgAt`\) and the worker's `dispatch` when the `send` below gives a new `dispatchId`, so the dashboard and the next wait count the message as handled\./);
+  // Without a message on the ask's thread Orca sends its notice at each end of the hub's turn, and each wakes the worker to stop again: one message with the ask's id ends that round.
+  assert.match(line("| `escalation` with `stopReason`"), /On Orca, when that last message was Orca's notice, a `WAIT`, or the protocol you sent on a resume, also send the worker once, on the ask's thread: `orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: your ask is open" --body "Your ask <askId> has no reply yet, and this is not the reply\. Wait for it as protocol rule 8 says: orca orchestration ask --resume <askId> --timeout-ms 540000"`\. [^|]*when the last message was already this one, send nothing\. A worker that did anything else after that message is handled by the rest of this row\./);
+  // The protocol: every ask waits inside the command, in the part protocolhash.cjs hashes.
+  const protocol = read(path.join(skillDir, "references", "worker-spec.md")).split("## protocol.md")[1].split("\n## Task part")[0];
+  const rule8 = protocol.split("\n").find(l => l.startsWith("8. DECISIONS."));
+  assert.match(rule8, /WAITING FOR A REPLY, for every `ask` of this protocol: never end your turn while an ask of yours has no reply\./);
+  // A wait that Orca's notice ended at once printed no message id (seen in a real hub run), so the ask is sent first and names its id.
+  assert.match(rule8, /Send the `ask` as this protocol writes it: it returns at once and prints the ask's message id, and where its output tells you to end your turn, this rule comes first\. Then wait for the reply with `orca orchestration ask --resume <that message id> --timeout-ms 540000`, run in the foreground with the longest time limit your tool gives one command \(as a Claude Code worker, the Bash tool's `timeout` at its maximum\); with a shorter limit, use a `--timeout-ms` below it\. When your Orca's `ask` knows no `--resume`, your turn may end after the ask, and the reply reaches you as mail\./);
+  assert.ok(protocol.indexOf("--wait") < 0, "no ask waits with --wait");
+  // Claude Code moved the waiting command to the background to hand the worker its mail; the worker must not take that for the end of the wait.
+  assert.match(rule8, /When your tool moved the waiting command to the background to hand you that mail, the command still runs: keep your turn open until it returns \([^)]*\), never end your turn to wait for it, and start no second wait for that ask meanwhile\./);
+  // Most asks have no reply word (a decision, a split, a refused command): the developer's own answer is the reply.
+  assert.match(rule8, /Only the hub's answer is a reply: the command prints it, and where this protocol names the words a reply starts with, it starts with one of them\./);
+  // A resumed hub sends this rule to a worker that ended its turn to wait under the old one, and that mail wakes it.
+  assert.match(rule8, /An ask you sent before this rule reached you, and that no command of yours waits for now, is waited for the same way: run `ask --resume <its message id>` now; if you no longer have its id, end your turn: the hub sends it to you on the ask's thread\./);
+  // The hub keeps one askId for an item.
+  assert.match(rule8, /Keep at most one ask without a reply: before you send another, wait for the open one with `--resume`\. The one exception is `UNCOMMIT` from the hub, as the reply or as mail: it closes the open ask, so do what rule 14 says and send the new one\./);
+  // Mail during a wait is acted on, and only a PARKED or the hub's own reply by mail ends the wait.
+  assert.match(rule8, /Mail can reach you during a wait: read it with the `orca orchestration check` command Orca names, do what it says, and keep waiting unless it ends your work \(`PARKED`\) or the hub says in it that it is the reply to that ask: then act on it as on the reply, and wait for that ask no longer\./);
+  assert.match(skill, /No reply needed: carry on with what you were doing\. If an ask of yours has no reply yet and no command of yours waits for it, do not send it again: wait for its reply as rule 8 says\."/);
+  // claude-app.md replaces the rule from this heading to its end: every word about a command that waits must come after it.
+  assert.equal(protocol.split("WAITING FOR A REPLY").length, 2);
+  for (const w of ["--wait", "--resume", "ask_timeout"]) {
+    assert.ok(protocol.split("WAITING FOR A REPLY")[0].indexOf(w) < 0, w);
+    assert.ok(protocol.slice(protocol.indexOf("\n9. REBASE.")).indexOf(w) < 0, w + " after rule 8");
+  }
+  assert.ok(protocol.indexOf("\n9. REBASE.") > 0);
+  assert.match(rule8, /work on those parts after the `ask`, and start the wait once nothing else is left\.$/);
+  // No rule tells a worker to end its turn after an ask.
+  assert.doesNotMatch(protocol, /(then|and) end your turn(?! with)/);
+  assert.doesNotMatch(read(path.join(skillDir, "references", "walkthrough.md")), /sends `ask` "ready for review", and ends its turn/);
+  for (const start of ["   b. `orca orchestration ask", "14. REVIEW BEFORE EACH COMMIT."]) assert.match(protocol.split("\n").find(l => l.startsWith(start)), /and wait for the reply \(rule 8\)\./, start);
+  // The Claude app has no command that waits: its workers end the turn on a VERA ask, which is not a stop there.
+  assert.ok(read(path.join(skillDir, "references", "claude-app.md")).includes('Rule 8: in place of everything from "WAITING FOR A REPLY" to the end of the rule, write "WAITING FOR A REPLY, for every ask and question of this protocol: end your turn with it as your last text (rule 0); the hub\'s reply wakes you. An ask or question you already wrote is never written again: when a message wakes you before its reply, do what it says, then end your turn. For a decision of this rule, write the question as your last text when you reach the part it blocks." Rule 14: leave out the parenthesis about Orca\'s notice.'));
+  const early = line("| On Orca, `worker_done` succeeded from a worker that did not wait for your answer");
+  assert.ok(early, "no row for a worker_done that came before the answer");
+  // A parked worker answers with a failed worker_done while its askId may still be set: that is cleanup's, not this row's.
+  assert.match(early, /shows Orca's notice that you stopped without answering before it \(this row, not the next two; a failed one, "parked by the hub" included, is the `worker_done` failed row\)/);
+  assert.match(early, /It is not the item's report: check nothing against rule 10 and set nothing from it\./);
+  assert.match(early, /When the body says the worker changed or committed anything after its ask, the head moved: say so in the log, and start the review again at that head before any `APPROVED`\./);
+  // Protocol rule 6c reads CHANGES, FIX-DOC and QUESTION that come by send as sent after APPROVED, so the message says it is the reply.
+  assert.ok(early.includes('with the reply first in the body and this as its last line: "This is the reply to the ask you did not wait for, not a message after APPROVED: act on it as the protocol says for a reply." Then clear `askId`. The `send` continues the worker under a new dispatch id: record it'));
+  // It stands before the first-report row, which would send the report back as incomplete.
+  assert.ok(lines.indexOf(early) < lines.indexOf(line("| `worker_done` succeeded, first report")));
+});
+
+test("every status a worker sends on Orca carries a thread id, because Orca delivers no other status to the hub", () => {
+  // Orca records a worker's status without --thread-id as a passive note on its task: it reaches no mailbox and wakes no one,
+  // so the loop's `status --phase` row would never run and sync.cjs would find no checkpoint in the inbox.
+  const spec = read(path.join(skillDir, "references", "worker-spec.md"));
+  const sends = spec.match(/orca orchestration send --type status[^`\n]*/g) || [];
+  assert.ok(sends.length >= 2, "worker-spec.md no longer writes its status commands");
+  for (const s of sends) assert.match(s, /^orca orchestration send --type status --thread-id <item-id> /, s);
+  // The sentence is part of the protocol the worker gets (what protocolhash.cjs hashes), not of the hub's own text around it.
+  const protocol = spec.split("## protocol.md")[1].split("\n## Task part")[0];
+  assert.ok(protocol.includes('Keep `--thread-id <item-id>` on every status you send: Orca delivers to the hub only a status that carries a thread id. Without one Orca answers "Recorded as passive progress note … NOT delivered as mail", and the hub never sees that checkpoint: send that status again at once with `--thread-id`. Do not send again a status from before this rule reached you.'));
+  // The Claude app has no thread ids: its protocol rewrites the command it finds in worker-spec.md and drops that sentence.
+  const app = read(path.join(skillDir, "references", "claude-app.md"));
+  assert.ok(app.includes('Write each `orca orchestration send --type status --thread-id <item-id> --phase <p> --subject "<item-id>: <s>" --body "<b>"` as `VERA status <item-id> phase=<p>: <s>`'));
+  assert.match(app, /the one without `--phase` in rule 6c as `VERA status <item-id>: <s>`,/);
+  assert.match(app, /Rule 7: leave out the sentence that starts "Keep `--thread-id <item-id>` on every status you send": a VERA line has no thread id\./);
+});
+
+test("a worker keeps the folders of the developer's machine out of what it writes on GitHub", () => {
+  // A pull request body carries pasted output (red evidence, a test log), and a stack trace names files by their
+  // absolute path, with the OS user name in it. The rule is in 6d, which the Claude app's protocol keeps as it is.
+  const protocol = read(path.join(skillDir, "references", "worker-spec.md")).split("## protocol.md")[1].split("\n## Task part")[0];
+  const d = protocol.split("\n").find(l => l.startsWith("   d. `git push -u origin HEAD`"));
+  assert.ok(d, "rule 6d starts with the first push");
+  assert.ok(d.includes("In that body, and in everything else you write on GitHub (a commit message, a comment, a later edit of the body), name a file by its path in the repo and no other folder of this machine: cut the folder off every path in output you paste there (a stack trace, a test log)"));
+  // A worker that opened its pull request under the old text gets this rule on a resume: it cleans what it already wrote.
+  // gh pr edit is not among the commands allow.cjs lets a worker run without a prompt, so the developer must hear that it waits.
+  assert.ok(d.includes("When the body of a pull request you already opened holds such a path, edit it out with `gh pr edit <n> --body-file <file>`, the file one in your worktree that you delete right after and never commit. That command asks <the developer> at every level, so send `--phase approval` with it first (rule 7). A commit message you already pushed stays as it is: never rewrite history for this."));
+  assert.doesNotMatch(read(path.join(skillDir, "scripts", "allow.cjs")), /gh pr edit/);
+  assert.doesNotMatch(read(path.join(skillDir, "references", "claude-app.md")), /Rule 6d: leave out/);
+});
+
+test("a message that leaves the developer a new wait starts with the waiting line, and the sync tells them too", () => {
+  // Orca shows a notification at the end of every agent turn, with the start of the agent's last message as its text, and
+  // the hub ends a turn after every worker message: the turn that left a walkthrough to approve read like all the others,
+  // and developers sat waiting without noticing that the hub was waiting for them (issue #109).
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const line = skill.split("\n").find(l => l.startsWith("**The waiting line.**"));
+  assert.ok(line, "SKILL.md has no paragraph on the waiting line");
+  assert.ok(line.includes("A message that leaves the developer something new to do starts with one short line of its own, in the developer's language: \"Waiting for you: <what they must do>\", such as \"Waiting for you: N1 walkthrough approval\"."));
+  assert.ok(line.includes("Orca shows a notification when your turn ends, with the start of your last message as its text"));
+  assert.ok(line.includes("A question you ask with a question tool needs no such line: the notification then shows the question."));
+  assert.ok(line.includes("`sync.cjs` also tells the developer by itself: one desktop notification for each new row of the dashboard's to-do list, and one more after 10 minutes while that row is still open."));
+  assert.ok(skill.indexOf(line) < skill.indexOf("**Asking without stalling.**"), "the paragraph comes with the checkpoint rule, before Asking without stalling");
+  // Each message that hands the developer a wait points to it.
+  const POINTER = /the waiting line \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "The waiting line"\)/i;
+  for (const [file, where] of [["walkthrough.md", "Show it to the developer"], ["merging.md", "Preflight before asking for approval"], ["code-review.md", "A worker asks \"review before commit\""], ["start.md", "The work plan"]]) {
+    const text = read(path.join(refDir, file));
+    const start = text.indexOf(`\n## ${where}\n`);
+    assert.ok(start >= 0, `${file} has no section ${where}`);
+    const body = text.slice(start, text.indexOf("\n## ", start + 1) >>> 0 || undefined);
+    assert.match(body, POINTER, `${file}, "${where}", does not point to the waiting line`);
+  }
+  // notified.json is the sync's, and the hub folder table says so.
+  assert.match(skill, /\| `live\.js`, `sync\.pid`, `sync\.log`, `sync\.port`, `notified\.json` \| `sync\.cjs`: [^\n]*`notified\.json` is the to-do rows it has told the developer about/);
+  // The notifications speak the developer's language, as the pages do.
+  const language = skill.match(/\n## Language\n([\s\S]*?)(?=\n## )/)[1];
+  assert.match(language, /It sets the pages' own labels and the words of the notifications `sync\.cjs` sends/);
+});
+
+test("the notifier stays optional: no tool beyond the prerequisites is required, and none is checked", () => {
+  const syncSrc = read(path.join(skillDir, "templates", "sync.cjs"));
+  assert.match(syncSrc, /osascript on macOS, notify-send on Linux when it is\s*\n?\s*\/?\/?\s*installed, nothing elsewhere/);
+  assert.match(syncSrc, /never required, and a notifier that is missing or fails is ignored without a word/);
+  assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /osascript|notify-send/);
+});
+
 // A developer who runs two hubs typed "S1 should be merged to develop soon" into the wrong one. That hub had an S1 waiting
 // for an --admin merge on main, read the sentence as the answer, and merged.
 test("merging.md refuses an approval that disagrees with the question, a wish, and a bypass nobody named", () => {
@@ -575,7 +1103,7 @@ test("at high a new hub asks ahead once only about planned --admin merges, and o
   assert.match(high[0], /never the code: the preflight, the hash comparison, the review, and every other stop still run/);
   assert.match(high[0], /an item planned later, or a hub raised to `high` after the plan, asks stop 5 when it reaches it/);
   assert.match(high[0], /Every other stop is asked when you reach it, never ahead/);
-  assert.match(skill, /\| When the developer hears from you \| every checkpoint \| every checkpoint \| the `--admin` merges asked with the plan, a stop-list hit/);
+  assert.match(skill, /\| When the developer hears from you \| every checkpoint, and each change before its commit \| every checkpoint \| every checkpoint \| the `--admin` merges asked with the plan, a stop-list hit/);
   assert.match(skill, /At `high`, only the `--admin` merges asked with the plan, a stop-list hit, a blocked item, and the end\./);
   assert.match(skill, /A level change away from `high` ends it for good: add ` \(ended by a level change\)` to its `text`, never count a decision that says so, and back at `high`, ask stop 5 when you reach it/);
   // the bypass approved ahead must be usable at the merge: the preflight's review line and the merge command allow for it
