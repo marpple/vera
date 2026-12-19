@@ -302,7 +302,7 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   assert.match(app, /For a question, list the options in the body as \(a\), \(b\), \(c\) with your recommendation; the hub asks the developer with them\./);
   // Before step 5 of references/start.md there is no sync.cjs in the hub folder to run.
   assert.match(app, /From start\.md step 5 on, once `sync\.cjs` is in the hub folder, end every hub turn with `node <hub>\/sync\.cjs --wait` run in the background/);
-  assert.match(app, /set `lastMsgAt` to the newest time among the lines it printed, including a line that needs nothing, so a handled stop does not wake you again/);
+  assert.match(app, /set `lastMsgAt` to the newest time among the lines the wait printed, including a line that needs nothing, so a handled stop does not wake you again/);
   assert.match(app, /set `lastMsgAt` to the newest time among the `sync\.cjs --wait` lines it printed, including a line that needs nothing/);
   assert.doesNotMatch(app, /HUB MOVED/);
   // A no-reply notice wakes a worker that waits on the hub, which then stops without a message.
@@ -578,18 +578,20 @@ test("sync.cjs --wait prints no stop for a worker whose turn ended after it wrot
 });
 
 // On 2026-12-10 a hub that thought its wait had gone quiet ran pkill -f "sync.cjs --wait", which also ended the wait of
-// another hub on the same machine. A new wait already replaces the old one, so nothing needs a kill. The loop runs with no
-// arguments, so that pattern lists only the waits; the wider sync.cjs lists the loops too, which send the notifications.
+// another hub on the same machine. A new wait already replaces the old one, so nothing needs a kill. The sync runs with no
+// arguments, so that pattern lists only the waits; the wider sync.cjs lists the syncs too, which send the notifications.
 test("claude-app.md forbids ending a sync.cjs process, since a pattern reaches every hub on the machine", () => {
-  const app = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "claude-app.md"), "utf8");
+  const app = fs.readFileSync(path.join(skillDir, "references", "claude-app.md"), "utf8");
   const waking = app.slice(app.indexOf("**Waking the hub.**"), app.indexOf("\n## Hub to worker"));
   assert.match(waking, /Never end a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`, stopping the background task\)\./);
-  assert.match(waking, /A pattern reaches every hub on this machine: `sync\.cjs --wait` ends their waits, so each spends a turn starting its wait again, and `sync\.cjs` also ends their loops, whose dashboards and notifications stop until those hubs start the sync again\./);
+  assert.match(waking, /A pattern reaches every hub on this machine: `sync\.cjs --wait` ends their waits, so each spends a turn starting its wait again, and `sync\.cjs` also ends their syncs, whose dashboards and notifications stop until those hubs start them again\./);
   assert.match(waking, /A wait that seems quiet is replaced by starting one again, and `--wait --now` reads the lines without touching the running one\./);
-  assert.match(waking, /To stop the loop, run `node <hub>\/sync\.cjs --stop`, which ends only this hub's\./);
-  // "It exits once" must still follow a sentence about the wait, not the rule.
+  assert.match(waking, /To stop the sync, run `node <hub>\/sync\.cjs --stop`, which ends only this hub's\./);
+  // "It exits once" must still follow a sentence about the wait, the rule its own paragraph right after the wait's, and
+  // the next paragraph name the wait rather than say "it" after the sentence about --stop.
   assert.match(waking, /start it again without checking\. It exits once a worker has something for you/);
-  assert.ok(waking.indexOf("Its exit starts your next turn.") < waking.indexOf("Never end a `sync.cjs` process yourself"));
+  assert.match(waking, /Its exit starts your next turn\.\n\nNever end a `sync\.cjs` process yourself/);
+  assert.match(waking, /set `lastMsgAt` to the newest time among the lines the wait printed/);
 });
 
 // A worker that starts its checks in the background and ends its turn is not stopped: the task's end starts its next turn.
