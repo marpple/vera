@@ -71,7 +71,7 @@ function git(wt, args, env) {
 }
 
 // One item's reviews: <hub>/code-review/<item>/, with record.json, and for unit n u<n>.json (the page's decision) and
-// u<n>.log. `stopped` in record.json names a unit whose page this script ended.
+// u<n>.log. `stopped` in record.json names a unit whose page this script ended. `lock` is there while a command runs.
 function store(hub, item) {
   const dir = path.join(hub, "code-review", item);
   const file = path.join(dir, "record.json");
@@ -81,8 +81,31 @@ function store(hub, item) {
   return {
     dir, data, item, last: data.units[data.units.length - 1] || null,
     result: n => path.join(dir, `u${n}.json`), log: n => path.join(dir, `u${n}.log`), ready: n => path.join(dir, `u${n}.ready`), opened: n => path.join(dir, `u${n}.opened`), ended: n => path.join(dir, `u${n}.ended`),
-    save() { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 1) + "\n"); fs.renameSync(`${file}.tmp`, file); },
+    save() { const tmp = `${file}.${process.pid}.tmp`; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(data, null, 1) + "\n"); fs.renameSync(tmp, file); },
   };
+}
+
+// One command at a time for an item: every command but check reads record.json and writes it again. The lock is
+// <item>/lock, made with the wx flag, which only one process can, and it holds its holder's pid. A command that finds it
+// waits. It takes the lock over when the holder is gone, or when the lock is older than any command holds one; an empty
+// lock, or one that cannot be read, is a holder's that has not written its pid yet, so only its age frees it. The
+// takeover is a rename, which one of two waiters wins. run's lines are returned after the lock is released: the caller
+// prints them and exits.
+const LOCK_MS = WAIT_MS + 30000;
+async function locked(hub, item, run) {
+  const dir = path.join(hub, "code-review", item), lock = path.join(dir, "lock");
+  fs.mkdirSync(dir, { recursive: true });
+  for (;;) {
+    try { fs.writeFileSync(lock, `${process.pid}\n`, { flag: "wx" }); break; } catch (e) { if (e.code !== "EEXIST") throw e; }
+    let made, pid = 0;
+    try { made = fs.statSync(lock).mtimeMs; } catch { continue; } // released just now
+    try { pid = Number(fs.readFileSync(lock, "utf8")); } catch { /* no pid to read */ }
+    const gone = Number.isInteger(pid) && pid > 0 && !pn.alive(pid);
+    if (!gone && Date.now() - made <= LOCK_MS) { await pn.sleep(50); continue; }
+    try { fs.renameSync(lock, `${lock}.${process.pid}`); } catch { continue; } // another waiter took it over first
+    fs.rmSync(`${lock}.${process.pid}`, { force: true });
+  }
+  try { return await run(); } finally { fs.rmSync(lock, { force: true }); }
 }
 
 function worktreeOf(arg) {
@@ -297,15 +320,18 @@ async function stop(hub, item) {
   if (!item) { try { items = fs.readdirSync(path.join(hub, "code-review")).filter(okItem).sort(); } catch { /* none was shown */ } }
   const out = [];
   for (const id of items) {
-    const s = store(hub, id), u = s.last;
-    if (!u || u.state !== "shown" || !u.url || !await isOpen(s, u)) continue;
-    const ended = await endPage(s, u);
-    const d = decisionOf(s, u.n);
-    if (d && d.decision !== "dismissed") { out.push(`decided: ${id} unit ${u.n} has a decision; run read`); continue; }
-    if (!ended) { out.push(`still open: ${id} unit ${u.n} did not end when asked`); continue; }
-    u.state = "closed";
-    s.save();
-    out.push(`stopped: ${id} unit ${u.n}`);
+    const line = await locked(hub, id, async () => {
+      const s = store(hub, id), u = s.last;
+      if (!u || u.state !== "shown" || !u.url || !await isOpen(s, u)) return null;
+      const ended = await endPage(s, u);
+      const d = decisionOf(s, u.n);
+      if (d && d.decision !== "dismissed") return `decided: ${id} unit ${u.n} has a decision; run read`;
+      if (!ended) return `still open: ${id} unit ${u.n} did not end when asked`;
+      u.state = "closed";
+      s.save();
+      return `stopped: ${id} unit ${u.n}`;
+    });
+    if (line) out.push(line);
   }
   return out.length ? out : ["nothing open: no code review page is open"];
 }
@@ -397,8 +423,10 @@ async function main([cmd, hubArg, item, ...rest]) {
   if (!arity || !hubArg || !arity(rest.length) || (cmd !== "stop" && !item) || (item && !okItem(item))) refuse(USAGE);
   const hub = path.resolve(hubArg);
   if (!fs.existsSync(hub)) refuse(`there is no folder ${hub}`);
-  if (cmd === "start") return start(hub, item, rest[0], options(rest.slice(1)));
-  return { read, approve, stop, check, accept, leave }[cmd](hub, item, ...rest);
+  if (cmd === "check") return check(hub, item, ...rest); // it only reads
+  if (cmd === "stop") return stop(hub, item); // it locks each item it ends
+  const opt = cmd === "start" ? options(rest.slice(1)) : null;
+  return locked(hub, item, () => (cmd === "start" ? start(hub, item, rest[0], opt) : { read, approve, accept, leave }[cmd](hub, item, ...rest)));
 }
 
 if (process.argv[2] === "page") page(...process.argv.slice(3));
