@@ -684,10 +684,15 @@ function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { ret
 function isSync(pid) {
   if (!alive(pid)) return false;
   let cmd;
-  try { cmd = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 }); }
+  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8 (en_US.UTF-8 is always there on macOS).
+  const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
+  try { cmd = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env }).normalize("NFC"); }
   catch { return true; }
-  // This hub's own copy, or one started with a relative path. Another hub's sync (an absolute path to another folder) is not this one.
-  return cmd.includes(path.join(HUB, "sync.cjs")) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd);
+  // This hub's own copy, by its real path or by the path this command was run with (a link to the hub folder), or one
+  // started with a relative path. Another hub's sync (an absolute path to another folder) is not this one.
+  // macOS reaches one folder by its name in NFC or in NFD, so both sides are compared in NFC.
+  const own = file => cmd.includes(file.normalize("NFC"));
+  return own(path.join(HUB, "sync.cjs")) || own(path.resolve(process.argv[1])) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd);
 }
 const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 

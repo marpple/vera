@@ -5,16 +5,17 @@
 // made after it was shown is not approved, and neither is a page closed without a decision; `check` names every commit
 // the developer did not approve, and a rebase without a conflict keeps the approvals; on Orca a decision wakes the hub,
 // and a page the hub ended itself does not; without Plannotator the same record is kept for a review in the chat; the
-// worker's index, branch, and files are never touched.
+// worker's index, branch, and files are never touched; two commands for one item take turns, so two starts at the same
+// moment give one page and one unit, and a lock is taken over only when its holder is gone or it is too old to be held.
 // A fake `plannotator` stands in for the real one: it serves a page on 127.0.0.1, takes a decision from decide.json next
-// to its log, or from POST /api/exit, and prints one JSON line, as `plannotator review --gate --json` does. A fake `orca`
-// records what it is asked to send.
+// to its log, or from POST /api/exit, and prints one JSON line, as `plannotator review --gate --json` does; it ends by
+// itself when that folder is gone, or after five minutes. A fake `orca` records what it is asked to send.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFile, execFileSync } = require("node:child_process");
+const { execFile, execFileSync, spawnSync } = require("node:child_process");
 const { sleep, until } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
@@ -36,7 +37,9 @@ const srv = http.createServer((req, res) => {
 });
 srv.listen(0, "127.0.0.1", () => fs.writeFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url: "http://localhost:" + srv.address().port }) + "\\n"));
 const decide = path.join(path.dirname(process.env.PLANNOTATOR_READY_FILE), "decide.json");
+setTimeout(() => process.exit(0), 300000); // a run cut short, with no test.after, leaves no fake behind for long
 setInterval(() => {
+  if (!fs.existsSync(path.dirname(decide))) process.exit(0); // its test is over
   if (!fs.existsSync(decide)) return;
   const d = JSON.parse(fs.readFileSync(decide, "utf8"));
   fs.unlinkSync(decide);
@@ -51,8 +54,10 @@ require("fs").appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ orca: pro
 const dirs = [], pids = [];
 const tmp = name => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name))); dirs.push(d); return d; };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+// Each fake by its own pid: it leads no process group, since the detached page process started it, and that process
+// ends by itself once the fake's output closes.
 test.after(() => {
-  for (const p of pids) { try { process.kill(-p, "SIGKILL"); } catch { /* ended */ } }
+  for (const p of new Set(pids)) { try { process.kill(p, "SIGKILL"); } catch { /* ended */ } }
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 
@@ -521,4 +526,124 @@ test("after a page closed without a decision, the chat's approval is recorded", 
   const ok = await run(ctx, ["approve", ctx.hub, "N1"]);
   assert.match(ok.out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
   assert.strictEqual(commit(ctx, "b"), treeOf(ok.out));
+});
+
+// Every command but check rewrites record.json, so the commands of one item take turns: <item>/lock holds the pid of the
+// one that runs. What a command may leave in the item's folder besides the record: nothing of these.
+const itemDir = (ctx, item = "N1") => path.join(ctx.hub, "code-review", item);
+const lockOf = (ctx, item) => path.join(itemDir(ctx, item), "lock");
+const leftover = (ctx, item) => fs.readdirSync(itemDir(ctx, item)).filter(f => f.startsWith("lock") || f.endsWith(".tmp"));
+const CHAT = "chat: (unit 1) Plannotator is not installed: show the change in the chat";
+
+// The hub runs start again while the first one still waits for the page's address.
+test("two starts for one item at the same moment give the same page and one unit", async () => {
+  for (let round = 1; round <= 4; round++) {
+    const ctx = setup();
+    write(ctx, "b.txt", "b\n");
+    const [a, b] = await Promise.all([start(ctx), start(ctx)]);
+    assert.deepStrictEqual([a.code, b.code], [0, 0], `round ${round}: ${a.out} / ${b.out}`);
+    assert.match(a.out, /^open: http:\/\/localhost:\d+ \(unit 1\)\nfiles:\nb\.txt \+1 -0$/);
+    assert.strictEqual(b.out, a.out, `round ${round}: both name the same page`);
+    const pages = records(ctx).filter(x => x.pn);
+    assert.strictEqual(pages.length, 1, `round ${round}: one page was started`);
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(itemDir(ctx), "record.json"), "utf8")).units.length, 1, `round ${round}`);
+    assert.deepStrictEqual(leftover(ctx), [], `round ${round}: no lock and no temp file is left`);
+    await run(ctx, ["stop", ctx.hub, "N1"]);
+    await until("the page to end", () => !alive(pages[0].pid));
+  }
+});
+
+test("a lock left by a process that is gone is taken over", async () => {
+  const ctx = setup({ plannotator: false });
+  write(ctx, "b.txt", "b\n");
+  fs.mkdirSync(itemDir(ctx), { recursive: true });
+  fs.writeFileSync(lockOf(ctx), `${spawnSync(process.execPath, ["-e", ""]).pid}\n`);
+  const from = Date.now();
+  const r = await start(ctx);
+  const took = Date.now() - from;
+  assert.deepStrictEqual([r.code, r.out.split("\n")[0]], [0, CHAT]);
+  // A budget, not a state: a lock whose holder is gone is taken over at the first look, and a lock that is waited for is
+  // waited for 30 s or more. 10 s is far from both: this start takes under 2 s on a machine that runs other tests too.
+  assert.ok(took < 10000, `start answered after ${took} ms: it does not wait for a lock nobody holds (budget 10000 ms)`);
+  assert.deepStrictEqual(leftover(ctx), [], "the lock it took over is released");
+});
+
+// A lock is made and then filled with its holder's pid: in between it is empty, and its holder is alive. One that cannot
+// be read says as little. Either is its holder's until it is older than any command holds a lock.
+test("a lock with no pid to read is held, and taken over only when it is older than any command holds one", async () => {
+  const ctx = setup({ plannotator: false });
+  write(ctx, "b.txt", "b\n");
+  const waits = [["N1", 0o644], ["N2", 0o000]].map(([item, mode]) => {
+    fs.mkdirSync(itemDir(ctx, item), { recursive: true });
+    fs.writeFileSync(lockOf(ctx, item), "", { mode });
+    const w = { item, done: false };
+    w.answer = start(ctx, [], {}, item).then(r => { w.done = true; return r; });
+    return w;
+  });
+  await sleep(1000); // asserts that nothing happened: a start that took the lock over has answered long before this
+  for (const w of waits) {
+    assert.strictEqual(w.done, false, `${w.item}: start waits for the lock`);
+    assert.strictEqual(fs.statSync(lockOf(ctx, w.item)).size, 0, `${w.item}: and leaves it as it is`);
+    fs.rmSync(lockOf(ctx, w.item)); // its holder is done
+    const r = await w.answer;
+    assert.deepStrictEqual([r.code, r.out.split("\n")[0]], [0, CHAT], w.item);
+    assert.deepStrictEqual(leftover(ctx, w.item), [], w.item);
+  }
+  const old = new Date(Date.now() - 3600 * 1000);
+  fs.writeFileSync(lockOf(ctx), "");
+  fs.utimesSync(lockOf(ctx), old, old);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, "pending: unit 1, shown in the chat with no answer recorded yet");
+  assert.deepStrictEqual(leftover(ctx), [], "the old lock is gone");
+});
+
+// A command that runs longer than a lock may be held loses the lock to the next command. When it ends, the lock in the
+// folder is that command's, not its own.
+test("a command whose lock was taken over leaves the next holder's lock where it is", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const reading = run(ctx, ["read", ctx.hub, "N1"]); // holds the lock while it waits for a decision
+  const pidIn = () => { try { return Number(fs.readFileSync(lockOf(ctx), "utf8")); } catch { return 0; } };
+  await until("read to hold the lock", () => pidIn() > 0);
+  fs.writeFileSync(lockOf(ctx), `${process.pid}\n`); // another command took it over
+  decide(ctx, { decision: "approved", message: "" });
+  assert.match((await reading).out, /^approved: unit 1\n/);
+  assert.strictEqual(pidIn(), process.pid, "the lock of the command that took over is still there");
+  fs.rmSync(lockOf(ctx));
+});
+
+// read holds the lock for as long as it waits for a decision on its way, and the environment may make that longer than
+// start waits for a page: a lock is its holder's for the longer of the two, and a margin.
+test("a lock is held for as long as read may wait for a decision, not only as long as start waits for a page", async () => {
+  const ctx = setup({ plannotator: false });
+  write(ctx, "b.txt", "b\n");
+  fs.mkdirSync(itemDir(ctx), { recursive: true });
+  fs.writeFileSync(lockOf(ctx), `${process.pid}\n`); // its holder is alive
+  const made = new Date(Date.now() - 45000); // older than start's 10 s and the margin, younger than read's 60 s and the margin
+  fs.utimesSync(lockOf(ctx), made, made);
+  let done = false;
+  const answer = start(ctx, [], { VERA_CODE_REVIEW_GRACE_MS: "60000" }).then(r => { done = true; return r; });
+  await sleep(1000); // asserts that nothing happened: a start that took the lock over has answered long before this
+  assert.strictEqual(done, false, "start waits for the lock");
+  assert.strictEqual(Number(fs.readFileSync(lockOf(ctx), "utf8")), process.pid, "and leaves it to its holder");
+  fs.rmSync(lockOf(ctx)); // its holder is done
+  const r = await answer;
+  assert.deepStrictEqual([r.code, r.out.split("\n")[0]], [0, CHAT]);
+  assert.deepStrictEqual(leftover(ctx), []);
+});
+
+// start and read are shown to take the lock above. An old empty lock is nobody's: a command that takes the lock takes
+// it over and leaves none, and a command that does not would leave it where it was.
+test("approve, leave, accept, and stop take the item's lock too", async () => {
+  const ctx = setup({ plannotator: false });
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const old = new Date(Date.now() - 3600 * 1000);
+  for (const [cmd, says] of [["approve", /^approved: unit 1\n/], ["leave", /^ok: N1 left very-low at /], ["accept", /^ok: 0 commits accepted/], ["stop", /^nothing open: /]]) {
+    fs.writeFileSync(lockOf(ctx), "");
+    fs.utimesSync(lockOf(ctx), old, old);
+    const r = await run(ctx, [cmd, ctx.hub, "N1", ...(["leave", "accept"].includes(cmd) ? [ctx.wt, "main"] : [])]);
+    assert.match(r.out, says, cmd);
+    assert.deepStrictEqual(leftover(ctx), [], `${cmd} took the old lock over and released it`);
+  }
 });
