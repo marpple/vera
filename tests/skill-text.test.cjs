@@ -203,7 +203,7 @@ test("a developer who chooses high is told once what it lets the hub and its wor
     "Say too that their own deny rules still refuse and their own ask rules still prompt a worker, and that whether your own session asks them depends on how they started it."])
     assert.ok(tell[1].includes(part), `the paragraph does not say: ${part}`);
   // allow-list.md says the hub tells the developer these: each one is in the paragraph.
-  assert.match(read(path.join(refDir, "allow-list.md")), /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\) runs without a prompt, where at `medium` it asks: a worker runs as the developer and can reach what their account can\. The hub says so when the developer chooses `high`/);
+  assert.match(read(path.join(refDir, "allow-list.md")), /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\), or spelled another way \([^)]*\), runs without a prompt, where at `medium` it asks: a worker runs as the developer and can reach what their account can\. The hub says so when the developer chooses `high`/);
   const choosing = section.split("\n").find((l) => l.startsWith("**Choosing and changing.**"));
   assert.ok(choosing.includes('raising to `high`, confirm it as "Telling the developer what High allows" says.'), "a level change to high does not tell the developer");
   const start = read(path.join(refDir, "start.md"));
@@ -218,7 +218,7 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   assert.ok(readme.includes("and overrules a review finding that blocked twice unless it is severe (lost data, a security hole, a risk), which stops that PR. A worker asks the hub before a step that drops data, spends money, or changes secrets, and the hub asks you."));
   // The High refusals in the README hold for Claude Code workers; Codex workers differ, and the table says so.
   const high = readme.split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
-  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its prompts, and follow their own approval settings for the rest"),
+  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its prompts except a PR in another repo, which runs, and follow their own approval settings for the rest"),
     "the README's High cell does not say Codex workers differ");
   assert.ok(readme.includes("When you choose High, the hub tells you once what it and its workers will do without asking, and what still stops."));
 });
@@ -287,7 +287,7 @@ test("protocol rule 13 tells a worker the gh pr create form that runs without a 
 // A worker that started under the old rule 13 uses the forms it lists, which still run, so the rule holds for it too.
 test("protocol rule 13 tells a worker at high what runs and what is refused, and keeps the forms it lists", () => {
   const rule = read(path.join(refDir, "worker-spec.md")).match(/\n13\. AUTONOMY: ([^\n]*)/)[1];
-  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main` or `master`, a plain force push (`-f` alone or bundled with other flags, `--force`, a `+<ref>`), each of these pushes as `git -C <path> push` too, and `rm` of a path with `/` first, `..`, `~`, or `$`, or that names `.git`."),
+  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main` or `master`, a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), each of these pushes as `git -C <path> push` too, and `rm` of a path with `/` first, `..`, `~`, or `$`, or that names `.git`."),
     "rule 13 does not give the high case");
   assert.ok(rule.includes("Push, open the PR, and delete its body file with the forms above all the same: they are the forms the hub expects at every level."), "rule 13 lets a worker at high drop the listed forms");
   assert.ok(rule.includes("As a Codex worker at high, what asks at medium is refused, a `gh pr create` that names a repo runs, and a command no rule names follows Codex's own approval settings."),
@@ -295,7 +295,7 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
   // The SKILL.md table names the same refusals.
   const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
   assert.ok(row.includes("pre-allowed: every command and edit") && row.includes("Refused, never asked, by the text of the command: `gh pr merge` (`-R` or `--repo` before `pr` included); a push to `main` or `master`")
-    && row.includes("a plain force push (`-f` alone or bundled with other flags, `--force`, a `+<ref>`), `git -C <path> push` included; and `rm` of a path with `/` first, `..`, `~`, `$`, or `.git` ([references/allow-list.md](references/allow-list.md))"),
+    && row.includes("a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), `git -C <path> push` included; and `rm` of a path with `/` first, `..`, `~`, `$`, or `.git` ([references/allow-list.md](references/allow-list.md))"),
     "the High column of the table does not say what runs and what is refused");
   // A Codex worker's rules cannot allow every command: the cell says what it gets instead.
   assert.ok(row.trim().endsWith("A Codex worker is pre-allowed only Medium's forms, and what asks there is refused, except a PR in another repo, which runs; any other command follows its own approval settings"),
@@ -315,7 +315,7 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
     'In auto mode the allow rules of `high` do not decide: "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped, including: Blanket `Bash(*)`"',
     "so Claude Code's classifier decides each command, and the deny rules still refuse. On the Claude app a worker inherits the hub's mode ([claude-app.md](claude-app.md))"])
     assert.ok(allow.includes(part), `allow-list.md does not say: ${part}`);
-  assert.match(allow, /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\) runs without a prompt, where at `medium` it asks/);
+  assert.match(allow, /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\), or spelled another way \([^)]*\), runs without a prompt, where at `medium` it asks/);
 });
 
 // Review of #142: the stop list was only the hub's own check, and a worker at high runs every command without a prompt,
@@ -1325,4 +1325,14 @@ test("SKILL.md forbids ending a sync.cjs process by any means, and gives --stop 
   const skill = read(path.join(skillDir, "SKILL.md"));
   const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
   assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data and whose notifications stop until that hub starts it again, and after a reboot the pid in `sync\.pid` can belong to another program \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
+});
+
+// A reviewer finding that is a product question is the hub's to decide at high, as every product decision is there; and
+// the refusals at high name what they match, since a longer flag bundle or a quoted ref is not.
+test("at high a product question from the review is decided by the hub, and the refusals say what they do not match", () => {
+  const step5 = read(path.join(refDir, "review.md")).split("\n").find((l) => l.startsWith("5. You may overrule a finding")) || "";
+  assert.match(step5, /A finding that is really a product question goes to the developer; at `high`, decide it by your recommendation and record it as a decision taken alone\./);
+  const allow = read(path.join(refDir, "allow-list.md"));
+  assert.match(allow, /or spelled another way \(a longer flag bundle such as `-fuv`, a quoted ref such as `'HEAD:main'`, `git -c <key>=<value> push`\), runs without a prompt/);
+  assert.match(read(path.join(skillDir, "SKILL.md")), /a plain force push \(`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `\+<ref>`\)/);
 });

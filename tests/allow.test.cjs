@@ -160,7 +160,7 @@ const HIGH_REFUSED = ["gh pr merge", "gh pr merge 12", "gh pr merge 12 --squash"
   "git push origin --all", "git push --branches origin",
   "git push --force", "git push -f origin x", "git push origin x --force", "git push origin +x", "git push -u origin +HEAD:feat/x",
   "rm -rf /", "rm -rf /tmp/x", "rm ../other/file", "rm -r ~/x", "rm $DIR/x", "rm -rf .git", "rm -r .git/hooks", "rm -rf ./.git",
-  // gh takes -R before pr; -f bundled with other flags is the Codex FORCE list; git -C <path> push is a push all the same.
+  // gh takes -R before pr; -f in a two-letter bundle is the Codex FORCE list; git -C <path> push is a push all the same.
   "gh -R o/r pr merge", "gh -R o/r pr merge 12 --squash", "gh -Ro/r pr merge 12", "gh --repo o/r pr merge 12", "gh --repo=o/r pr merge",
   ...["-fu", "-uf", "-fd", "-df", "-fq", "-qf", "-fv", "-vf"].flatMap((f) => [`git push ${f} origin x`, `git push origin x ${f}`, `git push origin ${f} x`]),
   "git -C ../wt push origin main", "git -C ../wt push origin HEAD:master", "git -C ../wt push -f", "git -C ../wt push --force origin x",
