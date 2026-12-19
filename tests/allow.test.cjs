@@ -9,9 +9,14 @@ const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "allow.cjs");
 
-// A temp root holding a fresh git repo (the worktree), an empty HOME, and an empty Claude config dir.
+const roots = [];
+test.after(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
+
+// A temp root holding a fresh git repo (the worktree), an empty HOME, and an empty Claude config dir, removed after the
+// file's last test.
 function lab() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "allow-"));
+  roots.push(root);
   const wt = path.join(root, "wt");
   for (const d of ["home", "cfg", "wt"]) fs.mkdirSync(path.join(root, d));
   fs.writeFileSync(path.join(root, "gitconfig"), "");
@@ -324,6 +329,20 @@ test("refuses a path that is not a worktree, and broken JSON in a file it wrote,
     assert.doesNotMatch(r.out, /\n\s+at /, "stack trace");
   }
   assert.strictEqual(fs.readFileSync(l.file, "utf8"), "{ not json");
+});
+
+// Exit 1 means "something it wrote is still there" to check and "wrote neither half" to write, so a crash must not exit 1.
+test("without git, each command says so in one line and exits 2", () => {
+  const l = lab();
+  const empty = path.join(l.root, "nobin");
+  fs.mkdirSync(empty);
+  const env = { ...process.env, PATH: empty };
+  for (const args of [["check", l.wt], ["remove", l.wt], ["write", l.wt, "medium"]]) {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: "utf8" });
+    assert.strictEqual(r.status, 2, args[0]);
+    assert.match(r.stderr, /^git did not run: .*\n$/, args[0]);
+    assert.strictEqual(r.stdout, "", args[0]);
+  }
 });
 
 test("an rm that names .git asks, and an ordinary rm still runs", () => {
