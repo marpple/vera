@@ -89,8 +89,10 @@ function store(hub, item) {
 // <item>/lock, made with the wx flag, which only one process can, and it holds its holder's pid. A command that finds it
 // waits. It takes the lock over when the holder is gone, or when the lock is older than any command holds one; an empty
 // lock, or one that cannot be read, is a holder's that has not written its pid yet, so only its age frees it. The
-// takeover is a rename, which one of two waiters wins. run's lines are returned after the lock is released: the caller
-// prints them and exits.
+// takeover is a rename, which settles two waiters that reach the same stale file: one moves it, and the other finds
+// nothing to move. It gives no more than that: a waiter paused between its look and its rename can still move a lock
+// that another waiter has just made. run's lines are returned after the lock is released: the caller prints them and
+// exits.
 const LOCK_MS = Math.max(WAIT_MS, GRACE_MS) + 30000; // start waits WAIT_MS for a page, read GRACE_MS for a decision
 async function locked(hub, item, run) {
   const dir = path.join(hub, "code-review", item), lock = path.join(dir, "lock");
@@ -102,7 +104,7 @@ async function locked(hub, item, run) {
     try { pid = Number(fs.readFileSync(lock, "utf8")); } catch { /* no pid to read */ }
     const gone = Number.isInteger(pid) && pid > 0 && !pn.alive(pid);
     if (!gone && Date.now() - made <= LOCK_MS) { await pn.sleep(50); continue; }
-    try { fs.renameSync(lock, `${lock}.${process.pid}`); } catch { continue; } // another waiter took it over first
+    try { fs.renameSync(lock, `${lock}.${process.pid}`); } catch { continue; } // another waiter moved this file first
     fs.rmSync(`${lock}.${process.pid}`, { force: true });
   }
   try { return await run(); } finally {
