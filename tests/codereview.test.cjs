@@ -627,3 +627,19 @@ test("a lock is held for as long as read may wait for a decision, not only as lo
   assert.deepStrictEqual([r.code, r.out.split("\n")[0]], [0, CHAT]);
   assert.deepStrictEqual(leftover(ctx), []);
 });
+
+// start and read are shown to take the lock above. An old empty lock is nobody's: a command that takes the lock takes
+// it over and leaves none, and a command that does not would leave it where it was.
+test("approve, leave, accept, and stop take the item's lock too", async () => {
+  const ctx = setup({ plannotator: false });
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const old = new Date(Date.now() - 3600 * 1000);
+  for (const [cmd, says] of [["approve", /^approved: unit 1\n/], ["leave", /^ok: N1 left very-low at /], ["accept", /^ok: 0 commits accepted/], ["stop", /^nothing open: /]]) {
+    fs.writeFileSync(lockOf(ctx), "");
+    fs.utimesSync(lockOf(ctx), old, old);
+    const r = await run(ctx, [cmd, ctx.hub, "N1", ...(["leave", "accept"].includes(cmd) ? [ctx.wt, "main"] : [])]);
+    assert.match(r.out, says, cmd);
+    assert.deepStrictEqual(leftover(ctx), [], `${cmd} took the old lock over and released it`);
+  }
+});
