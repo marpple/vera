@@ -302,7 +302,7 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   assert.match(app, /For a question, list the options in the body as \(a\), \(b\), \(c\) with your recommendation; the hub asks the developer with them\./);
   // Before step 5 of references/start.md there is no sync.cjs in the hub folder to run.
   assert.match(app, /From start\.md step 5 on, once `sync\.cjs` is in the hub folder, end every hub turn with `node <hub>\/sync\.cjs --wait` run in the background/);
-  assert.match(app, /set `lastMsgAt` to the newest time among the lines it printed, including a line that needs nothing, so a handled stop does not wake you again/);
+  assert.match(app, /set `lastMsgAt` to the newest time among the lines the wait printed, including a line that needs nothing, so a handled stop does not wake you again/);
   assert.match(app, /set `lastMsgAt` to the newest time among the `sync\.cjs --wait` lines it printed, including a line that needs nothing/);
   assert.doesNotMatch(app, /HUB MOVED/);
   // A no-reply notice wakes a worker that waits on the hub, which then stops without a message.
@@ -577,6 +577,24 @@ test("sync.cjs --wait prints no stop for a worker whose turn ended after it wrot
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
 
+// On 2026-12-10 a hub that thought its wait had gone quiet ran pkill -f "sync.cjs --wait", which also ended the wait of
+// another hub on the same machine. A new wait already replaces the old one, so nothing needs a kill. The sync runs with no
+// arguments, so that pattern lists only the waits. The rule for the sync itself is in SKILL.md, which every runtime reads.
+test("claude-app.md holds the rule against ending a sync.cjs process for the wait, since a pattern reaches every hub", () => {
+  const app = fs.readFileSync(path.join(skillDir, "references", "claude-app.md"), "utf8");
+  const waking = app.slice(app.indexOf("**Waking the hub.**"), app.indexOf("\n## Hub to worker"));
+  assert.match(waking, /The rule against ending a `sync\.cjs` process yourself \(SKILL\.md, "Common mistakes"\) holds for the wait too: never end it, by any means \(`pkill`, `killall`, `kill`, stopping its background task\)\./);
+  assert.match(waking, /A pattern such as `sync\.cjs --wait` ends the wait of every hub on this machine, and each spends a turn starting its wait again\./);
+  assert.match(waking, /A wait that seems quiet is replaced by starting one again, and `--wait --now` reads the lines without touching the running one\./);
+  // One home for the sync's own rule: the stop command and the sync's harm are SKILL.md's, not repeated here.
+  assert.doesNotMatch(waking, /sync\.cjs --stop|ends their syncs/);
+  // "It exits once" must still follow a sentence about the wait, the rule be its own paragraph right after the wait's, and
+  // the next paragraph name the wait rather than say "it".
+  assert.match(waking, /start it again without checking\. It exits once a worker has something for you/);
+  assert.match(waking, /Its exit starts your next turn\.\n\nThe rule against ending a `sync\.cjs` process yourself/);
+  assert.match(waking, /set `lastMsgAt` to the newest time among the lines the wait printed/);
+});
+
 // A worker that starts its checks in the background and ends its turn is not stopped: the task's end starts its next turn.
 // Seen on 2026-12-10: every such turn woke the hub with a stopped line it then had to read and drop. The shapes below are
 // the app's own (toolUseResult fields, a task notification as a prompt or as a queued_command attachment, a TaskStop result).
@@ -586,10 +604,11 @@ const bgStart = (l, at, id, kind) => {
     bash: [`Command running in background with ID: ${id}. Output is being written to: /tmp/x/tasks/${id}.output.`, { stdout: "", stderr: "", backgroundTaskId: id }],
     moved: [`Command did not complete within its 120s timeout and was moved to the background (ID: ${id}).`, { stdout: "", backgroundTaskId: id, backgroundOutputPath: `/tmp/x/tasks/${id}.output` }],
     agent: [`Async agent launched successfully. agentId: ${id} (internal ID).`, { isAsync: true, status: "async_launched", agentId: id }],
-    workflow: [`Workflow launched in the background. Task ID: ${id}.`, { status: "async_launched", taskId: id, taskType: "local_workflow" }]
+    workflow: [`Workflow launched in the background. Task ID: ${id}.`, { status: "async_launched", taskId: id, taskType: "local_workflow" }],
+    skill: ["Running in the background as @code-review.", { success: true, commandName: "code-review", status: "forked", background: true, agentId: id }]
   };
   const [text, result] = shapes[kind];
-  const tool = { agent: "Agent", workflow: "Workflow" }[kind] || "Bash";
+  const tool = { agent: "Agent", workflow: "Workflow", skill: "Skill" }[kind] || "Bash";
   fs.appendFileSync(l.file, JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: "tool_use", content: [{ type: "tool_use", id: tid, name: tool, input: { command: "pnpm test", run_in_background: true } }] } }) + "\n");
   fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: at, toolUseResult: result, message: { content: [{ type: "tool_result", tool_use_id: tid, content: text }] } }) + "\n");
 };
@@ -599,6 +618,7 @@ const bgEnd = (l, at, id, how) => {
   if (how === "queued") return fs.appendFileSync(l.file, JSON.stringify({ type: "attachment", timestamp: at, attachment: { type: "queued_command", prompt: notice(id) } }) + "\n");
   if (how === "status") return fs.appendFileSync(l.file, JSON.stringify({ type: "attachment", timestamp: at, attachment: { type: "task_status", taskId: id, status: "completed" } }) + "\n");
   if (how === "enqueue") return fs.appendFileSync(l.file, JSON.stringify({ type: "queue-operation", operation: "enqueue", timestamp: at, content: notice(id) }) + "\n");
+  if (how === "remove") return fs.appendFileSync(l.file, JSON.stringify({ type: "queue-operation", operation: "remove", timestamp: at, content: notice(id), reason: "absorbed_mid_turn" }) + "\n");
   if (how === "output") { // the worker waited on it with TaskOutput: the end is in that result alone
     fs.appendFileSync(l.file, JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: "tool_use", content: [{ type: "tool_use", id: `toolu_out_${id}`, name: "TaskOutput", input: { task_id: id, block: true } }] } }) + "\n");
     return fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: at, toolUseResult: { retrieval_status: "success", task: { task_id: id, task_type: "local_bash", status: "completed", output: "ok" } }, message: { content: [{ type: "tool_result", tool_use_id: `toolu_out_${id}`, content: "ok" }] } }) + "\n");
@@ -610,7 +630,7 @@ const bgEnd = (l, at, id, how) => {
 const iso = msAgo => new Date(Date.now() - msAgo).toISOString();
 
 test("sync.cjs --wait prints no stop while a background task the worker started runs, and one after the turn that follows its end", async () => {
-  for (const [kind, how] of [["bash", "prompt"], ["agent", "prompt"], ["moved", "prompt"], ["workflow", "prompt"], ["bash", "queued"], ["agent", "status"], ["bash", "stop"], ["bash", "output"], ["workflow", "enqueue"]]) {
+  for (const [kind, how] of [["bash", "prompt"], ["agent", "prompt"], ["moved", "prompt"], ["workflow", "prompt"], ["skill", "prompt"], ["bash", "queued"], ["agent", "status"], ["bash", "stop"], ["bash", "output"]]) {
     const l = waitLab(iso(60000));
     try {
       l.add(iso(30000), "Running the full check in the background.", "tool_use");
@@ -655,12 +675,84 @@ test("sync.cjs --wait reports a worker whose task with no end stopped counting, 
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
 
+// The app writes the notice of a task's end (a queue-operation line) before the prompt that starts the worker's next turn.
+// In the transcripts of one machine the two were 12 ms apart at the median and more than a second apart 26 times in 1234.
+test("sync.cjs --wait prints no stop between the notice of a task's end and the turn it starts", async () => {
+  const l = waitLab(iso(60000));
+  try {
+    bgStart(l, iso(30000), "bgwake1", "bash");
+    l.add(iso(29000), "The check runs in the background.", "end_turn");
+    bgEnd(l, iso(1000), "bgwake1", "enqueue"); // the task ended a second ago: the prompt has not been written yet
+    const w = l.start();
+    const r1 = await within(800, w.exited);
+    if (r1) assert.fail(`--wait exited before the turn started: ${r1.out}`);
+    bgEnd(l, iso(0), "bgwake1", "prompt");
+    const ended = iso(0);
+    l.add(ended, "The check failed and I do not know why.", "end_turn");
+    const r = await within(5000, w.exited);
+    if (!r) w.p.kill();
+    assert.ok(r, "--wait did not exit after the turn the notice started");
+    assert.match(r.out, new RegExp(`^${ended.replace(/[.]/g, "\\.")} stopped S1: The check failed and I do not know why\\.$`, "m"));
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+// A task that ends while the worker is in a turn: the notice is queued, the turn ends (its Stop hooks run), and only then
+// the notice starts the next turn. Seen 66 times in the transcripts of one machine, up to 20 s between the two.
+test("sync.cjs --wait prints no stop when the turn ends with the notice of a task's end still queued, and one when the notice was taken into the turn", async () => {
+  for (const taken of [false, true]) {
+    const l = waitLab(iso(60000));
+    try {
+      l.add(iso(30000), "Running the check in the background while I read the code.", "tool_use");
+      bgStart(l, iso(29000), "bgmid1", "bash");
+      bgEnd(l, iso(3000), "bgmid1", "enqueue"); // the task ended while the turn ran
+      if (taken) bgEnd(l, iso(2000), "bgmid1", "remove"); // the app handed it to the turn that ran
+      const ended = iso(1000);
+      l.add(ended, taken ? "The check failed and I stop here." : "I read the code.", "end_turn");
+      const w = l.start();
+      const r = await within(taken ? 5000 : 800, w.exited);
+      if (!r) w.p.kill();
+      if (taken) {
+        assert.ok(r, "--wait did not exit, though the worker had the notice in its turn");
+        assert.match(r.out, new RegExp(`^${ended.replace(/[.]/g, "\\.")} stopped S1: The check failed and I stop here\\.$`, "m"));
+      } else assert.strictEqual(r, null, `--wait exited while the notice waited to start the next turn: ${r && r.out}`);
+    } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+  }
+});
+
+test("sync.cjs --wait holds no stop for a notice that was queued long before the turn ended", async () => {
+  const l = waitLab(iso(60000));
+  try {
+    bgStart(l, iso(40 * 60000), "bgold1", "bash");
+    bgEnd(l, iso(30 * 60000), "bgold1", "enqueue"); // the app dropped it: no prompt, no attachment, and the worker went on
+    const ended = iso(1000);
+    l.add(ended, "I cannot push from here.", "end_turn");
+    const r = await within(5000, l.start().exited);
+    assert.ok(r, "--wait did not exit");
+    assert.match(r.out, new RegExp(`^${ended.replace(/[.]/g, "\\.")} stopped S1: I cannot push from here\\.$`, "m"));
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+test("sync.cjs --wait reports a worker whose queued notice started no turn, though the hub handled other lines in the minute it waited", async () => {
+  const l = waitLab(iso(60000)); // the hub handled another worker's line half a minute after the task ended
+  try {
+    bgStart(l, iso(30 * 60000), "bgdead1", "bash");
+    l.add(iso(29 * 60000), "Waiting for the tests.", "end_turn");
+    const queued = Date.now() - 90000;
+    bgEnd(l, new Date(queued).toISOString(), "bgdead1", "enqueue"); // the worker's session was gone: the notice started no turn
+    const r = await within(5000, l.start().exited);
+    assert.ok(r, "--wait did not exit: the stop was hidden behind lastMsgAt");
+    const at = new Date(queued + 60000).toISOString();
+    assert.match(r.out, new RegExp(`^${at.replace(/[.]/g, "\\.")} stopped S1: Waiting for the tests\\.$`, "m"), "the line takes the time the minute ran out");
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
 test("sync.cjs --wait keeps a task running when a message only quotes its id", async () => {
   const l = waitLab(iso(60000));
   try {
     bgStart(l, iso(30000), "bgquote2", "bash");
+    fs.appendFileSync(l.file, JSON.stringify({ type: "queue-operation", operation: "enqueue", timestamp: iso(29600), content: "is <task-id>bgquote2</task-id> done?" }) + "\n");
+    fs.appendFileSync(l.file, JSON.stringify({ type: "attachment", timestamp: iso(29500), attachment: { type: "queued_command", prompt: "is <task-id>bgquote2</task-id> done?" } }) + "\n");
     l.add(iso(29000), "The check runs in the background.", "end_turn");
-    fs.appendFileSync(l.file, JSON.stringify({ type: "attachment", timestamp: iso(20000), attachment: { type: "queued_command", prompt: "is <task-id>bgquote2</task-id> done?" } }) + "\n");
     const w = l.start();
     const r = await within(1500, w.exited);
     if (!r) w.p.kill();
