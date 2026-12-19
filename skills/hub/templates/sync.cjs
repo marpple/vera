@@ -32,7 +32,7 @@
                                 claude-app. One wait per hub folder (wait.pid): a new one replaces the running one, which exits 3
                                 and prints nothing; one ended from outside exits 143. Each VERA line is followed by its
                                 message's body, indented by four spaces. The hub runs it in the background so a worker's
-                                message wakes it: in the app SendMessage always asks the developer, so workers end their turn
+                                message wakes it: SendMessage can stop on a prompt in the app, so workers end their turn
                                 with the VERA message as its text instead (references/claude-app.md).
    node <hub>/sync.cjs --wait --now   the same lines at once (none when nothing waits), then exit; never touches wait.pid
    node <hub>/sync.cjs --stop   stop the running loop, when sync.pid names one */
