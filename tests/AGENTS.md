@@ -65,7 +65,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 node --test
 ```
 
-Every test must pass on Node 18 and on Node 26, which is what CI runs. To run one file: `node --test tests/<name>.test.cjs`.
+Every test must pass on Node 18 and on Node 26, which is what CI runs on Linux. CI also runs them on macOS with Node 26. To run one file: `node --test tests/<name>.test.cjs`.
 
 ### Common Patterns
 
