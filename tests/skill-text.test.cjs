@@ -624,7 +624,7 @@ test("the table the developer chooses a level from agrees with the Autonomy leve
 
 test("low is the recommended level and what a skipped answer means", () => {
   const text = settings();
-  assert.match(text, /`low` first and recommended/);
+  assert.match(text, /Mark Low recommended where it stands, second, even where your question tool says to put a recommended option first/);
   assert.match(text, /At the start, a skipped or unclear answer is `low`/);
   assert.match(text, /A level the developer chose for this hub in the conversation/);
   assert.match(text, /a remark about what they might do later is not a choice/);
@@ -642,13 +642,37 @@ test("each level's option carries its row of the table, because the message befo
   assert.match(text, /the developer may see only the question/);
   const shown = rowsOf(text).slice(0, 2 + LEVELS.length);
   const names = shown[0].slice(1).map((c) => c.split(",")[0]);
+  const lines = text.split("\n");
+  const at = [];
   for (const row of shown.slice(2)) {
     const label = row[0].replace(/\*\*| \(recommended\)/g, "");
-    const option = text.split("\n").find((l) => l.startsWith(`- "${label}`));
+    const option = lines.find((l) => l.startsWith(`- "${label}`));
     assert.ok(option, `no option for ${label}`);
     const marks = names.map((n, i) => `${n} ${row[1 + i].replace("*", "")}`).join(" · ");
     assert.ok(option.includes(marks), `${label}: the option lacks "${marks}"`);
+    // A developer who has never heard of Plannotator reads these at the start: the option says what they do, not with what.
+    assert.doesNotMatch(option, /Plannotator/, `${label}: the option names Plannotator`);
+    // The developer reads four of these side by side: after the row, one short sentence ("How a question reads").
+    const sentence = option.slice(option.indexOf(marks) + marks.length).replace(/^\.\s*|"$/g, "");
+    assert.ok(sentence.split(/\s+/).length <= 20, `${label}: "${sentence}" is longer than 20 words`);
+    at.push(lines.indexOf(option));
   }
+  // The options follow the table, from the most the developer checks to the least, so the recommended Low stays second.
+  assert.deepStrictEqual(at, [...at].sort((a, b) => a - b), "the options are not in the table's order");
+});
+
+// The level question showed four options of two long sentences each, one naming a tool the developer had never heard of.
+// One rule now holds every question to the developer short and in their words.
+test("every question to the developer is short and plain, in their words", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const rule = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
+  assert.ok(rule, "SKILL.md has no 'How a question reads' paragraph");
+  assert.match(rule, /Every question to the developer, in a question tool or in a message, is short and plain, in the developer's language/);
+  assert.match(rule, /The question is one sentence\. What they need to answer it is a few short lines, not paragraphs/);
+  assert.match(rule, /its description one short sentence on what that choice leads to/);
+  assert.match(rule, /a tool they may not know is named only in the question that decides about it, with what it does/);
+  assert.match(settings(), /one short sentence with what the row does not say \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\)/);
+  assert.match(section(read(path.join(refDir, "code-review.md")), "Plannotator, asked once"), /"Install Plannotator, a page where you read each change and mark the lines to fix\?/);
 });
 
 test("the settings can be seen and changed while the hub runs, and a later stage recommends the last stage's level", () => {
@@ -812,7 +836,7 @@ test("very-low is low plus the review before each commit, and is never the defau
   const row = rowsOf(levels).find((r) => r[0] === "Code before each commit");
   assert.match(row[1], /^the developer approves each change before the worker commits it/);
   for (const cell of row.slice(2)) assert.doesNotMatch(cell, /^the developer/);
-  assert.match(settings(), /`low` first and recommended, then the others in the table's order\. These four are all a question holds: add no other option/);
+  assert.match(settings(), /one option per level in the table's order, from the most the developer checks to the least: Very low, Low, Medium, High\. Mark Low recommended[^\n]*These four are all a question holds: add no other option/);
   assert.match(settings(), /At the start, a skipped or unclear answer is `low`/);
   const protocol = read(path.join(refDir, "worker-spec.md"));
   assert.match(protocol, /Very-low is low plus rule 14: wherever this protocol says low, it holds at very-low too/);
@@ -830,13 +854,16 @@ test("at very-low a worker commits only what the hub answered with COMMIT, and a
   assert.match(body, /`COMMIT: <tree>` → `git add -A && git write-tree` must print `<tree>`[^\n]*commit nothing and ask again[^\n]*`git rev-parse HEAD\^\{tree\}`: it must print `<tree>` too[^\n]*`git reset --mixed HEAD~1` and ask again/);
   // In a sandbox hub the worker asked, got Orca's notice that the hub had stopped without answering and that it should
   // decide itself, and committed twice. The hub stops like that every time it waits for the developer.
-  assert.match(text, /8\. DECISIONS\.[^\n]*While the hub waits for <the developer>, Orca may tell you that your coordinator stopped without answering and that you should decide it yourself\. That notice is not an answer to any `ask` of this protocol: do nothing the answer was to allow, send no worker_done, and end your turn again; the answer still reaches you\. A message from the hub that starts with `WAIT` means the same: the answer is not ready, so keep waiting\./);
+  // Later (#99): a worker that ended its turn to wait drew one escalation per ask, and the hub paid a whole turn for each.
+  // It now waits inside `ask --resume`, and the notice is one of the returns that are not a reply.
+  assert.match(text, /8\. DECISIONS\.[^\n]*These are not a reply, whether the command returns them or they reach you as mail: a timeout \(`ask_timeout`: the question is still pending\), a command your tool cut off at its own time limit, and Orca's notice that your coordinator stopped without answering and that you should decide it yourself, which comes each time the hub's turn ends before its answer, as it does whenever the hub waits for <the developer>\. After one of them do nothing the reply was to allow, send no worker_done, never ask the same question again, and run the same `ask --resume` command again, each time it returns without a reply\./);
+  assert.match(text, /8\. DECISIONS\.[^\n]*A message from the hub that starts with `WAIT` only says the reply is not ready\./);
   assert.match(rule, /Orca's notice that the hub stopped without answering is not that answer \(rule 8\)/);
   // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
   assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
   // Rule 2's own `git reset --hard` would delete the part that stays, which is still uncommitted here.
   assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --cached <patch> && git apply -R <patch>`[^\n]*then ask about the part that stays/);
-  assert.match(text, /While a decision of this rule waits, work on the parts it does not affect\./);
+  assert.match(text, /While a decision of this rule waits and other parts of the task do not depend on it, work on those parts after the `ask`, and start the wait once nothing else is left\./);
   assert.match(body, /neither does a stop whose resolution leaves nothing to commit \(`git rebase --skip`\)/);
   assert.match(body, /`COMMIT` with no tree → the level is no longer very-low/);
   assert.match(body, /`CODE-CHANGES: <notes>` → [^\n]*ask again/);
@@ -864,7 +891,8 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(decision, /After each reply, close that unit's tab when you opened one \(`orca tab close --page <the page id that tab create printed>`/);
   const every = section(text, "Every commit approved");
   assert.match(every, /on every `worker_done`, run `node <this skill's folder>\/scripts\/codereview\.cjs check <hub> <item-id> <worktree path> origin\/<base>`/);
-  assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`/);
+  // Sent with `send` while the worker waits on "ready for review", it could not ask again: rule 8 keeps one ask open.
+  assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`, with `reply --id <askId>` when the item's `askId` is set \(it waits on its "ready for review" ask; clear `askId`\) and with `send` when it is not:/);
   const change = section(text, "When the level changes, and cleanup");
   assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path> origin\/<base>` for each item that has a worker/);
   assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first/);
@@ -905,36 +933,68 @@ test("Plannotator is offered only when very-low is chosen and it is missing, and
   assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /plannotator/i);
 });
 
-test("the hub keeps a worker waiting when its turn ends before the answer, and still answers one that did not wait", () => {
+test("a worker waits for the hub's answer with its turn open, and the hub still answers one that did not wait", () => {
   // Orca tells a worker whose coordinator stopped without answering to decide alone. In a sandbox hub one worker then sent
   // worker_done with its commits unpushed, which settled its dispatch before the review's answer; another worked on.
-  // A message on the question's thread keeps Orca from sending that notice.
+  // 0.12 and 0.13 answered that with a WAIT on the question's thread, which keeps Orca from sending the notice. But Orca
+  // (1.4.313) stays quiet about a worker that ended its turn only while no mail reached it since its question, so each
+  // WAIT, like each notice, was followed by an escalation that woke the hub for nothing: 5 in a run of 4 asks (#99).
+  // A worker that never ends its turn gives Orca nothing to report: 0 escalations in a run of 7 asks.
   const skill = read(path.join(skillDir, "SKILL.md"));
   const loop = skill.split("## Loop: each time Orca or the developer wakes you")[1];
   const lines = loop.split("\n");
   const line = start => lines.find(l => l.startsWith(start));
-  // An askId that outlives its reply would send WAIT to a worker that is fixing findings, and both would wait.
   assert.match(line("- Clear `askId`"), /^- Clear `askId` in the same `state\.js` edit as every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
-  const wait = line("- On Orca, when you read an `ask` or a `question` whose answer is not your next command");
-  assert.ok(wait, "no bullet for the wait message");
-  // In a sandbox hub the WAIT went out after the checks on "ready for review". Measured in a second run: when the ask finds
-  // the hub between turns, Orca sends its notice in the same second, so no WAIT precedes it; sent first, the WAIT follows
-  // within seconds. The turn that waits for the developer ends with a message and no tool
-  // call after it, so the look before that message is the last chance.
-  assert.match(wait, /tell that worker to keep waiting as the first thing you do for the ask, before the checks, the review, the page you open, or the question to the developer: /);
-  assert.match(wait, /Orca can send its notice \(below\) in the same second as the ask, when the ask finds you between turns: no `WAIT` comes before that one, and rule 8 of the protocol keeps the worker waiting through it\./);
-  assert.match(wait, /Before every message or question to the developer that ends your turn, look once more: no item may have an `askId` that differs from its `waitSent`, except one whose worker sent `worker_done` in place of waiting\. Send it once for each ask/);
-  // The rows and references that handle an ask name the WAIT before their first check, or a hub that follows them in order sends it late.
-  assert.match(line('| `ask` "ready for review"'), /^\| `ask` "ready for review" \| Store its id as `askId` and, on Orca, send the worker `WAIT` \("After every event"\) before anything else\. At `very-low`, then `codereview\.cjs check`/);
-  assert.match(line("| `question` from a worker"), /on Orca send the worker `WAIT` \("After every event"\), then ask the developer \(/);
-  assert.match(read(path.join(skillDir, "references", "walkthrough.md")), /Store the ask's message id as `askId` and, on Orca, send the worker `WAIT` \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "After every event"\) before any check: [^\n]*At `very-low`, then run `codereview\.cjs check`/);
-  assert.match(read(path.join(skillDir, "references", "code-review.md")), /On Orca, send the worker `WAIT` now \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "After every event"\), before the page\./);
-  // The body stands alone for a worker under an older protocol, and does not forbid the other work rule 8 allows.
-  assert.ok(wait.includes('`orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: wait" --body "WAIT: <what the answer waits for, with none of the protocol\'s reply words>. This is not the answer to your ask: do nothing its answer is to allow, send no worker_done, and end your turn."`'));
-  assert.match(wait, /Send it once for each ask: set the item's `waitSent` to that `askId`, send nothing while they are equal, and clear `waitSent` with `askId`\. Send none to a worker that sent `worker_done` in place of waiting/);
-  assert.match(wait, /it sends no such notice after a message on the question's thread\. The worker reads your `WAIT` and ends its turn again, so the `escalation` that follows needs nothing \(its row above\)\. When the result of the `send` gives a new `dispatchId`, record it \(next bullet\)\. The answer itself still goes with `reply --id <askId>`\.$/);
-  assert.match(read(path.join(skillDir, "templates", "state.js")), /waitSent \(the askId whose worker was told to keep waiting\)/);
-  assert.match(line("| `escalation` with `stopReason`"), /The item's `askId` is set, and the last message the worker received was your `WAIT` or Orca's notice that you stopped without answering, with no command run after it: nothing, since your answer is what wakes it\. A worker that did anything else after that message is handled by the rest of this row\./);
+  const wait = line("- On Orca, a worker that waits on your answer inside its `ask` needs nothing from you until the answer");
+  assert.ok(wait, "no bullet for a worker that waits");
+  assert.match(wait, /a worker that waits on your answer inside its `ask` needs nothing from you until the answer: send it no `WAIT` and no other message that only tells it to keep waiting\. It waits inside `orca orchestration ask --resume` with its turn open \(protocol rule 8\), so Orca has no stopped worker to report to you, and your `reply --id <askId>` reaches it as that command's output\./);
+  // Measured with a Claude and a Codex worker: mail sent during a wait was read 6 s and 4 s later, and both waited on.
+  assert.match(wait, /A message with something to do \(`AUTONOMY:`, a machine quirk, a new protocol\) reaches it during the wait/);
+  // A resumed hub still has workers that wait the old way, and a state.js with the field the WAIT needed.
+  assert.match(wait, /A worker that ended its turn to wait, as one still on an earlier protocol does, draws an `escalation` each time its turn ends again after Orca's notice or mail from you: its row above ends that round with one message\. A `waitSent` an earlier version left in `state\.js` means nothing now\./);
+  // No row or reference sends a WAIT any more.
+  assert.doesNotMatch(loop, /send the worker (a )?`WAIT`/);
+  // Every `WAIT` left in the skill speaks of an earlier version's message: two in the escalation row, one in the bullet.
+  assert.equal(skill.split("`WAIT`").length - 1, 3);
+  assert.match(line('| `ask` "ready for review"'), /^\| `ask` "ready for review" \| Store its id as `askId`\. At `very-low`, then `codereview\.cjs check`/);
+  for (const f of ["walkthrough.md", "code-review.md"]) assert.doesNotMatch(read(path.join(skillDir, "references", f)), /`WAIT`/, f);
+  assert.doesNotMatch(read(path.join(skillDir, "templates", "state.js")), /waitSent/);
+  // The escalation of a worker under the old protocol costs the hub as little as a turn can: no state edit, no message.
+  assert.match(line("| `escalation` with `stopReason`"), /The item's `askId` is set, and the last message the worker received was Orca's notice that you stopped without answering, a `WAIT` of an earlier version, or another message of yours that asked for no reply, with no command run after it, or, after a message of yours, none beyond what that message asked: the worker ended its turn to wait, and it needs nothing but your answer\. Write the developer nothing about it, and change nothing in `state\.js` but `lastMsgId` \(on the Claude app, `lastMsgAt`\) and the worker's `dispatch` when the `send` below gives a new `dispatchId`, so the dashboard and the next wait count the message as handled\./);
+  // Without a message on the ask's thread Orca sends its notice at each end of the hub's turn, and each wakes the worker to stop again: one message with the ask's id ends that round.
+  assert.match(line("| `escalation` with `stopReason`"), /On Orca, when that last message was Orca's notice, a `WAIT`, or the protocol you sent on a resume, also send the worker once, on the ask's thread: `orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: your ask is open" --body "Your ask <askId> has no reply yet, and this is not the reply\. Wait for it as protocol rule 8 says: orca orchestration ask --resume <askId> --timeout-ms 540000"`\. [^|]*when the last message was already this one, send nothing\. A worker that did anything else after that message is handled by the rest of this row\./);
+  // The protocol: every ask waits inside the command, in the part protocolhash.cjs hashes.
+  const protocol = read(path.join(skillDir, "references", "worker-spec.md")).split("## protocol.md")[1].split("\n## Task part")[0];
+  const rule8 = protocol.split("\n").find(l => l.startsWith("8. DECISIONS."));
+  assert.match(rule8, /WAITING FOR A REPLY, for every `ask` of this protocol: never end your turn while an ask of yours has no reply\./);
+  // A wait that Orca's notice ended at once printed no message id (seen in a real hub run), so the ask is sent first and names its id.
+  assert.match(rule8, /Send the `ask` as this protocol writes it: it returns at once and prints the ask's message id, and where its output tells you to end your turn, this rule comes first\. Then wait for the reply with `orca orchestration ask --resume <that message id> --timeout-ms 540000`, run in the foreground with the longest time limit your tool gives one command \(as a Claude Code worker, the Bash tool's `timeout` at its maximum\); with a shorter limit, use a `--timeout-ms` below it\. When your Orca's `ask` knows no `--resume`, your turn may end after the ask, and the reply reaches you as mail\./);
+  assert.ok(protocol.indexOf("--wait") < 0, "no ask waits with --wait");
+  // Claude Code moved the waiting command to the background to hand the worker its mail; the worker must not take that for the end of the wait.
+  assert.match(rule8, /When your tool moved the waiting command to the background to hand you that mail, the command still runs: keep your turn open until it returns \([^)]*\), never end your turn to wait for it, and start no second wait for that ask meanwhile\./);
+  // Most asks have no reply word (a decision, a split, a refused command): the developer's own answer is the reply.
+  assert.match(rule8, /Only the hub's answer is a reply: the command prints it, and where this protocol names the words a reply starts with, it starts with one of them\./);
+  // A resumed hub sends this rule to a worker that ended its turn to wait under the old one, and that mail wakes it.
+  assert.match(rule8, /An ask you sent before this rule reached you, and that no command of yours waits for now, is waited for the same way: run `ask --resume <its message id>` now; if you no longer have its id, end your turn: the hub sends it to you on the ask's thread\./);
+  // The hub keeps one askId for an item.
+  assert.match(rule8, /Keep at most one ask without a reply: before you send another, wait for the open one with `--resume`\. The one exception is `UNCOMMIT` from the hub, as the reply or as mail: it closes the open ask, so do what rule 14 says and send the new one\./);
+  // Mail during a wait is acted on, and only a PARKED or the hub's own reply by mail ends the wait.
+  assert.match(rule8, /Mail can reach you during a wait: read it with the `orca orchestration check` command Orca names, do what it says, and keep waiting unless it ends your work \(`PARKED`\) or the hub says in it that it is the reply to that ask: then act on it as on the reply, and wait for that ask no longer\./);
+  assert.match(skill, /No reply needed: carry on with what you were doing\. If an ask of yours has no reply yet and no command of yours waits for it, do not send it again: wait for its reply as rule 8 says\."/);
+  // claude-app.md replaces the rule from this heading to its end: every word about a command that waits must come after it.
+  assert.equal(protocol.split("WAITING FOR A REPLY").length, 2);
+  for (const w of ["--wait", "--resume", "ask_timeout"]) {
+    assert.ok(protocol.split("WAITING FOR A REPLY")[0].indexOf(w) < 0, w);
+    assert.ok(protocol.slice(protocol.indexOf("\n9. REBASE.")).indexOf(w) < 0, w + " after rule 8");
+  }
+  assert.ok(protocol.indexOf("\n9. REBASE.") > 0);
+  assert.match(rule8, /work on those parts after the `ask`, and start the wait once nothing else is left\.$/);
+  // No rule tells a worker to end its turn after an ask.
+  assert.doesNotMatch(protocol, /(then|and) end your turn(?! with)/);
+  assert.doesNotMatch(read(path.join(skillDir, "references", "walkthrough.md")), /sends `ask` "ready for review", and ends its turn/);
+  for (const start of ["   b. `orca orchestration ask", "14. REVIEW BEFORE EACH COMMIT."]) assert.match(protocol.split("\n").find(l => l.startsWith(start)), /and wait for the reply \(rule 8\)\./, start);
+  // The Claude app has no command that waits: its workers end the turn on a VERA ask, which is not a stop there.
+  assert.ok(read(path.join(skillDir, "references", "claude-app.md")).includes('Rule 8: in place of everything from "WAITING FOR A REPLY" to the end of the rule, write "WAITING FOR A REPLY, for every ask and question of this protocol: end your turn with it as your last text (rule 0); the hub\'s reply wakes you. An ask or question you already wrote is never written again: when a message wakes you before its reply, do what it says, then end your turn. For a decision of this rule, write the question as your last text when you reach the part it blocks." Rule 14: leave out the parenthesis about Orca\'s notice.'));
   const early = line("| On Orca, `worker_done` succeeded from a worker that did not wait for your answer");
   assert.ok(early, "no row for a worker_done that came before the answer");
   // A parked worker answers with a failed worker_done while its askId may still be set: that is cleanup's, not this row's.
