@@ -137,6 +137,17 @@ test("README tells a maintainer how to release: the version file, the PR title, 
   }
 });
 
+// CONTRIBUTING.md and .github/rulesets/main.json merge on the two checks with no approval; the release steps say the same.
+test("README's release steps ask for the checks and no approval, as the ruleset on record does", () => {
+  const text = readme();
+  const start = text.indexOf("\n## Releasing\n");
+  assert.ok(start > 0, "README has no Releasing section");
+  const section = text.slice(start, text.indexOf("\n## ", start + 1));
+  assert.doesNotMatch(section, /reviewer has approved/);
+  for (const check of ["`test (18)`", "`test (26)`"]) assert.ok(section.includes(check), `Releasing section does not name ${check}`);
+  assert.match(section, /An approval is not required/);
+});
+
 // A hub that starts or resumes says when a newer Vera is out (skills/hub/scripts/latest.cjs); the README says so, how to
 // turn it off, how a team turns Claude Code's auto-update on for everyone, and what to do after an update with a hub open.
 test("README's Update section describes the hub's update notice, its opt-out, the team setting, and the re-invocation", () => {

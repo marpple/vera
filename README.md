@@ -115,6 +115,8 @@ The dashboard opens in an Orca tab, or in the Claude desktop app's browser pane,
 
 ![The Vera hub dashboard with to-dos, the stage strip, the lanes, and the checkpoint table](docs/dashboard.png)
 
+When something new lands on that to-do list, such as a walkthrough to approve, a merge to approve, a decision, or a worker's permission prompt, the hub's sync shows a desktop notification with a sound, and one more after 10 minutes if it is still waiting. It never switches the workspace you are looking at. On macOS it uses the built-in `osascript`, so the notification comes from Script Editor: clicking it opens Script Editor, not Orca, and the first one may need you to allow notifications for Script Editor in System Settings. A Focus mode keeps it in Notification Center, with no banner or sound, unless Script Editor is allowed in that Focus. On Linux it uses `notify-send` when it is installed; elsewhere there is none, and nothing else changes. The hub's own message about a wait starts with a line such as "Waiting for you: N1 walkthrough approval", which is also what Orca's notification shows when the hub's turn ends.
+
 In Claude Code the plugin also runs a hook after every compaction: it reminds the hub of the steps it takes after a compaction, which include trimming its log. The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
 
 ### Autonomy levels
@@ -167,7 +169,7 @@ Run a hub on a repo, and with instructions, you would give an agent session anyw
 
 ### Language
 
-The dashboard and the walkthrough page show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
+The dashboard, the walkthrough page, and the hub's notifications show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
 
 ### Update
 
@@ -259,7 +261,7 @@ An install made with `npx skills` has no marketplace: run `npx skills remove hub
 For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes.
 
 1. Open a pull request that changes only the version, in both places that hold it: `version` in `.claude-plugin/plugin.json`, and `skills/hub/VERSION`, which a hub compares with `main` to tell its user that a newer version is out. Title it `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
-2. Merge it once CI passes and a reviewer has approved. `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
+2. Merge it once `test (18)` and `test (26)` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
 
    ```sh
    gh release create vX.Y.Z --target <full hash of the merge commit> --title "X.Y.Z" --generate-notes
