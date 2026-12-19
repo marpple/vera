@@ -210,6 +210,7 @@ After every event:
 | `worker-release` and done | It closes only the terminal; remove the worktree too (cleanup.md) |
 | `orca worktree rm --force` on a worktree with changes | Save them to `handoff/<branch-slug>-leftover.patch` first (cleanup.md) |
 | Editing `dashboard.html`, or copying CI or worker activity into `state.js` | Edit only `state.js` fields you own; `sync.cjs` writes live data |
+| Ending a `sync.cjs` process yourself, by any means (`pkill`, `killall`, `kill`), such as to restart a sync that seems stale: a pattern such as `sync.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data and whose notifications stop until that hub starts it again, and after a reboot the pid in `sync.pid` can belong to another program | `node <hub>/sync.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does |
 | A spec that says "see above" or relies on your chat | Workers see only their spec file; fill every slot |
 | Asking the developer which library, or how to split outside the plan approval at `low` | Decide, log it as an `answered` decision with the reason |
 | Leaving an answered question `open` | Every `open` decision is a numbered to-do on top of the dashboard: set it `answered` with its `answer` |
