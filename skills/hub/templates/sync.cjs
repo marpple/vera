@@ -221,18 +221,32 @@ const APP_WAIT_MS = 5 * 60000; // a tool call open this long may be a permission
 // A background command, agent, or workflow the worker started: its end starts the worker's next turn, so a turn that ended
 // while one runs is no stop. The transcript says so in fields, never only in text the worker could have quoted: a tool
 // result's toolUseResult names the task it started (backgroundTaskId, also for a command moved to the background after a
-// timeout; agentId or taskId with an async launch). It ends with a task notification (a prompt line, or a queued_command
-// attachment while the worker was in a turn, or only a queue-operation line when the session ended first), a task_status
-// attachment that is no longer running, a TaskOutput result that is no longer running, or a TaskStop result.
+// timeout; agentId or taskId with an async launch, or with a skill forked into the background). It ends with a task
+// notification (a prompt line, or a queued_command attachment while the worker was in a turn, or only a queue-operation
+// line when the session ended first), a task_status attachment that is no longer running, a TaskOutput result that is no
+// longer running, or a TaskStop result.
 // One with no end after an hour (an app restart ended it) no longer counts, and the worker counts as stopped from then on.
 const BG_MAX_MS = 60 * 60000;
+// The app queues the notice of a task's end (a queue-operation line) before it hands it to the worker: into the turn that
+// runs (a queued_command attachment, or a remove line), or as the prompt that starts the next turn, milliseconds later as
+// a rule, seconds later when the turn's Stop hooks run first. So a turn that ended with a notice still queued is no stop
+// for a minute. With no turn by then (the worker's session is gone) the worker stopped at the end of that minute.
+// A notice the app dropped (a dequeue line with no prompt after it, when the session ended there) stays queued here:
+// one queued more than ten minutes before the turn ended holds nothing.
+const BG_WAKE_MS = 60000, NOTICE_MAX_MS = 10 * 60000;
+const queuedAt = c => Math.max(0, ...[...c.notices.values()].filter(t => c.endedAt - t < NOTICE_MAX_MS));
 const TASK_IDS = /<task-id>([^<]+)<\/task-id>/g;
 const bgStarted = r => !r || typeof r !== "object" || Array.isArray(r) ? null
-  : r.backgroundTaskId || ((r.isAsync || r.status === "async_launched") && (r.agentId || r.taskId)) || null;
-function bgEnded(c, text) {
+  : r.backgroundTaskId || ((r.isAsync || r.status === "async_launched" || (r.status === "forked" && r.background === true)) && (r.agentId || r.taskId)) || null;
+// The app's notice that tasks ended. queued: the time it was queued, and it waits for the worker; 0: the worker has it.
+function bgEnded(c, text, queued) {
   text = String(text || "");
   if (!text.includes("<task-notification>")) return; // only the app's own notice, never a message that quotes a task id
-  for (const m of text.matchAll(TASK_IDS)) c.bg.delete(m[1].trim());
+  for (const m of text.matchAll(TASK_IDS)) {
+    const id = m[1].trim();
+    c.bg.delete(id);
+    if (queued) c.notices.set(id, queued); else c.notices.delete(id);
+  }
 }
 const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+=\S+)*)\s*(?::\s*(.*))?$/;
 const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "worker_done" }; // VERA kind → Orca type
@@ -284,7 +298,7 @@ const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reas
 function readTranscript(file) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), vera: [], turnVera: null };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null };
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -298,12 +312,14 @@ function readTranscript(file) {
       let o; try { o = JSON.parse(line); } catch { continue; }
       if (o.type === "attachment" && o.attachment) { // the app's notes in the transcript: only how background work ended matters here
         const a = o.attachment;
-        if (a.type === "queued_command") bgEnded(c, typeof a.prompt === "string" ? a.prompt : JSON.stringify(a.prompt || ""));
+        if (a.type === "queued_command") bgEnded(c, typeof a.prompt === "string" ? a.prompt : JSON.stringify(a.prompt || ""), 0);
         if (a.type === "task_status" && a.taskId && a.status && a.status !== "running") c.bg.delete(String(a.taskId));
         continue;
       }
-      if (o.type === "queue-operation") { // a notice queued for a turn that never came
-        if (o.operation === "enqueue") bgEnded(c, typeof o.content === "string" ? o.content : JSON.stringify(o.content || ""));
+      if (o.type === "queue-operation") { // a notice the app queues (the prompt that starts the next turn follows, or never comes) or takes into the turn
+        const text = typeof o.content === "string" ? o.content : JSON.stringify(o.content || "");
+        if (o.operation === "enqueue") bgEnded(c, text, ms(o.timestamp) || c.at || 1);
+        else if (o.operation === "remove") bgEnded(c, text, 0);
         continue;
       }
       if (o.type !== "assistant" && o.type !== "user") continue;
@@ -326,7 +342,7 @@ function readTranscript(file) {
         }
         const text = typeof content === "string" ? content : arr(content).filter(b => b.type === "text").map(b => b.text || "").join("");
         const from = typeof o.origin === "string" ? o.origin : o.origin && o.origin.kind;
-        if (from === "task-notification") bgEnded(c, text);
+        if (from === "task-notification") bgEnded(c, text, 0);
         if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; } // an interrupt ends the turn
         else if (from === "peer") { c.ended = false; c.turnVera = null; } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
         else if (!o.isMeta && !/^\s*<(command-name|local-command-)/.test(text)) {
@@ -387,6 +403,8 @@ function syncAppWorkers(S, errors) {
         say: c.say,
         background: bg.length - gone.length, // background commands, agents, and workflows still running
         bgGoneAt: gone.length ? new Date(Math.max(...gone)).toISOString() : null, // the latest a task with no end stopped counting
+        // A notice of a task's end still queued for the worker after its turn ended: the later of the two times
+        wakeFrom: c.ended && c.endedAt && queuedAt(c) ? new Date(Math.max(c.endedAt, queuedAt(c))).toISOString() : null,
         tool: open ? `${open.name}${arg ? `: ${oneLine(arg, 80)}` : ""}` : null,
         wait: open && open.t && Date.now() - open.t >= APP_WAIT_MS ? { source: "transcript", since: open.t, reason: null } : null
       };
@@ -417,7 +435,7 @@ function appPending(S, vera) {
 const veraLine = v => `${v.at} VERA ${v.kind} ${v.item}${v.phase ? ` phase=${v.phase}` : ""}${v.outcome ? ` outcome=${v.outcome}` : ""}: ${oneLine(v.subject, 200)}` +
   (v.body ? "\n" + (v.body.length > 4000 ? `${v.body.slice(0, 4000)}\n… (cut here: read the rest with list_events)` : v.body).split("\n").map(l => `    ${l}`).join("\n") : "");
 const WAITS_ON_HUB = new Set(["ask", "question", "done"]);
-function waitLines(S, workers, vera) {
+function waitLines(S, workers, vera, now = Date.now()) {
   const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
   const after = ms(S.lastMsgAt);
   const out = vera.filter(v => ids.has(v.item) && ms(v.at) > after).sort((a, b) => ms(a.at) - ms(b.at)).map(veraLine);
@@ -425,9 +443,13 @@ function waitLines(S, workers, vera) {
   // unless a background command, agent, or workflow it started still runs: that one's end starts its next turn.
   // A task with no end stops counting after an hour, and the worker stopped then: the line takes that time, so a hub that
   // handled another worker's line in that hour (lastMsgAt past the turn's end) still hears of it.
+  // A notice still queued starts the next turn within moments: no stop for BG_WAKE_MS, and with no turn by then the line
+  // takes the time that wait ran out, for the same reason.
   for (const [item, w] of Object.entries(workers)) {
     if (!ids.has(item) || w.state !== "idle" || w.background || WAITS_ON_HUB.has(w.turnKind) || !w.endedAt) continue;
-    const at = w.bgGoneAt && ms(w.bgGoneAt) > ms(w.endedAt) ? w.bgGoneAt : w.endedAt;
+    const woke = w.wakeFrom ? ms(w.wakeFrom) + BG_WAKE_MS : 0; // when the queued notice had started no turn
+    if (woke > now) continue;
+    const at = [w.bgGoneAt, woke ? new Date(woke).toISOString() : null].reduce((a, b) => b && ms(b) > ms(a) ? b : a, w.endedAt);
     if (ms(at) > after) out.push(`${at} stopped ${item}: ${w.say || ""}`);
   }
   return out;
