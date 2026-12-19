@@ -28,11 +28,15 @@ function repo() {
   write("tests/a.test.cjs", "// a\n");
   commit("base");
   git("checkout", "-q", "-b", "pr");
+  // body: the PR body as PR_BODY, or { event } to hand the script an event file instead, as the workflow does.
   const run = (body, base = git("rev-parse", "main"), head = git("rev-parse", "HEAD")) => {
-    const r = spawnSync(process.execPath, [script], {
-      cwd: dir, encoding: "utf8",
-      env: { PATH: process.env.PATH, HOME: os.tmpdir(), PR_BODY: body, BASE_SHA: base, HEAD_SHA: head },
-    });
+    const env = { PATH: process.env.PATH, HOME: os.tmpdir(), BASE_SHA: base, HEAD_SHA: head };
+    if (body && typeof body === "object") {
+      env.GITHUB_EVENT_PATH = path.join(dir, "..", `${path.basename(dir)}-event.json`);
+      fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(body.event));
+      made.push(env.GITHUB_EVENT_PATH);
+    } else env.PR_BODY = body;
+    const r = spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8", env });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
   return { dir, git, write, commit, run };
@@ -151,4 +155,127 @@ test("the check refuses to judge without the base and the head", () => {
   const res = r.run(body("x"), "", "");
   assert.strictEqual(res.code, 1, res.out);
   assert.match(res.out, /BASE_SHA/);
+});
+
+test("a line moved after the run, or a change of spaces only, needs a new run", () => {
+  for (const [ran, after] of [
+    ["one\ntwo\nNEW step\nthree\nfour\nfive\nsix\nseven\n", "one\ntwo\nthree\nfour\nfive\nNEW step\nsix\nseven\n"],
+    ["one\ntwo\nnever merge it\nfour\nfive\nsix\nseven\n", "one\ntwo\nnevermerge it\nfour\nfive\nsix\nseven\n"],
+  ]) {
+    const r = repo();
+    r.write("skills/hub/SKILL.md", ran);
+    const named = r.commit("the change the hub ran");
+    r.write("skills/hub/SKILL.md", after);
+    r.commit("after the run");
+    const res = r.run(body("### Sandbox run", "", `Ran on: ${named}`, "The hub merged it."));
+    assert.strictEqual(res.code, 1, res.out);
+    assert.match(res.out, /differ/);
+  }
+});
+
+test("a merge of main into the pull request, and a rebase over an edit next to the change, keep the run valid", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "one\ntwo\nTHREE\nfour\nfive\nsix\nseven\n");
+  const ran = r.commit("change");
+  r.git("checkout", "-q", "main");
+  // Within the three lines of context a patch carries, but not next to the change, so git merges it.
+  r.write("skills/hub/SKILL.md", "ONE\ntwo\nthree\nfour\nfive\nsix\nseven\n");
+  r.commit("main edits a line near the change");
+  r.git("checkout", "-q", "pr");
+  r.git("merge", "-q", "--no-edit", "main");
+  let res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+  assert.strictEqual(res.code, 0, res.out);
+  r.git("reset", "-q", "--hard", ran);
+  r.git("rebase", "-q", "main");
+  res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("a run whose change conflicts with the pull request's base, or that shares no history with it, does not count", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "one\ntwo\nTHREE\nfour\nfive\nsix\nseven\n");
+  const ran = r.commit("change");
+  r.git("checkout", "-q", "main");
+  r.write("skills/hub/SKILL.md", "one\ntwo\nthree, said otherwise\nfour\nfive\nsix\nseven\n");
+  r.commit("main rewrites the same line");
+  r.git("checkout", "-q", "pr");
+  r.git("rebase", "-q", "-X", "theirs", "main");
+  let res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /conflict/);
+  r.git("checkout", "-q", "--orphan", "lone");
+  r.git("rm", "-q", "-r", "-f", ".");
+  r.write("skills/hub/SKILL.md", "one\ntwo\nTHREE\nfour\nfive\nsix\nseven\n");
+  const lone = r.commit("no shared history");
+  r.git("checkout", "-q", "pr");
+  res = r.run(body("### Sandbox run", "", `Ran on: ${lone}`, "The hub merged it."));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /shares no history/);
+  assert.doesNotMatch(res.out, /at .*\.cjs:\d+/, "the script threw instead of saying why");
+});
+
+test("a release names a run of its head's files: the same version change on an older base does not count", () => {
+  const r = repo();
+  r.git("checkout", "-q", "main");
+  r.write("skills/hub/VERSION", "0.1.0\n");
+  r.commit("a version on main");
+  r.git("checkout", "-q", "-B", "pr");
+  r.write("skills/hub/VERSION", "0.2.0\n");
+  const ran = r.commit("release 0.2.0");
+  let res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub ran the release branch."));
+  assert.strictEqual(res.code, 0, res.out);
+  r.git("checkout", "-q", "main");
+  r.write("skills/hub/references/merging.md", "a rule that changed on main\n");
+  r.commit("main moves under skills/");
+  r.git("checkout", "-q", "pr");
+  r.git("rebase", "-q", "main");
+  res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub ran the release branch."));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /a release names a run/);
+  res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, `Ran on: ${r.git("rev-parse", "HEAD")}`, "The hub ran it again."));
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("the body comes from the event file when PR_BODY is not set, and an empty body has no part", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "changed\n");
+  const head = r.commit("change");
+  let res = r.run({ event: { pull_request: { body: null } } });
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /no "### Sandbox run" part/);
+  res = r.run({ event: { pull_request: { body: body("### Sandbox run", `Ran on: ${head}`, "The hub merged it.") } } });
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("a part GitHub hides behind an unclosed comment does not count, and a level 4 heading inside the part does not end it", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "changed\n");
+  const head = r.commit("change");
+  let res = r.run(body("<!-- a note never closed", "### Sandbox run", `Ran on: ${head}`, "The hub merged it."));
+  assert.strictEqual(res.code, 1, res.out);
+  res = r.run(body("### Sandbox run", `Ran on: ${head}`, "#### What the hub printed", "merged #12"));
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("a commit the clone lacks is fetched from origin before it is judged", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "changed\n");
+  r.commit("change");
+  const origin = fs.mkdtempSync(path.join(os.tmpdir(), "vera-sandboxcheck-origin-"));
+  made.push(origin);
+  execFileSync("git", ["clone", "-q", "--bare", r.dir, origin]);
+  // The run's commit lives only on origin: another clone pushes it, and this one never fetched it.
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "vera-sandboxcheck-other-"));
+  made.push(other);
+  execFileSync("git", ["clone", "-q", "-b", "pr", origin, other]);
+  const og = (...args) => execFileSync("git", args, { cwd: other, encoding: "utf8" }).trim();
+  og("config", "user.email", "test@example.com");
+  og("config", "user.name", "test");
+  og("commit", "-q", "--allow-empty", "-m", "the commit the hub ran, pushed elsewhere");
+  const ran = og("rev-parse", "HEAD");
+  og("push", "-q", "origin", "HEAD:refs/heads/run");
+  r.git("remote", "add", "origin", origin);
+  assert.throws(() => r.git("cat-file", "-e", ran));
+  const res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+  assert.strictEqual(res.code, 0, res.out);
 });
