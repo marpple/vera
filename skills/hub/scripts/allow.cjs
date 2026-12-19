@@ -36,17 +36,24 @@ const MEDIUM = {
 };
 // At high, a bare tool name allows every use of it, so every command and edit runs without a prompt, outside the
 // working directories too. Nothing asks, so a worker never waits for the developer: what high keeps out is refused
-// instead. That is medium's deny list, the rm forms medium asks about, and a push to main or master (the hub runs
-// every merge), with --mirror, --all and --branches, which push them too (--mirror forces it). The protocol's own
-// pushes and gh pr create stay allowed. What still asks: the developer's own ask rules, Claude Code's protected
-// paths, an rm of a critical path, and tools no rule here names (MCP).
+// instead. That is medium's deny list, the rm forms medium asks about, a force push with -f bundled with other
+// flags (the Codex FORCE list), gh pr merge with -R or --repo before pr, and a push to main or master (the hub runs
+// every merge), with --mirror, --all and --branches, which push them too (--mirror forces it); the pushes also with
+// git -C <path> push. gh * pr merge * is not written: it would refuse the protocol's gh pr create of a PR whose title
+// holds "pr merge". The protocol's own pushes and gh pr create stay allowed. What still asks: the developer's own
+// ask rules, Claude Code's protected paths, an rm of a critical path, and tools no rule here names (MCP).
+const PUSH_FLAGS = ["--force", "-f", "-fu", "-uf", "-fd", "-df", "-fq", "-qf", "-fv", "-vf", "--mirror", "--all", "--branches"];
 const HIGH = {
   allow: ["Bash", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"],
   ask: [],
-  deny: [...MEDIUM.deny, ...MEDIUM.ask.filter((r) => r.startsWith("Bash(rm ")),
-    ...["main", "master"].flatMap((b) => [` ${b}`, `:${b}`, `:refs/heads/${b}`, ` refs/heads/${b}`])
-      .flatMap((t) => [`Bash(git push *${t})`, `Bash(git push *${t} *)`]),
-    ...["--mirror", "--all", "--branches"].flatMap((f) => [`Bash(git push ${f} *)`, `Bash(git push * ${f})`, `Bash(git push * ${f} *)`])],
+  deny: [...new Set([...MEDIUM.deny, ...MEDIUM.ask.filter((r) => r.startsWith("Bash(rm ")),
+    "Bash(gh * pr merge)", "Bash(gh -R* pr merge *)", "Bash(gh --repo* pr merge *)",
+    // A trailing " *" matches the bare command only when it is the rule's one wildcard, so git -C * push needs the bare form too.
+    ...["git push", "git -C * push"].flatMap((p) => [
+      ...PUSH_FLAGS.flatMap((f) => [`Bash(${p} ${f} *)`, `Bash(${p} * ${f})`, `Bash(${p} * ${f} *)`, ...(p.includes("*") ? [`Bash(${p} ${f})`] : [])]),
+      `Bash(${p} * +*)`,
+      ...["main", "master"].flatMap((b) => [` ${b}`, `:${b}`, `:refs/heads/${b}`, ` refs/heads/${b}`])
+        .flatMap((t) => [`Bash(${p} *${t})`, `Bash(${p} *${t} *)`])])])],
 };
 const RULES = { medium: MEDIUM, high: HIGH };
 const KEYS = ["allow", "ask", "deny"];

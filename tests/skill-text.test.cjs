@@ -161,10 +161,15 @@ test("the stop list at High holds exactly the three stops a revert cannot undo",
   for (const part of ["You do these by yourself, and each is a decision taken alone (below), with the item and the reason:",
     "you merge a PR that changes what guards the run or the repo (CI workflows in `.github/workflows`, CODEOWNERS, branch protection, or a repo rule document you read your instructions from);",
     'you merge with `--admin` where [references/merging.md](references/merging.md), "At High", allows it;',
-    'you overrule a finding that blocked twice ([references/review.md](references/review.md), "After the verdict", step 6);',
+    'you overrule a finding that is not severe after it blocked twice, where a severe one sets the item `blocked` ([references/review.md](references/review.md), "After the verdict", step 6);',
     "and you merge before a step the repo requires, or while what a merge sets off or what the repo requires before one is `unknown` or missing from `spec.md`, after you did the steps its documents describe that you can run yourself, never one they do not",
-    "A force push is `--force-with-lease`, which needs no decision: a worker is refused a plain one"])
+    "A force push is `--force-with-lease`, which needs no decision: a worker is refused a plain one",
+    // A guard change can also be a change of secrets or permission scopes, which stays a stop.
+    "A guard change that also changes secrets or permission scopes (a workflow's `permissions:` block, a ruleset file) is not one of these: it is the third stop of the list."])
     assert.ok(alone[1].includes(part), `"At High, without asking" does not say: ${part}`);
+  // The stop list is checked before every step the hub runs, not only merges and deploys, and a worker asks before one.
+  assert.ok(section.includes('**Stop list at High.** Check it before each merge, each deploy step, and each step the repo requires before a merge that you run yourself ([references/merging.md](references/merging.md), "At High"); a worker asks you before one (protocol rule 13).'),
+    "the stop list is not checked before each step the hub runs, or a worker's ask is not named");
   assert.match(section, /\*\*Decisions you take alone\*\* \(High\): record `\{ status: "answered", by: "hub", answer, items \}`, put the reason in `log`, and list them in the final report\./);
   // The level outranks a rule to ask, never one that forbids.
   assert.match(section, /\*\*Precedence\.\*\* The level outranks this skill's approval steps and a repo document's rule to ask for confirmation\. It never outranks the stop list, or a repo document's rule that forbids an action \(such as one that forbids `--admin`\): an item that needs that action is `blocked`, and you report it\./);
@@ -189,11 +194,16 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   const tell = section.match(/\n\*\*Telling the developer what High allows\.\*\* ([^\n]*)/);
   assert.ok(tell, "SKILL.md has no 'Telling the developer what High allows' paragraph");
   for (const part of ["When the developer chooses `high`, at the start ([references/start.md](references/start.md), step 3) or as a change later, the message that confirms it says this once, as a statement with nothing to answer:",
-    "workers run every command and edit without a prompt (a Codex worker, what its own approval settings allow), and are refused `gh pr merge`, a push to `main` or `master`, a plain force push, and an `rm` that may leave their worktree;",
-    "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review, and before a step the repo requires that you cannot do yourself;",
-    "you answer product decisions by your recommendation and overrule a finding that blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
-    "Say too that their own ask and deny rules still prompt a worker, and that whether your own session asks them depends on how they started it."])
+    "workers run every command and edit without a prompt (a Codex worker, what its own approval settings allow: it never prompts only when Orca starts it with `--ask-for-approval never`), and reach whatever the developer's account can;",
+    "they are refused `gh pr merge`, a push to `main` or `master`, a plain force push, and an `rm` that may leave their worktree, by the text of the command only, so one inside a wrapper or a script runs;",
+    "a worker asks you before a step of the stop list;",
+    "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review (which passes over a required CODEOWNERS review and the required reviewers too), and before a step the repo requires that you cannot do yourself;",
+    "you answer product decisions by your recommendation and overrule a finding that is not severe after it blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
+    // Deny rules refuse; only ask rules prompt.
+    "Say too that their own deny rules still refuse and their own ask rules still prompt a worker, and that whether your own session asks them depends on how they started it."])
     assert.ok(tell[1].includes(part), `the paragraph does not say: ${part}`);
+  // allow-list.md says the hub tells the developer these: each one is in the paragraph.
+  assert.match(read(path.join(refDir, "allow-list.md")), /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\) runs without a prompt, where at `medium` it asks: a worker runs as the developer and can reach what their account can\. The hub says so when the developer chooses `high`/);
   const choosing = section.split("\n").find((l) => l.startsWith("**Choosing and changing.**"));
   assert.ok(choosing.includes('raising to `high`, confirm it as "Telling the developer what High allows" says.'), "a level change to high does not tell the developer");
   const start = read(path.join(refDir, "start.md"));
@@ -205,6 +215,11 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   assert.ok(start.includes('"* High stops and asks only before deleting data, spending money, or changing secrets or permissions; once you choose it, the hub tells you what it and its workers do without asking"'));
   const readme = read(path.join(root, "README.md"));
   assert.ok(readme.includes("At High the hub stops only for what reverting a merge cannot undo: dropping data, spending money, and changing secrets or permission scopes, and waits for your answer."));
+  assert.ok(readme.includes("and overrules a review finding that blocked twice unless it is severe (lost data, a security hole, a risk), which stops that PR. A worker asks the hub before a step that drops data, spends money, or changes secrets, and the hub asks you."));
+  // The High refusals in the README hold for Claude Code workers; Codex workers differ, and the table says so.
+  const high = readme.split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
+  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its prompts, and follow their own approval settings for the rest"),
+    "the README's High cell does not say Codex workers differ");
   assert.ok(readme.includes("When you choose High, the hub tells you once what it and its workers will do without asking, and what still stops."));
 });
 
@@ -214,22 +229,37 @@ test("at high the hub merges with --admin by itself only when a required review 
   const merging = read(path.join(refDir, "merging.md"));
   const atHigh = merging.match(/\n## At High\n([\s\S]*?)(?=\n## )/)[1];
   for (const part of ["Merge with `--admin` only when the preflight passes and the one rule of the base branch the PR does not meet is a required approving review: `reviewDecision` is `REVIEW_REQUIRED`, never `CHANGES_REQUESTED`.",
-    "`gh api repos/<owner>/<repo>/rules/branches/<base>` and, when it answers, `gh api repos/<owner>/<repo>/branches/<base>/protection`",
-    "Each required status check shows success at S in `statusCheckRollup`. Look for each by its name: a required check that never reported is not in the rollup at all.",
-    "When the rules require conversation resolution, no review thread is unresolved:",
-    "No document of the repo forbids `--admin`",
+    // Every page of the rulesets, and the classic protection's required checks without admin.
+    "`gh api --paginate repos/<owner>/<repo>/rules/branches/<base>`", "`gh api repos/<owner>/<repo>/branches/<base> --jq .protection` (no admin needed)",
+    "When the rulesets call or the branch call fails (403, 404, or no answer), you cannot see the rules: the item is `blocked`.",
+    "When the protection call does not answer and the branch shows protection enabled, check the up-to-date and conversation rules below as if both were required.",
+    // A required check passes as mergecheck.cjs counts it.
+    "- Each required status check has reported at S with a conclusion that counts as passed, `SUCCESS`, `NEUTRAL`, or `SKIPPED`, as `mergecheck.cjs` counts it. Look for each by its name in `statusCheckRollup`: a required check that never reported is not in the rollup at all.",
+    "- When the rules require the branch to be up to date (`strict_required_status_checks_policy` in a ruleset, `strict` in the protection), `git -C <repo path> merge-base --is-ancestor origin/<base> S` exits 0 after the preflight's fetch.",
+    "- When the rules require conversation resolution, no review thread is unresolved, on every page: `gh api graphql --paginate",
+    "reviewThreads(first:100,after:$endCursor){nodes{isResolved}pageInfo{hasNextPage endCursor}}",
+    "- The branch requires nothing else that S does not meet: no merge queue (`--admin` skips it), and no deployment or signed commits that S lacks.",
+    "- No document of the repo forbids `--admin`",
     "When one of these fails, or the merge with `--admin` fails (the account cannot bypass), set the item `blocked` and report it with the reason. Record each bypass as a decision taken alone, with the item, its walkthrough round, and S."])
     assert.ok(atHigh.includes(part), `merging.md, 'At High', does not say: ${part}`);
+  assert.ok(read(path.join(skillDir, "scripts", "mergecheck.cjs")).includes('const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"]'),
+    "mergecheck.cjs counts other conclusions as passed: say the same in merging.md");
+  // Every step the hub runs at high is checked against the stop list first.
+  assert.ok(atHigh.includes("then run the deploy steps the repo documents (its rule documents or a deploy document the spec names), checking the stop list before each; never invent a step."),
+    "merging.md, 'At High', does not check the stop list before each deploy step");
+  assert.ok(atHigh.includes("Do each of those steps that the repo's documents describe and you can run yourself, as they describe it, checking the stop list before each as for a deploy step, and never one they do not;"),
+    "merging.md, 'At High', runs a required step without checking the stop list");
   // A required step or an unknown line no longer stops a high hub.
-  assert.ok(atHigh.includes("ask nobody. Do each of those steps that the repo's documents describe and you can run yourself, as they describe it, and never one they do not; then merge, and record a decision taken alone"),
+  assert.ok(atHigh.includes("ask nobody. Do each of those steps that the repo's documents describe and you can run yourself,") && atHigh.includes("then merge, and record a decision taken alone"),
     "merging.md, 'At High', does not merge past a required step it cannot do");
   assert.doesNotMatch(atHigh, /is such a hit/);
   assert.match(merging, /At `high` you ask neither: "At High" below decides\./);
   const sets = merging.match(/\n## What a merge sets off\n([\s\S]*?)(?=\n## )/)[1];
   assert.match(sets, /Merging without the step is the developer's choice, and only theirs below `high` \(at `high` you decide it: "At High"\)/);
   assert.match(sets, /A step is done only when the developer says so \("it is checked", "the data team signed off"\), or at `high` when you did it yourself as its document describes \("At High"\)\./);
-  // A twice-blocking finding no longer stops a high hub either.
-  assert.match(read(path.join(refDir, "review.md")), /At `high`, overrule it in that case too, severe or not: record it as step 5 says and as a decision taken alone \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Decisions you take alone"\), and never set the item `blocked` for it\./);
+  // A twice-blocking finding no longer stops a high hub, unless it is severe: that item is blocked and reported.
+  assert.ok(read(path.join(refDir, "review.md")).includes('At `high`, overrule one that is not severe in that case too, technical or not: record it as step 5 says and as a decision taken alone ([SKILL.md](../SKILL.md), "Decisions you take alone"). A severe one sets the item `blocked` at `high` too, with no question: report it ("When the developer hears from you"), and the other items go on.'),
+    "review.md, step 6, overrules a severe finding at high");
 });
 
 test("the worker protocol has the autonomy level slot", () => {
@@ -257,24 +287,85 @@ test("protocol rule 13 tells a worker the gh pr create form that runs without a 
 // A worker that started under the old rule 13 uses the forms it lists, which still run, so the rule holds for it too.
 test("protocol rule 13 tells a worker at high what runs and what is refused, and keeps the forms it lists", () => {
   const rule = read(path.join(refDir, "worker-spec.md")).match(/\n13\. AUTONOMY: ([^\n]*)/)[1];
-  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` in any form, a push to `main` or `master`, a plain force push (`-f`, `--force`, a `+<ref>`), and `rm` of a path with `/` first, `..`, `~`, or `$`, or that names `.git`."),
+  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main` or `master`, a plain force push (`-f` alone or bundled with other flags, `--force`, a `+<ref>`), each of these pushes as `git -C <path> push` too, and `rm` of a path with `/` first, `..`, `~`, or `$`, or that names `.git`."),
     "rule 13 does not give the high case");
   assert.ok(rule.includes("Push, open the PR, and delete its body file with the forms above all the same: they are the forms the hub expects at every level."), "rule 13 lets a worker at high drop the listed forms");
   assert.ok(rule.includes("As a Codex worker at high, what asks at medium is refused, a `gh pr create` that names a repo runs, and a command no rule names follows Codex's own approval settings."),
     "rule 13 does not give the Codex case at high");
   // The SKILL.md table names the same refusals.
   const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
-  assert.ok(row.includes("pre-allowed: every command and edit") && row.includes("Refused, never asked: `gh pr merge` in any form, a push to `main` or `master`")
-    && row.includes("a plain force push (`-f`, `--force`, a `+<ref>`), and `rm` of a path with `/` first, `..`, `~`, `$`, or `.git` ([references/allow-list.md](references/allow-list.md))"),
+  assert.ok(row.includes("pre-allowed: every command and edit") && row.includes("Refused, never asked, by the text of the command: `gh pr merge` (`-R` or `--repo` before `pr` included); a push to `main` or `master`")
+    && row.includes("a plain force push (`-f` alone or bundled with other flags, `--force`, a `+<ref>`), `git -C <path> push` included; and `rm` of a path with `/` first, `..`, `~`, `$`, or `.git` ([references/allow-list.md](references/allow-list.md))"),
     "the High column of the table does not say what runs and what is refused");
+  // A Codex worker's rules cannot allow every command: the cell says what it gets instead.
+  assert.ok(row.trim().endsWith("A Codex worker is pre-allowed only Medium's forms, and what asks there is refused, except a PR in another repo, which runs; any other command follows its own approval settings"),
+    "the High column does not give the Codex case");
+  // Nothing claims a refusal that matches command text catches every form.
+  assert.deepStrictEqual([...docs(), path.join(root, "README.md")].filter((f) => /gh pr merge` in any form/.test(read(f))).map((f) => path.relative(root, f)), []);
   assert.doesNotMatch(row, /as Medium/);
   const allow = read(path.join(refDir, "allow-list.md"));
   assert.match(allow, /\*\*What each level writes\.\*\*/);
   assert.match(allow, /At `high`, nothing asks, so no worker waits for a developer who is not there/);
   assert.match(allow, /No Codex rule can allow every command: a command no rule names follows the worker's own approval settings/);
   assert.match(allow, /`--ask-for-approval never` in Orca's agent settings; the hub never edits those/);
-  assert.match(allow, /What still asks a Claude Code worker at `high`: the developer's own ask rules/);
+  // Everything that still prompts a worker at high, so the developer knows what can still wait on them.
+  for (const part of ["What still asks a Claude Code worker at `high`: the developer's own ask rules (below); an edit of a protected path such as `.git` or `.claude`; an `rm` of a critical path (the root, the home folder, the working folder),",
+    'a command Claude Code flags "Dangerous rm operation not ruled out", which "You can\'t approve … with a `Bash` or `Bash(*)` allow rule" (code.claude.com/docs/en/permission-modes);',
+    "an MCP tool, which no rule allows for every server; and a network prompt of a sandbox.",
+    'In auto mode the allow rules of `high` do not decide: "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped, including: Blanket `Bash(*)`"',
+    "so Claude Code's classifier decides each command, and the deny rules still refuse. On the Claude app a worker inherits the hub's mode ([claude-app.md](claude-app.md))"])
+    assert.ok(allow.includes(part), `allow-list.md does not say: ${part}`);
   assert.match(allow, /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\) runs without a prompt, where at `medium` it asks/);
+});
+
+// Review of #142: the stop list was only the hub's own check, and a worker at high runs every command without a prompt,
+// so a worker could drop production data, spend money, or change a secret with nothing stopping it.
+test("a worker at high asks the hub before a step of the stop list, and the hub makes it a stop-list hit", () => {
+  const rule = read(path.join(refDir, "worker-spec.md")).match(/\n13\. AUTONOMY: ([^\n]*)/)[1];
+  assert.ok(rule.includes("At high, as any worker, before a command that changes data outside your worktree and its test fixtures for good (a production or shared database, deleting remote data), spends money, or changes secrets or permission scopes (`gh secret set`, cloud IAM, `terraform apply`, and the like), do not run it: `orca orchestration ask --question \"<item-id>: STOP LIST: <the command>; <why the item needs it>\"`, wait for the reply as rule 8 says, and run it only when the reply tells you to."),
+    "rule 13 lets a worker at high run a step of the stop list");
+  // A worker that started under the rule without this sentence learns it on a resume: it says what it already ran.
+  assert.ok(rule.includes("If you ran one before this sentence reached you, name it in your next message to the hub."), "rule 13 does not hold for a worker that started under the old text");
+  const question = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| `question` from a worker"));
+  assert.ok(question.includes('A `STOP LIST:` question (protocol rule 13: a worker at `high` asks before a step of the stop list) is a stop-list hit ("Stop list at High"), at whatever level the hub is now: an `open` decision with the command and the worker\'s reason, a to-do for the developer, approved only by an answer that names the step (merging.md, "Approval"); then `reply` with their answer, never before it.'),
+    "the question row does not make a worker's STOP LIST question a to-do for the developer");
+});
+
+// Review of #142: a hub already at high resumed after the update with the wider rules and was never told, and "once"
+// did not survive a compaction. The telling is recorded in state.js, and a resume at high without the record tells first.
+test("a hub that reached high without being told what it allows tells the developer on its resume, before the allow list widens", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  assert.ok(skill.includes('Then record that you said it: `{ id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "<what you said, in one line>" }`, with no `items`, so `archive.cjs` never moves it (a new hub adds it when it builds `state.js`; a later telling replaces it).'),
+    "the telling is not recorded in state.js");
+  const resume = skill.slice(skill.indexOf("   **Resume** an existing hub:"), skill.indexOf("**A newer Vera.**"));
+  const told = resume.indexOf("   - What High allows, before the allow list. At `high`, with no `HIGH-TOLD` decision in `state.js` (the hub reached `high` before this rule, at its start or by a later change, and nobody told the developer what it now allows), tell the developer what High allows and record it (\"Telling the developer what High allows\"), before the next bullet rewrites any worker's rules.");
+  const allow = resume.indexOf("   - Allow list, after the worker list is reconciled.");
+  assert.ok(told > 0, "a resume at high does not tell a developer who was never told");
+  assert.strictEqual(allow - told, resume.slice(told).indexOf("\n") + 1, "the telling is not the bullet right before the allow list's rewrite");
+});
+
+// Review of #142: the level outranks a rule to ask and never a rule that forbids. The hub must tell the two apart in a
+// repo's own words: "never merge without approval" asks for a confirmation, "do not use --admin" forbids.
+test("Precedence tells a rule that forbids from a rule to ask by what an answer would change", () => {
+  const section = read(path.join(skillDir, "SKILL.md")).match(/\n## Autonomy levels\n([\s\S]*?)(?=\n## )/)[1];
+  const p = section.split("\n").find((l) => l.startsWith("**Precedence.**"));
+  assert.ok(p.includes('Tell them apart by what an answer would change: a rule that forbids holds whatever anyone answers ("do not use `--admin`", "never force-push `main`"); a rule that lets the action happen once someone confirms it ("never merge without approval", "ask before you merge") is a rule to ask.'),
+    "Precedence does not say how to tell a prohibition from a rule to ask");
+  assert.ok(p.indexOf("never outranks the stop list") < p.indexOf("Tell them apart"));
+});
+
+// Review of #142: at high the developer is out of the loop, so a decision that is the hub's own never waits on them.
+test("at high the hub waits on the developer for none of its own decisions", () => {
+  const review = read(path.join(refDir, "review.md"));
+  assert.ok(review.includes("   - A product question goes to the developer. At `high`, decide it by your recommendation and record it as a decision taken alone.\n"),
+    "review.md sends a product question to the developer at high");
+  const merging = read(path.join(refDir, "merging.md"));
+  assert.ok(merging.includes('- `mergeStateStatus: BEHIND`: say so. After approval (at `high`, at once, with nothing to say: "At High"), run `gh pr update-branch <n>`,'),
+    "merging.md waits on the developer for a branch that is behind at high");
+  assert.ok(merging.includes("offer to have the setting turned off while the stack exists; at `high`, offer nothing and say it in the final report."),
+    "merging.md offers the developer a setting change at high");
+  assert.ok(read(path.join(refDir, "cleanup.md")).includes('Items that build on it: ask the developer whether they wait or go too. At `high`, decide it yourself, record it as a decision taken alone ([SKILL.md](../SKILL.md), "Decisions you take alone"), and report it.'),
+    "cleanup.md asks the developer about an item that builds on a parked one at high");
 });
 
 test("cleanup removes and checks the allow list", () => {

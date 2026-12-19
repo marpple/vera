@@ -159,7 +159,12 @@ const HIGH_REFUSED = ["gh pr merge", "gh pr merge 12", "gh pr merge 12 --squash"
   "git push origin main --force-with-lease", "git push origin :main", "git push origin --delete master", "git push --mirror",
   "git push origin --all", "git push --branches origin",
   "git push --force", "git push -f origin x", "git push origin x --force", "git push origin +x", "git push -u origin +HEAD:feat/x",
-  "rm -rf /", "rm -rf /tmp/x", "rm ../other/file", "rm -r ~/x", "rm $DIR/x", "rm -rf .git", "rm -r .git/hooks", "rm -rf ./.git"];
+  "rm -rf /", "rm -rf /tmp/x", "rm ../other/file", "rm -r ~/x", "rm $DIR/x", "rm -rf .git", "rm -r .git/hooks", "rm -rf ./.git",
+  // gh takes -R before pr; -f bundled with other flags is the Codex FORCE list; git -C <path> push is a push all the same.
+  "gh -R o/r pr merge", "gh -R o/r pr merge 12 --squash", "gh -Ro/r pr merge 12", "gh --repo o/r pr merge 12", "gh --repo=o/r pr merge",
+  ...["-fu", "-uf", "-fd", "-df", "-fq", "-qf", "-fv", "-vf"].flatMap((f) => [`git push ${f} origin x`, `git push origin x ${f}`, `git push origin ${f} x`]),
+  "git -C ../wt push origin main", "git -C ../wt push origin HEAD:master", "git -C ../wt push -f", "git -C ../wt push --force origin x",
+  "git -C ../wt push origin +x", "git -C ../wt push --mirror", "git -C ../wt push origin x -fu"];
 
 test("high allows every command and edit, and refuses only what breaks the hub's rules or leaves the worktree", () => {
   const l = lab();
@@ -178,7 +183,9 @@ test("high allows every command and edit, and refuses only what breaks the hub's
   // The protocol's own forms are never refused.
   for (const cmd of ["git push", "git push -u origin HEAD", "git push --force-with-lease", "git push origin feat/main-fix",
     "git push -u origin HEAD:feat/main", "gh pr create --base main --assignee me --title t --body-file pr-body.md",
-    "gh pr create --base feat/a --title t"]) assert.ok(allowed(cmd), `high refuses a form the protocol uses: ${cmd}`);
+    "gh pr create --base feat/a --title t", "gh pr create --title \"Refuse gh pr merge in a Claude worker's worktree\" --body-file pr-body.md",
+    "git -C ../wt push -u origin HEAD", "git -C ../wt push", "git -C ../wt push --force-with-lease", "git -C ../domain push origin feat/domain"])
+    assert.ok(allowed(cmd), `high refuses a form the protocol uses: ${cmd}`);
   for (const cmd of HIGH_REFUSED) assert.ok(denied(cmd), `high does not refuse: ${cmd}`);
 });
 
