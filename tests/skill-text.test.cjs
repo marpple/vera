@@ -147,6 +147,62 @@ test("SKILL.md has the autonomy section with its four levels and the stops", () 
   assert.deepStrictEqual(STOP_LIST.filter((s) => !section[1].includes(s)), [], "stop list entries missing");
 });
 
+test("at high, stop 7 may be answered ahead, and counts only for a PR inside what the developer agreed to", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const section = skill.match(/\n## Autonomy levels\n([\s\S]*?)(?=\n## )/)[1];
+  const merging = read(path.join(refDir, "merging.md"));
+  const name = '"Asked ahead for stop 7"';
+  // SKILL.md keeps a pointer; the rule itself is in merging.md, which the hub reads before a merge.
+  const pointer = section.match(/\n\*\*Asked ahead for stop 7\.\*\* ([^\n]*)/);
+  assert.ok(pointer && pointer[1].includes('[references/merging.md](references/merging.md), "Asked ahead for stop 7", before you ask and before each such merge'),
+    "SKILL.md does not send the hub to merging.md for the stop 7 answer given ahead");
+  const rule = merging.match(/\n## Asked ahead for stop 7\n([\s\S]*?)(?=\n## )/);
+  assert.ok(rule, "merging.md has no 'Asked ahead for stop 7' section");
+  // Whole sentences, so that a rewording which turns a rule round fails here.
+  for (const sentence of [
+    // Who asks, and what the question names: the answer is only as good as what it showed.
+    "A new hub asks before the plan message of step 6 in [start.md](start.md), never with the questions of step 3: no item and no `state.js` exists there yet.",
+    'For each item, the question names the guard files the PR changes or will change, from the plan or from the PR\'s diff, and says what the change does to the guard and what it leaves alone ("adds a macOS job; the two required checks stay").',
+    "An item whose change takes away or weakens a check, a required status, or a rule is not asked ahead either: it stops at its merge.",
+    "Before you ask, write one `open` decision per item, with the id `GUARD-<item id>`, the question as the developer reads it as its `text` (two sentences: the guard files by path with what the PR changes in them and what it leaves alone, then the question), and that item as its `items`: a resume then finds a question still waiting, and an `open` one counts for nothing.",
+    "It is not a product decision: never answer it yourself.",
+    "A yes that only your summary holds is not one: ask again.",
+    "A hub raised to `high` asks right after it recorded the level change, about its items not merged yet.",
+    "When neither tells which guard files an item changes, do not ask for it ahead.",
+    // A question that waits is on record, and only the developer's yes to that question counts.
+    'It counts at the merge only when that answer is a yes given to that question: never a yes you took alone (`by: "hub"`), a remark made elsewhere ("the CI changes are fine"), a refusal, a "later", or a skipped question.',
+    // The scope: the named files, and only what the question said.
+    "At the merge, the decision is the answer stop 7 waits for only while the PR stays inside the question: every guard file it changes is among the files the question named for that item, and the diff of those files does only what the question said: every hunk is part of it, and none takes away or weakens a check, a required status, or a rule.",
+    "Read the diff of those files yourself at S, the commit the preflight merges, and log what you compared.",
+    "A PR that went beyond it is a hit asked as before, with what went beyond it in the question.",
+    "When a change the developer asks for takes the item beyond the question before the merge, set the decision `open` again and ask it anew, saying what the earlier yes covered.",
+    // It replaces no other guard, stays in this hub, and ends with the level.
+    "the preflight, the hash comparison, the review, and every other stop still run; an item planned after the question gets a question of its own, when you plan it or at the stop; and the answer never goes into a project file ([staging.md](staging.md)), so the hub of a later stage asks again.",
+    "Leaving `high` ends it: in the same edit that sets `autonomy`, rename each answered `GUARD-<item id>` decision to `ENDED-GUARD-<item id>`, in place of an earlier one of that id, and remove one still `open`; count only an id that starts with `GUARD-`. Remove an `open` one too when its item merges, is parked, or is dropped.",
+  ]) assert.ok(rule[1].includes(sentence), `merging.md, 'Asked ahead for stop 7', does not say: ${sentence}`);
+  const stops = section.match(/\n\*\*Stop list at High\.\*\* ([^\n]*)/)[1];
+  assert.ok(stops.includes(`for stop 7 that answer may already be there (${name}).`), "the stop list does not say that the stop 7 answer may already be there");
+  assert.ok(section.includes(`raising to \`high\`, ask stop 7 ahead about the items not merged yet whose PR will change a guard, and leaving \`high\`, end those answers in the same edit (${name}).`),
+    "a level change does not ask the question or end the answers");
+  assert.strictEqual(skill.split("the stop 7 question asked ahead, a stop-list hit, a blocked item, and the end").length, 3,
+    "the level table and the checkpoint rule both say when the developer hears from a high hub");
+  const atHigh = merging.match(/\n## At High\n([\s\S]*?)(?=\n## )/)[1];
+  assert.ok(atHigh.includes(`unless the only hit is stop 7 and the answer the developer gave ahead covers this PR (${name} below)`), "merging.md, 'At High', does not let the answer given ahead through");
+  const approval = merging.match(/\n## Approval\n([\s\S]*?)(?=\n## )/)[1];
+  // #134 approves a stop-list hit only by an answer that names the stopped step; the question asked ahead names it.
+  assert.ok(approval.includes(`(${name} below) is such an answer for a PR that stays inside what the question named, since that question named the step: the item, the guard files, and what the change does to them.`)
+    && approval.includes("It counts though it came before the preflight facts: the rule above about those facts is for a merge approval, and at `high` the preflight still runs before that merge"),
+    "merging.md, 'Approval', does not say how an answer given before the preflight facts can count");
+  const start = read(path.join(refDir, "start.md"));
+  const step6 = start.match(/\n6\. \*\*Start items that can start\*\*([\s\S]*?)(?=\n## )/)[1];
+  assert.ok(step6.includes(`On a new hub at \`high\`, ask about the planned stop 7 merges too, which you never decide yourself ([merging.md](merging.md), ${name}); a worker started later from the loop asks nothing again.`),
+    "step 6 of start.md does not ask it");
+  assert.ok(start.includes(`At \`high\`, ask the stop 7 question first for the same reason ([merging.md](merging.md), ${name}).`), "'The work plan' does not keep the plan the last message");
+  assert.ok(read(path.join(refDir, "staging.md")).includes(`A \`GUARD-\` decision is never carried forward ([merging.md](merging.md), ${name}).`), "staging.md could carry the answer to a later stage");
+  const readme = read(path.join(root, "README.md"));
+  assert.ok(readme.includes("it then merges that PR by itself only when the PR does nothing beyond that, and asks again when it does"), "README does not describe the question asked ahead");
+});
+
 test("the worker protocol has the autonomy level slot", () => {
   const protocol = read(path.join(refDir, "worker-spec.md")).match(/## Hub protocol[\s\S]*?\n```/)[0];
   assert.match(protocol, /AUTONOMY: <very-low \| low \| medium \| high>/);
@@ -1094,7 +1150,7 @@ test("merging.md refuses an approval that disagrees with the question, a wish, a
   assert.match(merging, /where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A \("Approval"\)\./);
   const stops = read(path.join(skillDir, "SKILL.md")).match(/\*\*Stop list at High\.\*\*[^\n]*/);
   assert.ok(stops, "SKILL.md has no Stop list at High paragraph");
-  assert.match(stops[0], /waits for an answer that names the stopped step \(\[references\/merging\.md\]\(references\/merging\.md\), "Approval"\)\./);
+  assert.match(stops[0], /waits for an answer that names the stopped step \(\[references\/merging\.md\]\(references\/merging\.md\), "Approval"\)[.;]/);
   const readme = read(path.join(root, "README.md"));
   assert.match(readme, /Whatever the level, a merge that bypasses branch protection \(GitHub's `--admin`\) needs your answer to name the bypass, or a yes to the hub's question that named it: "merge it" is not enough, and neither is a message that only says what should happen\./);
 });
