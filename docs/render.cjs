@@ -257,22 +257,21 @@ ol.steps li:first-child::before { top: 0; }
     <div class="who">You</div>
     <div class="card you">
       <div class="do"><span class="n">1</span><div><b>Discuss a feature</b> with Claude Code or Codex until you agree on what to build</div></div>
-      <div class="do"><span class="n">2</span><div><b>Invoke the hub</b><div class="mono">/vera:hub</div></div></div>
+      <div class="do"><span class="n">2</span><div><b>Invoke the hub</b><div class="mono">/vera:hub</div>Your session writes the spec</div></div>
     </div>
     <div class="card you-soft">
       <div class="k">Then answer what only you can</div>
-      <ul class="l"><li>Confirm the spec</li><li>Product decisions</li><li>A walkthrough per PR</li><li>Each merge approval</li><li>Permission prompts in worker terminals</li></ul>
+      <ul class="l"><li>Confirm the spec</li><li>Approve the work plan</li><li>Product decisions</li><li>A walkthrough per PR</li><li>Each merge approval</li><li>Permission prompts in worker terminals</li></ul>
     </div>
   </div>
   <div class="gut">
-    <div class="arr"><span>the feature</span>${ARROW("right")}</div>
+    <div class="arr"><span>the spec</span>${ARROW("right")}</div>
     <div class="arr">${ARROW("left")}<span>to-dos on the dashboard</span></div>
   </div>
   <div class="col">
-    <div class="who">Hub<small>your session</small></div>
+    <div class="who">Hub<small>after the spec, in a fresh session</small></div>
     <div class="card hub"><ol class="steps">
-      <li>Writes the spec from your discussion</li>
-      <li>Splits it into small PRs, in lanes</li>
+      <li>Splits the spec into small PRs, in lanes</li>
       <li>Starts one worker per PR, up to your limit</li>
       <li>Has an independent reviewer check each PR</li>
       <li>Walks you through each PR before it opens</li>

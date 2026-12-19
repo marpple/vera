@@ -13,6 +13,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 |------|-------------|
 | `hub/SKILL.md` | What the hub agent follows: the five rules for every PR, the runtime, autonomy levels, the hub folder, finding or resuming a hub, and the loop. The hub reads it whole at the start and after every compaction, so the steps a new hub follows (the loop reads step 6 of them again for each worker it starts) and the allow list are references |
 | `hub/agents/openai.yaml` | How Codex shows the skill, and the policy that keeps it direct-invocation only |
+| `hub/VERSION` | The skill's own version, equal to `version` in `.claude-plugin/plugin.json`; a release changes both. `latest.cjs` reads it, because an install made with `npx skills` holds only this folder |
 
 ## Subdirectories
 
@@ -29,7 +30,9 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 |------|-----------------------|
 | `claude-app.md` | it runs in the Claude desktop app: replaces every Orca command with the app's tools |
 | `start.md` | a new hub has passed step 1 of "Start or resume": steps 2-6, from the spec to the first workers; again for step 6 whenever it starts a worker from the loop, and after a compaction during those steps |
+| `handover.md` | step 3 of a new hub is done (the session that discussed the feature prepares the hub, and a fresh one runs it); a hub folder has no `state.js`; a running hub moves to another session or workspace; it is not the hub any more |
 | `allow-list.md` | it runs `allow.cjs write` for a worker: a worker's start at `medium` or `high`, a level change, and a resume |
+| `code-review.md` | the level is `very-low`: the developer chooses it, a worker asks "review before commit", a decision about a change arrives, or a worker is cleaned up |
 | `splitting.md` | it plans items, or a worker reports a diff over its budget |
 | `worker-spec.md` | it writes a worker's spec; holds the worker protocol |
 | `worker-model.md` | it starts a worker or a reviewer: chooses the model and the effort |
@@ -47,12 +50,18 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | File | Description |
 |------|-------------|
 | `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem; installs nothing |
+| `latest.cjs` | Compares `VERSION` with `version` in `plugin.json` on `main` and prints one `update:` line, with the commands for this install, when `main` is newer; prints nothing otherwise, offline, or with `VERA_UPDATE_CHECK=0`; installs nothing |
+| `specreview.cjs` | Opens `spec.md` in Plannotator, when it is installed, for the developer to approve or annotate at `start.md` step 3, runs it detached, and reads the decision when the developer answers in the chat; prints `skipped:` without Plannotator; installs nothing |
+| `codereview.cjs` | At `very-low`, shows a worker's uncommitted change before each commit, in Plannotator's page when it is installed, records as a git tree what the developer approved, and checks that every commit of a branch was approved; on Orca a decision in the page wakes the hub; installs nothing |
+| `plannotator.cjs` | Required by `specreview.cjs` and `codereview.cjs`, never run by the hub: finds Plannotator on `PATH` or in `~/.local/bin`, and starts, recognises, and ends the detached process behind one of its pages |
+| `statefile.cjs` | Required by `trimlog.cjs` and `archive.cjs`, never run by the hub: the one reader of a hub's `state.js`. `run` runs the file as the page does, with one timeout, and gives its `window` as plain data; `topFields` reads plain values of the top object from the text and runs nothing; it also holds the text scanner and the temp-file write those scripts share |
 | `allow.cjs` | Writes a worker's permission rules for an autonomy level into its worktree, and takes them back |
 | `protocolhash.cjs` | Hashes the text a hub's `protocol.md` is written from, so a resumed hub can tell the worker protocol changed |
-| `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: runs `trimlog.cjs` and then `archive.cjs` for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, and reminds the hub of "After a compaction"; prints nothing anywhere else |
+| `compacted.cjs` | Run by the plugin's compaction hook (`hooks/hooks.json`), not by the hub: for each open hub of the session's repo folder, found in `vera-hubs` in the git common dir that each hub's `sync.cjs` loop keeps, reminds the hub of "After a compaction"; writes nothing, since the session may not be the hub, and prints nothing anywhere else |
 | `trimlog.cjs` | Moves the log lines after the 30th out of a hub's `state.js` into `log.md`, and changes nothing else |
 | `archive.cjs` | Moves merged items' fields (each keeps a stub), the answered decisions about them, and their done worker rows out of a hub's `state.js` into `archive.js`, which the hub never edits |
-| `verdict.cjs` | Reads a saved review verdict: records the round in the walkthrough's `review`, prints the blocking findings, and prints the `REVIEW:` message for the worker |
+| `verdict.cjs` | Reads a saved review verdict: records the round in the walkthrough's `review`, prints the blocking findings, prints the `REVIEW:` message for the worker, and prints the round for its PR comment without the developer's hub, worktree, and home folders |
+| `mergecheck.cjs` | The merge preflight of one item as one command: `ok:` with the head and the changed-lines hash only for a `ready` item whose pushed head, taken from git, is the head GitHub shows, holds the lines the reviewer passed, has no check that failed or still runs, and does not conflict with its base; one `refused:` line per reason otherwise; `cannot check:` when `state.js`, git, or `gh` does not answer, and for every item of a hub at `very-low`. It prints no command, runs no merge, and writes nothing in the hub folder; in the repo path it runs `git fetch origin` |
 
 ### `hub/templates/`
 
@@ -61,7 +70,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `dashboard.html` | The dashboard page; draws `state.js` with `archive.js` under it, and `live.js` |
 | `walkthrough.html` | The walkthrough page for one round of one item; reads the item's place from `state.js` with `archive.js` under it |
 | `state.js` | The sample state; the only template the hub fills and then edits |
-| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs` |
+| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs`, and shows a desktop notification for each new row of the developer's to-do list (`osascript` on macOS, `notify-send` on Linux when installed; optional and silent when it fails) |
 | `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head |
 | `diffhash.cjs` | The changed-lines hash of a PR that the review and the merge compare |
 
@@ -83,7 +92,7 @@ Run `node --test` from the repo root. The tests that read these files are listed
 ### Common Patterns
 
 - Scripts are CommonJS (`.cjs`), use only Node's standard library, and run on Node 18.
-- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`); keep those words when you change a message.
+- A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `update:`, and `specreview.cjs`'s `open:`, `decided:`, `skipped:`, `failed:`, `decision:`, `feedback:`, `stopped:`, `nothing open:`, and `codereview.cjs`'s `chat:`, `nothing:`, `approved:`, `commit:`, `annotated:`, `pending:`, `closed:`, `changed:`, `unapproved:`, `cannot check:`); keep those words when you change a message.
 - Page labels live in per-language tables inside the two HTML templates (`ko`, `en`); a new label goes into both.
 
 ## Dependencies

@@ -42,7 +42,7 @@ node --test
 - There is no build step. CI runs the same command on Node 18 and Node 26.
 - Many tests read the instruction text itself. When you reword a sentence a test quotes, change the test in the same pull request.
 - Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
-- `version` in `.claude-plugin/plugin.json` changes only in a release pull request.
+- `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request, together.
 
 ## 4. Open the pull request
 

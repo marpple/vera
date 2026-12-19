@@ -1,0 +1,438 @@
+"use strict";
+// Keeps true: specreview.cjs, run at start.md step 3, prints `skipped:` and starts nothing without Plannotator; with it,
+// starts one detached `plannotator annotate <hub>/spec.md --gate --json --result-file <hub>/spec-review/r<n>.json` with
+// no browser of its own, prints the page's address, and prints it again instead of starting a second page, until
+// spec.md changes; `read` gives the developer's decision even when it is read in the moments before Plannotator writes
+// it, and leaves a page with no decision open; no decision is lost, to the next round or to an exit asked at the same
+// moment; it never ends a process that is not this round's session, and knows its own in a hub folder whose name holds
+// letters outside ASCII, with no locale set; and it works without `ps`, as in a sandbox that refuses it.
+// A fake `plannotator` stands in for the real one. It records how it was started, writes PLANNOTATOR_READY_FILE (unless
+// FAKE_PN_NOREADY, as an older Plannotator), serves a page on 127.0.0.1 while printing a localhost address (as
+// Plannotator does) that names its file at GET /api/plan, takes a decision from `decide.json` in the result's folder or
+// from POST /api/exit (a plain "dismissed", or the decision already made), prints it, and writes the result file
+// FAKE_PN_DELAY ms later, just before it exits. In every mode it ends by itself when the result's folder is gone, or
+// after five minutes.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFile, spawn } = require("node:child_process");
+const { until } = require("./helpers.cjs");
+
+const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "specreview.cjs");
+
+const FAKE = `#!/usr/bin/env node
+"use strict";
+const fs = require("fs"), http = require("http"), path = require("path");
+const args = process.argv.slice(2);
+const mode = process.env.FAKE_PN_MODE || "serve";
+const rf = args[args.indexOf("--result-file") + 1];
+fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ args, browser: process.env.PLANNOTATOR_BROWSER, ready: process.env.PLANNOTATOR_READY_FILE, cwd: process.cwd(), pid: process.pid }) + "\\n");
+process.on("SIGTERM", () => { fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ sigterm: process.pid }) + "\\n"); process.exit(143); });
+if (mode === "fail") { console.error("File not found: spec.md"); process.exit(2); }
+setTimeout(() => process.exit(0), 300000); // a run cut short, with no test.after, leaves no fake behind for long
+setInterval(() => { if (!fs.existsSync(path.dirname(rf))) process.exit(0); }, 30); // its test is over; "silent" waits here
+if (mode !== "silent") {
+  if (fs.existsSync(rf)) { console.error("Result file already exists: " + rf); process.exit(2); }
+  let settled = null;
+  const settle = d => {
+    if (settled) return;
+    settled = d;
+    console.log(JSON.stringify(d));
+    setTimeout(() => { fs.writeFileSync(rf, JSON.stringify(d)); process.exit(0); }, Number(process.env.FAKE_PN_DELAY || 300));
+  };
+  const srv = http.createServer((req, res) => {
+    if (req.method === "POST" && req.url === "/api/exit" && mode !== "deaf") { res.end('{"ok":true}'); settle({ decision: "dismissed" }); }
+    else if (req.method === "GET" && req.url === "/api/plan") res.end(JSON.stringify({ plan: "", mode: "annotate", filePath: args[1] }));
+    else { res.statusCode = 404; res.end(); }
+  });
+  srv.listen(0, "127.0.0.1", () => {
+    const url = "http://localhost:" + srv.address().port;
+    if (process.env.PLANNOTATOR_READY_FILE && !process.env.FAKE_PN_NOREADY) fs.appendFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url, isRemote: false, port: srv.address().port }) + "\\n");
+    console.error("Resolved: spec.md\\n\\n  Plannotator session ready: " + (process.env.FAKE_PN_NOREADY ? url : "http://localhost:1"));
+  });
+  const decide = path.join(path.dirname(rf), "decide.json");
+  setInterval(() => {
+    if (!fs.existsSync(decide)) return;
+    const d = JSON.parse(fs.readFileSync(decide, "utf8"));
+    fs.unlinkSync(decide);
+    settle(d);
+  }, 30);
+}
+`;
+
+const dirs = [], records = [];
+function tmp(name) {
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+  dirs.push(d);
+  return d;
+}
+
+// A hub folder with a spec.md, and a bin folder with the fake plannotator and node (so PATH can leave out everything else).
+// With a name, the hub folder has that name, inside a temp folder, or inside top when two hubs share one.
+function setup({ withPs = true, name = "", top = tmp("specreview-hub-") } = {}) {
+  const hub = path.join(top, name);
+  fs.mkdirSync(hub, { recursive: true });
+  fs.writeFileSync(path.join(hub, "spec.md"), "# Spec\n\n- G1: tag notes.\n");
+  const bin = tmp("specreview-bin-");
+  fs.writeFileSync(path.join(bin, "plannotator"), FAKE, { mode: 0o755 });
+  fs.symlinkSync(process.execPath, path.join(bin, "node"));
+  const record = path.join(bin, "record");
+  fs.writeFileSync(record, "");
+  records.push(record);
+  const PATH = withPs ? `${bin}${path.delimiter}/usr/bin${path.delimiter}/bin` : bin;
+  return { hub, bin, record, PATH };
+}
+
+// read waits up to VERA_SPEC_REVIEW_GRACE_MS for a decision on its way and returns as soon as it is there, so the tests give
+// it long enough for a slow machine. A read that must answer pending passes PENDING, or it would wait all of that.
+const PENDING = { VERA_SPEC_REVIEW_GRACE_MS: "300" };
+function run(ctx, args, env = {}) {
+  return new Promise(resolve => {
+    execFile(process.execPath, [SCRIPT, ...args], {
+      env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_PN_RECORD: ctx.record, VERA_SPEC_REVIEW_GRACE_MS: "15000", ...env },
+      encoding: "utf8", timeout: 30000,
+    }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
+  });
+}
+
+const starts = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter(r => r.args);
+const sigterms = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter(r => r.sigterm);
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+const decide = (ctx, d) => fs.writeFileSync(path.join(ctx.hub, "spec-review", "decide.json"), JSON.stringify(d));
+// The fake removes decide.json when it takes the decision.
+const taken = ctx => !fs.existsSync(path.join(ctx.hub, "spec-review", "decide.json"));
+const result = (ctx, n) => fs.existsSync(path.join(ctx.hub, "spec-review", `r${n}.json`));
+const sha1 = f => require("node:crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex");
+const openJson = ctx => JSON.parse(fs.readFileSync(path.join(ctx.hub, "spec-review", "open.json"), "utf8"));
+
+// Every session a test starts is ended by the test, or here: each by its own pid, whether start printed its address or
+// not, and every process a test spawns itself.
+const leftover = [];
+test.after(() => {
+  const pages = records.flatMap(f => { try { return starts({ record: f }).map(s => s.pid); } catch { return []; } });
+  for (const pid of new Set([...leftover, ...pages])) { try { process.kill(pid, "SIGKILL"); } catch { /* ended */ } }
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+async function opened(ctx, extra = [], env = {}) {
+  const r = await run(ctx, ["start", ctx.hub, ...extra], env);
+  const m = r.out.match(/^open: (http:\/\/localhost:\d+) \(round (\d+)\)$/);
+  assert.ok(m, `start printed: ${r.out}`);
+  assert.strictEqual(r.code, 0);
+  leftover.push(openJson(ctx).pid);
+  return { url: m[1], round: Number(m[2]), pid: openJson(ctx).pid };
+}
+
+test("without plannotator on PATH or in ~/.local/bin, start prints skipped: and starts nothing", async () => {
+  const ctx = setup();
+  fs.unlinkSync(path.join(ctx.bin, "plannotator"));
+  const r = await run(ctx, ["start", ctx.hub, "--title", "Tags: spec"]);
+  assert.strictEqual(r.code, 0);
+  assert.match(r.out, /^skipped: plannotator is not installed; confirm the spec in the chat$/);
+  assert.ok(!fs.existsSync(path.join(ctx.hub, "spec-review")), "nothing is written to the hub folder");
+});
+
+test("a plannotator in ~/.local/bin is found when PATH lacks that folder", async () => {
+  const ctx = setup();
+  const local = path.join(ctx.hub, ".local", "bin");
+  fs.mkdirSync(local, { recursive: true });
+  fs.renameSync(path.join(ctx.bin, "plannotator"), path.join(local, "plannotator"));
+  await opened(ctx);
+  await run(ctx, ["stop", ctx.hub]);
+});
+
+test("a wrong call or a hub with no spec.md is refused with exit 2", async () => {
+  const ctx = setup();
+  for (const args of [[], ["start"], ["open", ctx.hub], ["read", ctx.hub, "extra"], ["start", ctx.hub, "--title"], ["start", ctx.hub, "--name", "x"]]) {
+    const r = await run(ctx, args);
+    assert.strictEqual(r.code, 2, `args ${JSON.stringify(args)}`);
+    assert.match(r.out, /^refused: usage: /);
+  }
+  fs.unlinkSync(path.join(ctx.hub, "spec.md"));
+  const r = await run(ctx, ["start", ctx.hub]);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.out, /^refused: no spec\.md in /);
+  assert.deepStrictEqual(starts(ctx), []);
+});
+
+test("start runs plannotator annotate on spec.md, gated, as JSON, into r1.json, with no browser, detached", async () => {
+  const ctx = setup();
+  const o = await opened(ctx, ["--title", "Tags: spec"]);
+  assert.strictEqual(o.round, 1);
+  const [s] = starts(ctx);
+  const result = path.join(ctx.hub, "spec-review", "r1.json");
+  assert.deepStrictEqual(s.args, ["annotate", path.join(ctx.hub, "spec.md"), "--gate", "--json", "--title", "Tags: spec", "--result-file", result]);
+  assert.strictEqual(s.browser, "none", "the hub opens the page itself");
+  assert.strictEqual(s.ready, path.join(ctx.hub, "spec-review", "r1.ready"));
+  assert.notStrictEqual(o.url, "http://localhost:1", "the address comes from the ready file before the log");
+  assert.ok(!fs.existsSync(s.ready), "the ready file is gone once read");
+  assert.strictEqual(s.cwd, ctx.hub);
+  assert.deepStrictEqual(openJson(ctx), { pid: s.pid, round: 1, url: o.url, spec: sha1(path.join(ctx.hub, "spec.md")) });
+  assert.ok(alive(s.pid), "the page outlives the command that started it");
+  // start again while the page is open: the same page, no second session
+  const again = await run(ctx, ["start", ctx.hub, "--title", "Tags: spec"]);
+  assert.strictEqual(again.out, `open: ${o.url} (round 1)`);
+  assert.strictEqual(starts(ctx).length, 1);
+  const st = await run(ctx, ["stop", ctx.hub]);
+  assert.strictEqual(st.out, "stopped: round 1");
+  assert.ok(!alive(s.pid));
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: no spec review page is open");
+});
+
+test("read gives approved, annotated, and dismissed with the developer's words, and the next start is the next round", async () => {
+  const ctx = setup();
+  await opened(ctx);
+  decide(ctx, { decision: "annotated", feedback: "P1: allow digits.\nG1: search by tag too." });
+  let r = await run(ctx, ["read", ctx.hub]);
+  assert.strictEqual(r.out, "decision: annotated (round 1)\nfeedback:\nP1: allow digits.\nG1: search by tag too.");
+  assert.ok(!fs.existsSync(path.join(ctx.hub, "spec-review", "open.json")), "the round is over");
+
+  assert.strictEqual((await opened(ctx)).round, 2);
+  decide(ctx, { decision: "approved", feedback: "Fine; rename later." });
+  r = await run(ctx, ["read", ctx.hub]);
+  assert.strictEqual(r.out, "decision: approved (round 2)\nfeedback:\nFine; rename later.");
+
+  assert.strictEqual((await opened(ctx)).round, 3);
+  decide(ctx, { decision: "approved" });
+  r = await run(ctx, ["read", ctx.hub]);
+  assert.strictEqual(r.out, "decision: approved (round 3)");
+
+  assert.strictEqual((await opened(ctx)).round, 4);
+  decide(ctx, { decision: "dismissed", closedBy: "tab" });
+  r = await run(ctx, ["read", ctx.hub]);
+  assert.strictEqual(r.out, "decision: dismissed (round 4, the page was closed)");
+  for (const n of [1, 2, 3, 4]) assert.ok(fs.existsSync(path.join(ctx.hub, "spec-review", `r${n}.json`)), `r${n}.json is kept`);
+});
+
+// Plannotator writes the result file 1.5 s after the developer decides, and just before it exits. A read in between
+// once found no file, ended the page, and lost the decision.
+test("a decision still on its way when read runs is waited for, not lost", async () => {
+  const ctx = setup();
+  const env = { FAKE_PN_DELAY: "900" };
+  const o = await opened(ctx, [], env);
+  decide(ctx, { decision: "annotated", feedback: "G1: wrong." });
+  await until("the page to take the decision", () => taken(ctx));
+  const r = await run(ctx, ["read", ctx.hub], env);
+  assert.strictEqual(r.out, "decision: annotated (round 1)\nfeedback:\nG1: wrong.");
+  assert.deepStrictEqual(sigterms(ctx), [], "the session ended by itself");
+  await until("the session to end", () => !alive(o.pid));
+});
+
+test("start after a decision that was never read prints decided: and starts no new round", async () => {
+  const ctx = setup();
+  await opened(ctx);
+  decide(ctx, { decision: "approved" });
+  await until("r1.json", () => result(ctx, 1));
+  const r = await run(ctx, ["start", ctx.hub]);
+  assert.strictEqual(r.out, "decided: round 1 has a decision; run read");
+  assert.strictEqual(starts(ctx).length, 1);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub])).out, "decision: approved (round 1)");
+});
+
+// The developer may still be writing notes in the page when they answer something in the chat.
+test("read with the page still open and no decision says pending and leaves it open; stop ends it through its own exit", async () => {
+  const ctx = setup();
+  const o = await opened(ctx);
+  const r = await run(ctx, ["read", ctx.hub], PENDING);
+  assert.strictEqual(r.out, "decision: pending (round 1): the page is still open, with no decision yet");
+  assert.ok(alive(o.pid), "the page is left open");
+  assert.strictEqual((await run(ctx, ["start", ctx.hub])).out, `open: ${o.url} (round 1)`);
+  decide(ctx, { decision: "approved" });
+  assert.strictEqual((await run(ctx, ["read", ctx.hub])).out, "decision: approved (round 1)", "a later read gets the decision");
+  await opened(ctx);
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "stopped: round 2");
+  assert.deepStrictEqual(sigterms(ctx), [], "the page's own exit was enough");
+  assert.strictEqual((await opened(ctx)).round, 3, "the next start is a new round");
+  await run(ctx, ["stop", ctx.hub]);
+});
+
+test("start after spec.md changed ends the open page and opens the new text as the next round", async () => {
+  const ctx = setup();
+  const o = await opened(ctx);
+  fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G2: search by tag.\n");
+  const p = await opened(ctx);
+  assert.strictEqual(p.round, 2);
+  assert.ok(!alive(o.pid), "round 1's page ended");
+  assert.deepStrictEqual(sigterms(ctx), [], "through its own exit");
+  assert.strictEqual(starts(ctx).length, 2);
+  await run(ctx, ["stop", ctx.hub]);
+});
+
+// The developer approves just as the hub ends the page: Plannotator answers the exit with the decision already made and
+// writes it 1.5 s later. Neither stop nor a start on a changed spec.md may drop it.
+test("a decision that arrives while stop or start ends the page is kept for read", async () => {
+  const ctx = setup();
+  const env = { FAKE_PN_DELAY: "900" };
+  await opened(ctx, [], env);
+  decide(ctx, { decision: "annotated", feedback: "G1: no." });
+  await until("the page to take the decision", () => taken(ctx));
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub], env)).out, "decided: round 1 has a decision; run read");
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], env)).out, "decision: annotated (round 1)\nfeedback:\nG1: no.");
+
+  await opened(ctx, [], env);
+  decide(ctx, { decision: "approved" });
+  await until("the page to take the decision", () => taken(ctx));
+  fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G3.\n");
+  assert.strictEqual((await run(ctx, ["start", ctx.hub], env)).out, "decided: round 2 has a decision; run read");
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], env)).out, "decision: approved (round 2)");
+  assert.strictEqual(starts(ctx).length, 2);
+});
+
+test("a page that does not answer its exit is ended with a signal", async () => {
+  const ctx = setup();
+  const env = { FAKE_PN_MODE: "deaf" };
+  const o = await opened(ctx, [], env);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], { ...env, ...PENDING })).out, "decision: pending (round 1): the page is still open, with no decision yet");
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub], env)).out, "stopped: round 1");
+  assert.ok(!alive(o.pid));
+  assert.deepStrictEqual(sigterms(ctx).map(s => s.sigterm), [o.pid]);
+});
+
+test("a Plannotator with no ready file is found by the address line in its log", async () => {
+  const ctx = setup();
+  const o = await opened(ctx, [], { FAKE_PN_NOREADY: "1" });
+  assert.notStrictEqual(o.url, "http://localhost:1");
+  await run(ctx, ["stop", ctx.hub]);
+  assert.ok(!alive(o.pid));
+});
+
+test("read after a session that ended without a decision says none and quotes its log", async () => {
+  const ctx = setup();
+  const o = await opened(ctx);
+  process.kill(o.pid, "SIGKILL");
+  await until("the killed session to end", () => !alive(o.pid));
+  const r = await run(ctx, ["read", ctx.hub]);
+  assert.match(r.out, /^decision: none \(round 1\): the session ended without a decision\. Its log ends: .*Plannotator session ready: http:\/\/localhost:\d+/);
+  assert.match((await run(ctx, ["read", ctx.hub])).out, /^decision: none \(round 1\): the session ended without a decision/);
+});
+
+test("read before any start says no review was started", async () => {
+  const ctx = setup();
+  assert.match((await run(ctx, ["read", ctx.hub])).out, /^decision: none: no spec review was started in /);
+});
+
+test("a plannotator that exits at once, or prints no address, gives failed: with its log and exit 1, and leaves nothing running", async () => {
+  let ctx = setup();
+  let r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "fail" });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /^failed: plannotator gave no page address: it exited \(2\)\. Its log ends: File not found: spec\.md$/);
+  assert.ok(!fs.existsSync(path.join(ctx.hub, "spec-review", "open.json")));
+
+  ctx = setup();
+  // A budget, not a state: a fake ended before it wrote its record leaves no pid to wait for.
+  r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms\. Its log ends: \(empty log\)$/);
+  const [s] = starts(ctx);
+  assert.ok(s, "the fake plannotator did not start within the 3 s the test gives it");
+  leftover.push(s.pid);
+  await until("the silent session to be ended", () => !alive(s.pid));
+});
+
+// The likeliest stranger is another hub's own Plannotator session: its command line names plannotator too, but not this
+// round's result file.
+test("a pid in open.json that is not this round's session is never ended, not even another Plannotator session", async () => {
+  const ctx = setup();
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "plannotator", "annotate", "/elsewhere/spec.md",
+    "--gate", "--json", "--result-file", "/elsewhere/spec-review/r1.json"], { stdio: "ignore" });
+  leftover.push(other.pid);
+  try {
+    fs.mkdirSync(path.join(ctx.hub, "spec-review"));
+    fs.writeFileSync(path.join(ctx.hub, "spec-review", "open.json"), JSON.stringify({ pid: other.pid, round: 1, url: "http://localhost:9" }));
+    assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: round 1 had already ended");
+    assert.ok(alive(other.pid), "stop left the other process alone");
+    fs.writeFileSync(path.join(ctx.hub, "spec-review", "open.json"), JSON.stringify({ pid: other.pid, round: 1, url: "http://localhost:9" }));
+    const o = await opened(ctx);
+    assert.strictEqual(o.round, 1, "a stale open.json starts the round again");
+    assert.ok(alive(other.pid), "start left the other process alone");
+    await run(ctx, ["stop", ctx.hub]);
+  } finally { other.kill("SIGKILL"); }
+});
+
+// Without a UTF-8 locale, as in a shell started from a GUI app, ps escapes the bytes of a path outside ASCII.
+const NO_LOCALE = { LANG: "", LC_ALL: "C" };
+const UTF8 = { LANG: "", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
+test("a hub folder with a non-ASCII name and a space works with no locale set: one page, pending, and stop ends it", async () => {
+  const ctx = setup({ name: "허브 h (2)" });
+  const o = await opened(ctx, [], NO_LOCALE);
+  assert.strictEqual((await run(ctx, ["start", ctx.hub], NO_LOCALE)).out, `open: ${o.url} (round 1)`);
+  assert.strictEqual(starts(ctx).length, 1, "one page");
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], { ...NO_LOCALE, ...PENDING })).out, "decision: pending (round 1): the page is still open, with no decision yet");
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub], NO_LOCALE)).out, "stopped: round 1");
+  await until("the page to end", () => !alive(o.pid));
+});
+
+// macOS reaches one folder by its name in NFC or in NFD, and a hub may type one form once and the other later. Elsewhere
+// the two forms are two names, so a link stands in.
+test("a hub folder named in NFC by start and in NFD by stop, or the other way, is still this round's page", async () => {
+  const nfc = setup({ name: "허브".normalize("NFC") });
+  const nfd = { ...nfc, hub: path.join(path.dirname(nfc.hub), "허브".normalize("NFD")) };
+  if (!fs.existsSync(nfd.hub)) fs.symlinkSync(nfc.hub, nfd.hub);
+  for (const [a, b] of [[nfc, nfd], [nfd, nfc]]) {
+    const o = await opened(a);
+    assert.strictEqual((await run(b, ["stop", b.hub])).out, `stopped: round ${o.round}`);
+    await until("the page to end", () => !alive(o.pid));
+  }
+});
+
+// After a reboot, open.json can name a pid that now belongs to another hub's page. Two names that differ only outside
+// ASCII must still be told apart, whatever locale the hub's shell has.
+test("two hub folders whose names differ only outside ASCII do not take each other's page for their own, with and without a locale", async () => {
+  const a = setup({ name: "알림 설정" });
+  const b = setup({ name: "결제 개편", top: path.dirname(a.hub) });
+  const theirs = await opened(b);
+  fs.mkdirSync(path.join(a.hub, "spec-review"));
+  for (const env of [NO_LOCALE, UTF8]) {
+    fs.writeFileSync(path.join(a.hub, "spec-review", "open.json"), JSON.stringify({ pid: theirs.pid, round: 1, url: theirs.url }));
+    assert.strictEqual((await run(a, ["stop", a.hub], env)).out, "nothing open: round 1 had already ended", `LC_ALL=${env.LC_ALL}`);
+    assert.ok(alive(theirs.pid), "the other hub's page is still open");
+  }
+  await run(b, ["stop", b.hub]);
+});
+
+test("without ps, as in a sandbox that refuses it, start, read, and stop still work and end the page through its exit", async () => {
+  const ctx = setup({ withPs: false });
+  const o = await opened(ctx);
+  assert.strictEqual((await run(ctx, ["start", ctx.hub])).out, `open: ${o.url} (round 1)`, "a page that shows this spec.md is the open page");
+  decide(ctx, { decision: "annotated", feedback: "x" });
+  assert.strictEqual((await run(ctx, ["read", ctx.hub])).out, "decision: annotated (round 1)\nfeedback:\nx");
+  const p = await opened(ctx);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], PENDING)).out, "decision: pending (round 2): the page is still open, with no decision yet");
+  assert.ok(alive(p.pid));
+  fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G2.\n");
+  const q = await opened(ctx);
+  assert.strictEqual(q.round, 3);
+  assert.ok(!alive(p.pid), "a changed spec.md ends the old page");
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "stopped: round 3");
+  assert.ok(!alive(q.pid));
+  assert.deepStrictEqual(sigterms(ctx), [], "no signal is sent without ps to confirm the process");
+});
+
+// After a reboot, open.json can name a pid that now belongs to another program, and a port that another hub's page now
+// holds. Without ps, only a page that shows this hub's spec.md counts as this hub's.
+test("without ps, a stale open.json whose page shows another spec.md is never asked to end", async () => {
+  const ctx = setup({ withPs: false });
+  const other = setup({ withPs: false });
+  const theirs = await opened(other);
+  fs.mkdirSync(path.join(ctx.hub, "spec-review"));
+  fs.writeFileSync(path.join(ctx.hub, "spec-review", "open.json"), JSON.stringify({ pid: theirs.pid, round: 1, url: theirs.url }));
+  assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: round 1 had already ended");
+  assert.ok(alive(theirs.pid), "the other hub's page is still open");
+  fs.writeFileSync(path.join(ctx.hub, "spec-review", "open.json"), JSON.stringify({ pid: theirs.pid, round: 1, url: theirs.url }));
+  assert.match((await run(ctx, ["read", ctx.hub])).out, /^decision: none \(round 1\): the session ended without a decision/);
+  assert.ok(alive(theirs.pid));
+  await run(other, ["stop", other.hub]);
+  assert.ok(!alive(theirs.pid));
+});
+
+test("without ps, a plannotator that prints no address is still ended", async () => {
+  const ctx = setup({ withPs: false });
+  const r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms/);
+  const [s] = starts(ctx);
+  assert.ok(s, "the fake plannotator did not start within the 3 s the test gives it");
+  leftover.push(s.pid);
+  await until("start to end its own child without ps", () => !alive(s.pid));
+});
