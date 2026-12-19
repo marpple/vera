@@ -9,6 +9,9 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 
 const script = path.join(__dirname, "..", ".github", "scripts", "sandboxcheck.cjs");
+// No git config of the machine reaches the fixtures or the script, as in the other tests that build repos.
+const gitEnv = { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 const made = [];
 test.after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -16,13 +19,10 @@ test.after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, for
 function repo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-sandboxcheck-"));
   made.push(dir);
-  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...gitEnv } }).trim();
   const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
   const commit = (msg) => { git("add", "-A"); git("commit", "-q", "-m", msg); return git("rev-parse", "HEAD"); };
   git("init", "-q", "-b", "main");
-  git("config", "user.email", "test@example.com");
-  git("config", "user.name", "test");
-  git("config", "commit.gpgsign", "false");
   write("skills/hub/SKILL.md", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n");
   write("hooks/hooks.json", "{}\n");
   write("tests/a.test.cjs", "// a\n");
@@ -30,7 +30,7 @@ function repo() {
   git("checkout", "-q", "-b", "pr");
   // body: the PR body as PR_BODY, or { event } to hand the script an event file instead, as the workflow does.
   const run = (body, base = git("rev-parse", "main"), head = git("rev-parse", "HEAD")) => {
-    const env = { PATH: process.env.PATH, HOME: os.tmpdir(), BASE_SHA: base, HEAD_SHA: head };
+    const env = { PATH: process.env.PATH, HOME: os.tmpdir(), ...gitEnv, BASE_SHA: base, HEAD_SHA: head };
     if (body && typeof body === "object") {
       env.GITHUB_EVENT_PATH = path.join(dir, "..", `${path.basename(dir)}-event.json`);
       fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(body.event));
@@ -263,14 +263,12 @@ test("a commit the clone lacks is fetched from origin before it is judged", () =
   r.commit("change");
   const origin = fs.mkdtempSync(path.join(os.tmpdir(), "vera-sandboxcheck-origin-"));
   made.push(origin);
-  execFileSync("git", ["clone", "-q", "--bare", r.dir, origin]);
+  execFileSync("git", ["clone", "-q", "--bare", r.dir, origin], { env: { ...process.env, ...gitEnv } });
   // The run's commit lives only on origin: another clone pushes it, and this one never fetched it.
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "vera-sandboxcheck-other-"));
   made.push(other);
-  execFileSync("git", ["clone", "-q", "-b", "pr", origin, other]);
-  const og = (...args) => execFileSync("git", args, { cwd: other, encoding: "utf8" }).trim();
-  og("config", "user.email", "test@example.com");
-  og("config", "user.name", "test");
+  execFileSync("git", ["clone", "-q", "-b", "pr", origin, other], { env: { ...process.env, ...gitEnv } });
+  const og = (...args) => execFileSync("git", args, { cwd: other, encoding: "utf8", env: { ...process.env, ...gitEnv } }).trim();
   og("commit", "-q", "--allow-empty", "-m", "the commit the hub ran, pushed elsewhere");
   const ran = og("rev-parse", "HEAD");
   og("push", "-q", "origin", "HEAD:refs/heads/run");
@@ -278,4 +276,128 @@ test("a commit the clone lacks is fetched from origin before it is judged", () =
   assert.throws(() => r.git("cat-file", "-e", ran));
   const res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
   assert.strictEqual(res.code, 0, res.out);
+});
+
+test("a clean rebase over main's rename of the file, or over the same delete or add on main, keeps the run valid", () => {
+  const cases = {
+    "main renames the file the change edits": (r) => {
+      r.write("skills/hub/SKILL.md", "one\ntwo\nTHREE\nfour\nfive\nsix\nseven\n");
+      const ran = r.commit("change");
+      r.git("checkout", "-q", "main");
+      r.git("mv", "skills/hub/SKILL.md", "skills/hub/GUIDE.md");
+      r.commit("main renames it");
+      return ran;
+    },
+    "both delete the same file": (r) => {
+      r.git("rm", "-q", "hooks/hooks.json");
+      const ran = r.commit("change deletes it");
+      r.git("checkout", "-q", "main");
+      r.git("rm", "-q", "hooks/hooks.json");
+      r.commit("main deletes it too");
+      return ran;
+    },
+    "both add the same file": (r) => {
+      r.write("skills/hub/references/new.md", "the same text\n");
+      r.write("skills/hub/SKILL.md", "one\ntwo\nTHREE\nfour\nfive\nsix\nseven\n");
+      const ran = r.commit("change adds it");
+      r.git("checkout", "-q", "main");
+      r.write("skills/hub/references/new.md", "the same text\n");
+      r.commit("main adds it too");
+      return ran;
+    },
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const r = repo();
+    const ran = make(r);
+    r.git("checkout", "-q", "pr");
+    r.git("rebase", "-q", "main");
+    const res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+    assert.strictEqual(res.code, 0, `${name}: ${res.out}`);
+  }
+});
+
+test("a mode, a link target, or a binary file changed after the run needs a new run", () => {
+  const cases = {
+    "mode": (r) => { fs.chmodSync(path.join(r.dir, "skills/hub/run.cjs"), 0o755); },
+    "link": (r) => { fs.unlinkSync(path.join(r.dir, "skills/hub/latest")); fs.symlinkSync("run.cjs", path.join(r.dir, "skills/hub/latest")); },
+    "binary": (r) => { fs.writeFileSync(path.join(r.dir, "skills/hub/icon.bin"), Buffer.from([0, 1, 2, 4])); },
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const r = repo();
+    r.write("skills/hub/run.cjs", "// run\n");
+    fs.symlinkSync("VERSION", path.join(r.dir, "skills/hub/latest"));
+    fs.writeFileSync(path.join(r.dir, "skills/hub/icon.bin"), Buffer.from([0, 1, 2, 3]));
+    const ran = r.commit("change");
+    change(r);
+    r.commit(`the ${name} after the run`);
+    const res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+    assert.strictEqual(res.code, 1, `${name}: ${res.out}`);
+    assert.match(res.out, /differ/, name);
+  }
+});
+
+test("a run on a newer main than the head's fork point keeps the run valid", () => {
+  const r = repo();
+  r.git("checkout", "-q", "main");
+  r.write("skills/hub/references/other.md", "main moves\n");
+  r.commit("main moves");
+  r.git("checkout", "-q", "-b", "ran-copy");
+  r.write("skills/hub/SKILL.md", "one\ntwo\nTHREE\nfour\nfive\nsix\nseven\n");
+  const ran = r.commit("the change, rebased onto the newer main before the run");
+  r.git("checkout", "-q", "pr");
+  r.write("skills/hub/SKILL.md", "one\ntwo\nTHREE\nfour\nfive\nsix\nseven\n");
+  r.commit("the same change, still on the older main");
+  const res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("a folder named Skills counts as skills, a head the clone lacks is fetched, and a hash named twice is judged once", () => {
+  const r = repo();
+  // Through the index, since a case-insensitive file system would write Skills/ into the skills/ folder.
+  const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: r.dir, encoding: "utf8", input: "a folder a case-insensitive checkout merges into skills/\n", env: { ...process.env, ...gitEnv } }).trim();
+  r.git("update-index", "--add", "--cacheinfo", `100644,${blob},Skills/hub/SKILL.md`);
+  r.git("commit", "-q", "-m", "change");
+  const head = r.git("rev-parse", "HEAD");
+  let res = r.run(body("`node --test` → pass"));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /Skills\/hub\/SKILL\.md/);
+  res = r.run(body("### Sandbox run", `Ran on: ${"b".repeat(40)}`, `Ran on: ${"b".repeat(40)}`, "The hub merged it."));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.strictEqual(res.out.split("b".repeat(40)).length - 1, 1, `the hash is judged twice: ${res.out}`);
+  // The head lives only on origin: the event names it, and this clone never fetched it.
+  const origin = fs.mkdtempSync(path.join(os.tmpdir(), "vera-sandboxcheck-origin-"));
+  made.push(origin);
+  execFileSync("git", ["clone", "-q", "--bare", r.dir, origin], { env: { ...process.env, ...gitEnv } });
+  r.git("remote", "add", "origin", origin);
+  r.git("reset", "-q", "--hard", "main");
+  r.git("reflog", "expire", "--expire=now", "--all");
+  r.git("gc", "-q", "--prune=now");
+  assert.throws(() => r.git("cat-file", "-e", head));
+  res = r.run(body("### Sandbox run", `Ran on: ${head}`, "The hub merged it."), r.git("rev-parse", "main"), head);
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("a comment opened inside a line is text, a part inside a code block is not a part, and output in a code block says what the hub did", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "changed\n");
+  const head = r.commit("change");
+  let res = r.run(body("The template's `<!--` marks stay.", "", "### Sandbox run", `Ran on: ${head}`, "The hub merged it."));
+  assert.strictEqual(res.code, 0, res.out);
+  res = r.run(body("```", "### Sandbox run", `Ran on: ${head}`, "The hub merged it.", "```"));
+  assert.strictEqual(res.code, 1, res.out);
+  assert.match(res.out, /no "### Sandbox run" part/);
+  res = r.run(body("### Sandbox run", `Ran on: ${head}`, "```text", "## merged #12", "```"));
+  assert.strictEqual(res.code, 0, res.out);
+});
+
+test("an event file that cannot be read fails the check with a message, not a stack trace", () => {
+  const r = repo();
+  r.write("skills/hub/SKILL.md", "changed\n");
+  r.commit("change");
+  const env = { PATH: process.env.PATH, HOME: os.tmpdir(), ...gitEnv, BASE_SHA: r.git("rev-parse", "main"), HEAD_SHA: r.git("rev-parse", "HEAD"),
+    GITHUB_EVENT_PATH: path.join(r.dir, "no-such-event.json") };
+  const res = spawnSync(process.execPath, [script], { cwd: r.dir, encoding: "utf8", env });
+  assert.strictEqual(res.status, 1, res.stdout + res.stderr);
+  assert.match(res.stdout, /The body cannot be read: the event file .* cannot be read/);
+  assert.strictEqual(res.stderr, "");
 });

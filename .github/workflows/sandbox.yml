@@ -3,8 +3,8 @@ name: sandbox
 # Holds a pull request that changes skills/ or hooks/ until its body names a sandbox run of that same change
 # (AGENTS.md, "Check"). pull_request_target runs this file and the script as they are on main, so a pull request
 # cannot change what this check runs. Nothing from the pull request runs: the script reads its commits with git, and
-# reads the body from the event file, never from the text of a run line. The actions are pinned to commits because
-# this event runs with the base branch's rights.
+# reads the body from the event file, never from the text of a run line. The one action is pinned to a commit because
+# this event runs with the base branch's rights, and the runner's own Node runs the script.
 on:
   pull_request_target:
     types: [opened, edited, synchronize, reopened]
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sandbox-${{ github.event.pull_request.number }}
+  group: sandbox-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -30,10 +30,8 @@ jobs:
         run: git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pull/head"
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
       - run: node .github/scripts/sandboxcheck.cjs
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The tip of main when the event fired, which the checkout holds: base.sha changes only when the head is pushed.
+          BASE_SHA: ${{ github.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

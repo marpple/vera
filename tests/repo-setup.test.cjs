@@ -70,7 +70,7 @@ test("the sandbox check runs from main, reads the repo only, and runs nothing fr
   assert.match(wf, /^    name: sandbox$/m, "the job keeps the name the main ruleset requires");
   assert.match(wf, /- run: node \.github\/scripts\/sandboxcheck\.cjs\n/);
   assert.doesNotMatch(wf, /github\.event\.pull_request\.(body|title|head\.ref)/, "the body, title, or branch name reaches the workflow's text; the script reads the body from the event file");
-  assert.match(wf, /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(wf, /BASE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(wf, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   for (const line of wf.split("\n").filter((l) => /^\s*(- )?run: /.test(l)))
     assert.doesNotMatch(line, /github\.event\.pull_request\.(body|title|head\.ref)/, `a run line takes text the author controls: ${line}`);
@@ -79,10 +79,11 @@ test("the sandbox check runs from main, reads the repo only, and runs nothing fr
   assert.match(wf, /persist-credentials: false/);
   for (const line of wf.split("\n").filter((l) => /^\s*- uses: /.test(l)))
     assert.match(line, /@[0-9a-f]{40} # v\d/, `an action is not pinned to a commit: ${line}`);
-  assert.match(wf, /^concurrency:\n  group: sandbox-\$\{\{ github\.event\.pull_request\.number \}\}\n  cancel-in-progress: true$/m);
+  // One group per head, so a late event for an older head cannot cancel the run for the newest one.
+  assert.match(wf, /^concurrency:\n  group: sandbox-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ github\.event\.pull_request\.head\.sha \}\}\n  cancel-in-progress: true$/m);
   // Another workflow with a job named sandbox would report a check of the same name, which the ruleset would take.
   for (const file of fs.readdirSync(path.join(root, ".github/workflows")).filter((f) => f !== "sandbox.yml"))
-    assert.doesNotMatch(read(`.github/workflows/${file}`), /^\s+(name: sandbox|sandbox:)\s*$/m, `${file} names a job sandbox`);
+    assert.doesNotMatch(read(`.github/workflows/${file}`), /^\s+(name:\s*["']?sandbox["']?|["']?sandbox["']?\s*:)\s*(#.*)?$/m, `${file} names a job sandbox`);
 });
 
 test("the rule documents say that a change to the hub merges only after a sandbox run", () => {
