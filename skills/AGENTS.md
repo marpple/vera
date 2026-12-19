@@ -61,6 +61,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `trimlog.cjs` | Moves the log lines after the 30th out of a hub's `state.js` into `log.md`, and changes nothing else |
 | `archive.cjs` | Moves merged items' fields (each keeps a stub), the answered decisions about them, and their done worker rows out of a hub's `state.js` into `archive.js`, which the hub never edits |
 | `verdict.cjs` | Reads a saved review verdict: records the round in the walkthrough's `review`, prints the blocking findings, prints the `REVIEW:` message for the worker, and prints the round for its PR comment without the developer's hub, worktree, and home folders |
+| `mergecheck.cjs` | The merge preflight of one item as one command: `ok:` with the head and the changed-lines hash only for a `ready` item whose pushed head, taken from git, is the head GitHub shows, holds the lines the reviewer passed, has no check that failed or still runs, and does not conflict with its base; one `refused:` line per reason otherwise; `cannot check:` when `state.js`, git, or `gh` does not answer, and for every item of a hub at `very-low`. It prints no command, runs no merge, and writes nothing |
 
 ### `hub/templates/`
 
