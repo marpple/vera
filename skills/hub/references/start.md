@@ -61,7 +61,7 @@ The developer sees how the work is split before they see any code. Show the plan
 
 After a resume or a compaction with `PLAN` still open, show the plan again and wait. An approval that only your summary holds is not one. At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan. Otherwise a missing `PLAN` means there is nothing to approve. Items added or cut again later in the run need no new approval; say what changed in your next message.
 
-**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `medium`, ask the remaining open decisions first, so that the plan is still the last message.
+**At `medium` and `high`** do not wait and write no `PLAN`: go on with step 6, and show the plan in the message that ends the turn in which you started the workers. At `medium`, ask the remaining open decisions first, so that the plan is still the last message. At `high`, ask about the planned `--admin` merges first for the same reason, with the items and what a yes allows in the question itself ([SKILL.md](../SKILL.md), "Asked once, with the plan").
 
 **When the level changes before the first worker.** When the developer raises the level while `PLAN` is open, set it to `answered` with their words and its `items` to `[]`, and start. When the developer lowers it to `low` before any worker started, add `PLAN` as above and show the plan.
 

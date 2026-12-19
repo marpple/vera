@@ -1120,4 +1120,9 @@ test("at high a new hub asks ahead once only about planned --admin merges, and o
   assert.match(start, /on a new hub at `high` only, ask about the planned `--admin` merges \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Asked once, with the plan"\); a worker started later from the loop asks nothing again/);
   const atHigh = merging.slice(merging.indexOf("## At High"), merging.indexOf("## Merge method"));
   assert.match(atHigh, /unless the only hit is stop 5 and the developer's `--admin` answer given with the plan covers that item/);
+  // "no review asks for changes" must be readable from the preflight's own facts: reviewDecision stays REVIEW_REQUIRED when
+  // the reviewer who asks for changes has no write access
+  assert.match(merging, /gh pr view <n> --json url,baseRefName,headRefOid,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup/);
+  // the plan is the last message of the start turn, and text beside a question tool may not arrive: the question comes first
+  assert.match(start, /At `high`, ask about the planned `--admin` merges first for the same reason, with the items and what a yes allows in the question itself/);
 });
