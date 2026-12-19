@@ -546,6 +546,34 @@ test("from the fourth separator on, the rest belongs to the fix", () => {
   assert.strictEqual(readWalk(file).review[0].findings[0].what, "a — b");
 });
 
+test("a finding whose file path holds a space is read, with a line or a range", () => {
+  const v = verdictFile("VERDICT: CHANGES\n[blocking] src/my file.js:3 — wrong — matters — fix it\n[blocking] docs/how to/a b.md:10-12 — wrong too — matters — fix it\n");
+  const c = run("check", v);
+  assert.strictEqual(c.status, 0, c.out);
+  assert.strictEqual(c.out, "ok: CHANGES, 2 blocking, 0 non-blocking\n1. src/my file.js:3 — wrong\n2. docs/how to/a b.md:10-12 — wrong too\n");
+  assert.strictEqual(run("reply", v).out, "REVIEW:\n1. src/my file.js:3 — wrong — matters — fix it\n2. docs/how to/a b.md:10-12 — wrong too — matters — fix it\n");
+  const file = walkFile({ item: "N1", round: 1, review: [] });
+  assert.strictEqual(run("record", v, file, "--round", "1", "--head", "d4e5f6a").status, 0);
+  assert.deepStrictEqual(readWalk(file).review[0].findings.map(f => [f.file, f.line]), [["src/my file.js", 3], ["docs/how to/a b.md", 10]]);
+  const time = run("check", verdictFile("VERDICT: CHANGES\n[blocking] src/a.js:3 — fails at 10:30 — matters — fix it\n"));
+  assert.strictEqual(time.out, "ok: CHANGES, 1 blocking, 0 non-blocking\n1. src/a.js:3 — fails at 10:30\n");
+  for (const text of [
+    "VERDICT: CHANGES\n[blocking] :3 — wrong — matters — fix it",
+    "VERDICT: CHANGES\n[blocking]  :3 — wrong — matters — fix it",
+    "VERDICT: CHANGES\n[blocking] :10-12 — wrong — matters — fix it",
+  ]) {
+    const r = run("check", verdictFile(text));
+    assert.strictEqual(r.status, 2, text);
+    assert.ok(r.out.startsWith("cannot parse: line 2 of "), text);
+  }
+});
+
+test("words before the path are read as part of the file, so such a finding is no longer refused", () => {
+  const c = run("check", verdictFile("VERDICT: CHANGES\n[blocking] The handler in src/a.js:3 — wrong — matters — fix it\n"));
+  assert.strictEqual(c.status, 0, c.out);
+  assert.strictEqual(c.out, "ok: CHANGES, 1 blocking, 0 non-blocking\n1. The handler in src/a.js:3 — wrong\n");
+});
+
 test("check and record print the place and the first words of each blocking finding, and reply prints its text", () => {
   const w60 = "w".repeat(60), w61 = "w".repeat(61);
   const emoji = "a".repeat(59) + "😀😀tail";

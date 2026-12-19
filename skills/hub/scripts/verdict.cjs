@@ -45,7 +45,7 @@ function read(file) {
   catch (e) { return refuse(`${file} cannot be read (${e.code || e.message})`); }
 }
 
-const FINDING = /^\[(blocking|non-blocking)\] (\S+?):(\d+)(?:-(\d+))? [—–] (.+?) [—–] (?:(.+?) [—–] )?(.+)$/;
+const FINDING = /^\[(blocking|non-blocking)\] (\S.*?):(\d+)(?:-(\d+))? [—–] (.+?) [—–] (?:(.+?) [—–] )?(.+)$/;
 
 function parseVerdict(file) {
   const lines = read(file).replace(/^﻿/, "").split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
