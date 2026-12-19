@@ -1098,3 +1098,12 @@ test("merging.md refuses an approval that disagrees with the question, a wish, a
   const readme = read(path.join(root, "README.md"));
   assert.match(readme, /Whatever the level, a merge that bypasses branch protection \(GitHub's `--admin`\) needs your answer to name the bypass, or a yes to the hub's question that named it: "merge it" is not enough, and neither is a message that only says what should happen\./);
 });
+
+// Issue #127: a hub on Orca never reads claude-app.md, and its sync is the same process, so the rule that a hub never
+// ends a sync.cjs process itself lives in SKILL.md, which every hub reads whole. A pattern such as sync.cjs matches the
+// sync of every hub on the machine; --stop reads this hub's sync.pid and ends only that process.
+test("SKILL.md forbids ending a sync.cjs process by any means, and gives --stop for this hub's sync", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
+  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data and whose notifications stop until that hub starts it again, and after a reboot the pid in `sync\.pid` can belong to another program \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
+});
