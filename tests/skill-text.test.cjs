@@ -208,7 +208,7 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   assert.ok(choosing.includes('raising to `high`, confirm it as "Telling the developer what High allows" says.'), "a level change to high does not tell the developer");
   const start = read(path.join(refDir, "start.md"));
   const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
-  assert.ok(step3.includes('When it is `high`, the first message you write after it tells the developer what High allows, once, with nothing to answer ([SKILL.md](../SKILL.md), "Telling the developer what High allows").'),
+  assert.ok(step3.includes('When it is `high`, the message that shows the plan ("At `medium` and `high`" below) opens with what High allows, once, with nothing to answer ([SKILL.md](../SKILL.md), "Telling the developer what High allows"); the option text of this question is a summary, not that telling.'),
     "the start does not tell the developer what High allows");
   // What the level question and its footnote promise matches the three stops.
   assert.ok(start.includes('- "🚀 High": "Work plan 🤖 · Code 🤖 · Walkthrough 🤖 · Product decisions 🤖 · Merge 🤖. Workers run without prompts; the hub deploys, and stops only to delete data, spend money, or change secrets."'));
@@ -335,7 +335,7 @@ test("a worker at high asks the hub before a step of the stop list, and the hub 
 // did not survive a compaction. The telling is recorded in state.js, and a resume at high without the record tells first.
 test("a hub that reached high without being told what it allows tells the developer on its resume, before the allow list widens", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
-  assert.ok(skill.includes('Then record that you said it: `{ id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "<what you said, in one line>" }`, with no `items`, so `archive.cjs` never moves it (a new hub adds it when it builds `state.js`; a later telling replaces it).'),
+  assert.ok(skill.includes('Then record that you said it: `{ id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "<what you said, in one line>" }`, with no `items`, so `archive.cjs` never moves it; a later telling replaces it. Record it only in the turn whose message says all of this, never before: not when you build `state.js` ([references/start.md](references/start.md), step 5), and not for the level question, whose option text is only a summary.'),
     "the telling is not recorded in state.js");
   const resume = skill.slice(skill.indexOf("   **Resume** an existing hub:"), skill.indexOf("**A newer Vera.**"));
   const told = resume.indexOf("   - What High allows, before the allow list. At `high`, with no `HIGH-TOLD` decision in `state.js` (the hub reached `high` before this rule, at its start or by a later change, and nobody told the developer what it now allows), tell the developer what High allows and record it (\"Telling the developer what High allows\"), before the next bullet rewrites any worker's rules.");
@@ -1335,4 +1335,20 @@ test("at high a product question from the review is decided by the hub, and the 
   const allow = read(path.join(refDir, "allow-list.md"));
   assert.match(allow, /or spelled another way \(a longer flag bundle such as `-fuv`, a quoted ref such as `'HEAD:main'`, `git -c <key>=<value> push`\), runs without a prompt/);
   assert.match(read(path.join(skillDir, "SKILL.md")), /a plain force push \(`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `\+<ref>`\)/);
+});
+
+// Sandbox run of #142 at 2645b1c: the new hub wrote HIGH-TOLD into state.js while it built the folder, took the level
+// question's option text for the telling, and never said what High allows; a resume trusts the record and would not
+// tell either. The record is written only in the turn whose message says it, and that message is the plan's.
+test("a new hub at high records HIGH-TOLD only in the turn whose message says what High allows", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const tell = skill.split("\n").find((l) => l.startsWith("**Telling the developer what High allows.**")) || "";
+  assert.doesNotMatch(tell, /a new hub adds it when it builds `state\.js`/);
+  assert.match(skill, /Record it only in the turn whose message says all of this, never before: not when you build `state\.js` \(\[references\/start\.md\]\(references\/start\.md\), step 5\), and not for the level question, whose option text is only a summary\./);
+  const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
+  assert.match(mistakes, /\n\| Recording `HIGH-TOLD` before a message said what High allows, or taking the level question's option text for that message \| Say all of "Telling the developer what High allows" in the message that shows the plan or confirms the change, then record it: a resume and a compaction trust the record and do not tell again \|\n/);
+  const start = read(path.join(refDir, "start.md"));
+  const at = start.split("\n").find((l) => l.startsWith("**At `medium` and `high`**")) || "";
+  assert.ok(at.includes("show the plan in the message that ends the turn in which you started the workers. At `high`, that message first says what High allows, and you add `HIGH-TOLD` to `state.js` in that turn, not in step 5."),
+    "the plan message at high does not say what High allows, or the record is not tied to it");
 });
