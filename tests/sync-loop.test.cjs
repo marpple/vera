@@ -1,5 +1,6 @@
 "use strict";
-// The loop itself: the sync.pid guard, a state.js that is missing for a moment, closed: true, the page server and the one
+// The loop itself: the sync.pid guard, which knows this hub's sync by its path whatever locale the shell has and through a
+// link, a state.js that is missing for a moment, closed: true, the page server and the one
 // request on it that runs a command (the dashboard's "Open session"),
 // and the hub folder's line in vera-hubs, the list of open hubs the plugin's compaction hook reads.
 const test = require("node:test");
@@ -16,15 +17,20 @@ const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs"
 const STATE = closed => `window.HUB_STATE = { v: 2, runtime: "claude-app", lanes: []${closed ? ", closed: true" : ""} };\n`;
 
 // A hub folder with a copy of sync.cjs, as the hub builds it. Every process started here is killed after the test.
-function hub(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-loop-")));
-  const kids = [];
+// With a name, the hub folder has that name, inside a temp folder, or beside another hub's folder: the two then share
+// one cleanup, so the folder is removed only once every process of both is killed.
+// start and stop run `node <via>/sync.cjs`, via the hub folder unless another path to it is given.
+function hub(t, name = "", beside = null) {
+  const top = beside ? beside.top : fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-loop-")));
+  const dir = path.join(top, name);
+  fs.mkdirSync(dir, { recursive: true });
+  const kids = beside ? beside.kids : [];
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   fs.writeFileSync(path.join(dir, "state.js"), STATE(false));
   fs.mkdirSync(path.join(dir, "transcripts"));
-  t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(dir, { recursive: true, force: true }); });
-  const start = (cycle = "100", env = {}) => {
-    const k = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), ...env } });
+  if (!beside) t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(top, { recursive: true, force: true }); });
+  const start = (cycle = "100", env = {}, via = dir) => {
+    const k = spawn(process.execPath, [path.join(via, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), ...env } });
     k.out = "";
     k.stdout.on("data", d => { k.out += d; });
     k.stderr.on("data", d => { k.out += d; });
@@ -34,7 +40,8 @@ function hub(t) {
   };
   const other = () => { const k = spawn("sleep", ["60"]); kids.push(k); return k; };
   const pid = () => { try { return Number(fs.readFileSync(path.join(dir, "sync.pid"), "utf8").trim()); } catch { return 0; } };
-  return { dir, start, other, pid };
+  const stop = (env = {}, via = dir) => execFileSync(process.execPath, [path.join(via, "sync.cjs"), "--stop"], { encoding: "utf8", env: { ...process.env, ...env } });
+  return { top, dir, kids, start, other, pid, stop };
 }
 
 function get(port, urlPath, headers = {}, method = "GET") {
@@ -195,6 +202,65 @@ test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { 
   assert.match(stop(), /no sync running/);
   await sleep(200);
   assert.strictEqual(gone, false, "--stop ended a program that is not a sync");
+});
+
+// Without a UTF-8 locale, as in a shell started from a GUI app, ps escapes the bytes of a path outside ASCII.
+const NO_LOCALE = { LANG: "", LC_ALL: "C" };
+const UTF8 = { LANG: "", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
+
+test("a hub folder with a non-ASCII name and a space: --stop ends its sync and a second sync exits, with no locale set", { timeout: 30000 }, async t => {
+  const h = hub(t, "허브 h (2)");
+  const first = h.start("100", NO_LOCALE);
+  await until("the first sync to write sync.pid", () => h.pid() === first.pid);
+  const second = h.start("100", NO_LOCALE);
+  await until("one of the two syncs to exit", () => second.code !== undefined || first.code !== undefined);
+  assert.strictEqual(second.code, 0, `the second sync runs on: ${second.out}`);
+  assert.match(second.out, /sync already running/);
+  assert.strictEqual(first.code, undefined, "the first sync keeps running");
+  assert.match(h.stop(NO_LOCALE), /stopped sync/);
+  assert.strictEqual(await first.done, 0);
+});
+
+// The sync's own folder is the real path, while ps shows the path it was started with.
+test("a hub folder reached through a link: --stop ends its sync", { timeout: 30000 }, async t => {
+  const h = hub(t, "hub");
+  const link = path.join(path.dirname(h.dir), "link");
+  fs.symlinkSync(h.dir, link);
+  const k = h.start("100", {}, link);
+  await until("the sync to write sync.pid", () => h.pid() === k.pid);
+  assert.match(h.stop({}, link), /stopped sync/);
+  assert.strictEqual(await k.done, 0);
+});
+
+// macOS reaches one folder by its name in NFC or in NFD, and a hub may type one form once and the other later. Elsewhere
+// the two forms are two names, so a link stands in.
+test("a hub folder named in NFC by the sync and in NFD by --stop, or the other way: --stop ends its sync", { timeout: 30000 }, async t => {
+  for (const from of ["NFC", "NFD"]) {
+    const h = hub(t, "허브".normalize("NFC"));
+    const nfd = path.join(path.dirname(h.dir), "허브".normalize("NFD"));
+    if (!fs.existsSync(nfd)) fs.symlinkSync(h.dir, nfd);
+    const [run, stop] = from === "NFC" ? [h.dir, nfd] : [nfd, h.dir];
+    const k = h.start("100", {}, run);
+    await until("the sync to write sync.pid", () => h.pid() === k.pid);
+    assert.match(h.stop({}, stop), /stopped sync/, `started in ${from}`);
+    assert.strictEqual(await k.done, 0);
+  }
+});
+
+// The pid in sync.pid can belong to another hub's sync after a reboot. Two names that differ only outside ASCII must
+// still be told apart, whatever locale the hub's shell has.
+test("two hub folders whose names differ only outside ASCII do not take each other's sync for their own, with and without a locale", { timeout: 30000 }, async t => {
+  for (const env of [NO_LOCALE, UTF8]) {
+    const a = hub(t, "알림 설정");
+    const b = hub(t, "결제 개편", a);
+    const kb = b.start("100", env);
+    await until("the other hub's sync", () => b.pid() === kb.pid);
+    fs.writeFileSync(path.join(a.dir, "sync.pid"), String(kb.pid));
+    assert.match(a.stop(env), /no sync running/, `--stop ended the other hub's sync, LC_ALL=${env.LC_ALL}`);
+    const ka = a.start("100", env);
+    await until("this hub's sync to take sync.pid", () => a.pid() === ka.pid);
+    assert.strictEqual(kb.code, undefined, "the other hub's sync still runs");
+  }
 });
 
 test("a sync.pid that names another hub's sync does not stop this hub's sync from starting", { timeout: 30000 }, async t => {

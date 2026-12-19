@@ -57,14 +57,22 @@ async function ask(url, route, method, max = 65536) {
   return null;
 }
 
+// ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and a shell started from a GUI app may have
+// none: so ps runs with one, en_US.UTF-8 on macOS, where it is always there, and C.UTF-8 elsewhere.
+const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
+
 // Is the session's process still the one start made? "ours" when ps shows its command line naming plannotator and the
 // session's mark; "other" when ps shows something else (after a reboot the pid can belong to another program); "gone".
 // Without ps to ask (a sandbox can refuse it), "page" when the page still answers as this session's: it counts as open,
 // but it is only asked to end through its page, never signalled.
 async function whose(s) {
   if (!alive(s.pid)) return "gone";
-  const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000 });
-  if (!r.error && r.status === 0) return r.stdout.includes("plannotator") && r.stdout.includes(s.mark) ? "ours" : "other";
+  const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env: PS_ENV });
+  if (!r.error && r.status === 0) {
+    // macOS reaches one folder by its name in NFC or in NFD, so both sides are compared in NFC.
+    const cmd = r.stdout.normalize("NFC");
+    return cmd.includes("plannotator") && cmd.includes(s.mark.normalize("NFC")) ? "ours" : "other";
+  }
   return (await s.shows()) ? "page" : "gone";
 }
 const isOpen = async s => ["ours", "page"].includes(await whose(s));
