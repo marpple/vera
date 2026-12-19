@@ -20,7 +20,7 @@ How the repo itself is run on GitHub: the forms an issue starts from, the pull r
 | Directory | Purpose |
 |-----------|---------|
 | `ISSUE_TEMPLATE/` | `bug.yml` and `feature.yml`, the two forms; `config.yml` turns blank issues off and sends a vulnerability to a private report |
-| `workflows/` | `ci.yml` runs `node --test` on Node 18 and 26; `release.yml` tags and publishes a release when `version` in the plugin manifest changes on `main` |
+| `workflows/` | `ci.yml` runs `node --test` on Linux with Node 18 and 26, and on macOS with Node 26; `release.yml` tags and publishes a release when `version` in the plugin manifest changes on `main` |
 | `rulesets/` | `main.json` and `release-tags.json`, the rulesets as they are applied in the GitHub settings |
 
 ## For AI Agents
@@ -28,7 +28,7 @@ How the repo itself is run on GitHub: the forms an issue starts from, the pull r
 ### Working In This Directory
 
 - The files in `rulesets/` are a record, not what GitHub reads. A rule changes in two steps: a pull request that changes the file, then the same change in the GitHub settings. Do not change the settings alone.
-- The checks `rulesets/main.json` requires are the jobs of `workflows/ci.yml`. When the Node matrix changes, change both.
+- The checks `rulesets/main.json` requires are the Linux jobs of `workflows/ci.yml`, one for each Node version in its matrix. The macOS job reports but is not required. When the Node matrix changes, change both.
 - `workflows/ci.yml` runs exactly one command, and reads the repo only. A workflow that needs to write declares its own `permissions`.
 - Do not tag a release by hand: `workflows/release.yml` does it, and skips a version that already has a tag.
 - Write the forms and the template in English.
