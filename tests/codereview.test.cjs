@@ -15,6 +15,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, execFileSync } = require("node:child_process");
+const { sleep, until } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
 
@@ -49,7 +50,6 @@ require("fs").appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ orca: pro
 
 const dirs = [], pids = [];
 const tmp = name => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name))); dirs.push(d); return d; };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 test.after(() => {
   for (const p of pids) { try { process.kill(-p, "SIGKILL"); } catch { /* ended */ } }
@@ -76,13 +76,19 @@ function setup({ plannotator = true, withPs = true } = {}) {
   fs.writeFileSync(record, "");
   return { wt, hub, bin, record, PATH: withPs ? `${bin}:/usr/bin:/bin` : bin };
 }
+// read waits up to VERA_CODE_REVIEW_GRACE_MS for a decision on its way and returns as soon as it is there, so the tests give
+// it long enough for a slow machine. A read that must answer pending passes PENDING, or it would wait all of that.
+const PENDING = { VERA_CODE_REVIEW_GRACE_MS: "300" };
 const run = (ctx, args, env = {}) => new Promise(resolve => {
   execFile(process.execPath, [SCRIPT, ...args], {
-    env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_RECORD: ctx.record, VERA_CODE_REVIEW_GRACE_MS: "1500", ...env }, encoding: "utf8", timeout: 30000,
+    env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_RECORD: ctx.record, VERA_CODE_REVIEW_GRACE_MS: "15000", ...env }, encoding: "utf8", timeout: 30000,
   }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
 });
 const records = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
 const decide = (ctx, d, item = "N1") => fs.writeFileSync(path.join(ctx.hub, "code-review", item, "decide.json"), JSON.stringify(d));
+// The fake removes decide.json when it takes the decision; the page writes u<n>.json once the fake has printed it.
+const taken = (ctx, item = "N1") => !fs.existsSync(path.join(ctx.hub, "code-review", item, "decide.json"));
+const onDisk = (ctx, n, item = "N1") => fs.existsSync(path.join(ctx.hub, "code-review", item, `u${n}.json`));
 const start = async (ctx, extra = [], env = {}, item = "N1") => {
   const r = await run(ctx, ["start", ctx.hub, item, ctx.wt, ...extra], env);
   for (const p of records(ctx).filter(x => x.pn)) pids.push(p.pid);
@@ -134,8 +140,7 @@ test("start opens the worktree's uncommitted change, gated, with no browser of i
   assert.strictEqual((await start(ctx)).out, r.out, "the same page while the change is the same");
   assert.strictEqual(records(ctx).filter(x => x.pn).length, 1);
   assert.strictEqual((await run(ctx, ["stop", ctx.hub, "N1"])).out, "stopped: N1 unit 1");
-  await sleep(200);
-  assert.ok(!alive(p.pid));
+  await until("the page to end", () => !alive(p.pid));
 });
 
 test("start with nothing uncommitted says nothing: and opens no page", async () => {
@@ -176,7 +181,7 @@ test("notes written while the worktree was changing are given before the newer c
   await start(ctx);
   write(ctx, "b.txt", "newer\n");
   decide(ctx, { decision: "annotated", message: "b.txt: no." });
-  await sleep(400);
+  await until("u1.json", () => onDisk(ctx, 1));
   assert.strictEqual((await start(ctx)).out, "annotated: unit 1\nmessage:\nb.txt: no.");
   assert.match((await start(ctx)).out, /^open: \S+ \(unit 2\)/);
   await run(ctx, ["stop", ctx.hub, "N1"]);
@@ -203,14 +208,14 @@ test("a page closed without a decision, or that ended by itself, is not an appro
   const ctx = setup();
   write(ctx, "b.txt", "b\n");
   await start(ctx);
-  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, "pending: unit 1, the page is still open with no decision yet");
+  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"], PENDING)).out, "pending: unit 1, the page is still open with no decision yet");
   decide(ctx, { decision: "dismissed", message: "Review session closed without feedback." });
   let r = await run(ctx, ["read", ctx.hub, "N1"]);
   assert.match(r.out, /^closed: unit 1\b/);
   assert.strictEqual(treeOf(r.out), undefined);
   assert.match((await start(ctx)).out, /^open: \S+ \(unit 2\)/);
   decide(ctx, { crash: true });
-  await sleep(300);
+  await until("the page to take decide.json", () => taken(ctx));
   assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^closed: unit 2\b/);
   r = await run(ctx, ["approve", ctx.hub, "N1"]);
   assert.strictEqual(commit(ctx, "b"), treeOf(r.out));
@@ -222,13 +227,12 @@ test("approve from the chat ends an open page, but a decision already made in th
   await start(ctx);
   const pid = records(ctx)[0].pid;
   assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
-  await sleep(200);
-  assert.ok(!alive(pid));
+  await until("the page to end", () => !alive(pid));
   commit(ctx, "b");
   write(ctx, "c.txt", "c\n");
   await start(ctx, [], { FAKE_PN_DELAY: "700" });
   decide(ctx, { decision: "annotated", message: "no" });
-  await sleep(100);
+  await until("the page to take the decision", () => taken(ctx));
   assert.strictEqual((await run(ctx, ["approve", ctx.hub, "N1"])).out, "annotated: unit 2\nmessage:\nno");
 });
 
@@ -314,7 +318,7 @@ test("on Orca a decision wakes the hub; a page the hub ended does not", async ()
   assert.deepStrictEqual(sent(), []);
   await start(ctx, ["--run", "run_1"]);
   decide(ctx, { decision: "approved", message: "ok" });
-  await sleep(900);
+  await until("the page to ask orca", () => sent().length);
   const [m] = sent();
   assert.strictEqual(sent().length, 1);
   const opt = k => m[m.indexOf(k) + 1];
@@ -353,8 +357,7 @@ test("without ps the page is still recognised and ended, and stop without an ite
   assert.strictEqual((await start(ctx)).out, a.out);
   await start(ctx, [], {}, "N2");
   assert.deepStrictEqual((await run(ctx, ["stop", ctx.hub])).out.split("\n").sort(), ["stopped: N1 unit 1", "stopped: N2 unit 1"]);
-  await sleep(200);
-  for (const p of records(ctx).filter(x => x.pn)) assert.ok(!alive(p.pid));
+  for (const p of records(ctx).filter(x => x.pn)) await until(`page ${p.pid} to end`, () => !alive(p.pid));
   assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: no code review page is open");
 });
 
@@ -381,7 +384,7 @@ test("a hub folder and a linked worktree with non-ASCII names and a space work, 
   const env = { LANG: "", LC_ALL: "C", HOME: ctx.hub };
   const r = await start(c, [], env);
   assert.match(r.out, /^open: \S+ \(unit 1\)\nfiles:\nb\.txt \+1 -0$/);
-  assert.strictEqual((await run(c, ["read", hub, "N1"], env)).out, "pending: unit 1, the page is still open with no decision yet");
+  assert.strictEqual((await run(c, ["read", hub, "N1"], { ...env, ...PENDING })).out, "pending: unit 1, the page is still open with no decision yet");
   assert.strictEqual((await start(c, [], env)).out, r.out);
   decide(c, { decision: "approved", message: "" });
   const ok = await run(c, ["read", hub, "N1"], env);
@@ -429,7 +432,7 @@ test("start after an approval nobody read answers approved, in a repository whos
   write(ctx, "b.txt", "b\n");
   await start(ctx);
   decide(ctx, { decision: "approved", message: "" });
-  await sleep(500);
+  await until("u1.json", () => onDisk(ctx, 1));
   const again = await start(ctx);
   assert.match(again.out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
   assert.strictEqual(commit(ctx, "b"), treeOf(again.out));
@@ -502,7 +505,7 @@ test("a decision that arrives from a page taken for closed is taken, by read and
     rec.units[0].state = "closed";
     fs.writeFileSync(file, JSON.stringify(rec));
     decide(ctx, { decision: "annotated", message: "b.txt: no." });
-    await sleep(500);
+    await until("u1.json", () => onDisk(ctx, 1));
     assert.strictEqual((await run(ctx, [cmd, ctx.hub, "N1"])).out, "annotated: unit 1\nmessage:\nb.txt: no.", cmd);
   }
 });
@@ -513,7 +516,7 @@ test("after a page closed without a decision, the chat's approval is recorded", 
   write(ctx, "b.txt", "b\n");
   await start(ctx);
   decide(ctx, { decision: "dismissed", message: "" });
-  await sleep(500);
+  await until("u1.json", () => onDisk(ctx, 1));
   assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^closed: unit 1/);
   const ok = await run(ctx, ["approve", ctx.hub, "N1"]);
   assert.match(ok.out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
