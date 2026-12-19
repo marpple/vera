@@ -35,7 +35,8 @@
                                 message wakes it: SendMessage can stop on a prompt in the app, so workers end their turn
                                 with the VERA message as its text instead (references/claude-app.md).
    node <hub>/sync.cjs --wait --now   the same lines at once (none when nothing waits), then exit; never touches wait.pid
-   node <hub>/sync.cjs --stop   stop the running loop, when sync.pid names one */
+   node <hub>/sync.cjs --stop   stop the running loop, when sync.pid names one, and return once it has ended; exit 1 when it
+                                still runs after 10 s */
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -816,9 +817,21 @@ if (require.main !== module) {
   syncOnce(true).then(() => process.exit(0));
 } else if (process.argv.includes("--stop")) {
   // Stops this hub's running sync. A bare kill of the pid in sync.pid could end another program that got the pid after a reboot.
+  // Returns once the sync has ended: one inside a call that blocks it (git, ps, each with a 5 s limit) runs its SIGTERM
+  // handler only after the call, and a start in between would find it still running and leave the hub with none.
+  // Ended means sync.pid no longer names it (its handler removes the file) or the process is gone.
   const other = fs.existsSync(PID) ? Number(fs.readFileSync(PID, "utf8").trim()) : 0;
-  if (other && isSync(other)) { process.kill(other, "SIGTERM"); console.log(`stopped sync (pid ${other})`); }
-  else console.log("no sync running");
+  if (other && isSync(other)) {
+    process.kill(other, "SIGTERM");
+    const by = Date.now() + (Number(process.env.VERA_STOP_MS) || 10000);
+    const named = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(other); } catch { return false; } };
+    const ended = () => {
+      if (!named() || !alive(other)) return console.log(`stopped sync (pid ${other})`);
+      if (Date.now() >= by) { console.log(`not stopped: sync (pid ${other}) still runs; run --stop again before you start the sync`); process.exit(1); }
+      setTimeout(ended, 50);
+    };
+    ended();
+  } else console.log("no sync running");
 } else {
   const other = fs.existsSync(PID) ? Number(fs.readFileSync(PID, "utf8").trim()) : 0;
   if (other && other !== process.pid && isSync(other)) {
