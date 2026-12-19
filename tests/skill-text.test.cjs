@@ -1073,6 +1073,32 @@ test("the notifier stays optional: no tool beyond the prerequisites is required,
   assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /osascript|notify-send/);
 });
 
+// On a machine with two hubs, a hub at high took "S1 should be merged soon", written for the other hub, as approval
+// and merged its own S1 with --admin. An approval must answer the hub's question, and a bypass must be named.
+test("merging.md refuses an approval that disagrees with the question, a wish, and a bypass nobody named", () => {
+  const merging = read(path.join(refDir, "merging.md"));
+  const approval = merging.slice(merging.indexOf("## Approval"), merging.indexOf("## At High"));
+  assert.ok(approval.length > 0, "merging.md has no Approval section before At High");
+  assert.match(approval, /An approval answers your question \(a merge, or a stop-list hit\) and agrees with it\./);
+  assert.match(approval, /disagrees with what your question said \(another base branch, another repo, a PR number that is not the item's\)/);
+  assert.match(approval, /says what should happen without telling you to do it \("W1 should be merged soon"\), is not approval: say what differs and ask/);
+  assert.match(approval, /item ids repeat across hubs: "W1 should go to `develop` soon" while your W1 merges into `main` is about another W1\./);
+  assert.match(approval, /At every level, a merge that bypasses branch protection \(`--admin`\) is approved only by an answer that names the bypass \("merge W1 with `--admin`"\), or that chooses or says yes to an option that named it\./);
+  assert.match(approval, /"merge W1" approves the merge, not the bypass: say that the merge needs the bypass, and ask again\./);
+  assert.match(approval, /"merge all" and a bare "merge W1" never approve a bypass, even when your message named it: each item's bypass needs its own named answer, or a yes to that item's own bypass question\./);
+  assert.match(approval, /When you ask, name `--admin` and say that it merges past every rule of the branch the PR does not meet, a merge queue included, not only a missing review\./);
+  assert.match(approval, /Record an approved bypass as an `answered` decision with their words and the items, each with the walkthrough round it was given at, as a required step is recorded \("What a merge sets off"\), and read it from there at the merge: an item with no such decision, whose `walkthrough` is now a later round, or whose preflight now names a reviewer or a review your bypass question did not show, is asked again\./);
+  assert.match(approval, /At `high`, a stop-list hit \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Stop list at High"\) is approved the same way: only by an answer that names the stopped step, or that chooses or says yes to an option that named it \("merge as it is" after the question named the step not done, as "What a merge sets off" asks\)\./);
+  assert.match(merging, /When you cannot name one, say so and ask the developer who can review it, or whether to merge with `--admin`, which only an answer that names it approves \("Approval"\)\./);
+  assert.match(merging, /`gh pr merge <n> --<method> --match-head-commit <S>` \(the preflight's S\), with `--admin` only for an item whose bypass the developer approved \("Approval"\)\./);
+  assert.match(merging, /where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A \("Approval"\)\./);
+  const stops = read(path.join(skillDir, "SKILL.md")).match(/\*\*Stop list at High\.\*\*[^\n]*/);
+  assert.ok(stops, "SKILL.md has no Stop list at High paragraph");
+  assert.match(stops[0], /waits for an answer that names the stopped step \(\[references\/merging\.md\]\(references\/merging\.md\), "Approval"\)\./);
+  const readme = read(path.join(root, "README.md"));
+  assert.match(readme, /Whatever the level, a merge that bypasses branch protection \(GitHub's `--admin`\) needs your answer to name the bypass, or a yes to the hub's question that named it: "merge it" is not enough, and neither is a message that only says what should happen\./);
+});
+
 // Issue #127: a hub on Orca never reads claude-app.md, and its sync is the same process, so the rule that a hub never
 // ends a sync.cjs process itself lives in SKILL.md, which every hub reads whole. A pattern such as sync.cjs matches the
 // sync of every hub on the machine; --stop reads this hub's sync.pid and ends only that process.
