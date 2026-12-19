@@ -433,6 +433,7 @@ test("the Codex rules are described as prefixes that also allow what follows, an
   const question = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| `question` from a worker")) || "";
   assert.match(question, /Codex policy refusal[^|]*the command and why/);
   assert.match(question, /never replies with another form of the refused command/);
+  assert.match(question, /below `high`, tell the developer the command and why the worker ran it, and let them decide; at `high`, decide it yourself, since what is refused there is refused on purpose/);
 });
 
 test("the allow list says each half is written on its own", () => {
