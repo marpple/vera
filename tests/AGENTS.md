@@ -1,7 +1,7 @@
 # tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-11-24 · **Updated:** 2026-12-01
+**Generated:** 2026-11-24 · **Updated:** 2026-12-19
 
 ## Purpose
 
@@ -12,7 +12,8 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | File | Description |
 |------|-------------|
 | `agents-md.test.cjs` | The root `AGENTS.md` and the directory guides: the paths they name exist, and they name the check command and CI's Node versions |
-| `repo-setup.test.cjs` | The issue forms, the pull request template, the rulesets on record, the workflows, and the Language rule |
+| `repo-setup.test.cjs` | The issue forms, the pull request template, the rulesets on record, the workflows, the sandbox rule in the rule documents, and the Language rule |
+| `sandboxcheck.test.cjs` | `.github/scripts/sandboxcheck.cjs`, in a temp repo: a pull request that changes nothing under `skills/` or `hooks/` passes; one that does fails without a `### Sandbox run` part, with the part only in a comment, without a full `Ran on:` hash, with nothing said of the run, or naming a commit whose changes there differ or cannot be found; it passes naming one whose changes match, after a clean rebase too |
 | `manifests.test.cjs` | `.claude-plugin/marketplace.json` and `plugin.json`, the license, and the Codex interface file |
 | `readme.test.cjs` | `README.md`: every install, update, and uninstall command, the release steps, links, and no Hangul |
 | `skill-text.test.cjs` | The hub instructions: every path and every `SKILL.md` or `start.md` step they name exists, nothing holds only on one machine, the language rules stay |
@@ -91,11 +92,12 @@ Notes under this heading are written by people and kept when this file is regene
 
 ### Trying a change in a real hub
 
-`node --test` cannot show what a hub does over a long session: a compaction, a resume, a stage that closes and the next one that starts, a review that goes several rounds. For a change to one of those, run a real hub before the release.
+`node --test` reads the text and runs the scripts, but cannot show what a hub does with them: a worker's command that meets a permission prompt, a question asked before the step that records its answer, a compaction, a resume, a stage that closes and the next one that starts, a review that goes several rounds. So every pull request that changes a file under `skills/` or `hooks/`, a release pull request included, runs a real hub before it merges, and the `sandbox` check holds the merge until its body says so (`AGENTS.md`, "Check"). Ask the hub for a feature that makes it reach what the change touches; for a change to a long session, reach that case.
 
 `marpple/vera-sandbox` exists for this. It is a private repo for maintainers: a small notes CLI in plain Node with its own CI and its own `AGENTS.md`, where a hub can start real workers, open real pull requests, and merge them. Nothing in it is used anywhere else, so ask the hub for any feature of the notes CLI that is large enough for the case you want to see.
 
 - **Load only the copy under test.** With the installed plugin on as well, you cannot tell which hub runs. In your clone of the sandbox, turn the install off with `"enabledPlugins": { "vera@mco": false }` in `.claude/settings.local.json`, and start Claude Code there with `--plugin-dir <your vera worktree>`. A hub that hands over opens another session, and `--plugin-dir` does not reach it (`Unknown command: /vera:hub`). To test that, link `skills/hub` of your vera worktree as `.claude/skills/hub` in the sandbox workspace and invoke `/hub` there: every session opened in that workspace then runs the copy under test, without the plugin's hooks. To check a release as users get it, turn the install on again and leave `--plugin-dir` out.
 - **Bring a compaction on early.** Start the session with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=<percent>` to make Claude Code compact at a smaller share of the context window, so a hub with two or three pull requests reaches an automatic compaction.
-- **Say what you saw.** Put the hub's steps and what it printed under `## Verification` in the pull request, and say plainly which cases you did not reach.
+- **Say what you saw.** Under `## Verification` in the pull request, write a `### Sandbox run` part. Its first line is `Ran on: <full hash>`, the commit of this pull request that the copy under test held; then come the hub's steps and what it printed, and plainly which cases you did not reach. One hub may run the commits of several pull requests together: each pull request names its own commit. Push that commit before you name it, since the check fetches it. The check compares that commit's changes under `skills/` and `hooks/` with the pull request's, and a clean rebase keeps them equal, so only a change made after the run needs a new run; add its `Ran on:` line and keep the old one.
+- **A release.** Run the hub from the release branch as it will merge, linked as above, with a feature that reaches what changed since the last release. Its `Ran on:` names the release pull request's head.
 - **Leave it clean.** Close the hub, check that no worker, worktree, or branch is left, and delete the hub folder. `main` there stays green, and a feature you dropped halfway leaves no open pull request.

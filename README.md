@@ -261,7 +261,7 @@ An install made with `npx skills` has no marketplace: run `npx skills remove hub
 For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes.
 
 1. Open a pull request that changes only the version, in both places that hold it: `version` in `.claude-plugin/plugin.json`, and `skills/hub/VERSION`, which a hub compares with `main` to tell its user that a newer version is out. Title it `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
-2. Merge it once `test (18)` and `test (26)` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
+2. Before you merge it, run a real hub from the release branch in the sandbox repo and write it up under `### Sandbox run` in its body, as for any change under `skills/` (see [CONTRIBUTING.md](CONTRIBUTING.md)). Merge it once `test (18)`, `test (26)`, and `sandbox` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
 
    ```sh
    gh release create vX.Y.Z --target <full hash of the merge commit> --title "X.Y.Z" --generate-notes

@@ -1,5 +1,5 @@
 // Keeps the files that run the repo itself in step with the rules AGENTS.md and CONTRIBUTING.md state:
-// the issue forms, the pull request template, the main ruleset on record, and the two workflows.
+// the issue forms, the pull request template, the main ruleset on record, and the three workflows.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -10,7 +10,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("the files AGENTS.md sends a contributor to exist", () => {
   const agents = read("AGENTS.md");
-  for (const rel of ["CONTRIBUTING.md", "SECURITY.md", ".github/ISSUE_TEMPLATE/", ".github/PULL_REQUEST_TEMPLATE.md", ".github/rulesets/main.json", ".github/workflows/release.yml"]) {
+  for (const rel of ["CONTRIBUTING.md", "SECURITY.md", ".github/ISSUE_TEMPLATE/", ".github/PULL_REQUEST_TEMPLATE.md", ".github/rulesets/main.json", ".github/workflows/release.yml", ".github/workflows/sandbox.yml"]) {
     assert.ok(agents.includes("`" + rel + "`"), `AGENTS.md does not name ${rel}`);
     assert.ok(fs.existsSync(path.join(root, rel)), `${rel} does not exist`);
   }
@@ -34,6 +34,10 @@ test("the pull request template asks for what AGENTS.md says a body holds", () =
   for (const needle of ["## What", "## Issue", "## Verification", "## Checklist", "Closes #", "`node --test`"]) {
     assert.ok(template.includes(needle), `the template lacks ${needle}`);
   }
+  // The sandbox part sits in a comment, so a body left as the template is does not pass the sandbox check.
+  assert.match(template, /<!-- A pull request that changes a file under skills\/ or hooks\/, a release included, adds this part[^]*?\n### Sandbox run\nRan on: [^\n]+\n[^\n]+\n-->/);
+  assert.ok(template.includes("- [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo, and `### Sandbox run` names that commit."),
+    "the checklist does not ask for the sandbox run");
 });
 
 test("the main ruleset on record is the one AGENTS.md describes", () => {
@@ -52,8 +56,48 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   const agents = read("AGENTS.md");
   const ci = read(".github/workflows/ci.yml");
   const nodes = [...ci.match(/node: \[([^\]]+)\]/)[1].matchAll(/"(\d+)"/g)].map((m) => `test (${m[1]})`);
-  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), nodes, "the required checks are the CI matrix jobs");
-  for (const name of nodes) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
+  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), [...nodes, "sandbox"], "the required checks are the CI matrix jobs and sandbox");
+  for (const name of [...nodes, "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
+});
+
+// The sandbox check holds a change to the hub until a real hub ran it (#137). It must judge every pull request with the
+// copy on main, so that a pull request cannot change the check that judges it, and it must run nothing from the pull request.
+test("the sandbox check runs from main, reads the repo only, and runs nothing from the pull request", () => {
+  const wf = read(".github/workflows/sandbox.yml");
+  assert.match(wf, /^on:\n  pull_request_target:\n    types: \[opened, edited, synchronize, reopened\]$/m, "sandbox.yml runs on pull_request_target, and again when the body is edited");
+  assert.doesNotMatch(wf, /^  pull_request:/m, "sandbox.yml would run the pull request's own copy of the check");
+  assert.match(wf, /^permissions:\n  contents: read$/m);
+  assert.match(wf, /^    name: sandbox$/m, "the job keeps the name the main ruleset requires");
+  assert.match(wf, /- run: node \.github\/scripts\/sandboxcheck\.cjs\n/);
+  assert.match(wf, /PR_BODY: \$\{\{ github\.event\.pull_request\.body \}\}/);
+  assert.match(wf, /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(wf, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+  for (const line of wf.split("\n").filter((l) => /^\s*(- )?run: /.test(l)))
+    assert.doesNotMatch(line, /github\.event\.pull_request\.(body|title|head\.ref)/, `a run line takes text the author controls: ${line}`);
+  assert.doesNotMatch(wf, /ref: \$\{\{ github\.event\.pull_request\.head/, "sandbox.yml checks out the pull request's code");
+  assert.match(wf, /persist-credentials: false/);
+});
+
+test("the rule documents say that a change to the hub merges only after a sandbox run", () => {
+  const agents = read("AGENTS.md");
+  const check = agents.slice(agents.indexOf("\n## Check\n"), agents.indexOf("\n## ", agents.indexOf("\n## Check\n") + 1));
+  for (const needle of ["A pull request that changes a file under `skills/` or `hooks/`, a release pull request included, merges only after a real hub ran it in the sandbox repo",
+    "a `### Sandbox run` part: a line `Ran on: <full hash>`", "The `sandbox` check (`.github/workflows/sandbox.yml`) fails until",
+    "so a change pushed after the run needs a new run", "A passing `node --test` is not this step."])
+    assert.ok(check.includes(needle), `AGENTS.md, "Check", does not say: ${needle}`);
+  assert.ok(agents.includes("with `test (18)`, `test (26)`, and `sandbox` green"), "AGENTS.md does not merge on the sandbox check");
+  const contributing = read("CONTRIBUTING.md");
+  assert.ok(contributing.includes("| 4. Pull request | Open it with the template filled | The `test (18)`, `test (26)`, and `sandbox` checks pass |"));
+  assert.ok(contributing.includes("The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in."));
+  const guide = read("tests/AGENTS.md");
+  const section = guide.slice(guide.indexOf("### Trying a change in a real hub"));
+  for (const needle of ["every pull request that changes a file under `skills/` or `hooks/`, a release pull request included, runs a real hub before it merges",
+    "Its first line is `Ran on: <full hash>`", "each pull request names its own commit", "Push that commit before you name it",
+    "**A release.**"])
+    assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
+  const github = read(".github/AGENTS.md");
+  for (const needle of ["and the `sandbox` job of `workflows/sandbox.yml`", "`workflows/sandbox.yml` runs on `pull_request_target`", "| `scripts/` |"])
+    assert.ok(github.includes(needle), `.github/AGENTS.md does not say: ${needle}`);
 });
 
 test("the files a contributor reads and fills are in English", () => {

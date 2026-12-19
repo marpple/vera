@@ -6,7 +6,7 @@ Vera is a set of agent skills shipped as one plugin for Claude Code and Codex. T
 
 - Run `node --test` from the repo root before you push. CI runs the same command on Linux with Node 18 (the oldest `README.md` allows) and Node 26, and on macOS with Node 26, and there is no build step. The macOS check, `test (macos-latest, 26)`, reports but is not required.
 - Many tests read the instruction text itself (`tests/skill-text.test.cjs`, `tests/readme.test.cjs`). When you reword a sentence a test quotes, change the test in the same commit and say why in the PR.
-- The tests cannot show what a hub does over a long session, such as a compaction or a resume. For a change to that, run a real hub in the sandbox repo: see "Trying a change in a real hub" in `tests/AGENTS.md`.
+- A pull request that changes a file under `skills/` or `hooks/`, a release pull request included, merges only after a real hub ran it in the sandbox repo: the tests read the text and run the scripts, but cannot show what a hub does with them. Under `## Verification` its body holds a `### Sandbox run` part: a line `Ran on: <full hash>` that names the pull request's commit the copy under test held, then what the hub did and which cases the run did not reach. The `sandbox` check (`.github/workflows/sandbox.yml`) fails until that part is there and the named commit's changes under `skills/` and `hooks/` are the pull request's own, so a change pushed after the run needs a new run. A passing `node --test` is not this step. How to run one, and what a change to a long session (a compaction, a resume) must reach: "Trying a change in a real hub" in `tests/AGENTS.md`.
 
 ## Where things live
 
@@ -42,7 +42,7 @@ The steps a person follows are in `CONTRIBUTING.md`. These are the rules, and Gi
 - **An issue first.** A bug, a wrong instruction, or a check that fails on `main` gets an issue from the bug form in `.github/ISSUE_TEMPLATE/` before the fix, and a new behaviour gets one from the feature form before the work. A change that needs no explaining, such as a typo, may go straight to a pull request that says so under its issue heading.
 - **A security problem is never a public issue.** Follow `SECURITY.md`.
 - **`main` takes no direct push.** Every change reaches it through a pull request from a branch.
-- **A pull request merges by squash only**, with `test (18)` and `test (26)` green, the branch up to date with `main`, and every review conversation resolved. Nobody bypasses this, admins included.
+- **A pull request merges by squash only**, with `test (18)`, `test (26)`, and `sandbox` green, the branch up to date with `main`, and every review conversation resolved. Nobody bypasses this, admins included.
 - **An approval is not required to merge.** Ask for a review when the change is risky or you want a second reader, and resolve what the reviewer raises before the merge.
 - **As an agent, never approve a pull request, and never merge one unless the developer asks you to in this conversation.** When a rule blocks a merge, say which one and stop: do not use `--admin`, change the ruleset, or push to `main` another way.
 - **Only a maintainer merges**: an MCO developer with write access. Anyone else opens a pull request from a fork.
