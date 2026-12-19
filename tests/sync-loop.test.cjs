@@ -204,6 +204,49 @@ test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { 
   assert.strictEqual(gone, false, "--stop ended a program that is not a sync");
 });
 
+// Issue #139: the first cycle of a sync with a hubWorktree asks git for the common dir, a call that blocks the sync, so
+// its SIGTERM handler runs only once git answers. A --stop that returned at once let the start after it find the old
+// sync still in sync.pid and exit as already running, leaving the hub with no sync.
+test("--stop returns once the sync has ended, even while the sync waits on a call that blocks it", { timeout: 30000 }, async t => {
+  const h = hub(t);
+  const bin = path.join(h.top, "bin"), wt = path.join(h.top, "wt"), asked = path.join(h.top, "git-asked");
+  fs.mkdirSync(bin);
+  fs.mkdirSync(wt);
+  // A git that takes its time, as a slow disk or a hung git does.
+  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n: > "${asked}"\nsleep 2\nexit 1\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(h.dir, "state.js"), `window.HUB_STATE = { v: 2, runtime: "claude-app", hubWorktree: ${JSON.stringify(wt)}, lanes: [] };\n`);
+  const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const k = h.start("100", env);
+  await until("the sync to ask git", () => fs.existsSync(asked));
+  assert.match(h.stop(env), /stopped sync/);
+  assert.strictEqual(h.pid(), 0, "the sync had not ended when --stop returned");
+  const next = h.start("100", env);
+  await until("the sync started right after --stop to write sync.pid", () => h.pid() === next.pid);
+  assert.strictEqual(await k.done, 0);
+  assert.doesNotMatch(next.out, /already running/);
+});
+
+test("--stop says so and exits 1 when the sync has not ended in time, and ends nothing else", { timeout: 30000 }, async t => {
+  const h = hub(t);
+  // A sync.cjs that ignores SIGTERM, run as `node sync.cjs` from its own folder, which --stop recognises as a sync.
+  const own = path.join(h.top, "stubborn");
+  fs.mkdirSync(own);
+  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);\n`);
+  const k = spawn(process.execPath, ["sync.cjs"], { cwd: own });
+  h.kids.push(k);
+  let gone = false;
+  k.on("exit", () => { gone = true; });
+  fs.writeFileSync(path.join(h.dir, "sync.pid"), String(k.pid));
+  let r;
+  try { h.stop({ VERA_STOP_MS: "500" }); } catch (e) { r = e; }
+  assert.ok(r, "--stop exited 0");
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stdout, new RegExp(`not stopped: sync \\(pid ${k.pid}\\) still runs`));
+  assert.doesNotMatch(r.stdout, /stopped sync/);
+  await sleep(200);
+  assert.strictEqual(gone, false, "--stop forced the sync to end");
+});
+
 // Without a UTF-8 locale, as in a shell started from a GUI app, ps escapes the bytes of a path outside ASCII.
 const NO_LOCALE = { LANG: "", LC_ALL: "C" };
 const UTF8 = { LANG: "", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
