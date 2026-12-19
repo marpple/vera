@@ -10,7 +10,8 @@
 // FAKE_PN_NOREADY, as an older Plannotator), serves a page on 127.0.0.1 while printing a localhost address (as
 // Plannotator does) that names its file at GET /api/plan, takes a decision from `decide.json` in the result's folder or
 // from POST /api/exit (a plain "dismissed", or the decision already made), prints it, and writes the result file
-// FAKE_PN_DELAY ms later, just before it exits.
+// FAKE_PN_DELAY ms later, just before it exits. In every mode it ends by itself when the result's folder is gone, or
+// after five minutes.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -30,8 +31,9 @@ const rf = args[args.indexOf("--result-file") + 1];
 fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ args, browser: process.env.PLANNOTATOR_BROWSER, ready: process.env.PLANNOTATOR_READY_FILE, cwd: process.cwd(), pid: process.pid }) + "\\n");
 process.on("SIGTERM", () => { fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ sigterm: process.pid }) + "\\n"); process.exit(143); });
 if (mode === "fail") { console.error("File not found: spec.md"); process.exit(2); }
-if (mode === "silent") { setInterval(() => {}, 1000); }
-else {
+setTimeout(() => process.exit(0), 300000); // a run cut short, with no test.after, leaves no fake behind for long
+setInterval(() => { if (!fs.existsSync(path.dirname(rf))) process.exit(0); }, 30); // its test is over; "silent" waits here
+if (mode !== "silent") {
   if (fs.existsSync(rf)) { console.error("Result file already exists: " + rf); process.exit(2); }
   let settled = null;
   const settle = d => {
@@ -60,7 +62,7 @@ else {
 }
 `;
 
-const dirs = [];
+const dirs = [], records = [];
 function tmp(name) {
   const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
   dirs.push(d);
@@ -76,8 +78,9 @@ function setup({ withPs = true, name = "", top = tmp("specreview-hub-") } = {}) 
   const bin = tmp("specreview-bin-");
   fs.writeFileSync(path.join(bin, "plannotator"), FAKE, { mode: 0o755 });
   fs.symlinkSync(process.execPath, path.join(bin, "node"));
-  const record = path.join(hub, "..", path.basename(hub) + ".record");
+  const record = path.join(bin, "record");
   fs.writeFileSync(record, "");
+  records.push(record);
   const PATH = withPs ? `${bin}${path.delimiter}/usr/bin${path.delimiter}/bin` : bin;
   return { hub, bin, record, PATH };
 }
@@ -104,12 +107,14 @@ const result = (ctx, n) => fs.existsSync(path.join(ctx.hub, "spec-review", `r${n
 const sha1 = f => require("node:crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex");
 const openJson = ctx => JSON.parse(fs.readFileSync(path.join(ctx.hub, "spec-review", "open.json"), "utf8"));
 
+// Every session a test starts is ended by the test, or here: each by its own pid, whether start printed its address or
+// not, and every process a test spawns itself.
 const leftover = [];
 test.after(() => {
-  for (const pid of leftover) { try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch {} } }
+  const pages = records.flatMap(f => { try { return starts({ record: f }).map(s => s.pid); } catch { return []; } });
+  for (const pid of new Set([...leftover, ...pages])) { try { process.kill(pid, "SIGKILL"); } catch { /* ended */ } }
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
-// Every session a test starts is ended by the test, or here.
 async function opened(ctx, extra = [], env = {}) {
   const r = await run(ctx, ["start", ctx.hub, ...extra], env);
   const m = r.out.match(/^open: (http:\/\/localhost:\d+) \(round (\d+)\)$/);

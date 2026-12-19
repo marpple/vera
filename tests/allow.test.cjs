@@ -9,9 +9,14 @@ const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "allow.cjs");
 
-// A temp root holding a fresh git repo (the worktree), an empty HOME, and an empty Claude config dir.
+const roots = [];
+test.after(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
+
+// A temp root holding a fresh git repo (the worktree), an empty HOME, and an empty Claude config dir, removed after the
+// file's last test.
 function lab() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "allow-"));
+  roots.push(root);
   const wt = path.join(root, "wt");
   for (const d of ["home", "cfg", "wt"]) fs.mkdirSync(path.join(root, d));
   fs.writeFileSync(path.join(root, "gitconfig"), "");

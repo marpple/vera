@@ -8,8 +8,8 @@
 // worker's index, branch, and files are never touched; two commands for one item take turns, so two starts at the same
 // moment give one page and one unit, and a lock is taken over only when its holder is gone or it is too old to be held.
 // A fake `plannotator` stands in for the real one: it serves a page on 127.0.0.1, takes a decision from decide.json next
-// to its log, or from POST /api/exit, and prints one JSON line, as `plannotator review --gate --json` does. A fake `orca`
-// records what it is asked to send.
+// to its log, or from POST /api/exit, and prints one JSON line, as `plannotator review --gate --json` does; it ends by
+// itself when that folder is gone, or after five minutes. A fake `orca` records what it is asked to send.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -37,7 +37,9 @@ const srv = http.createServer((req, res) => {
 });
 srv.listen(0, "127.0.0.1", () => fs.writeFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url: "http://localhost:" + srv.address().port }) + "\\n"));
 const decide = path.join(path.dirname(process.env.PLANNOTATOR_READY_FILE), "decide.json");
+setTimeout(() => process.exit(0), 300000); // a run cut short, with no test.after, leaves no fake behind for long
 setInterval(() => {
+  if (!fs.existsSync(path.dirname(decide))) process.exit(0); // its test is over
   if (!fs.existsSync(decide)) return;
   const d = JSON.parse(fs.readFileSync(decide, "utf8"));
   fs.unlinkSync(decide);
@@ -52,8 +54,10 @@ require("fs").appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ orca: pro
 const dirs = [], pids = [];
 const tmp = name => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name))); dirs.push(d); return d; };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+// Each fake by its own pid: it leads no process group, since the detached page process started it, and that process
+// ends by itself once the fake's output closes.
 test.after(() => {
-  for (const p of pids) { try { process.kill(-p, "SIGKILL"); } catch { /* ended */ } }
+  for (const p of new Set(pids)) { try { process.kill(p, "SIGKILL"); } catch { /* ended */ } }
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 
