@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, spawn } = require("node:child_process");
+const { until } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "specreview.cjs");
 
@@ -79,10 +80,13 @@ function setup({ withPs = true } = {}) {
   return { hub, bin, record, PATH };
 }
 
+// read waits up to VERA_SPEC_REVIEW_GRACE_MS for a decision on its way and returns as soon as it is there, so the tests give
+// it long enough for a slow machine. A read that must answer pending passes PENDING, or it would wait all of that.
+const PENDING = { VERA_SPEC_REVIEW_GRACE_MS: "300" };
 function run(ctx, args, env = {}) {
   return new Promise(resolve => {
     execFile(process.execPath, [SCRIPT, ...args], {
-      env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_PN_RECORD: ctx.record, VERA_SPEC_REVIEW_GRACE_MS: "1500", ...env },
+      env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_PN_RECORD: ctx.record, VERA_SPEC_REVIEW_GRACE_MS: "15000", ...env },
       encoding: "utf8", timeout: 30000,
     }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
   });
@@ -91,8 +95,10 @@ function run(ctx, args, env = {}) {
 const starts = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter(r => r.args);
 const sigterms = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter(r => r.sigterm);
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const decide = (ctx, d) => fs.writeFileSync(path.join(ctx.hub, "spec-review", "decide.json"), JSON.stringify(d));
+// The fake removes decide.json when it takes the decision.
+const taken = ctx => !fs.existsSync(path.join(ctx.hub, "spec-review", "decide.json"));
+const result = (ctx, n) => fs.existsSync(path.join(ctx.hub, "spec-review", `r${n}.json`));
 const sha1 = f => require("node:crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex");
 const openJson = ctx => JSON.parse(fs.readFileSync(path.join(ctx.hub, "spec-review", "open.json"), "utf8"));
 
@@ -199,19 +205,18 @@ test("a decision still on its way when read runs is waited for, not lost", async
   const env = { FAKE_PN_DELAY: "900" };
   const o = await opened(ctx, [], env);
   decide(ctx, { decision: "annotated", feedback: "G1: wrong." });
-  await sleep(100);
+  await until("the page to take the decision", () => taken(ctx));
   const r = await run(ctx, ["read", ctx.hub], env);
   assert.strictEqual(r.out, "decision: annotated (round 1)\nfeedback:\nG1: wrong.");
   assert.deepStrictEqual(sigterms(ctx), [], "the session ended by itself");
-  await sleep(200);
-  assert.ok(!alive(o.pid));
+  await until("the session to end", () => !alive(o.pid));
 });
 
 test("start after a decision that was never read prints decided: and starts no new round", async () => {
   const ctx = setup();
   await opened(ctx);
   decide(ctx, { decision: "approved" });
-  await sleep(800);
+  await until("r1.json", () => result(ctx, 1));
   const r = await run(ctx, ["start", ctx.hub]);
   assert.strictEqual(r.out, "decided: round 1 has a decision; run read");
   assert.strictEqual(starts(ctx).length, 1);
@@ -222,7 +227,7 @@ test("start after a decision that was never read prints decided: and starts no n
 test("read with the page still open and no decision says pending and leaves it open; stop ends it through its own exit", async () => {
   const ctx = setup();
   const o = await opened(ctx);
-  const r = await run(ctx, ["read", ctx.hub]);
+  const r = await run(ctx, ["read", ctx.hub], PENDING);
   assert.strictEqual(r.out, "decision: pending (round 1): the page is still open, with no decision yet");
   assert.ok(alive(o.pid), "the page is left open");
   assert.strictEqual((await run(ctx, ["start", ctx.hub])).out, `open: ${o.url} (round 1)`);
@@ -254,13 +259,13 @@ test("a decision that arrives while stop or start ends the page is kept for read
   const env = { FAKE_PN_DELAY: "900" };
   await opened(ctx, [], env);
   decide(ctx, { decision: "annotated", feedback: "G1: no." });
-  await sleep(100);
+  await until("the page to take the decision", () => taken(ctx));
   assert.strictEqual((await run(ctx, ["stop", ctx.hub], env)).out, "decided: round 1 has a decision; run read");
   assert.strictEqual((await run(ctx, ["read", ctx.hub], env)).out, "decision: annotated (round 1)\nfeedback:\nG1: no.");
 
   await opened(ctx, [], env);
   decide(ctx, { decision: "approved" });
-  await sleep(100);
+  await until("the page to take the decision", () => taken(ctx));
   fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G3.\n");
   assert.strictEqual((await run(ctx, ["start", ctx.hub], env)).out, "decided: round 2 has a decision; run read");
   assert.strictEqual((await run(ctx, ["read", ctx.hub], env)).out, "decision: approved (round 2)");
@@ -271,7 +276,7 @@ test("a page that does not answer its exit is ended with a signal", async () => 
   const ctx = setup();
   const env = { FAKE_PN_MODE: "deaf" };
   const o = await opened(ctx, [], env);
-  assert.strictEqual((await run(ctx, ["read", ctx.hub], env)).out, "decision: pending (round 1): the page is still open, with no decision yet");
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], { ...env, ...PENDING })).out, "decision: pending (round 1): the page is still open, with no decision yet");
   assert.strictEqual((await run(ctx, ["stop", ctx.hub], env)).out, "stopped: round 1");
   assert.ok(!alive(o.pid));
   assert.deepStrictEqual(sigterms(ctx).map(s => s.sigterm), [o.pid]);
@@ -289,7 +294,7 @@ test("read after a session that ended without a decision says none and quotes it
   const ctx = setup();
   const o = await opened(ctx);
   process.kill(o.pid, "SIGKILL");
-  await sleep(200);
+  await until("the killed session to end", () => !alive(o.pid));
   const r = await run(ctx, ["read", ctx.hub]);
   assert.match(r.out, /^decision: none \(round 1\): the session ended without a decision\. Its log ends: .*Plannotator session ready: http:\/\/localhost:\d+/);
   assert.match((await run(ctx, ["read", ctx.hub])).out, /^decision: none \(round 1\): the session ended without a decision/);
@@ -308,13 +313,14 @@ test("a plannotator that exits at once, or prints no address, gives failed: with
   assert.ok(!fs.existsSync(path.join(ctx.hub, "spec-review", "open.json")));
 
   ctx = setup();
-  r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "800" });
+  // A budget, not a state: a fake ended before it wrote its record leaves no pid to wait for.
+  r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" });
   assert.strictEqual(r.code, 1);
-  assert.match(r.out, /^failed: plannotator gave no page address: no address within 800 ms\. Its log ends: \(empty log\)$/);
+  assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms\. Its log ends: \(empty log\)$/);
   const [s] = starts(ctx);
+  assert.ok(s, "the fake plannotator did not start within the 3 s the test gives it");
   leftover.push(s.pid);
-  await sleep(300);
-  assert.ok(!alive(s.pid), "the silent session was ended");
+  await until("the silent session to be ended", () => !alive(s.pid));
 });
 
 // The likeliest stranger is another hub's own Plannotator session: its command line names plannotator too, but not this
@@ -344,7 +350,7 @@ test("without ps, as in a sandbox that refuses it, start, read, and stop still w
   decide(ctx, { decision: "annotated", feedback: "x" });
   assert.strictEqual((await run(ctx, ["read", ctx.hub])).out, "decision: annotated (round 1)\nfeedback:\nx");
   const p = await opened(ctx);
-  assert.strictEqual((await run(ctx, ["read", ctx.hub])).out, "decision: pending (round 2): the page is still open, with no decision yet");
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], PENDING)).out, "decision: pending (round 2): the page is still open, with no decision yet");
   assert.ok(alive(p.pid));
   fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G2.\n");
   const q = await opened(ctx);
@@ -374,11 +380,11 @@ test("without ps, a stale open.json whose page shows another spec.md is never as
 
 test("without ps, a plannotator that prints no address is still ended", async () => {
   const ctx = setup({ withPs: false });
-  const r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "800" });
+  const r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" });
   assert.strictEqual(r.code, 1);
-  assert.match(r.out, /^failed: plannotator gave no page address: no address within 800 ms/);
+  assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms/);
   const [s] = starts(ctx);
+  assert.ok(s, "the fake plannotator did not start within the 3 s the test gives it");
   leftover.push(s.pid);
-  await sleep(300);
-  assert.ok(!alive(s.pid), "start ended its own child without ps");
+  await until("start to end its own child without ps", () => !alive(s.pid));
 });

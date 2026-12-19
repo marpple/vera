@@ -161,7 +161,11 @@ const codexDir = path.join(wt, ".codex");
 const rulesDir = path.join(codexDir, "rules");
 const rulesFile = path.join(rulesDir, "vera-hub.rules");
 const codexIgnore = path.join(codexDir, ".gitignore");
-const git = (...args) => spawnSync("git", ["-C", wt, ...args], { encoding: "utf8" });
+// Exit 2, as for usage: exit 1 would read as "still there" to check and "wrote neither half" to write.
+const git = (...args) => {
+  const r = spawnSync("git", ["-C", wt, ...args], { encoding: "utf8" });
+  return r.error ? fail(2, `git did not run: ${r.error.message}`) : r;
+};
 const top = git("rev-parse", "--show-toplevel").stdout.trim();
 if (!top || fs.realpathSync(top) !== fs.realpathSync(wt)) fail(2, `not a git worktree root: ${wt}`);
 const record = path.join(git("rev-parse", "--absolute-git-dir").stdout.trim(), "vera-hub-allow.json");

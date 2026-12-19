@@ -27,6 +27,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `allow.test.cjs` | `allow.cjs`: the rules written into a worker's worktree, and their removal |
 | `diffhash.test.cjs` | `diffhash.cjs`: the changed-lines hash across rebases, edits, and file kinds |
 | `walkcheck.test.cjs` | `walkcheck.cjs`: a walkthrough data file checked against the committed head |
+| `statefile.test.cjs` | `statefile.cjs`: `run` gives the file's `window` as plain data, hands the file no object of the process, and ends at the timeout when the file loops, in its code, its promise jobs, a `toJSON`, or a getter; `topFields` runs nothing and gives the plain values the page would read, the later of two keys included; `trimlog.cjs` and `archive.cjs` refuse one file with the same words |
 | `trimlog.test.cjs` | `trimlog.cjs`: only the tail of the log leaves `state.js`, a second run changes nothing, and it refuses when it cannot be sure |
 | `archive.test.cjs` | `archive.cjs`: exactly the merged items' fields, their answered decisions, and the done worker rows leave `state.js`, a second run changes nothing, a field set on a stub wins, it refuses when it cannot be sure, the dashboard and walkthrough pages draw the same before and after, and `sync.cjs` still reads a moved worker row |
 | `staging-text.test.cjs` | The staging rules: when a project is cut into stages, the project file's form, that the hub never starts the next stage itself, that a stage is offered only when no feature was discussed, and that the close reads staging.md before the report and saves report.md |
@@ -34,6 +35,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `verdict.test.cjs` | `verdict.cjs`: the verdict form it accepts, the round it records without losing earlier rounds or fixes, the message for the worker, and the PR comment that names no hub, worktree, or home folder of the developer |
 | `sync-loop.test.cjs` | `sync.cjs` as a loop: the pid guard, a missing `state.js`, `closed: true`, the page server and its `POST /focus` request, its line in `vera-hubs`, and what `live.js` keeps when `gh` fails |
 | `compacted.test.cjs` | `compacted.cjs` and `hooks/hooks.json`: after a compaction, each open hub of the session's repo folder is named and reminded of "After a compaction", and nothing is written; anywhere else nothing is printed |
+| `helpers.cjs` | Not a test: what the tests that run another process share. `until(what, fn, ms)` waits for a state that process must reach and names it when the time runs out; `sleep` |
 | `sync-notes.test.cjs` | `sync.cjs` as a module: the notes it takes from worker messages |
 | `dashboard-lang.test.cjs` | `dashboard.html` renders its labels in the language `state.js` names |
 | `walkthrough-lang.test.cjs` | `walkthrough.html` renders its labels in the language `state.js` names |
@@ -64,9 +66,10 @@ Every test must pass on Node 18 and on Node 26, which is what CI runs. To run on
 
 ### Common Patterns
 
-- Files are CommonJS and use only `node:test`, `node:assert`, `node:fs`, `node:path`, `node:child_process`, and `node:vm`.
+- Files are CommonJS and use only Node's built-in modules and `helpers.cjs` of this folder.
 - A file opens with a comment that says what it keeps true.
 - Scripts are tested by running them as a child process and reading what they print and how they exit.
+- A test that must see another process reach a state waits for that state with `until` from `helpers.cjs`: a file is written or removed, a pid is recorded, a process ends. A fixed sleep stays only where the test asserts that nothing happened, or needs the time itself to pass.
 - The page scripts run in `node:vm` with a small `document` stub: no browser.
 
 ## Dependencies
