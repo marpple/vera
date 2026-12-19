@@ -26,7 +26,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
+const { run, scan, skip, writeTemp, rename } = require("./statefile.cjs");
 
 const KEEP = ["id", "title", "status", "phases", "pr", "repo", "after"];
 // The hub folder's copies that draw or read what moves: each must read archive.js before anything moves.
@@ -60,59 +60,18 @@ function read(file, mayBeMissing) {
   return { buffer, text };
 }
 
-// True when v holds only what JSON gives back as it was: strings, finite numbers, booleans, null, arrays without holes,
-// and plain objects. Anything else would read back different from the text this script writes.
-function plain(v) {
-  if (v === null || typeof v === "string" || typeof v === "boolean") return true;
-  if (typeof v === "number") return Number.isFinite(v);
-  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) if (!(i in v) || !plain(v[i])) return false; return true; }
-  if (typeof v !== "object" || Object.prototype.toString.call(v) !== "[object Object]") return false;
-  return Object.keys(v).every(k => plain(v[k]));
-}
-
-// Runs a file the way the page runs it and returns the object it assigns to window[global], copied through JSON so that
-// comparing it does not depend on the realm. afterEvaluate keeps the file's promise jobs inside the timeout.
+// Runs a file the way the page runs it and returns the object it assigns to window[global], as the plain copy statefile.cjs
+// makes: comparing it does not depend on the realm, and no value in it is one JSON would have changed.
 function evaluate(src, global, label) {
-  const ctx = { window: {} };
-  try { vm.runInNewContext(src, ctx, { timeout: 1000, microtaskMode: "afterEvaluate" }); }
-  catch (e) { return refuse(`${label} does not run (${e.message})`); }
-  const v = ctx.window[global];
+  let v;
+  try { v = run(src, { exact: true })[global]; }
+  catch (e) {
+    return refuse(e.step === "copy" ? `${global} cannot be copied as JSON (${e.message})`
+      : e.step === "exact" ? `${label} holds a value that JSON does not keep as it is` : `${label} does not run (${e.message})`);
+  }
   if (v === undefined) refuse(`${label} sets no ${global}`);
   if (!isObj(v)) refuse(`${global} is not an object`);
-  let copy;
-  try { copy = JSON.parse(JSON.stringify(v)); }
-  catch (e) { return refuse(`${global} cannot be copied as JSON (${e.message})`); }
-  if (!plain(v)) refuse(`${label} holds a value that JSON does not keep as it is`);
-  return copy;
-}
-
-// Walks the code of src from `from`, skipping strings and comments. onCode(i, c) gets each code character, and a string's
-// opening quote; returning false stops the walk.
-function scan(src, from, onCode) {
-  const n = src.length;
-  let i = from;
-  while (i < n) {
-    const c = src[i], d = src[i + 1];
-    if (c === "/" && d === "/") { i = src.indexOf("\n", i); if (i < 0) return; continue; }
-    if (c === "/" && d === "*") { i = src.indexOf("*/", i + 2); if (i < 0) return; i += 2; continue; }
-    if (onCode(i, c) === false) return;
-    if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-      while (j < n && src[j] !== c) j += src[j] === "\\" ? 2 : 1;
-      i = j + 1;
-    } else i++;
-  }
-}
-
-// The index of the first code character at or after i, past whitespace and comments; src.length at the end, -1 inside
-// a comment that never closes.
-function skip(src, i) {
-  for (;;) {
-    while (i < src.length && /\s/.test(src[i])) i++;
-    if (src.startsWith("//", i)) { i = src.indexOf("\n", i); if (i < 0) return src.length; }
-    else if (src.startsWith("/*", i)) { i = src.indexOf("*/", i + 2); if (i < 0) return -1; i += 2; }
-    else return i;
-  }
+  return v;
 }
 
 // The comments before `window.HUB_STATE = {`, which stay, after checking that the file holds that one assignment and
@@ -147,22 +106,6 @@ function assignment(global, v, eol) {
     : isObj(x) && Object.keys(x).length ? "{" + eol + Object.keys(x).map(k => "    " + JSON.stringify(k) + ": " + nested(x[k], 4, eol)).join("," + eol) + eol + "  }"
     : nested(x, 2, eol);
   return `window.${global} = {` + eol + Object.keys(v).map(k => "  " + JSON.stringify(k) + ": " + entry(v[k])).join("," + eol) + eol + "};" + eol;
-}
-
-// Writes data to a temp file next to `file` and flushes it to disk; the caller renames it over `file`.
-function writeTemp(file, data) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  tmps.push(tmp);
-  try {
-    const fd = fs.openSync(tmp, "w");
-    try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  } catch (e) { refuse(`${path.basename(file)} cannot be written (${e.code || e.message})`); }
-  return tmp;
-}
-
-function rename(tmp, file) {
-  try { fs.renameSync(tmp, file); }
-  catch (e) { refuse(`${path.basename(file)} cannot be written (${e.code || e.message})`); }
 }
 
 // True when the file still holds `buffer`, or still does not exist when buffer is null.
@@ -243,8 +186,8 @@ function main() {
 
   // Both texts go to temp files first, so a file that cannot be written changes nothing. archive.js is replaced before
   // state.js, so a run cut short holds the moved entries in both files and loses none.
-  const archiveTmp = writeTemp(archivePath, Buffer.from(archiveText, "utf8"));
-  const stateTmp = writeTemp(statePath, Buffer.from(stateText, "utf8"));
+  const archiveTmp = writeTemp(archivePath, Buffer.from(archiveText, "utf8"), tmps);
+  const stateTmp = writeTemp(statePath, Buffer.from(stateText, "utf8"), tmps);
   if (!unchanged(statePath, st.buffer) || !unchanged(archivePath, ar && ar.buffer)) refuse("state.js or archive.js changed while the script ran");
   rename(archiveTmp, archivePath);
   rename(stateTmp, statePath);
@@ -252,4 +195,4 @@ function main() {
 }
 
 try { main(); }
-catch (e) { refuse(`unexpected (${e && e.message})`); }
+catch (e) { refuse(e && e.step === "write" ? e.message : `unexpected (${e && e.message})`); }
