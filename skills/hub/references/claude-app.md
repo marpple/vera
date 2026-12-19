@@ -30,6 +30,23 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 `mcp__ccd_session_mgmt__get_session` with `session_id: "self"` gives this session's id (`local_…`) and title. In [start.md](start.md) step 5, in place of `run-create`, store them in `state.js` as `hubSession` and `hubOldTitle`, with `runtime: "claude-app"`. Workers never message `hubSession`: they write their VERA messages into their own transcripts ("Worker to hub").
 
+## Handing the hub over
+
+In [handover.md](handover.md), "Launching the session", in place of `orca agent launch`, call `mcp__ccd_session__start_session` once, in a turn the developer started (the one in which they answered step 3 of [start.md](start.md), or asked to move the hub), since the app refuses it in any other ("Starting a worker"):
+
+| Field | Value |
+|---|---|
+| `initiation` | `"user_asked"`: the developer invoked the hub, and its session is part of that request |
+| `context` | `"fresh"` |
+| `use_worktree` | `false`: the hub edits no code |
+| `title` | `<feature>`: the new session gives itself the hub's name, and this one back at the close |
+| `name` | `hub-<slug>`, cut to 24 characters |
+| `prompt` | the invocation alone, such as `/vera:hub notify-settings` |
+| `background` | the feature's goal in two or three sentences from `spec.md` (at least 80 characters) |
+| `permission_mode` | omit it |
+
+A proposal card in place of a session: ask the developer to accept it. The new session's first turn was started by this one, so the app may refuse its `start_session` for the first workers: it then does what "Starting a worker" says of a refusal, and the workers start at the developer's first message there.
+
 ## Starting a worker
 
 In [start.md](start.md) step 6, in place of `orca orchestration worker-start` and the `orca worktree` commands around it, call `mcp__ccd_session__start_session` once per item:
@@ -93,8 +110,9 @@ When the loop's `question` row has you ask the developer, start from the (a), (b
 When you write `protocol.md` and each task part from [worker-spec.md](worker-spec.md), make these changes, and keep every other word:
 
 - Add this rule before rule 1: `0. MESSAGES. Never call SendMessage: it can stop on a prompt the developer cannot answer. Every message to the hub is a text you write, alone in its text block, whose first line is VERA <kind> <item-id>[ phase=<phase>][ outcome=<succeeded|failed>]: <subject>; the body follows on the next lines, and the hub reads it from your transcript. Kinds: status (keep working after it), ask and question (end your turn with it as your last text; the hub's reply wakes you), done (your worker_done; end your turn with it as your last text). For a question, list the options in the body as (a), (b), (c) with your recommendation; the hub asks the developer with them. Ending a turn without ask, question, or done tells the hub you are stuck.`
-- Write each `orca orchestration ask --question "<q>"` as `VERA ask <item-id>: <q>`, and the product question in rule 8 as `VERA question <item-id>: <q>`, with "the hub's reply wakes you" for "Orca wakes you".
-- Write each `orca orchestration send --type status --phase <p> --subject "<item-id>: <s>" --body "<b>"` as `VERA status <item-id> phase=<p>: <s>` (the id once, in the prefix) with `<b>` as the body, and `send --phase approval` as `VERA status <item-id> phase=approval: <the command it waits on>`.
+- Write each `orca orchestration ask --question "<q>"` as `VERA ask <item-id>: <q>`, and the product question in rule 8 as `VERA question <item-id>: <q>`. Rule 8: in place of everything from "WAITING FOR A REPLY" to the end of the rule, write "WAITING FOR A REPLY, for every ask and question of this protocol: end your turn with it as your last text (rule 0); the hub's reply wakes you. An ask or question you already wrote is never written again: when a message wakes you before its reply, do what it says, then end your turn. For a decision of this rule, write the question as your last text when you reach the part it blocks." Rule 14: leave out the parenthesis about Orca's notice. The app has no command that waits, and a turn that ends on a VERA ask is not a stop ("Escalations").
+- Write each `orca orchestration send --type status --thread-id <item-id> --phase <p> --subject "<item-id>: <s>" --body "<b>"` as `VERA status <item-id> phase=<p>: <s>` (the id once, in the prefix) with `<b>` as the body, the one without `--phase` in rule 6c as `VERA status <item-id>: <s>`, and `send --phase approval` as `VERA status <item-id> phase=approval: <the command it waits on>`.
+- Rule 7: leave out the sentence that starts "Keep `--thread-id <item-id>` on every status you send": a VERA line has no thread id.
 - Write each worker_done with `--outcome <o>`, and "the worker_done command from your Orca preamble", as `VERA done <item-id> outcome=<o>: <subject>`.
 - Rule 12: "its sync reads your session's transcript" for "Orca shows your current activity".
 - Rule 13: leave out every sentence and clause about Codex.
@@ -128,9 +146,9 @@ In "Closing the hub", step 1 checks `list_sessions` and `git worktree list` in p
 
 In SKILL.md, "Start or resume", in place of the `run-use`, `worker-list`, and `inbox` bullet:
 
-1. `mcp__ccd_session_mgmt__get_session` with `self`. When its id differs from `hubSession`, this is a new hub session: set `hubSession` (workers write their messages into their own transcripts, so they need no new id). Workers started by the old session stay nested under it in the sidebar.
+1. `mcp__ccd_session_mgmt__get_session` with `self`. When its id differs from `hubSession`, this is a new hub session: set `hubSession` (workers write their messages into their own transcripts, so they need no new id), store this session's own title as `hubOldTitle`, and rename the session, as step 5 does ("In [start.md](start.md) step 5" above). Workers started by the old session stay nested under it in the sidebar.
 2. `mcp__ccd_session_mgmt__list_sessions` with `linked: true` (empty in a new session: use the `session` ids in `workers`), `gh pr list --author @me --state open`, and `node <hub>/sync.cjs --wait --now`, which prints at once, as `--wait` does, every VERA message and every stop after `lastMsgAt` (nothing when none). Reconcile them as the Orca bullet says, then start the wait ("Waking the hub").
 
-After a compaction (SKILL.md, "After a compaction"), the inbox reconcile is step 2 alone; skip step 1 unless `get_session` shows a new session id. First copy `sync.cjs` from this skill's `templates/` into the hub folder again: a plugin update may have left an older one there, which does not know `--wait`.
+After a compaction (SKILL.md, "After a compaction"), the inbox reconcile is step 2 alone; skip step 1. An id from `get_session` that is not `hubSession` means that another session resumed the hub: stop before anything else here ([handover.md](handover.md), "One hub session at a time"). First copy `sync.cjs` from this skill's `templates/` into the hub folder again: a plugin update may have left an older one there, which does not know `--wait`.
 
 After every event, in place of `lastMsgId`, set `lastMsgAt` to the newest time among the `sync.cjs --wait` lines it printed, including a line that needs nothing ("Waking the hub"). Before you move it, run `node <hub>/sync.cjs --wait --now` and handle every line it prints that you have not handled, so a message or a stop that came meanwhile, from any worker, is not skipped. Never use the current time, which would mark those as handled.

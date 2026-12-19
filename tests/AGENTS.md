@@ -21,15 +21,23 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `resume-protocol.test.cjs` | `protocolhash.cjs` and the resume step that sends a changed protocol to live workers |
 | `claude-app.test.cjs` | The Claude desktop app runtime: preflight, `sync.cjs` reading transcripts, and `sync.cjs --wait` |
 | `preflight.test.cjs` | `preflight.cjs`: one `ok:` line, or a `missing:` line per missing prerequisite |
+| `latest.test.cjs` | `latest.cjs`, against a local server standing in for `main`: one `update:` line with the commands for a Claude Code, Codex, or `npx skills` install when a newer version is out; nothing, exit 0, when the copy is current or ahead, the lookup fails or times out, or `VERA_UPDATE_CHECK=0`, which makes no request |
+| `specreview.test.cjs` | `specreview.cjs`, with a fake `plannotator`: `skipped:` without it; one detached `annotate` of `spec.md`, gated, into `r<n>.json`, with no browser of its own, and its address again rather than a second page; `read` gives each decision with the developer's words, waits for one still on its way, and leaves a page with no decision open; a changed `spec.md` opens the next round; no decision is lost to an exit asked at the same moment; a page is ended through its own exit or a signal, and never a process that is not the round's; and all of it without `ps` |
+| `codereview.test.cjs` | `codereview.cjs`, with a fake `plannotator` and a fake `orca`: it shows the uncommitted change and records it as a git tree; only an approval of that tree gives `commit:`; a change after it was shown, notes, and a closed page do not; `check` names each commit nobody approved and a clean rebase keeps the approvals; a decision wakes the hub on Orca; the chat path keeps the same record |
 | `allow.test.cjs` | `allow.cjs`: the rules written into a worker's worktree, and their removal |
 | `diffhash.test.cjs` | `diffhash.cjs`: the changed-lines hash across rebases, edits, and file kinds |
 | `walkcheck.test.cjs` | `walkcheck.cjs`: a walkthrough data file checked against the committed head |
+| `statefile.test.cjs` | `statefile.cjs`: `run` gives the file's `window` as plain data, hands the file no object of the process, and ends at the timeout when the file loops, in its code, its promise jobs, a `toJSON`, or a getter; `topFields` runs nothing and gives the plain values the page would read, the later of two keys included; `trimlog.cjs` and `archive.cjs` refuse one file with the same words |
 | `trimlog.test.cjs` | `trimlog.cjs`: only the tail of the log leaves `state.js`, a second run changes nothing, and it refuses when it cannot be sure |
 | `archive.test.cjs` | `archive.cjs`: exactly the merged items' fields, their answered decisions, and the done worker rows leave `state.js`, a second run changes nothing, a field set on a stub wins, it refuses when it cannot be sure, the dashboard and walkthrough pages draw the same before and after, and `sync.cjs` still reads a moved worker row |
 | `staging-text.test.cjs` | The staging rules: when a project is cut into stages, the project file's form, that the hub never starts the next stage itself, that a stage is offered only when no feature was discussed, and that the close reads staging.md before the report and saves report.md |
-| `verdict.test.cjs` | `verdict.cjs`: the verdict form it accepts, the round it records without losing earlier rounds or fixes, and the message for the worker |
+| `handover.test.cjs` | The handover rules: who hands over and when, what `spec.md` carries, the launch and its check, that one session takes the hub, a handover cut short, one hub session at a time, and the tree after a resume from another workspace |
+| `verdict.test.cjs` | `verdict.cjs`: the verdict form it accepts, the round it records without losing earlier rounds or fixes, the message for the worker, and the PR comment that names no hub, worktree, or home folder of the developer |
+| `mergecheck.test.cjs` | `mergecheck.cjs`, with a fake `gh` and a local origin: `ok:` only for a `ready` item whose pushed head holds the reviewed lines; the head comes from git, never from `state.js`; a refusal that `state.js` alone gives asks neither git nor `gh`; a changed line, a conflict, a check that failed or still runs, and a pull request that differs from `state.js` refuse; `cannot check:` with exit 2 when `gh`, git, or `state.js` does not answer and at `very-low`; nothing is written in the hub folder |
 | `sync-loop.test.cjs` | `sync.cjs` as a loop: the pid guard, a missing `state.js`, `closed: true`, the page server and its `POST /focus` request, its line in `vera-hubs`, and what `live.js` keeps when `gh` fails |
-| `compacted.test.cjs` | `compacted.cjs` and `hooks/hooks.json`: after a compaction, the log of each open hub of the session's repo folder is trimmed, its history archived, and the hub reminded; anywhere else nothing is printed or written |
+| `compacted.test.cjs` | `compacted.cjs` and `hooks/hooks.json`: after a compaction, each open hub of the session's repo folder is named and reminded of "After a compaction", and nothing is written; anywhere else nothing is printed |
+| `helpers.cjs` | Not a test: what the tests that run another process share. `until(what, fn, ms)` waits for a state that process must reach and names it when the time runs out; `sleep` |
+| `notify.test.cjs` | `sync.cjs` telling the developer that the hub waits: the to-do rows it notifies at each autonomy level, one notification and one reminder after 10 minutes per wait and never a third, a new round as a new wait, nothing repeated by a restarted sync, and a missing or failing notifier that changes nothing and prints nothing |
 | `sync-notes.test.cjs` | `sync.cjs` as a module: the notes it takes from worker messages |
 | `dashboard-lang.test.cjs` | `dashboard.html` renders its labels in the language `state.js` names |
 | `walkthrough-lang.test.cjs` | `walkthrough.html` renders its labels in the language `state.js` names |
@@ -60,9 +68,10 @@ Every test must pass on Node 18 and on Node 26, which is what CI runs. To run on
 
 ### Common Patterns
 
-- Files are CommonJS and use only `node:test`, `node:assert`, `node:fs`, `node:path`, `node:child_process`, and `node:vm`.
+- Files are CommonJS and use only Node's built-in modules and `helpers.cjs` of this folder.
 - A file opens with a comment that says what it keeps true.
 - Scripts are tested by running them as a child process and reading what they print and how they exit.
+- A test that must see another process reach a state waits for that state with `until` from `helpers.cjs`: a file is written or removed, a pid is recorded, a process ends. A fixed sleep stays only where the test asserts that nothing happened, or needs the time itself to pass.
 - The page scripts run in `node:vm` with a small `document` stub: no browser.
 
 ## Dependencies
@@ -85,7 +94,7 @@ Notes under this heading are written by people and kept when this file is regene
 
 `marpple/vera-sandbox` exists for this. It is a private repo for maintainers: a small notes CLI in plain Node with its own CI and its own `AGENTS.md`, where a hub can start real workers, open real pull requests, and merge them. Nothing in it is used anywhere else, so ask the hub for any feature of the notes CLI that is large enough for the case you want to see.
 
-- **Load only the copy under test.** With the installed plugin on as well, you cannot tell which hub runs. In your clone of the sandbox, turn the install off with `"enabledPlugins": { "vera@mco": false }` in `.claude/settings.local.json`, and start Claude Code there with `--plugin-dir <your vera worktree>`. To check a release as users get it, turn the install on again and leave `--plugin-dir` out.
+- **Load only the copy under test.** With the installed plugin on as well, you cannot tell which hub runs. In your clone of the sandbox, turn the install off with `"enabledPlugins": { "vera@mco": false }` in `.claude/settings.local.json`, and start Claude Code there with `--plugin-dir <your vera worktree>`. A hub that hands over opens another session, and `--plugin-dir` does not reach it (`Unknown command: /vera:hub`). To test that, link `skills/hub` of your vera worktree as `.claude/skills/hub` in the sandbox workspace and invoke `/hub` there: every session opened in that workspace then runs the copy under test, without the plugin's hooks. To check a release as users get it, turn the install on again and leave `--plugin-dir` out.
 - **Bring a compaction on early.** Start the session with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=<percent>` to make Claude Code compact at a smaller share of the context window, so a hub with two or three pull requests reaches an automatic compaction.
 - **Say what you saw.** Put the hub's steps and what it printed under `## Verification` in the pull request, and say plainly which cases you did not reach.
 - **Leave it clean.** Close the hub, check that no worker, worktree, or branch is left, and delete the hub folder. `main` there stays green, and a feature you dropped halfway leaves no open pull request.

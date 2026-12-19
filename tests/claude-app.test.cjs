@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync, execFileSync } = require("node:child_process");
+const { until } = require("./helpers.cjs");
 
 const root = path.join(__dirname, "..");
 const skillDir = path.join(root, "skills", "hub");
@@ -162,6 +163,8 @@ function waitLab(lastMsgAt, extra = {}) {
   return { dir, hub, file, add, user, peer, note, sent, start };
 }
 const within = (ms, p) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+// A wait holds wait.pid once the file names its pid. sync.cjs installs its SIGTERM handler before it writes the file.
+const holds = (l, w) => { try { return fs.readFileSync(path.join(l.hub, "wait.pid"), "utf8").trim() === String(w.p.pid); } catch { return false; } };
 
 test("sync.cjs --wait exits at once with a VERA message the hub has not handled", async () => {
   const l = waitLab("2026-11-23T00:00:00Z");
@@ -324,7 +327,7 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   // An old-rule worker's SendMessage starts a hub turn directly and also comes back as a wait line.
   assert.match(app, /So does a VERA message that reaches you as a message from a worker's session \(a worker still on the old rule 0, right after an upgrade\): handle it from its wait line\./);
   assert.doesNotMatch(app, /So at every wake, check `mcp__ccd_session_mgmt__list_sessions`/);
-  assert.match(skill, /or that waits on your answer to its ask or question, wakes for this `send`[^\n]*\(on the Claude app, a `stopped` line\) needs nothing, while an ask or question it waited on still waits for your answer/);
+  assert.match(skill, /One that ended its turn to wait, as every worker on the Claude app does and a worker on an earlier protocol did, wakes for it: [^\n]*\(on the Claude app, a `stopped` line\) is handled by the `escalation` row, while an ask or question it waited on still waits for your answer/);
 });
 
 test("sync.cjs --wait does not count a worker as stopped after a tool result in a turn that sent ask", async () => {
@@ -358,7 +361,7 @@ test("a second sync.cjs --wait replaces the first, which exits 3 without a line,
   const l = waitLab("2026-11-23T00:02:00Z");
   try {
     const first = l.start();
-    await new Promise(r => setTimeout(r, 500)); // the first has written wait.pid
+    await until("the first wait to write wait.pid", () => holds(l, first));
     const second = l.start();
     const r1 = await within(5000, first.exited);
     assert.ok(r1, "the first wait did not leave");
@@ -432,7 +435,7 @@ test("sync.cjs --wait ended from outside exits 143 and removes wait.pid, so the 
   const l = waitLab("2026-11-23T00:01:00Z");
   try {
     const w = l.start();
-    await new Promise(r => setTimeout(r, 500));
+    await until("the wait to write wait.pid", () => holds(l, w));
     w.p.kill("SIGTERM");
     const r = await within(5000, w.exited);
     assert.ok(r, "--wait did not exit");
@@ -458,7 +461,7 @@ test("sync.cjs --wait ended from outside after wait.pid was removed exits 143, n
   const l = waitLab("2026-11-23T00:01:00Z");
   try {
     const w = l.start();
-    await new Promise(r => setTimeout(r, 500));
+    await until("the wait to write wait.pid", () => holds(l, w));
     fs.rmSync(path.join(l.hub, "wait.pid"));
     w.p.kill("SIGTERM");
     const r = await within(5000, w.exited);

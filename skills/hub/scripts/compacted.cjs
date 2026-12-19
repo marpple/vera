@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 "use strict";
 // Run by the plugin's Claude Code hook (hooks/hooks.json) after every compaction, not by the hub: it runs in every session
-// of every user who has the plugin. For each open hub whose hubWorktree is this session's repo folder it runs trimlog.cjs,
-// then archive.cjs, and prints a reminder to follow "After a compaction" in SKILL.md, because a compaction's summary tells
-// the model to go on as if nothing happened. Anywhere else it prints nothing. It never fails: every outcome exits 0, and it
+// of every user who has the plugin. For each open hub whose hubWorktree is this session's repo folder it prints a reminder
+// to follow "After a compaction" in SKILL.md, because a compaction's summary tells the model to go on as if nothing
+// happened. Anywhere else it prints nothing. It writes nothing: the session that compacts may not be the hub (the session
+// that prepared the hub stays open in its workspace), and the hub may be editing state.js at that moment, so the hub runs
+// trimlog.cjs and archive.cjs itself, once it has checked that it is the hub. It never fails: every outcome exits 0, and it
 // exits as soon as its output is written, so a state.js that keeps work queued cannot hold the session.
 //   stdin: the hook's JSON ({ cwd, session_id, source: "compact" }); empty or not JSON means process.cwd()
 // The open hubs are listed in <git common dir>/vera-hubs, one hub folder per line, kept by each hub's sync.cjs loop.
@@ -11,11 +13,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 
 const SKILL = path.resolve(__dirname, "..", "SKILL.md");
-const TRIMLOG = path.join(__dirname, "trimlog.cjs");
-const ARCHIVE = path.join(__dirname, "archive.cjs");
 
 function input() {
   if (process.stdin.isTTY) return {}; // run by hand: no hook JSON to wait for
@@ -41,26 +41,14 @@ function isOpenHubOf(hub, top) {
   } catch { return false; }
 }
 
-// The block for one hub; `first` and `moved` are the first lines trimlog.cjs and archive.cjs printed, "" when the script
-// printed nothing or did not start.
-function blockOf(hub, first, moved) {
-  const ran = (script, line) => line ? `${script} already ran: ${line}` : `${script} did not run: run it yourself as that paragraph says`;
+// The block for one hub.
+function blockOf(hub) {
   return [
     `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`,
     `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
-    `If you are that hub, before you go on with what you were doing: read that file whole again, then ${path.join(hub, "state.js")} and ${path.join(hub, "spec.md")}, then do the rest of that paragraph (the inbox reconcile and protocolhash.cjs).`,
-    ran("trimlog.cjs", first),
-    ran("archive.cjs", moved),
+    `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs and archive.cjs yourself (this hook runs neither), read ${path.join(hub, "state.js")} and ${path.join(hub, "spec.md")}, then the inbox reconcile and protocolhash.cjs.`,
     "If this session is not the hub (another session in the same folder), ignore this."
   ].join("\n") + "\n";
-}
-
-// The first line a script printed for the hub folder, "" when it printed nothing or did not start.
-function firstLine(script, hub) {
-  try {
-    const r = spawnSync(process.execPath, [script, hub], { encoding: "utf8", timeout: 10000, stdio: ["ignore", "pipe", "ignore"] });
-    return String(r.stdout || "").split("\n")[0].trim();
-  } catch { return ""; }
 }
 
 // The text to print: "" outside an open hub.
@@ -78,7 +66,7 @@ function main() {
   let lines;
   try { lines = fs.readFileSync(path.join(common, "vera-hubs"), "utf8").split("\n"); } catch { return ""; }
   const hubs = [...new Set(lines.map(l => l.trim()).filter(Boolean))].filter(hub => isOpenHubOf(hub, top));
-  return hubs.map(hub => blockOf(hub, firstLine(TRIMLOG, hub), firstLine(ARCHIVE, hub))).join(""); // trimlog.cjs first
+  return hubs.map(blockOf).join("");
 }
 
 if (require.main !== module) {
