@@ -1097,18 +1097,31 @@ test("at high a new hub asks ahead once only about planned --admin merges, and o
   assert.ok(high, "SKILL.md has no 'Asked once, with the plan' paragraph");
   assert.match(high[0], /about the one stop whose answer the code cannot change: each planned merge that will need `--admin` \(stop 5\)/);
   assert.match(high[0], /at most 4 per AskUserQuestion/);
-  assert.match(high[0], /it counts only when the developer agreed in their own words, never one you took alone \(`by: "hub"`\), a refusal, a "later", or a skipped question/);
+  assert.match(high[0], /it counts only when the developer said yes themself, in words or by choosing that option, never one you took alone \(`by: "hub"`\), a refusal, a "later", or a skipped question/);
   assert.match(high[0], /when you cannot tell from the repo's rules whether a merge will need it, do not ask it ahead/);
   assert.match(skill, /\*\*Stop list at High\.\*\*[^\n]*for stop 5 that answer may already be there \("Asked once, with the plan"\)/);
   assert.match(high[0], /never the code: the preflight, the hash comparison, the review, and every other stop still run/);
-  assert.match(high[0], /an item planned later, or a hub raised to `high` after the plan, asks stop 5 when it reaches it/);
+  assert.match(high[0], /an item planned later, or a hub raised to `high` after its first worker started, asks stop 5 when it reaches it/);
   assert.match(high[0], /Every other stop is asked when you reach it, never ahead/);
   assert.match(skill, /\| When the developer hears from you \| every checkpoint, and each change before its commit \| every checkpoint \| every checkpoint \| the `--admin` merges asked with the plan, a stop-list hit/);
   assert.match(skill, /At `high`, only the `--admin` merges asked with the plan, a stop-list hit, a blocked item, and the end\./);
   assert.match(skill, /A level change away from `high` ends it for good: add ` \(ended by a level change\)` to its `text`, never count a decision that says so, and back at `high`, ask stop 5 when you reach it/);
   // the bypass approved ahead must be usable at the merge: the preflight's review line and the merge command allow for it
   const merging = read(path.join(refDir, "merging.md"));
-  assert.match(merging, /name the reviewer to ask, unless the developer approved the bypass for this item \("Approval"\), `reviewDecision` is `REVIEW_REQUIRED`, and no review asks for changes: that missing review is what `--admin` bypasses/);
+  // ... but only while its reason holds: the yes came before the PR existed, so a reviewer asked for or a review by someone
+  // else since then is not covered (a code owner's path, a new collaborator, a comment that says "this breaks billing")
+  assert.match(merging, /name the reviewer to ask, unless the developer approved the bypass for this item \("Approval"\), `reviewDecision` is `REVIEW_REQUIRED`, and since that answer nobody was asked to review \(`reviewRequests`\) and nobody but the hub's `owner` reviewed \(`latestReviews`, in any state, a bot's review included\)/);
+  assert.match(merging, /A reviewer asked for, or a review by someone else, after the answer means that someone can review, or has said something the developer has not weighed: name them and what they wrote, and at `high` it is a stop 5 hit asked again/);
+  // --admin skips more than the review, and both the preflight and the question say so
+  assert.match(merging, /`--admin` skips every rule on the branch, not only the review \(required checks, open conversations, a merge queue\), so add it only when every other line of this preflight holds as it would without it/);
+  assert.match(high[0], /say in the question what a yes allows: `--admin` skips every rule on the branch, not only the review, and you will merge those items with it when your own checks pass, without asking again, as long as nobody else has reviewed the PR or been asked to/);
+  assert.match(high[0], /because the branch rule wants a review nobody else can give/);
+  assert.match(high[0], /At the merge, such a decision for that item is the answer stop 5 waits for, while the reason it was asked for still holds/);
+  assert.match(high[0], /List those items and ask in start\.md step 6/);
+  assert.match(high[0], /Record the answer as an `answered` decision whose `text` names `--admin` and whose `items` are the items it covers, with the developer's words in `answer`/);
+  assert.match(merging, /counts for the items it lists, while the preflight's review line finds its reason unchanged/);
+  assert.match(skill, /An approval already given stands, except the `--admin` answer given with the plan\./);
+  assert.match(read(path.join(refDir, "cleanup.md")), /whether it merged with `--admin` and on which answer/);
   // a reviewer's objection is never bypassed on an answer given before it
   assert.match(merging, /A review that asks for changes \(`CHANGES_REQUESTED`\) is someone's objection, never covered by an answer given before it: name the reviewer, and at `high` it is a stop 5 hit asked again/);
   assert.match(merging, /`gh pr merge <n> --<method> --match-head-commit <S>` \(the preflight's S\), with `--admin` added only for an item whose bypass the developer approved/);
@@ -1117,12 +1130,12 @@ test("at high a new hub asks ahead once only about planned --admin merges, and o
   // stop 8's own question ("Do that first, or merge as it is?") is answered by choosing an option
   assert.match(merging, /or that chooses it in a question that named it \("merge as it is" after the question named the step not done/);
   const start = read(path.join(refDir, "start.md"));
-  assert.match(start, /on a new hub at `high` only, ask about the planned `--admin` merges \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Asked once, with the plan"\); a worker started later from the loop asks nothing again/);
+  assert.match(start, /the first time this step starts workers and only at `high` \(a hub raised to `high` while `PLAN` was open included\), ask about the planned `--admin` merges \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Asked once, with the plan"\); a worker started later from the loop asks nothing again/);
   const atHigh = merging.slice(merging.indexOf("## At High"), merging.indexOf("## Merge method"));
   assert.match(atHigh, /unless the only hit is stop 5 and the developer's `--admin` answer given with the plan covers that item/);
   // "no review asks for changes" must be readable from the preflight's own facts: reviewDecision stays REVIEW_REQUIRED when
   // the reviewer who asks for changes has no write access
-  assert.match(merging, /gh pr view <n> --json url,baseRefName,headRefOid,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup/);
+  assert.match(merging, /gh pr view <n> --json url,baseRefName,headRefOid,mergeStateStatus,reviewDecision,reviewRequests,latestReviews,statusCheckRollup/);
   // the plan is the last message of the start turn, and text beside a question tool may not arrive: the question comes first
   assert.match(start, /At `high`, ask about the planned `--admin` merges first for the same reason, with the items and what a yes allows in the question itself/);
 });
