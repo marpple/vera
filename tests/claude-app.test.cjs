@@ -320,7 +320,7 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   // An old-rule worker's SendMessage starts a hub turn directly and also comes back as a wait line.
   assert.match(app, /So does a VERA message that reaches you as a message from a worker's session \(a worker still on the old rule 0, right after an upgrade\): handle it from its wait line\./);
   assert.doesNotMatch(app, /So at every wake, check `mcp__ccd_session_mgmt__list_sessions`/);
-  assert.match(skill, /or that waits on your answer to its ask or question, wakes for this `send`[^\n]*\(on the Claude app, a `stopped` line\) needs nothing, while an ask or question it waited on still waits for your answer/);
+  assert.match(skill, /One that ended its turn to wait, as every worker on the Claude app does and a worker on an earlier protocol did, wakes for it: [^\n]*\(on the Claude app, a `stopped` line\) is handled by the `escalation` row, while an ask or question it waited on still waits for your answer/);
 });
 
 test("sync.cjs --wait does not count a worker as stopped after a tool result in a turn that sent ask", async () => {
