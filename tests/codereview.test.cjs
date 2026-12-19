@@ -591,3 +591,19 @@ test("a lock with no pid to read is held, and taken over only when it is older t
   assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, "pending: unit 1, shown in the chat with no answer recorded yet");
   assert.deepStrictEqual(leftover(ctx), [], "the old lock is gone");
 });
+
+// A command that runs longer than a lock may be held loses the lock to the next command. When it ends, the lock in the
+// folder is that command's, not its own.
+test("a command whose lock was taken over leaves the next holder's lock where it is", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const reading = run(ctx, ["read", ctx.hub, "N1"]); // holds the lock while it waits for a decision
+  const pidIn = () => { try { return Number(fs.readFileSync(lockOf(ctx), "utf8")); } catch { return 0; } };
+  await until("read to hold the lock", () => pidIn() > 0);
+  fs.writeFileSync(lockOf(ctx), `${process.pid}\n`); // another command took it over
+  decide(ctx, { decision: "approved", message: "" });
+  assert.match((await reading).out, /^approved: unit 1\n/);
+  assert.strictEqual(pidIn(), process.pid, "the lock of the command that took over is still there");
+  fs.rmSync(lockOf(ctx));
+});

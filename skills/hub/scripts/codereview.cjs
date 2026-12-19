@@ -105,7 +105,10 @@ async function locked(hub, item, run) {
     try { fs.renameSync(lock, `${lock}.${process.pid}`); } catch { continue; } // another waiter took it over first
     fs.rmSync(`${lock}.${process.pid}`, { force: true });
   }
-  try { return await run(); } finally { fs.rmSync(lock, { force: true }); }
+  try { return await run(); } finally {
+    // only its own: a lock that names another pid is the command's that took this one over, and one that is gone stays gone
+    try { if (Number(fs.readFileSync(lock, "utf8")) === process.pid) fs.rmSync(lock, { force: true }); } catch { /* gone */ }
+  }
 }
 
 function worktreeOf(arg) {
