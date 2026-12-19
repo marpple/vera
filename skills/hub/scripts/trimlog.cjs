@@ -14,7 +14,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
+const { run, scan, skip, writeTemp, rename } = require("./statefile.cjs");
 
 const KEEP = 30;
 
@@ -34,32 +34,11 @@ function read(file, missing) {
   catch (e) { return e.code === "ENOENT" && missing !== undefined ? missing : refuse(`${path.basename(file)} cannot be read (${e.code || e.message})`); }
 }
 
-// state.js runs the way the page runs it; the result is copied so that comparing it does not depend on the realm.
+// state.js runs the way the page runs it; the result is the plain copy statefile.cjs makes, so that comparing it does not
+// depend on the realm.
 function parse(src, label) {
-  const ctx = { window: {} };
-  try { vm.runInNewContext(src, ctx, { timeout: 1000 }); }
-  catch (e) { return refuse(`${label} does not run (${e.message})`); }
-  const state = ctx.window.HUB_STATE;
-  try { return state === undefined ? undefined : JSON.parse(JSON.stringify(state)); }
-  catch (e) { return refuse(`HUB_STATE cannot be copied as JSON (${e.message})`); }
-}
-
-// Walks the code of src from `from`, skipping strings and comments. onCode(i, c) gets each code character, and a string's
-// opening quote; returning false stops the walk.
-function scan(src, from, onCode) {
-  const n = src.length;
-  let i = from;
-  while (i < n) {
-    const c = src[i], d = src[i + 1];
-    if (c === "/" && d === "/") { i = src.indexOf("\n", i); if (i < 0) return; continue; }
-    if (c === "/" && d === "*") { i = src.indexOf("*/", i + 2); if (i < 0) return; i += 2; continue; }
-    if (onCode(i, c) === false) return;
-    if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-      while (j < n && src[j] !== c) j += src[j] === "\\" ? 2 : 1;
-      i = j + 1;
-    } else i++;
-  }
+  try { return run(src).HUB_STATE; }
+  catch (e) { return refuse(e.step === "copy" ? `HUB_STATE cannot be copied as JSON (${e.message})` : `${label} does not run (${e.message})`); }
 }
 
 const OPEN = "{[(", CLOSE = "}])";
@@ -92,32 +71,6 @@ function elements(src, open) {
   return { close, commas };
 }
 
-// The first code character after index i, past whitespace and comments.
-function nextCode(src, i) {
-  for (;;) {
-    while (i < src.length && /\s/.test(src[i])) i++;
-    if (src.startsWith("//", i)) { i = src.indexOf("\n", i); if (i < 0) return ""; }
-    else if (src.startsWith("/*", i)) { i = src.indexOf("*/", i + 2); if (i < 0) return ""; i += 2; }
-    else return src[i] || "";
-  }
-}
-
-// Writes data to a temp file next to `file` and flushes it to disk; the caller renames it over `file`.
-function writeTemp(file, data) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  tmps.push(tmp);
-  try {
-    const fd = fs.openSync(tmp, "w");
-    try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  } catch (e) { refuse(`${path.basename(file)} cannot be written (${e.code || e.message})`); }
-  return tmp;
-}
-
-function rename(tmp, file) {
-  try { fs.renameSync(tmp, file); }
-  catch (e) { refuse(`${path.basename(file)} cannot be written (${e.code || e.message})`); }
-}
-
 function main() {
   const buffer = (() => {
     try { return fs.readFileSync(statePath); }
@@ -138,7 +91,7 @@ function main() {
   if (open < 0) refuse("cannot find the log array in the text of state.js");
   const { close, commas } = elements(src, open);
   if (close < 0 || commas.length < KEEP) refuse(`cannot find the end of log line ${KEEP}`);
-  if (![",", "}"].includes(nextCode(src, close + 1))) refuse("cannot read the end of the log as a plain list");
+  if (![",", "}"].includes(src[skip(src, close + 1)])) refuse("cannot read the end of the log as a plain list");
 
   // Cut from the comma after the 30th element up to the whitespace that precedes the closing "]".
   const cutFrom = commas[KEEP - 1];
@@ -167,8 +120,8 @@ function main() {
   const line = e => "- " + (typeof e === "string" ? e : JSON.stringify(e)).replace(/\r\n|\r|\n/g, " ");
   const text = moved.map(line).join("\n") + "\n";
   const old = read(mdPath, "");
-  const stateTmp = writeTemp(statePath, Buffer.from(out, "utf8"));
-  rename(writeTemp(mdPath, text + old), mdPath);
+  const stateTmp = writeTemp(statePath, Buffer.from(out, "utf8"), tmps);
+  rename(writeTemp(mdPath, text + old, tmps), mdPath);
   let now;
   try { now = fs.readFileSync(statePath); } catch (e) { now = null; }
   if (!now || !now.equals(buffer)) refuse("state.js changed while the script ran");
@@ -177,4 +130,4 @@ function main() {
 }
 
 try { main(); }
-catch (e) { refuse(`unexpected (${e && e.message})`); }
+catch (e) { refuse(e && e.step === "write" ? e.message : `unexpected (${e && e.message})`); }

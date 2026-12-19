@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Gives a Claude Code or Codex worker the permission rules of the hub's autonomy level, and takes them back.
-//   node allow.cjs write <worktree> <low|medium|high>   low removes what an earlier write added
+//   node allow.cjs write <worktree> <very-low|low|medium|high>   very-low and low remove what an earlier write added
 //   node allow.cjs remove <worktree>
 //   node allow.cjs check <worktree>                      exit 1 while anything it wrote is still there
 // It writes only <worktree>/.claude/settings.local.json, <worktree>/.codex/rules/vera-hub.rules, a
@@ -143,13 +143,13 @@ const CODEX_TEXT = `# vera hub allow.cjs: written for one worker and removed wit
 # A session that bypasses approvals refuses a "prompt" command too.
 
 ` + CODEX_RULES.map((r) => `prefix_rule(\n${Object.entries(r).map(([k, v]) => `    ${k} = ${JSON.stringify(v)},\n`).join("")})\n`).join("\n");
-const LEVELS = { low: false, medium: true, high: true };
+const LEVELS = { "very-low": false, low: false, medium: true, high: true };
 const IGNORE = "# vera hub allow.cjs: removed with its allow list\nsettings.local.json\n.gitignore\n";
 const CODEX_IGNORE = "# vera hub allow.cjs: removed with its allow list\nrules/vera-hub.rules\n.gitignore\n";
 
 const [cmd, arg, level] = process.argv.slice(2);
 if (!arg || !["write", "remove", "check"].includes(cmd) || (cmd === "write" && !(level in LEVELS))) {
-  console.error("usage: node allow.cjs write <worktree> <low|medium|high> | remove <worktree> | check <worktree>");
+  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> | remove <worktree> | check <worktree>");
   process.exit(2);
 }
 const wt = path.resolve(arg);
@@ -161,7 +161,11 @@ const codexDir = path.join(wt, ".codex");
 const rulesDir = path.join(codexDir, "rules");
 const rulesFile = path.join(rulesDir, "vera-hub.rules");
 const codexIgnore = path.join(codexDir, ".gitignore");
-const git = (...args) => spawnSync("git", ["-C", wt, ...args], { encoding: "utf8" });
+// Exit 2, as for usage: exit 1 would read as "still there" to check and "wrote neither half" to write.
+const git = (...args) => {
+  const r = spawnSync("git", ["-C", wt, ...args], { encoding: "utf8" });
+  return r.error ? fail(2, `git did not run: ${r.error.message}`) : r;
+};
 const top = git("rev-parse", "--show-toplevel").stdout.trim();
 if (!top || fs.realpathSync(top) !== fs.realpathSync(wt)) fail(2, `not a git worktree root: ${wt}`);
 const record = path.join(git("rev-parse", "--absolute-git-dir").stdout.trim(), "vera-hub-allow.json");

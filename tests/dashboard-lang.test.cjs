@@ -217,6 +217,20 @@ test("C11 the to-do list holds exactly what each level leaves to the developer",
   }
 });
 
+// very-low changes what workers do before a commit, not which to-dos the page lists: the wait is an open decision.
+test("very-low draws as low, with its level named in the header and the code review wait as a decision", async () => {
+  for (const lang of ["ko", "en"]) {
+    const low = await renderAuto("low", lang), t = low.table[lang];
+    const s = { ...AUTO, decisions: [...AUTO.decisions, { id: "CODE-P1", status: "open", text: "P1: adds the tag filter.", options: ["Approve", "Ask for changes"], items: ["P1"] }] };
+    const very = await renderAuto("very-low", lang, s);
+    assert.ok(very.html.includes(`<span title="${t.levelTip["very-low"]}">${t.level["very-low"]}</span>`), `${lang}: no level in the header`);
+    assert.ok(!low.html.includes(t.level["very-low"]));
+    assert.deepStrictEqual(todoRows(very.html), [`${t.kWait} P1`, `${t.kNeed} -`, `${t.kDec} -`, `${t.kDec} -`, `${t.kWalk} W1`, `${t.kMerge} R1`, `${t.kBlocked} B1`, `${t.kBlocked} X1`]);
+    assert.deepStrictEqual(todoRows((await renderAuto("very-low", lang)).html), todoRows(low.html));
+    assert.match(very.html, /CODE-P1<\/b> P1: adds the tag filter\./);
+  }
+});
+
 test("P8 absent, low, and unknown autonomy render the same", async () => {
   for (const lang of ["ko", "en"]) {
     const base = visible(await renderAuto(undefined, lang));
