@@ -39,7 +39,7 @@ Without write access, fork the repo and open the pull request from a branch of y
 node --test
 ```
 
-- There is no build step. CI runs the same command on Node 18 and Node 26.
+- There is no build step. CI runs the same command on Linux with Node 18 and Node 26, and on macOS with Node 26. The macOS check reports but is not required.
 - Many tests read the instruction text itself. When you reword a sentence a test quotes, change the test in the same pull request.
 - Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
 - `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request, together.
