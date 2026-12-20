@@ -367,18 +367,47 @@ test("--v1 fails closed like the new form", t => {
 const skillDir = path.join(__dirname, "..", "skills", "hub");
 const doc = f => fs.readFileSync(path.join(skillDir, f), "utf8");
 
-test("a resumed hub converts the hashes it holds in the old form, once", () => {
+// The conversion lives in references/upgrade.md, "From hashes in the old form": only a hub built before the hash covered
+// the neighbouring lines needs it, and that is what upgrade.md is for. Resume keeps one sentence that sends the hub there.
+const oldFormPart = () => {
+  const m = doc("references/upgrade.md").match(/\n## From hashes in the old form\n([\s\S]*?)(?=\n## |$)/);
+  assert.ok(m, "upgrade.md has no part \"From hashes in the old form\"");
+  return m[1];
+};
+
+test("Resume sends a hub with hashes in the old form to upgrade.md in one sentence", () => {
   const m = doc("SKILL.md").match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/); // the Resume bullets end at a blank line
   const bullet = m[1].split("\n").find(l => l.startsWith("   - Hash form"));
   assert.ok(bullet, "Resume has no hash form bullet");
-  assert.match(bullet, /No `hashForm: 2` in `state\.js`/);
+  const label = "   - Hash form, after the templates are copied and the worker list is reconciled. ";
+  assert.ok(bullet.startsWith(label), "the bullet keeps its label: the steps after a compaction name it");
+  const rest = bullet.slice(label.length);
+  assert.strictEqual((rest.match(/[.!?](?=\s|$)/g) || []).length, 1, `the bullet is one sentence after its label: ${rest}`);
+  assert.match(rest, /^No `hashForm: 2` in `state\.js`/);
+  assert.ok(rest.includes('[references/upgrade.md](references/upgrade.md), "From hashes in the old form"'), "the bullet names the part of upgrade.md");
+  assert.doesNotMatch(rest, /--v1/, "the conversion itself is in upgrade.md");
+});
+
+test("a resumed hub converts the hashes it holds in the old form, once", () => {
+  const part = oldFormPart();
+  assert.match(part, /No `hashForm: 2` in `state\.js`/);
   const order = ["with `--v1` before `<dir>`", "When it prints the item's `reviewedDiff`", "store what the command without `--v1` prints in its place",
     "leave the item's hashes", "`send` each live worker whose item has `walkApproved`", "Then set `hashForm: 2`"];
-  const at = order.map(s => bullet.indexOf(s));
-  at.forEach((n, i) => assert.ok(n >= 0, `the hash form bullet says: ${order[i]}`));
+  const at = order.map(s => part.indexOf(s));
+  at.forEach((n, i) => assert.ok(n >= 0, `the part says: ${order[i]}`));
   assert.deepStrictEqual([...at].sort((a, b) => a - b), at, "convert, tell the workers, then record: a resume cut short converts again");
+  assert.match(part.trimEnd().split("\n").pop(), /Then set `hashForm: 2`\.$/, "the part ends by setting hashForm: 2");
+  for (const l of part.split("\n")) assert.ok(l.length <= 1500, `a line of the part is over 1,500 characters: ${l.slice(0, 60)}`);
   assert.match(doc("templates/state.js"), /^ {2}hashForm: 2,/m, "a new hub starts in the current form");
   assert.match(doc("references/upgrade.md"), /Then add `hashForm: 2`/);
+});
+
+test("the hashForm comment and the upgrade.md row name the part that converts old hashes", () => {
+  const comment = doc("templates/state.js").split("\n").find(l => /^ {2}hashForm: 2,/.test(l));
+  assert.ok(comment.includes('references/upgrade.md, "From hashes in the old form"'), comment);
+  const row = fs.readFileSync(path.join(skillDir, "..", "AGENTS.md"), "utf8").split("\n").find(l => l.startsWith("| `upgrade.md` |"));
+  assert.match(row, /no `hashForm: 2`/);
+  assert.ok(row.includes('"From hashes in the old form"'), row);
 });
 
 test("review.md says what the hash covers and what it cannot see", () => {

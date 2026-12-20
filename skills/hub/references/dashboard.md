@@ -33,6 +33,7 @@ Write every field the way you would say it to a colleague who was not here.
 4. **Say the consequence, not only the fact.** A wait says what it waits for and what starts after; a risk says what could break; a decision says what depends on the answer.
 5. **Each fact once among what is current.** `ask` does not repeat the rows under it. `summary` does not repeat a card or a decision. Never copy what `sync.cjs` shows live: CI pass and fail counts, what GitHub says about the PR, the worker's current command. `log` is history, so an event appears there as well as in the field it changed.
 6. **Short enough to scan**: `title`, `ext`, a log line: one line (about 12 words). `ask`, a `summary` line, a decision's `text`: at most two.
+7. **Times from the clock.** Each `log` time and `updatedAt` is the local time you read from the clock in the command that writes `state.js` (for example `date '+%Y-%m-%d %H:%M'`), never a time you did not read: not one you estimate, not one from a message, not one you remember from an earlier command. When a file edit writes `state.js`, read the clock in a command right before that edit.
 
 | Field | Write | Good | Not |
 |---|---|---|---|
@@ -44,7 +45,7 @@ Write every field the way you would say it to a colleague who was not here.
 | decision `text` | the question, then what depends on it; `options` 2-4, `recommend` one of them, `items` waiting for it | "Should notifications be off by default from 10 pm to 8 am? N2's default follows this answer." | "night default TBD" |
 | decision `answer` | the developer's choice in their words | "Off by default" | "A" |
 | `summary` | what changed the plan, what is riskier or later than planned, what the developer would be surprised to learn at the merge | "N3 was larger than planned, so it is split in two. The second half is N5." | progress the stage strip already shows |
-| `log` line | "HH:MM · <item> <what happened>", newest first | "14:20 · CI passed on N1 (#41), so I asked for the merge approval" | "14:20 N1 ci-green" |
+| `log` line | "HH:MM · <item> <what happened>", newest first, HH:MM from the clock (rule 7) | "14:20 · CI passed on N1 (#41), so I asked for the merge approval" | "14:20 N1 ci-green" |
 | worker `state` | a status label of two to four words (it is drawn as a pill, the one field that is not a sentence); never CI | "Waiting for merge OK" | "support", "CI passed" |
 | `needs` | what only a human can do and no status shows (a login, a secret): `text` what and where, `how` the way to do it; remove it when done | "Put the staging DB secret into the N3 worker's terminal." | a decision, a walkthrough, a merge approval, or a prompt wait: the page lists those itself, by level (at `medium` and `high` it does not list walkthroughs; at `high` not merge approvals either) |
 

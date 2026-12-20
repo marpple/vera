@@ -9,7 +9,7 @@
 window.HUB_STATE = {
   title: "Notification settings",
   owner: "Alex",
-  updatedAt: "2026-11-09 14:20",
+  updatedAt: "2026-11-09 14:20",   // local time read from the clock in the command that writes this file, or in one right before the edit that writes it; never a guess (references/dashboard.md, Sentences, rule 7)
   baseSha: "a1b2c3d",
   workerCap: 2,
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
@@ -26,7 +26,7 @@ window.HUB_STATE = {
   lastMsgAt: "",             // ISO time of the newest worker message handled: sync.cjs marks later ones as not handled yet
   v: 2,                      // layout version: review before walkthrough. A state.js without it is upgraded first (references/upgrade.md)
   protocolFrom: "",          // what scripts/protocolhash.cjs printed when protocol.md was written (references/start.md step 5): a resume writes it again when this changes
-  hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (SKILL.md, "Resume")
+  hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (references/upgrade.md, "From hashes in the old form")
   autonomy: "low",          // "very-low" | "low" | "medium" | "high": what the hub leaves to the developer (SKILL.md); absent or unknown = "low"
   lang: "en",                // "ko" or "en": the page's own labels; the hub's sentences follow SKILL.md, "Language"
   closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished

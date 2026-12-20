@@ -15,8 +15,8 @@
    --v1 prints the hash hubs recorded before this one: added and removed lines only, binary files by name, hashed as
    a git blob. Under default git config it is the hash of the shell pipeline the oldest hubs used (git diff ... |
    grep -E ... | git hash-object --stdin) wherever grep passed every line. A hub uses --v1 once, to tell whether a
-   hash it holds in the old form still describes the PR (SKILL.md, "Resume"). The two forms never give the same hash
-   for one diff: the new one hashes a "vera diffhash 2" first line.
+   hash it holds in the old form still describes the PR (references/upgrade.md, "From hashes in the old form"). The
+   two forms never give the same hash for one diff: the new one hashes a "vera diffhash 2" first line.
    The flags past the pipeline's own only pin what default config already gives, so diff.submodule, diff.algorithm,
    diff.relative, diff.orderFile, diff.context, diff.interHunkContext, diff.indentHeuristic, diff.ignoreSubmodules,
    and textconv attributes cannot change the hash.
