@@ -8,7 +8,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawnSync, spawn } = require("node:child_process");
 
 const HUB = path.join(__dirname, "..", "skills", "hub");
 const SCRIPT = path.join(HUB, "scripts", "statecheck.cjs");
@@ -378,6 +378,14 @@ test("closed or hubWorktree that the compaction hook reads from the text differe
     [2, "refused: 1 problem in state.js", "problem: state.js: it holds a value that JSON does not keep as it is"]);
 });
 
+test("a lane that is not an object beside a copy of the same run is refused, and the warnings do not end the run", () => {
+  const S = plan(), dir = hub(state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  S.lanes.push(null);
+  put(dir, state(S));
+  assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", "problem: lanes[1]: it is null, not an object"]);
+});
+
 test("an id or a value with a control character cannot forge a line", () => {
   const S = plan(), G = plan(), dir = hub("");
   item(S, "A2").reviewedDiff = "\u2028\u0085\u001b";
@@ -395,6 +403,16 @@ test("every line reaches a pipe before the script exits", () => {
   const lines = checks(state(S));
   assert.deepStrictEqual([lines[0], lines[1], lines.length, lines[4001]],
     [2, "refused: 4000 problems in state.js", 4002, 'problem: I3999: status is "x", not one of todo, active, review, walk, pr, ready, merged, blocked']);
+});
+
+test("a reader that closes the pipe early changes neither the exit code nor stderr", async () => {
+  const S = plan();
+  S.lanes[0].items = Array.from({ length: 8000 }, (_, n) => ({ id: `I${n}`, status: "x" }));
+  const child = spawn(process.execPath, [SCRIPT, hub(state(S))], { stdio: ["ignore", "pipe", "pipe"] });
+  let err = "";
+  child.stderr.on("data", d => { err += d; });
+  child.stdout.once("data", () => child.stdout.destroy());
+  assert.deepStrictEqual([await new Promise(done => child.on("close", done)), err], [2, ""]);
 });
 
 test("a state.good.js dated ahead of the clock does not keep its generation open", () => {
@@ -424,4 +442,5 @@ test("the header quotes the no-v: 2 line whole and says what the time of state.g
   assert.ok(header.includes(`"${NO_V2}"`), header);
   assert.ok(header.includes("the time its generation began, not when its bytes were saved"), header);
   assert.ok(header.includes("a tool that takes a file of the same size and mtime as unchanged may skip a new copy"), header);
+  assert.ok(header.includes("--resume also ends the copies' generation, so only the Resume step passes it"), header);
 });

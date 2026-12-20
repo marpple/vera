@@ -10,8 +10,9 @@
 // Exit 2: "refused: <k> problems in state.js", then one "problem: <id or field>: <sentence>" line for each; or
 // "refused: <reason>" alone, for the usage or a copy that cannot be written.
 // After either first line, one "warn: <id or field>: <sentence>" line for each warning; a warning changes neither the
-// first line nor the exit code. One that state.good.js of the same run already had is printed again only with --resume,
-// which the Resume step passes: a parked item, for one, stays todo with its phases for the rest of the run. It warns about:
+// first line nor the exit code. One that state.good.js of the same run already had is printed again only with --resume:
+// a parked item, for one, stays todo with its phases for the rest of the run. --resume also ends the copies' generation,
+// so only the Resume step passes it. It warns about:
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //   - an open PLAN decision beside a live worker row; a worker row without tone;
@@ -72,8 +73,14 @@ const filled = v => v !== undefined && v !== null && v !== "";
 const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Prints the run's lines and ends it. The exit code waits for them: process.exit right after a write can cut a pipe short.
+// A reader that went away ends the run with the same code.
 const END = Symbol("end");
-function end(lines, code) { process.exitCode = code; process.stdout.write(`${lines.join("\n")}\n`); throw END; }
+function end(lines, code) {
+  process.exitCode = code;
+  process.stdout.on("error", () => process.exit());
+  process.stdout.write(`${lines.join("\n")}\n`);
+  throw END;
+}
 function finish(ok) {
   if (!problems.length) end([`ok: ${ok}`, ...warnings], 0);
   end([`refused: ${count(problems.length, "problem")} in state.js`, ...problems, ...warnings], 2);
@@ -142,7 +149,7 @@ function emptied(S, G) {
   let before;
   try { before = new Map(G.lanes.flatMap(lane => lane.items).map(item => [item.id, item])); } catch { return []; }
   const out = [];
-  for (const item of list(S.lanes).flatMap(lane => list(lane.items))) {
+  for (const item of list(S.lanes).filter(isObj).flatMap(lane => list(lane.items))) {
     const old = isObj(item) && named(item.id) && item.status !== "merged" && before.get(item.id);
     for (const k of isObj(old) ? ["reviewedDiff", "walkDiff", "walkApproved", "walkthrough", "pr", "branch"] : []) {
       if (filled(old[k]) && !filled(item[k])) out.push(`warn: ${item.id}: ${k} was ${show(old[k])} in state.good.js and is now empty`);
