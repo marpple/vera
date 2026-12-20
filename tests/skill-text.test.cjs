@@ -1451,3 +1451,21 @@ test("the hub sets the ceiling on workers itself and never asks for it, and a nu
   assert.match(readme, /The hub sets that number itself, as many as there are independent PRs up to a ceiling of half the machine's cores, between 2 and 4; name a number to the hub at any time and it becomes the ceiling/);
   assert.doesNotMatch(readme, /how many workers run at a time, the PR assignee/);
 });
+
+// Issue #149: a hub read the clock once at the start and then guessed every log time and updatedAt, an hour ahead by
+// the close. The rule lives in dashboard.md; SKILL.md's "After every event" and the template's updatedAt point at it.
+test("every log time and updatedAt is read from the clock in the command that writes state.js", () => {
+  const dashboard = read(path.join(refDir, "dashboard.md"));
+  const sentences = dashboard.slice(dashboard.indexOf("## Sentences"), dashboard.indexOf("\n| Field |"));
+  assert.match(sentences, /Each `log` time and `updatedAt` is the local time you read from the clock in the command that writes `state\.js` \(for example `date '\+%Y-%m-%d %H:%M'`\)/);
+  assert.match(sentences, /never a time you did not read: not one you estimate, not one from a message, not one you remember from an earlier command/);
+  const logRow = dashboard.split("\n").find((l) => l.startsWith("| `log` line |"));
+  assert.match(logRow, /HH:MM from the clock \(rule 7\)/);
+  const state = read(path.join(skillDir, "templates", "state.js"));
+  const updated = state.split("\n").find((l) => l.trim().startsWith("updatedAt:"));
+  assert.match(updated, /\/\/ local time read from the clock in the command that writes this file, never a guess \(references\/dashboard\.md, Sentences, rule 7\)/);
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const after = skill.slice(skill.indexOf("After every event:"));
+  const bullet = after.split("\n").find((l) => l.startsWith("- Update `state.js`"));
+  assert.match(bullet, /a new first `log` line, `updatedAt` \(both times from the clock in the command that writes `state\.js`\)/);
+});
