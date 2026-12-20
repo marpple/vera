@@ -2,14 +2,24 @@
 "use strict";
 // Refuses a hub's state.js that is wrong beyond its syntax: a value the hub's steps never write, which `node --check`
 // accepts and the page then draws as something else, or not at all, and an item that left it. A pass keeps a copy.
+// It warns about fields that do not fit an item's status, which the steps allow for a while.
 //   node <this skill's folder>/scripts/statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]]
 // Exit 0: "ok: <n> items in <l> lanes, <w> worker rows, <d> decisions". A state.js without v: 2 is upgraded first, so it
-// gets only the first check below, and no copy: "ok: state.js runs, and nothing else was checked: it has no v: 2, so
-// upgrade it first".
+// gets only the first check below, no warning, and no copy: "ok: state.js runs, and nothing else was checked: it has no
+// v: 2, so upgrade it first (references/upgrade.md)".
 // Exit 2: "refused: <k> problems in state.js", then one "problem: <id or field>: <sentence>" line for each; or
 // "refused: <reason>" alone, for the usage or a copy that cannot be written.
-// After either first line, one "warn: <id>: <sentence>" line for each todo item that left (the last rule below, which
-// refuses the others); a warning changes no exit code.
+// After either first line, one "warn: <id or field>: <sentence>" line for each warning; a warning changes neither the
+// first line nor the exit code. One that state.good.js of the same run already had is printed again only with --resume,
+// which the Resume step passes: a parked item, for one, stays todo with its phases for the rest of the run. It warns about:
+//   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
+//     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
+//   - an open PLAN decision beside a live worker row; a worker row without tone;
+//   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
+//     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
+//     that does not start with window.HUB_STATE = {;
+//   - against state.good.js of the same run: a reviewedDiff, walkDiff, walkApproved, walkthrough, pr, or branch of an
+//     unmerged item that held a value there and is now empty, and a todo item that left (the last rule below).
 // What it refuses:
 //   - a state.js that cannot be read, does not run within statefile.cjs's timeout, sets no HUB_STATE object, or holds a
 //     value JSON does not keep as it is: that is the one problem, since nothing else can be checked;
@@ -24,16 +34,18 @@
 //     the developer cut. Only a copy of the same run counts (its runId, or its hubSession on the Claude app), so a copy
 //     of the template's sample, saved before start.md step 5 filled it, refuses nothing.
 // Any other field may be absent: the stub archive.cjs leaves of a merged item passes, and so do an item without `phases`,
-// a worker row without `tone`, and a state.js written before `closed` or `runtime` existed.
+// a worker row without `tone` (with its warning), and a state.js written before `closed` or `runtime` existed.
 // The copies: an ok: run saves state.js, byte for byte, as state.good.js, through a temp file and a rename, and writes
 // nothing else in the hub folder. The copies held from one --resume, or for ten minutes (VERA_GOOD_MS, for the tests),
-// are one generation: state.good.js keeps the time its generation began. A pass after that first moves state.good.1.js
-// to state.good.2.js and state.good.js to state.good.1.js, so a slip that passed is still in an older copy. A copy that
-// already holds state.js moves nothing; on --resume it is dated back by the limit, so the next pass that changes
-// state.js moves the copies down. A refused run, and a state.js without v: 2, change no copy.
+// are one generation: state.good.js keeps as its mtime the time its generation began, not when its bytes were saved, so
+// a tool that takes a file of the same size and mtime as unchanged may skip a new copy. A pass after that, or when that
+// time is ahead of the clock, first moves state.good.1.js to state.good.2.js and state.good.js to state.good.1.js, so a
+// slip that passed is still in an older copy. A copy that already holds state.js moves nothing; on --resume its time
+// goes back to the limit before now, never forward, so the next pass that changes state.js moves the copies down. A
+// refused run, and a state.js without v: 2, change no copy.
 const fs = require("node:fs");
 const path = require("node:path");
-const { run, writeTemp, rename } = require("./statefile.cjs");
+const { run, topFields, writeTemp, rename } = require("./statefile.cjs");
 
 const STATUS = ["todo", "active", "review", "walk", "pr", "ready", "merged", "blocked"];
 const TONE = ["active", "support", "done"];
@@ -45,19 +57,28 @@ const USAGE = "usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>.
 
 const problems = [], warnings = [];
 // A value as JSON, which writes a line break as \n, and only as far as it tells the hub which value it is: one line each.
-const show = v => { const s = v === undefined ? "missing" : JSON.stringify(v); return s.length > 60 ? `${s.slice(0, 60)}...` : s; };
+// The characters JSON leaves as they are and a reader may take for a line break or a control are escaped too.
+const show = v => {
+  const s = v === undefined ? "missing" : JSON.stringify(v).replace(/[\u007f-\u009f\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return s.length > 60 ? `${s.slice(0, 60)}...` : s;
+};
 const problem = (where, field, v, want) => { problems.push(`problem: ${where}: ${field} is ${show(v)}, not ${want}`); return false; };
 const oneOf = (where, field, v, words) => words.includes(v) || problem(where, field, v, `one of ${words.join(", ")}`);
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const named = id => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id);
+const name = id => named(id) ? id : show(id);
+const list = v => Array.isArray(v) ? v : [];
+const filled = v => v !== undefined && v !== null && v !== "";
 const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+// Prints the run's lines and ends it. The exit code waits for them: process.exit right after a write can cut a pipe short.
+const END = Symbol("end");
+function end(lines, code) { process.exitCode = code; process.stdout.write(`${lines.join("\n")}\n`); throw END; }
 function finish(ok) {
-  if (!problems.length) console.log([`ok: ${ok}`, ...warnings].join("\n"));
-  else console.log([`refused: ${count(problems.length, "problem")} in state.js`, ...problems, ...warnings].join("\n"));
-  process.exit(problems.length ? 2 : 0);
+  if (!problems.length) end([`ok: ${ok}`, ...warnings], 0);
+  end([`refused: ${count(problems.length, "problem")} in state.js`, ...problems, ...warnings], 2);
 }
-const refuse = why => { console.log(`refused: ${why}`); process.exit(2); };
+const refuse = why => end([`refused: ${why}`], 2);
 
 // HUB_STATE as the plain copy statefile.cjs makes, and the bytes it ran from. A file that gives none is the run's one
 // problem.
@@ -80,24 +101,54 @@ function each(list, name, fn) {
   if (Array.isArray(list)) list.forEach((v, n) => { if (isObj(v) || problem(`${name}[${n}]`, "it", v, "an object")) fn(v, `${name}[${n}]`); });
 }
 
-// Each item of a saved copy of this run that is in neither state.js (`ids`) nor archive.js, and that --gone does not
-// name: refused past todo, a warning in todo. A copy that is missing, does not run, or is of another run compares nothing.
-function left(dir, S, saved, ids, gone) {
-  const key = S.runtime === "claude-app" ? "hubSession" : "runId";
+// Each item of the saved copy G that is in neither state.js (`ids`) nor archive.js, and that --gone does not name:
+// refused past todo, a warning in todo.
+function left(dir, G, ids, gone) {
   let lost;
-  try {
-    const G = run(saved.toString("utf8")).HUB_STATE;
-    if (G[key] !== S[key]) return;
-    lost = G.lanes.flatMap(lane => lane.items).filter(item => !ids.has(item.id) && !gone.has(item.id));
-  } catch { return; }
+  try { lost = G.lanes.flatMap(lane => lane.items).filter(item => !ids.has(item.id) && !gone.has(item.id)); } catch { return; }
   if (!lost.length) return;
   let archived = [];
   try { archived = Object.keys(run(fs.readFileSync(path.join(dir, "archive.js"), "utf8")).HUB_ARCHIVE.items); } catch {}
   for (const { id, status } of lost.filter(item => !archived.includes(item.id))) {
     const where = `it was ${show(status)} in state.good.js and is in neither state.js nor archive.js`;
-    if (status === "todo") warnings.push(`warn: ${id}: ${where}`);
-    else problems.push(`problem: ${id}: ${where}; put it back, or pass --gone ${id} if the developer cut it`);
+    if (status === "todo") warnings.push(`warn: ${name(id)}: ${where}`);
+    else problems.push(`problem: ${name(id)}: ${where}; put it back, or pass --gone ${name(id)} if the developer cut it`);
   }
+}
+
+// The warnings a state has by itself, each one line: run over state.js, and over the saved copy for what it already had.
+function standing(S, src) {
+  const out = [], objs = v => list(v).filter(isObj), T = topFields(src, ["closed", "hubWorktree"]);
+  for (const k of ["closed", "hubWorktree"]) {
+    if (T[k] !== S[k]) out.push(`warn: ${k}: the compaction hook reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
+  }
+  const live = new Set(objs(S.workers).filter(w => w.tone !== "done").map(w => String(w.item)));
+  for (const item of objs(S.lanes).flatMap(lane => objs(lane.items)).filter(item => named(item.id))) {
+    const id = item.id;
+    if (item.status === "ready" && !item.reviewedDiff && !item.reviewPending) out.push(`warn: ${id}: it is ready with no reviewedDiff, and reviewPending is not set`);
+    if (item.walkApproved && !item.walkDiff) out.push(`warn: ${id}: walkApproved is set, and walkDiff is empty`);
+    for (const k of ["reviewedDiff", "walkDiff"]) {
+      if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
+    }
+    if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
+  }
+  if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
+  list(S.workers).forEach((w, n) => { if (isObj(w) && !("tone" in w)) out.push(`warn: workers[${n}]: it has no tone`); });
+  return out;
+}
+
+// Each field of an unmerged item of state.js that held a value in the saved copy G and is now empty.
+function emptied(S, G) {
+  let before;
+  try { before = new Map(G.lanes.flatMap(lane => lane.items).map(item => [item.id, item])); } catch { return []; }
+  const out = [];
+  for (const item of list(S.lanes).flatMap(lane => list(lane.items))) {
+    const old = isObj(item) && named(item.id) && item.status !== "merged" && before.get(item.id);
+    for (const k of isObj(old) ? ["reviewedDiff", "walkDiff", "walkApproved", "walkthrough", "pr", "branch"] : []) {
+      if (filled(old[k]) && !filled(item[k])) out.push(`warn: ${item.id}: ${k} was ${show(old[k])} in state.good.js and is now empty`);
+    }
+  }
+  return out;
 }
 
 // Saves the bytes that passed as state.good.js, and moves the older copies down, as "The copies" above says.
@@ -107,11 +158,11 @@ function save(dir, buffer, saved, resume) {
   try {
     const began = saved && fs.statSync(copies[0]).mtime;
     if (saved && saved.equals(buffer)) {
-      if (resume) { const back = new Date(Date.now() - AGE_MS); fs.utimesSync(copies[0], back, back); }
+      if (resume) { const back = new Date(Math.min(began, Date.now() - AGE_MS)); fs.utimesSync(copies[0], back, back); }
       return;
     }
     const tmp = writeTemp(copies[0], buffer, temps);
-    if (saved && (resume || Date.now() - began >= AGE_MS)) {
+    if (saved && (resume || !(began <= Date.now() && Date.now() - began < AGE_MS))) {
       for (let i = copies.length - 1; i > 0; i--) if (fs.existsSync(copies[i - 1])) rename(copies[i - 1], copies[i]);
     } else if (saved) fs.utimesSync(tmp, began, began);
     rename(tmp, copies[0]);
@@ -160,13 +211,21 @@ function main() {
   for (const [id, n] of used) if (n > 1) problems.push(`problem: ${id}: id is used by ${n} items`);
   each(S.workers, "workers", (w, at) => "tone" in w && oneOf(at, "tone", w.tone, TONE));
   each(S.decisions, "decisions", (d, at) => oneOf(at, "status", d.status, DECISION));
-  let saved = null; // the newest copy's bytes
+  // The newest copy's bytes, and its state when it is of the same run (its runId, or its hubSession on the Claude app):
+  // a copy that is missing, does not run, or is of another run compares nothing.
+  let saved = null, G = null;
   try { saved = fs.readFileSync(path.join(dir, GOOD[0])); } catch {}
+  try {
+    const key = S.runtime === "claude-app" ? "hubSession" : "runId", g = run(saved.toString("utf8")).HUB_STATE;
+    if (isObj(g) && g[key] === S[key]) G = g;
+  } catch {}
+  const had = new Set(G ? standing(G, saved.toString("utf8")) : []);
+  warnings.push(...standing(S, buffer.toString("utf8")).filter(w => resume || !had.has(w)), ...(G ? emptied(S, G) : []));
   // Items that left are looked for only when every item can be found by its id: a refused lane or id is fixed first.
   const found = lane => isObj(lane) && Array.isArray(lane.items) && lane.items.every(item => isObj(item) && named(item.id));
-  if (Array.isArray(S.lanes) && S.lanes.every(found)) left(dir, S, saved, used, gone);
+  if (G && Array.isArray(S.lanes) && S.lanes.every(found)) left(dir, G, used, gone);
   if (!problems.length) save(dir, buffer, saved, resume);
   finish(problems.length ? "" : `${count(items, "item")} in ${count(S.lanes.length, "lane")}, ${count(S.workers.length, "worker row")}, ${count(S.decisions.length, "decision")}`);
 }
 
-main();
+try { main(); } catch (e) { if (e !== END) throw e; }

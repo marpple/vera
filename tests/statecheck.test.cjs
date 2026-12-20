@@ -36,12 +36,15 @@ const state = S => `window.HUB_STATE = ${JSON.stringify(S, null, 2)};\n`;
 function sample(...edits) {
   return edits.reduce((src, [from, to]) => { assert.ok(src.includes(from), from); return src.replace(from, to); }, TEMPLATE);
 }
-// The smallest state the rules pass: no phases, no tone, no closed, no runtime.
-const small = () => ({ v: 2, lanes: [{ name: "Base", items: [{ id: "A_1-b", status: "todo" }] }], workers: [{ item: "A_1-b" }], decisions: [], log: [] });
-// A plan of one run: two items past todo and two todo ones.
+// The smallest state the rules pass: no phases, no closed, no runtime.
+const small = () => ({ v: 2, lanes: [{ name: "Base", items: [{ id: "A_1-b", status: "todo" }] }], workers: [{ item: "A_1-b", tone: "active" }], decisions: [], log: [] });
+// A plan of one run: two items past todo, the active one with its worker, and two todo ones.
 const plan = () => ({ v: 2, runId: "run_1", lanes: [{ name: "Base", items: [{ id: "A1", status: "merged", phases: 8 },
-  { id: "A2", status: "active", phases: 2 }, { id: "A3", status: "todo" }, { id: "A4", status: "todo" }] }], workers: [], decisions: [], log: [] });
-const PLAN = "ok: 4 items in 1 lane, 0 worker rows, 0 decisions";
+  { id: "A2", status: "active", phases: 2 }, { id: "A3", status: "todo" }, { id: "A4", status: "todo" }] }], workers: [{ item: "A2", tone: "active" }], decisions: [], log: [] });
+const PLAN = "ok: 4 items in 1 lane, 1 worker row, 0 decisions";
+const item = (S, id) => S.lanes[0].items.find(i => i.id === id);
+const HASH = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
+const NO_V2 = "ok: state.js runs, and nothing else was checked: it has no v: 2, so upgrade it first (references/upgrade.md)";
 const put = (dir, src) => { fs.writeFileSync(path.join(dir, "state.js"), src); return src; };
 // The saved copies, newest first: each one's text, or null where there is none.
 const saved = dir => ["state.good.js", "state.good.1.js", "state.good.2.js"].map(f => fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : null);
@@ -107,7 +110,8 @@ test("each problem is one line that names the item and the field", () => {
     'problem: workers[2]: it is "C", not an object',
     'problem: decisions[0]: status is "opne", not one of open, watching, answered',
     "problem: decisions[1]: status is missing, not one of open, watching, answered",
-    "problem: decisions[3]: it is 7, not an object"]);
+    "problem: decisions[3]: it is 7, not an object",
+    "warn: C: walkApproved is set, and walkDiff is empty"]);
   assert.deepStrictEqual(checks(state({ v: 2 })), [2, "refused: 4 problems in state.js",
     ...["lanes", "workers", "decisions", "log"].map(k => `problem: ${k}: it is missing, not a list`)]);
   // A value is shown only as far as it tells the hub which one it is.
@@ -140,7 +144,6 @@ test("a merged stub that archive.cjs left passes, and an id only archive.js hold
 test("a state.js without v: 2 gets only its first check, says so, and is never saved", () => {
   const S = small();
   delete S.v;
-  const first = "ok: state.js runs, and nothing else was checked: it has no v: 2, so upgrade it first (references/upgrade.md)";
   const dir = hub(TEMPLATE);
   assert.deepStrictEqual(check(dir), [0, SAMPLE]);
   // The second keeps the sample's runId and drops its merged P30; the last is the oldest layout: ids the upgrade renames,
@@ -148,7 +151,7 @@ test("a state.js without v: 2 gets only its first check, says so, and is never s
   const P30 = '{ id: "P30", title: "Tidy the user settings table", status: "merged", phases: 8, pr: 30, prUrl: "https://github.com/acme/app/pull/30" }';
   for (const src of [state(S), sample(["  v: 2,", "  v: 1,"], SLIPS[0][0], [P30, ""]), state({ closed: "no", lanes: [{ items: [{ id: "N1 #41", status: "PR open" }, { id: "N1 #41" }] }] })]) {
     put(dir, src);
-    assert.deepStrictEqual(check(dir, ["--resume"]), [0, first]);
+    assert.deepStrictEqual(check(dir, ["--resume"]), [0, NO_V2]);
   }
   assert.deepStrictEqual(saved(dir), [TEMPLATE, null, null]);
   assert.deepStrictEqual(checks("window.HUB_STATE = { lanes: [] "), [2, "refused: 1 problem in state.js", "problem: state.js: it does not run (Unexpected end of input)"]);
@@ -269,7 +272,7 @@ test("an item past todo that left both files is refused until --gone names it, a
   // A1 (merged), A2 (active), and A3 (todo) leave; A4 stays.
   S.lanes[0].items.splice(0, 3);
   put(dir, state(S));
-  const one = "ok: 1 item in 1 lane, 0 worker rows, 0 decisions", warn = `warn: A3: it was "todo" ${LEFT}`;
+  const one = "ok: 1 item in 1 lane, 1 worker row, 0 decisions", warn = `warn: A3: it was "todo" ${LEFT}`;
   assert.deepStrictEqual(check(dir), [2, "refused: 2 problems in state.js", lost("A1", "merged"), lost("A2", "active"), warn]);
   assert.deepStrictEqual(check(dir, ["--gone", "A2"]), [2, "refused: 1 problem in state.js", lost("A1", "merged"), warn]);
   assert.deepStrictEqual(check(dir, ["--gone", "A1,A2"]), [0, one, warn]);
@@ -277,7 +280,7 @@ test("an item past todo that left both files is refused until --gone names it, a
   assert.deepStrictEqual(check(dir), [0, one]);
   S.lanes[0].items = [];
   put(dir, state(S));
-  assert.deepStrictEqual(check(dir, ["--gone", "A4"]), [0, "ok: 0 items in 1 lane, 0 worker rows, 0 decisions"]);
+  assert.deepStrictEqual(check(dir, ["--gone", "A4"]), [0, "ok: 0 items in 1 lane, 1 worker row, 0 decisions"]);
 });
 
 test("a saved copy of another run, such as the template's sample, refuses no item of the real plan", () => {
@@ -290,7 +293,7 @@ test("a saved copy of another run, such as the template's sample, refuses no ite
   const S = plan();
   S.lanes[0].items.splice(1, 1);
   put(dir, state(S));
-  assert.deepStrictEqual(check(dir), [0, "ok: 3 items in 1 lane, 0 worker rows, 0 decisions"]);
+  assert.deepStrictEqual(check(dir), [0, "ok: 3 items in 1 lane, 1 worker row, 0 decisions"]);
   // On the Claude app the run is hubSession, and runId keeps the sample's.
   const app = { ...plan(), runId: "run_xxxxxxxx", runtime: "claude-app", hubSession: "local_1" };
   dir = hub(TEMPLATE);
@@ -301,4 +304,124 @@ test("a saved copy of another run, such as the template's sample, refuses no ite
   app.lanes[0].items.splice(1, 1);
   put(dir, state(app));
   assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", lost("A2", "active")]);
+});
+
+// Each warning by what makes it: a change to the plan, and the lines it adds after the first.
+const WARNS = [
+  ["a ready item without reviewedDiff", S => Object.assign(item(S, "A1"), { status: "ready", phases: 7 }), "warn: A1: it is ready with no reviewedDiff, and reviewPending is not set"],
+  ["a ready item without reviewedDiff, with reviewPending", S => Object.assign(item(S, "A1"), { status: "ready", phases: 7, reviewPending: true })],
+  ["walkApproved without walkDiff", S => { item(S, "A1").walkApproved = "A1-w2"; }, "warn: A1: walkApproved is set, and walkDiff is empty"],
+  ["an active item with no live worker row", S => { S.workers[0].tone = "done"; }, "warn: A2: it is active, and no worker row for it is live (tone other than done)"],
+  ["an open PLAN beside a live worker", S => { S.decisions.push({ id: "PLAN", status: "open" }); }, "warn: PLAN: it is open while a worker row is live"],
+  ["a reviewedDiff or walkDiff that is not 40 hex characters", S => Object.assign(item(S, "A2"), { reviewedDiff: HASH.slice(0, 8), walkDiff: `${HASH}0` }),
+    'warn: A2: reviewedDiff is "0f1e2d3c", not 40 hex characters', `warn: A2: walkDiff is "${HASH}0", not 40 hex characters`],
+  ["a worker row without tone", S => { delete S.workers[0].tone; }, "warn: workers[0]: it has no tone"]
+];
+
+test("each warning is one line after the first, and changes neither the first line nor the exit code", async t => {
+  for (const [name, change, ...warns] of WARNS) await t.test(name, () => {
+    const S = plan();
+    change(S);
+    const first = S.decisions.length ? PLAN.replace("0 decisions", "1 decision") : PLAN;
+    assert.deepStrictEqual(checks(state(S)), [0, first, ...warns]);
+    item(S, "A3").status = "tdo";
+    assert.deepStrictEqual(checks(state(S)), [2, "refused: 1 problem in state.js", 'problem: A3: status is "tdo", not one of todo, active, review, walk, pr, ready, merged, blocked', ...warns]);
+  });
+});
+
+test("a field of an unmerged item that held a value in state.good.js of the same run and is now empty warns once", () => {
+  const S = plan(), dir = hub(""), fields = { reviewedDiff: HASH, walkDiff: HASH, walkApproved: "A2-w1", walkthrough: "A2-w1", pr: 12, branch: "feat/a2" };
+  const fill = () => { Object.assign(item(S, "A2"), fields); Object.assign(item(S, "A1"), { pr: 11, branch: "feat/a1" }); put(dir, state(S)); };
+  const empty = () => { for (const k in fields) item(S, "A2")[k] = k === "pr" ? null : ""; delete item(S, "A1").branch; put(dir, state(S)); };
+  fill();
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  empty();
+  assert.deepStrictEqual(check(dir), [0, PLAN, ...Object.entries(fields).map(([k, v]) => `warn: A2: ${k} was ${JSON.stringify(v)} in state.good.js and is now empty`)]);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
+  fill();
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  S.runId = "run_2";
+  empty();
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+});
+
+test("a warning that state.good.js of the same run already had is printed again only with --resume", () => {
+  const S = plan(), tone = "warn: workers[0]: it has no tone", ready = "warn: A1: it is ready with no reviewedDiff, and reviewPending is not set";
+  delete S.workers[0].tone;
+  const dir = hub(state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN, tone]);
+  S.log.unshift("edit");
+  put(dir, state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  Object.assign(item(S, "A1"), { status: "ready", phases: 7 });
+  put(dir, state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN, ready]);
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN, ready, tone]);
+  S.runId = "run_2";
+  put(dir, state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN, ready, tone]);
+});
+
+test("closed or hubWorktree that the compaction hook reads from the text differently from what running state.js gives warns", () => {
+  const S = { hubWorktree: "/w", ...plan(), closed: false }, src = state(S);
+  const hook = (k, read, ran) => `warn: ${k}: the compaction hook reads it from the text as ${read}, and running state.js gives ${ran}: write it as a plain value in the window.HUB_STATE = { object the file starts with`;
+  assert.deepStrictEqual(checks(src), [0, PLAN]);
+  for (const [text, ...warns] of [
+    [src.replace('"/w"', '"/" + "w"'), hook("hubWorktree", "missing", '"/w"')],
+    // A quote inside a regular expression: the hook's scanner reads the string after it as entries. Kept as a value, the
+    // regular expression is refused first.
+    [src.replace('"closed": false', '"closed": false, x: /"/.source, b: ", closed: true, c: "'), hook("closed", "true", "false")],
+    [`var S = ${JSON.stringify(S)};\nwindow.HUB_STATE = S;\n`, hook("closed", "missing", "false"), hook("hubWorktree", "missing", '"/w"')]
+  ]) assert.deepStrictEqual(checks(text), [0, PLAN, ...warns], text);
+  assert.deepStrictEqual(checks(src.replace('"closed": false', '"closed": false, x: /"/, b: ", closed: true, c: "')),
+    [2, "refused: 1 problem in state.js", "problem: state.js: it holds a value that JSON does not keep as it is"]);
+});
+
+test("an id or a value with a control character cannot forge a line", () => {
+  const S = plan(), G = plan(), dir = hub("");
+  item(S, "A2").reviewedDiff = "\u2028\u0085\u001b";
+  item(G, "A2").branch = "x\ny\u2028z";
+  G.lanes[0].items.push({ id: "A5\nok: forged", status: "todo" });
+  fs.writeFileSync(path.join(dir, "state.good.js"), state(G));
+  put(dir, state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN, 'warn: A2: reviewedDiff is "\\u2028\\u0085\\u001b", not 40 hex characters',
+    'warn: A2: branch was "x\\ny\\u2028z" in state.good.js and is now empty', `warn: "A5\\nok: forged": it was "todo" ${LEFT}`]);
+});
+
+test("every line reaches a pipe before the script exits", () => {
+  const S = plan();
+  S.lanes[0].items = Array.from({ length: 4000 }, (_, n) => ({ id: `I${n}`, status: "x" }));
+  const lines = checks(state(S));
+  assert.deepStrictEqual([lines[0], lines[1], lines.length, lines[4001]],
+    [2, "refused: 4000 problems in state.js", 4002, 'problem: I3999: status is "x", not one of todo, active, review, walk, pr, ready, merged, blocked']);
+});
+
+test("a state.good.js dated ahead of the clock does not keep its generation open", () => {
+  const S = plan(), dir = hub(state(S)), first = state(S);
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  later(dir, -60);
+  S.log.unshift("edit");
+  const next = put(dir, state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [next, first, null]);
+});
+
+test("an unchanged --resume only moves the time of state.good.js back", () => {
+  const dir = hub(state(plan())), time = () => fs.statSync(path.join(dir, "state.good.js")).mtimeMs;
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  later(dir, 30);
+  const before = time();
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
+  assert.ok(Math.abs(time() - before) < 1000, `${time() - before} ms`);
+  later(dir, -60);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
+  assert.ok(time() <= Date.now() - 10 * 60000);
+});
+
+test("the header quotes the no-v: 2 line whole and says what the time of state.good.js is", () => {
+  const header = fs.readFileSync(SCRIPT, "utf8").match(/^(?:\/\/.*\n)+/m)[0].split("\n").map(l => l.replace(/^\/\/\s*/, "")).join(" ");
+  assert.ok(header.includes(`"${NO_V2}"`), header);
+  assert.ok(header.includes("the time its generation began, not when its bytes were saved"), header);
+  assert.ok(header.includes("a tool that takes a file of the same size and mtime as unchanged may skip a new copy"), header);
 });
