@@ -196,10 +196,15 @@ test("merging.md waits for the checks with checkswait.cjs after an update, and r
   assert.match(behind, /When your command tool stops a command sooner than the script's 30 minutes, pass `--timeout-ms` below that limit, and start a wait that was cut off with no line again\./);
   assert.match(behind, /`ok:`[^\n]*run the preflight again for its new S, with all its bullets \(a `CANCELLED` required check included\): the state the line names is a hint, and the preflight's own `gh pr view` decides\./);
   assert.match(behind, /`failed:` names every check that did not pass[^\n]*whether a named check is a required one/);
-  // A wait with no end is what this script exists to remove: each of these two answers stops on the item the second time.
-  assert.match(behind, /When it says no check has reported yet, or names one whose status is not `IN_PROGRESS` \(it never started\), do what "CI did not start after a force-push" says/);
-  assert.match(behind, /A second `waiting:` in a row sets the item `blocked`, with the line as its reason\./);
-  assert.match(behind, /`cannot check:`: run it again once; a second one with the same reason sets the item `blocked`, with the line as its reason\./);
+  // A wait with no end is what this script exists to remove. The bound is counted from state.js, so a compaction or a resume
+  // does not start it again, and by time, so checks that are only slow are not blocked by a short command tool.
+  assert.match(behind, /log a line for the item in `state\.js` that names S and the time; log each `waiting:` and `cannot check:` line you get the same way, and count from the log \(`state\.js`, then `log\.md`\), never from memory/);
+  assert.match(behind, /A `waiting:` that comes 60 minutes or more after the logged update from the same S sets the item `blocked`, with the line as its reason\./);
+  // Only a check that never reported goes to the close and reopen, which restarts a running CI.
+  assert.match(behind, /When it says no check has reported yet, or names a check in `EXPECTED`, do what "CI did not start after a force-push" says, then start the script again\./);
+  assert.match(behind, /For any other status \(`QUEUED`, `WAITING`, `PENDING`, `IN_PROGRESS`\) start the script again\./);
+  assert.match(behind, /When it says the head is still the one from before the update, the update did not land: read what `gh pr update-branch` printed and run it once more; when the next wait says the same, set the item `blocked`, with the line as its reason\./);
+  assert.match(behind, /`cannot check:`: run it again once; a second `cannot check:` in a row, whatever its reason, sets the item `blocked`, with the line as its reason\./);
   assert.match(behind, /`mergeStateStatus: UNKNOWN`[^\n]*is not `BEHIND` and not mergeable: it is not known yet/);
   const atHigh = merging.match(/\n## At High\n\n([^\n]*)\n/)[1];
   assert.match(atHigh, /Never end a turn on a merge that waits for CI with no `checkswait\.cjs` running for it: no worker message arrives when CI turns green\./);
