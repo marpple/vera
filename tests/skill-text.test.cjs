@@ -1365,3 +1365,38 @@ test("a hub never runs again a command its own session refused, at any level", (
   assert.ok(read(path.join(refDir, "merging.md")).includes('or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), "Precedence"), set the item `blocked` and report it with the reason.'),
     "merging.md does not block an --admin merge the hub's session refused");
 });
+
+// The hub asked the developer how many workers run at a time, a number they had nothing to answer with, and then kept the
+// first estimate until they agreed to a change (issue #144). The number is now a ceiling the hub sets from the machine's
+// cores, and a number the developer names replaces it.
+test("the hub sets the ceiling on workers itself and never asks for it, and a number the developer names is the ceiling", () => {
+  const many = section(read(path.join(refDir, "splitting.md")), "How many workers at once");
+  assert.match(many, /\*\*The cap\*\* \(`workerCap`\) is a ceiling on the workers at work at once, and you never ask for it/);
+  assert.match(many, /half its cores, at least 2 and at most 4/);
+  assert.match(many, /A number the developer names, before the start \(an S line in `spec\.md`\), in their answer to the plan, or at any time later, is the ceiling from then on/);
+  assert.match(many, /A `workerCap` that `state\.js` already holds when you resume, and the one a stage hub takes from the closed stage[^\n]*is the ceiling in force: keep it/);
+  assert.match(many, /Never go over the ceiling or change it by yourself, at any level/);
+  assert.match(many, /\*\*Holding back under the ceiling\.\*\* At every level, without asking, start no new worker/);
+  assert.doesNotMatch(many, /only when the developer agrees|Propose it with the standing choices/);
+  // The command the text gives prints the ceiling for this machine.
+  const cmd = many.match(/`node -p "([^"`]+)"`/);
+  assert.ok(cmd, "splitting.md gives no node -p command for the default ceiling");
+  const { execFileSync } = require("node:child_process");
+  const printed = Number(execFileSync(process.execPath, ["-p", cmd[1]], { encoding: "utf8" }).trim());
+  const cores = require("node:os").cpus().length;
+  assert.strictEqual(printed, Math.min(4, Math.max(2, Math.floor(cores / 2))));
+  // Not a default the developer is asked to keep; the plan message shows it.
+  const settingsText = section(startText(), "The settings questions");
+  const defaults = settingsText.slice(settingsText.indexOf("**The other defaults.**")).split("\n").filter((l) => l.startsWith("- "));
+  assert.deepStrictEqual(defaults.filter((l) => /workers at a time|workerCap/i.test(l)), [], "the number of workers is an entry of the other defaults");
+  assert.match(settingsText, /How many workers run at a time is not in it either: you set the ceiling yourself, and the plan message shows it/);
+  assert.match(section(startText(), "The work plan"), /how many workers run at a time: at most the ceiling \(`workerCap`[^\n]*which they change by naming another number, now or at any time/);
+  // The value reaches state.js: step 5 names the field, a number named before a handover is an S line, and a stage keeps the closed stage's.
+  assert.match(startText(), /`workerCap` by \[splitting\.md\]\(splitting\.md\), "How many workers at once", never the template's number/);
+  assert.match(startText(), /and the number of workers at a time when they named one\)/);
+  assert.match(read(path.join(refDir, "staging.md")), /That `workerCap` is not a setting to ask about: it is this stage's ceiling on workers[^\n]*write it as an S line in `spec\.md`, and step 5 writes it into `state\.js`/);
+  assert.match(read(path.join(skillDir, "SKILL.md")), /add the ceiling on workers at a time, `workerCap`\)/);
+  const readme = read(path.join(__dirname, "..", "README.md"));
+  assert.match(readme, /The hub sets that number itself, as many as there are independent PRs up to a ceiling of half the machine's cores, between 2 and 4; name a number to the hub at any time and it becomes the ceiling/);
+  assert.doesNotMatch(readme, /how many workers run at a time, the PR assignee/);
+});

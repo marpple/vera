@@ -54,11 +54,15 @@ Walk the user's flow end to end (data → logic → API → screen → operation
 
 Speed comes first: run as many workers as there are items that can go in parallel without overlapping, because each independent lane that waits is time lost. Overlap, not the developer's reading pace, is what makes parallel work expensive: two workers touching the same files or the same flow pay for it in conflicts, rebases, and new review rounds.
 
-- **The cap** (`workerCap`) is the number of items that can start now and are independent of each other (the rules above: no unmerged dependency beyond one green parent, no shared file, stacks at most two deep), limited only by what the machine and CI hold: workers whose checks run at the same time without timing out or queueing for long. Propose it with the standing choices (start.md, step 3; estimate the independent items from the spec, and correct it after the plan in start.md step 4 in your next message) and let the developer set it. Without an answer, use that number, at most 4.
+- **The cap** (`workerCap`) is a ceiling on the workers at work at once, and you never ask for it. Under it, run as many workers as there are items that can start now and are independent of each other (the rules above: no unmerged dependency beyond one green parent, no shared file, stacks at most two deep).
+  - Without a number from the developer, the ceiling comes from the machine: half its cores, at least 2 and at most 4, which `node -p "Math.min(4, Math.max(2, Math.floor(require('os').cpus().length / 2)))"` prints. Write it as `workerCap` when you fill `state.js` (start.md, step 5).
+  - A number the developer names, before the start (an S line in `spec.md`), in their answer to the plan, or at any time later, is the ceiling from then on: write it as `workerCap` and say so. They know what you cannot see: what else runs on this machine, and how fast they want the account's usage spent.
+  - A `workerCap` that `state.js` already holds when you resume, and the one a stage hub takes from the closed stage ([staging.md](staging.md), "Starting a stage", step 3), is the ceiling in force: keep it, and do not work it out again.
+  - Never go over the ceiling or change it by yourself, at any level. The plan message names it and says that naming another number changes it (start.md, "The work plan"). When an independent item is held only by the ceiling while checks pass at their usual time, log it once, and say it in the next checkpoint message you send, or in the final report when none came before it.
 - **Backpressure.** Count the items waiting for the developer: status `walk`, plus `ready` items on `main` (the Walkthrough and Merge rows of the dashboard's to-do list), plus, at `very-low`, items with an open `CODE-<item-id>` decision ([code-review.md](code-review.md)). When that count reaches the cap, start no new worker; log once that new workers wait for n items the developer must check ("New workers held: <n> items wait for the developer"). Workers already running carry on. Start the next item when the count drops below the cap. Below that, waiting items never hold back an independent item.
-- **Adjusting.** At a checkpoint message, propose a change, and change `workerCap` only when the developer agrees:
-  - up when an independent item is held only by the cap and the machine and CI keep up (no check timing out, no long CI queue);
-  - down when running items keep conflicting (two rebases in a row that resolved conflicts between them: they were not independent, so re-cut them), or when checks start timing out or queueing.
+- **Holding back under the ceiling.** At every level, without asking, start no new worker in these two cases; workers already running carry on:
+  - while a check times out under load, in a running worker's own run or in CI: log it once ("New workers held: checks time out"), and start again once the checks pass at their usual time;
+  - after running items conflicted twice (two rebases in a row that resolved conflicts between them): they were not independent. Log it once ("New workers held: <ids> conflicted"), and start again once you re-cut them or one of them merged.
 
 ## Writing the plan into state.js
 
@@ -80,4 +84,4 @@ Feature "Wishlist" (save products to a wishlist), with a shared price formatter 
 | Base | W3 | Expose the wishlist API (with the client regenerated) | W2's branch once W1 merged (two deep at most) | |
 | UI | W4 | Add the wishlist button to the product screen and the My wishlist screen | main after W3 and W0 merge | |
 
-W0 and W1 start together (cap 2: two independent items can start; W2 waits for W1). W4 waits for two parents, so it waits for both to merge instead of stacking.
+W0 and W1 start together (two independent items can start, under a ceiling of 4; W2 waits for W1). W4 waits for two parents, so it waits for both to merge instead of stacking.
