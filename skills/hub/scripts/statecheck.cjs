@@ -26,11 +26,11 @@
 // Any other field may be absent: the stub archive.cjs leaves of a merged item passes, and so do an item without `phases`,
 // a worker row without `tone`, and a state.js written before `closed` or `runtime` existed.
 // The copies: an ok: run saves state.js, byte for byte, as state.good.js, through a temp file and a rename, and writes
-// nothing else in the hub folder. First, on --resume (the Resume step passes it) or once state.good.js is ten minutes old
-// (VERA_GOOD_MS, for the tests), state.good.1.js becomes state.good.2.js and state.good.js becomes state.good.1.js, so a
-// slip that passed is still in an older copy. A copy that already holds state.js moves nothing; on --resume it is dated
-// back by the limit, so the next pass that changes state.js moves the copies down. A refused run, and a state.js
-// without v: 2, change no copy.
+// nothing else in the hub folder. The copies held from one --resume, or for ten minutes (VERA_GOOD_MS, for the tests),
+// are one generation: state.good.js keeps the time its generation began. A pass after that first moves state.good.1.js
+// to state.good.2.js and state.good.js to state.good.1.js, so a slip that passed is still in an older copy. A copy that
+// already holds state.js moves nothing; on --resume it is dated back by the limit, so the next pass that changes
+// state.js moves the copies down. A refused run, and a state.js without v: 2, change no copy.
 const fs = require("node:fs");
 const path = require("node:path");
 const { run, writeTemp, rename } = require("./statefile.cjs");
@@ -58,11 +58,6 @@ function finish(ok) {
   process.exit(problems.length ? 2 : 0);
 }
 const refuse = why => { console.log(`refused: ${why}`); process.exit(2); };
-
-// The bytes of a file, or null when it cannot be read.
-function bytes(file) {
-  try { return fs.readFileSync(file); } catch { return null; }
-}
 
 // HUB_STATE as the plain copy statefile.cjs makes, and the bytes it ran from. A file that gives none is the run's one
 // problem.
@@ -105,21 +100,20 @@ function left(dir, S, saved, ids, gone) {
   }
 }
 
-// Saves the bytes that passed as state.good.js through a temp file, after moving the older copies down a place on a
-// resume or once the newest is AGE_MS old. A newest copy that already holds these bytes stays; a resume dates it back, so
-// that the resume still ends a generation and a second one moves nothing.
+// Saves the bytes that passed as state.good.js, and moves the older copies down, as "The copies" above says.
 function save(dir, buffer, saved, resume) {
   const copies = GOOD.map(f => path.join(dir, f));
   const temps = [];
   try {
+    const began = saved && fs.statSync(copies[0]).mtime;
     if (saved && saved.equals(buffer)) {
       if (resume) { const back = new Date(Date.now() - AGE_MS); fs.utimesSync(copies[0], back, back); }
       return;
     }
     const tmp = writeTemp(copies[0], buffer, temps);
-    if (saved && (resume || Date.now() - fs.statSync(copies[0]).mtimeMs >= AGE_MS)) {
+    if (saved && (resume || Date.now() - began >= AGE_MS)) {
       for (let i = copies.length - 1; i > 0; i--) if (fs.existsSync(copies[i - 1])) rename(copies[i - 1], copies[i]);
-    }
+    } else if (saved) fs.utimesSync(tmp, began, began);
     rename(tmp, copies[0]);
   } catch (e) {
     for (const t of temps) { try { fs.rmSync(t, { force: true }); } catch {} }
@@ -166,7 +160,8 @@ function main() {
   for (const [id, n] of used) if (n > 1) problems.push(`problem: ${id}: id is used by ${n} items`);
   each(S.workers, "workers", (w, at) => "tone" in w && oneOf(at, "tone", w.tone, TONE));
   each(S.decisions, "decisions", (d, at) => oneOf(at, "status", d.status, DECISION));
-  const saved = bytes(path.join(dir, GOOD[0]));
+  let saved = null; // the newest copy's bytes
+  try { saved = fs.readFileSync(path.join(dir, GOOD[0])); } catch {}
   // Items that left are looked for only when every item can be found by its id: a refused lane or id is fixed first.
   const found = lane => isObj(lane) && Array.isArray(lane.items) && lane.items.every(item => isObj(item) && named(item.id));
   if (Array.isArray(S.lanes) && S.lanes.every(found)) left(dir, S, saved, used, gone);

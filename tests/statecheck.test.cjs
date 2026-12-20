@@ -45,8 +45,8 @@ const PLAN = "ok: 4 items in 1 lane, 0 worker rows, 0 decisions";
 const put = (dir, src) => { fs.writeFileSync(path.join(dir, "state.js"), src); return src; };
 // The saved copies, newest first: each one's text, or null where there is none.
 const saved = dir => ["state.good.js", "state.good.1.js", "state.good.2.js"].map(f => fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : null);
-// Sets the newest copy's time back, as if no pass had saved one for that many minutes.
-const age = (dir, minutes) => { const t = new Date(Date.now() - minutes * 60000); fs.utimesSync(path.join(dir, "state.good.js"), t, t); };
+// Moves the newest copy's time back, as if that many minutes had passed since it was saved.
+const later = (dir, minutes) => { const f = path.join(dir, "state.good.js"), t = new Date(fs.statSync(f).mtimeMs - minutes * 60000); fs.utimesSync(f, t, t); };
 const LEFT = "in state.good.js and is in neither state.js nor archive.js";
 const lost = (id, status) => `problem: ${id}: it was "${status}" ${LEFT}; put it back, or pass --gone ${id} if the developer cut it`;
 const RENAMED = ['title: "Notification settings"', 'title: "Night settings"'];
@@ -210,39 +210,51 @@ test("a pass copies state.js to state.good.js, and a refusal leaves the earlier 
   assert.deepStrictEqual(saved(dir), [next, null, null]);
 });
 
-test("a slip that passed is still in an older copy: three generations, moved down on --resume and once the newest is ten minutes old", () => {
-  const S = plan(), dir = hub(state(S)), v0 = state(S);
-  const edit = change => { change(); return put(dir, state(S)); };
+test("a slip that passed is still in an older copy: three generations, each ended by --resume or ten minutes after it began", () => {
+  const S = plan(), dir = hub(state(S)), v = [state(S)];
+  // v[n] is the nth edit: a log line, so that state.js changes, and any other change.
+  const edit = (line, change = () => {}) => { S.log.unshift(line); change(); v.push(put(dir, state(S))); };
+  const copies = (...n) => assert.deepStrictEqual(saved(dir), n.map(i => i === null ? null : v[i]));
   assert.deepStrictEqual(check(dir), [0, PLAN]);
-  const v1 = edit(() => S.log.unshift("11:00 · resumed"));
+  // Edits three minutes apart, from the first copy: those inside ten minutes change only the newest copy, the next moves them down.
+  for (let n = 1; n <= 4; n++) {
+    later(dir, 3);
+    edit(`edit ${n}`);
+    assert.deepStrictEqual(check(dir), [0, PLAN]);
+    if (n < 4) copies(n, null, null);
+  }
+  copies(4, 3, null);
+  // A run with state.js unchanged and no --resume ends no generation: the next edit changes only the newest copy.
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  edit("edit 5");
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  copies(5, 3, null);
+  // --resume ends one. A slip that passes ten minutes on: another 40-hex value replaces the hash the reviewer passed, and
+  // the value it replaced is in an older copy.
+  edit("resumed", () => { S.lanes[0].items[1].reviewedDiff = "a".repeat(40); });
   assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
-  assert.deepStrictEqual(saved(dir), [v1, v0, null]);
-  // Within ten minutes a pass replaces only the newest copy.
-  const v2 = edit(() => { S.lanes[0].items[1].reviewedDiff = "a".repeat(40); });
+  copies(6, 5, 3);
+  later(dir, 11);
+  edit("slip", () => { S.lanes[0].items[1].reviewedDiff = "b".repeat(40); });
   assert.deepStrictEqual(check(dir), [0, PLAN]);
-  assert.deepStrictEqual(saved(dir), [v2, v0, null]);
-  // A slip that passes: another 40-hex value replaces the hash the reviewer passed. The value it replaced is in an older copy.
-  age(dir, 11);
-  const v3 = edit(() => { S.lanes[0].items[1].reviewedDiff = "b".repeat(40); });
-  assert.deepStrictEqual(check(dir), [0, PLAN]);
-  assert.deepStrictEqual(saved(dir), [v3, v2, v0]);
-  // VERA_GOOD_MS sets the limit; past it the oldest copy drops out.
-  age(dir, 11);
-  const v4 = edit(() => S.log.unshift("11:20 · merged A1"));
+  copies(7, 6, 5);
+  // VERA_GOOD_MS sets the limit.
+  later(dir, 11);
+  edit("edit 8");
   assert.deepStrictEqual(check(dir, [], { VERA_GOOD_MS: String(60 * 60000) }), [0, PLAN]);
-  assert.deepStrictEqual(saved(dir), [v4, v2, v0]);
-  const v5 = edit(() => S.log.unshift("11:40 · resumed"));
+  copies(8, 6, 5);
+  edit("edit 9");
   assert.deepStrictEqual(check(dir, [], { VERA_GOOD_MS: "1" }), [0, PLAN]);
-  assert.deepStrictEqual(saved(dir), [v5, v4, v2]);
-  // A resume that finds the newest copy equal to state.js moves nothing, so a second one keeps the older copies; the next
-  // pass that changes state.js moves them down, so the state at the resume is in an older copy.
+  copies(9, 8, 6);
+  // A resume that finds state.js unchanged moves nothing, and a second one neither; the next edit moves the copies down,
+  // so the state at the resume is in an older copy.
   for (let n = 0; n < 2; n++) {
     assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
-    assert.deepStrictEqual(saved(dir), [v5, v4, v2]);
+    copies(9, 8, 6);
   }
-  const v6 = edit(() => S.log.unshift("11:41 · started A3"));
+  edit("edit 10");
   assert.deepStrictEqual(check(dir), [0, PLAN]);
-  assert.deepStrictEqual(saved(dir), [v6, v5, v4]);
+  copies(10, 9, 8);
 });
 
 test("an item past todo that left both files is refused until --gone names it, and a todo item only warns", () => {
