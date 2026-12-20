@@ -5,14 +5,14 @@
 // to follow "After a compaction" in SKILL.md, because a compaction's summary tells the model to go on as if nothing
 // happened. Anywhere else it prints nothing. It writes nothing: the session that compacts may not be the hub (the session
 // that prepared the hub stays open in its workspace), and the hub may be editing state.js at that moment, so the hub runs
-// trimlog.cjs and archive.cjs itself, once it has checked that it is the hub. It never fails: every outcome exits 0, and it
-// exits as soon as its output is written, so a state.js that keeps work queued cannot hold the session.
+// trimlog.cjs and archive.cjs itself, once it has checked that it is the hub. It runs no file it finds through the list: it
+// reads closed and hubWorktree of each listed state.js as data, with statefile.cjs's topFields. It never fails: every
+// outcome exits 0, and it exits as soon as its output is written.
 //   stdin: the hook's JSON ({ cwd, session_id, source: "compact" }); empty or not JSON means process.cwd()
 // The open hubs are listed in <git common dir>/vera-hubs, one hub folder per line, kept by each hub's sync.cjs loop.
 // This script only reads that list.
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
 
 const SKILL = path.resolve(__dirname, "..", "SKILL.md");
@@ -28,16 +28,15 @@ function input() {
 // Paths compared in one Unicode form: on macOS git prints the folder's on-disk form, and state.js holds what the hub typed.
 const same = (a, b) => a.normalize("NFC") === b.normalize("NFC");
 
-// A hub folder is kept when its state.js reads as an open hub whose hubWorktree is the folder `top`.
-// afterEvaluate keeps the state's promise jobs inside the vm's timeout.
+// A hub folder is kept when its state.js reads as an open hub whose hubWorktree is the folder `top`. The file is text
+// to this script: a field written as anything but a plain value is not read, and a file that does not parse is read up
+// to where it stops. The reader is loaded here, so that a copy of the skill without it cannot make the hook fail.
 function isOpenHubOf(hub, top) {
   try {
     if (!path.isAbsolute(hub)) return false;
-    const ctx = { window: {} };
-    vm.runInNewContext(fs.readFileSync(path.join(hub, "state.js"), "utf8"), ctx, { timeout: 1000, microtaskMode: "afterEvaluate" });
-    const S = ctx.window.HUB_STATE;
-    return !!S && typeof S === "object" && S.closed !== true && typeof S.hubWorktree === "string" && S.hubWorktree !== "" &&
-      same(fs.realpathSync(S.hubWorktree), top);
+    const { topFields } = require("./statefile.cjs");
+    const S = topFields(fs.readFileSync(path.join(hub, "state.js"), "utf8"), ["closed", "hubWorktree"]);
+    return S.closed !== true && typeof S.hubWorktree === "string" && S.hubWorktree !== "" && same(fs.realpathSync(S.hubWorktree), top);
   } catch { return false; }
 }
 
