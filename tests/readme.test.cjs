@@ -156,7 +156,7 @@ test("README's Update section describes the hub's update notice, its opt-out, th
   const start = text.indexOf("\n### Update\n");
   assert.ok(start > 0, "README has no Update section");
   const section = text.slice(start, text.indexOf("\n### ", start + 1));
-  for (const needle of ["`update:`", "VERA_UPDATE_CHECK=0", "extraKnownMarketplaces", "\"autoUpdate\": true", ".claude/settings.json", "invoke `/vera:hub` again"]) {
+  for (const needle of ["`update:`", "VERA_UPDATE_CHECK=0", "extraKnownMarketplaces", "\"autoUpdate\": true", ".claude/settings.json", "invoke the hub again"]) {
     assert.ok(section.includes(needle), `Update section does not mention ${needle}`);
   }
 });
@@ -225,4 +225,34 @@ test("README says what to do when a hub is stuck, and restarts the sync without 
   assert.match(sync[0], /as it does on a resume/, "the sync line does not start the sync as Resume does");
   assert.match(sync[0], /`<hub>` is the hub folder/, "the sync line does not say what <hub> is");
   assert.doesNotMatch(stuck, /\b(p?kill|killall)\b/i, "When something is stuck section ends a process");
+});
+
+// What a run costs, counted in sessions, right after "When a hub is worth it". It restates the skill: one worker session
+// per PR (SKILL.md), one reviewer per review round (references/review.md), the re-read after a compaction (SKILL.md,
+// "After a compaction"). Nothing has been measured, so it names no figure: no digit and no currency sign.
+test("README says what a hub run costs in sessions and names no price", () => {
+  const text = readme();
+  const cost = section(text, "What a hub run costs");
+  const worth = section(text, "When a hub is worth it");
+  const next = text.slice(text.indexOf(worth) + worth.length);
+  assert.ok(next.startsWith("\n### What a hub run costs\n"), "What a hub run costs does not follow When a hub is worth it");
+  for (const [name, re] of [
+    ["your own session", /[Yy]our own session/],
+    ["one hub session", /[Oo]ne hub session/],
+    ["one worker session per PR", /[Oo]ne worker session per PR/],
+    ["one reviewer per review round", /[Oo]ne reviewer per review round/],
+    ["the re-read after every compaction", /reads its instructions again after every compaction/],
+    ["where a session's size and tokens show", /`claude plugin details vera@mco`[^.]*\n?[^.]*`\/context`/],
+    ["that one small PR is all overhead", /one small PR[^.]*overhead/]
+  ]) assert.match(cost, re, `What a hub run costs section does not say ${name}`);
+  assert.doesNotMatch(cost, /[$€£¥₩]|\b(USD|EUR|dollars?|cents?)\b/i, "What a hub run costs section names a price");
+  assert.doesNotMatch(cost, /\d/, "What a hub run costs section names a figure");
+});
+
+// A Codex user invokes the hub as $vera:hub (README, "Start a hub"), in the Update section too.
+test("README's Update section tells a Codex user to invoke the hub as $vera:hub", () => {
+  const update = section(readme(), "Update");
+  const line = update.split("\n").find((l) => l.includes("`/reload-plugins`") && /invoke/.test(l));
+  assert.ok(line, "Update section has no line that says to invoke the hub after /reload-plugins");
+  assert.ok(line.includes("`$vera:hub` in Codex"), "the Update section's invoke line does not say how Codex invokes the hub");
 });

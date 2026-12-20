@@ -20,6 +20,19 @@ Vera is a set of agent skills by ddevkim for work that is verified before it is 
 - Skip it for one small PR, or for work that cannot be split into PRs that merge alone. The hub says so and offers to do the work in your session instead.
 - Work the hub estimates at more than 12 PRs is cut into stages, each run by its own hub in its own session. The hub shows you the stage table and waits for your answer, and you may answer that one hub is enough. When a stage closes, the hub names the stage that can start, and you open a new session for it. A project stays in the runtime and on the computer it started on.
 
+### What a hub run costs
+
+A hub run is counted in sessions, each with a context of its own:
+
+- Your own session, where you discussed the feature and which writes the spec. When you invoke the hub as the first message of a new session, that session is the hub as well.
+- One hub session, which splits the work, starts the workers, and runs the loop to the last merge.
+- One worker session per PR, in its own worktree, and a new one for a PR whose worker had to be replaced.
+- One reviewer per review round of each PR, by default a subagent of the hub with a fresh context. Every PR has at least one round, and a fix, a change you ask for, or a rebase with conflicts after a review starts another.
+
+The hub reads its instructions again after every compaction, so a long run pays for that read more than once. In Claude Code, `claude plugin details vera@mco` shows the size of that read in its `on-invoke` column, and `/context` in a session shows how many tokens its context holds.
+
+For one small PR all of it is overhead, which is why the hub offers to do that work in your session instead ([When a hub is worth it](#when-a-hub-is-worth-it)).
+
 ### Prerequisites
 
 - One place to run workers: the [Orca](https://orca.dev) app with its `orca` CLI and its `orchestration` skill, or the [Claude desktop app](https://claude.ai/download) (Code tab)
@@ -189,7 +202,7 @@ The dashboard, the walkthrough page, and the hub's notifications show their labe
 
 When a hub starts or resumes, it checks whether a newer Vera is out. It reads the version on `main` of this repo, once, and gives up after 2 seconds, saying nothing when it is offline. When there is one, it shows you an `update:` line with the commands for your install and asks whether to update now. It runs them only if you say yes. Set `VERA_UPDATE_CHECK=0` to turn the check off.
 
-A session keeps the version it loaded. After an update while a hub is open, run `/reload-plugins` (in Codex, open a new session) and invoke `/vera:hub` again: the hub resumes on the new version and sends a changed worker protocol to its running workers.
+A session keeps the version it loaded. After an update while a hub is open, run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): the hub resumes on the new version and sends a changed worker protocol to its running workers.
 
 Claude Code can update Vera on its own, but third-party marketplaces such as this one start with auto-update off. Turn it on once on each machine: in a Claude Code session run `/plugin`, open the **Marketplaces** tab, select `mco`, then **Enable auto-update**. Claude Code then checks for a new version in the background after a session starts. The running session keeps its version until you run `/reload-plugins`, and the next session loads the new one. If `DISABLE_AUTOUPDATER=1` or `DISABLE_UPDATES=1` is set, the toggle is hidden; set `FORCE_AUTOUPDATE_PLUGINS=1` as well to keep plugin updates.
 
