@@ -9,7 +9,7 @@
 window.HUB_STATE = {
   title: "Notification settings",
   owner: "Alex",
-  updatedAt: "2026-11-09 14:20",   // local time read from the clock in the command that writes this file, never a guess (references/dashboard.md, Sentences, rule 7)
+  updatedAt: "2026-11-09 14:20",   // local time read from the clock in the command that writes this file, or in one right before the edit that writes it; never a guess (references/dashboard.md, Sentences, rule 7)
   baseSha: "a1b2c3d",
   workerCap: 2,
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading

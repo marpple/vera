@@ -1459,13 +1459,14 @@ test("every log time and updatedAt is read from the clock in the command that wr
   const sentences = dashboard.slice(dashboard.indexOf("## Sentences"), dashboard.indexOf("\n| Field |"));
   assert.match(sentences, /Each `log` time and `updatedAt` is the local time you read from the clock in the command that writes `state\.js` \(for example `date '\+%Y-%m-%d %H:%M'`\)/);
   assert.match(sentences, /never a time you did not read: not one you estimate, not one from a message, not one you remember from an earlier command/);
+  assert.match(sentences, /When a file edit writes `state\.js`, read the clock in a command right before that edit\./);
   const logRow = dashboard.split("\n").find((l) => l.startsWith("| `log` line |"));
   assert.match(logRow, /HH:MM from the clock \(rule 7\)/);
   const state = read(path.join(skillDir, "templates", "state.js"));
   const updated = state.split("\n").find((l) => l.trim().startsWith("updatedAt:"));
-  assert.match(updated, /\/\/ local time read from the clock in the command that writes this file, never a guess \(references\/dashboard\.md, Sentences, rule 7\)/);
+  assert.match(updated, /\/\/ local time read from the clock in the command that writes this file, or in one right before the edit that writes it; never a guess \(references\/dashboard\.md, Sentences, rule 7\)/);
   const skill = read(path.join(skillDir, "SKILL.md"));
   const after = skill.slice(skill.indexOf("After every event:"));
   const bullet = after.split("\n").find((l) => l.startsWith("- Update `state.js`"));
-  assert.match(bullet, /a new first `log` line, `updatedAt` \(both times from the clock in the command that writes `state\.js`\)/);
+  assert.match(bullet, /a new first `log` line, `updatedAt` \(both times from the clock in the command that writes `state\.js`, or in one right before the edit that writes it\)/);
 });
