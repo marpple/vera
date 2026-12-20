@@ -156,7 +156,7 @@ test("README's Update section describes the hub's update notice, its opt-out, th
   const start = text.indexOf("\n### Update\n");
   assert.ok(start > 0, "README has no Update section");
   const section = text.slice(start, text.indexOf("\n### ", start + 1));
-  for (const needle of ["`update:`", "VERA_UPDATE_CHECK=0", "extraKnownMarketplaces", "\"autoUpdate\": true", ".claude/settings.json", "invoke the hub again"]) {
+  for (const needle of ["`update:`", "VERA_UPDATE_CHECK=0", "extraKnownMarketplaces", "\"autoUpdate\": true", ".claude/settings.json", "invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex)"]) {
     assert.ok(section.includes(needle), `Update section does not mention ${needle}`);
   }
 });
@@ -239,9 +239,13 @@ test("README says what a hub run costs in sessions and names no price", () => {
   for (const [name, re] of [
     ["your own session", /[Yy]our own session/],
     ["one hub session", /[Oo]ne hub session/],
+    ["that a hub resumed in a new session is another one", /resume[^.]*new session[^.]*another/],
+    ["one hub per stage", /one hub per stage/],
     ["one worker session per PR", /[Oo]ne worker session per PR/],
     ["one reviewer per review round", /[Oo]ne reviewer per review round/],
     ["the re-read after every compaction", /reads its instructions again after every compaction/],
+    ["that the command is for the plugin install", /installed as a Claude Code plugin/],
+    ["what the command shows", /`claude plugin details vera@mco` shows the size of the skill's own instructions/],
     ["where a session's size and tokens show", /`claude plugin details vera@mco`[^.]*\n?[^.]*`\/context`/],
     ["that one small PR is all overhead", /one small PR[^.]*overhead/]
   ]) assert.match(cost, re, `What a hub run costs section does not say ${name}`);
@@ -249,10 +253,11 @@ test("README says what a hub run costs in sessions and names no price", () => {
   assert.doesNotMatch(cost, /\d/, "What a hub run costs section names a figure");
 });
 
-// A Codex user invokes the hub as $vera:hub (README, "Start a hub"), in the Update section too.
-test("README's Update section tells a Codex user to invoke the hub as $vera:hub", () => {
+// The Update section invokes the hub as "Start a hub" does: /vera:hub in Claude Code, $vera:hub in Codex.
+test("README's Update section tells how to invoke the hub again, as $vera:hub in Codex", () => {
   const update = section(readme(), "Update");
   const line = update.split("\n").find((l) => l.includes("`/reload-plugins`") && /invoke/.test(l));
   assert.ok(line, "Update section has no line that says to invoke the hub after /reload-plugins");
+  assert.ok(line.includes("`/vera:hub`"), "the Update section's invoke line does not say how Claude Code invokes the hub");
   assert.ok(line.includes("`$vera:hub` in Codex"), "the Update section's invoke line does not say how Codex invokes the hub");
 });

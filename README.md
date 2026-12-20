@@ -25,11 +25,11 @@ Vera is a set of agent skills by ddevkim for work that is verified before it is 
 A hub run is counted in sessions, each with a context of its own:
 
 - Your own session, where you discussed the feature and which writes the spec. When you invoke the hub as the first message of a new session, that session is the hub as well.
-- One hub session, which splits the work, starts the workers, and runs the loop to the last merge.
+- One hub session, which splits the work, starts the workers, and runs the loop to the last merge. A hub you resume or move in a new session runs in another one, and a project cut into stages has one hub per stage.
 - One worker session per PR, in its own worktree, and a new one for a PR whose worker had to be replaced.
 - One reviewer per review round of each PR, by default a subagent of the hub with a fresh context. Every PR has at least one round, and a fix, a change you ask for, or a rebase with conflicts after a review starts another.
 
-The hub reads its instructions again after every compaction, so a long run pays for that read more than once. In Claude Code, `claude plugin details vera@mco` shows the size of that read in its `on-invoke` column, and `/context` in a session shows how many tokens its context holds.
+The hub reads its instructions again after every compaction, so a long run pays for that read more than once. When Vera is installed as a Claude Code plugin, `claude plugin details vera@mco` shows the size of the skill's own instructions in its `on-invoke` column, and `/context` in a session shows how many tokens its context holds.
 
 For one small PR all of it is overhead, which is why the hub offers to do that work in your session instead ([When a hub is worth it](#when-a-hub-is-worth-it)).
 
