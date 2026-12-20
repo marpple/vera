@@ -195,12 +195,15 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   assert.ok(tell, "SKILL.md has no 'Telling the developer what High allows' paragraph");
   for (const part of ["When the developer chooses `high`, at the start ([references/start.md](references/start.md), step 3) or as a change later, the message that confirms it says this once, as a statement with nothing to answer:",
     "workers run every command and edit without a prompt (a Codex worker, what its own approval settings allow: it never prompts only when Orca starts it with `--ask-for-approval never`), and reach whatever the developer's account can;",
-    "they are refused `gh pr merge`, a push to `main` or `master`, a plain force push, and an `rm` that may leave their worktree, by the text of the command only, so one inside a wrapper or a script runs;",
+    // #143: allow-list.md says the hub tells the developer that a refused command spelled another way runs.
+    "they are refused `gh pr merge`, a push to `main` or `master`, a plain force push, and an `rm` that may leave their worktree, by the text of the command only, so one inside a wrapper or a script, or spelled another way (a longer flag bundle, a quoted ref), runs;",
     "a worker asks you before a step of the stop list;",
     "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review (which passes over a required CODEOWNERS review and the required reviewers too), and before a step the repo requires that you cannot do yourself;",
     "you answer product decisions by your recommendation and overrule a finding that is not severe after it blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
     // Deny rules refuse; only ask rules prompt.
-    "Say too that their own deny rules still refuse and their own ask rules still prompt a worker, and that whether your own session asks them depends on how they started it."])
+    "Say too that their own deny rules still refuse and their own ask rules still prompt a worker, and that whether your own session asks them depends on how they started it.",
+    // #143: the telling promised --admin merges that the hub's own session may refuse.
+    "Say that a command your own session's permission checks refuse stays refused (\"Precedence\"), a merge with `--admin` included, so its item waits for them."])
     assert.ok(tell[1].includes(part), `the paragraph does not say: ${part}`);
   // allow-list.md says the hub tells the developer these: each one is in the paragraph.
   assert.match(read(path.join(refDir, "allow-list.md")), /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\), or spelled another way \([^)]*\), runs without a prompt, where at `medium` it asks: a worker runs as the developer and can reach what their account can\. The hub says so when the developer chooses `high`/);
@@ -335,7 +338,8 @@ test("a worker at high asks the hub before a step of the stop list, and the hub 
 // did not survive a compaction. The telling is recorded in state.js, and a resume at high without the record tells first.
 test("a hub that reached high without being told what it allows tells the developer on its resume, before the allow list widens", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
-  assert.ok(skill.includes('Then record that you said it: `{ id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "<what you said, in one line>" }`, with no `items`, so `archive.cjs` never moves it; a later telling replaces it. Record it only in the turn whose message says all of this, never before: not when you build `state.js` ([references/start.md](references/start.md), step 5), and not for the level question, whose option text is only a summary.'),
+  // #143: "Then record" read as after the message, but the message ends the turn: the record is written before it.
+  assert.ok(skill.includes('Record that you said it in the turn that says it, before that message (at the start and on a change it is the message that ends the turn): `{ id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "<what you said, in one line>" }`, with no `items`, so `archive.cjs` never moves it; a later telling replaces it. Record it only in the turn whose message says all of this, never in an earlier one: not when you build `state.js` ([references/start.md](references/start.md), step 5), and not for the level question, whose option text is only a summary.'),
     "the telling is not recorded in state.js");
   const resume = skill.slice(skill.indexOf("   **Resume** an existing hub:"), skill.indexOf("**A newer Vera.**"));
   const told = resume.indexOf("   - What High allows, before the allow list. At `high`, with no `HIGH-TOLD` decision in `state.js` (the hub reached `high` before this rule, at its start or by a later change, and nobody told the developer what it now allows), tell the developer what High allows and record it (\"Telling the developer what High allows\"), before the next bullet rewrites any worker's rules.");
@@ -357,7 +361,7 @@ test("Precedence tells a rule that forbids from a rule to ask by what an answer 
 // Review of #142: at high the developer is out of the loop, so a decision that is the hub's own never waits on them.
 test("at high the hub waits on the developer for none of its own decisions", () => {
   const review = read(path.join(refDir, "review.md"));
-  assert.ok(review.includes("   - A product question goes to the developer. At `high`, decide it by your recommendation and record it as a decision taken alone.\n"),
+  assert.ok(review.includes("   - A product question goes to the developer. At `high`, decide it by your recommendation and record it as a decision taken alone, as step 5 says.\n"), // #143: step 5 keeps a severe finding from being set aside this way
     "review.md sends a product question to the developer at high");
   const merging = read(path.join(refDir, "merging.md"));
   assert.ok(merging.includes('- `mergeStateStatus: BEHIND`: say so. After approval (at `high`, at once, with nothing to say: "At High"), run `gh pr update-branch <n>`,'),
@@ -1332,6 +1336,9 @@ test("SKILL.md forbids ending a sync.cjs process by any means, and gives --stop 
 test("at high a product question from the review is decided by the hub, and the refusals say what they do not match", () => {
   const step5 = read(path.join(refDir, "review.md")).split("\n").find((l) => l.startsWith("5. You may overrule a finding")) || "";
   assert.match(step5, /A finding that is really a product question goes to the developer; at `high`, decide it by your recommendation and record it as a decision taken alone\./);
+  // #143: the step did not say what becomes of the finding, and deciding a severe one as a product question got around step 6.
+  assert.ok(step5.includes('The answer then decides the finding: one it upholds goes to the worker (step 4), and you `send` the worker the answer after it; one it sets aside is overruled as this step says. At `high` your answer never sets aside a severe finding (reviewer.md, "What blocks"): it goes to the worker (step 4), and once step 6 applies, a severe one that blocks again sets the item `blocked`.'),
+    "step 5 does not say what happens to a finding decided as a product question");
   const allow = read(path.join(refDir, "allow-list.md"));
   assert.match(allow, /or spelled another way \(a longer flag bundle such as `-fuv`, a quoted ref such as `'HEAD:main'`, `git -c <key>=<value> push`\), runs without a prompt/);
   assert.match(read(path.join(skillDir, "SKILL.md")), /a plain force push \(`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `\+<ref>`\)/);
@@ -1343,10 +1350,11 @@ test("at high a product question from the review is decided by the hub, and the 
 test("a new hub at high records HIGH-TOLD only in the turn whose message says what High allows", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const tell = skill.split("\n").find((l) => l.startsWith("**Telling the developer what High allows.**")) || "";
+  assert.ok(tell, "SKILL.md has no 'Telling the developer what High allows' paragraph: the next check would pass on nothing");
   assert.doesNotMatch(tell, /a new hub adds it when it builds `state\.js`/);
-  assert.match(skill, /Record it only in the turn whose message says all of this, never before: not when you build `state\.js` \(\[references\/start\.md\]\(references\/start\.md\), step 5\), and not for the level question, whose option text is only a summary\./);
+  assert.match(skill, /Record it only in the turn whose message says all of this, never in an earlier one: not when you build `state\.js` \(\[references\/start\.md\]\(references\/start\.md\), step 5\), and not for the level question, whose option text is only a summary\./);
   const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
-  assert.match(mistakes, /\n\| Recording `HIGH-TOLD` before a message said what High allows, or taking the level question's option text for that message \| Say all of "Telling the developer what High allows" in the message that shows the plan or confirms the change, then record it: a resume and a compaction trust the record and do not tell again \|\n/);
+  assert.match(mistakes, /\n\| Recording `HIGH-TOLD` before a message said what High allows, or taking the level question's option text for that message \| Say all of "Telling the developer what High allows" in the message that shows the plan or confirms the change, and record it in that turn: a resume and a compaction trust the record and do not tell again \|\n/);
   const start = read(path.join(refDir, "start.md"));
   const at = start.split("\n").find((l) => l.startsWith("**At `medium` and `high`**")) || "";
   assert.ok(at.includes("show the plan in the message that ends the turn in which you started the workers. At `high`, that message first says what High allows, and you add `HIGH-TOLD` to `state.js` in that turn, not in step 5."),
@@ -1359,11 +1367,22 @@ test("a new hub at high records HIGH-TOLD only in the turn whose message says wh
 test("a hub never runs again a command its own session refused, at any level", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const prec = skill.split("\n").find((l) => l.startsWith("**Precedence.**")) || "";
-  assert.ok(prec.includes("Nor does the level outrank a refusal by your own session's permission checks (a deny rule, Claude Code's auto mode classifier, a prompt the developer answered No): do not run that command again, in another form or without the commands around it, and do not reach what it does another way. Set the item `blocked` and tell the developer the command and the reason the check gave; an answer that names the command lets you run it once, or they run it themselves."),
+  assert.ok(prec.includes("Nor does the level outrank a refusal by your own session's permission checks (a deny rule, Claude Code's auto mode classifier, a prompt the developer answered No): do not run that command again, in another form or without the commands around it, and do not reach what it does another way."),
     "Precedence does not keep a refusal by the hub's own session");
-  assert.match(skill.slice(skill.indexOf("## Common mistakes")), /\n\| Running a command again, or another form of it, after your own session's permission check refused it \| The refusal holds at every level: set the item `blocked` and tell the developer the command and the reason \("Precedence"\) \|\n/);
+  // #143: a No that names an alternative is an instruction, and a sandbox that offers to run the command outside it has
+  // not refused; a command that serves no unmerged item (the start, cleanup after a merge) blocks nothing; and no
+  // answer passes a deny rule.
+  for (const part of ["A No in which the developer says what to do instead is their instruction: do that, and block nothing for it; a check's own suggestion is not one.",
+    "A command a sandbox stopped, which the runtime lets you ask to run outside it, is not refused until that request is.",
+    "When the command serves an item that has not merged, set that item `blocked`; otherwise (a step of the start, a rename, a deploy step or the cleanup after a merge) leave the step undone, and log it when `state.js` exists.",
+    "Either way tell the developer, at `high` too, the command and the reason the check gave: an answer that names the command lets you run it once, or they run it themselves; a deny rule holds whatever they answer, so say that they change the rule or run the command themselves."])
+    assert.ok(prec.includes(part), `Precedence does not say: ${part}`);
+  assert.match(skill.slice(skill.indexOf("## Common mistakes")), /\n\| Running a command again, or another form of it, after your own session's permission check refused it \| The refusal holds at every level: set the unmerged item it serves `blocked`, or leave any other step undone, and tell the developer the command and the reason \("Precedence"\) \|\n/);
   assert.ok(read(path.join(refDir, "merging.md")).includes('or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), "Precedence"), set the item `blocked` and report it with the reason.'),
     "merging.md does not block an --admin merge the hub's session refused");
+  // #143: the README said nothing of it, so a developer could not know why a high hub waits.
+  assert.ok(read(path.join(root, "README.md")).includes("A command that the hub's own session refuses (a deny rule of yours, auto mode's classifier, a prompt you answer No without saying what to do instead) stays refused at every level: the hub does not try it another way, what the command was for waits, and the hub tells you the command and the reason; a deny rule holds until you change it or run the command yourself."),
+    "the README does not say that a refusal by the hub's own session holds");
 });
 
 // The hub asked the developer how many workers run at a time, a number they had nothing to answer with, and then kept the
