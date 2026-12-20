@@ -5,7 +5,8 @@
 //                         `step` is "run" (the file threw, or ran past the timeout), "copy" (its window cannot be written
 //                         as JSON), or, with `exact`, "exact" (JSON would not give a value back as it is).
 //   topFields(src, keys)  runs nothing. Returns those of `keys` that the top object of `window.HUB_STATE = {` writes as a
-//                         plain string, boolean, or number. It refuses nothing: a key written any other way is left out.
+//                         plain string, boolean, or number. It refuses nothing: a key written any other way is left out,
+//                         and so is every key written before an entry whose key the text does not give.
 //   scan, skip            walk the file's text past strings and comments.
 //   writeTemp, rename     replace a file through a temp file; they throw an Error whose `step` is "write".
 // Every message is a reason with no first word: the caller prints it after its own (`refused:`).
@@ -39,8 +40,11 @@ function run(src, { exact = false } = {}) {
     try { return vm.runInContext(code, context, LIMIT); }
     catch (e) {
       let message = "it threw a value with no message";
-      box.thrown = e;
-      try { message = vm.runInContext('"" + thrown.message', context, LIMIT); } catch {}
+      try {
+        // Defined, not assigned: an assignment would run a setter the file gave its global `thrown`, outside the timeout.
+        Object.defineProperty(box, "thrown", { value: e, writable: true, configurable: true });
+        message = vm.runInContext('"" + thrown.message', context, LIMIT);
+      } catch {}
       throw fail(step, message);
     }
   };
@@ -54,7 +58,10 @@ function run(src, { exact = false } = {}) {
 }
 
 const HEAD = /window\.HUB_STATE\s*=\s*\{/y;
-const KEY = /[A-Za-z_$][\w$]*|"(?:[^"\\\n\r]|\\.)*"|'(?:[^'\\\n\r]|\\.)*'/y;
+// A name with no escape in it, in any script, or a quoted string.
+const KEY = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*|"(?:[^"\\\n\r]|\\.)*"|'(?:[^'\\\n\r]|\\.)*'/yu;
+// What stands before the key of an accessor or a method.
+const BEFORE = /(?:get|set|async)(?![\p{ID_Continue}$\u200c\u200d\\])|\*/yu;
 // true, false, a number as JSON writes one, a quoted string, or a backtick string with no `${`.
 const LITERAL = /true|false|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|"(?:[^"\\\n\r]|\\.)*"|'(?:[^'\\\n\r]|\\.)*'|`(?:[^`\\$\r]|\\[^\r]|\$(?!\{))*`/y;
 
@@ -76,6 +83,24 @@ function valueAfter(src, i) {
   return m && ",}".includes(src[skip(src, LITERAL.lastIndex)] || " ") ? value(m[0]) : undefined;
 }
 
+// What the entry of the top object that starts at i sets: [key, value] for `key: <literal>`; [key] when the key holds
+// anything else (an expression, a method, a getter or a setter); [] when the text does not give the key (a spread, a
+// computed key, a name with an escape, a number), so that it may be any key.
+function entry(src, i) {
+  let method = false;
+  for (;;) {
+    BEFORE.lastIndex = i;
+    const next = BEFORE.exec(src) ? skip(src, BEFORE.lastIndex) : -1;
+    if (":(,}".includes(src[next] || ":")) break; // `get: 1`, `get() {}`, and `get,` are entries of a key named get
+    i = next;
+    method = true;
+  }
+  KEY.lastIndex = i;
+  const m = KEY.exec(src), key = m && ("\"'".includes(src[i]) ? value(m[0]) : m[0]);
+  if (typeof key !== "string" || src[KEY.lastIndex] === "\\") return [];
+  return method ? [key] : [key, valueAfter(src, KEY.lastIndex)];
+}
+
 function topFields(src, keys) {
   const out = {}, start = skip(src, 0);
   HEAD.lastIndex = start;
@@ -83,16 +108,14 @@ function topFields(src, keys) {
   let depth = 0, fresh = false; // fresh: the next code character starts an entry of the top object
   scan(src, HEAD.lastIndex - 1, (i, c) => {
     if (/\s/.test(c)) return;
-    if (fresh) {
-      fresh = false;
-      KEY.lastIndex = i;
-      const m = KEY.exec(src), key = m && ("\"'".includes(c) ? value(m[0]) : m[0]);
-      if (keys.includes(key)) {
-        // A key written twice is read twice: the later one is what the object holds, plain or not.
-        const v = valueAfter(src, KEY.lastIndex);
-        if (v === undefined) delete out[key]; else out[key] = v;
-      }
+    if (fresh && c !== "}") { // a `}` here is the object's end, after a last comma
+      // A key written twice is read twice: the later one is what the object holds, plain or not. An entry that may be
+      // any key may be a later one of each of them.
+      const [key, v] = entry(src, i);
+      if (key === undefined) for (const k of keys) delete out[k];
+      else if (keys.includes(key)) { if (v === undefined) delete out[key]; else out[key] = v; }
     }
+    fresh = false;
     if ("{[(".includes(c)) fresh = ++depth === 1;
     else if ("}])".includes(c)) { if (--depth === 0) return false; }
     else if (c === "," && depth === 1) fresh = true;
