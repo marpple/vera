@@ -629,9 +629,11 @@ test("a developer's change to an approved PR has a message, a worker rule, and a
 
 test("a hash the resume could not convert is reviewed, not sent back for a round", () => {
   const skill = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
-  const bullet = skill.split("\n").find(l => l.startsWith("   - Hash form"));
-  assert.match(bullet, /leave the item's hashes and set its `reviewPending: true`/);
-  assert.match(bullet, /If the hash you kept after APPROVED already equals what the command without --v1 prints, there is nothing to do/);
+  // The conversion moved from the Resume bullet to upgrade.md unchanged, so its sentences are read there.
+  const part = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "upgrade.md"), "utf8").split("\n## From hashes in the old form\n")[1];
+  assert.ok(part, "upgrade.md has no part \"From hashes in the old form\"");
+  assert.match(part, /leave the item's hashes and set its `reviewPending: true`/);
+  assert.match(part, /If the hash you kept after APPROVED already equals what the command without --v1 prints, there is nothing to do/);
   assert.match(skill, /you merge a PR that changes what guards the run or the repo \(CI workflows/);
 });
 

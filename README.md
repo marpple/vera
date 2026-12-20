@@ -10,7 +10,7 @@ Vera is a set of agent skills by ddevkim for work that is verified before it is 
 |---|---|
 | [hub](skills/hub) | Builds a feature you discussed with your agent as small PRs through worker sessions in Orca or the Claude desktop app, with an independent review, a walkthrough of each PR, and a live dashboard. |
 
-**Contents:** [Prerequisites](#prerequisites) · [Install](#install) · [Start a hub](#start-a-hub) · [How it works](#how-it-works) · [Autonomy levels](#autonomy-levels) · [Claude desktop app](#in-the-claude-desktop-app) · [What the checks cover](#what-the-checks-cover) · [Update](#update) · [Uninstall](#uninstall)
+**Contents:** [Prerequisites](#prerequisites) · [Not supported](#not-supported) · [Install](#install) · [Start a hub](#start-a-hub) · [How it works](#how-it-works) · [Autonomy levels](#autonomy-levels) · [Claude desktop app](#in-the-claude-desktop-app) · [What the checks cover](#what-the-checks-cover) · [When something is stuck](#when-something-is-stuck) · [Update](#update) · [Uninstall](#uninstall)
 
 ## hub
 
@@ -19,6 +19,19 @@ Vera is a set of agent skills by ddevkim for work that is verified before it is 
 - Use a hub when the work is two or more PRs (more than one outcome, or over the size target of ≤ 15 files / 300 changed lines, counting hand-written code and tests), and at least two of them can run at the same time or stack.
 - Skip it for one small PR, or for work that cannot be split into PRs that merge alone. The hub says so and offers to do the work in your session instead.
 - Work the hub estimates at more than 12 PRs is cut into stages, each run by its own hub in its own session. The hub shows you the stage table and waits for your answer, and you may answer that one hub is enough. When a stage closes, the hub names the stage that can start, and you open a new session for it. A project stays in the runtime and on the computer it started on.
+
+### What a hub run costs
+
+A hub run is counted in sessions, each with a context of its own:
+
+- Your own session, where you discussed the feature and which writes the spec. When you invoke the hub as the first message of a new session, that session is the hub as well.
+- One hub session, which splits the work, starts the workers, and runs the loop to the last merge. A hub you resume or move in a new session runs in another one, and a project cut into stages has one hub per stage.
+- One worker session per PR, in its own worktree, and a new one for a PR whose worker had to be replaced.
+- One reviewer per review round of each PR, by default a subagent of the hub with a fresh context. Every PR has at least one round, and a fix, a change you ask for, or a rebase with conflicts after a review starts another.
+
+The hub reads its instructions again after every compaction, so a long run pays for that read more than once. When Vera is installed as a Claude Code plugin, `claude plugin details vera@mco` shows the size of the skill's own instructions in its `on-invoke` column, and `/context` in a session shows how many tokens its context holds.
+
+For one small PR all of it is overhead, which is why the hub offers to do that work in your session instead ([When a hub is worth it](#when-a-hub-is-worth-it)).
 
 ### Prerequisites
 
@@ -35,11 +48,16 @@ node <skill folder>/scripts/preflight.cjs
 
 It prints one `missing:` line per problem. A missing `orchestration` skill comes with the command that installs it: `orca skills install --skill orchestration`. In the Claude desktop app the hub adds `--runtime claude-app`, which checks the app instead of Orca.
 
-The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
-
 Optional: with [Plannotator](https://github.com/backnotprop/plannotator) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it, so you can read all of it and annotate the lines to change. You still answer in the chat. Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes. At the Very low level the hub also shows each change in Plannotator's code review page before the commit. Only when you choose that level and Plannotator is missing, the hub asks once whether to install it: on your yes it runs Plannotator's installer with `--minimal`, which puts the binary into `~/.local/bin` and adds no hook, skill, or setting to any agent, and on a no it shows each change in the chat instead.
 
 A worker runs as you, with your account's access. Read [What the checks cover](#what-the-checks-cover) before you start a hub.
+
+### Not supported
+
+- Windows. The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
+- A repo whose remote is not on GitHub. The hub opens, checks, and merges pull requests with `gh`.
+- A terminal with neither Orca nor the Claude desktop app. The hub starts its workers through one of them.
+- Codex workers in the Claude desktop app. Every worker there is a Claude Code session: Codex workers need Orca.
 
 ### Install
 
@@ -171,11 +189,20 @@ Run a hub on a repo, and with instructions, you would give an agent session anyw
 
 The dashboard, the walkthrough page, and the hub's notifications show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
 
+### When something is stuck
+
+- **The hub stopped on a `missing:` line.** Fix what the line names and tell the hub: it runs the check again before it goes on.
+- **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet. It may be asking you something, and their messages wait until you answer; or it may still be busy with other work.
+- **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume (`<hub>` is the hub folder, as in [Language](#language)).
+- **A worker waits at a permission prompt.** It comes first, in red, under **Working now** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
+- **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): it resumes on the new version.
+- **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.
+
 ### Update
 
 When a hub starts or resumes, it checks whether a newer Vera is out. It reads the version on `main` of this repo, once, and gives up after 2 seconds, saying nothing when it is offline. When there is one, it shows you an `update:` line with the commands for your install and asks whether to update now. It runs them only if you say yes. Set `VERA_UPDATE_CHECK=0` to turn the check off.
 
-A session keeps the version it loaded. After an update while a hub is open, run `/reload-plugins` (in Codex, open a new session) and invoke `/vera:hub` again: the hub resumes on the new version and sends a changed worker protocol to its running workers.
+A session keeps the version it loaded. After an update while a hub is open, run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): the hub resumes on the new version and sends a changed worker protocol to its running workers.
 
 Claude Code can update Vera on its own, but third-party marketplaces such as this one start with auto-update off. Turn it on once on each machine: in a Claude Code session run `/plugin`, open the **Marketplaces** tab, select `mco`, then **Enable auto-update**. Claude Code then checks for a new version in the background after a session starts. The running session keeps its version until you run `/reload-plugins`, and the next session loads the new one. If `DISABLE_AUTOUPDATER=1` or `DISABLE_UPDATES=1` is set, the toggle is hidden; set `FORCE_AUTOUPDATE_PLUGINS=1` as well to keep plugin updates.
 
