@@ -468,7 +468,8 @@ const said = re => textFiles(path.join(HUB, "..")).flatMap(f => (fs.readFileSync
 test("the hub runs statecheck.cjs after every event, on a resume, when it builds the folder, and after an upgrade, and no step runs node --check on state.js", () => {
   const skill = text("SKILL.md");
   const event = lineOf(skill.slice(skill.indexOf("After every event:")), "- Update `state.js`");
-  assert.ok(event.includes(`Run \`${RUN}\` ("Checking \`state.js\`" below).`), event);
+  assert.ok(event.includes(`Run \`${RUN}\`.`), event);
+  assert.match(skill.slice(skill.indexOf("After every event:")), /^After every event:\n\n(- [^\n]*\n)+\n\*\*Checking `state\.js`\.\*\*/);
   assert.ok(resumeBullets().some(l => l.includes(`\`${RUN} --resume\``)), "no Resume bullet runs it");
   const step5 = text("references/start.md").match(/\n5\. \*\*Build the folder\.\*\*[\s\S]*?\n6\. /)[0];
   assert.ok(step5.includes(`in one edit, replacing the template's sample values, and run \`${RUN}\``), step5);
@@ -492,7 +493,7 @@ test("the Resume step passes --resume on every run until one prints ok:, and say
   assert.ok(!bullets[at - 1].includes("No `v: 2`"), "state.js is read, and upgraded, before the check");
   assert.ok(bullets[at + 1].startsWith("   - No `v: 2`, or no `hubWorktree`"), bullets[at + 1]);
   const bullet = bullets[at];
-  assert.ok(bullet.startsWith(`   - State check: run \`${RUN} --resume\` ("Checking \`state.js\`" below), and never go on from a refused file.`), bullet);
+  assert.ok(bullet.startsWith(`   - Run \`${RUN} --resume\` ("Checking \`state.js\`" below), and never go on from a refused file.`), bullet);
   assert.ok(bullet.includes("Pass `--resume` on every run until one prints `ok:`, and on no other: it ends the copies' generation and prints every warning again."), bullet);
   // Its own bullet, so the first one stays under the long-line limit (tests/size-budget.test.cjs).
   for (const l of bullets.slice(0, at + 1)) assert.ok([...l].length <= 1500, `${[...l].length} characters: ${l.slice(0, 60)}`);
@@ -561,19 +562,21 @@ test("a state.js copied back from state.good.js passes and moves no copy", () =>
   assert.deepStrictEqual(saved(dir), before);
 });
 
-test("a hash warning is never answered with a hash or any change: the item's own review or its merge ends it", () => {
+test("a hash warning is answered only by putting back a value the hub dropped: no hash is computed, nothing starts, and the item's own steps end it", () => {
   const para = checking();
-  assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on. For one about `reviewedDiff` or `walkDiff`, write no hash and change or start nothing: the item's review or merge ends it."), para);
-  // No step of its own: nothing sets reviewPending, empties a field, starts a review, or asks a worker because of one.
+  assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on. For one about `reviewedDiff` or `walkDiff`, put back only what it says `state.good.js` had, and start nothing: its review, walkthrough approval, or merge ends it."), para);
+  // No step of its own: nothing computes a hash, sets reviewPending, empties a field, starts a review, or asks a worker
+  // because of one. What it puts back is the value the warning line gives (statecheck.cjs, emptied()).
   const rule = para.slice(para.indexOf("For one about `reviewedDiff` or `walkDiff`"));
-  assert.doesNotMatch(rule.slice(0, rule.indexOf(".") + 1), /reviewPending|empty|send|ask|compute/);
+  assert.doesNotMatch(rule.slice(0, rule.indexOf("ends it.") + 8), /reviewPending|empty|send|ask|compute/);
+  assert.match(fs.readFileSync(path.join(HUB, "scripts", "statecheck.cjs"), "utf8"), /`warn: \$\{item\.id\}: \$\{k\} was \$\{show\(old\[k\]\)\} in state\.good\.js and is now empty`/);
   assert.deepStrictEqual(said(/Hash warnings/g), []);
   assert.doesNotMatch(text("references/dashboard.md"), /\n## Hash warnings\n/);
   // Where the skill already reviews such an item: the step that reviews on a green worker_done when reviewedDiff is empty
-  // or reviewPending is set, and the merge preflight, which compares the changed lines with reviewedDiff before any merge.
+  // or reviewPending is set, and the merge preflight the hub runs, which compares the changed lines with reviewedDiff
+  // before any merge (merging.md; mergecheck.cjs, which a later stage has the hub run, is not named here).
   assert.match(text("SKILL.md"), /\n1\. `reviewPending` set or `reviewedDiff` empty \(an upgraded item\): review it/);
   assert.match(text("references/merging.md"), /\n- Hash differs from `reviewedDiff`: the PR's own lines changed after the review\. It gets a new walkthrough round and a review first/);
-  assert.match(fs.readFileSync(path.join(HUB, "scripts", "mergecheck.cjs"), "utf8"), /if \(hash !== it\.reviewedDiff\) no\.push\(/);
-  // Until then a resume prints it again (the State check bullet of Resume), and a merged item leaves state.js for archive.js.
+  // Until then a resume prints it again (the Resume bullet that runs the check), and a merged item leaves state.js for archive.js.
   assert.ok(resumeBullets().some(l => l.includes("it ends the copies' generation and prints every warning again.")));
 });
