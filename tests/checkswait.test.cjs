@@ -61,18 +61,44 @@ test("a state of UNKNOWN is asked again, and answered once GitHub computed it", 
   const h = setup(t);
   h.answers(pr("UNKNOWN", [run("test (18)")]), pr("UNKNOWN", [run("test (18)")]), pr("CLEAN", [run("test (18)")]));
   answer(h.run(), 0, `ok: ${HEAD}, CLEAN`);
-  assert.strictEqual(h.calls().length, 3);
+  assert.strictEqual(h.calls().length, 4);
   // Not computed yet is also a state that is missing or empty.
   h.answers(pr("", [run("test (18)")]), { headRefOid: HEAD, statusCheckRollup: [run("test (18)")] }, pr("BLOCKED", [run("test (18)")]));
   answer(h.run(), 0, `ok: ${HEAD}, BLOCKED`);
-  assert.strictEqual(h.calls().length, 3);
+  assert.strictEqual(h.calls().length, 4);
 });
 
 test("an empty rollup right after a push is asked again, not answered ok", t => {
   const h = setup(t);
-  h.answers(pr("CLEAN", [], HEAD), pr("CLEAN", [], NEW), pr("CLEAN", [run("test (18)")], NEW));
+  // Twice at one head: an empty rollup read as all passed would be ok there.
+  h.answers(pr("CLEAN", [], HEAD), pr("CLEAN", [], HEAD), pr("CLEAN", [], NEW), pr("CLEAN", [run("test (18)")], NEW));
+  answer(h.run(), 0, `ok: ${NEW}, CLEAN`);
+  assert.strictEqual(h.calls().length, 5);
+});
+
+// A check created later (a job behind `needs`, a second app) is not in the rollup until it is created.
+test("ok comes only from two answers in a row with the same head and the same checks", t => {
+  const h = setup(t);
+  h.answers(pr("CLEAN", [run("test (18)")]), pr("CLEAN", [run("test (18)"), running("e2e")]), pr("CLEAN", [run("test (18)"), run("e2e")]));
+  answer(h.run(), 0, `ok: ${HEAD}, CLEAN`);
+  assert.strictEqual(h.calls().length, 4);
+  h.answers(pr("CLEAN", [run("test (18)")]), pr("CLEAN", [run("test (18)"), run("e2e", "FAILURE")]));
+  answer(h.run(), 1, `failed: e2e (FAILURE); at ${HEAD}, CLEAN`);
+  h.answers(pr("CLEAN", [run("test (18)")]), pr("CLEAN", [run("test (18)")], NEW));
   answer(h.run(), 0, `ok: ${NEW}, CLEAN`);
   assert.strictEqual(h.calls().length, 3);
+  h.answers(pr("CLEAN", [run("test (18)")]));
+  answer(h.run([h.repo, "41"], { VERA_CHECKSWAIT_INTERVAL_MS: "1000", VERA_CHECKSWAIT_TIMEOUT_MS: "100" }), 3,
+    `waiting: after 100 ms at ${HEAD}: every check concluded, and a second answer did not come before the timeout`);
+});
+
+// GitHub may show the head from before the update for a moment: BEHIND, with every check concluded.
+test("with --after, an answer about the head from before the update is not an answer", t => {
+  const h = setup(t);
+  h.answers(pr("BEHIND", [run("test (18)")], HEAD), pr("UNKNOWN", [], NEW), pr("CLEAN", [run("test (18)")], NEW));
+  answer(h.run([h.repo, "41", "--after", HEAD]), 0, `ok: ${NEW}, CLEAN`);
+  h.answers(pr("BEHIND", [run("test (18)")], HEAD));
+  answer(h.run([h.repo, "41", "--after", HEAD, "--timeout-ms", "100"]), 3, `waiting: after 100 ms at ${HEAD}: the head is still the one from before the update`);
 });
 
 test("checks without a conclusion are waited for, and ok names the head and the state once all concluded", t => {
@@ -82,7 +108,7 @@ test("checks without a conclusion are waited for, and ok names the head and the 
     pr("BLOCKED", [{ ...running("test (18)"), status: "COMPLETED" }, run("test (26)"), status("sandbox", "SUCCESS")]),
     pr("BLOCKED", [run("test (18)", "NEUTRAL"), run("test (26)"), run("lint", "SKIPPED"), status("sandbox", "SUCCESS")]));
   answer(h.run(), 0, `ok: ${HEAD}, BLOCKED`);
-  assert.strictEqual(h.calls().length, 4, "a run COMPLETED with no conclusion yet is not concluded");
+  assert.strictEqual(h.calls().length, 5, "a run COMPLETED with no conclusion yet is not concluded");
 });
 
 test("BEHIND prints behind with exit 1 and runs no update", t => {
@@ -105,13 +131,18 @@ test("a check that concluded without passing is named, and only the newest entry
   h.answers(pr("CLEAN", [run("lint", "FAILURE", T1), { ...running("lint", "QUEUED"), startedAt: "0001-01-01T00:00:00Z" }]),
     pr("CLEAN", [run("lint", "FAILURE", T1), run("lint", "SUCCESS", T2)]));
   answer(h.run(), 0, `ok: ${HEAD}, CLEAN`);
-  assert.strictEqual(h.calls().length, 2);
+  assert.strictEqual(h.calls().length, 3);
+  // Two workflows with a job of the same name are two checks; a run that ended before it started is as old as its end.
+  h.answers(pr("CLEAN", [{ ...run("build", "SUCCESS", T2), workflowName: "CI" }, { ...run("build", "FAILURE", T1), workflowName: "Release" },
+    { ...run("lint", "CANCELLED", "0001-01-01T00:00:00Z"), completedAt: T1 }, run("lint", "FAILURE", T2)]));
+  answer(h.run(), 1, `failed: Release / build (FAILURE), lint (FAILURE); at ${HEAD}, CLEAN`);
 });
 
-test("at the timeout it prints waiting with what had not concluded, exit 3", t => {
+test("at the timeout it prints waiting with what had not concluded and its status, exit 3", t => {
   const h = setup(t);
-  h.answers(pr("UNKNOWN", [run("test (18)"), running("test (26)"), status("sandbox", "PENDING")]));
-  answer(h.run([h.repo, "41", "--timeout-ms", "500"]), 3, `waiting: after 500 ms at ${HEAD}: the merge state is not computed yet; not concluded: test (26), sandbox`);
+  h.answers(pr("UNKNOWN", [run("test (18)"), running("test (26)"), running("e2e", "QUEUED"), status("sandbox", "PENDING")]));
+  answer(h.run([h.repo, "41", "--timeout-ms", "500"]), 3,
+    `waiting: after 500 ms at ${HEAD}: the merge state is not computed yet; not concluded: test (26) IN_PROGRESS, e2e QUEUED, sandbox PENDING`);
   h.answers(pr("CLEAN", []));
   answer(h.run([h.repo, "41"], { VERA_CHECKSWAIT_TIMEOUT_MS: "100" }), 3, `waiting: after 100 ms at ${HEAD}: no check has reported yet`);
 });
@@ -125,6 +156,7 @@ test("gh that hangs, fails, or prints no JSON is cannot check with exit 2", t =>
   for (const [answers, re, args] of [[[], /gh pr view 41 failed: HTTP 502/], [["Not Found"], /gh pr view 41 did not answer with headRefOid, mergeStateStatus, and statusCheckRollup/],
     [[{ headRefOid: HEAD, mergeStateStatus: "CLEAN" }], /did not answer with/], [[pr("CLEAN", [run("test (18)")], "")], /did not answer with/],
     [[], /usage: /, [h.repo]], [[], /usage: /, [h.repo, "x41"]], [[], /usage: /, [h.repo, "41", "--timeout-ms", "soon"]],
+    [[], /usage: /, [h.repo, "41", "--after", "abc"]], [[], /usage: /, [h.repo, "41", "--after"]],
     [[], /no folder at /, [path.join(h.root, "gone"), "41"]]]) {
     h.answers(...answers);
     cannot(h.run(args), re);
@@ -156,11 +188,18 @@ test("it writes nothing and runs no gh command other than pr view, from the repo
 // The hub ran `gh pr update-branch` and ended its turn: no worker message comes when CI turns green, so nothing woke it.
 test("merging.md waits for the checks with checkswait.cjs after an update, and reads UNKNOWN as not known yet", () => {
   const merging = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "merging.md"), "utf8");
-  const behind = merging.split("\n").find(l => l.startsWith("- `mergeStateStatus: BEHIND`"));
-  assert.match(behind, /run `gh pr update-branch <n>`, and in the same turn start `node <this skill's folder>\/scripts\/checkswait\.cjs <repo path> <n>`/);
+  // The bullet and the lines indented under it.
+  const behind = merging.match(/\n- `mergeStateStatus: BEHIND`[^\n]*(\n {2}[^\n]*)*/)[0];
+  assert.match(behind, /run `gh pr update-branch <n>`, and in the same turn start `node <this skill's folder>\/scripts\/checkswait\.cjs <repo path> <n> --after <S>`/);
   assert.match(behind, /as a command the runtime reports when it ends where it has one, and otherwise as the turn's last command/);
-  assert.match(behind, /`ok:`[^\n]*run the preflight again for its new S/);
+  // A command tool that stops the wait before the script does leaves no line to act on.
+  assert.match(behind, /When your command tool stops a command sooner than the script's 30 minutes, pass `--timeout-ms` below that limit, and start a wait that was cut off with no line again\./);
+  assert.match(behind, /`ok:`[^\n]*run the preflight again for its new S, with all its bullets \(a `CANCELLED` required check included\): the state the line names is a hint, and the preflight's own `gh pr view` decides\./);
   assert.match(behind, /`failed:` names every check that did not pass[^\n]*whether a named check is a required one/);
+  // A wait with no end is what this script exists to remove: each of these two answers stops on the item the second time.
+  assert.match(behind, /When it says no check has reported yet, or names one whose status is not `IN_PROGRESS` \(it never started\), do what "CI did not start after a force-push" says/);
+  assert.match(behind, /A second `waiting:` in a row sets the item `blocked`, with the line as its reason\./);
+  assert.match(behind, /`cannot check:`: run it again once; a second one with the same reason sets the item `blocked`, with the line as its reason\./);
   assert.match(behind, /`mergeStateStatus: UNKNOWN`[^\n]*is not `BEHIND` and not mergeable: it is not known yet/);
   const atHigh = merging.match(/\n## At High\n\n([^\n]*)\n/)[1];
   assert.match(atHigh, /Never end a turn on a merge that waits for CI with no `checkswait\.cjs` running for it: no worker message arrives when CI turns green\./);
