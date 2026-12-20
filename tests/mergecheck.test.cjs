@@ -18,8 +18,10 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" }).trim();
 const REAL_GIT = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-// `gh` answers `pr view` from $GH_ANSWER, and `pr list` and `repo view` from the files beside it.
-const GH = '#!/bin/sh\necho "$*" >> "$GH_LOG"\ncase "$1 $2" in "pr list") f="$GH_ANSWER.list";; "repo view") f="$GH_ANSWER.repo";; *) f="$GH_ANSWER";; esac\n' +
+// `gh` answers `pr view` from $GH_ANSWER, and `pr list` and `repo view` from the files beside it: `pr list --base <b>` from
+// $GH_ANSWER.list.<b> when there is one.
+const GH = '#!/bin/sh\necho "$*" >> "$GH_LOG"\nf="$GH_ANSWER"\ncase "$1 $2" in "repo view") f="$GH_ANSWER.repo";; "pr list") f="$GH_ANSWER.list"\n' +
+  '  while [ $# -gt 1 ]; do [ "$1" = --base ] && [ -f "$GH_ANSWER.list.$2" ] && f="$GH_ANSWER.list.$2"; shift; done;; esac\n' +
   '[ -f "$f" ] || { echo "HTTP 502" >&2; exit 1; }\ncat "$f"\n';
 const PASS = { __typename: "CheckRun", name: "test (18)", status: "COMPLETED", conclusion: "SUCCESS" };
 
@@ -37,7 +39,7 @@ function setup(t) {
   // GitHub's answer is written from this clone's origin/feature: a push from it moves both, a push from another clone neither.
   h.gh = (over = {}) => fs.writeFileSync(h.answer, JSON.stringify({ state: "OPEN", baseRefName: "main", headRefName: "feature",
     headRefOid: git(h.wt, "rev-parse", "origin/feature"), mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [PASS], ...over }));
-  h.list = (prs = []) => fs.writeFileSync(`${h.answer}.list`, JSON.stringify(prs));
+  h.list = (prs = [], base) => fs.writeFileSync(`${h.answer}.list${base ? `.${base}` : ""}`, JSON.stringify(prs));
   h.repo = (over = {}) => fs.writeFileSync(`${h.answer}.repo`, JSON.stringify({ nameWithOwner: "acme/app", squashMergeAllowed: true,
     mergeCommitAllowed: true, rebaseMergeAllowed: false, ...over }));
   h.list();
@@ -220,30 +222,45 @@ test("gh failing, a missing ref, or a state.js that does not run is cannot check
 });
 
 test("at very-low a commit nobody approved refuses, and a base update made by GitHub does not", t => {
-  const h = setup(t);
+  const h = setup(t), github = path.join(h.root, "github");
   h.state({}, { autonomy: "very-low" });
+  // The repo path is the hub's checkout, not the worker's: it is on main, and only S names the commits GitHub would merge.
+  git(h.wt, "checkout", "-q", "main");
   refused(h.run(), new RegExp(`^refused: at very-low, codereview\\.cjs check says unapproved: ${h.first} app\\.js$`));
+  git(h.wt, "checkout", "-q", "feature");
   h.accept();
+  git(h.wt, "checkout", "-q", "main");
   ok(h.run());
-  // GitHub's "Update branch": a merge of the moved main that nobody wrote. The PR's own lines, and their hash, stay.
+  // GitHub's "Update branch": a merge of the moved main that nobody wrote, on origin only. The PR's own lines, and their hash, stay.
   h.commit(h.origin, "other.js", "exports.o = 1;\n");
+  git(h.root, "clone", "-q", "-b", "feature", h.origin, github);
+  git(github, "merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feature", "origin/main");
+  git(github, "push", "-q", "origin", "feature");
   git(h.wt, "fetch", "-q", "origin");
-  git(h.wt, "merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feature", "origin/main");
-  h.push(h.wt);
+  h.gh();
+  assert.notStrictEqual(h.S(), h.first, "GitHub's merge is the new head");
   ok(h.run());
+  // A check that fails in another way says nothing about the commits: a record it cannot read makes it print failed: with exit 1.
+  fs.writeFileSync(path.join(h.hub, "code-review", "N1", "record.json"), '{ "units": 5 }\n');
+  cannot(h.run(), /^cannot check: codereview\.cjs check failed: failed: /);
 });
 
-test("an item or an open PR built on its branch is named in a note, and a run for the merge waits for their heads", t => {
-  const h = setup(t), S = h.S(), a = "a".repeat(40), b = "b".repeat(40);
+// As merging.md's stack recipe records them: every branch built on the item's, directly or not, with or without a PR.
+test("an item or an open PR built on its branch, directly or not, is named in a note, and a run for the merge waits for their heads", t => {
+  const h = setup(t), S = h.S(), head = n => String(n).repeat(40);
   h.state({}, {}, [{ id: "N2", status: "pr", base: "feature", branch: "feature-2", pr: 42 }, { id: "N3", status: "merged", base: "feature", branch: "feature-3", pr: 43 },
-    { id: "N5", status: "todo", base: "feature" }]);
-  h.list([{ number: 42, headRefName: "feature-2" }, { number: 44, headRefName: "feature-4" }]);
-  const wait = (who, branch) => `note: ${who} on ${branch} is built on feature: record its head and pass it with --child ${branch}=<head> (merging.md, "Merging the bottom of a stack")`;
-  okWith(h.run(), wait("N2 (#42)", "feature-2"), wait("#44", "feature-4"));
-  okWith(h.merge("--method", "squash", "--child", `feature-2=${a}`), `note: N2 (#42) on feature-2 is built on feature: its head is recorded as ${a}`, wait("#44", "feature-4"));
-  okWith(h.merge("--method", "squash", "--child", `feature-2=${a}`, "--child", `feature-4=${b}`),
-    `note: N2 (#42) on feature-2 is built on feature: its head is recorded as ${a}`, `note: #44 on feature-4 is built on feature: its head is recorded as ${b}`,
-    `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S}`);
+    { id: "N5", status: "todo", base: "feature" }, { id: "N6", status: "active", base: "feature-2", branch: "feature-6" }]);
+  h.list([{ number: 42, headRefName: "feature-2" }, { number: 44, headRefName: "feature-4" }], "feature");
+  h.list([{ number: 45, headRefName: "feature-5" }], "feature-4");
+  const stack = [["N2 (#42)", "feature-2", "feature", 2], ["#44", "feature-4", "feature", 4], ["N6", "feature-6", "feature-2", 6], ["#45", "feature-5", "feature-4", 5]];
+  const wait = ([who, branch, on]) => `note: ${who} on ${branch} is built on ${on}: record its head and pass it with --child ${branch}=<head> (merging.md, "Merging the bottom of a stack")`;
+  const kept = ([who, branch, on, n]) => `note: ${who} on ${branch} is built on ${on}: its head is recorded as ${head(n)}`;
+  const child = ([, branch, , n]) => ["--child", `${branch}=${head(n)}`];
+  okWith(h.run(), ...stack.map(wait));
+  assert.deepStrictEqual(h.calls().filter(c => c.startsWith("pr list")).map(c => c.match(/--base (\S+)/)[1]), ["feature", "feature-2", "feature-4", "feature-6", "feature-5"]);
+  // the children alone do not let the line out while a grandchild's head is missing
+  okWith(h.merge("--method", "squash", ...child(stack[0]), ...child(stack[1])), kept(stack[0]), kept(stack[1]), wait(stack[2]), wait(stack[3]));
+  okWith(h.merge("--method", "squash", ...stack.flatMap(child)), ...stack.map(kept), `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S}`);
 });
 
 test("the merge line uses the method asked for, refuses one the repo does not allow, and has --admin only when the hub passed it", t => {
