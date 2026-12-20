@@ -10,7 +10,7 @@ Vera is a set of agent skills by ddevkim for work that is verified before it is 
 |---|---|
 | [hub](skills/hub) | Builds a feature you discussed with your agent as small PRs through worker sessions in Orca or the Claude desktop app, with an independent review, a walkthrough of each PR, and a live dashboard. |
 
-**Contents:** [Prerequisites](#prerequisites) · [Install](#install) · [Start a hub](#start-a-hub) · [How it works](#how-it-works) · [Autonomy levels](#autonomy-levels) · [Claude desktop app](#in-the-claude-desktop-app) · [What the checks cover](#what-the-checks-cover) · [Update](#update) · [Uninstall](#uninstall)
+**Contents:** [Prerequisites](#prerequisites) · [Not supported](#not-supported) · [Install](#install) · [Start a hub](#start-a-hub) · [How it works](#how-it-works) · [Autonomy levels](#autonomy-levels) · [Claude desktop app](#in-the-claude-desktop-app) · [What the checks cover](#what-the-checks-cover) · [When something is stuck](#when-something-is-stuck) · [Update](#update) · [Uninstall](#uninstall)
 
 ## hub
 
@@ -35,11 +35,16 @@ node <skill folder>/scripts/preflight.cjs
 
 It prints one `missing:` line per problem. A missing `orchestration` skill comes with the command that installs it: `orca skills install --skill orchestration`. In the Claude desktop app the hub adds `--runtime claude-app`, which checks the app instead of Orca.
 
-The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
-
 Optional: with [Plannotator](https://github.com/backnotprop/plannotator) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it, so you can read all of it and annotate the lines to change. You still answer in the chat. Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes. At the Very low level the hub also shows each change in Plannotator's code review page before the commit. Only when you choose that level and Plannotator is missing, the hub asks once whether to install it: on your yes it runs Plannotator's installer with `--minimal`, which puts the binary into `~/.local/bin` and adds no hook, skill, or setting to any agent, and on a no it shows each change in the chat instead.
 
 A worker runs as you, with your account's access. Read [What the checks cover](#what-the-checks-cover) before you start a hub.
+
+### Not supported
+
+- Windows. The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
+- A repo whose remote is not on GitHub. The hub opens, checks, and merges pull requests with `gh`.
+- A terminal with neither Orca nor the Claude desktop app. The hub starts its workers through one of them.
+- Codex workers in the Claude desktop app. Every worker there is a Claude Code session: Codex workers need Orca.
 
 ### Install
 
@@ -170,6 +175,15 @@ Run a hub on a repo, and with instructions, you would give an agent session anyw
 ### Language
 
 The dashboard, the walkthrough page, and the hub's notifications show their labels in Korean or English, from `lang` (`"ko"` or `"en"`) in the hub's `state.js`. The skill creates that file in its hub folder, `<workspaces root>/_hub/<feature>/state.js` (by default `$HOME/orca/workspaces/<repo>/_hub/<feature>/`).
+
+### When something is stuck
+
+- **The hub stopped on a `missing:` line.** Fix what the line names and tell the hub: it runs the check again before it goes on.
+- **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet: it may be asking you something, and their messages wait until you answer.
+- **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume.
+- **A worker waits at a permission prompt.** It comes first, in red, under **Working now** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
+- **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke `/vera:hub` again: the hub resumes on the new version.
+- **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.
 
 ### Update
 

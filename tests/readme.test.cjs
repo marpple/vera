@@ -174,3 +174,45 @@ test("README names Plannotator as optional, outside the prerequisites, and prefl
   const preflight = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "preflight.cjs"), "utf8");
   assert.doesNotMatch(preflight, /plannotator/i);
 });
+
+// The text of one "### " section of README, up to the next heading of either level.
+function section(text, heading) {
+  const start = text.indexOf(`\n### ${heading}\n`);
+  assert.ok(start > 0, `README has no ${heading} section`);
+  const rest = text.slice(start + 1);
+  const end = rest.slice(1).search(/\n#{2,3} /);
+  return end < 0 ? rest : rest.slice(0, end + 1);
+}
+
+// What a hub does not support, before the reader installs it. The preflight does not check the system yet, so the
+// section says what is not supported and never that the check refuses it.
+test("README says what a hub does not support", () => {
+  const text = readme();
+  const notes = section(text, "Not supported");
+  for (const [name, re] of [
+    ["Windows", /Windows/],
+    ["a repo whose remote is not on GitHub", /remote is not on GitHub/],
+    ["a terminal with neither Orca nor the Claude desktop app", /neither Orca nor the Claude desktop app/],
+    ["Codex workers on the Claude desktop app", /Codex workers in the Claude desktop app/]
+  ]) assert.match(notes, re, `Not supported section does not name ${name}`);
+  const moved = "the check does not look at the system";
+  assert.ok(notes.includes(moved), "Not supported section does not say that the check does not look at the system");
+  assert.strictEqual(text.split(moved).length, 2, "the sentence about the system is in README more than once");
+  assert.doesNotMatch(notes, /refus|reject/i, "Not supported section says the check refuses something");
+});
+
+// One line per case, each restating the skill. A stale dashboard is restarted with sync.cjs --stop and a start as on a
+// resume, never by ending a process: a pattern matches the sync of every hub on the machine (skills/hub/SKILL.md).
+test("README says what to do when a hub is stuck, and restarts the sync without ending a process", () => {
+  const stuck = section(readme(), "When something is stuck");
+  const lines = stuck.split("\n").filter((l) => l.startsWith("- "));
+  assert.strictEqual(lines.length, 6, "When something is stuck section does not have one line for each of six cases");
+  for (const needle of ["`missing:`", "hub not updated", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
+    assert.ok(stuck.includes(needle), `When something is stuck section does not mention ${needle}`);
+  }
+  const sync = lines.filter((l) => l.includes("sync.cjs"));
+  assert.strictEqual(sync.length, 1, "no single line about restarting the sync");
+  assert.ok(sync[0].includes("`node <hub>/sync.cjs --stop`"), "the sync line does not stop the sync with sync.cjs --stop");
+  assert.match(sync[0], /as it does on a resume/, "the sync line does not start the sync as Resume does");
+  assert.doesNotMatch(stuck, /\b(p?kill|killall)\b/i, "When something is stuck section ends a process");
+});
