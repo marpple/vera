@@ -67,14 +67,14 @@ On a resume and after a compaction, `scripts/archive.cjs` moves history you no l
 
 ## state.good.js
 
-After each run that prints `ok:`, `scripts/statecheck.cjs` saves `state.js` byte for byte as `<hub>/state.good.js`, and keeps two older copies, `state.good.1.js` and `state.good.2.js` ([SKILL.md](../SKILL.md), "Checking `state.js`"). Never edit them. When `state.js` is gone, or a `problem:` line you fixed comes back, copy back the newest copy that is there: `state.good.js`, else `state.good.1.js`, else `state.good.2.js` (`cp <hub>/state.good.js <hub>/state.js`). Then:
+When "Checking `state.js`" in [SKILL.md](../SKILL.md) sends you here, copy back the newest copy that is there: `state.good.js`, else `state.good.1.js`, else `state.good.2.js` (`cp <hub>/state.good.js <hub>/state.js`). Then:
 
 1. Tell the developer that you copied it back.
 2. Ask the developer again for every approval or answer that the copy does not show: only `state.js` records them.
-3. Reconcile the copy with the workers, the open PRs, and the messages after its `lastMsgId`, as the Resume bullet with `run-use` in SKILL.md does.
+3. Reconcile the copy as the Resume bullet with `run-use` in SKILL.md does: the workers, the open PRs, the state of the PR of each item in `pr` or `ready` (`gh pr view <n> --json state`: a PR merged since the copy is merged), and the messages after its `lastMsgId` (`lastMsgAt` on the Claude app). Then redo the edit of the event you were handling.
 4. Run the check again.
 
-With no copy there, tell the developer, and change nothing in the hub folder until they answer.
+If a `problem:` line is back on the run right after your fix while you redo that event, do not copy back again: tell the developer what it says, and wait for their answer. With no copy there, tell the developer, and change nothing in the hub folder until they answer.
 
 ## Glance check, after every edit
 

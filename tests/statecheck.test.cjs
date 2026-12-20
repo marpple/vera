@@ -472,6 +472,9 @@ test("the hub runs statecheck.cjs after every event, on a resume, when it builds
   assert.ok(resumeBullets().some(l => l.includes(`\`${RUN} --resume\``)), "no Resume bullet runs it");
   const step5 = text("references/start.md").match(/\n5\. \*\*Build the folder\.\*\*[\s\S]*?\n6\. /)[0];
   assert.ok(step5.includes(`in one edit, replacing the template's sample values, and run \`${RUN}\``), step5);
+  // Sub-step 4 is Orca's: claude-app.md replaces the five sidebar sub-steps, so step 5's own text runs it too.
+  const own = lineOf(text("references/start.md"), "5. **Build the folder.**"), at = s => own.indexOf(s);
+  assert.ok(at(`Then run \`${RUN}\``) > at("set `protocolFrom`") && at(`Then run \`${RUN}\``) < at("Start the live sync"), own);
   const v2 = text("references/upgrade.md").match(/\n## To v: 2[^\n]*\n([\s\S]*?)\n## /)[1];
   assert.ok(lineOf(v2, "   - Run ").includes(`Run \`${RUN}\``), v2);
   const comment = text("templates/state.js").match(/^\/\*[\s\S]*?\*\//)[0];
@@ -485,8 +488,11 @@ test("the Resume step passes --resume on every run until one prints ok:, and say
   assert.ok(at > 0, "no Resume bullet after the first runs statecheck.cjs");
   // Right after the bullet that runs trimlog.cjs and archive.cjs, so the check reads what they left, before state.js is read.
   assert.ok(bullets[at - 1].startsWith("   - Run `node <this skill's folder>/scripts/trimlog.cjs <hub>` first"), bullets[at - 1]);
+  assert.ok(bullets[at - 1].includes("Read `state.js` and `spec.md` once the check below printed `ok:`."), bullets[at - 1]);
+  assert.ok(!bullets[at - 1].includes("No `v: 2`"), "state.js is read, and upgraded, before the check");
+  assert.ok(bullets[at + 1].startsWith("   - No `v: 2`, or no `hubWorktree`"), bullets[at + 1]);
   const bullet = bullets[at];
-  assert.ok(bullet.startsWith("   - State check, after `archive.cjs`, before you read `state.js`: run "), bullet);
+  assert.ok(bullet.startsWith(`   - State check: run \`${RUN} --resume\` ("Checking \`state.js\`" below), and never go on from its \`refused:\`.`), bullet);
   assert.ok(bullet.includes("Pass `--resume` on every run until one prints `ok:`, and on no other: it ends the copies' generation and prints every warning again."), bullet);
   // Its own bullet, so the first one stays under the long-line limit (tests/size-budget.test.cjs).
   for (const l of bullets.slice(0, at + 1)) assert.ok([...l].length <= 1500, `${[...l].length} characters: ${l.slice(0, 60)}`);
@@ -500,13 +506,20 @@ test("the hub fixes and runs again on refused:, goes on after warn:, and copies 
   assert.ok(skill.indexOf(para) > skill.indexOf("After every event:") && skill.indexOf(para) < skill.indexOf("\n## What goes to whom"), "Checking state.js is not after the event bullets");
   assert.ok(para.includes("Act on the first line `statecheck.cjs` prints, even when the same command wrote the file."), para);
   assert.ok(para.includes("`refused:`: fix what each `problem:` line names and run it again; never go on from a refused file."), para);
-  assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on."), para);
-  assert.ok(para.includes("When `state.js` is gone, or a `problem:` line you fixed comes back, copy one back by [references/dashboard.md](references/dashboard.md), \"state.good.js\"."), para);
+  assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on;"), para);
+  assert.ok(para.includes("When `state.js` is gone, or a `problem:` line is back on the run right after your fix, copy one back by [references/dashboard.md](references/dashboard.md), \"state.good.js\"."), para);
+  assert.ok(para.includes("A `refused:` with no `problem:` line, or no first line, is not about `state.js`: fix the command, or tell the developer and go on."), para);
+  assert.ok(para.includes("never compute a missing or malformed `reviewedDiff` or `walkDiff`: set `reviewPending` on an unmerged item instead."), para);
   // --gone is named for one case only, in one place.
   assert.ok(para.includes("`--gone <id>` is only for an item the developer cut."), para);
   assert.deepStrictEqual(said(/[^\n]*--gone[^\n]*/g).filter(l => !l.startsWith("skills/hub/scripts/statecheck.cjs") && !l.startsWith("skills/AGENTS.md")).length, 1);
   const copy = restore();
-  assert.ok(copy.includes("copy back the newest copy that is there: `state.good.js`, else `state.good.1.js`, else `state.good.2.js`"), copy);
+  // SKILL.md owns the trigger and the table owns "never edited": the section only points back.
+  assert.ok(copy.startsWith("\nWhen \"Checking `state.js`\" in [SKILL.md](../SKILL.md) sends you here, copy back the newest copy that is there: `state.good.js`, else `state.good.1.js`, else `state.good.2.js`"), copy);
+  assert.doesNotMatch(copy, /When `state\.js` is gone|Never edit them/);
+  assert.ok(copy.includes("If a `problem:` line is back on the run right after your fix while you redo that event, do not copy back again: tell the developer what it says, and wait for their answer."), copy);
+  assert.ok(copy.includes("the state of the PR of each item in `pr` or `ready` (`gh pr view <n> --json state`"), copy);
+  assert.ok(copy.includes("the messages after its `lastMsgId` (`lastMsgAt` on the Claude app). Then redo the edit of the event you were handling."), copy);
   assert.ok(copy.includes("Tell the developer that you copied it back."), copy);
   assert.ok(copy.includes("Ask the developer again for every approval or answer that the copy does not show"), copy);
   assert.ok(copy.includes("Run the check again."), copy);
@@ -517,10 +530,9 @@ test("the hub fixes and runs again on refused:, goes on after warn:, and copies 
 test("the hub folder table names the saved copies as statecheck.cjs's, never edited by the hub", () => {
   const table = lineOf(text("SKILL.md"), "| `state.good.js`, `state.good.1.js`, `state.good.2.js` |");
   assert.match(table, /^\| `state\.good\.js`, `state\.good\.1\.js`, `state\.good\.2\.js` \| `statecheck\.cjs`: [^\n|]*never edited by you \|$/, "the hub folder table has no row for the saved copies");
-  assert.ok(restore().includes("Never edit them"), restore());
   // A folder whose state.js is gone is a hub that ran, not one that was only prepared.
   const step1 = lineOf(text("SKILL.md"), "1. **Find the hub.**");
-  assert.ok(step1.includes("keep the ones without `closed: true` (where only `state.good.js` is left, read it)"), step1);
+  assert.ok(step1.includes("list `<root>/_hub/*/state.js`, and `state.good.js` in a folder without one, and keep the ones without `closed: true`:"), step1);
   assert.ok(step1.includes("holds a `spec.md` and no `state.js` or `state.good.js` too"), step1);
   const row = lineOf(fs.readFileSync(path.join(HUB, "..", "AGENTS.md"), "utf8"), "| `statecheck.cjs` |");
   assert.doesNotMatch(row, /no instruction names it yet/);
