@@ -647,9 +647,11 @@ test("a developer's change to an approved PR has a message, a worker rule, and a
 
 test("a hash the resume could not convert is reviewed, not sent back for a round", () => {
   const skill = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
-  const bullet = skill.split("\n").find(l => l.startsWith("   - Hash form"));
-  assert.match(bullet, /leave the item's hashes and set its `reviewPending: true`/);
-  assert.match(bullet, /If the hash you kept after APPROVED already equals what the command without --v1 prints, there is nothing to do/);
+  // The conversion moved from the Resume bullet to upgrade.md unchanged, so its sentences are read there.
+  const part = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "upgrade.md"), "utf8").split("\n## From hashes in the old form\n")[1];
+  assert.ok(part, "upgrade.md has no part \"From hashes in the old form\"");
+  assert.match(part, /leave the item's hashes and set its `reviewPending: true`/);
+  assert.match(part, /If the hash you kept after APPROVED already equals what the command without --v1 prints, there is nothing to do/);
   assert.match(skill, /you merge a PR that changes what guards the run or the repo \(CI workflows/);
 });
 
@@ -796,7 +798,8 @@ test("every step of SKILL.md or start.md that the skill's files name exists ther
 // when a hub resumes, never in the loop, and never in a session that will hand the hub over, which would go on with old
 // text beside new files. The hub updates only on the developer's yes, and then the developer reloads and invokes the skill
 // again (in another agent, the hub moves to a new session), so a resume carries an open hub across the change. A "no" is
-// kept in `needs`, so a compaction or a later resume does not ask again.
+// kept in `needs`, so a compaction or a later resume does not ask again. SKILL.md keeps who runs latest.cjs and what to do
+// when it prints nothing; what to do with an `update:` line is in references/update.md, which only that line needs.
 test("SKILL.md runs latest.cjs at a new hub and a resume, and updates only with a reload and a new invocation", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
@@ -810,19 +813,30 @@ test("SKILL.md runs latest.cjs at a new hub and a resume, and updates only with 
   assert.ok(skill.indexOf(text) > skill.indexOf(resume) && skill.indexOf(text) < skill.indexOf("\n## Loop"), "the paragraph sits after step 1, before the Loop");
   assert.match(text, /A session that will hand a new hub over \(\[references\/handover\.md\]\(references\/handover\.md\), "Who hands over"\) does not run `latest\.cjs`: the session that takes the hub runs it\./);
   assert.match(text, /It prints nothing, or one `update:` line/);
-  assert.match(text, /When `needs` in `state\.js` already holds an `update:` entry, replace it with this line and go on without asking\./);
-  assert.match(text, /relay the line in the developer's language and ask whether to update now, and run the commands only on their yes\./);
-  assert.match(text, /run `claude plugin list --json` and repeat the update with `--scope <scope>` for each `vera@mco` entry still at the old version/);
-  assert.match(text, /you must not go on with this file's old text beside the new scripts/);
-  assert.match(text, /ask the developer to run `\/reload-plugins` and invoke this skill again/);
-  assert.match(text, /a hub that has a `state\.js` moves to a new session as \[references\/handover\.md\]\(references\/handover\.md\), "Moving a running hub", says/);
-  assert.match(text, /An invocation after an update keeps this session's place in "Who hands over"\./);
-  assert.match(text, /a resume carries it across the change/);
-  assert.match(text, /record the line in `needs` \(`text` the `update:` line, `how` its commands; a new hub adds it when it builds `state\.js`\)/);
   assert.match(text, /When `latest\.cjs` prints nothing, remove any `update:` entry from `needs`\./);
+  assert.match(text, /When it prints an `update:` line, read \[references\/update\.md\]\(references\/update\.md\) before you answer it\./);
+  assert.doesNotMatch(text, /reload-plugins|vera@mco|without asking/, "what the hub does with an update: line is in update.md");
+  assert.ok(text.length < 600, `the paragraph is the short one: ${text.length} characters`);
   // Only these two places run it.
   const runs = docs().flatMap((f) => read(f).split("\n").filter((l) => l.includes("scripts/latest.cjs")).map(() => path.basename(f)));
   assert.deepStrictEqual(runs, ["SKILL.md", "SKILL.md"]);
+});
+
+test("references/update.md says what the hub does with an update: line", () => {
+  const file = path.join(refDir, "update.md");
+  assert.ok(fs.existsSync(file), "there is no references/update.md");
+  const update = read(file);
+  assert.match(update, /^Read this when `latest\.cjs` prints an `update:` line/m);
+  assert.match(update, /When `needs` in `state\.js` already holds an `update:` entry, replace it with this line and go on without asking\./);
+  assert.match(update, /relay the line in the developer's language and ask whether to update now, and run the commands only on their yes\./);
+  assert.match(update, /run `claude plugin list --json` and repeat the update with `--scope <scope>` for each `vera@mco` entry still at the old version/);
+  assert.match(update, /you must not go on with this skill's old text beside the new scripts/);
+  assert.match(update, /ask the developer to run `\/reload-plugins` and invoke this skill again/);
+  assert.match(update, /a hub that has a `state\.js` moves to a new session as \[handover\.md\]\(handover\.md\), "Moving a running hub", says/);
+  assert.match(update, /An invocation after an update keeps this session's place in \[handover\.md\]\(handover\.md\), "Who hands over"\./);
+  assert.match(update, /a resume carries it across the change/);
+  assert.match(update, /record the line in `needs` \(`text` the `update:` line, `how` its commands; a new hub adds it when it builds `state\.js`\)/);
+  for (const l of update.split("\n")) assert.ok(l.length <= 1500, `a line of update.md is over 1,500 characters: ${l.slice(0, 60)}`);
 });
 
 // The autonomy level decides what the developer is asked for over the whole run, and it was one entry near the end of

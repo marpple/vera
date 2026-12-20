@@ -2,7 +2,8 @@
 // Keeps true: after a compaction the plugin's hook (hooks/hooks.json) runs compacted.cjs, which reminds each open hub
 // whose hubWorktree is the session's repo folder of "After a compaction". It writes nothing anywhere: the session that
 // compacts may not be the hub (since #69 the session that prepared the hub stays open in its workspace), and only the hub
-// writes its state.js. In a session whose folder has no open hub it prints nothing. It always exits 0.
+// writes its state.js. It runs no state.js it found through the list: it reads closed and hubWorktree from the text. In a
+// session whose folder has no open hub it prints nothing. It always exits 0.
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -115,12 +116,15 @@ test("a closed hub, or a hub of another folder, is left alone and nothing is pri
 test("outside an open hub it prints nothing, writes nothing, and exits 0", () => {
   const r = repo(), h = hub(r);
   const outside = tmp("compacted-outside-");
-  const bad = tmp("compacted-bad-");
+  const bad = tmp("compacted-bad-"), expr = tmp("compacted-expr-");
   fs.writeFileSync(path.join(bad, "state.js"), "window.HUB_STATE = { hubWorktree: ");
+  // The hook runs nothing, so a hubWorktree that only running the file would give is not read.
+  fs.writeFileSync(path.join(expr, "state.js"), stateText(r, 3).replace(JSON.stringify(r), m => `${m} + ""`));
   const cases = [
     ["no registry", () => {}, json(r)],
     ["a registry naming a folder that does not exist", () => registry(r, [path.join(outside, "gone")]), json(r)],
-    ["a state.js that does not parse", () => registry(r, [bad]), json(r)],
+    ["a state.js cut off before the value of hubWorktree", () => registry(r, [bad]), json(r)],
+    ["a hubWorktree written as an expression", () => registry(r, [expr]), json(r)],
     ["a relative line", () => registry(r, [path.relative(os.tmpdir(), h)]), json(r)],
     ["cwd outside any git repo", () => registry(r, [h]), json(outside)],
     ["empty stdin", () => registry(r, [h]), ""],
@@ -180,14 +184,55 @@ test("the message tells the hub to run trimlog.cjs and archive.cjs itself, and s
   assert.ok(!text.includes("already ran"));
 });
 
-test("a state.js that queues promise jobs forever is skipped, and the script still ends with exit 0", () => {
-  const r = repo(), loop = hub(r), good = hub(r);
-  fs.writeFileSync(path.join(loop, "state.js"), "(function f(){ Promise.resolve().then(f) })();\n" + stateText(r, 45));
-  registry(r, [loop, good]);
+// What a listed state.js could do while the hook ran it: reach the hook's own process through `window`, and write a file.
+test("a state.js that would write a file when run writes none, and its hub is still named", () => {
+  const r = repo(), h = hub(r), marker = path.join(tmp("compacted-marker-"), "ran");
+  fs.appendFileSync(path.join(h, "state.js"), `const p = window.constructor.constructor("return process")();
+(p.getBuiltinModule ? p.getBuiltinModule("fs") : p.mainModule.require("fs")).writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
+  registry(r, [h]);
+  const res = run(json(r));
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout, block(h));
+  assert.ok(!fs.existsSync(marker), "the hook ran the listed state.js");
+});
+
+// A file cut off in the middle of an edit does not parse, and the hook that ran it skipped it. Read as data, the lines
+// before the cut still say whose hub it is.
+test("a state.js that does not parse but holds an intact hubWorktree line names its hub", () => {
+  const r = repo(), h = hub(r), file = path.join(h, "state.js");
+  const whole = fs.readFileSync(file, "utf8"), cut = whole.slice(0, whole.indexOf("log: [") + 20);
+  assert.throws(() => new vm.Script(cut), SyntaxError);
+  fs.writeFileSync(file, cut);
+  registry(r, [h]);
+  const res = run(json(r));
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout, block(h));
+});
+
+// The reader is another file of the skill. An install that lost it must not make every compaction of every session fail.
+test("a copy of the hook with no statefile.cjs beside it prints nothing and exits 0", () => {
+  const r = repo(), h = hub(r), alone = path.join(tmp("compacted-alone-"), "compacted.cjs");
+  fs.copyFileSync(SCRIPT, alone);
+  registry(r, [h]);
+  const res = spawnSync(process.execPath, [alone], { input: json(r), encoding: "utf8", cwd: os.tmpdir() });
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout, "");
+  assert.strictEqual(res.stderr, "");
+});
+
+// The hook used to run each listed state.js, and skipped this one when its jobs ran past the timeout. Read as data, the
+// file queues nothing, so its hub is named like any other. The reader takes only a file that starts with the assignment
+// (statefile.test.cjs), so the same code before it leaves a file whose hub is not named: at once, with nothing run.
+test("a state.js that queues promise jobs forever is read as data: its hub is named, and the script still ends with exit 0", () => {
+  const r = repo(), loop = hub(r), before = hub(r), good = hub(r);
+  const jobs = "(function f(){ Promise.resolve().then(f) })();\n";
+  fs.writeFileSync(path.join(loop, "state.js"), stateText(r, 45) + jobs);
+  fs.writeFileSync(path.join(before, "state.js"), jobs + stateText(r, 45));
+  registry(r, [loop, before, good]);
   const started = Date.now();
   const res = spawnSync(process.execPath, [SCRIPT], { input: json(r), encoding: "utf8", cwd: os.tmpdir(), timeout: 15000 });
   assert.strictEqual(res.signal, null, "the script did not end by itself");
   assert.strictEqual(res.status, 0);
   assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
-  assert.strictEqual(res.stdout, block(good));
+  assert.strictEqual(res.stdout, block(loop) + block(good));
 });
