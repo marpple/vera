@@ -143,8 +143,10 @@ test("a state.js without v: 2 gets only its first check, says so, and is never s
   const first = "ok: state.js runs, and nothing else was checked: it has no v: 2, so upgrade it first (references/upgrade.md)";
   const dir = hub(TEMPLATE);
   assert.deepStrictEqual(check(dir), [0, SAMPLE]);
-  // The last one is the oldest layout: ids the upgrade renames, and none of the four lists. No item that left is refused.
-  for (const src of [state(S), sample(["  v: 2,", "  v: 1,"], SLIPS[0][0]), state({ closed: "no", lanes: [{ items: [{ id: "N1 #41", status: "PR open" }, { id: "N1 #41" }] }] })]) {
+  // The second keeps the sample's runId and drops its merged P30; the last is the oldest layout: ids the upgrade renames,
+  // and none of the four lists. No item that left is refused.
+  const P30 = '{ id: "P30", title: "Tidy the user settings table", status: "merged", phases: 8, pr: 30, prUrl: "https://github.com/acme/app/pull/30" }';
+  for (const src of [state(S), sample(["  v: 2,", "  v: 1,"], SLIPS[0][0], [P30, ""]), state({ closed: "no", lanes: [{ items: [{ id: "N1 #41", status: "PR open" }, { id: "N1 #41" }] }] })]) {
     put(dir, src);
     assert.deepStrictEqual(check(dir, ["--resume"]), [0, first]);
   }
@@ -232,14 +234,26 @@ test("a slip that passed is still in an older copy: three generations, moved dow
   const v5 = edit(() => S.log.unshift("11:40 · resumed"));
   assert.deepStrictEqual(check(dir, [], { VERA_GOOD_MS: "1" }), [0, PLAN]);
   assert.deepStrictEqual(saved(dir), [v5, v4, v2]);
-  // A run that finds the newest copy equal to state.js moves nothing, so a second resume keeps the older copies.
-  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
-  assert.deepStrictEqual(saved(dir), [v5, v4, v2]);
+  // A resume that finds the newest copy equal to state.js moves nothing, so a second one keeps the older copies; the next
+  // pass that changes state.js moves them down, so the state at the resume is in an older copy.
+  for (let n = 0; n < 2; n++) {
+    assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
+    assert.deepStrictEqual(saved(dir), [v5, v4, v2]);
+  }
+  const v6 = edit(() => S.log.unshift("11:41 · started A3"));
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [v6, v5, v4]);
 });
 
 test("an item past todo that left both files is refused until --gone names it, and a todo item only warns", () => {
   const S = plan(), dir = hub(state(S));
   assert.deepStrictEqual(check(dir), [0, PLAN]);
+  // A lane without its items list, or an id that is refused, comes first: no item is said to have left.
+  for (const [lane, why] of [[{ name: "Base" }, "problem: lanes[0]: items is missing, not a list"],
+    [{ name: "Base", items: [{ id: "A1 x", status: "merged" }, ...S.lanes[0].items.slice(1)] }, 'problem: lanes[0].items[0]: id is "A1 x", not letters, digits, - and _ only']]) {
+    put(dir, state({ ...S, lanes: [lane] }));
+    assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", why]);
+  }
   // A1 (merged), A2 (active), and A3 (todo) leave; A4 stays.
   S.lanes[0].items.splice(0, 3);
   put(dir, state(S));

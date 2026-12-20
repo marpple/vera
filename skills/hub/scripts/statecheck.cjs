@@ -28,8 +28,9 @@
 // The copies: an ok: run saves state.js, byte for byte, as state.good.js, through a temp file and a rename, and writes
 // nothing else in the hub folder. First, on --resume (the Resume step passes it) or once state.good.js is ten minutes old
 // (VERA_GOOD_MS, for the tests), state.good.1.js becomes state.good.2.js and state.good.js becomes state.good.1.js, so a
-// slip that passed is still in an older copy. A copy that already holds state.js moves nothing. A refused run, and a
-// state.js without v: 2, change no copy.
+// slip that passed is still in an older copy. A copy that already holds state.js moves nothing; on --resume it is dated
+// back by the limit, so the next pass that changes state.js moves the copies down. A refused run, and a state.js
+// without v: 2, change no copy.
 const fs = require("node:fs");
 const path = require("node:path");
 const { run, writeTemp, rename } = require("./statefile.cjs");
@@ -48,6 +49,7 @@ const show = v => { const s = v === undefined ? "missing" : JSON.stringify(v); r
 const problem = (where, field, v, want) => { problems.push(`problem: ${where}: ${field} is ${show(v)}, not ${want}`); return false; };
 const oneOf = (where, field, v, words) => words.includes(v) || problem(where, field, v, `one of ${words.join(", ")}`);
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const named = id => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id);
 const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function finish(ok) {
@@ -104,12 +106,16 @@ function left(dir, S, saved, ids, gone) {
 }
 
 // Saves the bytes that passed as state.good.js through a temp file, after moving the older copies down a place on a
-// resume or once the newest is AGE_MS old. A newest copy that already holds these bytes stays as it is.
+// resume or once the newest is AGE_MS old. A newest copy that already holds these bytes stays; a resume dates it back, so
+// that the resume still ends a generation and a second one moves nothing.
 function save(dir, buffer, saved, resume) {
   const copies = GOOD.map(f => path.join(dir, f));
-  if (saved && saved.equals(buffer)) return;
   const temps = [];
   try {
+    if (saved && saved.equals(buffer)) {
+      if (resume) { const back = new Date(Date.now() - AGE_MS); fs.utimesSync(copies[0], back, back); }
+      return;
+    }
     const tmp = writeTemp(copies[0], buffer, temps);
     if (saved && (resume || Date.now() - fs.statSync(copies[0]).mtimeMs >= AGE_MS)) {
       for (let i = copies.length - 1; i > 0; i--) if (fs.existsSync(copies[i - 1])) rename(copies[i - 1], copies[i]);
@@ -144,14 +150,14 @@ function main() {
     each(lane.items, `${at}.items`, (item, place) => {
       items++;
       // An item is named by its id, and by its place in the file while the id is not one.
-      const id = item.id, named = typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id), where = named ? id : place;
-      if (named) used.set(id, (used.get(id) || 0) + 1);
+      const id = item.id, where = named(id) ? id : place;
+      if (named(id)) used.set(id, (used.get(id) || 0) + 1);
       else problem(place, "id", id, "letters, digits, - and _ only");
       oneOf(where, "status", item.status, STATUS);
       const p = item.phases;
       if (p !== undefined && !(Number.isInteger(p) && p >= 0 && p <= 8)) problem(where, "phases", p, "a whole number from 0 to 8");
       // An empty one is not set, as the page reads it.
-      for (const k of named ? ["walkthrough", "walkApproved"] : []) {
+      for (const k of named(id) ? ["walkthrough", "walkApproved"] : []) {
         const round = item[k];
         if (round && !(typeof round === "string" && round.startsWith(`${id}-w`) && /^\d+$/.test(round.slice(id.length + 2)))) problem(id, k, round, `${id}-w<n>`);
       }
@@ -161,7 +167,9 @@ function main() {
   each(S.workers, "workers", (w, at) => "tone" in w && oneOf(at, "tone", w.tone, TONE));
   each(S.decisions, "decisions", (d, at) => oneOf(at, "status", d.status, DECISION));
   const saved = bytes(path.join(dir, GOOD[0]));
-  left(dir, S, saved, used, gone);
+  // Items that left are looked for only when every item can be found by its id: a refused lane or id is fixed first.
+  const found = lane => isObj(lane) && Array.isArray(lane.items) && lane.items.every(item => isObj(item) && named(item.id));
+  if (Array.isArray(S.lanes) && S.lanes.every(found)) left(dir, S, saved, used, gone);
   if (!problems.length) save(dir, buffer, saved, resume);
   finish(problems.length ? "" : `${count(items, "item")} in ${count(S.lanes.length, "lane")}, ${count(S.workers.length, "worker row")}, ${count(S.decisions.length, "decision")}`);
 }
