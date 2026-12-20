@@ -490,6 +490,24 @@ test("step 5 reads and records the parent's name in one edit before it renames, 
   assert.strictEqual(sandbox.window.HUB_STATE.hubWorktree, "", "a fresh hub folder must start with an empty hubWorktree");
 });
 
+// Without --terminal, Orca renames the terminal it treats as current, which in a worktree with several terminals may
+// not be the hub's (issue #148): every rename or reset names the hub's own tab, and is skipped when it cannot.
+test("every orca terminal rename in the skill names the hub's own terminal", () => {
+  const renames = docs().flatMap((f) => (read(f).match(/orca terminal rename[^`]*/g) || []).map((c) => `${path.basename(f)}: ${c}`));
+  assert.ok(renames.length >= 2, `expected the start and the move to rename a terminal, found ${renames.length}`);
+  for (const c of renames) assert.match(c, /: orca terminal rename --terminal "\$ORCA_TERMINAL_HANDLE"/, `a rename that does not name the hub's own terminal: ${c}`);
+});
+
+test("a hub skips the rename or reset of its tab when ORCA_TERMINAL_HANDLE is empty, and renames an Orca chat as before", () => {
+  const SKIP = /when `ORCA_TERMINAL_HANDLE` is empty, skip/;
+  const step5 = startText().split("\n").find((l) => l.startsWith("   5. Only then rename:"));
+  assert.match(step5, SKIP, "start.md step 5 does not skip the rename without a handle");
+  assert.match(step5, /`orca chat rename --name "<Hub> · <feature>"` in an Orca chat/, "the chat rename changed");
+  const move = read(path.join(refDir, "handover.md")).split("\n").find((l) => l.startsWith("**Moving a running hub.**"));
+  assert.match(move, SKIP, "handover.md does not skip the reset without a handle");
+  assert.match(move, /`orca chat rename --name "<feature>"` in an Orca chat/, "the chat reset changed");
+});
+
 test("the close leaves a parent another open hub still shows under", () => {
   const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
   assert.match(closing, /another open hub records the same `hubWorktree`/, "the close must check other hubs on the same parent");
