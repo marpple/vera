@@ -1,6 +1,8 @@
 // Keeps true: statecheck.cjs refuses a hub's state.js that `node --check` accepts but that holds a value the hub's steps
 // never write, names each problem on one line, passes what the steps do write (the template's sample, a stub archive.cjs
-// left, a missing tone or phases), checks a file without v: 2 only for running, and writes nothing in the hub folder.
+// left, a missing tone or phases), and checks a file without v: 2 only for running. A pass saves state.js in three
+// generations of copies; an item past todo that left state.js and archive.js since the copy of the same run is refused
+// until --gone names it. It writes nothing else in the hub folder.
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -24,8 +26,8 @@ function hub(src) {
 }
 const node = (...args) => spawnSync(process.execPath, args, { encoding: "utf8", timeout: 20000, killSignal: "SIGKILL" });
 // The exit code of the script for a hub folder, then each line it printed. The limit ends a script that never comes back.
-function check(dir) {
-  const r = node(SCRIPT, dir);
+function check(dir, args = [], env = {}) {
+  const r = spawnSync(process.execPath, [SCRIPT, dir, ...args], { encoding: "utf8", timeout: 20000, killSignal: "SIGKILL", env: { ...process.env, ...env } });
   return [r.status, ...r.stdout.split("\n").filter(Boolean)];
 }
 const checks = src => check(hub(src));
@@ -36,6 +38,18 @@ function sample(...edits) {
 }
 // The smallest state the rules pass: no phases, no tone, no closed, no runtime.
 const small = () => ({ v: 2, lanes: [{ name: "Base", items: [{ id: "A_1-b", status: "todo" }] }], workers: [{ item: "A_1-b" }], decisions: [], log: [] });
+// A plan of one run: two items past todo and two todo ones.
+const plan = () => ({ v: 2, runId: "run_1", lanes: [{ name: "Base", items: [{ id: "A1", status: "merged", phases: 8 },
+  { id: "A2", status: "active", phases: 2 }, { id: "A3", status: "todo" }, { id: "A4", status: "todo" }] }], workers: [], decisions: [], log: [] });
+const PLAN = "ok: 4 items in 1 lane, 0 worker rows, 0 decisions";
+const put = (dir, src) => { fs.writeFileSync(path.join(dir, "state.js"), src); return src; };
+// The saved copies, newest first: each one's text, or null where there is none.
+const saved = dir => ["state.good.js", "state.good.1.js", "state.good.2.js"].map(f => fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : null);
+// Sets the newest copy's time back, as if no pass had saved one for that many minutes.
+const age = (dir, minutes) => { const t = new Date(Date.now() - minutes * 60000); fs.utimesSync(path.join(dir, "state.good.js"), t, t); };
+const LEFT = "in state.good.js and is in neither state.js nor archive.js";
+const lost = (id, status) => `problem: ${id}: it was "${status}" ${LEFT}; put it back, or pass --gone ${id} if the developer cut it`;
+const RENAMED = ['title: "Notification settings"', 'title: "Night settings"'];
 
 const SLIPS = [
   [['status: "active", phases: 2', 'status: "actve", phases: 2'], 'problem: N2: status is "actve", not one of todo, active, review, walk, pr, ready, merged, blocked'],
@@ -102,7 +116,7 @@ test("each problem is one line that names the item and the field", () => {
   assert.deepStrictEqual(checks(state(long)).slice(2), [`problem: A_1-b: status is "${"x".repeat(59)}..., not one of todo, active, review, walk, pr, ready, merged, blocked`]);
 });
 
-test("a merged stub that archive.cjs left passes, and an id only archive.js holds changes nothing", () => {
+test("a merged stub that archive.cjs left passes, and an id only archive.js holds is known", () => {
   const S = small();
   S.lanes[0].items[0] = { id: "M1", title: "Title M1", status: "merged", phases: 8, done: "What M1 delivered.", walkthrough: "M1-w2", walkApproved: "M1-w2" };
   S.workers = [{ item: "M1", tone: "done" }];
@@ -111,21 +125,30 @@ test("a merged stub that archive.cjs left passes, and an id only archive.js hold
   assert.strictEqual(node(path.join(HUB, "scripts", "archive.cjs"), dir).stdout, "ok: moved 1 item, 0 decisions, and 1 worker row to archive.js\n");
   const stub = "ok: 1 item in 1 lane, 0 worker rows, 0 decisions";
   assert.deepStrictEqual(check(dir), [0, stub]);
-  fs.writeFileSync(archive, fs.readFileSync(archive, "utf8").replace('"M1":', '"GONE": {"done":"An item state.js no longer holds."},\n    "M1":'));
-  assert.ok(fs.readFileSync(archive, "utf8").includes('"GONE"'));
-  assert.deepStrictEqual(check(dir), [0, stub]);
-  fs.writeFileSync(archive, "window.HUB_ARCHIVE = {");
-  assert.deepStrictEqual(check(dir), [0, stub], "archive.js is not read in this script");
+  // The stub leaves state.js too, so only archive.js holds M1. An archive.js that is missing or does not run holds no id.
+  const moved = fs.readFileSync(archive, "utf8");
+  Object.assign(S, { lanes: [{ name: "Base", items: [] }], workers: [] });
+  put(dir, state(S));
+  for (const text of [null, "window.HUB_ARCHIVE = {"]) {
+    if (text === null) fs.rmSync(archive); else fs.writeFileSync(archive, text);
+    assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", lost("M1", "merged")]);
+  }
+  fs.writeFileSync(archive, moved);
+  assert.deepStrictEqual(check(dir), [0, "ok: 0 items in 1 lane, 0 worker rows, 0 decisions"]);
 });
 
-test("a state.js without v: 2 gets only its first check and says so", () => {
+test("a state.js without v: 2 gets only its first check, says so, and is never saved", () => {
   const S = small();
   delete S.v;
   const first = "ok: state.js runs, and nothing else was checked: it has no v: 2, so upgrade it first (references/upgrade.md)";
-  assert.deepStrictEqual(checks(state(S)), [0, first]);
-  // The oldest layout: ids the upgrade renames, and none of the four lists.
-  assert.deepStrictEqual(checks(state({ closed: "no", lanes: [{ items: [{ id: "N1 #41", status: "PR open" }, { id: "N1 #41" }] }] })), [0, first]);
-  assert.deepStrictEqual(checks(sample(["  v: 2,", "  v: 1,"], SLIPS[0][0])), [0, first]);
+  const dir = hub(TEMPLATE);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  // The last one is the oldest layout: ids the upgrade renames, and none of the four lists. No item that left is refused.
+  for (const src of [state(S), sample(["  v: 2,", "  v: 1,"], SLIPS[0][0]), state({ closed: "no", lanes: [{ items: [{ id: "N1 #41", status: "PR open" }, { id: "N1 #41" }] }] })]) {
+    put(dir, src);
+    assert.deepStrictEqual(check(dir, ["--resume"]), [0, first]);
+  }
+  assert.deepStrictEqual(saved(dir), [TEMPLATE, null, null]);
   assert.deepStrictEqual(checks("window.HUB_STATE = { lanes: [] "), [2, "refused: 1 problem in state.js", "problem: state.js: it does not run (Unexpected end of input)"]);
 });
 
@@ -140,19 +163,116 @@ test("a state.js that does not run, sets nothing, or never returns is refused wi
   const none = fs.mkdtempSync(path.join(os.tmpdir(), "statecheck-"));
   dirs.push(none);
   assert.deepStrictEqual(check(none), [2, "refused: 1 problem in state.js", "problem: state.js: it cannot be read (ENOENT)"]);
-  const bare = node(SCRIPT);
-  assert.deepStrictEqual([bare.status, bare.stdout], [2, "refused: usage: statecheck.cjs <hub folder>\n"]);
+  const usage = "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]]", bare = node(SCRIPT);
+  assert.deepStrictEqual([bare.status, bare.stdout], [2, `${usage}\n`]);
+  for (const args of [["--gone"], ["--gone", "--resume"], ["--again"], ["other"]]) assert.deepStrictEqual(check(none, args), [2, usage], args.join(" "));
 });
 
-test("it writes nothing in the hub folder", () => {
+test("it writes nothing in the hub folder but its copies, and writes them through a temp file", () => {
   // Every file of the folder: its name, its bytes, and when it was last written.
   const seen = dir => fs.readdirSync(dir).sort().map(f => [f, fs.readFileSync(path.join(dir, f), "utf8"), fs.statSync(path.join(dir, f)).mtimeMs]);
-  for (const [src, code] of [[TEMPLATE, 0], [sample(SLIPS[1][0]), 2], [sample(["  v: 2,", ""]), 0], ["window.HUB_STATE = {", 2]]) {
+  for (const [src, code, copy] of [[TEMPLATE, 0, true], [sample(SLIPS[1][0]), 2], [sample(["  v: 2,", ""]), 0], ["window.HUB_STATE = {", 2]]) {
     const dir = hub(src);
     fs.writeFileSync(path.join(dir, "archive.js"), "window.HUB_ARCHIVE = { items: {}, decisions: [], workers: [] };\n");
     const before = seen(dir);
     assert.strictEqual(check(dir)[0], code);
-    assert.deepStrictEqual(seen(dir), before);
-    assert.deepStrictEqual(before.map(f => f[0]), ["archive.js", "state.js"]);
+    const after = seen(dir);
+    assert.deepStrictEqual(after.map(f => f[0]), ["archive.js", ...(copy ? ["state.good.js"] : []), "state.js"]);
+    assert.deepStrictEqual(after.filter(f => f[0] !== "state.good.js"), before);
   }
+  // A pass replaces the copy by a rename: a link to the old copy keeps its bytes, and no temp file stays.
+  const dir = hub(TEMPLATE), good = path.join(dir, "state.good.js"), old = path.join(dir, "old.js");
+  assert.strictEqual(check(dir)[0], 0);
+  fs.linkSync(good, old);
+  const next = put(dir, sample(RENAMED));
+  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual([fs.readFileSync(old, "utf8"), fs.readFileSync(good, "utf8")], [TEMPLATE, next]);
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), ["old.js", "state.good.js", "state.js"]);
+  // A copy that cannot be written refuses, and its temp file goes.
+  fs.rmSync(good);
+  fs.mkdirSync(path.join(good, "full"), { recursive: true });
+  put(dir, TEMPLATE);
+  assert.deepStrictEqual(check(dir), [2, "refused: state.good.js cannot be written (EISDIR)"]);
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), ["old.js", "state.good.js", "state.js"]);
+});
+
+test("a pass copies state.js to state.good.js, and a refusal leaves the earlier copy", () => {
+  const first = "\uFEFF" + TEMPLATE.replace(/\n/g, "\r\n"), dir = hub(first);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(saved(dir), [first, null, null]);
+  put(dir, sample(SLIPS[0][0]));
+  assert.deepStrictEqual(check(dir, ["--resume"]).slice(0, 2), [2, "refused: 1 problem in state.js"]);
+  assert.deepStrictEqual(saved(dir), [first, null, null]);
+  const next = put(dir, sample(RENAMED));
+  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(saved(dir), [next, null, null]);
+});
+
+test("a slip that passed is still in an older copy: three generations, moved down on --resume and once the newest is ten minutes old", () => {
+  const S = plan(), dir = hub(state(S)), v0 = state(S);
+  const edit = change => { change(); return put(dir, state(S)); };
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  const v1 = edit(() => S.log.unshift("11:00 · resumed"));
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [v1, v0, null]);
+  // Within ten minutes a pass replaces only the newest copy.
+  const v2 = edit(() => { S.lanes[0].items[1].reviewedDiff = "a".repeat(40); });
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [v2, v0, null]);
+  // A slip that passes: another 40-hex value replaces the hash the reviewer passed. The value it replaced is in an older copy.
+  age(dir, 11);
+  const v3 = edit(() => { S.lanes[0].items[1].reviewedDiff = "b".repeat(40); });
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [v3, v2, v0]);
+  // VERA_GOOD_MS sets the limit; past it the oldest copy drops out.
+  age(dir, 11);
+  const v4 = edit(() => S.log.unshift("11:20 · merged A1"));
+  assert.deepStrictEqual(check(dir, [], { VERA_GOOD_MS: String(60 * 60000) }), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [v4, v2, v0]);
+  const v5 = edit(() => S.log.unshift("11:40 · resumed"));
+  assert.deepStrictEqual(check(dir, [], { VERA_GOOD_MS: "1" }), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [v5, v4, v2]);
+  // A run that finds the newest copy equal to state.js moves nothing, so a second resume keeps the older copies.
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN]);
+  assert.deepStrictEqual(saved(dir), [v5, v4, v2]);
+});
+
+test("an item past todo that left both files is refused until --gone names it, and a todo item only warns", () => {
+  const S = plan(), dir = hub(state(S));
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  // A1 (merged), A2 (active), and A3 (todo) leave; A4 stays.
+  S.lanes[0].items.splice(0, 3);
+  put(dir, state(S));
+  const one = "ok: 1 item in 1 lane, 0 worker rows, 0 decisions", warn = `warn: A3: it was "todo" ${LEFT}`;
+  assert.deepStrictEqual(check(dir), [2, "refused: 2 problems in state.js", lost("A1", "merged"), lost("A2", "active"), warn]);
+  assert.deepStrictEqual(check(dir, ["--gone", "A2"]), [2, "refused: 1 problem in state.js", lost("A1", "merged"), warn]);
+  assert.deepStrictEqual(check(dir, ["--gone", "A1,A2"]), [0, one, warn]);
+  // The copy no longer holds them, so nothing is said again; a todo item that --gone names says nothing.
+  assert.deepStrictEqual(check(dir), [0, one]);
+  S.lanes[0].items = [];
+  put(dir, state(S));
+  assert.deepStrictEqual(check(dir, ["--gone", "A4"]), [0, "ok: 0 items in 1 lane, 0 worker rows, 0 decisions"]);
+});
+
+test("a saved copy of another run, such as the template's sample, refuses no item of the real plan", () => {
+  // On Orca the run is runId: the sample's is not the plan's. A saved copy that does not run compares nothing either.
+  let dir = hub(TEMPLATE);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  put(dir, state(plan()));
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  fs.writeFileSync(path.join(dir, "state.good.js"), "window.HUB_STATE = {");
+  const S = plan();
+  S.lanes[0].items.splice(1, 1);
+  put(dir, state(S));
+  assert.deepStrictEqual(check(dir), [0, "ok: 3 items in 1 lane, 0 worker rows, 0 decisions"]);
+  // On the Claude app the run is hubSession, and runId keeps the sample's.
+  const app = { ...plan(), runId: "run_xxxxxxxx", runtime: "claude-app", hubSession: "local_1" };
+  dir = hub(TEMPLATE);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  put(dir, state(app));
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  // The same hubSession is the same run.
+  app.lanes[0].items.splice(1, 1);
+  put(dir, state(app));
+  assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", lost("A2", "active")]);
 });
