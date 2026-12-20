@@ -151,6 +151,31 @@ test("remove leaves nothing where there was nothing, and check says so", () => {
   }
 });
 
+// #143: the text said "a two-letter bundle" while the rules held f with only u, d, q, and v, so git push -f4 ran. The
+// letters are every other one-letter flag of git push -h (git 2.50), read out of allow.cjs so that the rules, this
+// test, and the sentence of allow-list.md that names them cannot drift apart.
+const BUNDLED = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "allow.cjs"), "utf8").match(/\nconst BUNDLED = (\[[^\]]*\]);/)[1]);
+const BUNDLES = ["-ff", ...BUNDLED.flatMap((c) => [`-f${c}`, `-${c}f`])];
+
+test("high refuses -f bundled with every other one-letter flag of git push, and allow-list.md names those letters", () => {
+  assert.deepStrictEqual([...BUNDLED].sort(), ["4", "6", "d", "n", "o", "q", "u", "v"]);
+  const l = lab();
+  assert.strictEqual(l.run("write", l.wt, "high").code, 0);
+  const deny = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions.deny;
+  const held = [...new Set(deny.map((r) => (r.match(/^Bash\(git push (-[a-z0-9]{2}) \*\)$/) || [])[1]).filter(Boolean))];
+  assert.deepStrictEqual(held.sort(), [...BUNDLES].sort(), "the rules hold other two-letter bundles than BUNDLED gives");
+  const codex = fs.readFileSync(codexFiles(l.wt).rules, "utf8");
+  const rules = codexRules(codex);
+  for (const b of BUNDLES)
+    for (const cmd of [`git push ${b} origin x`, `git push -u ${b} origin HEAD`, `git push origin ${b} x`, `git push -u origin HEAD ${b}`, `git push --force-with-lease ${b}`])
+      assert.strictEqual(decide(rules, cmd), "forbidden", `the high Codex rules do not refuse: ${cmd}`);
+  const text = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "allow-list.md"), "utf8");
+  const named = text.match(/a plain force push \(`-f` alone or in a two-letter bundle with one of ((?:`[a-z0-9]`, )+)in either order, or `-ff`, such as `-fu` or `-4f`; `--force`; a `\+<ref>`\)/);
+  assert.ok(named, "allow-list.md no longer names the letters of the bundles");
+  assert.deepStrictEqual(named[1].match(/[a-z0-9]/g), BUNDLED, "allow-list.md names other letters than allow.cjs holds");
+  assert.match(text, /its force push rules hold the same two-letter bundles as the Claude rules, where `medium` holds only `u`, `d`, `q`, and `v`\./);
+});
+
 // At high the developer is not in the loop: a worker runs every command and edit without a prompt, and what would break
 // the hub's own rules or reach outside the worktree is refused, never asked, so it never waits for an answer.
 const HIGH_REFUSED = ["gh pr merge", "gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge --admin 12",
@@ -160,9 +185,11 @@ const HIGH_REFUSED = ["gh pr merge", "gh pr merge 12", "gh pr merge 12 --squash"
   "git push origin --all", "git push --branches origin",
   "git push --force", "git push -f origin x", "git push origin x --force", "git push origin +x", "git push -u origin +HEAD:feat/x",
   "rm -rf /", "rm -rf /tmp/x", "rm ../other/file", "rm -r ~/x", "rm $DIR/x", "rm -rf .git", "rm -r .git/hooks", "rm -rf ./.git",
-  // gh takes -R before pr; -f in a two-letter bundle is the Codex FORCE list; git -C <path> push is a push all the same.
+  // gh takes -R before pr; -f in a two-letter bundle is BUNDLED of allow.cjs, read below; git -C <path> push is a push all the same.
   "gh -R o/r pr merge", "gh -R o/r pr merge 12 --squash", "gh -Ro/r pr merge 12", "gh --repo o/r pr merge 12", "gh --repo=o/r pr merge",
-  ...["-fu", "-uf", "-fd", "-df", "-fq", "-qf", "-fv", "-vf"].flatMap((f) => [`git push ${f} origin x`, `git push origin x ${f}`, `git push origin ${f} x`]),
+  "git push -f4 origin x", "git push -f6 origin x", "git push -4f origin x", "git push origin x -fn", "git push -fo ci.skip origin x",
+  ...BUNDLES.flatMap((f) => [`git -C ../wt push ${f} origin x`, `git -C ../wt push origin x ${f}`]),
+  ...BUNDLES.flatMap((f) => [`git push ${f} origin x`, `git push origin x ${f}`, `git push origin ${f} x`]),
   "git -C ../wt push origin main", "git -C ../wt push origin HEAD:master", "git -C ../wt push -f", "git -C ../wt push --force origin x",
   "git -C ../wt push origin +x", "git -C ../wt push --mirror", "git -C ../wt push origin x -fu"];
 
