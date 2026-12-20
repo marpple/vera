@@ -1,7 +1,8 @@
 "use strict";
 // mergecheck.cjs is the merge preflight as one command. It prints `ok:` only for a ready item whose pushed head, taken from
 // git, is the head GitHub shows and holds the lines the reviewer passed; anything else is `refused:` (exit 1) or
-// `cannot check:` (exit 2). `gh` is a script first on PATH that logs each call, and origin is a local repo.
+// `cannot check:` (exit 2). After `ok:` come its `note:` lines, and only in a run made for the merge, with nothing to do
+// first, a `merge:` line. `gh` is a script first on PATH that logs each call, and origin is a local repo.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -11,11 +12,17 @@ const { execFileSync, spawnSync } = require("node:child_process");
 
 const MERGECHECK = path.join(__dirname, "..", "skills", "hub", "scripts", "mergecheck.cjs");
 const DIFFHASH = path.join(__dirname, "..", "skills", "hub", "templates", "diffhash.cjs");
+const CODEREVIEW = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
 // Ignore the machine's git config (signing, hooks, default branch) so the run is the same locally and on CI.
 const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" }).trim();
-const GH = '#!/bin/sh\necho "$*" >> "$GH_LOG"\n[ -f "$GH_ANSWER" ] || { echo "HTTP 502" >&2; exit 1; }\ncat "$GH_ANSWER"\n';
+const REAL_GIT = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+// `gh` answers `pr view` from $GH_ANSWER, and `pr list` and `repo view` from the files beside it: `pr list --base <b>` from
+// $GH_ANSWER.list.<b> when there is one.
+const GH = '#!/bin/sh\necho "$*" >> "$GH_LOG"\nf="$GH_ANSWER"\ncase "$1 $2" in "repo view") f="$GH_ANSWER.repo";; "pr list") f="$GH_ANSWER.list"\n' +
+  '  while [ $# -gt 1 ]; do [ "$1" = --base ] && [ -f "$GH_ANSWER.list.$2" ] && f="$GH_ANSWER.list.$2"; shift; done;; esac\n' +
+  '[ -f "$f" ] || { echo "HTTP 502" >&2; exit 1; }\ncat "$f"\n';
 const PASS = { __typename: "CheckRun", name: "test (18)", status: "COMPLETED", conclusion: "SUCCESS" };
 
 // An "origin" whose main has app.js; a clone whose pushed branch `feature` changes it; a hub folder whose state.js holds N1
@@ -31,7 +38,12 @@ function setup(t) {
   h.commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", "-A"); git(dir, "commit", "-qm", file); return git(dir, "rev-parse", "HEAD"); };
   // GitHub's answer is written from this clone's origin/feature: a push from it moves both, a push from another clone neither.
   h.gh = (over = {}) => fs.writeFileSync(h.answer, JSON.stringify({ state: "OPEN", baseRefName: "main", headRefName: "feature",
-    headRefOid: git(h.wt, "rev-parse", "origin/feature"), statusCheckRollup: [PASS], ...over }));
+    headRefOid: git(h.wt, "rev-parse", "origin/feature"), mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [PASS], ...over }));
+  h.list = (prs = [], base) => fs.writeFileSync(`${h.answer}.list${base ? `.${base}` : ""}`, JSON.stringify(prs));
+  h.repo = (over = {}) => fs.writeFileSync(`${h.answer}.repo`, JSON.stringify({ nameWithOwner: "acme/app", squashMergeAllowed: true,
+    mergeCommitAllowed: true, rebaseMergeAllowed: false, ...over }));
+  h.list();
+  h.repo();
   h.push = dir => { git(dir, "push", "-qf", "origin", "feature"); h.gh(); };
   git(h.origin, "init", "-q", "-b", "main");
   h.commit(h.origin, "app.js", "const a = 1;\nmodule.exports = a;\n");
@@ -43,17 +55,24 @@ function setup(t) {
   h.reviewed = h.hash();
   fs.writeFileSync(path.join(h.hub, "diffhash.cjs"), `console.log("${h.reviewed}");\n`);
   // `head` is a commit that was never the branch's: the script must not read it.
-  h.state = (item = {}, top = {}) => fs.writeFileSync(path.join(h.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, hashForm: 2, repo: "acme/app", autonomy: "low", ...top,
+  h.state = (item = {}, top = {}, more = []) => fs.writeFileSync(path.join(h.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, hashForm: 2, repo: "acme/app", autonomy: "low", ...top,
     lanes: [{ items: [{ id: "N0", status: "merged", branch: "feature-0", pr: 40 }, { id: "N1", status: "ready", base: "main", branch: "feature", pr: 41, head: "0000000",
-      reviewedDiff: h.reviewed, walkDiff: h.reviewed, walkthrough: "N1-w1", walkApproved: "N1-w1", ...item }] }] })};\n`);
+      reviewedDiff: h.reviewed, walkDiff: h.reviewed, walkthrough: "N1-w1", walkApproved: "N1-w1", ...item }, ...more] }] })};\n`);
+  h.env = {};
+  // Each run is bounded: a script that never ends fails its own test, not the suite.
   h.run = (...args) => {
     const r = spawnSync(process.execPath, [MERGECHECK, ...(args.length ? args : [h.hub, "N1", h.wt])],
-      { env: { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: h.answer }, encoding: "utf8" });
+      { env: { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: h.answer, ...h.env }, encoding: "utf8", timeout: 30000 });
     return { code: r.status, out: r.stdout, err: r.stderr, lines: r.stdout.split("\n").filter(Boolean) };
   };
+  h.merge = (...flags) => h.run(h.hub, "N1", h.wt, "--for-merge", ...flags);
+  h.S = () => git(h.wt, "rev-parse", "origin/feature");
   h.calls = () => fs.existsSync(h.log) ? fs.readFileSync(h.log, "utf8").split("\n").filter(Boolean) : [];
+  h.fake = (name, body) => fs.writeFileSync(path.join(h.bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   // A git older than 2.38 has no merge-tree --write-tree: from here on this one answers every other command.
-  h.oldGit = () => fs.writeFileSync(path.join(h.bin, "git"), `#!/bin/sh\ncase " $* " in *" merge-tree "*) echo "usage: git merge-tree <base-tree> <branch1> <branch2>" >&2; exit 129;; esac\nexec "${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()}" "$@"\n`, { mode: 0o755 });
+  h.oldGit = () => h.fake("git", `case " $* " in *" merge-tree "*) echo "usage: git merge-tree <base-tree> <branch1> <branch2>" >&2; exit 129;; esac\nexec "${REAL_GIT}" "$@"`);
+  // The developer's approval as codereview.cjs records it: here the branch's commits accepted as they are.
+  h.accept = () => execFileSync(process.execPath, [CODEREVIEW, "accept", h.hub, "N1", h.wt, "origin/main"], { env, encoding: "utf8" });
   h.state();
   return h;
 }
@@ -66,12 +85,20 @@ const refused = (r, ...reasons) => {
   for (const re of reasons) assert.strictEqual(r.lines.filter(l => re.test(l)).length, 1, `${re} in: ${r.out}`);
   return r;
 };
+// Exit 0, the ok line, and after it exactly these lines.
+const okWith = (r, ...rest) => {
+  assert.strictEqual(r.code, 0, r.out + r.err);
+  assert.match(r.lines[0], /^ok: N1 \(#41\) at [0-9a-f]{40}: /);
+  assert.deepStrictEqual(r.lines.slice(1), rest);
+  return r;
+};
 const cannot = (r, re) => { assert.strictEqual(r.code, 2, r.out + r.err); assert.match(r.out, /^cannot check: .+\n$/); assert.match(r.out, re); };
 
 test("a ready item whose pushed head holds the reviewed lines gets ok with that head and no command", t => {
   const h = setup(t), S = git(h.wt, "rev-parse", "origin/feature"), r = h.run();
   assert.deepStrictEqual([r.out, r.code], [`ok: N1 (#41) at ${S}: the changed lines hash to ${h.reviewed}, the hash the reviewer passed\n`, 0], r.err);
-  assert.deepStrictEqual(h.calls(), ["pr view 41 --repo acme/app --json state,baseRefName,headRefName,headRefOid,statusCheckRollup"]);
+  assert.deepStrictEqual(h.calls(), ["pr view 41 --repo acme/app --json state,baseRefName,headRefName,headRefOid,mergeStateStatus,reviewDecision,statusCheckRollup",
+    "pr list --repo acme/app --base feature --state open --json number,headRefName"]);
 });
 
 test("S comes from git: a head on GitHub that is not origin/<branch> refuses", t => {
@@ -133,9 +160,9 @@ test("a failed, cancelled, or running check refuses, and a pull request with no 
     h.gh({ statusCheckRollup: [PASS, check] });
     refused(h.run(), re);
   }
-  // A name that holds a line break and an answer of its own stays inside the one refusal.
-  h.gh({ statusCheckRollup: [{ ...run, name: `lint\r\nok: N1 (#41) at ${h.first}: x`, conclusion: "FAILURE" }] });
-  assert.strictEqual(refused(h.run(), /failed or was cancelled: lint ok: N1 \(#41\) at/).lines.length, 1);
+  // A name that holds a line break, a line separator, or an escape, each with an answer of its own, stays inside the one refusal.
+  h.gh({ statusCheckRollup: [{ ...run, name: `lint\r\nok: N1 (#41) at ${h.first}: x\u2028ok: y\u001b[2Kok: z`, conclusion: "FAILURE" }] });
+  assert.deepStrictEqual(refused(h.run()).lines, [`refused: a check of #41 failed or was cancelled: lint ok: N1 (#41) at ${h.first}: x ok: y [2Kok: z`]);
   h.gh({ statusCheckRollup: [] });
   ok(h.run());
 });
@@ -158,6 +185,8 @@ test("a walkDiff that differs from the hash refuses when no later round records 
   const h = setup(t), walkDiff = "1".repeat(40);
   h.state({ walkDiff });
   refused(h.run(), new RegExp(`walkDiff is ${walkDiff}: .*walkthrough approval N1-w1, and no later round records`));
+  h.state({ walkDiff, walkthrough: undefined }); // no round named at all: none records the change either
+  refused(h.run(), new RegExp(`walkDiff is ${walkDiff}: .*walkthrough approval N1-w1, and no later round records`));
   h.state({ walkDiff, walkthrough: "N1-w2" });
   const r = ok(h.run());
   assert.match(r.out, /the hash the reviewer passed; the code changed after the walkthrough approval N1-w1/);
@@ -175,6 +204,11 @@ test("gh failing, a missing ref, or a state.js that does not run is cannot check
     [() => { h.gh(); h.state({ branch: "gone" }); }, /git rev-parse origin\/gone failed/],
     [() => { h.gh({ baseRefName: "trunk" }); h.state({ base: "trunk" }, { baseBranch: "trunk" }); }, /diffhash\.cjs failed: cannot hash: origin\/trunk is not a commit/],
     [() => { h.gh(); h.state(); }, /state\.js holds 0 items with the id N9/, h.hub, "N9", h.wt],
+    [() => fs.writeFileSync(`${h.answer}.list`, "{}"), /gh pr list --base feature did not answer with number and headRefName/],
+    [() => { h.list(); fs.rmSync(`${h.answer}.repo`); }, /gh repo view failed: HTTP 502/, h.hub, "N1", h.wt, "--for-merge", "--method", "squash"],
+    [() => fs.writeFileSync(`${h.answer}.repo`, "{}"), /gh repo view did not answer with nameWithOwner/, h.hub, "N1", h.wt, "--for-merge", "--method", "squash"],
+    [() => {}, /usage: /, h.hub, "N1", h.wt, "--for-merge"],
+    [() => {}, /usage: /, h.hub, "N1", h.wt, "--for-merge", "--method", "fast-forward"],
     [() => {}, /git fetch origin failed/, h.hub, "N1", h.hub],
     [() => {}, /usage: /, h.hub, "N1"],
     [h.oldGit, /merge-tree --write-tree \(it needs git 2\.38 or newer\) failed: usage: git merge-tree/],
@@ -187,23 +221,124 @@ test("gh failing, a missing ref, or a state.js that does not run is cannot check
   }
 });
 
-test("at very-low it cannot check", t => {
-  const h = setup(t);
-  for (const item of [{}, { status: "pr" }]) {
-    h.state(item, { autonomy: "very-low" });
-    cannot(h.run(), /very-low/);
-  }
-  assert.deepStrictEqual(h.calls(), [], "gh was never asked");
+test("at very-low a commit nobody approved refuses, and a base update made by GitHub does not", t => {
+  const h = setup(t), github = path.join(h.root, "github");
+  h.state({}, { autonomy: "very-low" });
+  // The repo path is the hub's checkout, not the worker's: it is on main, and only S names the commits GitHub would merge.
+  git(h.wt, "checkout", "-q", "main");
+  refused(h.run(), new RegExp(`^refused: at very-low, codereview\\.cjs check says unapproved: ${h.first} app\\.js$`));
+  git(h.wt, "checkout", "-q", "feature");
+  h.accept();
+  git(h.wt, "checkout", "-q", "main");
+  ok(h.run());
+  // GitHub's "Update branch": a merge of the moved main that nobody wrote, on origin only. The PR's own lines, and their hash, stay.
+  h.commit(h.origin, "other.js", "exports.o = 1;\n");
+  git(h.root, "clone", "-q", "-b", "feature", h.origin, github);
+  git(github, "merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feature", "origin/main");
+  git(github, "push", "-q", "origin", "feature");
+  git(h.wt, "fetch", "-q", "origin");
+  h.gh();
+  assert.notStrictEqual(h.S(), h.first, "GitHub's merge is the new head");
+  ok(h.run());
+  // A check that fails in another way says nothing about the commits: a record it cannot read makes it print failed: with exit 1.
+  fs.writeFileSync(path.join(h.hub, "code-review", "N1", "record.json"), '{ "units": 5 }\n');
+  cannot(h.run(), /^cannot check: codereview\.cjs check failed: failed: /);
 });
 
-test("it writes nothing in the hub folder", t => {
-  const h = setup(t), file = f => path.join(h.hub, f);
-  const snap = () => fs.readdirSync(h.hub).sort().map(f => [f, fs.readFileSync(file(f), "utf8"), fs.statSync(file(f)).mtimeMs]);
-  const before = snap();
-  ok(h.run());
-  h.gh({ state: "CLOSED" });
-  refused(h.run(), /CLOSED/);
-  fs.rmSync(h.answer);
-  cannot(h.run(), /gh pr view/);
-  assert.deepStrictEqual(snap(), before);
+// As merging.md's stack recipe records them: every branch built on the item's, directly or not, with or without a PR.
+test("an item or an open PR built on its branch, directly or not, is named in a note, and a run for the merge waits for their heads", t => {
+  const h = setup(t), S = h.S(), head = n => String(n).repeat(40);
+  h.state({}, {}, [{ id: "N2", status: "pr", base: "feature", branch: "feature-2", pr: 42 }, { id: "N3", status: "merged", base: "feature", branch: "feature-3", pr: 43 },
+    { id: "N5", status: "todo", base: "feature" }, { id: "N6", status: "active", base: "feature-2", branch: "feature-6" }]);
+  h.list([{ number: 42, headRefName: "feature-2" }, { number: 44, headRefName: "feature-4" }], "feature");
+  h.list([{ number: 45, headRefName: "feature-5" }], "feature-4");
+  const stack = [["N2 (#42)", "feature-2", "feature", 2], ["#44", "feature-4", "feature", 4], ["N6", "feature-6", "feature-2", 6], ["#45", "feature-5", "feature-4", 5]];
+  const wait = ([who, branch, on]) => `note: ${who} on ${branch} is built on ${on}: record its head and pass it with --child ${branch}=<head> (merging.md, "Merging the bottom of a stack")`;
+  const kept = ([who, branch, on, n]) => `note: ${who} on ${branch} is built on ${on}: its head is recorded as ${head(n)}`;
+  const child = ([, branch, , n]) => ["--child", `${branch}=${head(n)}`];
+  okWith(h.run(), ...stack.map(wait));
+  assert.deepStrictEqual(h.calls().filter(c => c.startsWith("pr list")).map(c => c.match(/--base (\S+)/)[1]), ["feature", "feature-2", "feature-4", "feature-6", "feature-5"]);
+  // the children alone do not let the line out while a grandchild's head is missing
+  okWith(h.merge("--method", "squash", ...child(stack[0]), ...child(stack[1])), kept(stack[0]), kept(stack[1]), wait(stack[2]), wait(stack[3]));
+  okWith(h.merge("--method", "squash", ...stack.flatMap(child)), ...stack.map(kept), `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S}`);
+});
+
+test("the merge line uses the method asked for, refuses one the repo does not allow, and has --admin only when the hub passed it", t => {
+  const h = setup(t), line = m => `merge: gh pr merge 41 --repo acme/app --${m} --match-head-commit ${h.S()}`;
+  okWith(h.merge("--method", "merge"), line("merge"));
+  okWith(h.merge("--method", "squash"), line("squash"));
+  okWith(h.merge("--method", "squash", "--admin"), `${line("squash")} --admin`);
+  refused(h.merge("--method", "rebase"), /^refused: acme\/app does not allow --rebase merges$/);
+  h.repo({ squashMergeAllowed: false, rebaseMergeAllowed: true });
+  okWith(h.merge("--method", "rebase"), line("rebase"));
+  refused(h.merge("--method", "squash"), /^refused: acme\/app does not allow --squash merges$/);
+  assert.ok(h.calls().includes("repo view acme/app --json nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"), h.calls().join("\n"));
+});
+
+test("a run without --for-merge prints no command", t => {
+  const h = setup(t);
+  for (const flags of [[], ["--method", "squash", "--admin"]]) {
+    ok(h.run(h.hub, "N1", h.wt, ...flags));
+    h.gh({ mergeStateStatus: "BEHIND" });
+    okWith(h.run(h.hub, "N1", h.wt, ...flags), "note: #41 is behind main: it needs a base update before the merge");
+    h.gh();
+  }
+  assert.ok(!h.calls().some(c => c.startsWith("repo view")), "nothing asks for the merge methods");
+});
+
+test("BEHIND prints the update step and no merge line; a review or a state that blocks, or children without heads, print none; UNKNOWN is cannot check", t => {
+  const h = setup(t), merge = (...f) => h.merge("--method", "squash", ...f), S = h.S();
+  h.gh({ mergeStateStatus: "BEHIND" });
+  okWith(merge("--admin"), "note: #41 is behind main: run gh pr update-branch 41 --repo acme/app, wait for green CI, and run this again for its new head");
+  const blocked = "note: GitHub cannot merge #41 as it is: mergeStateStatus is BLOCKED", review = d => `note: #41 has no approving review on GitHub: reviewDecision is ${d}`;
+  h.gh({ mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" });
+  okWith(merge(), blocked, review("REVIEW_REQUIRED"));
+  // --admin is a bypass the hub decided: a missing review no longer holds the line back, and the notes still say why.
+  okWith(merge("--admin"), blocked, review("REVIEW_REQUIRED"), `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S} --admin`);
+  h.gh({ reviewDecision: "CHANGES_REQUESTED" });
+  okWith(merge(), review("CHANGES_REQUESTED"));
+  for (const state of ["DRAFT", "DIRTY"]) {
+    h.gh({ mergeStateStatus: state });
+    okWith(merge("--admin"), `note: GitHub cannot merge #41 as it is: mergeStateStatus is ${state}`); // no bypass makes a draft or a conflict mergeable
+  }
+  h.gh({ mergeStateStatus: "UNKNOWN" });
+  cannot(merge(), /^cannot check: GitHub has not worked out yet whether #41 can merge \(mergeStateStatus UNKNOWN\): run this again in a minute\n$/);
+  cannot(h.run(), /mergeStateStatus UNKNOWN/);
+});
+
+// Each fake ignores SIGTERM, so only a SIGKILL ends it at the timeout; without one, h.run's own bound ends the run red. The
+// timeout leaves room for the real git calls before the hanging one on a busy machine.
+test("a git or gh call that hangs ends at the timeout with cannot check", t => {
+  const h = setup(t), prompt = path.join(h.root, "prompt");
+  Object.assign(h.env, { MERGECHECK_TIMEOUT_MS: "3000", GIT_TERMINAL_PROMPT: "1" });
+  h.fake("gh", "trap '' TERM\nexec sleep 60");
+  cannot(h.run(), /^cannot check: gh pr view 41 failed: no answer within 3000 ms\n$/);
+  h.fake("git", `case " $* " in *" fetch "*) echo "$GIT_TERMINAL_PROMPT" > "${prompt}"; trap '' TERM; exec sleep 60;; esac\nexec "${REAL_GIT}" "$@"`);
+  cannot(h.run(), /^cannot check: git fetch origin failed: no answer within 3000 ms\n$/);
+  assert.strictEqual(fs.readFileSync(prompt, "utf8"), "0\n", "git runs with GIT_TERMINAL_PROMPT=0");
+});
+
+test("it runs no merge and writes nothing in the hub folder but codereview.cjs's object store, at very-low and at another level", t => {
+  const h = setup(t), store = path.join(h.hub, "code-review", "N1", "objects"), main = git(h.origin, "rev-parse", "main");
+  // every file of the hub folder, but the store of the git objects that codereview.cjs check writes again at each check
+  const snap = (dir = h.hub) => fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name)).flatMap(e => {
+    const f = path.join(dir, e.name);
+    return f === store ? [] : e.isDirectory() ? snap(f) : [[path.relative(h.hub, f), fs.readFileSync(f, "utf8"), fs.statSync(f).mtimeMs]];
+  });
+  h.accept();
+  for (const autonomy of ["very-low", "low"]) {
+    h.state({}, { autonomy });
+    h.gh();
+    const before = snap();
+    assert.ok(before.some(([f]) => f === path.join("code-review", "N1", "record.json")), "the record is compared too");
+    okWith(h.merge("--method", "squash"), `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${h.S()}`);
+    h.gh({ state: "CLOSED" });
+    refused(h.merge("--method", "squash"), /CLOSED/);
+    fs.rmSync(h.answer);
+    cannot(h.run(), /gh pr view/);
+    assert.deepStrictEqual(snap(), before);
+  }
+  assert.ok(fs.existsSync(store), "codereview.cjs check ran at very-low");
+  assert.deepStrictEqual(h.calls().filter(c => !/^(pr view|pr list|repo view) /.test(c)), [], "gh only answered questions");
+  assert.strictEqual(git(h.origin, "rev-parse", "main"), main, "nothing was merged");
 });
