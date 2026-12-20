@@ -1,6 +1,7 @@
 /* Hub dashboard state. The hub edits ONLY this file; dashboard.html re-reads it every 5 s, and sync.cjs reads it
    to know which workers and PRs to watch (it writes their live activity and CI to live.js, never here).
-   After each edit run `node --check state.js`: a syntax error makes the page keep its last good screen with a warning.
+   After each edit run `node <this skill's folder>/scripts/statecheck.cjs <hub>` (SKILL.md, "Checking state.js"): a syntax
+   error makes the page keep its last good screen with a warning, and a pass is saved as state.good.js.
    The renderer ignores fields it does not know, so hub bookkeeping can live here too.
    On a resume and after a compaction, scripts/archive.cjs moves history to archive.js: a merged item keeps only id, title,
    status, phases, pr, repo, and after here, and the answered decisions about merged items and their done worker rows leave

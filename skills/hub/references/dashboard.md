@@ -65,6 +65,17 @@ On a resume and after a compaction, `scripts/archive.cjs` moves history you no l
 - A stub is complete: do not write its `done`, `prUrl`, `walkthrough`, `ext`, `mergeSha`, `branch`, or any other moved field again. When you need an archived field (a merged item's `branch`, its `mergeSha`), read it from `archive.js`.
 - To change an archived field, set it on the stub in `state.js`. The page shows the stub's value, and the next run moves it over the archived one.
 
+## state.good.js
+
+When "Checking `state.js`" in [SKILL.md](../SKILL.md) sends you here, copy back the newest copy that is there: `state.good.js`, else `state.good.1.js`, else `state.good.2.js` (`cp <hub>/state.good.js <hub>/state.js`). Then:
+
+1. Tell the developer that you copied it back.
+2. Ask the developer again for every approval or answer that the copy does not show: only `state.js` records them.
+3. Reconcile the copy as the Resume bullet with `run-use` in SKILL.md does: the workers, the open PRs, the state of the PR of each item in `pr` or `ready` (`gh pr view <n> --json state`: a PR merged since the copy is merged), and the messages after its `lastMsgId` (`lastMsgAt` on the Claude app). Then redo the edit of the event you were handling.
+4. Run the check again.
+
+If a `problem:` line is back on the run right after your fix while you redo that event, do not copy back again: tell the developer what it says, and wait for their answer. With no copy there, tell the developer, and change nothing in the hub folder until they answer.
+
 ## Glance check, after every edit
 
 Read the page as the developer would (`state.js` top to bottom is enough once you know the page; a merged stub's sentence and links are in `archive.js`):
