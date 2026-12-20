@@ -506,10 +506,9 @@ test("the hub fixes and runs again on refused:, goes on after warn:, and copies 
   assert.ok(skill.indexOf(para) > skill.indexOf("After every event:") && skill.indexOf(para) < skill.indexOf("\n## What goes to whom"), "Checking state.js is not after the event bullets");
   assert.ok(para.includes("Act on the first line `statecheck.cjs` prints, even when the same command wrote the file."), para);
   assert.ok(para.includes("`refused:`: fix what each `problem:` line names and run it again; never go on from a refused file."), para);
-  assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on;"), para);
-  assert.ok(para.includes("When `state.js` is gone, or a `problem:` line is back on the run right after your fix, copy one back by [references/dashboard.md](references/dashboard.md), \"state.good.js\"."), para);
+  assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on."), para);
+  assert.ok(para.includes("When `state.js` is gone, or a `problem:` line is back on the run right after your fix, copy one back by [dashboard.md](references/dashboard.md), \"state.good.js\"."), para);
   assert.ok(para.includes("A `refused:` with no `problem:` line, or no first line, is not about `state.js`: fix the command, or log it, tell the developer at the next checkpoint, and go on."), para);
-  assert.ok(para.includes("fix it if it is your slip, and go on; never compute a hash ([references/dashboard.md](references/dashboard.md), \"Hash warnings\")."), para);
   // --gone is named for one case only, in one place.
   assert.ok(para.includes("`--gone <id>` is only for an item the developer cut."), para);
   assert.deepStrictEqual(said(/[^\n]*--gone[^\n]*/g).filter(l => !l.startsWith("skills/hub/scripts/statecheck.cjs") && !l.startsWith("skills/AGENTS.md")).length, 1);
@@ -537,9 +536,9 @@ test("the hub folder table names the saved copies as statecheck.cjs's, never edi
   const row = lineOf(fs.readFileSync(path.join(HUB, "..", "AGENTS.md"), "utf8"), "| `statecheck.cjs` |");
   assert.doesNotMatch(row, /no instruction names it yet/);
   assert.ok(row.includes("The hub runs it after every edit of `state.js`, with `--resume` on a resume"), row);
-  // The contributor guide names each time the hub reads dashboard.md, the two sections this change adds included.
+  // The contributor guide names each time the hub reads dashboard.md, the section this change adds included.
   const guide = lineOf(fs.readFileSync(path.join(HUB, "..", "AGENTS.md"), "utf8"), "| `dashboard.md` |");
-  assert.ok(guide.includes("when it copies back a saved `state.js` (\"state.good.js\"), and when `statecheck.cjs` warns about a hash (\"Hash warnings\") |"), guide);
+  assert.ok(guide.endsWith("; and when it copies back a saved `state.js` (\"state.good.js\") |"), guide);
 });
 
 test("start.md step 5 takes the first state.js's updatedAt and first log line from the clock", () => {
@@ -562,24 +561,19 @@ test("a state.js copied back from state.good.js passes and moves no copy", () =>
   assert.deepStrictEqual(saved(dir), before);
 });
 
-test("a hash warning is never answered with a computed hash: the item is reviewed now, and the review or its walkthrough ends the warning", () => {
-  const hash = (text("references/dashboard.md").match(/\n## Hash warnings\n([\s\S]*?)\n## /) || ["", ""])[1];
-  assert.ok(hash.includes("a `ready` item with no `reviewedDiff`, `walkApproved` with no `walkDiff`, and a `reviewedDiff` or `walkDiff` that is not 40 hex characters"), hash);
-  assert.ok(hash.includes("Never answer one by computing a hash"), hash);
-  assert.ok(hash.includes("A merged item needs nothing."), hash);
-  assert.ok(hash.includes("1. Empty a malformed `walkDiff`, so that the walkthrough after the review records a well-formed one."), hash);
-  assert.ok(hash.includes("2. Set `reviewPending`, unless the item is in `review` or `walk`: that review or walkthrough ends the warning, so stop here."), hash);
-  assert.ok(hash.includes("3. With its PR open, start its review now, as [upgrade.md](upgrade.md) step 4 does for `reviewPending`, without waiting for a `worker_done`: a `ready` item has sent its last one."), hash);
-  // A reviewPending set before, by this section or by an upgrade, is no reason to stop: only the log tells a review asked for.
-  assert.ok(hash.includes("Log that you asked its worker for the round; when the log already shows that ask, wait for the answer and do not ask again."), hash);
-  assert.doesNotMatch(hash, /or has it already/);
-  assert.ok(hash.includes("With no PR yet, its next green `worker_done` starts it ([SKILL.md](../SKILL.md), \"After a green worker_done\", step 1)."), hash);
-  // The path it names is there: the step that sends the worker for a round, the step that reviews on a worker_done, the
-  // two branches of a passing review that record each hash, and the merge that waits.
-  assert.match(text("references/upgrade.md"), /\n {3}- `reviewPending`: `send` its worker "<id>: write walkthrough round <n\+1> at your PR's head/);
+test("a hash warning is never answered with a hash or any change: the item's own review or its merge ends it", () => {
+  const para = checking();
+  assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on. For one about `reviewedDiff` or `walkDiff`, write no hash and change or start nothing: the item's review or merge ends it."), para);
+  // No step of its own: nothing sets reviewPending, empties a field, starts a review, or asks a worker because of one.
+  const rule = para.slice(para.indexOf("For one about `reviewedDiff` or `walkDiff`"));
+  assert.doesNotMatch(rule.slice(0, rule.indexOf(".") + 1), /reviewPending|empty|send|ask|compute/);
+  assert.deepStrictEqual(said(/Hash warnings/g), []);
+  assert.doesNotMatch(text("references/dashboard.md"), /\n## Hash warnings\n/);
+  // Where the skill already reviews such an item: the step that reviews on a green worker_done when reviewedDiff is empty
+  // or reviewPending is set, and the merge preflight, which compares the changed lines with reviewedDiff before any merge.
   assert.match(text("SKILL.md"), /\n1\. `reviewPending` set or `reviewedDiff` empty \(an upgraded item\): review it/);
-  const verdict = text("references/review.md");
-  assert.match(verdict, /Record `reviewedDiff` from the hash\./);
-  assert.match(verdict, /- No `walkDiff` yet \(the developer has not approved this item's code\): clear `reviewPending`/);
-  assert.match(text("references/merging.md"), /that has no `walkPending` or `reviewPending`/);
+  assert.match(text("references/merging.md"), /\n- Hash differs from `reviewedDiff`: the PR's own lines changed after the review\. It gets a new walkthrough round and a review first/);
+  assert.match(fs.readFileSync(path.join(HUB, "scripts", "mergecheck.cjs"), "utf8"), /if \(hash !== it\.reviewedDiff\) no\.push\(/);
+  // Until then a resume prints it again (the State check bullet of Resume), and a merged item leaves state.js for archive.js.
+  assert.ok(resumeBullets().some(l => l.includes("it ends the copies' generation and prints every warning again.")));
 });

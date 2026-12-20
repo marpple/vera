@@ -76,16 +76,6 @@ When "Checking `state.js`" in [SKILL.md](../SKILL.md) sends you here, copy back 
 
 If a `problem:` line is back on the run right after your fix while you redo that event, do not copy back again: tell the developer what it says, and wait for their answer. With no copy there, tell the developer, and change nothing in the hub folder until they answer.
 
-## Hash warnings
-
-Three warnings of `statecheck.cjs` are about the review and approval hashes: a `ready` item with no `reviewedDiff`, `walkApproved` with no `walkDiff`, and a `reviewedDiff` or `walkDiff` that is not 40 hex characters ([SKILL.md](../SKILL.md), "Checking `state.js`"). Never answer one by computing a hash: one made at the head now would mark lines that no reviewer or developer passed as passed. A merged item needs nothing. For any other item:
-
-1. Empty a malformed `walkDiff`, so that the walkthrough after the review records a well-formed one. The next run warns once that it was emptied: that needs nothing.
-2. Set `reviewPending`, unless the item is in `review` or `walk`: that review or walkthrough ends the warning, so stop here.
-3. With its PR open, start its review now, as [upgrade.md](upgrade.md) step 4 does for `reviewPending`, without waiting for a `worker_done`: a `ready` item has sent its last one. Log that you asked its worker for the round; when the log already shows that ask, wait for the answer and do not ask again. With no PR yet, its next green `worker_done` starts it ([SKILL.md](../SKILL.md), "After a green worker_done", step 1).
-
-Its merge waits for that review ([merging.md](merging.md), "Preflight before asking for approval"). A passing review records `reviewedDiff`, and with no `walkDiff` it walks the developer through the item again, whose approval records `walkDiff` ([review.md](review.md), "After the verdict"): that ends each warning.
-
 ## Glance check, after every edit
 
 Read the page as the developer would (`state.js` top to bottom is enough once you know the page; a merged stub's sentence and links are in `archive.js`):

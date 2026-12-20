@@ -39,7 +39,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `review.md` | an item needs its independent review |
 | `reviewer.md` | the reviewer reads it, for the six checks, what blocks, and the form of its answer; the hub reads "What blocks" for which findings are severe |
 | `walkthrough.md` | a worker is ready for review, a review passes, or lines change after an approval |
-| `dashboard.md` | it fills `state.js`: every sentence on the dashboard; and when it copies back a saved `state.js` ("state.good.js"), and when `statecheck.cjs` warns about a hash ("Hash warnings") |
+| `dashboard.md` | it fills `state.js`: every sentence on the dashboard; and when it copies back a saved `state.js` ("state.good.js") |
 | `merging.md` | it asks for a merge approval, and before it merges |
 | `cleanup.md` | a PR merged, or the developer parks or drops an item |
 | `staging.md` | the work is over 12 PRs, it starts or closes a stage, or a plan grows past 15 unmerged items |
