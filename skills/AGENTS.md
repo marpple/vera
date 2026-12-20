@@ -43,7 +43,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `merging.md` | it asks for a merge approval, and before it merges |
 | `cleanup.md` | a PR merged, or the developer parks or drops an item |
 | `staging.md` | the work is over 12 PRs, it starts or closes a stage, or a plan grows past 15 unmerged items |
-| `upgrade.md` | it resumes a hub folder built by an older version |
+| `upgrade.md` | it resumes a hub folder built by an older version, or one whose `state.js` has no `hashForm: 2` ("From hashes in the old form") |
 
 ### `hub/scripts/`
 
