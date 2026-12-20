@@ -199,6 +199,7 @@ test("README says what a hub does not support", () => {
   assert.ok(notes.includes(moved), "Not supported section does not say that the check does not look at the system");
   assert.strictEqual(text.split(moved).length, 2, "the sentence about the system is in README more than once");
   assert.doesNotMatch(notes, /refus|reject/i, "Not supported section says the check refuses something");
+  assert.doesNotMatch(notes, /(check|preflight)[^.]*(stop|fail|block)/i, "Not supported section ties the check to a stop");
 });
 
 // One line per case, each restating the skill. A stale dashboard is restarted with sync.cjs --stop and a start as on a
@@ -210,9 +211,18 @@ test("README says what to do when a hub is stuck, and restarts the sync without 
   for (const needle of ["`missing:`", "hub not updated", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
     assert.ok(stuck.includes(needle), `When something is stuck section does not mention ${needle}`);
   }
+  const one = (needle) => {
+    const found = lines.filter((l) => l.includes(needle));
+    assert.strictEqual(found.length, 1, `no single line mentions ${needle}`);
+    return found[0];
+  };
+  // The banner gives two reasons (skills/hub/templates/dashboard.html), and a Codex user invokes the hub as $vera:hub.
+  assert.match(one("hub not updated"), /asking you something[^.]*busy with other work/, "the hub not updated line does not give both reasons");
+  assert.ok(one("`/reload-plugins`").includes("`$vera:hub`"), "the update line does not say how Codex invokes the hub");
   const sync = lines.filter((l) => l.includes("sync.cjs"));
   assert.strictEqual(sync.length, 1, "no single line about restarting the sync");
   assert.ok(sync[0].includes("`node <hub>/sync.cjs --stop`"), "the sync line does not stop the sync with sync.cjs --stop");
   assert.match(sync[0], /as it does on a resume/, "the sync line does not start the sync as Resume does");
+  assert.match(sync[0], /`<hub>` is the hub folder/, "the sync line does not say what <hub> is");
   assert.doesNotMatch(stuck, /\b(p?kill|killall)\b/i, "When something is stuck section ends a process");
 });

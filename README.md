@@ -179,10 +179,10 @@ The dashboard, the walkthrough page, and the hub's notifications show their labe
 ### When something is stuck
 
 - **The hub stopped on a `missing:` line.** Fix what the line names and tell the hub: it runs the check again before it goes on.
-- **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet: it may be asking you something, and their messages wait until you answer.
-- **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume.
+- **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet. It may be asking you something, and their messages wait until you answer; or it may still be busy with other work.
+- **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume (`<hub>` is the hub folder, as in [Language](#language)).
 - **A worker waits at a permission prompt.** It comes first, in red, under **Working now** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
-- **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke `/vera:hub` again: the hub resumes on the new version.
+- **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): it resumes on the new version.
 - **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.
 
 ### Update
