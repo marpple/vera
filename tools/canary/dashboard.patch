@@ -37,7 +37,7 @@ index 9de1644..df9a641 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..686d667 100644
+index 006f329..481598c 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -114,8 +114,11 @@ index 006f329..686d667 100644
  .wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 14px; font-weight: 700; }
  .wn-h span { font-weight: 400; color: var(--text-3); }
  .wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto auto; column-gap: .625rem; border: 2px solid var(--text); border-radius: var(--r-lg); background: var(--card); overflow: hidden; }
-@@ -85,8 +72,6 @@ section { margin-top: 28px; }
- .ask.calm { border-color: var(--good); } .ask.calm > b { background: var(--good); margin-bottom: -20px; }
+@@ -82,11 +69,8 @@ section { margin-top: 28px; }
+ /* what the developer must do: a filled heading band over a bordered box */
+ .ask { margin-top: 18px; padding: 20px; border: 2px solid var(--clay-strong); border-radius: var(--r-lg); background: var(--card); overflow: hidden; font-size: 17px; }
+ .ask > b { display: block; margin: -20px -20px 14px; padding: 12px 20px; background: var(--clay-strong); color: var(--on-solid); font-size: 19px; font-weight: 800; }
+-.ask.calm { border-color: var(--good); } .ask.calm > b { background: var(--good); margin-bottom: -20px; }
  /* the developer's to-do list: one row per thing only they can do */
  ol.todo { list-style: none; padding: 0; margin: 10px 0 0; counter-reset: todo; }
 -ol.todo li { counter-increment: todo; padding: 14px 0 14px 42px; border-top: 1px solid var(--line); position: relative; font-size: 16px; }
@@ -123,7 +126,7 @@ index 006f329..686d667 100644
  ol.todo .how { font-size: 14px; color: var(--text-2); margin-top: 4px; }
  ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
  .opt { border: 2px solid var(--line); border-radius: var(--r-sm); padding: 3px 10px; font-size: 14px; font-weight: 600; background: var(--card); }
-@@ -104,40 +89,20 @@ ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+@@ -104,40 +88,20 @@ ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
  .stage.you a, .stage.done a { color: inherit; }
  .node:target { outline: 3px solid var(--clay); outline-offset: 2px; }
  ul.know { margin: 14px 0 0; padding: 0 0 0 20px; font-size: 16px; } ul.know li { margin: 4px 0; }
@@ -166,7 +169,7 @@ index 006f329..686d667 100644
  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
  /* checklist */
  .tablewrap { overflow-x: auto; }
-@@ -146,13 +111,9 @@ th, td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: ce
+@@ -146,13 +110,9 @@ th, td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: ce
  th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
  td.l, th.l { text-align: left; }
  .box { display: inline-flex; width: 22px; height: 22px; border-radius: var(--r-xs); border: 2px solid var(--line); align-items: center; justify-content: center; vertical-align: middle; }
@@ -180,7 +183,7 @@ index 006f329..686d667 100644
  ul.items { list-style: none; padding: 0; margin: 0; }
  ul.items li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
  ul.items li:last-child { border-bottom: 0; }
-@@ -160,6 +121,88 @@ ul.items li:last-child { border-bottom: 0; }
+@@ -160,6 +120,101 @@ ul.items li:last-child { border-bottom: 0; }
  a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
  @media (prefers-reduced-motion: reduce) { .wn-dot.live::after, .prog-move, .box.now { animation: none; } }
  @media (max-width: 600px) { main { padding: 0 12px 48px; } .card { padding: 16px; } .stage .n { font-size: 36px; } }
@@ -228,14 +231,27 @@ index 006f329..686d667 100644
 +ol.todo li:first-child :is(a,.how) { color: inherit; }
 +ol.todo .how { font-weight: 400; }
 +ol.todo .opt { color: var(--text); }
-+.stages { gap: 4px; margin: 0; }
-+.stage { display: flex; align-items: center; flex: 1 1 140px; gap: 6px; padding: 8px; border: 0; }
-+.stage .n { font: bold 26px/1 var(--display); }
-+.stage .ids { margin: 0 0 0 auto; }
-+.stage .ids a { min-width: min(2ch,100%); max-width: 100%; overflow-wrap: anywhere; }
++/* stage strip: a row per stage in a narrow window and a column per stage in a wide one, so a stage with many ids never stands taller than the one beside it */
++.stages { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 10px; margin: 0; }
++.stage { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 40px; padding: 6px 10px; border: 0; }
++.stage .n { font: bold 26px/1 var(--display); padding-top: 3px; text-align: right; }
 +.stage .lbl { font-size: 13px; }
++.stage .ids { margin: 0; min-height: 0; justify-content: flex-end; gap: 2px 10px; }
++.stage .ids a { min-width: min(2ch,100%); max-width: 100%; overflow-wrap: anywhere; }
 +.stage.zero { background: var(--soft); }
 +.stage.you { background: var(--clay); }
++@media (min-width: 860px) {
++  .stages { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
++  .stage { grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; }
++  .stage .n { text-align: left; } .stage .ids { justify-content: flex-start; margin-top: 4px; }
++}
++/* what to know now and the governing documents: a short note block and a row of small links, below the strip they explain */
++ul.know { list-style: none; margin: 10px 0 0; padding: 0; border-left: 3px solid var(--line); font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
++ul.know li { margin: 0; padding: 4px 0 4px 10px; } ul.know li + li { border-top: 1px dashed var(--line); }
++.refs { margin-top: 10px; gap: 5px 6px; align-items: center; font-size: 12px; }
++.refs span { color: var(--text-3); margin-right: 2px; }
++.refs a { border: 1px solid var(--line); border-radius: var(--r-xs); padding: 2px 8px; color: var(--text); text-decoration: none; }
++.refs a:hover { border-color: var(--clay); color: var(--clay); }
 +.grid2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); }
 +.flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(330px,100%),1fr)); gap: 12px; }
 +.node { display: grid; grid-template-columns: 80px 1fr; align-content: start; max-width: none; min-width: 0; padding: 0; border: 0; }
@@ -269,7 +285,16 @@ index 006f329..686d667 100644
  </style>
  </head>
  <body>
-@@ -205,7 +248,7 @@ const L10N = {
+@@ -196,7 +251,7 @@ const L10N = {
+     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `PR ${pr} 로 병합했습니다${sha}`,
+     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncStale: m => `실시간 동기화가 ${m}분째 멈췄습니다`, syncLive: a => `실시간 · ${a}`, syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
+     syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
+-    askHead: o => `${o}님이 지금 할 일`, calm: o => `지금 ${o}님이 할 일은 없습니다.`,
++    askHead: o => `${o}님이 지금 할 일`,
+     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
+     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
+     meta: (t, o, sha) => `${t} 진행 현황 · 허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
+@@ -205,7 +260,7 @@ const L10N = {
      legend: ["병합됨·병합 준비됨", "작업 중·PR 열림", "리뷰 중·위험 표시·승인 뒤 변경", "대기", "막힘·승인 대기·입력 대기"],
      checkH: "PR별 체크포인트: 칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
      decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
@@ -278,7 +303,16 @@ index 006f329..686d667 100644
      hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
      levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
      hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
-@@ -248,7 +291,7 @@ const L10N = {
+@@ -239,7 +294,7 @@ const L10N = {
+     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
+     syncDone: "Sync ended (done)", syncOff: "Live sync off", syncStale: m => `Live sync has been stopped for ${m} min`, syncLive: a => `Live · ${a}`, syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
+     syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
+-    askHead: o => `What ${o} needs to do now`, calm: o => `${o} has nothing to do right now.`,
++    askHead: o => `What ${o} needs to do now`,
+     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
+     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
+     meta: (t, o, sha) => `${t} progress · hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
+@@ -248,7 +303,7 @@ const L10N = {
      legend: ["Merged · ready", "Working · PR open", "In review · risk · changed after OK", "Waiting", "Blocked · needs OK · waiting for input"],
      checkH: "Checkpoints per PR: click a box to open the walkthrough or PR", thPr: "PR", thLane: "Lane",
      decidedH: "Decided so far", decidedNone: "Nothing decided yet",
@@ -287,7 +321,7 @@ index 006f329..686d667 100644
      hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
      levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
      hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
-@@ -265,7 +308,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
+@@ -265,7 +320,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
  const DEC = { open: "bad", watching: "watch", answered: "good" };
  const TONE = { active: "clay", support: "watch", done: "good" };
  const check = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
@@ -295,7 +329,7 @@ index 006f329..686d667 100644
  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
  const app = document.getElementById("app");
  const onMain = i => i.base === "main";
-@@ -406,14 +448,14 @@ function render() {
+@@ -406,14 +460,14 @@ function render() {
    };
    // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
    const todo = [
@@ -315,7 +349,7 @@ index 006f329..686d667 100644
    ];
    const todoN = todo.length || (S.ask ? 1 : 0);
    const headline = merged === prs.length && prs.length
-@@ -457,9 +499,9 @@ function render() {
+@@ -457,9 +511,9 @@ function render() {
      const tone = sig ? sig[0] : inReview ? "watch" : "clay";
      const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
@@ -327,7 +361,7 @@ index 006f329..686d667 100644
    }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
    // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
    const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
-@@ -491,21 +533,22 @@ function render() {
+@@ -491,21 +545,22 @@ function render() {
      const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
      const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
      const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
@@ -363,7 +397,7 @@ index 006f329..686d667 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -540,40 +583,63 @@ function render() {
+@@ -540,40 +595,63 @@ function render() {
    const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
    const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
    // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
@@ -384,8 +418,9 @@ index 006f329..686d667 100644
 +  const hero = !prs.length ? "" : `<div class="hero"><b class="pct" aria-hidden="true">${esc(pct)}%</b>${figs}${todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 5 ? esc(first.id) + " · " : ""}${first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : ""}${prog}</div>`;
    const asks = todoN
 -    ? `<div class="ask"><b>${T.askHead(esc(S.owner))}</b>${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map(t => `<li><span class="pill bad">${t.kind}</span> ${t.text}${t.links ? ` · ${t.links}` : ""}${t.opts ? `<div class="opts">${t.opts}</div>` : ""}<div class="how">${t.how}</div></li>`).join("")}</ol>` : ""}</div>`
+-    : allMerged || S.closed ? "" : `<div class="ask calm"><b>${T.calm(esc(S.owner))}</b></div>`;
 +    ? `<div class="requests" id="requests">${band("ask", T.askHead(esc(S.owner)) + " · " + todoN)}${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub${String(t.id || "").length > 3 ? " long" : ""}">${esc(t.id || String(k + 1).padStart(2, "0"))}<small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${t.opts ? `<div class="opts">${t.opts}</div>` : ""}<div class="how">${t.how}</div></div></li>`).join("")}</ol>` : ""}</div>`
-     : allMerged || S.closed ? "" : `<div class="ask calm"><b>${T.calm(esc(S.owner))}</b></div>`;
++    : "";
  
 -  app.innerHTML = `${prog}
 +  app.innerHTML = `<header class="top"><div class="identity">${identity ? `<b>${esc(identity)}</b><span>/</span>` : ""}${esc(S.title)}</div>

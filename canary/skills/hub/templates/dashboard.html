@@ -69,7 +69,6 @@ section { margin-top: 28px; }
 /* what the developer must do: a filled heading band over a bordered box */
 .ask { margin-top: 18px; padding: 20px; border: 2px solid var(--clay-strong); border-radius: var(--r-lg); background: var(--card); overflow: hidden; font-size: 17px; }
 .ask > b { display: block; margin: -20px -20px 14px; padding: 12px 20px; background: var(--clay-strong); color: var(--on-solid); font-size: 19px; font-weight: 800; }
-.ask.calm { border-color: var(--good); } .ask.calm > b { background: var(--good); margin-bottom: -20px; }
 /* the developer's to-do list: one row per thing only they can do */
 ol.todo { list-style: none; padding: 0; margin: 10px 0 0; counter-reset: todo; }
 ol.todo .how { font-size: 14px; color: var(--text-2); margin-top: 4px; }
@@ -165,14 +164,27 @@ ol.todo li:first-child .stub { background: var(--clay); }
 ol.todo li:first-child :is(a,.how) { color: inherit; }
 ol.todo .how { font-weight: 400; }
 ol.todo .opt { color: var(--text); }
-.stages { gap: 4px; margin: 0; }
-.stage { display: flex; align-items: center; flex: 1 1 140px; gap: 6px; padding: 8px; border: 0; }
-.stage .n { font: bold 26px/1 var(--display); }
-.stage .ids { margin: 0 0 0 auto; }
-.stage .ids a { min-width: min(2ch,100%); max-width: 100%; overflow-wrap: anywhere; }
+/* stage strip: a row per stage in a narrow window and a column per stage in a wide one, so a stage with many ids never stands taller than the one beside it */
+.stages { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 10px; margin: 0; }
+.stage { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 40px; padding: 6px 10px; border: 0; }
+.stage .n { font: bold 26px/1 var(--display); padding-top: 3px; text-align: right; }
 .stage .lbl { font-size: 13px; }
+.stage .ids { margin: 0; min-height: 0; justify-content: flex-end; gap: 2px 10px; }
+.stage .ids a { min-width: min(2ch,100%); max-width: 100%; overflow-wrap: anywhere; }
 .stage.zero { background: var(--soft); }
 .stage.you { background: var(--clay); }
+@media (min-width: 860px) {
+  .stages { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  .stage { grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; }
+  .stage .n { text-align: left; } .stage .ids { justify-content: flex-start; margin-top: 4px; }
+}
+/* what to know now and the governing documents: a short note block and a row of small links, below the strip they explain */
+ul.know { list-style: none; margin: 10px 0 0; padding: 0; border-left: 3px solid var(--line); font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+ul.know li { margin: 0; padding: 4px 0 4px 10px; } ul.know li + li { border-top: 1px dashed var(--line); }
+.refs { margin-top: 10px; gap: 5px 6px; align-items: center; font-size: 12px; }
+.refs span { color: var(--text-3); margin-right: 2px; }
+.refs a { border: 1px solid var(--line); border-radius: var(--r-xs); padding: 2px 8px; color: var(--text); text-decoration: none; }
+.refs a:hover { border-color: var(--clay); color: var(--clay); }
 .grid2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); }
 .flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(330px,100%),1fr)); gap: 12px; }
 .node { display: grid; grid-template-columns: 80px 1fr; align-content: start; max-width: none; min-width: 0; padding: 0; border: 0; }
@@ -240,7 +252,7 @@ const L10N = {
     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `PR ${pr} 로 병합했습니다${sha}`,
     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncStale: m => `실시간 동기화가 ${m}분째 멈췄습니다`, syncLive: a => `실시간 · ${a}`, syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
     syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
-    askHead: o => `${o}님이 지금 할 일`, calm: o => `지금 ${o}님이 할 일은 없습니다.`,
+    askHead: o => `${o}님이 지금 할 일`,
     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
     meta: (t, o, sha) => `${t} 진행 현황 · 허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
@@ -283,7 +295,7 @@ const L10N = {
     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
     syncDone: "Sync ended (done)", syncOff: "Live sync off", syncStale: m => `Live sync has been stopped for ${m} min`, syncLive: a => `Live · ${a}`, syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
     syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
-    askHead: o => `What ${o} needs to do now`, calm: o => `${o} has nothing to do right now.`,
+    askHead: o => `What ${o} needs to do now`,
     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
     meta: (t, o, sha) => `${t} progress · hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
@@ -600,7 +612,7 @@ function render() {
   const hero = !prs.length ? "" : `<div class="hero"><b class="pct" aria-hidden="true">${esc(pct)}%</b>${figs}${todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 5 ? esc(first.id) + " · " : ""}${first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : ""}${prog}</div>`;
   const asks = todoN
     ? `<div class="requests" id="requests">${band("ask", T.askHead(esc(S.owner)) + " · " + todoN)}${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub${String(t.id || "").length > 3 ? " long" : ""}">${esc(t.id || String(k + 1).padStart(2, "0"))}<small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${t.opts ? `<div class="opts">${t.opts}</div>` : ""}<div class="how">${t.how}</div></div></li>`).join("")}</ol>` : ""}</div>`
-    : allMerged || S.closed ? "" : `<div class="ask calm"><b>${T.calm(esc(S.owner))}</b></div>`;
+    : "";
 
   app.innerHTML = `<header class="top"><div class="identity">${identity ? `<b>${esc(identity)}</b><span>/</span>` : ""}${esc(S.title)}</div>
 <div class="pulse"><span>${T.rosterH} ${registered.size}${!stale && !liveMissing && !S.closed && syncM !== null ? ` · ${T.activity(nowRows.filter(r => r.live).length, waiting.length)}` : ""}</span><span>${hubAt} · ${sync}${syncErr}</span></div>

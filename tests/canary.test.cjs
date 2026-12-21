@@ -38,6 +38,16 @@ test("the preview dashboard keeps its header in view and the stable one stays as
   assert.doesNotMatch(read("skills/hub/templates/dashboard.html"), /class="top"|position: sticky/);
 });
 
+test("the preview dashboard's status block keeps one height per stage and says nothing when nothing is asked", () => {
+  const page = hub("templates/dashboard.html");
+  // A narrow window gives every stage a row of the shared grid; a wide one gives every stage a column of one row.
+  assert.match(page, /\.stage \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/);
+  assert.match(page, /@media \(min-width: 860px\) \{\n  \.stages \{ grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax\(0, 1fr\);/);
+  // The headline already says the developer has nothing to do, so no box repeats it.
+  assert.doesNotMatch(page, /calm/);
+  assert.match(page, /\.refs a \{ border: 1px solid var\(--line\);/);
+});
+
 test("each compaction hook sees only its own open hubs in the same repository", t => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vera-channels-"));
   t.after(() => fs.rmSync(work, {recursive:true, force:true}));
