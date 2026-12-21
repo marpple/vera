@@ -52,6 +52,6 @@ Every reviewer ([review.md](review.md), "Who") gets a model and effort too, chos
 ## Starting and recording
 
 - Pass both flags to `worker-start`: `--model <model> --effort <effort>`. Orca refuses `--effort` without `--model`, and refuses a level the model does not support; when it refuses the level, use the nearest level it accepts toward `high`.
-- On the Claude app, set `model` in `start_session`, and the effort only when the tool has a field for it. Without one the worker runs at the app's effort, a step up is a model step, and a step down is a model step for a mechanical or docs-only item and the baseline for any other.
+- On the Claude app, set `model` and `effort` in `start_session` ([claude-app.md](claude-app.md), "Starting a worker"). The tool takes only a level at or below the hub session's own effort, so a hub that runs below your choice passes its own, and that step on the effort axis becomes no step. When the tool has no `effort` field (an older app), the worker runs at the app's effort, a step up is a model step, and a step down is a model step for a mechanical or docs-only item and the baseline for any other.
 - Write `model` and `effort` into the item's `workers` row in `state.js`, with the receipt.
 - Log a choice that is not the baseline with its reason, in the worker-start line: "Started the N1 worker one effort level up (xhigh): migration". List these choices in the final report ([cleanup.md](cleanup.md)).

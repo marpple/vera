@@ -75,3 +75,14 @@ test("the start commands carry the choice and state.js records it", () => {
   assert.match(read("templates/state.js"), /model, effort \(bookkeeping, not rendered\): what the hub chose for this worker/);
   assert.match(rule, /Orca refuses `--effort` without `--model`/);
 });
+
+test("a worker on the Claude app gets the chosen effort, capped at the hub's own", () => {
+  // start_session has an effort field that takes a level at or below the calling session's (issue #187).
+  const app = read("references/claude-app.md");
+  assert.doesNotMatch(app, /The tool has no effort field/);
+  assert.match(app, /\| `effort` \| the level you choose for this item \(\[worker-model\.md\]\(worker-model\.md\)\)/);
+  assert.match(app, /`get_session` with `self` gives your own: pass the lower of the two/);
+  assert.match(rule, /On the Claude app, set `model` and `effort` in `start_session` \(\[claude-app\.md\]\(claude-app\.md\), "Starting a worker"\)/);
+  assert.match(rule, /takes only a level at or below the hub session's own effort/);
+  assert.match(rule, /When the tool has no `effort` field \(an older app\)/);
+});
