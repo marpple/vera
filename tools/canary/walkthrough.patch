@@ -1,8 +1,8 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 9f89835..3811fe7 100644
+index 07a2777..a165fd4 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
-@@ -138,6 +138,8 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
+@@ -141,6 +141,8 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
  
  ## Loop: each time Orca or the developer wakes you
  
@@ -33,7 +33,7 @@ index 2fa7833..acd1203 100644
  
  The developer may ask as many questions as they need, in any order, before the approval and after it (the page stays open to them until the merge). For each:
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index bccece8..873ba0c 100644
+index bccece8..0ad95a4 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -6,7 +6,7 @@
@@ -87,7 +87,7 @@ index bccece8..873ba0c 100644
  // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
  // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
  // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
-@@ -641,8 +644,110 @@ function focusWorker(req, res, id, token) {
+@@ -641,8 +644,127 @@ function focusWorker(req, res, id, token) {
    catch { focusing = false; end(502); }
  }
  
@@ -115,6 +115,23 @@ index bccece8..873ba0c 100644
 +    }
 +    return !answered(rounds.get(m.round), m);
 +  });
++}
++// PR requests from the walkthrough page that the hub has not answered yet, by item id: the ones the page itself still
++// counts (walkRequest below). A request alone approves nothing (references/walkthrough.md, "Walkthrough inbox"): the
++// dashboard says that the chat confirmation is still due. An unreadable request or round lists nothing, as before.
++function walkAsked(S) {
++  const asked = {};
++  const items = (S.autonomy || "low") === "low" ? arr(S.lanes).flatMap(l => arr(l.items))
++    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending) : [];
++  if (!items.length) return asked;
++  let mail = [];
++  try { mail = messages(); } catch {}
++  for (const m of mail) {
++    const i = m.action === "proceed" && m.level === "low" && items.find(x => x.walkthrough === m.round && x.reviewedDiff && x.reviewedDiff === m.diff);
++    if (!i) continue;
++    try { const d = roundData(m.round); if (d.head === m.head && !answered(d, m)) asked[i.id] = { round: m.round }; } catch {}
++  }
++  return asked;
 +}
 +function feedback(wait) {
 +  const s = readState();
@@ -199,7 +216,7 @@ index bccece8..873ba0c 100644
  // live.js stay off HTTP, where a page on another port of this machine could read them.
  function serve() {
    const http = require("http");
-@@ -656,6 +761,7 @@ function serve() {
+@@ -656,6 +778,7 @@ function serve() {
      let rel, url;
      try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
      catch { res.writeHead(400).end(); return; }
@@ -207,7 +224,7 @@ index bccece8..873ba0c 100644
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -702,6 +808,7 @@ async function syncPrs(S, errors) {
+@@ -702,6 +825,7 @@ async function syncPrs(S, errors) {
  }
  
  function writeLive(live) {
@@ -215,7 +232,25 @@ index bccece8..873ba0c 100644
    const tmp = `${LIVE}.${process.pid}.tmp`;
    fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -811,6 +918,8 @@ function unregister(S) {
+@@ -721,7 +845,7 @@ async function syncOnce(withGh) {
+   if (S.runtime === "claude-app") {
+     const prs = await readPrs();
+     const { workers, vera } = syncAppWorkers(S, errors);
+-    prev = { workers, prs, discovered: {}, hub: appPending(S, vera) };
++    prev = { workers, prs, discovered: {}, hub: appPending(S, vera), walkAsked: walkAsked(S) };
+     writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
+     return S;
+   }
+@@ -738,7 +862,7 @@ async function syncOnce(withGh) {
+   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
+   const workers = await syncWorkers(S, ps, discovered, errors);
+   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
+-  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub };
++  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S) };
+   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
+   writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
+   return S;
+@@ -811,6 +935,8 @@ function unregister(S) {
  
  if (require.main !== module) {
    module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, waitsOf, due, notification, notifier }; // loaded by tests: export the pure functions, start nothing
@@ -225,7 +260,7 @@ index bccece8..873ba0c 100644
    waitForWorkers(process.argv.includes("--now"));
  } else if (process.argv.includes("--once")) {
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index e1bc6f5..8890e95 100644
+index e1bc6f5..ff2545e 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -6,35 +6,29 @@
@@ -364,7 +399,7 @@ index e1bc6f5..8890e95 100644
     Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
  const L10N = {
    ko: {
-+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 요청", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", answer:"답변", confirm:"PR 생성을 요청합니다. 허브가 채팅에서 승인을 확인합니다. 병합은 별도입니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
++    actions: { ask:"질문", change:"수정 요청", proceed:"승인 요청", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브 대화에서 확인 필요", answer:"답변", confirm:"PR 생성을 요청합니다. 허브가 채팅에서 승인을 확인합니다. 병합은 별도입니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
      lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
      steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
      st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
@@ -380,7 +415,7 @@ index e1bc6f5..8890e95 100644
      prev: "← 이전", next: s => `다음: ${s} →`, end: "끝"
    },
    en: {
-+    actions: { ask:"Ask", change:"Request changes", proceed:"Request approval", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", answer:"Reply", confirm:"Request PR creation. The hub confirms approval in chat. Merging is separate.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
++    actions: { ask:"Ask", change:"Request changes", proceed:"Request approval", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"Confirm in the hub chat", answer:"Reply", confirm:"Request PR creation. The hub confirms approval in chat. Merging is separate.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
      lang: "en", pageTitle: "PR walkthrough", docTitle: (i, r) => `${i} walkthrough round ${r}`,
      steps: ["Purpose", "Structure", "Execution flow", "How it is built", "Tests", "Risks and review", "Q&A"],
      st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
@@ -501,7 +536,7 @@ index e1bc6f5..8890e95 100644
 +    (target.file != null || target.flow != null ? (!inbox.canOpen ? "" : btn("open")) + btn("copy") : "")+'</div>'+
 +    '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
 +    (inbox.ready ? btn("proceed") : "")+'</div><div role="status"></div>'+
-+    inbox.mail.map(m => '<p><b>'+t.wait+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
++    inbox.mail.map(m => '<p><b>'+(m.action === "proceed" ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
 +    (last && step() !== 7 ? '<p><a href="#7">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
 +  dock.querySelectorAll("button").forEach(b => b.onclick = async () => {
 +    const a = b.dataset.review, status = dock.querySelector('[role=status]');

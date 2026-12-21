@@ -110,3 +110,85 @@ test("a history-free checkout detects drift and can graduate one feature at a ti
   }
   assert.strictEqual(fs.readFileSync(path.join(dir, "skills/hub/VERSION"), "utf8"), stableVersion);
 });
+
+// A walkthrough page request approves nothing: the hub confirms it in chat. Until the hub answers, the sync names the
+// request in live.js, and the dashboard says that the chat confirmation is what is left.
+const walkItem = more => ({ id: "A4", title: "Title A4", status: "walk", phases: 4, base: "main", walkthrough: "A4-w1", reviewedDiff: "d1", ...more });
+const walkState = item => ({ title: "Notify", owner: "Dev", lang: "en", autonomy: "low", workers: [], decisions: [], log: [],
+  lanes: [{ name: "base", countsAsPr: true, items: [item] }] });
+
+test("the preview sync lists an unanswered page request for a PR and drops it once the hub answers or the item moves on", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-asked-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.copyFileSync(path.join(root, "canary/skills/hub/templates/sync.cjs"), path.join(dir, "sync.cjs"));
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e", at = Date.parse("2026-11-13T11:50:00Z");
+  const mail = (action, diff = "d1", level = "low") => {
+    fs.mkdirSync(path.join(dir, "walk-feedback"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "walk-feedback", id + ".json"), JSON.stringify({ id, at, round: "A4-w1", head: "abc1234", level, action, diff, text: "t" }));
+  };
+  const asked = (item, qa = [], more = {}, head = "abc1234") => {
+    fs.mkdirSync(path.join(dir, "walkthroughs"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "walkthroughs/A4-w1.js"), "window.HUB_WALK = " + JSON.stringify({ item: "A4", round: 1, head, qa }) + ";\n");
+    fs.writeFileSync(path.join(dir, "state.js"), "window.HUB_STATE = " + JSON.stringify({ ...walkState(item), ...more }) + ";\n");
+    execFileSync(process.execPath, ["sync.cjs", "--once"], { cwd: dir, stdio: "pipe", env: { ...process.env, PATH: path.dirname(process.execPath) } });
+    return JSON.parse(fs.readFileSync(path.join(dir, "live.js"), "utf8").replace(/^window\.HUB_LIVE = /, "").replace(/;\s*$/, "")).walkAsked;
+  };
+  assert.deepEqual(asked(walkItem()), {}, "no request");
+  mail("proceed");
+  const listed = { A4: { round: "A4-w1" } };
+  assert.deepEqual(asked(walkItem()), listed);
+  assert.deepEqual(asked(walkItem(), [], { runtime: "claude-app" }), listed, "on the Claude app too");
+  assert.deepEqual(asked(walkItem(), [{ q: "PR?", a: " ", feedbackId: id }]), listed, "an empty answer answers nothing");
+  assert.deepEqual(asked(walkItem(), [{ q: "PR?", a: "Confirmed in chat.", feedbackId: id }]), {}, "the hub answered");
+  assert.deepEqual(asked(walkItem({ status: "active" })), {}, "the item left the walkthrough");
+  assert.deepEqual(asked(walkItem({ walkApproved: "A4-w1" })), {}, "approved");
+  assert.deepEqual(asked(walkItem({ pr: 7 })), {}, "the PR is open");
+  assert.deepEqual(asked(walkItem({ reviewPending: true })), {}, "the review comes first");
+  assert.deepEqual(asked(walkItem(), [], { autonomy: "medium" }), {}, "the hub carries walkthroughs on");
+  assert.deepEqual(asked(walkItem(), [], {}, "def5678"), {}, "the round was written again at another head");
+  assert.deepEqual(asked(walkItem({ walkthrough: "A4-w2" })), {}, "a later round replaced it");
+  assert.deepEqual(asked(walkItem({ reviewedDiff: "d2" })), {}, "the reviewed code changed");
+  mail("proceed", "d1", "medium");
+  assert.deepEqual(asked(walkItem()), {}, "only a request sent at low asks for the PR");
+  mail("proceed", undefined);
+  assert.deepEqual(asked(walkItem({ reviewedDiff: undefined })), {}, "no reviewed code to ask about");
+  mail("ask");
+  assert.deepEqual(asked(walkItem()), {}, "a question is the hub's to answer");
+});
+
+test("the preview dashboard says a page request still waits for the chat confirmation", async () => {
+  const vm = require("node:vm");
+  const script = hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1];
+  const draw = async (lang, item, live, autonomy = "low") => {
+    const app = { innerHTML: "", querySelector: () => null }, ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {} };
+    ctx.window = ctx;
+    ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener() {},
+      head: { appendChild(el) {
+        const file = el.src.split("?")[0], v = file === "state.js" ? { ...walkState(item), lang, autonomy } : file === "live.js" ? live : undefined;
+        queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[file === "state.js" ? "HUB_STATE" : "HUB_LIVE"] = structuredClone(v); el.onload(); });
+      } } };
+    vm.createContext(ctx);
+    vm.runInContext(script, ctx);
+    for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
+    return app.innerHTML;
+  };
+  const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
+  const said = [/<small>Confirm in chat<\/small>/, /<span class="st">Confirm in chat<\/span>/, /A PR request came from the walkthrough page\. If you sent it, approve in the hub chat/];
+  const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
+  assert.match(plain, /approve or ask in the hub chat/);
+  for (const re of said) assert.doesNotMatch(plain, re);
+  const asked = await draw("en", walkItem(), live("A4-w1"));
+  for (const re of said) assert.match(asked, re);
+  assert.doesNotMatch(asked, /approve or ask in the hub chat/);
+  assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
+  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<span class="st">대화 확인 필요<\/span>/);
+  assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
+  // The walkthrough page's own line for a request it sent: the next step is the developer's, in the chat.
+  const page = hub("templates/walkthrough.html");
+  assert.match(page, /\(m\.action === "proceed" \? t\.waitChat : t\.wait\)/);
+  assert.match(page, /waitChat:"Confirm in the hub chat"/);
+  assert.match(page, /waitChat:"허브 대화에서 확인 필요"/);
+  for (const [why, item, l] of [["an older round", walkItem({ walkthrough: "A4-w2" }), live("A4-w1")], ["approved", walkItem({ status: "pr", walkApproved: "A4-w1" }), live("A4-w1")],
+    ["the hub carries walkthroughs", walkItem(), live("A4-w1")]])
+    for (const re of said) assert.doesNotMatch(await draw("en", item, l, why === "the hub carries walkthroughs" ? "medium" : "low"), re, why);
+});
