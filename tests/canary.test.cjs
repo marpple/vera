@@ -34,6 +34,8 @@ test("the preview dashboard keeps its header in view and the stable one stays as
   assert.match(page, /\.top \{ position: sticky; top: 0;/);
   // The three figures of the run sit in the header: progress, reached steps, merged pull requests.
   assert.match(page, /<b class="pct" aria-hidden="true">\$\{esc\(pct\)\}%<\/b>\$\{figs\}/);
+  // On the bar, merged work is yellow like the percentage, and work reached but not merged is the text colour.
+  assert.match(page, /\.prog-done \{ background: var\(--clay\); \}\n\.prog-move \{ background: var\(--text\); \}/);
   // A short window gives the header up, and a jump inside the page lands below it.
   assert.match(page, /@media \(max-height: 560px\) \{ \.top \{ position: static; \} \}/);
   assert.match(page, /scrollPaddingTop/);
@@ -51,6 +53,15 @@ test("the preview dashboard's status block keeps one height per stage and says n
   // The headline already says the developer has nothing to do, so no box repeats it.
   assert.doesNotMatch(page, /calm/);
   assert.match(page, /\.refs a \{ border: 1px solid var\(--line\);/);
+});
+
+test("the preview walkthrough keeps its header in view and offers the way back as a tab, not a text link", () => {
+  const page = hub("templates/walkthrough.html");
+  assert.match(page, /<header class="top"><div class="trail"><a class="back" href="dashboard\.html">\$\{T\.back\}<\/a>/);
+  assert.match(page, /\.top \{ position: sticky; top: 0;/);
+  assert.match(page, /\.trail \{ display: flex; align-items: stretch; min-height: 54px; \}/);
+  assert.match(page, /@media \(max-height: 560px\) \{ \.top \{ position: static; \} \}/);
+  assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /class="top"|class="back"/);
 });
 
 test("each compaction hook sees only its own open hubs in the same repository", t => {
