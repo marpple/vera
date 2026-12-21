@@ -17,4 +17,11 @@ async function until(what, fn, ms = 8000) {
   }
 }
 
-module.exports = { sleep, until };
+// A fake review page polls for the decision and parses it immediately. Never expose a partial file.
+function publishDecision(file, decision) {
+  const fs = require("node:fs");
+  fs.writeFileSync(file + ".tmp", JSON.stringify(decision));
+  fs.renameSync(file + ".tmp", file);
+}
+
+module.exports = { sleep, until, publishDecision };
