@@ -11,15 +11,6 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const CHECKSWAIT = path.join(__dirname, "..", "skills", "hub", "scripts", "checkswait.cjs");
-const GH = `#!/bin/sh
-echo "$*" >> "$GH_LOG"
-pwd -P > "$GH_DIR/cwd"
-n=$(wc -l < "$GH_LOG" | tr -d ' ')
-f="$GH_DIR/$n"; [ -f "$f" ] || f="$GH_DIR/last"
-[ -f "$f" ] || { echo "HTTP 502" >&2; exit 1; }
-[ "$(cat "$f")" = HANG ] && exec sleep 30
-cat "$f"
-`;
 const HEAD = "a".repeat(40), NEW = "b".repeat(40), T1 = "2026-12-20T10:00:00Z", T2 = "2026-12-20T10:05:00Z";
 const run = (name, conclusion = "SUCCESS", startedAt = T1) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, startedAt });
 const running = (name, status = "IN_PROGRESS") => ({ __typename: "CheckRun", name, status, conclusion: "", startedAt: T2 });
@@ -33,7 +24,7 @@ function setup(t) {
   const h = { root, repo: path.join(root, "repo"), bin: path.join(root, "bin"), dir: path.join(root, "gh"), log: path.join(root, "gh.log") };
   for (const d of [h.repo, h.bin, h.dir]) fs.mkdirSync(d);
   fs.writeFileSync(path.join(h.repo, "app.js"), "module.exports = 1;\n");
-  fs.writeFileSync(path.join(h.bin, "gh"), GH, { mode: 0o755 });
+  fs.symlinkSync(path.join(__dirname, "fixtures", "checks-gh.sh"), path.join(h.bin, "gh"));
   // The answers of the next run, in order: an object is JSON, a string is printed as it is, and none at all makes gh fail.
   h.answers = (...list) => {
     fs.rmSync(h.log, { force: true });
