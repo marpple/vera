@@ -28,7 +28,13 @@ function hub(t, name = "", beside = null) {
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   fs.writeFileSync(path.join(dir, "state.js"), STATE(false));
   fs.mkdirSync(path.join(dir, "transcripts"));
-  if (!beside) t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(top, { recursive: true, force: true }); });
+  if (!beside) t.after(async () => {
+    // Sending a signal does not mean the child has stopped writing in the folder.
+    const running = k => k.pid && k.exitCode === null && k.signalCode === null;
+    for (const k of kids.filter(running)) k.kill("SIGKILL");
+    await until("the hub processes to exit before cleanup", () => !kids.some(running));
+    fs.rmSync(top, { recursive: true, force: true });
+  });
   const start = (cycle = "100", env = {}, via = dir) => {
     const k = spawn(process.execPath, [path.join(via, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), ...env } });
     k.out = "";

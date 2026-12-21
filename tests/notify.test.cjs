@@ -157,7 +157,13 @@ test("the notifier is osascript on macOS, notify-send on Linux, and nothing else
 function hub(t, S) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "notify-")));
   const kids = [];
-  t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    // Sending a signal does not mean the child has stopped writing in the folder.
+    const running = k => k.pid && k.exitCode === null && k.signalCode === null;
+    for (const k of kids.filter(running)) k.kill("SIGKILL");
+    await until("the hub processes to exit before cleanup", () => !kids.some(running));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const write = s => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(s)};\n`);
   write(S);
