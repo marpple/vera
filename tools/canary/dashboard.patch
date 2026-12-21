@@ -37,7 +37,7 @@ index 9de1644..df9a641 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..9f4ca0b 100644
+index 006f329..88f53f9 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -382,7 +382,7 @@ index 006f329..9f4ca0b 100644
    : ST[i.status] ? [T.st[i.status], ST[i.status]] : [T.st.todo, ST.todo];
  const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `#${esc(i.pr)}`) : "";
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
-@@ -406,20 +477,22 @@ function render() {
+@@ -406,20 +477,24 @@ function render() {
    };
    // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
    const todo = [
@@ -405,12 +405,14 @@ index 006f329..9f4ca0b 100644
      ? T.headAllMerged(S.title, prs.length)
      : todoN ? T.headTodo(S.title, S.owner, todoN) : T.headNone(S.title, S.owner);
  
-+  // The header names the feature on its first line, so the headline below it says only what is true of it now.
-+  const cut = String(S.title) + ": ", head = headline.startsWith(cut) ? headline.charAt(cut.length).toUpperCase() + headline.slice(cut.length + 1) : headline;
++  // The header names the feature on its first line, so the headline below it says only what is true of it now. Only the
++  // all-merged sentence gets a capital: the others start with the owner's name, which stays as the hub wrote it.
++  const cut = String(S.title) + ": ", rest = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
++  const head = rest !== headline && merged === prs.length && prs.length ? rest.charAt(0).toUpperCase() + rest.slice(1) : rest;
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
    const signal = (w, item) => {
-@@ -457,9 +530,9 @@ function render() {
+@@ -457,9 +532,9 @@ function render() {
      const tone = sig ? sig[0] : inReview ? "watch" : "clay";
      const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
@@ -422,7 +424,7 @@ index 006f329..9f4ca0b 100644
    }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
    // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
    const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
-@@ -491,21 +564,22 @@ function render() {
+@@ -491,21 +566,22 @@ function render() {
      const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
      const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
      const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
@@ -458,7 +460,7 @@ index 006f329..9f4ca0b 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -514,14 +588,16 @@ function render() {
+@@ -514,14 +590,16 @@ function render() {
      return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
    }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
    const know = list(S.summary).slice(0, 3);
@@ -477,7 +479,7 @@ index 006f329..9f4ca0b 100644
    const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).slice(0, 6).map(r => refLink(r.href, r.label))];
    const sync = S.closed ? `<span class="pill idle">${T.syncDone}</span>`
      : liveMissing ? `<span class="pill idle">${T.syncOff}</span>`
-@@ -540,40 +616,63 @@ function render() {
+@@ -540,40 +618,63 @@ function render() {
    const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
    const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
    // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
