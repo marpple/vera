@@ -1,0 +1,11 @@
+{
+  "name": "vera-canary",
+  "version": "0.1.0",
+  "description": "Opt-in Vera preview with dashboard tickets and interactive walkthroughs",
+  "author": {
+    "name": "ddevkim"
+  },
+  "homepage": "https://github.com/marpple/vera",
+  "repository": "https://github.com/marpple/vera",
+  "license": "MIT"
+}

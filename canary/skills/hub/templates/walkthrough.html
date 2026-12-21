@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR walkthrough</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #101110; --card: #1c1e1b; --soft: #222420; --code-bg: #101110;
+  --text: #f5f4ed; --text-2: #d2d3ca; --text-3: #bcbeb5; --line: #40423d; --idle-bg: #30332d;
+  --band: #c7c8bf; --clay: #ffdc00; --clay-strong: #ffdc00; --clay-bg: #332f13;
+  --on-solid: #101110; --amber: #ffcc65; --on-amber: #101110;
+  --good: #85dfa1; --good-bg: #193523; --bad: #ff9487; --bad-bg: #41211e; --watch: #ffcc65; --watch-bg: #392d16;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --display: "DIN Condensed", "Arial Narrow", var(--sans);
+  --r-xs: 2px; --r-sm: 3px; --r-md: 3px; --r-lg: 4px; --r-full: 999rem;
+}
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.identity { display: flex; gap: 8px; align-items: baseline; padding: 16px 0 6px; font-weight: 750; }
+.identity b { color: var(--clay); flex: none; max-width: 48%; }
+.identity b::before { content: ""; display: inline-block; width: 4px; height: .75em; background: currentColor; box-shadow: 6px 0 currentColor; transform: skew(-21deg); margin: 0 14px 0 3px; }
+.identity span { color: var(--text-3); }
+main .band { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; background: var(--band); color: var(--bg); font: 800 17px/1.3 var(--sans); padding-right: 12px; }
+.band svg { flex: none; width: 54px; height: 42px; padding: 11px 15px; border-right: 1px dashed #62645c; }
+.band { position: relative; }
+.band::before, .band::after { content: ""; position: absolute; left: 48px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); }
+.band::before { top: -6px; }
+.band::after { bottom: -6px; }
+main .pill { border-radius: 2px; padding: 2px 6px; font-size: 12px; white-space: normal; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+main { max-width: 1200px; margin: 0 auto; padding: 0 20px 72px; }
+h1, h2 { margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(28px, 2vw + 16px, 42px); font-weight: 800; letter-spacing: -.035em; line-height: 1.15; margin-top: 24px; }
+h2 { font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.3; margin-bottom: 14px; }
+.meta { font-size: 14px; color: var(--text-2); border-bottom: 2px solid var(--text); padding: 12px 0; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card { background: var(--card); border: 2px solid var(--text); border-radius: var(--r-lg); padding: 24px; min-width: 0; }
+.num { font-size: 40px; font-weight: 800; letter-spacing: -.04em; line-height: 1; white-space: nowrap; }
+.pill { display: inline-block; border-radius: var(--r-full); padding: 2px 10px; font-size: 13px; font-weight: 700; }
+.good { color: var(--on-solid); background: var(--good); } .bad { color: var(--on-solid); background: var(--bad); } .watch { color: var(--on-amber); background: var(--amber); }
+.clay { color: var(--on-solid); background: var(--clay-strong); } .idle { color: var(--text); background: var(--idle-bg); }
+.ask { margin-top: 14px; padding: 14px 18px; border: 2px solid var(--clay-strong); background: var(--clay-bg); border-radius: var(--r-lg); }
+.ask b { color: var(--clay-strong); }
+.warnbar { border-color: var(--bad); background: var(--bad-bg); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 18px; }
+.tile .lbl { font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
+.tile .tag { font-size: 13px; color: var(--text-3); margin-top: 8px; }
+/* step path */
+.path { display: flex; flex-wrap: wrap; gap: 6px; margin: 22px 0 18px; padding: 0; list-style: none; }
+.path .step { flex: 1 1 120px; min-width: 0; }
+.path a { display: flex; gap: 8px; align-items: center; text-decoration: none; color: var(--text-2); border: 2px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; font-size: 14px; font-weight: 600; background: var(--card); }
+.path a .n { flex: 0 0 22px; height: 22px; border-radius: var(--r-full); background: var(--idle-bg); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+/* the step being read is filled */
+.path .on a { border-color: var(--clay-strong); background: var(--clay-strong); color: var(--on-solid); }
+.path .on a .n { background: var(--on-solid); color: var(--clay-strong); }
+.path .count { margin-left: auto; font-size: 12px; color: var(--text-3); } .path .on .count { color: inherit; }
+.nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; }
+button { font: 700 16px var(--sans); border-radius: var(--r-md); padding: 10px 16px; cursor: pointer; background: var(--card); color: var(--text); border: 2px solid var(--line); }
+button.main { background: var(--clay-strong); color: var(--on-solid); border-color: var(--clay-strong); }
+button:disabled { opacity: .4; cursor: default; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px,100%), 1fr)); gap: 12px; }
+ul.items { list-style: none; padding: 0; margin: 0; }
+ul.items li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+ul.items li:last-child { border-bottom: 0; }
+.lbl2 { font-size: 13px; color: var(--text-2); font-weight: 700; margin-bottom: 8px; }
+.sid { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--clay-strong); margin-right: 6px; }
+.mono { font-family: var(--mono); font-size: 13px; }
+a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+/* execution flow: nodes on the left, the selected node's code on the right */
+.flowwrap { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .flowwrap { grid-template-columns: minmax(0, 1fr); } }
+.fnodes { list-style: none; padding: 0; margin: 0; position: relative; }
+.fnode { display: flex; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border-radius: var(--r-md); font: 15px/1.4 var(--sans); }
+.fnode .n { flex: 0 0 24px; height: 24px; border-radius: var(--r-full); background: var(--idle-bg); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+.where { display: block; font-family: var(--mono); font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.fnode.on { border-color: var(--clay); background: var(--clay-bg); }
+.fnode.on .n { background: var(--clay-strong); color: var(--on-solid); }
+.codehead { font-family: var(--mono); font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
+.code { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 0; overflow-x: auto; font: 13px/1.6 var(--mono); }
+.code .row { display: flex; white-space: pre; }
+.code .ln { flex: 0 0 48px; text-align: right; padding-right: 12px; color: var(--text-3); user-select: none; }
+.code .src { padding-right: 16px; }
+.note { margin-top: 10px; }
+/* tables and bars */
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border-bottom: 1px solid var(--line); padding: 9px 8px; text-align: left; vertical-align: top; }
+th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
+.bars { display: grid; gap: 10px; }
+.barrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.barlabel { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.bartrack { display: flex; height: 14px; border-radius: var(--r-full); background: var(--idle-bg); overflow: hidden; }
+.bar.add { background: var(--good); } .bar.del { background: var(--bad); }
+.qa { border-left: 3px solid var(--line); padding-left: 14px; margin-bottom: 16px; }
+.qa .q { font-weight: 600; }
+.qa .refs { margin-top: 8px; display:flex; flex-wrap:wrap; gap:4px 12px; }
+.qa .refs a { padding:5px 0; color:var(--clay); text-underline-offset:4px; overflow-wrap:anywhere; }
+.qa:last-child { margin-bottom:0; }
+/* where this PR sits in the feature */
+.lanes { display: grid; gap: 10px; }
+.lane-h { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chip { border: 2px solid var(--line); border-radius: var(--r-md); padding: 6px 10px; font-size: 13px; line-height: 1.35; max-width: 240px; text-decoration: none; color: var(--text); background: var(--card); }
+.chip.here { border-color: var(--clay); background: var(--clay-bg); }
+.chip.done { border-color: var(--good); }
+.chip .cid { font-weight: 600; margin-right: 4px; }
+.chip .st { display: block; font-size: 12px; color: var(--text-3); }
+.sep { color: var(--text-3); }
+.rounds a, .rounds b { margin-left: 6px; }
+/* structure map: one row per layer, links drawn over it */
+.mapwrap { position: relative; }
+.mapwrap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.layer { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; padding: 22px 0; border-bottom: 1px dashed var(--line); }
+.layer:last-of-type { border-bottom: 0; }
+.layer .lname { font-size: 13px; color: var(--text-2); font-weight: 600; }
+.layer .lnodes { display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-around; }
+.mnode { position: relative; z-index: 1; text-align: left; padding: 8px 12px; border-radius: var(--r-md); font: 14px/1.35 var(--sans); max-width: 240px; }
+.mnode.new { border: 2px solid var(--good); } .mnode.changed { border: 2px solid var(--clay); } .mnode.existing { border: 1.5px dashed var(--line); color: var(--text-2); }
+.mnode.on { background: var(--clay-bg); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+/* per-file diff */
+.frow { width: 100%; text-align: left; padding: 8px 10px; border-radius: var(--r-md); font: 14px/1.4 var(--sans); display: block; }
+.frow.on { border-color: var(--clay); background: var(--clay-bg); }
+.code .row.add { background: var(--good-bg); } .code .row.del { background: var(--bad-bg); }
+.code .row.hunk { color: var(--text-3); background: var(--idle-bg); }
+.code .ln2 { flex: 0 0 44px; text-align: right; padding-right: 8px; color: var(--text-3); user-select: none; }
+@media (max-width: 600px) { main { padding: 0 12px 48px; } .card { padding: 16px; } }
+
+#reviewDock, #composer { background:#131512; color:#f4f4ee; padding:16px; border:0; border-top:3px solid #ffdc00; overflow-wrap:anywhere }
+/* The live review surface uses one accent for the current step and its actions. */
+main :is(.card,.meta) { border-width:1px; border-color:var(--line) }
+main .codehead button { border:0; padding:6px 0; font:inherit; color:var(--clay-strong); text-align:left; overflow-wrap:anywhere }
+#reviewDock { margin:20px auto 0 }
+#reviewDock .commands { margin-top:6px }
+#reviewDock button, #composer button { border-radius:3px }
+@media(max-width:460px) {
+  #reviewDock { padding:12px }
+  #reviewDock button { font-size:14px; padding-inline:6px }
+  #reviewDock .commands button { flex-basis:auto }
+}
+#composer { width:min(92vw,480px) }
+#composer::backdrop { background:#000b }
+#composer textarea { width:100%; background:#20231e; color:inherit; padding:10px; font:inherit; margin-bottom:12px }
+.context,.commands { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.context code { flex:1; min-width:90px; font-size:13px }
+#reviewDock button,#composer button { background:transparent; border:0; color:#f4f4ee; min-height:44px; padding:4px 10px; font:inherit; cursor:pointer }
+#reviewDock .commands button,#composer button { background:#30332d; flex:1; font-weight:650 }
+#reviewDock button[data-review=ask],#composer button:last-child { background:#ffdc00; color:#101110 }
+#reviewDock :is(a,b),#reviewDock .context button,#composer b { color:#ffdc00 }
+#reviewDock button:hover,#composer button:hover { outline:1px solid #ffdc00 }
+#reviewDock p { margin:12px 0 0; font-size:14px; white-space:pre-wrap }
+#reviewDock [role=status]:not(:empty),#composer [role=alert]:not(:empty) { margin:10px 0 }
+.code button.ln { border:0; font:inherit; background:none; cursor:pointer; min-height:28px;padding-block:0 }
+.code .row.cited, .code .row:has([aria-pressed=true]) { background:#ffdc002b; border-left:3px solid var(--clay); }
+.code .row.cited .ln, .code button.ln[aria-pressed=true] { color:var(--clay); font-weight:700; flex-basis:45px; }
+.code .row:has(button) { align-items:center }
+main .card { padding: 16px; border: 0; }
+main .meta { font-size: 13px; gap: 6px; }
+main .tiles { gap: 4px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.tile .num { font: bold 32px/1 var(--display); color: var(--clay); white-space: normal; }
+.path a { border-width: 1px; }
+@media(max-width: 640px) {
+  .path a { height: 100%; }
+  main .tiles { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  main .tile { padding: 12px; }
+  .evidence :is(table,tbody,tr,td) { display: block; min-width: 0; width: auto; }
+  .evidence thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .evidence td { border: 0; padding: 4px 0; }
+  .evidence tr + tr { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<div style="color:#ffdc00;background:#101110;padding:6px 16px;font:700 11px monospace;letter-spacing:.12em;text-align:center">VERA CANARY</div>
+<main id="app"></main><aside id="reviewDock" hidden></aside><dialog id="composer"></dialog>
+<script>
+/* Fixed renderer for one PR walkthrough. Never edit this file: the worker writes walkthroughs/<id>-w<n>.js, the hub
+   appends the review result and Q&A to it, and walkcheck.cjs writes <id>-w<n>.diff.js beside it. state.js (the hub's),
+   with archive.js under it, gives the PR's place in the feature. Open as walkthrough.html?w=<id>-w<n>#<step>.
+   Everything is re-read every 5 s. */
+const POLL_MS = 5000;
+/* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
+   Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
+const L10N = {
+  ko: {
+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 요청", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", answer:"답변", confirm:"PR 생성을 요청합니다. 허브가 채팅에서 승인을 확인합니다. 병합은 별도입니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
+    lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
+    steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
+    st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
+    map: { new: "새로 만든 것", changed: "고친 것", existing: "그대로 쓰는 것" },
+    owner: o => `<b>${o}</b>님: `, latest: "최신 회차 보기", approved: "이 회차를 승인했습니다.", mergedDot: "병합됨.",
+    changedLater: " 승인 뒤 코드가 바뀌었습니다.", askAnytime: " 궁금한 점은 언제든 허브 대화에서 물어보세요.", older: "이전 회차입니다.",
+    afterMerged: "워크스루 승인 뒤 바뀐 코드를 보여 주는 회차입니다.",
+    afterOpen: `워크스루를 승인한 뒤 코드가 바뀌었습니다. 1단계의 "승인 뒤 바뀐 코드"를 보고 병합 승인 때 함께 판단해 주세요.`,
+    hubReview: "독립 리뷰를 통과하면 허브가 PR 생성을 진행합니다. 이 단계에서는 별도 승인이 필요하지 않습니다.",
+    walkAsk: `일곱 단계를 보고 허브 대화에서 질문하거나, 이해했으면 <b>"PR 올려"</b> 로 승인해 주세요.`,
+    prOpen: pr => `${pr} 은 이미 열려 있고, 승인 전에는 병합하지 않습니다.`, noPrYet: "승인 전에는 PR 이 만들어지지 않습니다.",
+    pending: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 PR 생성 승인을 요청합니다.",
+    removed: "삭제", positionH: "전체 기능에서 이 PR 의 자리", walkLink: "워크스루 보기",
+    changedAfter: "승인 뒤 바뀐 코드", changedSince: r => `${r}회차 이후 바뀐 것`,
+    specH: "이 PR 이 구현하는 명세", whyH: "왜 필요한가", afterH: "병합 뒤 달라지는 것", notHereH: "다른 PR 이 맡는 것",
+    noMapChange: "구조 변화 없음", noMap: "이 회차에는 구조 지도가 없습니다.", noFlow: "동작 변화 없음",
+    diffOld: "이전 형식의 회차라 변경 내용이 없습니다. PR 화면에서 보세요.",
+    diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck 를 돌리면 나타납니다.",
+    diffOmitted: n => `변경이 ${n}줄이라 여기서는 생략합니다. PR 화면에서 보세요.`,
+    diffBinary: "글자가 아닌 파일이라 내용을 보여 줄 수 없습니다.", diffMode: "내용은 그대로이고 파일 속성만 바뀌었습니다.",
+    designH: "이렇게 만든 이유", rejected: "택하지 않은 안: ", none: "없음", dataH: "새로 저장하는 것", safe: "배포된 코드와 함께 안전한 이유: ",
+    filesH: n => `바뀐 파일 ${n}개 (누르면 아래에 변경 내용이 나옵니다)`, diffH: f => `${f} 의 변경 내용 (초록은 추가, 빨강은 삭제)`,
+    th: ["명세", "시험", "확인하는 것", "구현 전 실패"], injH: "일부러 고장 낸 실험", failed: t => `${t} 실패`, verifyH: "최종 머리에서 돌린 전체 검증",
+    risksH: "위험한 곳과 막는 장치", unverifiedH: "확인하지 못한 것", followupsH: "후속 작업",
+    reviewH: "독립 리뷰 (이 코드를 쓰지 않은 리뷰어가 본 결과)", reviewRound: (r, pass) => `${r}회차 ${pass ? "통과" : "수정 요청"}`,
+    blocking: "고쳐야 함", note: "참고", fix: "처리: ", noFindings: "지적 없음", noReview: "아직 리뷰 결과가 없습니다.",
+    noQa: "아직 질문이 없습니다. 허브 대화에서 무엇이든 물어보세요.",
+    badAddress: "주소가 올바르지 않습니다. walkthrough.html?w=&lt;작업 id&gt;-w&lt;회차&gt; 로 여세요.",
+    noWalk: id => `walkthroughs/${id}.js 를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
+    back: "← 진행 현황", metaTitle: (i, r) => `PR 워크스루 · ${i} ${r}회차`, rounds: "회차",
+    broken: "데이터 파일을 읽지 못했습니다(문법 오류). 마지막으로 읽은 내용을 보여 줍니다.",
+    tFiles: "바뀐 파일", count: n => `${n}개`, tAdded: "추가한 줄", tRemoved: n => `삭제 ${n}줄`, tTests: "명세를 증명하는 시험",
+    tReview: "독립 리뷰", passed: "통과", fixing: "수정 중", waiting: "대기", round: r => `${r}회차`,
+    prev: "← 이전", next: s => `다음: ${s} →`, end: "끝"
+  },
+  en: {
+    actions: { ask:"Ask", change:"Request changes", proceed:"Request approval", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", answer:"Reply", confirm:"Request PR creation. The hub confirms approval in chat. Merging is separate.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
+    lang: "en", pageTitle: "PR walkthrough", docTitle: (i, r) => `${i} walkthrough round ${r}`,
+    steps: ["Purpose", "Structure", "Execution flow", "How it is built", "Tests", "Risks and review", "Q&A"],
+    st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
+    map: { new: "New", changed: "Changed", existing: "Used as is" },
+    owner: o => `<b>${o}</b>: `, latest: "See the latest round", approved: "You approved this round.", mergedDot: "Merged.",
+    changedLater: " The code changed after approval.", askAnytime: " Ask anything in the hub chat at any time.", older: "This is an earlier round.",
+    afterMerged: "This round shows the code that changed after the walkthrough was approved.",
+    afterOpen: `The code changed after you approved the walkthrough. Read "Changed after approval" in step 1 and weigh it when you approve the merge.`,
+    hubReview: "After independent review passes, the hub proceeds with PR creation. No approval is needed at this step.",
+    walkAsk: `Read the seven steps and ask in the hub chat, or once it is clear, approve with <b>"open the PR"</b>.`,
+    prOpen: pr => `${pr} is already open and is not merged before you approve.`, noPrYet: "The PR is not created before you approve.",
+    pending: "Once the independent review passes, the hub explains this page and asks you to approve opening the PR.",
+    removed: "Removed", positionH: "Where this PR sits in the feature", walkLink: "Walkthrough",
+    changedAfter: "Changed after approval", changedSince: r => `Changed since round ${r}`,
+    specH: "Spec lines this PR implements", whyH: "Why it is needed", afterH: "What changes after the merge", notHereH: "What other PRs do",
+    noMapChange: "No change in structure", noMap: "This round has no structure map.", noFlow: "No change in behaviour",
+    diffOld: "This round uses an older format and has no diff. See it on the PR page.",
+    diffNotYet: "The diff of this file is not made yet. It appears when the hub runs walkcheck.",
+    diffOmitted: n => `The diff has ${n} lines, so it is left out here. See it on the PR page.`,
+    diffBinary: "This is not a text file, so its content cannot be shown.", diffMode: "The content is the same; only the file mode changed.",
+    designH: "Why it is built this way", rejected: "Not chosen: ", none: "None", dataH: "What it now stores", safe: "Why it is safe with the deployed code: ",
+    filesH: n => `${n} ${n === 1 ? "file" : "files"} changed (click one to see its diff below)`, diffH: f => `Diff of ${f} (green is added, red is removed)`,
+    th: ["Spec", "Test", "What it checks", "Failure before the code"], injH: "Broken on purpose", failed: t => `${t} failed`, verifyH: "Full check on the final head",
+    risksH: "Risky areas and their guards", unverifiedH: "Not verified", followupsH: "Follow-ups",
+    reviewH: "Independent review (by a reviewer who did not write this code)", reviewRound: (r, pass) => `Round ${r} ${pass ? "passed" : "changes requested"}`,
+    blocking: "Must fix", note: "Note", fix: "Fix: ", noFindings: "No findings", noReview: "No review result yet.",
+    noQa: "No questions yet. Ask anything in the hub chat.",
+    badAddress: "This address is not valid. Open it as walkthrough.html?w=&lt;item id&gt;-w&lt;round&gt;.",
+    noWalk: id => `Could not read walkthroughs/${id}.js. Check that the file exists and has no syntax error.`,
+    back: "← Progress", metaTitle: (i, r) => `PR walkthrough · ${i} round ${r}`, rounds: "Rounds",
+    broken: "Could not read the data file (syntax error). Showing the last good read.",
+    tFiles: "Files changed", count: n => `${n}`, tAdded: "Lines added", tRemoved: n => `${n} removed`, tTests: "Tests that prove the spec",
+    tReview: "Independent review", passed: "Passed", fixing: "Fixing", waiting: "Waiting", round: r => `Round ${r}`,
+    prev: "← Back", next: s => `Next: ${s} →`, end: "End"
+  }
+};
+let T = L10N.ko;
+const ID_RE = /^[A-Za-z0-9_-]+-w\d+$/;
+const app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const arr = x => Array.isArray(x) ? x : [];
+const id = new URLSearchParams(location.search).get("w") || "";
+let D = null, S = null, DIFF = null, broken = false, sel = 0, selNode = "", selFile = "", lastKey = "", raw = null, A = null;
+
+// archive.js (scripts/archive.cjs) holds the fields a merged item's stub in state.js no longer carries: the page reads the
+// item as its archived fields with the stub's over them. Without archive.js, state.js as it is.
+const withArchive = (s, a) => {
+  if (!s || !a) return s;
+  const items = a.items && typeof a.items === "object" ? a.items : {};
+  const own = i => i && typeof i === "object" && Object.prototype.hasOwnProperty.call(items, i.id);
+  return { ...s, lanes: arr(s.lanes).map(l => l && Array.isArray(l.items) ? { ...l, items: l.items.map(i => own(i) ? Object.assign({}, items[i.id], i) : i) } : l) };
+};
+
+const step = () => Math.min(Math.max(parseInt(location.hash.slice(1), 10) || 1, 1), T.steps.length);
+const go = n => { location.hash = "#" + Math.min(Math.max(n, 1), T.steps.length); };
+
+// Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error), undefined when it is missing.
+function load(src, global) {
+  return new Promise(res => {
+    window[global] = undefined;
+    const s = document.createElement("script");
+    s.src = `${src}?t=${Date.now()}`;
+    s.onload = () => { s.remove(); res(window[global] ?? null); };
+    s.onerror = () => { s.remove(); res(undefined); };
+    document.head.appendChild(s);
+  });
+}
+
+const allItems = () => arr(S && S.lanes).flatMap(l => arr(l.items));
+const me = () => allItems().find(i => i.id === (D && D.item)) || null;
+const walkHref = (w, n) => ID_RE.test(String(w || "")) ? `walkthrough.html?w=${w}${n ? "#" + n : ""}` : "";
+const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">PR #${esc(i.pr)}</a>` : `PR #${esc(i.pr)}`) : "";
+
+function codeBlock(f) {
+  const start = Number(f.line) || 1;
+  const rows = String(f.code ?? "").replace(/\n$/, "").split("\n")
+    .map((l, k) => `<div class="row${selectedLine === start + k ? " cited" : ""}"><span class="ln">${start + k}</span><span class="src">${esc(l)}</span></div>`).join("");
+  return `<div class="codehead">${esc(f.file)}:${esc(selectedLine || start)}</div><div class="code">${rows}</div>`;
+}
+const where = f => f.file ? `<span class="where">${esc(f.file)}${f.line ? ":" + esc(f.line) : ""}</span>` : "";
+
+// What the developer should do with this page now, from the item's state in state.js.
+function hubReviews(i) {
+  return i?.status === "walk" && ["medium", "high"].includes(S?.autonomy);
+}
+
+function banner() {
+  const i = me(), owner = T.owner(esc(D.owner));
+  const merged = i && i.status === "merged";
+  const latest = i && i.walkthrough && i.walkthrough !== id && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
+  if (i && i.walkApproved === id)
+    return `<div class="ask">${T.approved} ${prLink(i)} ${merged ? T.mergedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}</div>`;
+  if (latest) return `<div class="ask">${T.older}${latest}</div>`;
+  if (D.afterApproval)
+    return merged ? `<div class="ask">${T.afterMerged} ${prLink(i)} ${T.mergedDot}</div>`
+      : `<div class="ask warnbar">${owner}${T.afterOpen} ${prLink(i)}</div>`;
+  if (hubReviews(i)) return `<div class="ask">${T.hubReview} ${prLink(i)}</div>`;
+  if (i && i.status === "walk")
+    return `<div class="ask">${owner}${i.pr ? T.prOpen(prLink(i)) : T.walkAsk + " " + T.noPrYet}</div>`;
+  return `<div class="ask">${T.pending}</div>`;
+}
+
+function changeItem(c) {
+  if (typeof c === "string") return `<li>${esc(c)}</li>`;
+  return `<li><b>${esc(c.what)}</b>${c.removed ? ` <span class="pill bad">${T.removed}</span>` : ""}${where(c)}${c.why ? `<div style="color:var(--text-2)">${esc(c.why)}</div>` : ""}</li>`;
+}
+
+function position() {
+  const lanes = arr(S && S.lanes).filter(l => arr(l.items).length);
+  if (!lanes.length) return "";
+  return `<div class="card" style="margin-top:12px"><div class="lbl2">${T.positionH}${S.title ? `: ${esc(S.title)}` : ""}</div><div class="lanes">${lanes.map(l => `<div><div class="lane-h">${esc(l.name)}</div><div class="chips">${arr(l.items).map(i => {
+    const href = i.id === D.item ? "" : walkHref(i.walkthrough);
+    const cls = `chip${i.id === D.item ? " here" : ""}${i.status === "merged" ? " done" : ""}`;
+    const inner = `<span class="cid">${esc(i.id)}</span>${esc(i.title)}<span class="st">${esc(hubReviews(i) ? T.st.review : T.st[i.status] || T.st.todo)}${i.pr ? ` · #${esc(i.pr)}` : ""}${href ? ` · ${T.walkLink}` : ""}</span>`;
+    return href ? `<a class="${cls}" href="${href}">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
+  }).join('<span class="sep">→</span>')}</div></div>`).join("")}</div></div>`;
+}
+
+function stepPurpose() {
+  const p = D.purpose || {};
+  const changes = arr(D.changes);
+  return `
+${changes.length ? `<div class="card" style="margin-bottom:12px"><div class="lbl2">${D.afterApproval ? T.changedAfter : T.changedSince(esc((D.round || 2) - 1))}</div><ul class="items">${changes.map(changeItem).join("")}</ul></div>` : ""}
+<div class="grid2">
+  <div class="card"><div class="lbl2">${T.specH}</div><ul class="items">${arr(p.spec).map(s => `<li><span class="sid">${esc(s.id)}</span>${esc(s.text)}</li>`).join("")}</ul></div>
+  <div class="card"><div class="lbl2">${T.whyH}</div><p style="margin:0 0 12px"><b>${esc(p.why)}</b></p>
+    <div class="lbl2">${T.afterH}</div><p style="margin:0 0 12px">${esc(p.after)}</p>
+    ${arr(p.notHere).length ? `<div class="lbl2">${T.notHereH}</div><ul class="items">${arr(p.notHere).map(n => `<li><b>${esc(n.item)}</b> ${esc(n.what)}</li>`).join("")}</ul>` : ""}</div>
+</div>${position()}`;
+}
+
+function stepMap() {
+  const m = D.map || {}, nodes = arr(m.nodes), links = arr(m.links);
+  if (!nodes.length) return `<div class="card">${D.map ? T.noMapChange : T.noMap}</div>`;
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  if (!byId[selNode]) selNode = (nodes.find(n => n.state !== "existing") || nodes[0]).id;
+  const n = byId[selNode];
+  const role = (arr(D.files).find(f => f.path === n.file) || {}).role;
+  const rel = links.filter(l => l.from === n.id || l.to === n.id);
+  return `
+<div class="card"><div class="mapwrap" id="map"><svg id="wires"></svg>${arr(m.layers).map(L => `<div class="layer"><div class="lname">${esc(L)}</div><div class="lnodes">${nodes.filter(x => x.layer === L).map(x => `<button class="mnode ${esc(x.state)}${x.id === selNode ? " on" : ""}" data-n="${esc(x.id)}">${esc(x.label)}</button>`).join("")}</div></div>`).join("")}</div>
+<div class="legend"><span class="pill good">${T.map.new}</span><span class="pill clay">${T.map.changed}</span><span class="pill idle">${T.map.existing}</span></div></div>
+<div class="card" style="margin-top:12px"><div class="lbl2">${esc(T.map[n.state] || "")}</div><b>${esc(n.label)}</b>${where(n)}${role ? `<div>${esc(role)}</div>` : ""}
+  ${rel.length ? `<ul class="items" style="margin-top:8px">${rel.map(l => `<li>${esc((byId[l.from] || {}).label)} → ${esc((byId[l.to] || {}).label)}${l.label ? `<div style="color:var(--text-2)">${esc(l.label)}</div>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
+}
+
+// Draws one arrow per link over the map, from the box positions the browser laid out.
+function wire() {
+  const box = document.getElementById("map"), svg = document.getElementById("wires");
+  if (!box || !svg) return;
+  const o = box.getBoundingClientRect();
+  const at = nid => { const el = box.querySelector(`[data-n="${CSS.escape(nid)}"]`); return el ? el.getBoundingClientRect() : null; };
+  const lines = arr(D.map && D.map.links).map(l => {
+    const a = at(l.from), b = at(l.to);
+    if (!a || !b) return "";
+    const hot = l.from === selNode || l.to === selNode;
+    let x1 = a.left + a.width / 2, y1, x2 = b.left + b.width / 2, y2;
+    if (Math.abs(a.top - b.top) < 8) { y1 = y2 = a.top + a.height / 2; x1 = a.left < b.left ? a.right : a.left; x2 = a.left < b.left ? b.left : b.right; }
+    else if (a.top < b.top) { y1 = a.bottom; y2 = b.top; } else { y1 = a.top; y2 = b.bottom; }
+    return `<line x1="${x1 - o.left}" y1="${y1 - o.top}" x2="${x2 - o.left}" y2="${y2 - o.top}" stroke="${hot ? "var(--clay-strong)" : "var(--text-3)"}" stroke-width="${hot ? 2 : 1.2}" marker-end="url(#${hot ? "ah" : "a"})"/>`;
+  }).join("");
+  const head = (k, c) => `<marker id="${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`;
+  svg.innerHTML = `<defs>${head("a", "var(--text-3)")}${head("ah", "var(--clay-strong)")}</defs>${lines}`;
+}
+
+function stepFlow() {
+  const flow = arr(D.flow);
+  if (!flow.length) return `<div class="card">${T.noFlow}</div>`;
+  if (sel >= flow.length) sel = 0;
+  const f = flow[sel];
+  if (selectedLine && !includesLine(f, selectedLine)) selectedLine = null;
+  const edges = arr(D.edges);
+  return `
+<div class="flowwrap">
+  <ol class="fnodes">${flow.map((x, k) => `<li><button class="fnode${k === sel ? " on" : ""}" data-k="${k}"><span class="n">${k + 1}</span><span>${esc(x.title)}${where(x)}</span></button></li>`).join("")}</ol>
+  <div class="card">${f.file && f.code ? codeBlock(f) : ""}${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}</div>
+</div>
+${edges.length ? `<div class="grid2" style="margin-top:12px">${edges.map(e => `<div class="card"><div class="lbl2">${esc(e.name)}</div><ul class="items">${arr(e.steps).map(s => `<li>${esc(s.title)}${where(s)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}`;
+}
+
+function diffBlock(path) {
+  const stale = DIFF && D.head && DIFF.head && !String(D.head).startsWith(DIFF.head) && !String(DIFF.head).startsWith(D.head);
+  const f = DIFF && !stale ? arr(DIFF.files).find(x => x.path === path) : null;
+  if (!f) return `<p style="color:var(--text-2)">${D.map === undefined ? T.diffOld : T.diffNotYet}</p>`;
+  if (f.omitted) return `<p style="color:var(--text-2)">${T.diffOmitted(esc(f.omitted))}</p>`;
+  if (!Array.isArray(f.lines)) return `<p style="color:var(--text-2)">${f.note === "binary" ? T.diffBinary : T.diffMode}</p>`;
+  let a = 0, b = 0;
+  const rows = f.lines.map(x => {
+    const l = String(x ?? "");
+    const h = l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (h) { a = Number(h[1]); b = Number(h[2]); return `<div class="row hunk"><span class="ln2"></span><span class="ln2"></span><span class="src">${esc(l)}</span></div>`; }
+    if (l[0] === "\\") return "";
+    const cls = l[0] === "+" ? " add" : l[0] === "-" ? " del" : "";
+    const la = l[0] === "+" ? "" : a++, lb = l[0] === "-" ? "" : b++;
+    return `<div class="row${cls}"><span class="ln2">${la}</span><span class="ln2">${lb}</span><span class="src">${esc(l)}</span></div>`;
+  }).join("");
+  return `<div class="code">${rows}</div>`;
+}
+
+function stepDesign() {
+  const files = arr(D.files);
+  const max = Math.max(1, ...files.map(f => (Number(f.added) || 0) + (Number(f.removed) || 0)));
+  const data = arr(D.data);
+  if (!files.some(f => f.path === selFile)) selFile = files.length ? files[0].path : "";
+  return `
+<div class="grid2">
+  <div class="card"><div class="lbl2">${T.designH}</div><ul class="items">${arr(D.design).map(d => `<li><b>${esc(d.decision)}</b><div>${esc(d.why)}</div>${d.rejected ? `<div style="color:var(--text-2)">${T.rejected}${esc(d.rejected)}</div>` : ""}${d.rule ? `<div class="mono">${esc(d.rule)}</div>` : ""}</li>`).join("") || `<li>${T.none}</li>`}</ul>
+  ${data.length ? `<div class="lbl2" style="margin-top:14px">${T.dataH}</div><ul class="items">${data.map(d => `<li><span class="mono">${esc(d.table)}${d.column ? "." + esc(d.column) : ""}</span> ${esc(d.stores)}${d.safe ? `<div style="color:var(--text-2)">${T.safe}${esc(d.safe)}</div>` : ""}</li>`).join("")}</ul>` : ""}</div>
+  <div class="card"><div class="lbl2">${T.filesH(files.length)}</div><div class="bars">${files.map(f => {
+    const a = Number(f.added) || 0, r = Number(f.removed) || 0;
+    return `<button class="frow${f.path === selFile ? " on" : ""}" data-f="${esc(f.path)}"><div class="barlabel"><span><span class="mono">${esc(f.path)}</span> ${esc(f.role)}</span><span class="mono" style="white-space:nowrap">+${a} −${r}</span></div><div class="bartrack"><span class="bar add" style="width:${a / max * 100}%"></span><span class="bar del" style="width:${r / max * 100}%"></span></div></button>`;
+  }).join("")}</div></div>
+</div>
+${selFile ? `<div class="card" style="margin-top:12px"><div class="codehead">${T.diffH(esc(selFile))}</div>${diffBlock(selFile)}</div>` : ""}`;
+}
+
+function stepTests() {
+  const v = D.verify || {};
+  return `
+<div class="card"><div class="tablewrap evidence"><table><thead><tr>${T.th.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>
+${arr(D.tests).map(t => `<tr><td><span class="sid">${esc(t.spec)}</span></td><td>${esc(t.test)}<div class="mono" style="color:var(--text-3)">${esc(t.file)}:${esc(t.line)}</div></td><td class="mono">${esc(t.asserts)}</td><td class="mono" style="color:var(--bad)">${esc(t.red)}</td></tr>`).join("")}
+</tbody></table></div></div>
+<div class="grid2" style="margin-top:12px">
+  <div class="card"><div class="lbl2">${T.injH}</div><ul class="items">${arr(D.injections).map(i => `<li><b>${esc(i.broke)}</b> → ${arr(i.red).map(r => `<span class="pill bad">${T.failed(esc(r))}</span>`).join(" ")}</li>`).join("") || `<li>${T.none}</li>`}</ul></div>
+  <div class="card"><div class="lbl2">${T.verifyH}</div><div class="mono">${esc(v.command)}</div><p style="margin:8px 0 0"><span class="pill good">${esc(v.summary)}</span></p></div>
+</div>`;
+}
+
+function stepRisks() {
+  const list = (lbl, xs, f) => `<div class="card"><div class="lbl2">${lbl}</div><ul class="items">${xs.length ? xs.map(f).join("") : `<li>${T.none}</li>`}</ul></div>`;
+  const reviews = arr(D.review);
+  return `<div class="grid2">
+  ${list(T.risksH, arr(D.risks), r => `<li><span class="pill watch">${esc(r.area)}</span> ${esc(r.guard)}</li>`)}
+  ${list(T.unverifiedH, arr(D.unverified), u => `<li>${esc(u)}</li>`)}
+  ${arr(D.followups).length ? list(T.followupsH, arr(D.followups), u => `<li>${esc(u)}</li>`) : ""}
+</div>
+<div class="card" style="margin-top:12px"><div class="lbl2">${T.reviewH}</div>${reviews.length ? reviews.map(r => `<div style="margin-bottom:12px"><span class="pill ${r.verdict === "PASS" ? "good" : "watch"}">${T.reviewRound(esc(r.round), r.verdict === "PASS")}</span> <span class="mono">${esc(r.head)}</span>
+  <ul class="items">${arr(r.findings).map(f => `<li><span class="pill ${f.level === "blocking" ? "bad" : "idle"}">${f.level === "blocking" ? T.blocking : T.note}</span> ${esc(f.what)}${where(f)}${f.fix ? `<div style="color:var(--text-2)">${T.fix}${esc(f.fix)}</div>` : ""}</li>`).join("") || `<li>${T.noFindings}</li>`}</ul></div>`).join("") : T.noReview}</div>`;
+}
+
+function includesLine(f, line) {
+  return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 &&
+    line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
+}
+
+function citation(ref) {
+  const match = /^(.+):(\d+)$/.exec(String(ref));
+  const line = Number(match?.[2]);
+  const index = match ? arr(D.flow).findIndex(f => f?.file === match[1] && includesLine(f, line)) : -1;
+  return index < 0 ? `<span class="mono">${esc(ref)}</span>`
+    : `<a class="mono" href="#3:${index}:${line}">${esc(ref)}</a>`;
+}
+
+function stepQa() {
+  const qa = arr(D.qa);
+  if (!qa.length) return `<div class="card">${T.noQa}</div>`;
+  return `<div class="card">${qa.map(x => `<div class="qa"><div class="q">${esc(x.q)}</div><div>${esc(x.a)}</div>${arr(x.refs).length ? `<div class="refs">${arr(x.refs).map(citation).join("")}</div>` : ""}</div>`).join("")}</div>`;
+}
+
+let bridge, inbox, selectedLine, sending = false;
+const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
+function anchor() {
+  const f = step() === 3 && arr(D.flow)[sel];
+  if (f && f.file && f.code) return { flow: sel, line: selectedLine || Number(f.line), label: f.file + ":" + (selectedLine || f.line) };
+  if (step() === 4 && selFile) return { file: arr(D.files).findIndex(x => x.path === selFile), label: selFile };
+  return { label: id + " · " + T.steps[step()-1] };
+}
+async function request(action, target = {}, text = "") {
+  const response = await fetch("http://127.0.0.1:" + bridge.port + "/walk", {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+    body: JSON.stringify({ token: bridge.token, action, round: id, head: D.head, diff: me()?.reviewedDiff, level: inbox?.level, ...target, text })
+  });
+  if (!response.ok) throw Error(response.status);
+  return response.json();
+}
+function updateDock() {
+  if (!dock) return;
+  dock.hidden = !inbox;
+  if (inbox) app.querySelector(".nav").before(dock);
+  if (!inbox) return;
+  const target = anchor(), t = T.actions;
+  const btn = a => '<button data-review="'+a+'">'+t[a]+'</button>';
+  const enabled = ["low","medium"].includes(inbox.level);
+  const last = arr(D.qa).filter(q => q.feedbackId).at(-1);
+  dock.innerHTML = '<div class="context"><code>'+esc(target.label)+'</code>'+
+    (target.file != null || target.flow != null ? (!inbox.canOpen ? "" : btn("open")) + btn("copy") : "")+'</div>'+
+    '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
+    (inbox.ready ? btn("proceed") : "")+'</div><div role="status"></div>'+
+    inbox.mail.map(m => '<p><b>'+t.wait+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
+    (last && step() !== 7 ? '<p><a href="#7">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
+  dock.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const a = b.dataset.review, status = dock.querySelector('[role=status]');
+    if (a === "open" || a === "copy") {
+      b.disabled = true;
+      try {
+        if (a === "open") await request(a, target); else await navigator.clipboard.writeText(target.label);
+        status.textContent = a === "open" ? t.opened : t.copied;
+      } catch { status.textContent = t.failed + " " + target.label; }
+      finally { b.disabled = false; }
+      return;
+    }
+    const head = D.head, diff = me()?.reviewedDiff, level = inbox.level;
+    composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(a === "proceed" ? id+" · "+head : target.label)+'</p>'+
+      (a === "proceed" ? '<p>'+t.confirm+'</p>' : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
+      '<div role="alert"></div><div class="commands"><button type="button">'+t.cancel+'</button><button>'+t.send+'</button></div></form>';
+    composer.querySelector("button").onclick = () => composer.close();
+    composer.querySelector("form").onsubmit = async e => {
+      e.preventDefault();
+      const text = a === "proceed" ? t.confirm : composer.querySelector("textarea").value.trim();
+      if (sending) return;
+      if (!text) {
+        composer.querySelector("textarea").value = "";
+        composer.querySelector("textarea").reportValidity();
+        return;
+      }
+      sending = true;
+      try {
+        if (broken || !inbox || D.head !== head || diff !== me()?.reviewedDiff || level !== inbox.level ||
+            (a !== "proceed" && target.label !== anchor().label)) throw Error();
+        await request(a, a === "proceed" ? {} : target, text);
+        composer.close();
+        await refreshMail();
+      } catch { composer.querySelector('[role=alert]').textContent = t.failed; }
+      finally { sending = false; }
+    };
+    composer.showModal();
+    composer.querySelector("textarea")?.focus();
+  });
+}
+async function refreshMail() {
+  let next;
+  try { if (bridge && D && !broken && me()?.walkthrough === id) next = await request("read"); } catch {}
+  if (JSON.stringify(next) !== JSON.stringify(inbox)) {
+    inbox = next;
+    render();
+  }
+}
+
+function render() {
+  T = (S && L10N[S.lang]) || L10N.ko;
+  document.documentElement.lang = T.lang;
+  document.title = T.pageTitle;
+  if (!ID_RE.test(id)) { app.innerHTML = `<div class="ask warnbar">${T.badAddress}</div>`; return; }
+  if (!D) { app.innerHTML = `<div class="ask warnbar">${T.noWalk(esc(id))}</div>`; return; }
+  const n = step();
+  document.title = T.docTitle(D.item, D.round);
+  const files = arr(D.files);
+  const added = files.reduce((s, f) => s + (Number(f.added) || 0), 0), removed = files.reduce((s, f) => s + (Number(f.removed) || 0), 0);
+  const i = me();
+  const latest = Math.min(99, Math.max(Number(D.round) || 1, i && ID_RE.test(String(i.walkthrough || "")) ? Number(String(i.walkthrough).split("-w").pop()) : 0)); // a wrong number must not draw a link per round
+  const rounds = latest > 1 ? `<span class="rounds">${T.rounds}${Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<b>${k + 1}</b>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("")}</span>` : "";
+  const reviews = arr(D.review), lastReview = reviews[reviews.length - 1];
+  const counts = [null, arr(D.map && D.map.nodes).length, arr(D.flow).length, files.length, arr(D.tests).length, arr(D.risks).length, arr(D.qa).length];
+  const body = [stepPurpose, stepMap, stepFlow, stepDesign, stepTests, stepRisks, stepQa][n - 1]();
+  if (dock && app.contains(dock)) app.after(dock);
+  app.innerHTML = `
+<div class="identity"><b>${esc(S?.project || S?.repo || D.item)}</b><span>/</span>${esc(S?.title || D.title)}</div>
+<div class="meta"><span><a href="dashboard.html">${T.back}</a> · ${T.metaTitle(esc(D.item), esc(D.round))} · ${esc(D.worker)} → ${esc(D.owner)} · ${esc(D.date)}${rounds}</span><span class="mono">${esc(D.branch)} @ ${esc(D.head)} · base ${esc(D.base)} ${esc(D.baseSha)}</span></div>
+${broken ? `<div class="ask warnbar">${T.broken}</div>` : ""}
+<h1>${esc(D.title)}</h1>
+${banner()}
+<div class="tiles">
+  <div class="card tile"><div class="lbl">${T.tFiles}</div><div class="num">${T.count(files.length)}</div></div>
+  <div class="card tile"><div class="lbl">${T.tAdded}</div><div class="num">+${added}</div><div class="tag">${T.tRemoved(removed)}</div></div>
+  <div class="card tile"><div class="lbl">${T.tTests}</div><div class="num">${T.count(arr(D.tests).length)}</div></div>
+  <div class="card tile"><div class="lbl">${T.tReview}</div><div class="num">${lastReview ? (lastReview.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</div>${lastReview ? `<div class="tag">${T.round(esc(lastReview.round))}</div>` : ""}</div>
+</div>
+<ol class="path">${T.steps.map((s, k) => `<li class="step${k + 1 === n ? " on" : ""}"><a href="#${k + 1}"><span class="n">${k + 1}</span><span class="name">${s}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</a></li>`).join("")}</ol>
+<h2 class="band"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 3h16v18H4z M8 8h8M8 12h8M8 16h4"/></svg>${n}. ${T.steps[n - 1]}</h2>
+${body}
+<div class="nav"><button id="prev" ${n === 1 ? "disabled" : ""}>${T.prev}</button><button id="next" class="main" ${n === T.steps.length ? "disabled" : ""}>${T.next(T.steps[n] ? esc(T.steps[n]) : T.end)}</button></div>`;
+  document.getElementById("prev").onclick = () => go(n - 1);
+  document.getElementById("next").onclick = () => go(n + 1);
+  app.querySelectorAll(".fnode").forEach(b => b.onclick = () => {
+    selectedLine = null;
+    sel = Number(b.dataset.k);
+    if (location.hash.startsWith("#3:")) history.replaceState(null, "", "#3");
+    render();
+    app.querySelector(".fnode.on")?.focus({ preventScroll:true });
+  });
+  app.querySelectorAll(".mnode").forEach(b => b.onclick = () => { selNode = b.dataset.n; render(); });
+  app.querySelectorAll(".frow").forEach(b => b.onclick = () => { selFile = b.dataset.f; render(); });
+  if (inbox && (n === 3 || n === 4)) {
+    const header = app.querySelector(".codehead");
+    if (header) {
+      const link = document.createElement("button");
+      link.textContent = anchor().label + (!inbox.canOpen ? " · " + T.actions.copy : " ↗");
+      link.onclick = () => dock.querySelector(!inbox.canOpen ? "[data-review=copy]" : "[data-review=open]")?.click();
+      header.replaceChildren(link);
+    }
+  }
+  if (inbox && n === 3) app.querySelectorAll(".code .ln").forEach(el => {
+    const b = document.createElement("button"), line = Number(el.textContent);
+    b.className = "ln"; b.textContent = line;
+    b.setAttribute("aria-pressed", line === anchor().line);
+    b.onclick = () => {
+      selectedLine = line;
+      history.replaceState(null, "", "#3:" + sel + ":" + line);
+      render();
+      app.querySelector(".ln[aria-pressed=true]")?.focus({ preventScroll:true });
+    };
+    el.replaceWith(b);
+  });
+  updateDock();
+  wire();
+}
+
+let navigate = true;
+function navigateToStep() {
+  const match = /^#3:(\d+):(\d+)$/.exec(location.hash);
+  sel = 0;
+  selectedLine = null;
+  if (match && includesLine(arr(D?.flow)[Number(match[1])], Number(match[2]))) {
+    sel = Number(match[1]);
+    selectedLine = Number(match[2]);
+  }
+  navigate = !D;
+  render();
+  if (!selectedLine) return;
+  const row = app.querySelector?.(".row.cited");
+  if (!row) return;
+  row.tabIndex = -1;
+  (row.querySelector("button") || row).focus({ preventScroll:true });
+  row.scrollIntoView({ block:"center" });
+}
+
+async function tick() {
+  if (ID_RE.test(id)) {
+    const d = await load(`walkthroughs/${id}.js`, "HUB_WALK");
+    if (d) { D = d; broken = false; } else if (d === null && D) broken = true;
+    const x = await load(`walkthroughs/${id}.diff.js`, "HUB_DIFF");
+    if (x) DIFF = x;
+  }
+  const s = await load("state.js", "HUB_STATE");
+  if (s) raw = s;
+  // After state.js, as dashboard.html reads it. A missing archive.js is a hub that moved nothing; one that does not run
+  // keeps the last good read.
+  const a = await load("archive.js", "HUB_ARCHIVE");
+  if (a === undefined) A = null; else if (a) A = a;
+  S = withArchive(raw, A);
+  const key = JSON.stringify([D, broken, DIFF && DIFF.head, S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved])]);
+  if (dock && ID_RE.test(id)) {
+    const live = await load("live.js", "HUB_LIVE");
+    bridge = live?.walk;
+    await refreshMail();
+  }
+  if (navigate && D) { lastKey = key; navigateToStep(); }
+  else if (key !== lastKey) { lastKey = key; render(); }
+}
+window.addEventListener("hashchange", () => { navigateToStep(); if (!selectedLine) window.scrollTo(0, 0); });
+window.addEventListener("resize", wire);
+document.addEventListener("keydown", e => {
+  if (composer?.open) return;
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === "ArrowRight") go(step() + 1);
+  if (e.key === "ArrowLeft") go(step() - 1);
+});
+tick();
+setInterval(tick, POLL_MS);
+</script>
+</body>
+</html>

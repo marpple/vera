@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+"use strict";
+// The merge preflight of one item as one command: is the commit about to be merged the one that was reviewed?
+//   node <this skill's folder>/scripts/mergecheck.cjs <hub folder> <item-id> <repo path>
+//     [--for-merge --method squash|merge|rebase [--admin] [--child <branch>=<head>]...]
+// Exit 0: "ok: <id> (#<n>) at <S>: the changed lines hash to <hash>, the hash the reviewer passed", and on the same line, when
+//   the code changed after the walkthrough approval and a later round records it, "; the code changed after the walkthrough
+//   approval <round>: ...". S is the commit it checked: `git rev-parse origin/<branch>` after a fetch, never the item's `head`.
+//   Then one "note: <fact>" for each of these: the PR is BEHIND its base; GitHub's mergeStateStatus or reviewDecision blocks
+//   it; an item of state.js or an open PR is built on its branch, directly or not. Only in a run with --for-merge (made after
+//   the approval), and only when no note holds the merge back, the last line is "merge: gh pr merge <n> --repo <repo>
+//   --<method> --match-head-commit <S>", with " --admin" at its end only when the hub passed --admin: the script never
+//   decides a bypass.
+//   A note holds it back for BEHIND (in a run for the merge it names the `gh pr update-branch` step), for a state or a review
+//   that blocks (with --admin, BLOCKED and reviewDecision do not: they are what the bypass passes over), and for a child whose
+//   head the hub did not pass with --child.
+// Exit 1: one "refused: <reason>" per reason. The item must not be merged as it is. A method the repo does not allow is one.
+// Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, or did not within MERGECHECK_TIMEOUT_MS
+//   (120000 by default), or GitHub has not worked out whether the PR can merge (UNKNOWN); it says nothing about the item.
+// It runs no merge, and writes no file in the hub folder: state.js and every file of the hub but the object store of
+//   codereview.cjs (code-review/<id>/objects) stay as they were. That store is the cache of git objects that codereview.cjs
+//   check, which this runs at very-low, creates and adds to, as at every check the hub runs. In the repo path it runs
+//   `git fetch origin`.
+// Cheapest first, and the refusals of one step end the run there: state.js alone, which asks neither git nor gh; then
+// `git fetch origin` in the repo path, and S; then one `gh pr view`; then this skill's own templates/diffhash.cjs at S (never
+// the hub folder's copy); then `git merge-tree --write-tree`, which needs git 2.38 or newer; at very-low `codereview.cjs check`
+// with S; then `cannot check:` for UNKNOWN; in a run for the merge `gh repo view` for the methods; then one `gh pr list` for
+// the item's branch and one for each branch built on it, directly or not.
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { run } = require("./statefile.cjs");
+
+const DIFFHASH = path.join(__dirname, "..", "templates", "diffhash.cjs");
+const CODEREVIEW = path.join(__dirname, "codereview.cjs");
+// A fetch of a large repo over a slow network takes a while; a call that outlives this hangs, and a SIGKILL ends it.
+const TIMEOUT_MS = Number(process.env.MERGECHECK_TIMEOUT_MS) || 120000;
+const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], RUNNING = ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"];
+// One line per reason: a line break or another control character in a value from state.js, git, or gh becomes a space, so no
+// value can start a line of its own with a first word.
+const print = (code, lines) => { console.log(lines.map(([word, l]) => `${word}: ${l.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")}`).join("\n")); process.exit(code); };
+const say = (code, word, lines) => print(code, lines.map(l => [word, l]));
+const cannot = why => say(2, "cannot check", [why]);
+
+const USAGE = "usage: node mergecheck.cjs <hub folder> <item-id> <repo path> [--for-merge --method squash|merge|rebase [--admin] [--child <branch>=<head>]...]";
+const args = process.argv.slice(2), pos = [], heads = new Map(), flag = {};
+while (args.length) {
+  const a = args.shift();
+  if (a === "--for-merge" || a === "--admin") flag[a] = true;
+  else if (a === "--method" && /^(squash|merge|rebase)$/.test(args[0])) flag.method = args.shift();
+  else if (a === "--child" && /^.+=[0-9a-f]{40}$/.test(args[0] || "")) { const v = args.shift(), at = v.lastIndexOf("="); heads.set(v.slice(0, at), v.slice(at + 1)); }
+  else if (a.startsWith("--")) cannot(USAGE);
+  else pos.push(a);
+}
+if (pos.length !== 3 || pos.some(a => !a) || (flag["--for-merge"] && !flag.method)) cannot(USAGE);
+const [hub, id, repoPath] = pos, forMerge = Boolean(flag["--for-merge"]), admin = Boolean(flag["--admin"]);
+
+// Runs a command and gives its exit code and what it printed. An exit code the caller did not name is `cannot check:`.
+function ask(what, cmd, a, codes = [0], cwd) {
+  const r = spawnSync(cmd, a, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  const why = () => r.error.code === "ETIMEDOUT" ? `no answer within ${TIMEOUT_MS} ms` : r.error.message;
+  if (r.error || !codes.includes(r.status)) cannot(`${what} failed: ${r.error ? why() : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`}`);
+  return { code: r.status, out: r.stdout.trim() };
+}
+const git = (what, a, codes) => ask(what, "git", ["-c", "core.quotePath=false", "-C", repoPath, ...a], codes);
+
+// 1. state.js alone.
+let state;
+try { state = run(fs.readFileSync(path.join(hub, "state.js"), "utf8"), { exact: true }).HUB_STATE; }
+catch (e) { cannot(e.step === "run" ? `state.js does not run (${e.message})` : e.step ? `state.js holds ${e.message}` : `state.js cannot be read (${e.code || e.message})`); }
+const lanes = state && Array.isArray(state.lanes) ? state.lanes : [];
+const items = lanes.flatMap(l => (l && l.items) || []).filter(i => i && typeof i === "object");
+const found = items.filter(i => i.id === id);
+if (found.length !== 1) cannot(`state.js holds ${found.length} items with the id ${id}, not one`);
+const it = found[0], main = state.baseBranch || "main", no = [];
+if (state.hashForm !== 2) no.push("the hashes are in the old form: resume first");
+if (it.status !== "ready") no.push(`${id} is ${it.status}, not ready`);
+for (const k of ["reviewPending", "walkPending"]) if (it[k]) no.push(`${id} has ${k}: that checkpoint comes first`);
+if (!it.walkApproved) no.push(`${id} has no walkApproved: no walkthrough round was approved`);
+if (!/^[0-9a-f]{40}$/.test(it.reviewedDiff)) no.push(`${id} has no reviewedDiff of 40 hex characters: no review passed its lines`);
+if (it.base !== main) {
+  // Only a base that another item's branch owns is a stack; any other is a wrong base, and says so.
+  const parent = items.find(i => i !== it && it.base && i.branch === it.base);
+  no.push(parent ? `${id} is stacked on ${parent.id}: its base is ${it.base}, not ${main}` : `its base is ${it.base || "not set"}, not ${main}`);
+}
+if (!Number.isInteger(it.pr) || it.pr < 1) no.push(`${id} has no pr number`);
+if (typeof it.branch !== "string" || !it.branch) no.push(`${id} has no branch`);
+if (no.length) say(1, "refused", no);
+
+// 2. git: S is what origin holds now.
+git("git fetch origin", ["fetch", "--quiet", "origin"]);
+const S = git(`git rev-parse origin/${it.branch}`, ["rev-parse", "--verify", "--quiet", `origin/${it.branch}^{commit}`]).out;
+
+// 3. GitHub: the same pull request, at the same commit, with no check that failed or still runs.
+const repo = it.repo || state.repo, on = repo ? ["--repo", String(repo)] : [];
+const fields = ["state", "baseRefName", "headRefName", "headRefOid", "mergeStateStatus", "reviewDecision"];
+const view = ask(`gh pr view ${it.pr}`, "gh", ["pr", "view", String(it.pr), ...on, "--json", [...fields, "statusCheckRollup"].join(",")], [0], repoPath);
+let pr = null;
+try { pr = JSON.parse(view.out); } catch {}
+if (!pr || !Array.isArray(pr.statusCheckRollup) || fields.some(k => typeof pr[k] !== "string")) cannot(`gh pr view ${it.pr} did not answer with ${fields.join(", ")}, and statusCheckRollup`);
+if (pr.state !== "OPEN") no.push(`#${it.pr} is ${pr.state} on GitHub, not open`);
+if (pr.baseRefName !== it.base) no.push(`the base of #${it.pr} on GitHub is ${pr.baseRefName}, and state.js says ${it.base}`);
+if (pr.headRefName !== it.branch) no.push(`the branch of #${it.pr} on GitHub is ${pr.headRefName}, and state.js says ${it.branch}`);
+if (pr.headRefOid !== S) no.push(`GitHub's head of #${it.pr} is ${pr.headRefOid}, and origin/${it.branch} is ${S}: run this again once they agree`);
+// A check is read as sync.cjs reads it: a run that is not completed still runs, and one that is neither passed nor running
+// failed. A pull request with no check at all passes.
+const failed = [], running = [];
+for (const c of pr.statusCheckRollup.filter(Boolean)) {
+  const st = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
+  if (!PASSED.includes(st)) (!st || RUNNING.includes(st) ? running : failed).push(c.name || c.context || "a check with no name");
+}
+if (failed.length) no.push(`a check of #${it.pr} failed or was cancelled: ${failed.join(", ")}`);
+if (running.length) no.push(`a check of #${it.pr} still runs: ${running.join(", ")}`);
+if (no.length) say(1, "refused", no);
+
+// 4. The hash of the changed lines at S, against the one the reviewer passed.
+const hash = ask("diffhash.cjs", process.execPath, [DIFFHASH, repoPath, `origin/${it.base}`, S]).out;
+if (hash !== it.reviewedDiff) no.push(`the changed lines at ${S} hash to ${hash}, and the reviewer passed ${it.reviewedDiff}: the code changed after the review`);
+// walkDiff stays at the approved round on purpose: a later round that lists the change is what the merge message carries.
+const walked = Boolean(it.walkDiff) && it.walkDiff !== hash;
+if (walked && (!it.walkthrough || it.walkthrough === it.walkApproved)) no.push(`the changed lines hash to ${hash}, and walkDiff is ${it.walkDiff}: the code changed after the walkthrough approval ${it.walkApproved}, and no later round records the change`);
+if (no.length) say(1, "refused", no);
+
+// 5. A conflict with the base: exit 1, and the files after the tree's line.
+const merged = git("git merge-tree --write-tree (it needs git 2.38 or newer)", ["merge-tree", "--write-tree", "--name-only", "--no-messages", `origin/${it.base}`, S], [0, 1]);
+if (merged.code === 1) no.push(`${S} conflicts with origin/${it.base} in: ${merged.out.split("\n").slice(1).join(", ")}`);
+if (no.length) say(1, "refused", no);
+
+// 6. At very-low, every commit GitHub would merge was approved before it was made; a base update GitHub made needs none.
+if (state.autonomy === "very-low") {
+  const check = ask("codereview.cjs check", process.execPath, [CODEREVIEW, "check", hub, id, repoPath, `origin/${it.base}`, S], [0, 1]);
+  const said = check.out.split("\n");
+  if (check.code === 1 && said.every(l => l.startsWith("unapproved: "))) say(1, "refused", said.map(l => `at very-low, codereview.cjs check says ${l}`));
+  if (check.code === 1) cannot(`codereview.cjs check failed: ${said[0] || "exit 1"}`);
+}
+if (pr.mergeStateStatus === "UNKNOWN") cannot(`GitHub has not worked out yet whether #${it.pr} can merge (mergeStateStatus UNKNOWN): run this again in a minute`);
+
+// 7. In a run for the merge, the method asked for, if the repo allows it.
+let name = "";
+if (forMerge) {
+  const rv = ask("gh repo view", "gh", ["repo", "view", ...(repo ? [String(repo)] : []), "--json", "nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"], [0], repoPath);
+  const allowed = { squash: "squashMergeAllowed", merge: "mergeCommitAllowed", rebase: "rebaseMergeAllowed" }[flag.method];
+  let info = null;
+  try { info = JSON.parse(rv.out); } catch {}
+  if (!info || typeof info.nameWithOwner !== "string" || typeof info[allowed] !== "boolean") cannot(`gh repo view did not answer with nameWithOwner and ${allowed}`);
+  name = info.nameWithOwner;
+  if (!info[allowed]) say(1, "refused", [`${name} does not allow --${flag.method} merges`]);
+}
+
+// 8. What comes first: each note says it, and one that holds the merge back leaves out the merge line.
+const notes = [], note = (text, hold) => notes.push({ text, hold });
+if (pr.mergeStateStatus === "BEHIND") note(`#${it.pr} is behind ${it.base}: ${forMerge ? `run gh pr update-branch ${it.pr} --repo ${name}, wait for green CI, and run this again for its new head` : "it needs a base update before the merge"}`, true);
+else if (!["CLEAN", "HAS_HOOKS"].includes(pr.mergeStateStatus)) note(`GitHub cannot merge #${it.pr} as it is: mergeStateStatus is ${pr.mergeStateStatus}`, !(admin && pr.mergeStateStatus === "BLOCKED"));
+if (!["APPROVED", ""].includes(pr.reviewDecision)) note(`#${it.pr} has no approving review on GitHub: reviewDecision is ${pr.reviewDecision}`, !admin);
+// Built on its branch, directly or not, as merging.md's stack recipe records them: for each branch in turn, the items of
+// state.js that have a branch of their own and are not merged, and the open pull requests.
+const kids = [], seen = new Set([it.branch]);
+for (const queue = [it.branch]; queue.length;) {
+  const b = queue.shift(), list = ask(`gh pr list --base ${b}`, "gh", ["pr", "list", ...on, "--base", b, "--state", "open", "--json", "number,headRefName"], [0], repoPath);
+  let prs = null;
+  try { prs = JSON.parse(list.out); } catch {}
+  if (!Array.isArray(prs) || !prs.every(p => p && Number.isInteger(p.number) && typeof p.headRefName === "string")) cannot(`gh pr list --base ${b} did not answer with number and headRefName`);
+  const built = items.filter(i => i !== it && i.base === b && i.status !== "merged" && typeof i.branch === "string" && i.branch)
+    .map(i => ({ who: `${i.id}${Number.isInteger(i.pr) ? ` (#${i.pr})` : ""}`, branch: i.branch, pr: i.pr, on: b }));
+  for (const p of prs) if (!built.some(k => k.pr === p.number || k.branch === p.headRefName)) built.push({ who: `#${p.number}`, branch: p.headRefName, on: b });
+  for (const k of built) if (!seen.has(k.branch)) { seen.add(k.branch); kids.push(k); queue.push(k.branch); }
+}
+for (const k of kids) {
+  const head = heads.get(k.branch);
+  note(`${k.who} on ${k.branch} is built on ${k.on}: ${head ? `its head is recorded as ${head}` : `record its head and pass it with --child ${k.branch}=<head> (merging.md, "Merging the bottom of a stack")`}`, !head);
+}
+
+const lines = [["ok", `${id} (#${it.pr}) at ${S}: the changed lines hash to ${hash}, the hash the reviewer passed${walked ? `; the code changed after the walkthrough approval ${it.walkApproved}: list the changes of every later round` : ""}`],
+  ...notes.map(n => ["note", n.text])];
+if (forMerge && !notes.some(n => n.hold)) lines.push(["merge", `gh pr merge ${it.pr} --repo ${name} --${flag.method} --match-head-commit ${S}${admin ? " --admin" : ""}`]);
+print(0, lines);
