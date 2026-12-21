@@ -131,10 +131,10 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
 .figs i { font-style: normal; font-size: 30px; color: var(--text-3); }
 .next { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; border-bottom: 3px solid var(--clay); font-weight: 800; text-decoration: none; }
 .next b { flex: none; background: var(--clay); color: var(--on-solid); font-size: 12px; padding: 1px 7px; border-radius: var(--r-xs); }
-/* overall progress: checkpoints reached over 8 per PR; merged in the text colour, reached but not merged in yellow */
+/* overall progress: checkpoints reached over 8 per PR; merged in yellow like the percentage, reached but not merged in the text colour */
 .prog { grid-column: 1 / -1; height: 11px; margin: 4px 3px 0; background: #3a3617; display: flex; transform: skew(-22deg); mask: repeating-linear-gradient(90deg,#000 0 11px,transparent 11px 13px); }
-.prog-done { background: var(--text); }
-.prog-move { background: var(--clay); }
+.prog-done { background: var(--clay); }
+.prog-move { background: var(--text); }
 @media (min-width: 700px) { .hero { grid-template-columns: auto auto minmax(0, 1fr); } .figs { justify-items: start; padding-left: 12px; text-align: left; } .figs span { flex-direction: row-reverse; justify-content: flex-end; } .next { grid-column: 3; justify-self: end; gap: 14px; margin-bottom: 8px; } }
 @media (max-width: 600px) { .top { margin: 0 -12px; padding: 0 12px; } }
 /* a window too short to give up this much of its height lets the header scroll away */

@@ -34,6 +34,8 @@ test("the preview dashboard keeps its header in view and the stable one stays as
   assert.match(page, /\.top \{ position: sticky; top: 0;/);
   // The three figures of the run sit in the header: progress, reached steps, merged pull requests.
   assert.match(page, /<b class="pct" aria-hidden="true">\$\{esc\(pct\)\}%<\/b>\$\{figs\}/);
+  // On the bar, merged work is yellow like the percentage, and work reached but not merged is the text colour.
+  assert.match(page, /\.prog-done \{ background: var\(--clay\); \}\n\.prog-move \{ background: var\(--text\); \}/);
   // A short window gives the header up, and a jump inside the page lands below it.
   assert.match(page, /@media \(max-height: 560px\) \{ \.top \{ position: static; \} \}/);
   assert.match(page, /scrollPaddingTop/);
