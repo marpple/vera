@@ -31,6 +31,11 @@ body:
     attributes:
       label: Alternatives considered
       description: Other ways you looked at, and why you did not choose them.
+  - type: textarea
+    id: channels
+    attributes:
+      label: Channel change record (for maintainers)
+      description: "Optional for reporters. Maintainers use the [change record](https://github.com/marpple/vera/blob/main/docs/maintaining-channels.md#change-record) before editing."
   - type: checkboxes
     id: checks
     attributes:
