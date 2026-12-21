@@ -17,4 +17,29 @@ Canary keeps its hubs in `_hub-canary` and registers them in `vera-canary-hubs`.
 
 ## Maintaining the preview
 
-This is a standalone snapshot, not a symlink into the stable plugin cache. From the repository root with full history, run `node tools/package-canary.cjs candidate` into a new directory and compare its skills, hooks and manifest with this package before refreshing. The script applies the pilot diff to the current stable skill, then namespaces the preview. If it no longer applies, reconcile the pilot with stable manually. Keep this README. Bump the preview manifest and skill version together, independently of stable. Run the preview in the sandbox before merging changes; never promote by renaming its cache.
+The installed package is self-contained. Its shared source is the root `skills/hub`, `hooks`, license and plugin metadata. The preview version and selected experiments live in [the profile](../tools/canary/profile.json); local patches apply before the packager adds channel identity. No historical commit or sibling plugin is needed. This README is maintained by hand.
+
+### Refresh a channel
+
+1. Start from a clean checkout. Change a shared rule or fix in the root source once. For a preview experiment, edit the relevant feature patch instead. To reconstruct a patch, apply it in a disposable clean checkout, edit the resulting files and save `git diff -- skills/hub` there. Never derive patches from installed files. Keep patches independent and review the entire diff, especially shared protocol changes.
+2. Run `node tools/package-canary.cjs candidate` from the repository root into a new directory. Compare `git diff --no-index canary candidate` (the README is copied unchanged). Reconcile conflicts at the source; do not drop a patch silently. Replace the generated trees, including removals, only after review. Keep the README. Run `node tools/package-canary.cjs --check` and `node --test`. The check compares the full generated file inventory and contents. It does not update installed copies.
+3. For a preview release, bump only the profile version and regenerate the package so the preview manifest and VERSION agree. Validate the marketplace and both installs in isolation; run a real preview hub in the sandbox and record its commit and limits in the PR. After merging, refresh mco and update only the preview. A stable release uses the [separate release procedure](../README.md#releasing). Neither channel automatically publishes the other.
+
+### Review a promotion
+
+Collect the preview version, exact commit, client, autonomy level, expected and observed behavior, and remaining gaps. Do not publish private project data. Check narrow and wide layouts, real file links, questions and answers, approval boundaries at each level, and resume after compaction. Get explicit developer approval for the selected features. Do not move live hub folders between channels.
+
+On a clean branch from current main, after opening an issue, select only the approved features. These commands print a review diff and check applicability; they do not edit stable.
+
+```sh
+review=$(mktemp)
+node tools/package-canary.cjs --promotion dashboard > "$review"
+git apply --stat "$review"
+git apply --check "$review"
+```
+
+The other selection is `walkthrough`, including the feedback protocol, synchronizer and UI together. Pass both names for a combined review. If only part of a feature is ready, split its patch and tests first.
+
+After review, apply the selected patch in the promotion branch. Remove the corresponding profile entries and patch files in the same PR. Regenerate and verify that the preview remains unchanged. Port the relevant behavior tests, update channel-specific assertions and render the docs for visible changes. Check an existing stable hub on resume and a new one in the sandbox. Require the normal CI and sandbox evidence before merging. Publish stable only through a subsequent version-only release PR.
+
+For rollback, stop affected runs, preserve state and revert the promotion through a reviewed PR, restoring its profile and tests. If already published, ship a new corrective version rather than reusing a cached version. A preview-only regression can be reverted and reissued independently.
