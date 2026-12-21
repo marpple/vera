@@ -166,14 +166,14 @@ function hub(t, S) {
   const fake = path.join(__dirname, "fixtures", "record-notification.sh");
   const envForHub = { ...process.env, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), VERA_NOTIFY: fake, FAKE_NOTIFY_RECORD: calls };
   const start = (env = {}) => {
-    const k = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...envForHub, VERA_CYCLE_MS: "100", VERA_NOTIFY_REMIND_MS: "1500", ...env } });
+    const k = spawn(process.execPath, ["--require", path.join(__dirname, "fixtures", "notification-order.cjs"), path.join(dir, "sync.cjs")], { env: { ...envForHub, VERA_CYCLE_MS: "100", VERA_NOTIFY_REMIND_MS: "1500", ...env } });
     k.out = "";
     k.stdout.on("data", d => { k.out += d; });
     k.stderr.on("data", d => { k.out += d; });
     kids.push(k);
     return k;
   };
-  const got = () => { try { return fs.readFileSync(calls, "utf8").split("\n").filter(Boolean); } catch { return []; } };
+  const got = (suffix = "") => { try { return fs.readFileSync(calls + suffix, "utf8").split("\n").filter(Boolean); } catch { return []; } };
   return { dir, write, start, got, envForHub };
 }
 
@@ -182,18 +182,21 @@ const appState = over => state({ runtime: "claude-app", ...over }); // a Claude 
 test("the loop notifies a new walkthrough once, reminds once, and notifies the next round again", { skip: process.platform === "win32", timeout: 30000 }, async t => {
   const h = hub(t, appState({ lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "N1", status: "walk", base: "main", walkthrough: "N1-w1" }] }] }));
   h.start();
-  // A delayed observer can first see both entries. Check the entire ordered log,
-  // not a transient count of one that will never recur after the reminder.
+  // The children can finish in either order, and both can finish before the first poll.
+  // Check dispatch order separately from the actual messages the children received.
   await until("the first notification and reminder", () => h.got().length >= 2);
-  assert.deepStrictEqual(h.got(), [
+  assert.deepStrictEqual(h.got(".sent"), [
     "Vera · Notification settings|N1 walkthrough is waiting for your approval",
     "Vera · Notification settings|Still waiting: N1 walkthrough is waiting for your approval",
   ]);
+  assert.deepStrictEqual(h.got().sort(), h.got(".sent").sort());
   await sleep(2000);
-  assert.strictEqual(h.got().length, 2, "never a third for the same wait");
+  assert.strictEqual(h.got(".sent").length, 2, "never a third for the same wait");
+  assert.strictEqual(h.got().length, 2);
   h.write(appState({ lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "N1", status: "walk", base: "main", walkthrough: "N1-w2" }] }] }));
-  await until("the next round's notification", () => h.got().length >= 3);
-  assert.strictEqual(h.got()[2], "Vera · Notification settings|N1 walkthrough is waiting for your approval");
+  const next = "Vera · Notification settings|N1 walkthrough is waiting for your approval";
+  await until("the next round's notification", () => h.got().filter(line => line === next).length >= 2);
+  assert.strictEqual(h.got(".sent")[2], next);
 });
 
 test("a sync started again does not notify the same wait again", { skip: process.platform === "win32", timeout: 30000 }, async t => {
