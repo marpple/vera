@@ -36,12 +36,13 @@ const MEDIUM = {
 };
 // At high, a bare tool name allows every use of it, so every command and edit runs without a prompt, outside the
 // working directories too. Nothing asks, so a worker never waits for the developer: what high keeps out is refused
-// instead. That is medium's deny list, the rm forms medium asks about, a force push with -f bundled with one other
-// flag (BUNDLED, in either order), gh pr merge with -R or --repo before pr, and a push to main or master (the hub runs
-// every merge), with --mirror, --all and --branches, which push them too (--mirror forces it); the pushes also with
-// git -C <path> push. gh * pr merge * is not written: it would refuse the protocol's gh pr create of a PR whose title
-// holds "pr merge". The protocol's own pushes and gh pr create stay allowed. What still asks: the developer's own
-// ask rules, Claude Code's protected paths, an rm of a critical path, and tools no rule here names (MCP).
+// instead. That is medium's deny list, a force push with -f bundled with one other flag (BUNDLED, in either order),
+// gh pr merge with -R or --repo before pr, and a push to main or master (the hub runs every merge), with --mirror,
+// --all and --branches, which push them too (--mirror forces it); the pushes also with git -C <path> push. The rm
+// forms medium asks about are not refused: at high every rm runs. gh * pr merge * is not written: it would refuse the
+// protocol's gh pr create of a PR whose title holds "pr merge". The protocol's own pushes and gh pr create stay
+// allowed. What still asks: the developer's own ask rules, Claude Code's protected paths, an rm of a critical path
+// and one Claude Code flags as dangerous (no allow rule turns those off), and tools no rule here names (MCP).
 // BUNDLED is every other one-letter flag git push takes (git push -h), so with -ff no two-letter bundle with f in it
 // runs: -f4 forces as -fu does. -of is no force push (f is the value of -o), and is refused with the rest. A longer bundle
 // (-fuq) is not matched. references/allow-list.md names these letters, and tests/allow.test.cjs compares the two.
@@ -51,8 +52,7 @@ const PUSH_FLAGS = [...FORCE_HIGH, "--mirror", "--all", "--branches"];
 const HIGH = {
   allow: ["Bash", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"],
   ask: [],
-  deny: [...new Set([...MEDIUM.deny, ...MEDIUM.ask.filter((r) => r.startsWith("Bash(rm ")),
-    "Bash(gh * pr merge)", "Bash(gh -R* pr merge *)", "Bash(gh --repo* pr merge *)",
+  deny: [...new Set([...MEDIUM.deny, "Bash(gh * pr merge)", "Bash(gh -R* pr merge *)", "Bash(gh --repo* pr merge *)",
     // A trailing " *" matches the bare command only when it is the rule's one wildcard, so git -C * push needs the bare form too.
     ...["git push", "git -C * push"].flatMap((p) => [
       ...PUSH_FLAGS.flatMap((f) => [`Bash(${p} ${f} *)`, `Bash(${p} * ${f})`, `Bash(${p} * ${f} *)`, ...(p.includes("*") ? [`Bash(${p} ${f})`] : [])]),
@@ -82,13 +82,14 @@ const PRE = [...UP, ...LEAD];
 const TARGET = [...MAIN, ...WIDE, "+HEAD"];
 const RM_FLAGS = ["-r", "-rf", "-fr", "-R", "-Rf", "-fR"];
 const RM_PATHS = ["~", "..", ".", ".git", "./.git"].flatMap((p) => [p, `${p}/`, `${p}/*`]).concat(["/", "/*", "*", ".*", "./.*"]);
+const RM_TEXT = "vera hub: this rm may leave the worktree, delete it, or delete its git link";
 const NO_FORCE = "vera hub: no plain force push; use git push --force-with-lease";
 const REPO_RULE = { pattern: ["gh", "pr", "create", ["--repo", "-R"]], decision: "prompt",
   justification: "vera hub: a PR in another repo needs the developer",
   match: ["gh pr create --repo o/r", "gh pr create -R o/r"], not_match: ["gh pr create --base feat/a"] };
 // The medium rules. At high the same allow rules stand, every rule that asks refuses instead (forbidden), so it
-// never waits for the developer, the rule that asks for a PR in another repo goes, and the force rules hold
-// FORCE_HIGH, the two-letter bundles the Claude rules refuse. No rule can allow every
+// never waits for the developer, the rule that asks for a PR in another repo and the rm rules go, and the force rules
+// hold FORCE_HIGH, the two-letter bundles the Claude rules refuse. No rule can allow every
 // command: a command no rule names follows the session's own approval settings.
 const codexRules = (FORCE) => [
   { pattern: ["git", "push", "-u", "origin", "HEAD"], decision: "allow", justification: "vera hub: the push workers use",
@@ -107,10 +108,10 @@ const codexRules = (FORCE) => [
   { pattern: ["gh", "pr", "merge"], decision: "prompt", justification: "vera hub: workers never merge; the hub does, from its own session",
     match: ["gh pr merge 1", "gh pr merge 1 --admin"], not_match: ["gh pr create --title t"] },
   { pattern: ["rm", RM_FLAGS, RM_PATHS], decision: "prompt",
-    justification: "vera hub: this rm may leave the worktree, delete it, or delete its git link",
+    justification: RM_TEXT,
     match: ["rm -rf /", "rm -r ..", "rm -fr ~", "rm -rf .git", "rm -rf .", "rm -rf ./.git"], not_match: ["rm -rf src", "rm notes.txt"] },
   { pattern: ["rm", [...RM_FLAGS, "-f"], ["--", "-r", "-R", "-f"], RM_PATHS], decision: "prompt",
-    justification: "vera hub: this rm may leave the worktree, delete it, or delete its git link",
+    justification: RM_TEXT,
     match: ["rm -rf -- /", "rm -r -f /"], not_match: ["rm -rf -- src"] },
   { pattern: ["git", "push", "origin", [...TARGET, "--force-with-lease"]], decision: "prompt",
     justification: "vera hub: a push to main or master, or a wider push, needs the developer",
@@ -157,7 +158,7 @@ const codexRules = (FORCE) => [
     match: ["git push --force-with-lease -f", "git push --force-with-lease -fu"], not_match: ["git push --force-with-lease origin"] },
 ];
 const CODEX_RULES = { medium: codexRules(FORCE_MEDIUM),
-  high: codexRules(FORCE_HIGH).filter((r) => r !== REPO_RULE).map((r) => (r.decision === "prompt" ? { ...r, decision: "forbidden" } : r)) };
+  high: codexRules(FORCE_HIGH).filter((r) => r !== REPO_RULE && r.justification !== RM_TEXT).map((r) => (r.decision === "prompt" ? { ...r, decision: "forbidden" } : r)) };
 const codexText = (level) => `# vera hub allow.cjs: written for one worker and removed with its allow list.
 # Codex matches only the start of a command's argument list, so these rules are best-effort and weaker than
 # the Claude rules beside them, and anything appended after an allowed prefix also runs. Codex cannot say
@@ -172,11 +173,12 @@ const codexText = (level) => `# vera hub allow.cjs: written for one worker and r
 # more than two flags before the remote, or one not listed (git push -q --no-verify -u origin main, git push -4 origin main),
 # longer bundled short flags (-fuq), a joined value (-Ro/r, --repo=o/r,
 # --force-with-lease=main), git options before the subcommand (git -C . push --force),
-# remotes other than origin, other rm flag spellings (-rfv, -r -f -v, --recursive --force),
+${level === "high" ? `# and remotes other than origin.
+# At high the rules that ask at medium refuse instead, gh pr create may name another repo, and no rule names rm.
+# A command no rule names follows the session's own approval settings.` : `# remotes other than origin, other rm flag spellings (-rfv, -r -f -v, --recursive --force),
 # a later operand (rm -rf src ..), a $ expansion, any absolute path other than / itself (rm -rf /tmp/x),
 # and other paths under the home directory or above the worktree (../x).
-${level === "high" ? `# At high the rules that ask at medium refuse instead, and gh pr create may name another repo. A command no rule
-# names follows the session's own approval settings.` : `# A session that bypasses approvals refuses a "prompt" command too.`}
+# A session that bypasses approvals refuses a "prompt" command too.`}
 
 ` + CODEX_RULES[level].map((r) => `prefix_rule(\n${Object.entries(r).map(([k, v]) => `    ${k} = ${JSON.stringify(v)},\n`).join("")})\n`).join("\n");
 const CODEX_TEXT = { medium: codexText("medium"), high: codexText("high") };
