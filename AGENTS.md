@@ -1,6 +1,12 @@
 # Working in this repo
 
-Vera is a set of agent skills shipped as one plugin for Claude Code and Codex. Today it holds one skill, the hub, in `skills/hub/`. Users get a change only through a release: see "Releasing" in `README.md`.
+Vera ships the hub skill for Claude Code and Codex as the stable plugin and a separate opt-in Canary plugin. Users get a stable change only through a release: see "Releasing" in `README.md`.
+
+## Channel changes
+
+- Before editing, classify the change as CORE, EXPERIMENT, PROMOTION or TOOLING. Read [Maintaining Stable and Canary](docs/maintaining-channels.md) for the source, verification, promotion and recovery paths. For a fix, identify the broken contract and reproduce it in each affected channel.
+- Change shared behavior once in the root source and compare the regenerated preview. Keep experiments opt-in and preserve approval, permission and data-preservation rules in both channels.
+- Promote only named, tested features the developer explicitly accepts. Keep channel identities and live hub data separate. Promotion and release are separate decisions.
 
 ## Check
 
@@ -17,7 +23,7 @@ Three folders have their own guide, with a table of the files in them: `skills/A
 - `skills/hub/templates/`: files the hub copies into each hub folder. It never edits them there, except `state.js`, which it fills once and then edits after every event. When you add, rename, or remove a template, update all four copy lists: the hub folder table and "Resume" in `skills/hub/SKILL.md`, step 5 "Build the folder" in `skills/hub/references/start.md`, and step 1 of the second part of `skills/hub/references/upgrade.md`. Only step 5 copies `state.js`: copying it on a resume would overwrite the hub's live state. A list that misses a template leaves resumed hubs on the old copy. `tests/template-copies.test.cjs` fails when a list differs from the folder.
 - `skills/hub/scripts/`: scripts the hub runs from this skill's folder, never copied.
 - The worker protocol: the parts of `skills/hub/references/` that `skills/hub/scripts/protocolhash.cjs` hashes. A hub that resumes after one of them changed sends the new text to its live workers, so write each rule to hold for a worker that started under the old one.
-- `docs/`: the images `README.md` shows. `docs/render.cjs` makes all of them from `skills/hub/templates/dashboard.html`, `skills/hub/templates/walkthrough.html`, and one sample feature. After a change that a user would see in either page, or in what the diagrams draw (the autonomy levels in `skills/hub/SKILL.md`, `skills/hub/references/review.md`), run `node docs/render.cjs` and commit the images with the change. Draw a new diagram in `docs/render.cjs`, in the pages' own style, not in Mermaid.
+- `docs/`: contributor guides and the images `README.md` shows. `docs/render.cjs` makes all of them from `skills/hub/templates/dashboard.html`, `skills/hub/templates/walkthrough.html`, and one sample feature. After a change that a user would see in either page, or in what the diagrams draw (the autonomy levels in `skills/hub/SKILL.md`, `skills/hub/references/review.md`), run `node docs/render.cjs` and commit the images with the change. Draw a new diagram in `docs/render.cjs`, in the pages' own style, not in Mermaid.
 - `hooks/`: the plugin's Claude Code hooks. `hooks.json` runs `skills/hub/scripts/compacted.cjs` after every compaction. A hook runs in every session of every user who has the plugin, so it must print nothing outside a hub and never fail.
 - `.claude-plugin/`: the plugin and marketplace manifests. Change `version` in `.claude-plugin/plugin.json` only in a release pull request, together with `skills/hub/VERSION`, which must hold the same version.
 - `skills/hub/agents/openai.yaml`: how Codex shows the skill. It keeps the hub direct-invocation only, as the frontmatter of `skills/hub/SKILL.md` does on Claude Code.

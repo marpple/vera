@@ -157,24 +157,30 @@ test("the notifier is osascript on macOS, notify-send on Linux, and nothing else
 function hub(t, S) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "notify-")));
   const kids = [];
-  t.after(() => { for (const k of kids) { try { k.kill("SIGKILL"); } catch {} } fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    // Sending a signal does not mean the child has stopped writing in the folder.
+    const running = k => k.pid && k.exitCode === null && k.signalCode === null;
+    for (const k of kids.filter(running)) k.kill("SIGKILL");
+    await until("the hub processes to exit before cleanup", () => !kids.some(running));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const write = s => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(s)};\n`);
   write(S);
   fs.mkdirSync(path.join(dir, "transcripts"));
   const calls = path.join(dir, "calls.txt");
-  const fake = path.join(dir, "fake-notify");
-  fs.writeFileSync(fake, `#!/bin/sh\nprintf '%s|%s\\n' "$1" "$2" >> "${calls}"\n`, { mode: 0o755 });
+  const fake = path.join(__dirname, "fixtures", "record-notification.sh");
+  const envForHub = { ...process.env, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), VERA_NOTIFY: fake, FAKE_NOTIFY_RECORD: calls };
   const start = (env = {}) => {
-    const k = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: "100", VERA_TRANSCRIPTS: path.join(dir, "transcripts"), VERA_NOTIFY: fake, VERA_NOTIFY_REMIND_MS: "1500", ...env } });
+    const k = spawn(process.execPath, ["--require", path.join(__dirname, "fixtures", "notification-order.cjs"), path.join(dir, "sync.cjs")], { env: { ...envForHub, VERA_CYCLE_MS: "100", VERA_NOTIFY_REMIND_MS: "1500", ...env } });
     k.out = "";
     k.stdout.on("data", d => { k.out += d; });
     k.stderr.on("data", d => { k.out += d; });
     kids.push(k);
     return k;
   };
-  const got = () => { try { return fs.readFileSync(calls, "utf8").split("\n").filter(Boolean); } catch { return []; } };
-  return { dir, write, start, got, fake };
+  const got = (suffix = "") => { try { return fs.readFileSync(calls + suffix, "utf8").split("\n").filter(Boolean); } catch { return []; } };
+  return { dir, write, start, got, envForHub };
 }
 
 const appState = over => state({ runtime: "claude-app", ...over }); // a Claude app hub: the loop runs no orca command
@@ -182,15 +188,21 @@ const appState = over => state({ runtime: "claude-app", ...over }); // a Claude 
 test("the loop notifies a new walkthrough once, reminds once, and notifies the next round again", { skip: process.platform === "win32", timeout: 30000 }, async t => {
   const h = hub(t, appState({ lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "N1", status: "walk", base: "main", walkthrough: "N1-w1" }] }] }));
   h.start();
-  await until("the first notification", () => h.got().length === 1);
-  assert.deepStrictEqual(h.got(), ["Vera · Notification settings|N1 walkthrough is waiting for your approval"]);
-  await until("the reminder", () => h.got().length === 2);
-  assert.strictEqual(h.got()[1], "Vera · Notification settings|Still waiting: N1 walkthrough is waiting for your approval");
+  // The children can finish in either order, and both can finish before the first poll.
+  // Check dispatch order separately from the actual messages the children received.
+  await until("the first notification and reminder", () => h.got().length >= 2);
+  assert.deepStrictEqual(h.got(".sent"), [
+    "Vera · Notification settings|N1 walkthrough is waiting for your approval",
+    "Vera · Notification settings|Still waiting: N1 walkthrough is waiting for your approval",
+  ]);
+  assert.deepStrictEqual(h.got().sort(), h.got(".sent").sort());
   await sleep(2000);
-  assert.strictEqual(h.got().length, 2, "never a third for the same wait");
+  assert.strictEqual(h.got(".sent").length, 2, "never a third for the same wait");
+  assert.strictEqual(h.got().length, 2);
   h.write(appState({ lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "N1", status: "walk", base: "main", walkthrough: "N1-w2" }] }] }));
-  await until("the next round's notification", () => h.got().length === 3);
-  assert.strictEqual(h.got()[2], "Vera · Notification settings|N1 walkthrough is waiting for your approval");
+  const next = "Vera · Notification settings|N1 walkthrough is waiting for your approval";
+  await until("the next round's notification", () => h.got().filter(line => line === next).length >= 2);
+  assert.strictEqual(h.got(".sent")[2], next);
 });
 
 test("a sync started again does not notify the same wait again", { skip: process.platform === "win32", timeout: 30000 }, async t => {
@@ -209,8 +221,9 @@ test("a sync started again does not notify the same wait again", { skip: process
 test("a notifier that is missing or fails changes nothing else and prints nothing", { skip: process.platform === "win32", timeout: 30000 }, async t => {
   for (const bad of ["missing", "fails"]) {
     const h = hub(t, appState());
-    if (bad === "fails") fs.writeFileSync(h.fake, "#!/bin/sh\necho broken >&2\nexit 1\n", { mode: 0o755 });
-    const k = h.start({ VERA_NOTIFY: bad === "missing" ? path.join(h.dir, "no-such-notifier") : h.fake });
+    const notifier = path.join(h.dir, "bad-notifier");
+    if (bad === "fails") fs.writeFileSync(notifier, "#!/bin/sh\necho broken >&2\nexit 1\n", { mode: 0o755 });
+    const k = h.start({ VERA_NOTIFY: notifier });
     const live = path.join(h.dir, "live.js");
     await until("two cycles of live.js", () => fs.existsSync(live) && fs.existsSync(path.join(h.dir, "notified.json")));
     const at = fs.statSync(live).mtimeMs;
@@ -222,7 +235,7 @@ test("a notifier that is missing or fails changes nothing else and prints nothin
 
 test("a closed hub, a --once cycle, and VERA_NOTIFY=0 notify nothing", { skip: process.platform === "win32", timeout: 30000 }, async t => {
   const h = hub(t, appState());
-  require("node:child_process").execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--once"], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(h.dir, "transcripts"), VERA_NOTIFY: h.fake } });
+  require("node:child_process").execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--once"], { env: h.envForHub });
   await sleep(300);
   assert.deepStrictEqual(h.got(), [], "--once");
   const k = h.start({ VERA_NOTIFY: "0" });

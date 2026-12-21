@@ -88,9 +88,9 @@ function setup({ withPs = true, name = "", top = tmp("specreview-hub-") } = {}) 
 // read waits up to VERA_SPEC_REVIEW_GRACE_MS for a decision on its way and returns as soon as it is there, so the tests give
 // it long enough for a slow machine. A read that must answer pending passes PENDING, or it would wait all of that.
 const PENDING = { VERA_SPEC_REVIEW_GRACE_MS: "300" };
-function run(ctx, args, env = {}) {
+function run(ctx, args, env = {}, preload = []) {
   return new Promise(resolve => {
-    execFile(process.execPath, [SCRIPT, ...args], {
+    execFile(process.execPath, [...preload, SCRIPT, ...args], {
       env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_PN_RECORD: ctx.record, VERA_SPEC_REVIEW_GRACE_MS: "15000", ...env },
       encoding: "utf8", timeout: 30000,
     }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
@@ -312,6 +312,27 @@ test("read before any start says no review was started", async () => {
   assert.match((await run(ctx, ["read", ctx.hub])).out, /^decision: none: no spec review was started in /);
 });
 
+async function checkSilentTimeout(ctx) {
+  // The timeout can kill the child before it executes even one JS statement.
+  // Observe the real PID in the launching process without changing the timeout.
+  fs.writeFileSync(path.join(ctx.bin, "observe.cjs"), `
+    const cp = require("node:child_process"), spawn = cp.spawn;
+    cp.spawn = (...args) => {
+      const child = spawn(...args);
+      if (args[1][0] === "annotate") require("node:fs").writeFileSync(process.env.FAKE_PN_RECORD + ".pid", String(child.pid));
+      return child;
+    };
+  `);
+  const r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" },
+    ["--require", path.join(ctx.bin, "observe.cjs")]);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms\. Its log ends: \(empty log\)$/);
+  const pid = Number(fs.readFileSync(ctx.record + ".pid", "utf8"));
+  assert.ok(Number.isSafeInteger(pid) && pid > 0, "start spawned the silent session");
+  leftover.push(pid);
+  await until("the silent session to be ended", () => !alive(pid));
+}
+
 test("a plannotator that exits at once, or prints no address, gives failed: with its log and exit 1, and leaves nothing running", async () => {
   let ctx = setup();
   let r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "fail" });
@@ -320,14 +341,7 @@ test("a plannotator that exits at once, or prints no address, gives failed: with
   assert.ok(!fs.existsSync(path.join(ctx.hub, "spec-review", "open.json")));
 
   ctx = setup();
-  // A budget, not a state: a fake ended before it wrote its record leaves no pid to wait for.
-  r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" });
-  assert.strictEqual(r.code, 1);
-  assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms\. Its log ends: \(empty log\)$/);
-  const [s] = starts(ctx);
-  assert.ok(s, "the fake plannotator did not start within the 3 s the test gives it");
-  leftover.push(s.pid);
-  await until("the silent session to be ended", () => !alive(s.pid));
+  await checkSilentTimeout(ctx);
 });
 
 // The likeliest stranger is another hub's own Plannotator session: its command line names plannotator too, but not this
@@ -427,12 +441,5 @@ test("without ps, a stale open.json whose page shows another spec.md is never as
 });
 
 test("without ps, a plannotator that prints no address is still ended", async () => {
-  const ctx = setup({ withPs: false });
-  const r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" });
-  assert.strictEqual(r.code, 1);
-  assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms/);
-  const [s] = starts(ctx);
-  assert.ok(s, "the fake plannotator did not start within the 3 s the test gives it");
-  leftover.push(s.pid);
-  await until("start to end its own child without ps", () => !alive(s.pid));
+  await checkSilentTimeout(setup({ withPs: false }));
 });
