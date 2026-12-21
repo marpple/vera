@@ -163,10 +163,10 @@ function hub(t, S) {
   write(S);
   fs.mkdirSync(path.join(dir, "transcripts"));
   const calls = path.join(dir, "calls.txt");
-  const fake = path.join(dir, "fake-notify");
-  fs.writeFileSync(fake, `#!/bin/sh\nprintf '%s|%s\\n' "$1" "$2" >> "${calls}"\n`, { mode: 0o755 });
+  const fake = path.join(__dirname, "fixtures", "record-notification.sh");
+  const envForHub = { ...process.env, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), VERA_NOTIFY: fake, FAKE_NOTIFY_RECORD: calls };
   const start = (env = {}) => {
-    const k = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: "100", VERA_TRANSCRIPTS: path.join(dir, "transcripts"), VERA_NOTIFY: fake, VERA_NOTIFY_REMIND_MS: "1500", ...env } });
+    const k = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...envForHub, VERA_CYCLE_MS: "100", VERA_NOTIFY_REMIND_MS: "1500", ...env } });
     k.out = "";
     k.stdout.on("data", d => { k.out += d; });
     k.stderr.on("data", d => { k.out += d; });
@@ -174,7 +174,7 @@ function hub(t, S) {
     return k;
   };
   const got = () => { try { return fs.readFileSync(calls, "utf8").split("\n").filter(Boolean); } catch { return []; } };
-  return { dir, write, start, got, fake };
+  return { dir, write, start, got, envForHub };
 }
 
 const appState = over => state({ runtime: "claude-app", ...over }); // a Claude app hub: the loop runs no orca command
@@ -182,14 +182,17 @@ const appState = over => state({ runtime: "claude-app", ...over }); // a Claude 
 test("the loop notifies a new walkthrough once, reminds once, and notifies the next round again", { skip: process.platform === "win32", timeout: 30000 }, async t => {
   const h = hub(t, appState({ lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "N1", status: "walk", base: "main", walkthrough: "N1-w1" }] }] }));
   h.start();
-  await until("the first notification", () => h.got().length === 1);
-  assert.deepStrictEqual(h.got(), ["Vera · Notification settings|N1 walkthrough is waiting for your approval"]);
-  await until("the reminder", () => h.got().length === 2);
-  assert.strictEqual(h.got()[1], "Vera · Notification settings|Still waiting: N1 walkthrough is waiting for your approval");
+  // A delayed observer can first see both entries. Check the entire ordered log,
+  // not a transient count of one that will never recur after the reminder.
+  await until("the first notification and reminder", () => h.got().length >= 2);
+  assert.deepStrictEqual(h.got(), [
+    "Vera · Notification settings|N1 walkthrough is waiting for your approval",
+    "Vera · Notification settings|Still waiting: N1 walkthrough is waiting for your approval",
+  ]);
   await sleep(2000);
   assert.strictEqual(h.got().length, 2, "never a third for the same wait");
   h.write(appState({ lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "N1", status: "walk", base: "main", walkthrough: "N1-w2" }] }] }));
-  await until("the next round's notification", () => h.got().length === 3);
+  await until("the next round's notification", () => h.got().length >= 3);
   assert.strictEqual(h.got()[2], "Vera · Notification settings|N1 walkthrough is waiting for your approval");
 });
 
@@ -209,8 +212,9 @@ test("a sync started again does not notify the same wait again", { skip: process
 test("a notifier that is missing or fails changes nothing else and prints nothing", { skip: process.platform === "win32", timeout: 30000 }, async t => {
   for (const bad of ["missing", "fails"]) {
     const h = hub(t, appState());
-    if (bad === "fails") fs.writeFileSync(h.fake, "#!/bin/sh\necho broken >&2\nexit 1\n", { mode: 0o755 });
-    const k = h.start({ VERA_NOTIFY: bad === "missing" ? path.join(h.dir, "no-such-notifier") : h.fake });
+    const notifier = path.join(h.dir, "bad-notifier");
+    if (bad === "fails") fs.writeFileSync(notifier, "#!/bin/sh\necho broken >&2\nexit 1\n", { mode: 0o755 });
+    const k = h.start({ VERA_NOTIFY: notifier });
     const live = path.join(h.dir, "live.js");
     await until("two cycles of live.js", () => fs.existsSync(live) && fs.existsSync(path.join(h.dir, "notified.json")));
     const at = fs.statSync(live).mtimeMs;
@@ -222,7 +226,7 @@ test("a notifier that is missing or fails changes nothing else and prints nothin
 
 test("a closed hub, a --once cycle, and VERA_NOTIFY=0 notify nothing", { skip: process.platform === "win32", timeout: 30000 }, async t => {
   const h = hub(t, appState());
-  require("node:child_process").execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--once"], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(h.dir, "transcripts"), VERA_NOTIFY: h.fake } });
+  require("node:child_process").execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--once"], { env: h.envForHub });
   await sleep(300);
   assert.deepStrictEqual(h.got(), [], "--once");
   const k = h.start({ VERA_NOTIFY: "0" });

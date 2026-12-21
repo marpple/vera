@@ -209,15 +209,19 @@ test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { 
 // sync still in sync.pid and exit as already running, leaving the hub with no sync.
 test("--stop returns once the sync has ended, even while the sync waits on a call that blocks it", { timeout: 30000 }, async t => {
   const h = hub(t);
-  const bin = path.join(h.top, "bin"), wt = path.join(h.top, "wt"), asked = path.join(h.top, "git-asked");
+  const bin = path.join(h.top, "bin"), wt = path.join(h.top, "wt"), asked = path.join(wt, "git-asked");
   fs.mkdirSync(bin);
   fs.mkdirSync(wt);
   // A git that takes its time, as a slow disk or a hung git does.
-  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n: > "${asked}"\nsleep 2\nexit 1\n`, { mode: 0o755 });
+  fs.symlinkSync(path.join(__dirname, "fixtures", "slow-git.sh"), path.join(bin, "git"));
   fs.writeFileSync(path.join(h.dir, "state.js"), `window.HUB_STATE = { v: 2, runtime: "claude-app", hubWorktree: ${JSON.stringify(wt)}, lanes: [] };\n`);
   const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}` };
   const k = h.start("100", env);
-  await until("the sync to ask git", () => fs.existsSync(asked));
+  await until("the sync to ask git", () => {
+    if (fs.existsSync(asked)) return true;
+    if (k.exitCode !== null || k.out.includes("vera-hubs:")) assert.fail("Git fixture did not start: " + k.out);
+    return false;
+  });
   assert.match(h.stop(env), /stopped sync/);
   assert.strictEqual(h.pid(), 0, "the sync had not ended when --stop returned");
   const next = h.start("100", env);
@@ -231,11 +235,13 @@ test("--stop says so and exits 1 when the sync has not ended in time, and ends n
   // A sync.cjs that ignores SIGTERM, run as `node sync.cjs` from its own folder, which --stop recognises as a sync.
   const own = path.join(h.top, "stubborn");
   fs.mkdirSync(own);
-  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);\n`);
+  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); require("fs").writeFileSync("ready", ""); setInterval(() => {}, 1000);\n`);
   const k = spawn(process.execPath, ["sync.cjs"], { cwd: own });
   h.kids.push(k);
   let gone = false;
   k.on("exit", () => { gone = true; });
+  // A PID exists before Node has installed the signal handler.
+  await until("the stubborn sync to install its handler", () => fs.existsSync(path.join(own, "ready")));
   fs.writeFileSync(path.join(h.dir, "sync.pid"), String(k.pid));
   let r;
   try { h.stop({ VERA_STOP_MS: "500" }); } catch (e) { r = e; }
