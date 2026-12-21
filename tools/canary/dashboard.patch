@@ -37,7 +37,7 @@ index 9de1644..df9a641 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..c6a450e 100644
+index 006f329..0375b89 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -183,7 +183,7 @@ index 006f329..c6a450e 100644
  ul.items { list-style: none; padding: 0; margin: 0; }
  ul.items li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
  ul.items li:last-child { border-bottom: 0; }
-@@ -160,6 +120,101 @@ ul.items li:last-child { border-bottom: 0; }
+@@ -160,6 +120,114 @@ ul.items li:last-child { border-bottom: 0; }
  a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
  @media (prefers-reduced-motion: reduce) { .wn-dot.live::after, .prog-move, .box.now { animation: none; } }
  @media (max-width: 600px) { main { padding: 0 12px 48px; } .card { padding: 16px; } .stage .n { font-size: 36px; } }
@@ -252,6 +252,19 @@ index 006f329..c6a450e 100644
 +.refs span { color: var(--text-3); margin-right: 2px; }
 +.refs a { border: 1px solid var(--line); border-radius: var(--r-xs); padding: 2px 8px; color: var(--text); text-decoration: none; }
 +.refs a:hover { border-color: var(--clay); color: var(--clay); }
++/* the reference lists below the visuals share one scale: 14px text, 8px rows, a fixed first column so rows line up */
++ul.items li { padding: 8px 0; font-size: 14px; line-height: 1.5; }
++li.who { display: grid; grid-template-columns: minmax(5.5em, auto) minmax(0, 1fr); gap: 0 10px; align-items: baseline; }
++#agents ul.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 0 24px; }
++#agents ul.items li:last-child { border-bottom: 1px solid var(--line); }
++li.who .pill { justify-self: start; } li.who .mono { grid-column: 2; font-size: 12px; color: var(--text-3); }
++li.dec { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
++li.dec > div:only-child { grid-column: 1 / -1; } li.dec b { color: var(--text); }
++li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 700; }
++li.logrow { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
++li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowrap; }
++.hint { margin: -4px 0 8px; font-size: 13px; color: var(--text-3); }
++.legend { gap: 4px 6px; margin-top: 12px; } .legend .pill { font-size: 11px; }
 +.grid2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); }
 +.flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(330px,100%),1fr)); gap: 12px; }
 +.node { display: grid; grid-template-columns: 80px 1fr; align-content: start; max-width: none; min-width: 0; padding: 0; border: 0; }
@@ -285,7 +298,7 @@ index 006f329..c6a450e 100644
  </style>
  </head>
  <body>
-@@ -186,7 +241,7 @@ const L10N = {
+@@ -186,26 +254,26 @@ const L10N = {
      kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
      waitText: (id, w) => `작업자 ${id} 가 터미널에서 답을 기다립니다 (${w}).`, waitHow: "Orca 사이드바에서 그 작업자를 열어 답합니다.", waitHowApp: "앱 사이드바에서 그 작업자 세션을 열어 답합니다.",
      needHow: "끝나면 허브 대화에 알려 줍니다.", recommend: " · 허브 권장", decHow: "허브 대화에서 답합니다.", decWaits: ids => ` 이 답을 기다리는 작업: ${ids}`,
@@ -294,25 +307,31 @@ index 006f329..c6a450e 100644
      mergeHow: id => `허브 대화에 "${id} 병합해" 라고 답합니다.`, mergeHold: f => `${f}. 승인하기 전에 허브 대화에서 확인합니다.`, mergeGone: f => `${f}. 허브 대화에 알립니다. 승인할 것이 없습니다.`, blockedHow: "허브 대화에서 어떻게 풀지 정합니다.",
      headAllMerged: (t, n) => `${t}: PR ${n}개를 모두 병합했다`, headTodo: (t, o, n) => `${t}: ${o}님이 할 일이 ${n}건 있다`, headNone: (t, o) => `${t}: 지금 ${o}님이 할 일은 없다`,
      stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
-@@ -196,7 +251,7 @@ const L10N = {
-     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `PR ${pr} 로 병합했습니다${sha}`,
+     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
+     ghMerged: "GitHub 에서 이미 병합됨", ghClosed: "GitHub 에서 닫힘", ghBehind: "기준 브랜치보다 뒤처짐", ghConflict: "충돌 있음", ghChanges: "GitHub 에서 변경 요청",
+     startedPending: "작업자 시작됨 · 허브 반영 전", reportedPhase: p => `작업자 보고: ${p} · 허브 반영 전`, msgPending: m => `${m} · 허브 반영 전`,
+-    waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `PR ${pr} 로 병합했습니다${sha}`,
++    waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `병합한 PR ${pr}${sha}`,
      syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncStale: m => `실시간 동기화가 ${m}분째 멈췄습니다`, syncLive: a => `실시간 · ${a}`, syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
      syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
 -    askHead: o => `${o}님이 지금 할 일`, calm: o => `지금 ${o}님이 할 일은 없습니다.`,
 +    askHead: o => `${o}님이 지금 할 일`,
      hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
      stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
-     meta: (t, o, sha) => `${t} 진행 현황 · 허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
-@@ -205,7 +260,7 @@ const L10N = {
+-    meta: (t, o, sha) => `${t} 진행 현황 · 허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
++    meta: (t, o, sha) => `허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
+     hubWrote: a => `허브 상태 기록 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
+     refsLabel: "이 작업이 따르는 문서:", flowH: "개발 흐름",
      legend: ["병합됨·병합 준비됨", "작업 중·PR 열림", "리뷰 중·위험 표시·승인 뒤 변경", "대기", "막힘·승인 대기·입력 대기"],
-     checkH: "PR별 체크포인트: 칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
+-    checkH: "PR별 체크포인트: 칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
++    checkH: "PR별 체크포인트", checkHint: "칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
      decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
 -    rosterH: "작업자", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
 +    marks: ["완료", "진행 중", "대기", "재확인 필요"], activity: (n, w) => `실행 ${n} · 응답 대기 ${w}`, statusH: "작업 현황", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
      hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
      levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
      hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
-@@ -228,7 +283,7 @@ const L10N = {
+@@ -228,7 +296,7 @@ const L10N = {
      kWait: "Input", kNeed: "Your task", kDec: "Decision", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
      waitText: (id, w) => `Worker ${id} waits for an answer in its terminal (${w}).`, waitHow: "Open that worker in the Orca sidebar and answer.", waitHowApp: "Open that worker's session in the app sidebar and answer.",
      needHow: "Tell the hub when it is done.", recommend: " · hub suggests", decHow: "Answer in the hub chat.", decWaits: ids => ` Waiting on this: ${ids}`,
@@ -321,7 +340,7 @@ index 006f329..c6a450e 100644
      mergeHow: id => `Reply "merge ${id}" in the hub chat.`, mergeHold: f => `${f}. Check in the hub chat before you approve.`, mergeGone: f => `${f}. Tell the hub: there is nothing left to approve.`, blockedHow: "Decide in the hub chat how to unblock it.",
      headAllMerged: (t, n) => n === 1 ? `${t}: the PR is merged` : `${t}: all ${n} PRs are merged`,
      headTodo: (t, o, n) => `${t}: ${o} has ${n} ${n === 1 ? "thing" : "things"} to do`, headNone: (t, o) => `${t}: ${o} has nothing to do right now`,
-@@ -239,7 +294,7 @@ const L10N = {
+@@ -239,16 +307,16 @@ const L10N = {
      waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
      syncDone: "Sync ended (done)", syncOff: "Live sync off", syncStale: m => `Live sync has been stopped for ${m} min`, syncLive: a => `Live · ${a}`, syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
      syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
@@ -329,17 +348,20 @@ index 006f329..c6a450e 100644
 +    askHead: o => `What ${o} needs to do now`,
      hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
      stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
-     meta: (t, o, sha) => `${t} progress · hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
-@@ -248,7 +303,7 @@ const L10N = {
+-    meta: (t, o, sha) => `${t} progress · hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
++    meta: (t, o, sha) => `hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
+     hubWrote: a => `Hub wrote the state ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
+     refsLabel: "Documents this work follows:", flowH: "Work flow",
      legend: ["Merged · ready", "Working · PR open", "In review · risk · changed after OK", "Waiting", "Blocked · needs OK · waiting for input"],
-     checkH: "Checkpoints per PR: click a box to open the walkthrough or PR", thPr: "PR", thLane: "Lane",
+-    checkH: "Checkpoints per PR: click a box to open the walkthrough or PR", thPr: "PR", thLane: "Lane",
++    checkH: "Checkpoints per PR", checkHint: "Click a box to open the walkthrough or the PR", thPr: "PR", thLane: "Lane",
      decidedH: "Decided so far", decidedNone: "Nothing decided yet",
 -    rosterH: "Workers", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
 +    marks: ["Done", "In progress", "Waiting", "Recheck required"], activity: (n, w) => `${n} running · ${w} waiting`, statusH: "Work status", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
      hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
      levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
      hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
-@@ -265,7 +320,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
+@@ -265,7 +333,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
  const DEC = { open: "bad", watching: "watch", answered: "good" };
  const TONE = { active: "clay", support: "watch", done: "good" };
  const check = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
@@ -347,7 +369,7 @@ index 006f329..c6a450e 100644
  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
  const app = document.getElementById("app");
  const onMain = i => i.base === "main";
-@@ -278,7 +332,11 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
+@@ -278,7 +345,11 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
  const walkLink = i => walkHref(i) ? `<a href="${walkHref(i)}" target="_blank" rel="noopener">${T.walkLink}</a>` : "";
  // The developer approved round walkApproved; a later round means the code changed after that approval.
  const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i.walkApproved && !["walk", "merged"].includes(i.status);
@@ -360,7 +382,7 @@ index 006f329..c6a450e 100644
    : ST[i.status] ? [T.st[i.status], ST[i.status]] : [T.st.todo, ST.todo];
  const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `#${esc(i.pr)}`) : "";
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
-@@ -406,14 +464,14 @@ function render() {
+@@ -406,20 +477,24 @@ function render() {
    };
    // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
    const todo = [
@@ -380,7 +402,17 @@ index 006f329..c6a450e 100644
    ];
    const todoN = todo.length || (S.ask ? 1 : 0);
    const headline = merged === prs.length && prs.length
-@@ -457,9 +515,9 @@ function render() {
+     ? T.headAllMerged(S.title, prs.length)
+     : todoN ? T.headTodo(S.title, S.owner, todoN) : T.headNone(S.title, S.owner);
+ 
++  // The header names the feature on its first line, so the headline below it says only what is true of it now. Only the
++  // all-merged sentence gets a capital: the others start with the owner's name, which stays as the hub wrote it.
++  const cut = String(S.title) + ": ", bare = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
++  const head = bare !== headline && merged === prs.length && prs.length ? bare.charAt(0).toUpperCase() + bare.slice(1) : bare;
+   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
+   // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
+   const signal = (w, item) => {
+@@ -457,9 +532,9 @@ function render() {
      const tone = sig ? sig[0] : inReview ? "watch" : "clay";
      const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
@@ -392,7 +424,7 @@ index 006f329..c6a450e 100644
    }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
    // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
    const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
-@@ -491,21 +549,22 @@ function render() {
+@@ -491,21 +566,22 @@ function render() {
      const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
      const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
      const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
@@ -428,7 +460,26 @@ index 006f329..c6a450e 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -540,40 +599,63 @@ function render() {
+@@ -514,14 +590,16 @@ function render() {
+     return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
+   }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
+   const know = list(S.summary).slice(0, 3);
+-  const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li><span class="pill ${DEC[st]}">${T.dec[st]}</span> ${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? ` → <b>${esc(d.answer)}</b>` : ""}</li>`; };
++  const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="pill ${DEC[st]}">${T.dec[st]}</span><div>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? `<div class="ans">→ ${esc(d.answer)}</div>` : ""}</div></li>`; };
++  // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
++  const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
+   const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
+   const rest = S.decisions.filter(d => d.status !== "open" && !hubDec.includes(d));
+   // Beside the hub's list, the developer's heading holds only what they answered; other rows (watching) get their own heading.
+   const mine = rest.filter(d => d.status === "answered"), other = rest.filter(d => d.status !== "answered");
+   const decSplit = `${mine.length ? `<h3>${T.yourDecH(esc(S.owner))}</h3><ul class="items">${mine.map(decLi).join("")}</ul>` : ""}${other.length ? `<h3>${T.watchDecH}</h3><ul class="items">${other.map(decLi).join("")}</ul>` : ""}`;
+   const hubLine = LEVEL === "high" && hubDec.length ? `<li><a href="#decided">${T.hubDecLine(hubDec.length)}</a></li>` : "";
+-  const hubList = hubDec.length ? `<h3>${T.hubDecH}</h3><ul class="items">${hubDec.map(d => `<li>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? ` → <b>${esc(d.answer)}</b>` : ""}</li>`).join("")}</ul>` : "";
++  const hubList = hubDec.length ? `<h3>${T.hubDecH}</h3><ul class="items">${hubDec.map(d => `<li class="dec"><div>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? `<div class="ans">→ ${esc(d.answer)}</div>` : ""}</div></li>`).join("")}</ul>` : "";
+   const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).slice(0, 6).map(r => refLink(r.href, r.label))];
+   const sync = S.closed ? `<span class="pill idle">${T.syncDone}</span>`
+     : liveMissing ? `<span class="pill idle">${T.syncOff}</span>`
+@@ -540,40 +618,63 @@ function render() {
    const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
    const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
    // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
@@ -462,14 +513,15 @@ index 006f329..c6a450e 100644
  ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
 -<div class="meta"><span>${T.meta(esc(S.title), esc(S.owner), esc(S.baseSha))}${typeof S.project === "string" && S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages ? ` · ${T.projectStage(S.stage, S.stages, esc(S.project))}` : ""}${SHOWN === "low" ? "" : ` · <span title="${esc(T.levelTip[SHOWN])}">${T.level[SHOWN]}</span>`}</span><span>${hubAt} · ${sync}${syncErr}</span></div>
 -${now}
- <h1>${esc(headline)}</h1>
+-<h1>${esc(headline)}</h1>
++<h1>${esc(head)}</h1>
  ${asks}
 +${band("status", T.statusH)}
 +<div class="meta"><span>${T.meta(esc(S.title), esc(S.owner), esc(S.baseSha))}${typeof S.project === "string" && S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages ? ` · ${T.projectStage(S.stage, S.stages, esc(S.project))}` : ""}${SHOWN === "low" ? "" : ` · <span title="${esc(T.levelTip[SHOWN])}">${T.level[SHOWN]}</span>`}</span></div>
  <div class="stages">${stages}</div>
  ${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul>` : ""}
  <div class="refs"><span>${T.refsLabel}</span>${refs.join("")}</div>
-+  <div class="card" id="agents">${band("agents", T.rosterH)}${now}<ul class="items">${Object.entries(NEW).map(([id, d]) => `<li><span class="pill clay">${T.startedNew}</span> <b>${esc(id)}</b> · <span class="mono">${esc(String(d.path || "").split("/").pop())}</span></li>`).join("")}${S.workers.map(w => `<li><span class="pill ${TONE[w.tone] || "idle"}">${esc(w.state || (items[w.item] ? statusOf(items[w.item])[0] : T.noneYet))}</span> <b>${esc(w.lane)} ${esc(w.item)}</b> · <span class="mono">${esc(w.worktree)}</span></li>`).join("") || (Object.keys(NEW).length ? "" : `<li>${T.noneYet}</li>`)}</ul></div>
++  <div class="card" id="agents">${band("agents", T.rosterH)}${now}<ul class="items">${Object.entries(NEW).map(([id, d]) => `<li class="who"><span class="pill clay">${T.startedNew}</span><b>${esc(id)}</b><span class="mono">${esc(String(d.path || "").split("/").pop())}</span></li>`).join("")}${S.workers.map(w => `<li class="who"><span class="pill ${TONE[w.tone] || "idle"}">${esc(w.state || (items[w.item] ? statusOf(items[w.item])[0] : T.noneYet))}</span><b>${esc(w.lane)} ${esc(w.item)}</b><span class="mono">${esc(w.worktree)}</span></li>`).join("") || (Object.keys(NEW).length ? "" : `<li>${T.noneYet}</li>`)}</ul></div>
  <section class="card">
 -  <h2>${T.flowH}${S.flowSummary ? `: ${esc(S.flowSummary)}` : ""}</h2>
 -  ${S.lanes.map(l => `<div class="lane"><div class="lane-h">${esc(l.name)}</div><div class="flow">${l.items.map(node).join(arrow)}</div></div>`).join("")}
@@ -479,7 +531,7 @@ index 006f329..c6a450e 100644
  </section>
  <section class="card">
 -  <h2>${T.checkH}</h2>
-+  ${band("check", T.checkH)}
++  ${band("check", T.checkH)}<p class="hint">${T.checkHint}</p>
    <div class="tablewrap"><table>
 -    <thead><tr><th class="l">${T.thPr}</th><th class="l">${T.thLane}</th>${T.phases.map(p => `<th>${p}</th>`).join("")}</tr></thead>
 +    <thead><tr><th>${T.thPr}</th>${own.flatMap(l => l.items.map(i => `<th scope="col" title="${esc(l.name)} · ${esc(i.title)}">${jump(i.id)}</th>`)).join("")}</tr></thead>
@@ -492,7 +544,7 @@ index 006f329..c6a450e 100644
 -  <div class="card"><h2>${T.logH}</h2><ul class="items">${S.log.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("") || `<li>${T.noneYet}</li>`}</ul></div>
 +  <div class="card"${hubDec.length ? ' id="decided"' : ""}>${band("decision", T.decidedH)}${hubList}${hubDec.length ? decSplit : `<ul class="items">${rest.map(decLi).join("") || `<li>${T.decidedNone}</li>`}</ul>`}</div>
 +
-+  <div class="card">${band("log", T.logH)}<ul class="items">${S.log.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("") || `<li>${T.noneYet}</li>`}</ul></div>
++  <div class="card">${band("log", T.logH)}<ul class="items">${S.log.slice(0, 8).map(logLi).join("") || `<li>${T.noneYet}</li>`}</ul></div>
  </section>`;
 +  clearHeader();
 +}

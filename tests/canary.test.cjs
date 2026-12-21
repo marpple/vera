@@ -64,6 +64,26 @@ test("the preview walkthrough keeps its header in view and offers the way back a
   assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /class="top"|class="back"/);
 });
 
+test("the preview dashboard names the feature once and lines its reference lists up in columns", () => {
+  const page = hub("templates/dashboard.html");
+  // The header's first line names the feature, so the headline and the meta line do not repeat it.
+  assert.match(page, /const cut = String\(S\.title\) \+ ": ", bare = headline\.startsWith\(cut\) \? headline\.slice\(cut\.length\) : headline;/);
+  // A headline that starts with the owner's name keeps it as written: only the all-merged sentence gets a capital.
+  assert.match(page, /const head = bare !== headline && merged === prs\.length && prs\.length \? bare\.charAt\(0\)\.toUpperCase\(\) \+ bare\.slice\(1\) : bare;/);
+  assert.match(page, /<h1>\$\{esc\(head\)\}<\/h1>/);
+  assert.match(page, /meta: \(t, o, sha\) => `허브 → \$\{o\}/);
+  assert.match(page, /meta: \(t, o, sha\) => `hub → \$\{o\}/);
+  // The matrix's title is a title, and how to use it is a line below.
+  assert.match(page, /checkH: "Checkpoints per PR", checkHint: "Click a box to open the walkthrough or the PR"/);
+  assert.match(page, /\$\{band\("check", T\.checkH\)\}<p class="hint">\$\{T\.checkHint\}<\/p>/);
+  // Roster, decisions and log: a fixed first column, the answer on a line of its own, the time apart from the event.
+  for (const row of ['<li class="who">', '<li class="dec">', '<div class="ans">→ ', '<li class="logrow"><time>'])
+    assert.ok(page.includes(row), row);
+  assert.match(page, /li\.logrow \{ display: grid; grid-template-columns: 3\.4em minmax\(0, 1fr\);/);
+  const stable = read("skills/hub/templates/dashboard.html");
+  assert.doesNotMatch(stable, /checkHint|class="logrow"|class="who"/);
+});
+
 test("each compaction hook sees only its own open hubs in the same repository", t => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vera-channels-"));
   t.after(() => fs.rmSync(work, {recursive:true, force:true}));
