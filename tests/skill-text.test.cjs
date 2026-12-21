@@ -1304,7 +1304,7 @@ test("a worker keeps the folders of the developer's machine out of what it write
   assert.doesNotMatch(read(path.join(skillDir, "references", "claude-app.md")), /Rule 6d: leave out/);
 });
 
-test("a message that leaves the developer a new wait starts with the waiting line, and the sync tells them too", () => {
+test("a message that leaves the developer a new wait starts with the waiting line, and the app the hub runs in tells them", () => {
   // Orca shows a notification at the end of every agent turn, with the start of the agent's last message as its text, and
   // the hub ends a turn after every worker message: the turn that left a walkthrough to approve read like all the others,
   // and developers sat waiting without noticing that the hub was waiting for them (issue #109).
@@ -1314,7 +1314,7 @@ test("a message that leaves the developer a new wait starts with the waiting lin
   assert.ok(line.includes("A message that leaves the developer something new to do starts with one short line of its own, in the developer's language: \"Waiting for you: <what they must do>\", such as \"Waiting for you: N1 walkthrough approval\"."));
   assert.ok(line.includes("Orca shows a notification when your turn ends, with the start of your last message as its text"));
   assert.ok(line.includes("A question you ask with a question tool needs no such line: the notification then shows the question."));
-  assert.ok(line.includes("`sync.cjs` also tells the developer by itself: one desktop notification for each new row of the dashboard's to-do list, and one more after 10 minutes while that row is still open."));
+  assert.ok(line.includes("`sync.cjs` shows no notification of its own: the one the developer sees comes from the app you run in."));
   assert.ok(skill.indexOf(line) < skill.indexOf("**Asking without stalling.**"), "the paragraph comes with the checkpoint rule, before Asking without stalling");
   // Each message that hands the developer a wait points to it.
   const POINTER = /the waiting line \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "The waiting line"\)/i;
@@ -1325,18 +1325,26 @@ test("a message that leaves the developer a new wait starts with the waiting lin
     const body = text.slice(start, text.indexOf("\n## ", start + 1) >>> 0 || undefined);
     assert.match(body, POINTER, `${file}, "${where}", does not point to the waiting line`);
   }
-  // notified.json is the sync's, and the hub folder table says so.
-  assert.match(skill, /\| `live\.js`, `sync\.pid`, `sync\.log`, `sync\.port`, `notified\.json` \| `sync\.cjs`: [^\n]*`notified\.json` is the to-do rows it has told the developer about/);
-  // The notifications speak the developer's language, as the pages do.
+  // The sync keeps no record of notifications any more: the hub folder table lists none.
+  assert.match(skill, /\| `live\.js`, `sync\.pid`, `sync\.log`, `sync\.port` \| `sync\.cjs`: /);
+  assert.doesNotMatch(skill, /notified\.json/);
   const language = skill.match(/\n## Language\n([\s\S]*?)(?=\n## )/)[1];
-  assert.match(language, /It sets the pages' own labels and the words of the notifications `sync\.cjs` sends/);
+  assert.match(language, /It sets the pages' own labels; a `state\.js` without it renders in Korean\./);
 });
 
-test("the notifier stays optional: no tool beyond the prerequisites is required, and none is checked", () => {
-  const syncSrc = read(path.join(skillDir, "templates", "sync.cjs"));
-  assert.match(syncSrc, /osascript on macOS, notify-send on Linux when it is\s*\n?\s*\/?\/?\s*installed, nothing elsewhere/);
-  assert.match(syncSrc, /never required, and a notifier that is missing or fails is ignored without a word/);
-  assert.doesNotMatch(read(path.join(skillDir, "scripts", "preflight.cjs")), /osascript|notify-send/);
+// A notification from osascript came from Script Editor, and a click on it opened no app or asked which app to open:
+// macOS shows a notification under the name of the program that posts it, and neither Orca nor the Claude app lets a
+// script post one in its name. So nothing the skill runs shows one: the app the hub runs in tells the developer.
+test("nothing the skill runs shows a desktop notification of its own", () => {
+  const NOTIFIERS = /\bosascript\b|notify-send|display notification|terminal-notifier/;
+  // Code only: a comment may say why there is no notifier.
+  const code = text => text.replace(/\/\*[\s\S]*?\*\/|(^|[^:"'`])\/\/.*$/gm, "$1");
+  const files = dir => fs.readdirSync(dir, { withFileTypes: true })
+    .flatMap(e => e.isDirectory() ? files(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+  for (const file of [...files(path.join(skillDir, "templates")), ...files(path.join(skillDir, "scripts")), ...files(path.join(root, "hooks"))]) {
+    assert.doesNotMatch(code(read(file)), NOTIFIERS, `${path.relative(root, file)} shows a notification`);
+  }
+  assert.match(read(path.join(skillDir, "templates", "sync.cjs")), /It shows no desktop notification of its own/);
 });
 
 // On a machine with two hubs, a hub at high took "S1 should be merged soon", written for the other hub, as approval
@@ -1373,7 +1381,7 @@ test("merging.md refuses an approval that disagrees with the question, a wish, a
 test("SKILL.md forbids ending a sync.cjs process by any means, and gives --stop for this hub's sync", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
-  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data and whose notifications stop until that hub starts it again, and after a reboot the pid in `sync\.pid` can belong to another program \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
+  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data until that hub starts it again, and after a reboot the pid in `sync\.pid` can belong to another program \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
 });
 
 // A reviewer finding that is a product question is the hub's to decide at high, as every product decision is there; and

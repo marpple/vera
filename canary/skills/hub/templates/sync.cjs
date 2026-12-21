@@ -6,7 +6,7 @@
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
    - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
      its last answer, marked stale with the time it was read, and the error stays in live.js until gh runs again,
-   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes walk-feedback/ on submission, live.js, sync.pid, and, in loop mode, notified.json and this hub
+   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes walk-feedback/ on submission, live.js, sync.pid, and, in loop mode, this hub
    folder's line in vera-canary-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
    compaction hook reads), removed again at closed: true; state.js stays the hub's. The done worker rows that
    scripts/archive.cjs moved from state.js to archive.js are read with state.js's own, as they were before the move.
@@ -18,8 +18,8 @@
    POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
    state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
-   In loop mode, on every runtime, it shows a desktop notification when a new row lands on the developer's to-do list, and
-   one more after 10 minutes while it is still open (notified.json keeps which rows it told; "Telling the developer" below).
+   It shows no desktop notification of its own: macOS shows one under the name of the program that posts it, so one posted
+   from here comes from Script Editor, and a click on it opens no app. The app the hub runs in tells the developer instead.
 
    node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true,
                                 state.js has been missing for 4 cycles, or sync.pid names another process
@@ -517,107 +517,6 @@ function waitForWorkers(now) {
 
 // ---- end of the Claude app runtime ----
 
-// ---- Telling the developer that the hub waits for them (loop mode only) ----
-// The hub ends its turn after every worker message, and the developer usually looks at another workspace, so a wait for
-// them looks like any other turn end. The loop sends one desktop notification, with a sound, for each new row of the
-// dashboard's to-do list at the hub's autonomy level (the same rows dashboard.html draws), and one more after 10 minutes
-// while that row is still open; never a third. notified.json in the hub folder keeps which rows were told, so a sync that
-// starts again tells nothing twice. The notifier is optional: osascript on macOS, notify-send on Linux when it is
-// installed, nothing elsewhere. It is never required, and a notifier that is missing or fails is ignored without a word.
-const REMIND_MS = Number(process.env.VERA_NOTIFY_REMIND_MS) || 10 * 60000;
-const NOTIFIED = path.join(HUB, "notified.json");
-// The words of a notification, in state.js lang; Korean when absent or unknown, as on the pages.
-const SAY = {
-  ko: {
-    walk: id => `${id} 워크스루가 승인을 기다립니다`, merge: id => `${id} 병합이 승인을 기다립니다`,
-    prompt: id => `${id}: 작업자가 터미널에서 답을 기다립니다`, decision: t => `결정: ${t}`, blocked: id => `${id} 막힘`,
-    still: t => `아직 기다리는 중: ${t}`, more: (t, n) => `${t} 외 ${n}건`
-  },
-  en: {
-    walk: id => `${id} walkthrough is waiting for your approval`, merge: id => `${id} merge is waiting for your approval`,
-    prompt: id => `${id}: a worker waits for your answer at a prompt`, decision: t => `Decision: ${t}`, blocked: id => `${id} is blocked`,
-    still: t => `Still waiting: ${t}`, more: (t, n) => `${t} (+${n} more)`
-  }
-};
-const sayOf = S => SAY[S && S.lang] || SAY.ko;
-const clip = (s, n) => { const t = flat(s, 10000); return t.length <= n ? t : `${t.slice(0, n - 1)}…`; };
-
-// The developer's to-do list as dashboard.html builds it, each row with a key that changes when it is a new wait: a new
-// walkthrough round, a new change to read before its commit, a new prompt. `workers` is live.js workers (their prompt waits).
-function waitsOf(S, workers) {
-  const say = sayOf(S);
-  const level = ["medium", "high"].includes(S.autonomy) ? S.autonomy : "low"; // very-low is low here, as on the dashboard
-  const all = rows(S.lanes).flatMap(l => rows(l.items));
-  const own = rows(S.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items));
-  const waitsApproval = i => i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending;
-  const hubLed = i => (level !== "low" && i.status === "walk") || (level === "high" && waitsApproval(i));
-  const out = new Map();
-  const add = (key, text) => { if (!out.has(key)) out.set(key, { key, text }); };
-  for (const [id, w] of Object.entries(workers || {})) if (w && w.wait) add(`prompt:${id}:${w.wait.since ?? ""}`, say.prompt(id));
-  const needs = Array.isArray(S.needs) ? S.needs : typeof S.needs === "string" && S.needs ? [S.needs] : [];
-  for (const n of needs) { const t = typeof n === "string" ? n : n && n.text; if (t) add(`need:${t}`, flat(t, 1000)); }
-  for (const d of rows(S.decisions)) if (d.status === "open" && d.text) add(`decision:${d.id || ""}:${d.text}`, say.decision(flat(d.text, 1000)));
-  for (const i of own) if (i.status === "walk" && !hubLed(i)) add(`walk:${i.id}:${i.walkthrough || ""}`, say.walk(i.id));
-  for (const i of own) if (waitsApproval(i) && !hubLed(i)) add(`merge:${i.id}`, say.merge(i.id));
-  for (const i of all) if (i.status === "blocked") add(`blocked:${i.id}`, say.blocked(i.id));
-  // With no row, ask still says what the developer must do (a stop-list hit at high): the dashboard counts it as one.
-  if (!out.size && typeof S.ask === "string" && S.ask.trim()) add(`ask:${S.ask.trim()}`, flat(S.ask, 1000));
-  return [...out.values()];
-}
-
-// Which waits to tell now: a new one at once, an open one once more after `remind`, never a third. A closed wait leaves the
-// record, so it is told again if it opens again. Returns the record to keep.
-function due(waits, record, now, remind = REMIND_MS) {
-  const next = {}, send = [];
-  for (const w of waits) {
-    const r = record && record[w.key];
-    if (!r || typeof r.at !== "number") { next[w.key] = { at: now, reminded: false }; send.push({ key: w.key, text: w.text, reminder: false }); }
-    else if (!r.reminded && now - r.at >= remind) { next[w.key] = { at: r.at, reminded: true }; send.push({ key: w.key, text: w.text, reminder: true }); }
-    else next[w.key] = { at: r.at, reminded: !!r.reminded };
-  }
-  return { send, record: next };
-}
-
-// One notification per cycle: the first new wait (else the first reminder), and how many more there are.
-function notification(S, send) {
-  if (!send.length) return null;
-  const say = sayOf(S);
-  const first = send.find(s => !s.reminder) || send[0];
-  const text = clip(first.reminder ? say.still(first.text) : first.text, 150);
-  return { title: clip(`Vera · ${S.title || ""}`.replace(/ · $/, ""), 80), body: clip(send.length > 1 ? say.more(text, send.length - 1) : text, 180) };
-}
-
-// The command that shows a notification here, or null. Title and body are arguments, never part of a script.
-// VERA_NOTIFY: "0" turns it off; a path runs that command with the title and the body (the tests' fake).
-function notifier(platform = process.platform, env = process.env) {
-  const v = env.VERA_NOTIFY;
-  if (v === "0") return null;
-  if (v) return { cmd: v, args: (t, b) => [t, b] };
-  if (platform === "darwin") return { cmd: "osascript", args: (t, b) => ["-e", "on run argv", "-e", 'display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"', "-e", "end run", t, b] };
-  if (platform === "linux") return { cmd: "notify-send", args: (t, b) => ["-h", "string:sound-name:message-new-instant", "--", t, b] };
-  return null;
-}
-
-function tell(n) {
-  const how = n && notifier();
-  if (!how) return;
-  try { execFile(how.cmd, how.args(n.title, n.body), { timeout: 10000 }, () => {}); } catch {} // missing, failing, or slow: ignored
-}
-
-function watchWaits(S, workers) {
-  try {
-    let record = {};
-    try { record = JSON.parse(fs.readFileSync(NOTIFIED, "utf8")) || {}; } catch {}
-    const { send, record: next } = due(waitsOf(S, workers), record, Date.now());
-    if (JSON.stringify(next) !== JSON.stringify(record)) {
-      const tmp = `${NOTIFIED}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(next, null, 1) + "\n");
-      fs.renameSync(tmp, NOTIFIED);
-    }
-    tell(notification(S, send));
-  } catch {} // a notification is a courtesy: it never stops the sync
-}
-
 // Dashboard action: show a worker's worktree in Orca (the dashboard's "Open session").
 // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
 // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
@@ -934,7 +833,7 @@ function unregister(S) {
 }
 
 if (require.main !== module) {
-  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, waitsOf, due, notification, notifier }; // loaded by tests: export the pure functions, start nothing
+  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
 } else if (process.argv.includes("--feedback")) {
   feedback(process.argv.includes("--follow"));
 } else if (process.argv.includes("--wait")) {
@@ -983,7 +882,6 @@ if (require.main !== module) {
     try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
     if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
     if (S) register(S);
-    if (S) watchWaits(S, prev.workers);
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
   };
