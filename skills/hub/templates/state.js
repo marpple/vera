@@ -54,7 +54,7 @@ window.HUB_STATE = {
     //       it to archive.js later, and the final sweep reads its path in either file)
     { lane: "Base", item: "N2", worktree: "app-notify-n2-rules", state: "Writing the code", tone: "active",
       dispatch: "ctx_xxxxxxxx", path: "/Users/me/orca/workspaces/app/app-notify-n2-rules" },  // dispatch, path: sync.cjs and cleanup use them (claude-app: session in place of dispatch)
-    // model, effort (bookkeeping, not rendered): what the hub started this worker with, after any cap (references/worker-model.md)
+    // model, effort, capped (bookkeeping, not rendered): what the hub started this worker with, after any cap (references/worker-model.md)
     { lane: "Base", item: "N1", worktree: "app-notify-n1-table", state: "Waiting for merge OK", tone: "support",
       dispatch: "ctx_yyyyyyyy", path: "/Users/me/orca/workspaces/app/app-notify-n1-table" }
   ],
