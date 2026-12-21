@@ -185,7 +185,7 @@ const POLL_MS = 5000;
    Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
 const L10N = {
   ko: {
-    actions: { ask:"질문", change:"수정 요청", proceed:"승인 요청", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", answer:"답변", confirm:"PR 생성을 요청합니다. 허브가 채팅에서 승인을 확인합니다. 병합은 별도입니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 요청", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브 대화에서 확인 필요", answer:"답변", confirm:"PR 생성을 요청합니다. 허브가 채팅에서 승인을 확인합니다. 병합은 별도입니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
     lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
     steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
     st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
@@ -222,7 +222,7 @@ const L10N = {
     prev: "← 이전", next: s => `다음: ${s} →`, end: "끝"
   },
   en: {
-    actions: { ask:"Ask", change:"Request changes", proceed:"Request approval", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", answer:"Reply", confirm:"Request PR creation. The hub confirms approval in chat. Merging is separate.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
+    actions: { ask:"Ask", change:"Request changes", proceed:"Request approval", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"Confirm in the hub chat", answer:"Reply", confirm:"Request PR creation. The hub confirms approval in chat. Merging is separate.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
     lang: "en", pageTitle: "PR walkthrough", docTitle: (i, r) => `${i} walkthrough round ${r}`,
     steps: ["Purpose", "Structure", "Execution flow", "How it is built", "Tests", "Risks and review", "Q&A"],
     st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
@@ -511,7 +511,7 @@ function updateDock() {
     (target.file != null || target.flow != null ? (!inbox.canOpen ? "" : btn("open")) + btn("copy") : "")+'</div>'+
     '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
     (inbox.ready ? btn("proceed") : "")+'</div><div role="status"></div>'+
-    inbox.mail.map(m => '<p><b>'+t.wait+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
+    inbox.mail.map(m => '<p><b>'+(m.action === "proceed" ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
     (last && step() !== 7 ? '<p><a href="#7">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
   dock.querySelectorAll("button").forEach(b => b.onclick = async () => {
     const a = b.dataset.review, status = dock.querySelector('[role=status]');
