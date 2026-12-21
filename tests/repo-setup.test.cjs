@@ -102,6 +102,8 @@ test("the rule documents say that a change to the hub merges only after a sandbo
     "Its first line is `Ran on: <full hash>`", "each pull request names its own commit", "Push that commit before you name it",
     "**A release.**"])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
+  for (const text of [check, contributing, section, read(".github/AGENTS.md"), read(".github/PULL_REQUEST_TEMPLATE.md")])
+    assert.ok(text.includes("### Canary sandbox run"), "missing the preview evidence heading");
   const github = read(".github/AGENTS.md");
   for (const needle of ["and the `sandbox` job of `workflows/sandbox.yml`", "`workflows/sandbox.yml` runs on `pull_request`", "| `scripts/` |",
     "The check cannot see the run itself"])
