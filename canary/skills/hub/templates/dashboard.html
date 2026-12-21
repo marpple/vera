@@ -18,7 +18,7 @@
   --r-xs: 2px; --r-sm: 3px; --r-md: 3px; --r-lg: 4px; --r-full: 999rem;
 }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
-.identity { display: flex; gap: 8px; align-items: baseline; padding: 16px 0 6px; font-weight: 750; }
+.identity { display: flex; gap: 8px; align-items: baseline; padding: 10px 0 2px; font-weight: 750; }
 .identity b { color: var(--clay); flex: none; max-width: 48%; }
 .identity b::before { content: ""; display: inline-block; width: 4px; height: .75em; background: currentColor; box-shadow: 6px 0 currentColor; transform: skew(-21deg); margin: 0 14px 0 3px; }
 .identity span { color: var(--text-3); }
@@ -121,16 +121,25 @@ ul.items li:last-child { border-bottom: 0; }
 a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .wn-dot.live::after, .prog-move, .box.now { animation: none; } }
 @media (max-width: 600px) { main { padding: 0 12px 48px; } .card { padding: 16px; } .stage .n { font-size: 36px; } }
-.pulse { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
-.hero { position: relative; margin: 16px 0 20px; }
-.prog { display: grid; gap: 16px; font-size: 14px; font-weight: 700; }
-.prog-track { grid-row: 3; height: 13px; margin: 0 3px; background: #3a3617; display: flex; transform: skew(-22deg); mask: repeating-linear-gradient(90deg,#000 0 11px,transparent 11px 13px); }
+/* the header stays in view while the page scrolls: what this is, how fresh it is, and the three figures of the run at the same weight */
+.top { position: sticky; top: 0; z-index: 5; margin: 0 -20px; padding: 0 20px; background: var(--bg); border-bottom: 2px solid var(--text); }
+.pulse { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding-bottom: 8px; font-size: 13px; color: var(--text-2); }
+.hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 6px 16px; padding-bottom: 10px; }
+.pct { color: var(--clay); font: bold clamp(84px,24vw,120px)/.8 var(--display); letter-spacing: -.045em; padding-top: 14px; white-space: nowrap; }
+.figs { display: grid; justify-items: end; gap: 2px; padding-bottom: 6px; font-size: 13px; font-weight: 800; color: var(--text-2); text-align: right; }
+.figs span { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 8px; }
+.figs b { color: var(--text); font: bold 50px/.8 var(--display); letter-spacing: -.02em; padding-top: 9px; white-space: nowrap; }
+.figs i { font-style: normal; font-size: 30px; color: var(--text-3); }
+.next { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; border-bottom: 3px solid var(--clay); font-weight: 800; text-decoration: none; }
+.next b { flex: none; background: var(--clay); color: var(--on-solid); font-size: 12px; padding: 1px 7px; border-radius: var(--r-xs); }
+/* overall progress: checkpoints reached over 8 per PR; merged in the text colour, reached but not merged in yellow */
+.prog { grid-column: 1 / -1; height: 11px; margin: 4px 3px 0; background: #3a3617; display: flex; transform: skew(-22deg); mask: repeating-linear-gradient(90deg,#000 0 11px,transparent 11px 13px); }
 .prog-done { background: var(--text); }
 .prog-move { background: var(--clay); }
-.prog-text { display: flex; align-items: end; justify-content: space-between; gap: 8px; font-size: 14px; }
-.prog-text b { color: var(--clay); font: bold clamp(66px,22vw,108px)/.95 var(--display); letter-spacing: -.045em; }
-.next { position: absolute; top: 0; right: 0; max-width: 51%; text-align: right; font-size: 13px; }
-.next a { display: block; margin-bottom: 10px; }
+@media (min-width: 700px) { .hero { grid-template-columns: auto auto minmax(0, 1fr); } .figs { justify-items: start; padding-left: 12px; text-align: left; } .figs span { flex-direction: row-reverse; justify-content: flex-end; } .next { grid-column: 3; justify-self: end; gap: 14px; margin-bottom: 8px; } }
+@media (max-width: 600px) { .top { margin: 0 -12px; padding: 0 12px; } }
+/* a window too short to give up this much of its height lets the header scroll away */
+@media (max-height: 560px) { .top { position: static; } }
 .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; color: var(--text-3); font-size: 13px; padding: 12px 0; }
 h1 { font-size: 18px; margin: 16px 0; }
 .wn { border: 0; }
@@ -575,7 +584,7 @@ function render() {
   const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
   const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
   // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
-  const prog = !prs.length ? "" : `<div class="prog" role="progressbar" aria-valuenow="${esc(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(T.progLabel)}" aria-valuetext="${esc(`${pct}% · ${T.progMerged(merged, prs.length)}`)}" title="${esc(T.progMerged(merged, prs.length))}">${T.progLabel}<div class="prog-track"><span class="prog-done" style="width:${esc(mergedW.toFixed(2))}%"></span><span class="prog-move" style="width:${esc(Math.max(share - mergedW, 0).toFixed(2))}%"></span></div><span class="prog-text"><b>${pct}%</b>${allMerged ? "" : `${T.progMerged(merged, prs.length)}`}</span></div>`;
+  const prog = `<div class="prog" role="progressbar" aria-valuenow="${esc(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(T.progLabel)}" aria-valuetext="${esc(`${pct}% · ${T.progMerged(merged, prs.length)}`)}" title="${esc(T.progMerged(merged, prs.length))}"><span class="prog-done" style="width:${esc(mergedW.toFixed(2))}%"></span><span class="prog-move" style="width:${esc(Math.max(share - mergedW, 0).toFixed(2))}%"></span></div>`;
   const icons = {
     ask: "M3 3h18v18H3z M7 12l4 4 6-8", status: "M4 20V9m8 11V3m8 17v-8",
     agents: "M2 21v-3a6 6 0 0 1 12 0v3 M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 4q7 4 0 7m1 3q5 1 5 7",
@@ -586,14 +595,16 @@ function render() {
   const identity = (typeof S.project === "string" && S.project) || S.repo;
   const registered = new Set([...S.workers.filter(w => w.tone !== "done").map(w => String(w.item)), ...Object.keys(NEW)]);
   const first = todo[0];
-  const hero = prog ? `<div class="hero">${prog}<div class="next">${todoN ? `<a href="#requests">${first?.id && String(first.id).length <= 5 ? esc(first.id) + " · " : ""}${first?.kind || T.kNeed} ↘</a>` : ""}${T.stepsH} <b>${reached}/${8 * prs.length}</b></div></div>` : "";
+  // The three figures of the run. The label table joins "Merged" to its count, so the count's markup goes in through the two arguments.
+  const figs = `<div class="figs"><span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div>`;
+  const hero = !prs.length ? "" : `<div class="hero"><b class="pct" aria-hidden="true">${esc(pct)}%</b>${figs}${todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 5 ? esc(first.id) + " · " : ""}${first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : ""}${prog}</div>`;
   const asks = todoN
     ? `<div class="requests" id="requests">${band("ask", T.askHead(esc(S.owner)) + " · " + todoN)}${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub${String(t.id || "").length > 3 ? " long" : ""}">${esc(t.id || String(k + 1).padStart(2, "0"))}<small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${t.opts ? `<div class="opts">${t.opts}</div>` : ""}<div class="how">${t.how}</div></div></li>`).join("")}</ol>` : ""}</div>`
     : allMerged || S.closed ? "" : `<div class="ask calm"><b>${T.calm(esc(S.owner))}</b></div>`;
 
-  app.innerHTML = `<div class="identity">${identity ? `<b>${esc(identity)}</b><span>/</span>` : ""}${esc(S.title)}</div>
+  app.innerHTML = `<header class="top"><div class="identity">${identity ? `<b>${esc(identity)}</b><span>/</span>` : ""}${esc(S.title)}</div>
 <div class="pulse"><span>${T.rosterH} ${registered.size}${!stale && !liveMissing && !S.closed && syncM !== null ? ` · ${T.activity(nowRows.filter(r => r.live).length, waiting.length)}` : ""}</span><span>${hubAt} · ${sync}${syncErr}</span></div>
-${hero}
+${hero}</header>
 ${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
 ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
@@ -622,7 +633,14 @@ ${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>
 
   <div class="card">${band("log", T.logH)}<ul class="items">${S.log.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("") || `<li>${T.noneYet}</li>`}</ul></div>
 </section>`;
+  clearHeader();
 }
+// A jump inside the page lands below the fixed header, not under it. The header's height follows the window's width.
+function clearHeader() {
+  const top = app.querySelector(".top");
+  document.documentElement.style.scrollPaddingTop = top && getComputedStyle(top).position === "sticky" ? top.offsetHeight + 12 + "px" : "";
+}
+addEventListener("resize", clearHeader);
 
 tick();
 // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button

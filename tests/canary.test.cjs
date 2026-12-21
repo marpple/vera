@@ -23,6 +23,21 @@ test("Canary is a separate opt-in marketplace package and updates only itself", 
   for (const file of ["dashboard.html", "walkthrough.html"]) assert.match(hub("templates/" + file), /VERA CANARY/);
 });
 
+test("the preview dashboard keeps its header in view and the stable one stays as it is", () => {
+  const page = hub("templates/dashboard.html");
+  assert.match(page, /<header class="top"><div class="identity">/);
+  assert.match(page, /\.top \{ position: sticky; top: 0;/);
+  // The three figures of the run sit in the header: progress, reached steps, merged pull requests.
+  assert.match(page, /<b class="pct" aria-hidden="true">\$\{esc\(pct\)\}%<\/b>\$\{figs\}/);
+  // A short window gives the header up, and a jump inside the page lands below it.
+  assert.match(page, /@media \(max-height: 560px\) \{ \.top \{ position: static; \} \}/);
+  assert.match(page, /scrollPaddingTop/);
+  // Nothing in the header is cut with an ellipsis: a narrow side panel wraps it.
+  const css = page.split("\n").filter(line => /^\.(top|identity|pulse|hero|pct|figs|next|prog)\b/.test(line)).join("\n");
+  assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
+  assert.doesNotMatch(read("skills/hub/templates/dashboard.html"), /class="top"|position: sticky/);
+});
+
 test("each compaction hook sees only its own open hubs in the same repository", t => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vera-channels-"));
   t.after(() => fs.rmSync(work, {recursive:true, force:true}));
