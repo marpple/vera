@@ -185,6 +185,19 @@ ul.know li { margin: 0; padding: 4px 0 4px 10px; } ul.know li + li { border-top:
 .refs span { color: var(--text-3); margin-right: 2px; }
 .refs a { border: 1px solid var(--line); border-radius: var(--r-xs); padding: 2px 8px; color: var(--text); text-decoration: none; }
 .refs a:hover { border-color: var(--clay); color: var(--clay); }
+/* the reference lists below the visuals share one scale: 14px text, 8px rows, a fixed first column so rows line up */
+ul.items li { padding: 8px 0; font-size: 14px; line-height: 1.5; }
+li.who { display: grid; grid-template-columns: minmax(5.5em, auto) minmax(0, 1fr); gap: 0 10px; align-items: baseline; }
+#agents ul.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 0 24px; }
+#agents ul.items li:last-child { border-bottom: 1px solid var(--line); }
+li.who .pill { justify-self: start; } li.who .mono { grid-column: 2; font-size: 12px; color: var(--text-3); }
+li.dec { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
+li.dec > div:only-child { grid-column: 1 / -1; } li.dec b { color: var(--text); }
+li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 700; }
+li.logrow { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
+li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowrap; }
+.hint { margin: -4px 0 8px; font-size: 13px; color: var(--text-3); }
+.legend { gap: 4px 6px; margin-top: 12px; } .legend .pill { font-size: 11px; }
 .grid2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); }
 .flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(330px,100%),1fr)); gap: 12px; }
 .node { display: grid; grid-template-columns: 80px 1fr; align-content: start; max-width: none; min-width: 0; padding: 0; border: 0; }
@@ -249,17 +262,17 @@ const L10N = {
     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
     ghMerged: "GitHub 에서 이미 병합됨", ghClosed: "GitHub 에서 닫힘", ghBehind: "기준 브랜치보다 뒤처짐", ghConflict: "충돌 있음", ghChanges: "GitHub 에서 변경 요청",
     startedPending: "작업자 시작됨 · 허브 반영 전", reportedPhase: p => `작업자 보고: ${p} · 허브 반영 전`, msgPending: m => `${m} · 허브 반영 전`,
-    waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `PR ${pr} 로 병합했습니다${sha}`,
+    waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `병합한 PR ${pr}${sha}`,
     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncStale: m => `실시간 동기화가 ${m}분째 멈췄습니다`, syncLive: a => `실시간 · ${a}`, syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
     syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
     askHead: o => `${o}님이 지금 할 일`,
     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
-    meta: (t, o, sha) => `${t} 진행 현황 · 허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
+    meta: (t, o, sha) => `허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
     hubWrote: a => `허브 상태 기록 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
     refsLabel: "이 작업이 따르는 문서:", flowH: "개발 흐름",
     legend: ["병합됨·병합 준비됨", "작업 중·PR 열림", "리뷰 중·위험 표시·승인 뒤 변경", "대기", "막힘·승인 대기·입력 대기"],
-    checkH: "PR별 체크포인트: 칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
+    checkH: "PR별 체크포인트", checkHint: "칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
     marks: ["완료", "진행 중", "대기", "재확인 필요"], activity: (n, w) => `실행 ${n} · 응답 대기 ${w}`, statusH: "작업 현황", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
     hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
@@ -298,11 +311,11 @@ const L10N = {
     askHead: o => `What ${o} needs to do now`,
     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
-    meta: (t, o, sha) => `${t} progress · hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
+    meta: (t, o, sha) => `hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub wrote the state ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
     refsLabel: "Documents this work follows:", flowH: "Work flow",
     legend: ["Merged · ready", "Working · PR open", "In review · risk · changed after OK", "Waiting", "Blocked · needs OK · waiting for input"],
-    checkH: "Checkpoints per PR: click a box to open the walkthrough or PR", thPr: "PR", thLane: "Lane",
+    checkH: "Checkpoints per PR", checkHint: "Click a box to open the walkthrough or the PR", thPr: "PR", thLane: "Lane",
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
     marks: ["Done", "In progress", "Waiting", "Recheck required"], activity: (n, w) => `${n} running · ${w} waiting`, statusH: "Work status", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
     hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
@@ -479,6 +492,8 @@ function render() {
     ? T.headAllMerged(S.title, prs.length)
     : todoN ? T.headTodo(S.title, S.owner, todoN) : T.headNone(S.title, S.owner);
 
+  // The header names the feature on its first line, so the headline below it says only what is true of it now.
+  const cut = String(S.title) + ": ", head = headline.startsWith(cut) ? headline.charAt(cut.length).toUpperCase() + headline.slice(cut.length + 1) : headline;
   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
   // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
   const signal = (w, item) => {
@@ -574,14 +589,16 @@ function render() {
     return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
   }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
   const know = list(S.summary).slice(0, 3);
-  const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li><span class="pill ${DEC[st]}">${T.dec[st]}</span> ${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? ` → <b>${esc(d.answer)}</b>` : ""}</li>`; };
+  const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="pill ${DEC[st]}">${T.dec[st]}</span><div>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? `<div class="ans">→ ${esc(d.answer)}</div>` : ""}</div></li>`; };
+  // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
+  const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
   const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
   const rest = S.decisions.filter(d => d.status !== "open" && !hubDec.includes(d));
   // Beside the hub's list, the developer's heading holds only what they answered; other rows (watching) get their own heading.
   const mine = rest.filter(d => d.status === "answered"), other = rest.filter(d => d.status !== "answered");
   const decSplit = `${mine.length ? `<h3>${T.yourDecH(esc(S.owner))}</h3><ul class="items">${mine.map(decLi).join("")}</ul>` : ""}${other.length ? `<h3>${T.watchDecH}</h3><ul class="items">${other.map(decLi).join("")}</ul>` : ""}`;
   const hubLine = LEVEL === "high" && hubDec.length ? `<li><a href="#decided">${T.hubDecLine(hubDec.length)}</a></li>` : "";
-  const hubList = hubDec.length ? `<h3>${T.hubDecH}</h3><ul class="items">${hubDec.map(d => `<li>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? ` → <b>${esc(d.answer)}</b>` : ""}</li>`).join("")}</ul>` : "";
+  const hubList = hubDec.length ? `<h3>${T.hubDecH}</h3><ul class="items">${hubDec.map(d => `<li class="dec"><div>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? `<div class="ans">→ ${esc(d.answer)}</div>` : ""}</div></li>`).join("")}</ul>` : "";
   const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).slice(0, 6).map(r => refLink(r.href, r.label))];
   const sync = S.closed ? `<span class="pill idle">${T.syncDone}</span>`
     : liveMissing ? `<span class="pill idle">${T.syncOff}</span>`
@@ -624,21 +641,21 @@ ${hero}</header>
 ${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
 ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
-<h1>${esc(headline)}</h1>
+<h1>${esc(head)}</h1>
 ${asks}
 ${band("status", T.statusH)}
 <div class="meta"><span>${T.meta(esc(S.title), esc(S.owner), esc(S.baseSha))}${typeof S.project === "string" && S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages ? ` · ${T.projectStage(S.stage, S.stages, esc(S.project))}` : ""}${SHOWN === "low" ? "" : ` · <span title="${esc(T.levelTip[SHOWN])}">${T.level[SHOWN]}</span>`}</span></div>
 <div class="stages">${stages}</div>
 ${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul>` : ""}
 <div class="refs"><span>${T.refsLabel}</span>${refs.join("")}</div>
-  <div class="card" id="agents">${band("agents", T.rosterH)}${now}<ul class="items">${Object.entries(NEW).map(([id, d]) => `<li><span class="pill clay">${T.startedNew}</span> <b>${esc(id)}</b> · <span class="mono">${esc(String(d.path || "").split("/").pop())}</span></li>`).join("")}${S.workers.map(w => `<li><span class="pill ${TONE[w.tone] || "idle"}">${esc(w.state || (items[w.item] ? statusOf(items[w.item])[0] : T.noneYet))}</span> <b>${esc(w.lane)} ${esc(w.item)}</b> · <span class="mono">${esc(w.worktree)}</span></li>`).join("") || (Object.keys(NEW).length ? "" : `<li>${T.noneYet}</li>`)}</ul></div>
+  <div class="card" id="agents">${band("agents", T.rosterH)}${now}<ul class="items">${Object.entries(NEW).map(([id, d]) => `<li class="who"><span class="pill clay">${T.startedNew}</span><b>${esc(id)}</b><span class="mono">${esc(String(d.path || "").split("/").pop())}</span></li>`).join("")}${S.workers.map(w => `<li class="who"><span class="pill ${TONE[w.tone] || "idle"}">${esc(w.state || (items[w.item] ? statusOf(items[w.item])[0] : T.noneYet))}</span><b>${esc(w.lane)} ${esc(w.item)}</b><span class="mono">${esc(w.worktree)}</span></li>`).join("") || (Object.keys(NEW).length ? "" : `<li>${T.noneYet}</li>`)}</ul></div>
 <section class="card">
   ${band("flow", T.flowH)}<div class="lane-h">${S.flowSummary ? esc(S.flowSummary) : ""}</div>
   ${S.lanes.map(l => `<div class="lane"><div class="lane-h">${esc(l.name)}</div><div class="flow">${l.items.map(node).join("")}</div></div>`).join("")}
   <div class="legend">${["good", "clay", "watch", "idle", "bad"].map((tone, k) => `<span class="pill ${tone}">${T.legend[k]}</span>`).join("")}</div>
 </section>
 <section class="card">
-  ${band("check", T.checkH)}
+  ${band("check", T.checkH)}<p class="hint">${T.checkHint}</p>
   <div class="tablewrap"><table>
     <thead><tr><th>${T.thPr}</th>${own.flatMap(l => l.items.map(i => `<th scope="col" title="${esc(l.name)} · ${esc(i.title)}">${jump(i.id)}</th>`)).join("")}</tr></thead>
     <tbody>${rows}</tbody>
@@ -647,7 +664,7 @@ ${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>
 <section class="grid2">
   <div class="card"${hubDec.length ? ' id="decided"' : ""}>${band("decision", T.decidedH)}${hubList}${hubDec.length ? decSplit : `<ul class="items">${rest.map(decLi).join("") || `<li>${T.decidedNone}</li>`}</ul>`}</div>
 
-  <div class="card">${band("log", T.logH)}<ul class="items">${S.log.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("") || `<li>${T.noneYet}</li>`}</ul></div>
+  <div class="card">${band("log", T.logH)}<ul class="items">${S.log.slice(0, 8).map(logLi).join("") || `<li>${T.noneYet}</li>`}</ul></div>
 </section>`;
   clearHeader();
 }
