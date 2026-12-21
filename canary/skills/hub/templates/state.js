@@ -81,6 +81,7 @@ window.HUB_STATE = {
       // walkPending / reviewPending: true for an upgraded hub's item that passed that checkpoint's place without it
       //   (rendered: the box late, no merge approval).
       // repo: only when the item's PR lives in another repo than the hub's (sync.cjs looks it up there).
+      // mergeAsked: the head your merge approval message was about. The page offers the item's Merge button only while it equals `head`.
       // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reviewRound, reviewHead (head sent
       //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
       //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.

@@ -142,8 +142,8 @@ test("a history-free checkout detects drift and can graduate one feature at a ti
   assert.strictEqual(fs.readFileSync(path.join(dir, "skills/hub/VERSION"), "utf8"), stableVersion);
 });
 
-// A walkthrough page request approves nothing: the hub confirms it in chat. Until the hub answers, the sync names the
-// request in live.js, and the dashboard says that the chat confirmation is what is left.
+// A walkthrough page's PR request is the developer's approval (#209). Until the hub answers, the sync names the
+// request in live.js, and the dashboard says that the approval was sent and the hub is handling it.
 const walkItem = more => ({ id: "A4", title: "Title A4", status: "walk", phases: 4, base: "main", walkthrough: "A4-w1", reviewedDiff: "d1", ...more });
 const walkState = item => ({ title: "Notify", owner: "Dev", lang: "en", autonomy: "low", workers: [], decisions: [], log: [],
   lanes: [{ name: "base", countsAsPr: true, items: [item] }] });
@@ -187,7 +187,7 @@ test("the preview sync lists an unanswered page request for a PR and drops it on
   assert.deepEqual(asked(walkItem()), {}, "a question is the hub's to answer");
 });
 
-test("the preview dashboard says a page request still waits for the chat confirmation", async () => {
+test("the preview dashboard says that an approval sent from the walkthrough page is with the hub", async () => {
   const vm = require("node:vm");
   const script = hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1];
   const draw = async (lang, item, live, autonomy = "low") => {
@@ -204,7 +204,7 @@ test("the preview dashboard says a page request still waits for the chat confirm
     return app.innerHTML;
   };
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
-  const said = [/<small>Confirm in chat<\/small>/, /<span class="st">Confirm in chat<\/span>/, /A PR request came from the walkthrough page\. If you sent it, approve in the hub chat/];
+  const said = [/<small>Approval sent<\/small>/, /<span class="st">Approval sent<\/span>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
   const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
   assert.match(plain, /approve or ask in the hub chat/);
   for (const re of said) assert.doesNotMatch(plain, re);
@@ -212,13 +212,13 @@ test("the preview dashboard says a page request still waits for the chat confirm
   for (const re of said) assert.match(asked, re);
   assert.doesNotMatch(asked, /approve or ask in the hub chat/);
   assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
-  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<span class="st">대화 확인 필요<\/span>/);
+  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<span class="st">승인 보냄<\/span>/);
   assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
-  // The walkthrough page's own line for a request it sent: the next step is the developer's, in the chat.
+  // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");
   assert.match(page, /\(m\.action === "proceed" \? t\.waitChat : t\.wait\)/);
-  assert.match(page, /waitChat:"Confirm in the hub chat"/);
-  assert.match(page, /waitChat:"허브 대화에서 확인 필요"/);
+  assert.match(page, /waitChat:"The hub is handling the approval"/);
+  assert.match(page, /waitChat:"허브가 승인을 처리하는 중"/);
   for (const [why, item, l] of [["an older round", walkItem({ walkthrough: "A4-w2" }), live("A4-w1")], ["approved", walkItem({ status: "pr", walkApproved: "A4-w1" }), live("A4-w1")],
     ["the hub carries walkthroughs", walkItem(), live("A4-w1")]])
     for (const re of said) assert.doesNotMatch(await draw("en", item, l, why === "the hub carries walkthroughs" ? "medium" : "low"), re, why);

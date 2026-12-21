@@ -83,7 +83,7 @@ The body follows on the next lines. `sync.cjs` reads it from the worker's transc
 
 The rule against ending a `sync.cjs` process yourself (SKILL.md, "Common mistakes") holds for the wait too: never end it, by any means (`pkill`, `killall`, `kill`, stopping its background task). A pattern such as `sync.cjs --wait` ends the wait of every hub on this machine, and each spends a turn starting its wait again. A wait that seems quiet is replaced by starting one again, and `--wait --now` reads the lines without touching the running one.
 
-A line whose time is not after `lastMsgAt` was handled already (an earlier wait printed it too): skip it. Handle every other line as the loop says (the developer's answers to product questions go through AskUserQuestion, with options), set `lastMsgAt` to the newest time among the lines the wait printed, including a line that needs nothing, so a handled stop does not wake you again, and start the wait again before you end the turn.
+A line whose time is not after `lastMsgAt` was handled already (an earlier wait printed it too): skip it. Handle every other line as the loop says (product questions are asked as [SKILL.md](../SKILL.md), "Asking without stalling", says), set `lastMsgAt` to the newest time among the lines the wait printed, including a line that needs nothing, so a handled stop does not wake you again, and start the wait again before you end the turn.
 
 When the loop's `question` row has you ask the developer, start from the (a), (b), (c) options in the body, keeping their words, add impact and your recommendation as that row says, and never offer an option the body does not give; at `high`, or for a technical question, decide as that row says.
 
