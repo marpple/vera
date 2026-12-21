@@ -804,3 +804,39 @@ test("claude-app.md says a stop waits for the worker's background work and the a
   assert.match(esc, /only a worker whose `state` in `mcp__ccd_session_mgmt__list_sessions` is `needs_input` has a prompt waiting for the developer; when the row has no `state`, read the worker with `list_events`/);
   assert.match(esc, /idle for five minutes, with no background task of its own running, on an active item/);
 });
+
+test("claude-app.md never starts a second session for an item whose session failed to start, since the app restarts that one", () => {
+  const doc = read(path.join(skillDir, "references", "claude-app.md"));
+  const start = doc.match(/\n## Starting a worker\n([\s\S]*?)(?=\n## )/);
+  assert.ok(start, "claude-app.md has no '## Starting a worker' section");
+  const failed = start[1].match(/\*\*A session that failed to start\.\*\*([^\n]*)\n\n(While that session waits[^\n]*)\n\n(Then start the items still waiting[^\n]*)/);
+  assert.ok(failed, "'Starting a worker' has no three paragraphs for a session that failed to start");
+  const [, first, waiting, after] = failed;
+  assert.match(first, /`get_session` on that id shows `state: failed` and no worktree path/);
+  assert.match(first, /Write the item's `workers` row as usual, with `session`, `branch`, `tone: "active"`, `state: "Waiting for repository trust"`, and no `path`, set the item's `waiting` to "Repository trust", and do not call `start_session` again for this item or for any other while that session has not run/);
+  assert.match(first, /the app starts that same session with its original task/);
+  assert.match(first, /Give each item you have not started `ext` "Starts once <id>'s session runs"\./);
+  assert.match(waiting, /set the item's `ext` to "Waiting for you to trust the repository" and add one entry to `needs` \(`text`: "Trust the repository so <id> can start", `how`: "Press Trust repository in the <its title> session"\)/);
+  assert.match(waiting, /with a link to that session \(`\[<its title>\]\(#<its session id>\)`\)/);
+  // The worker may end its first turn on an ask before the hub looks, so the hub must not wait for `working`.
+  assert.match(waiting, /In every later turn, read `get_session` on that session first\. Once its state is anything but `failed` and it has a worktree path/);
+  assert.match(waiting, /When the app's note gives a reason other than trust, write that reason in place of the trust wording \(the row's `state`, the item's `waiting` and `ext`, the entry, your answer\), and ask the developer what to do\./);
+  // The dashboard hides a stopped worker while the item is `waiting`, so recovery must clear it.
+  assert.match(waiting, /write `path` into the row and set its `state` to "Working", clear the item's `waiting` and `ext`, remove the `needs` entry, run `allow\.cjs` as above, and read the worker with `list_events`, handling each VERA message it wrote at or before `lastMsgAt`: `sync\.cjs` did not read it while its row had no path, so such a message would never print\. A later one the wait prints from now on: handle it from that line only, so no message is answered twice\./);
+  assert.match(waiting, /Run no `allow\.cjs` before the row has a path\./);
+  assert.match(after, /^Then start the items still waiting, if this turn is one the developer started\. In any other turn, .*do what "Which turns can start a worker" says of a freed slot: `ext` "Starts at your next message" on each, and one to-do in `ask`\./);
+  assert.match(after, /A session that `get_session` shows archived or cannot find will not start\. Start a new session for the item only when that is so or the developer says the failed one will not start; skip `archive_session` for one already archived or gone, and otherwise call `archive_session` on it first, so it can never run beside the new one\./);
+  assert.match(after, /when it says the session was not archived \(open on screen, pinned, or declined\), start nothing, tell the developer the reason and that the session must be closed or archived first, and leave the item waiting\. Only once it archived, start the new session, and put its id in the same row in place of the old one\. From then on these paragraphs hold for the new session: check it for a failed start, and once it has a worktree path, take the same recovery steps, which clear the trust wait and let the other items start\./);
+  const cleanup = doc.match(/\n## Cleaning up a worker\n([\s\S]*?)(?=\n## )/);
+  assert.ok(cleanup, "claude-app.md has no '## Cleaning up a worker' section");
+  // A failed session left unarchived could start its task later with no hub watching it.
+  assert.match(cleanup[1], /- A row with a `session` and no `path` \(a session that failed to start, "Starting a worker"\) has no worktree to save: skip steps 1 to 3 and call `archive_session` on it at once, reading its result as step 4 says\./);
+  assert.match(cleanup[1], /In "Parking or dropping an item", step 1, such a row has nothing to stop or save: send no `PARKED` and make no bundle\./);
+  assert.match(cleanup[1], /In "Closing the hub", step 1 checks `list_sessions` and `git worktree list` in place of the Orca lists, and that the session of every `workers` row with no `path` is archived \(archive it as above; when it is not archived, tell the developer and do not set `closed`\),/);
+  const escalations = doc.match(/\n## Escalations\n([\s\S]*?)(?=\n## )/);
+  assert.ok(escalations, "claude-app.md has no '## Escalations' section");
+  assert.match(escalations[1], /The app's notes above do carry something for a session whose `workers` row has no `path`: `sync\.cjs` does not read it, so a note about it may be the only sign that it runs\. Do the `get_session` check of "Starting a worker" for it\./);
+  const resume = doc.match(/\n## Resume\n([\s\S]*?)(?=\n## |$)/);
+  assert.ok(resume, "claude-app.md has no '## Resume' section");
+  assert.match(resume[1], /A `workers` row with a `session` and no `path` is a session that failed to start: handle it as "Starting a worker" says, before you start anything\./);
+});
