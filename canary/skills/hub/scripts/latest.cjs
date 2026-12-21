@@ -70,10 +70,10 @@ async function main() {
   const mine = parse(own);
   if (!mine) return "";
   const ms = Math.min(Math.max(Number(process.env.VERA_UPDATE_TIMEOUT_MS) || 2000, 1), 60000);
-  const theirs = await latest(process.env.VERA_LATEST_URL || URL_DEFAULT, ms);
+  const theirs = await latest(process.env.VERA_CANARY_LATEST_URL || URL_DEFAULT, ms);
   const top = parse(theirs);
   if (!top || !newer(top, mine)) return "";
-  return `update: Vera ${top.join(".")} is out; this hub runs ${mine.join(".")}. Update with: ${commands()}\n`;
+  return `update: Vera Canary ${top.join(".")} is out; this hub runs ${mine.join(".")}. Update with: ${commands()}\n`;
 }
 
 process.stdout.on("error", () => process.exit(0)); // a reader that went away
