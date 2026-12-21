@@ -568,6 +568,23 @@ function outstanding() {
     return !answered(rounds.get(m.round), m);
   });
 }
+// PR requests from the walkthrough page that the hub has not answered yet, by item id: the ones the page itself still
+// counts (walkRequest below). A request alone approves nothing (references/walkthrough.md, "Walkthrough inbox"): the
+// dashboard says that the chat confirmation is still due. An unreadable request or round lists nothing, as before.
+function walkAsked(S) {
+  const asked = {};
+  const items = (S.autonomy || "low") === "low" ? arr(S.lanes).flatMap(l => arr(l.items))
+    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending) : [];
+  if (!items.length) return asked;
+  let mail = [];
+  try { mail = messages(); } catch {}
+  for (const m of mail) {
+    const i = m.action === "proceed" && m.level === "low" && items.find(x => x.walkthrough === m.round && x.reviewedDiff && x.reviewedDiff === m.diff);
+    if (!i) continue;
+    try { const d = roundData(m.round); if (d.head === m.head && !answered(d, m)) asked[i.id] = { round: m.round }; } catch {}
+  }
+  return asked;
+}
 function feedback(wait) {
   const s = readState();
   if (s.closed) return console.log("[]");
@@ -727,7 +744,7 @@ async function syncOnce(withGh) {
   if (S.runtime === "claude-app") {
     const prs = await readPrs();
     const { workers, vera } = syncAppWorkers(S, errors);
-    prev = { workers, prs, discovered: {}, hub: appPending(S, vera) };
+    prev = { workers, prs, discovered: {}, hub: appPending(S, vera), walkAsked: walkAsked(S) };
     writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
     return S;
   }
@@ -744,7 +761,7 @@ async function syncOnce(withGh) {
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
-  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub };
+  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
   return S;
