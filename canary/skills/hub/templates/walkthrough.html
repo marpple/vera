@@ -158,6 +158,19 @@ main .codehead button { border:0; padding:6px 0; font:inherit; color:var(--clay-
 .code .row:has(button) { align-items:center }
 main .card { padding: 16px; border: 0; }
 main .meta { font-size: 13px; gap: 6px; }
+/* the header stays in view while the page scrolls; the way back to the dashboard is a tab as tall as its row, not a text link */
+.top { position: sticky; top: 0; z-index: 5; margin: 0 -20px; background: var(--clay); color: var(--on-solid); }
+.trail { display: flex; align-items: stretch; min-height: 54px; }
+.back { flex: none; display: flex; align-items: center; padding: 0 46px 0 20px; background: var(--bg); color: var(--clay); font-size: 18px; font-weight: 800; white-space: nowrap; text-decoration: none; clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 50%, calc(100% - 24px) 100%, 0 100%); }
+.back:hover, .back:focus-visible { color: var(--text); }
+.tag { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 8px; padding: 4px 20px 4px 6px; font-size: 14px; font-weight: 800; }
+.tag b { font: bold 36px/.8 var(--display); padding-top: 7px; }
+.top .identity { display: block; padding: 8px 20px 0; border-top: 3px solid var(--bg); line-height: 1.35; }
+.top .identity b, .top .identity span { color: inherit; margin-right: 8px; }
+main .top .meta { border: 0; padding: 2px 20px 10px; color: inherit; font-weight: 600; }
+.top .meta a { color: inherit; }
+@media (max-width: 600px) { .top { margin: 0 -12px; } .back { padding-left: 12px; } .tag { padding-right: 12px; } .top .identity { padding: 8px 12px 0; } main .top .meta { padding: 2px 12px 10px; } }
+@media (max-height: 560px) { .top { position: static; } }
 main .tiles { gap: 4px; grid-template-columns: repeat(4,minmax(0,1fr)); }
 .tile .num { font: bold 32px/1 var(--display); color: var(--clay); white-space: normal; }
 .path a { border-width: 1px; }
@@ -579,8 +592,9 @@ function render() {
   const body = [stepPurpose, stepMap, stepFlow, stepDesign, stepTests, stepRisks, stepQa][n - 1]();
   if (dock && app.contains(dock)) app.after(dock);
   app.innerHTML = `
+<header class="top"><div class="trail"><a class="back" href="dashboard.html">${T.back}</a><div class="tag">${T.metaTitle(`<b>${esc(D.item)}</b>`, esc(D.round))}</div></div>
 <div class="identity"><b>${esc(S?.project || S?.repo || D.item)}</b><span>/</span>${esc(S?.title || D.title)}</div>
-<div class="meta"><span><a href="dashboard.html">${T.back}</a> · ${T.metaTitle(esc(D.item), esc(D.round))} · ${esc(D.worker)} → ${esc(D.owner)} · ${esc(D.date)}${rounds}</span><span class="mono">${esc(D.branch)} @ ${esc(D.head)} · base ${esc(D.base)} ${esc(D.baseSha)}</span></div>
+<div class="meta"><span>${esc(D.worker)} → ${esc(D.owner)} · ${esc(D.date)}${rounds}</span><span class="mono">${esc(D.branch)} @ ${esc(D.head)} · base ${esc(D.base)} ${esc(D.baseSha)}</span></div></header>
 ${broken ? `<div class="ask warnbar">${T.broken}</div>` : ""}
 <h1>${esc(D.title)}</h1>
 ${banner()}
