@@ -196,10 +196,12 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   for (const part of ["When the developer chooses `high`, at the start ([references/start.md](references/start.md), step 3) or as a change later, the message that confirms it says this once, as a statement with nothing to answer:",
     "workers run every command and edit without a prompt (a Codex worker, what its own approval settings allow: it never prompts only when Orca starts it with `--ask-for-approval never`), and reach whatever the developer's account can;",
     // #143: allow-list.md says the hub tells the developer that a refused command spelled another way runs.
-    "they are refused `gh pr merge`, a push to `main` or `master`, a plain force push, and an `rm` that may leave their worktree, by the text of the command only, so one inside a wrapper or a script, or spelled another way (a longer flag bundle, a quoted ref), runs;",
+    "they are refused `gh pr merge`, a push to `main` or `master`, and a plain force push, by the text of the command only, so one inside a wrapper or a script, or spelled another way (a longer flag bundle, a quoted ref), runs;",
     "a worker asks you before a step of the stop list;",
     "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review (which passes over a required CODEOWNERS review and the required reviewers too), and before a step the repo requires that you cannot do yourself;",
     "you answer product decisions by your recommendation and overrule a finding that is not severe after it blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
+    // #181: high refuses no rm, and Claude Code's own rm checks still ask.
+    "Say that an `rm` runs wherever it points, except where Claude Code itself asks: the root, the home folder, the working folder, and one it flags as dangerous.",
     // Deny rules refuse; only ask rules prompt.
     "Say too that their own deny rules still refuse and their own ask rules still prompt a worker, and that whether your own session asks them depends on how they started it.",
     // #143: the telling promised --admin merges that the hub's own session may refuse.
@@ -290,15 +292,24 @@ test("protocol rule 13 tells a worker the gh pr create form that runs without a 
 // A worker that started under the old rule 13 uses the forms it lists, which still run, so the rule holds for it too.
 test("protocol rule 13 tells a worker at high what runs and what is refused, and keeps the forms it lists", () => {
   const rule = read(path.join(refDir, "worker-spec.md")).match(/\n13\. AUTONOMY: ([^\n]*)/)[1];
-  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main` or `master`, a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), each of these pushes as `git -C <path> push` too, and `rm` of a path with `/` first, `..`, `~`, or `$`, or that names `.git`."),
+  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main` or `master`, a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), and each of these pushes as `git -C <path> push` too."),
     "rule 13 does not give the high case");
   assert.ok(rule.includes("Push, open the PR, and delete its body file with the forms above all the same: they are the forms the hub expects at every level."), "rule 13 lets a worker at high drop the listed forms");
   assert.ok(rule.includes("As a Codex worker at high, what asks at medium is refused, a `gh pr create` that names a repo runs, and a command no rule names follows Codex's own approval settings."),
     "rule 13 does not give the Codex case at high");
+  // #181: high refuses no rm. A worker that started under the old rule may still meet a refusal until its rules are rewritten.
+  const spec = read(path.join(refDir, "worker-spec.md"));
+  const rmAtHigh = spec.slice(spec.indexOf("\n13. AUTONOMY: "), spec.indexOf("\n14. ")).split("\n").find((l) => l.startsWith("   At high, an `rm`"));
+  assert.ok(rmAtHigh, "rule 13 has no paragraph on rm at high");
+  for (const part of ["At high, an `rm` is not refused, wherever its path points: no rule names it, for a Claude Code or a Codex worker.",
+    "Rules written before this changed refused some: if one is refused all the same, do not work around it; `orca orchestration ask` the hub with the command and the refusal.",
+    "Claude Code itself still asks before an `rm` of the root, the home folder, or your working folder, and before one it flags as dangerous, so do not run those."])
+    assert.ok(rmAtHigh.includes(part), `rule 13 does not say: ${part}`);
+  assert.doesNotMatch(rule, /At high[^.]*`rm` of a path/, "rule 13 still refuses an rm at high");
   // The SKILL.md table names the same refusals.
   const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
   assert.ok(row.includes("pre-allowed: every command and edit") && row.includes("Refused, never asked, by the text of the command: `gh pr merge` (`-R` or `--repo` before `pr` included); a push to `main` or `master`")
-    && row.includes("a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), `git -C <path> push` included; and `rm` of a path with `/` first, `..`, `~`, `$`, or `.git` ([references/allow-list.md](references/allow-list.md))"),
+    && row.includes("a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), `git -C <path> push` included. Not refused: an `rm`, wherever it points ([references/allow-list.md](references/allow-list.md))."),
     "the High column of the table does not say what runs and what is refused");
   // A Codex worker's rules cannot allow every command: the cell says what it gets instead.
   assert.ok(row.trim().endsWith("A Codex worker is pre-allowed only Medium's forms, and what asks there is refused, except a PR in another repo, which runs; any other command follows its own approval settings"),
@@ -308,6 +319,8 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
   assert.doesNotMatch(row, /as Medium/);
   const allow = read(path.join(refDir, "allow-list.md"));
   assert.match(allow, /\*\*What each level writes\.\*\*/);
+  assert.ok(allow.includes("No rule names `rm`: at `high` an `rm` runs wherever its path points, outside the worktree and into `.git` too."), "allow-list.md does not say high refuses no rm");
+  assert.ok(allow.includes("except the one for a PR in another repo and the two for `rm`, which are not written;"), "allow-list.md does not say the Codex rm rules go at high");
   assert.match(allow, /At `high`, nothing asks, so no worker waits for a developer who is not there/);
   assert.match(allow, /No Codex rule can allow every command: a command no rule names follows the worker's own approval settings/);
   assert.match(allow, /`--ask-for-approval never` in Orca's agent settings; the hub never edits those/);
