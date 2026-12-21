@@ -6,7 +6,7 @@
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
    - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
      its last answer, marked stale with the time it was read, and the error stays in live.js until gh runs again,
-   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes walk-feedback/ on submission, live.js, sync.pid, and, in loop mode, notified.json and this hub
+   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes only live.js, sync.pid, and, in loop mode, notified.json and this hub
    folder's line in vera-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
    compaction hook reads), removed again at closed: true; state.js stays the hub's. The done worker rows that
    scripts/archive.cjs moved from state.js to archive.js are read with state.js's own, as they were before the move.
@@ -14,7 +14,7 @@
    (the newest .jsonl in the home directory's .claude/projects/<worktree path, non-alphanumerics as "-">) for its activity and the VERA messages it sent,
    because the app's browser pane shows file:// pages outside the project only as static snapshots.
    In loop mode a claude-app hub's sync serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port).
-   An Orca hub's sync serves no file there: its dashboard is a file:// page. It takes authenticated walkthrough requests at POST /walk and
+   An Orca hub's sync serves no file there: its dashboard is a file:// page. It takes one request on that port,
    POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
    state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
@@ -23,7 +23,6 @@
 
    node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true,
                                 state.js has been missing for 4 cycles, or sync.pid names another process
-   node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests, optionally waiting for one
    node <hub>/sync.cjs --once   one cycle, no lock
    node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
                                 something for the hub, printing one line each, after its time: a VERA message newer than state.js
@@ -476,7 +475,6 @@ function waitForWorkers(now) {
     if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); process.exit(2); }
     const { workers, vera } = syncAppWorkers(S, []);
     const out = waitLines(S, workers, vera);
-    try { if (outstanding().length) out.push("Walkthrough feedback: run sync.cjs --feedback"); } catch {}
     return process.stdout.write(out.length ? out.join("\n") + "\n" : "", () => process.exit(0)); // exit once a piped stdout has it all
   }
   // Replaced: wait.pid names the new wait, so exit 3. Ended from outside (it still owns wait.pid): exit 143, and the hub starts one again.
@@ -508,7 +506,6 @@ function waitForWorkers(now) {
     if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); leave(2); }
     const { workers, vera } = syncAppWorkers(S, []);
     const out = waitLines(S, workers, vera);
-    try { if (outstanding().length) out.push("Walkthrough feedback: run sync.cjs --feedback"); } catch {}
     if (out.length) return process.stdout.write(out.join("\n") + "\n", () => leave(0)); // exit once a piped stdout has it all
     setTimeout(tick, every);
   };
@@ -618,7 +615,7 @@ function watchWaits(S, workers) {
   } catch {} // a notification is a courtesy: it never stops the sync
 }
 
-// Dashboard action: show a worker's worktree in Orca (the dashboard's "Open session").
+// The one thing a page can make the sync do: show a worker's worktree in Orca (the dashboard's "Open session").
 // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
 // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
 // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
@@ -644,110 +641,8 @@ function focusWorker(req, res, id, token) {
   catch { focusing = false; end(502); }
 }
 
-// A browser writes requests, never decisions or commands. The hub answers in the round's qa list.
-const MAIL = path.join(HUB, "walk-feedback");
-function roundData(id) {
-  if (typeof id !== "string" || !/^[A-Za-z0-9_-]+-w\d+$/.test(id)) throw Error("invalid round");
-  const text = fs.readFileSync(path.join(HUB, "walkthroughs", id + ".js"), "utf8");
-  const d = JSON.parse(text.match(/^\s*window\.HUB_WALK\s*=\s*([\s\S]*?);?\s*$/)[1]);
-  if (id !== d.item + "-w" + d.round || !/^[a-f0-9]{7,64}$/.test(d.head)) throw Error("invalid head");
-  return d;
-}
-function messages() {
-  if (!fs.existsSync(MAIL)) return [];
-  return fs.readdirSync(MAIL).filter(f => /^[a-f0-9-]{36}\.json$/.test(f))
-    .map(f => JSON.parse(fs.readFileSync(path.join(MAIL, f), "utf8"))).sort((a,b) => a.at - b.at);
-}
-const answered = (d, m) => rows(d.qa).some(q => q.feedbackId === m.id && String(q.a || "").trim());
-function outstanding() {
-  const rounds = new Map();
-  return messages().filter(m => {
-    if (!rounds.has(m.round)) {
-      try { rounds.set(m.round, roundData(m.round)); }
-      catch { rounds.set(m.round, {}); } // A missing round must not hide other requests.
-    }
-    return !answered(rounds.get(m.round), m);
-  });
-}
-function feedback(wait) {
-  const s = readState();
-  if (s.closed) return console.log("[]");
-  const pending = outstanding();
-  if (pending.length || !wait) return console.log(JSON.stringify(pending));
-  setTimeout(() => feedback(true), 1500);
-}
-function walkRequest(req, res) {
-  const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",
-    ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end(JSON.stringify(result));
-  if (req.method !== "POST") return end(405);
-  let input = "";
-  req.setEncoding("utf8");
-  req.on("data", chunk => { if (input.length <= 16384) input += chunk; });
-  req.on("end", () => {
-    try {
-      if (input.length > 16384) return end(413);
-      const b = JSON.parse(input);
-      if (b.token !== TOKEN) return end(403);
-      const s = readState(), app = s.runtime === "claude-app";
-      // Orca can omit Origin for a file: tab. Its capability still comes only from disk.
-      if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
-      const d = roundData(b.round), i = rows(s.lanes).flatMap(l => rows(l.items)).find(x => x.id === d.item);
-      if (!i || s.closed || i.walkthrough !== b.round || b.head !== d.head || i.status === "merged" || i.reviewPending) return end(409);
-      const level = s.autonomy || "low";
-      const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m));
-      const pass = rows(d.review).at(-1);
-      const ready = level === "low" && !i.pr && i.status === "walk" && !i.walkApproved && i.reviewedDiff &&
-        pass?.verdict === "PASS" && String(i.reviewHead || "").startsWith(d.head) && String(pass.head || "").startsWith(d.head);
-      const w = rows(s.workers).find(x => x.item === d.item && x.tone !== "done");
-      const canOpen = !app && typeof w?.path === "string" && path.isAbsolute(w.path) && fs.existsSync(w.path);
-      if (b.action === "read") return end(200, { mail, canOpen, ready: !!ready && !mail.length, level });
-      const f = Number.isInteger(b.flow) ? arr(d.flow)[b.flow] : null;
-      const file = f ? f.file : Number.isInteger(b.file) ? arr(d.files)[b.file]?.path : null;
-      const line = f ? b.line : 1;
-      if (b.flow != null && !f || b.file != null && !file || f && (!Number.isInteger(line) || line < 1 || !Number.isInteger(f.line) || line < f.line ||
-          line >= Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length)) return end(400);
-      // A saved form must not follow an index to a different file after a live refresh.
-      if (file && b.label != null && b.label !== (f ? file + ":" + line : file)) return end(409);
-      if (b.action === "open") {
-        if (!canOpen || !file || /^[-/]/.test(file) || file.split("/").includes("..")) return end(403);
-        const root = fs.realpathSync(w.path), target = path.resolve(root, file);
-        if (!target.startsWith(root + path.sep) || fs.realpathSync(target) !== target || !fs.statSync(target).isFile()) return end(403);
-        if (focusing) return end(429);
-        const git = (...args) => execFileSync("git", ["-C", root, ...args], { timeout: 3000, encoding: "utf8", stdio: ["ignore","pipe","ignore"] }).trim();
-        if (!git("rev-parse","HEAD").startsWith(d.head) || git("hash-object","--",file) !== git("rev-parse","HEAD:" + file)) return end(409);
-        focusing = true;
-        try { execFile("orca", ["file","open",file,"--line",String(line),"--worktree","path:" + root,"--focus","--json"],
-          { timeout: 10000 }, err => { focusing = false; end(err ? 502 : 200); }); }
-        catch { focusing = false; end(502); }
-        return;
-      }
-      if (!["low","medium"].includes(level) || !["ask","change","proceed"].includes(b.action)) return end(403);
-      if (b.diff !== i.reviewedDiff || (b.level != null && b.level !== level)) return end(409);
-      if (b.action === "proceed" && (!ready || mail.length)) return end(409);
-      if (typeof b.text !== "string" || !b.text.trim() || b.text.length > 2000) return end(400);
-      if (mail.length >= 30) return end(429);
-      if (mail.some(m => m.action === b.action && m.file === (file || undefined) &&
-          (!file || m.line === line) && m.text === b.text.trim())) return end(200);
-      const m = { id: crypto.randomUUID(), at: Date.now(), round: b.round, head: d.head, level, action: b.action,
-        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : undefined } : {}) };
-      fs.mkdirSync(MAIL, { recursive: true, mode: 0o700 });
-      const tmp = path.join(MAIL, m.id);
-      fs.writeFileSync(tmp, JSON.stringify(m), { flag: "wx", mode: 0o600 });
-      fs.renameSync(tmp, tmp + ".json");
-      end(201, { id: m.id });
-      // Wake the coordinator without putting user text in the command or the Run inbox.
-      if (!app && s.runId) {
-        execFile("orca", ["orchestration", "send", "--to", "run:" + s.runId, "--type", "question",
-          "--subject", b.round + ": walkthrough feedback",
-          "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
-          { timeout: 15000 }, err => { if (err) console.error("Walkthrough wake failed; request saved"); });
-      }
-    } catch { if (!res.headersSent) end(409); }
-  });
-}
-
 // The server of loop mode. A claude-app hub gets its pages from it, read-only: only .html, .js, and .md files inside the
-// hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus and /walk: state.js and the token in
+// hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus: state.js and the token in
 // live.js stay off HTTP, where a page on another port of this machine could read them.
 function serve() {
   const http = require("http");
@@ -761,7 +656,6 @@ function serve() {
     let rel, url;
     try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
     catch { res.writeHead(400).end(); return; }
-    if (rel === "walk") return walkRequest(req, res);
     const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
     if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
     if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
@@ -808,7 +702,6 @@ async function syncPrs(S, errors) {
 }
 
 function writeLive(live) {
-  if (myPort) live.walk = { port: Number(myPort), token: TOKEN };
   const tmp = `${LIVE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
   fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
@@ -918,8 +811,6 @@ function unregister(S) {
 
 if (require.main !== module) {
   module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, waitsOf, due, notification, notifier }; // loaded by tests: export the pure functions, start nothing
-} else if (process.argv.includes("--feedback")) {
-  feedback(process.argv.includes("--follow"));
 } else if (process.argv.includes("--wait")) {
   waitForWorkers(process.argv.includes("--now"));
 } else if (process.argv.includes("--once")) {

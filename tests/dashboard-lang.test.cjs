@@ -194,7 +194,7 @@ const LEVELS = ["low", "medium", "high"];
 const renderAuto = (autonomy, lang, s = AUTO) =>
   render(current(), { states: [{ ...s, lang, ...(autonomy === undefined ? {} : { autonomy }) }], live: AUTO_LIVE });
 // Each to-do row as "<kind> <item id or ->".
-const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="stub(?: long)?">[^<]*<small>([^<]*)<\/small><\/span><div class="request-body">([\s\S]*?)<div class="how">/g)]
+const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="pill bad">([^<]*)<\/span> ([\s\S]*?)<div class="how">/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
 // A card's classes, then the tone and label of the status in its band.
 const card = (html, id) => { const m = html.match(new RegExp(`<div class="(node[^"]*) t-(\\w+)" id="i-${id}"><div class="hd">[\\s\\S]*?<span class="st">([^<]*)</span>`)); return m && m.slice(1); };
@@ -321,15 +321,15 @@ const prog = html => {
 };
 const merged = n => Array.from({ length: n }, (_, k) => item(`M${k}`, "merged", { phases: k % 2 ? 8 : 3 }));
 
-test("C12 the bar follows the project identity and counts checkpoints of the owner's PRs", async () => {
+test("C12 the bar is the page's first element and counts checkpoints of the owner's PRs", async () => {
   // 0 + 3 + 6 + merged (8, whatever phases says) = 17 of 32 = 53.1 %; the countsAsPr: false lane is ignored.
   const mixed = [item("A", "todo", { phases: 0 }), item("B", "active", { phases: 3 }), item("C", "pr", { phases: 6 }), item("D", "merged", { phases: 2 })];
   for (const lang of ["ko", "en"]) {
     const r = await renderProg(mixed, lang), t = r.table[lang], p = prog(r.html);
-    assert.ok(r.html.startsWith('<div class="identity"') && r.html.indexOf('<div class="prog"') < r.html.indexOf("<h1>"), `${lang}: identity then progress before requests`);
+    assert.ok(r.html.trimStart().startsWith('<div class="prog"'), `${lang}: bar comes first`);
     assert.strictEqual(p.now, 53);
     assert.strictEqual(p.label, t.progLabel);
-    assert.strictEqual(p.text, `<b>53%</b>${t.progMerged(1, 4)}`);
+    assert.strictEqual(p.text, `<b>53%</b> · ${t.progMerged(1, 4)}`);
     assert.strictEqual(p.title, t.progMerged(1, 4));
     assert.ok(Math.abs(p.green - 25) < 0.01 && Math.abs(p.clay - 28.125) < 0.01, `${lang}: green merged share, clay the rest`);
   }
@@ -412,7 +412,7 @@ test("the stage is left out unless project is text and stage and stages are whol
     {}, { project: "Search quality" }, { ...STAGED, stage: "2" }, { ...STAGED, stage: 0 },
     { ...STAGED, stage: 4 }, { project: "Search quality", stage: 2 }, { ...STAGED, project: "" }
   ];
-  for (const c of cases) assert.strictEqual(metaOf((await renderStaged(c, "en")).html), metaOf(plain), JSON.stringify(c));
+  for (const c of cases) assert.strictEqual((await renderStaged(c, "en")).html, plain, JSON.stringify(c));
 });
 
 test("the project name is escaped", async () => {
@@ -420,8 +420,8 @@ test("the project name is escaped", async () => {
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
 });
 
-// Working now: one line per agent at work, inside the agents section.
-const nowList = html => (html.match(/<div class="wn">([\s\S]*?)<\/div><ul class="items">/) || [])[1] || "";
+// Working now: one line per agent at work, between the header line and the headline.
+const nowList = html => (html.match(/<div class="wn">([\s\S]*?)<\/div>\n<h1>/) || [])[1] || "";
 // A row is a div: its id is the link to the card (tag "a") or plain text (tag "span"), and open is the "Open session"
 // control at its end, "" when the row has none.
 const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot( live)?"><\/span><(a|span) class="wn-id"(?: href="#i-([\w-]+)" title="[^"]*")?>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><span class="wn-age">([^<]*)<\/span>((?:<(a|button) [^>]*>[^<]*<\/\10>)?)<\/div>/g)]
@@ -600,7 +600,7 @@ test("a merge approval whose PR is merged, closed, in conflict, or red says so i
 const QUIET = { ...SAMPLE, lang: "en", ask: "", needs: [], decisions: [], workers: [{ lane: "b", item: "C1", worktree: "wt-c1", state: "coding", tone: "active" }],
   lanes: [{ name: "b", countsAsPr: true, items: [item("C1", "active", { pr: 9 })] }] };
 const working = at => ({ C1: { state: "working", at: ago(at), say: "Rerunning." } });
-const headerOf = html => (html.match(/<div class="pulse">([\s\S]*?)<\/div>\n/) || [])[1] || "";
+const headerOf = html => (html.match(/<div class="meta">([\s\S]*?)<\/div>\n/) || [])[1] || "";
 
 test("the header shows when the hub last wrote its state, amber when it is old while a worker works and nothing waits on the developer", async () => {
   const meta = async (state, live) => { const r = await render(current(), { states: [state], live }); return [headerOf(r.html), r.table.en]; };
@@ -660,40 +660,18 @@ test("the header counts the sync's errors and holds all of them in its tooltip",
   assert.ok(!none.includes(t.syncErr("")), "no error, no pill");
 });
 
-// Each worker's live line once in Working now and once on its card; the list below it is a roster, and the log
+// Each worker's live line once in Working now and once on its card; the list at the bottom is a roster, and the log
 // has its own heading.
-test("the agents section lists the workers without their live lines, and the log under its own heading", async () => {
+test("the bottom of the page lists the workers without their live lines, and the log under its own heading", async () => {
   for (const lang of ["ko", "en"]) {
     const r = await renderVariant(current(), FRESH, lang), t = r.table[lang];
     const cards = r.html.split('<section class="grid2">')[1].split('<div class="card"').slice(1);
-    const agents = r.html.split('id="agents">')[1].split('<section class="card">')[0];
-    assert.strictEqual(cards.length, 2, lang + ": decisions and log");
-    assert.ok(agents.includes(`</svg>${t.rosterH}</h2>`) && agents.includes("wt-a2") && agents.includes("wt-a7"), lang + ": every worker row, the cleaned-up one too");
-    assert.ok(!agents.includes('class="now"') && !agents.includes("11:50 started"), lang + ": no live line and no log line among the workers");
-    assert.ok(cards[1].includes(`</svg>${t.logH}</h2>`) && cards[1].includes("<li>11:50 started</li>"), lang + ": the log");
+    assert.strictEqual(cards.length, 3, lang + ": decided, workers, log");
+    assert.ok(cards[1].includes(`<h2>${t.rosterH}</h2>`) && cards[1].includes("wt-a2") && cards[1].includes("wt-a7"), lang + ": every worker row, the cleaned-up one too");
+    assert.ok(!cards[1].includes('class="now"') && !cards[1].includes("11:50 started"), lang + ": no live line and no log line among the workers");
+    assert.ok(cards[2].includes(`<h2>${t.logH}</h2>`) && cards[2].includes("<li>11:50 started</li>"), lang + ": the log");
     assert.strictEqual(r.html.split("Looking.").length - 1, 2, lang + ": a worker's sentence is in its working-now line and on its card, nowhere else");
     const empty = await render(current(), { states: [{ ...SAMPLE, lang, workers: [], log: [] }], live: undefined });
-    assert.strictEqual(empty.html.split('id="agents">')[1].split(`<li>${t.noneYet}</li>`).length - 1, 2, lang + ": an empty roster and an empty log say so");
-  }
-});
-
-test("ticket pages share their palette and type tokens, independent of a live connection", () => {
-  const tokens = html => html.match(/:root \{[^}]+\}/)[0];
-  const walk = fs.readFileSync(path.join(ROOT, "skills/hub/templates/walkthrough.html"), "utf8");
-  assert.match(tokens(current()), /--clay: #ffdc00/);
-  assert.strictEqual(tokens(current()), tokens(walk));
-});
-
-test("the agent summary distinguishes a registered worker from fresh activity", async () => {
-  for (const lang of ["ko", "en"]) {
-    for (const age of [0.2, 30]) {
-      const r = await render(current(), { states: [{ ...QUIET, lang }], live: { at: ago(age), workers: working(1) } });
-      const t = r.table[lang], header = headerOf(r.html);
-      assert.ok(header.includes(t.rosterH + " 1"));
-      assert.strictEqual(header.includes(t.activity(1, 0)), age < 1);
-      assert.strictEqual((r.html.match(/<th scope="row">/g) || []).length, 8);
-      assert.strictEqual((r.html.match(/<th scope="col"/g) || []).length, 1);
-      assert.ok(r.html.indexOf(t.statusH) < r.html.indexOf('id="agents"') && r.html.indexOf('id="agents"') < r.html.indexOf(t.flowH));
-    }
+    assert.strictEqual(empty.html.split('<section class="grid2">')[1].split(`<li>${t.noneYet}</li>`).length - 1, 2, lang + ": an empty roster and an empty log say so");
   }
 });

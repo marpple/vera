@@ -141,7 +141,7 @@ function readLive(dir) {
   return ctx.window.HUB_LIVE || null;
 }
 
-// The dashboard request names an item, and the sync runs one fixed orca command with
+// The one request that makes the sync run a command: it names an item, and the sync runs one fixed orca command with
 // the path state.js holds for that item's live worker.
 test("POST /focus shows a live worker's worktree in Orca, and nothing a request could choose", { timeout: 30000 }, async t => {
   const h = hub(t);
@@ -231,12 +231,11 @@ test("--stop says so and exits 1 when the sync has not ended in time, and ends n
   // A sync.cjs that ignores SIGTERM, run as `node sync.cjs` from its own folder, which --stop recognises as a sync.
   const own = path.join(h.top, "stubborn");
   fs.mkdirSync(own);
-  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); require("node:fs").writeFileSync("ready", ""); setInterval(() => {}, 1000);\n`);
+  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);\n`);
   const k = spawn(process.execPath, ["sync.cjs"], { cwd: own });
   h.kids.push(k);
   let gone = false;
   k.on("exit", () => { gone = true; });
-  await until("SIGTERM handler installed", () => fs.existsSync(path.join(own, "ready")));
   fs.writeFileSync(path.join(h.dir, "sync.pid"), String(k.pid));
   let r;
   try { h.stop({ VERA_STOP_MS: "500" }); } catch (e) { r = e; }
@@ -418,111 +417,4 @@ test("live.js says when state.js was written, and a PR that gh cannot read keeps
   fs.writeFileSync(ok, ""); // and gh answers again
   const back = await until("a fresh answer", () => { const l = readLive(h.dir); return l && l.prs[7] && !l.prs[7].stale && l; });
   assert.ok(Date.parse(back.prs[7].at) >= failedAt && back.errors.length === 0, "a fresh answer replaces the kept one and clears the error");
-});
-
-test("walkthrough feedback binds the round, selected code, reply and next-step request", { timeout: 30000 }, async t => {
-  const h = hub(t);
-  const head = "abc1234", round = "A1-w1", diff = "a".repeat(40);
-  const item = { id: "A1", walkthrough: round, status: "walk", reviewHead: head, reviewedDiff: diff };
-  const state = autonomy => fs.writeFileSync(path.join(h.dir, "state.js"),
-    "window.HUB_STATE = " + JSON.stringify({ v: 2, autonomy, runtime: "claude-app", lanes: [{ items: [item] }] }));
-  state("low");
-  const walk = { item: "A1", round: 1, head, review: [{ verdict: "PASS", head }],
-    flow: [{ file: "src/search.ts", line: 4, code: "return rows\n.filter(isOwner)" }], qa: [] };
-  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
-  const save = () => fs.writeFileSync(path.join(h.dir, "walkthroughs", round + ".js"), "window.HUB_WALK = " + JSON.stringify(walk) + ";");
-  save();
-  h.start();
-  const { token, port } = await until("walk connection", () => readLive(h.dir)?.walk);
-  const origin = "http://127.0.0.1:" + port;
-  const post = (action, extra = {}, from = origin) => fetch(origin + "/walk", {
-    method: "POST", headers: { origin: from, connection: "close" },
-    body: JSON.stringify({ token, action, head, round, diff, text: "Check scope", ...extra })
-  });
-  const pending = () => JSON.parse(execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--feedback"]));
-  assert.equal((await (await post("read")).json()).canOpen, false);
-  assert.equal((await post("ask", { token: "wrong" })).status, 403);
-  assert.equal((await post("ask", {}, "null")).status, 403);
-  assert.equal((await post("ask", { flow: 0, line: 7 })).status, 400);
-  assert.equal((await post("ask", { head: "abc1235" })).status, 409);
-  assert.equal((await post("ask", { text: " " })).status, 400);
-  assert.equal((await post("ask", { level: "medium" })).status, 409);
-  assert.equal((await post("change", { diff: "outdated" })).status, 409);
-  assert.equal((await post("ask", { flow: 0, line: 5, label: "renamed.ts:5" })).status, 409);
-  assert.equal((await post("open", { flow: 0, line: 5 })).status, 403);
-  assert.deepEqual(pending(), []);
-  const { id } = await (await post("ask", { flow: 0, line: 5 })).json();
-  assert.match(execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--wait", "--now"], { encoding: "utf8" }), /Walkthrough feedback/);
-  assert.equal((await post("ask", { flow: 0, line: 5 })).status, 200);
-  assert.equal(pending().length, 1);
-  const [message] = pending();
-  assert.equal(message.id, id);
-  assert.equal(message.file, "src/search.ts");
-  assert.equal(message.line, 5);
-  assert.equal(message.code, ".filter(isOwner)");
-  assert.equal((await post("proceed")).status, 409);
-  walk.qa.push({ feedbackId: id, q: message.text, a: "Only the owner" });
-  save();
-  assert.deepEqual(pending(), []);
-  assert.equal((await post("proceed", { diff: "stale" })).status, 409);
-  state("very-low");
-  assert.equal((await post("proceed")).status, 403);
-  state("medium");
-  assert.equal((await post("proceed")).status, 409);
-  assert.equal((await post("change")).status, 201);
-  walk.qa.push({ feedbackId: pending()[0].id, q: "Change", a: "Handled" });
-  save();
-  state("low");
-  assert.equal((await post("proceed")).status, 201);
-  assert.equal((await post("proceed")).status, 409);
-  item.walkthrough = "A1-w2";
-  state("low");
-  assert.equal((await post("ask")).status, 409);
-});
-
-test("Orca opens the committed TypeScript line only in the live worker's worktree", { timeout: 30000 }, async t => {
-  const h = hub(t), wt = path.join(h.dir, "source tree"), log = path.join(h.dir, "open.log");
-  fs.mkdirSync(wt);
-  const git = (...args) => execFileSync("git", ["-C", wt, ...args], { encoding: "utf8" }).trim();
-  git("init", "-q");
-  const file = "search.ts", code = "export const owner = 1;";
-  fs.writeFileSync(path.join(wt, file), code);
-  git("add", file);
-  git("-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "-qm", "Add fixture");
-  const head = git("rev-parse", "--short", "HEAD"), round = "A1-w1";
-  fs.writeFileSync(path.join(h.dir, "orca"), '#!/bin/sh\nif [ "$1" = file ]; then printf "%s\\n" "$@" > "$ORCA_LOG"; fi\nif [ "$2" = send ]; then echo "$*" > "$ORCA_LOG.wake"; fi\necho "{}"\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(h.dir, "state.js"), "window.HUB_STATE = " + JSON.stringify({ v: 2,
-    runId: "fixture", workers: [{ item: "A1", path: wt, tone: "active" }], lanes: [{ items: [{ id: "A1", walkthrough: round }] }] }));
-  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
-  fs.writeFileSync(path.join(h.dir, "walkthroughs", round + ".js"), "window.HUB_WALK = " + JSON.stringify({
-    item: "A1", round: 1, head, flow: [{ file, line: 1, code }, { file: "../state.js", line: 1, code }]
-  }));
-  h.start("150", { PATH: h.dir + path.delimiter + process.env.PATH, ORCA_LOG: log });
-  const { token, port } = await until("walk connection", () => readLive(h.dir)?.walk);
-  const open = (flow, origin) => fetch("http://127.0.0.1:" + port + "/walk", {
-    method: "POST", headers: { connection: "close", ...(origin ? { origin } : {}) },
-    body: JSON.stringify({ token, action: "open", head, round, flow, line: 1 })
-  }).then(r => r.status);
-  const canOpen = async () => (await (await fetch("http://127.0.0.1:" + port + "/walk", {
-    method: "POST", headers: { connection: "close" }, body: JSON.stringify({ token, round, head, action: "read" })
-  })).json()).canOpen;
-  assert.equal(await canOpen(), true);
-  assert.equal(await open(1), 403);
-  assert.equal(await open(0, "https://example.org"), 403);
-  assert.equal(fs.existsSync(log), false);
-  assert.equal(await open(0, "null"), 200);
-  assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"),
-    ["file", "open", file, "--line", "1", "--worktree", "path:" + wt, "--focus", "--json"]);
-  fs.writeFileSync(path.join(wt, file), "// changed");
-  assert.equal(await open(0), 409);
-  const r = await fetch("http://127.0.0.1:" + port + "/walk", { method: "POST", headers: { connection: "close" },
-    body: JSON.stringify({ token, round, head, action: "ask", text: "Private text" }) });
-  assert.equal(r.status, 201);
-  await until("wake", () => fs.existsSync(log + ".wake") && fs.statSync(log + ".wake").size);
-  const wake = fs.readFileSync(log + ".wake", "utf8");
-  assert.match(wake, /orchestration send --to run:fixture --type question/);
-  assert.doesNotMatch(wake, /Private text/);
-  fs.renameSync(wt, wt + ".archived");
-  assert.equal(await canOpen(), false);
-  assert.equal(await open(0), 403);
 });
