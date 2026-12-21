@@ -44,6 +44,7 @@ node --test
 - There is no build step. CI runs the same command on Linux with Node 18 and Node 26, and on macOS with Node 26. The macOS check reports but is not required.
 - Many tests read the instruction text itself. When you reword a sentence a test quotes, change the test in the same pull request.
 - A change to a file under `skills/` or `hooks/`, a release included, also needs a run of a real hub in the sandbox repo before it merges, written up under `### Sandbox run` in the pull request; the `sandbox` check waits for it. See "Check" in [AGENTS.md](AGENTS.md). The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in.
+- For changes to `canary/skills/`, `canary/hooks/` or `canary/.claude-plugin/plugin.json`, run the packaged preview separately and report it under `### Canary sandbox run` with the same format. A change to both runtimes needs both sections, including for releases.
 - Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
 - `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request, together.
 
