@@ -67,9 +67,9 @@ test("the preview walkthrough keeps its header in view and offers the way back a
 test("the preview dashboard names the feature once and lines its reference lists up in columns", () => {
   const page = hub("templates/dashboard.html");
   // The header's first line names the feature, so the headline and the meta line do not repeat it.
-  assert.match(page, /const cut = String\(S\.title\) \+ ": ", rest = headline\.startsWith\(cut\) \? headline\.slice\(cut\.length\) : headline;/);
+  assert.match(page, /const cut = String\(S\.title\) \+ ": ", bare = headline\.startsWith\(cut\) \? headline\.slice\(cut\.length\) : headline;/);
   // A headline that starts with the owner's name keeps it as written: only the all-merged sentence gets a capital.
-  assert.match(page, /const head = rest !== headline && merged === prs\.length && prs\.length \? rest\.charAt\(0\)\.toUpperCase\(\) \+ rest\.slice\(1\) : rest;/);
+  assert.match(page, /const head = bare !== headline && merged === prs\.length && prs\.length \? bare\.charAt\(0\)\.toUpperCase\(\) \+ bare\.slice\(1\) : bare;/);
   assert.match(page, /<h1>\$\{esc\(head\)\}<\/h1>/);
   assert.match(page, /meta: \(t, o, sha\) => `허브 → \$\{o\}/);
   assert.match(page, /meta: \(t, o, sha\) => `hub → \$\{o\}/);

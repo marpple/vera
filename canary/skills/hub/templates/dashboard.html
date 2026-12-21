@@ -494,8 +494,8 @@ function render() {
 
   // The header names the feature on its first line, so the headline below it says only what is true of it now. Only the
   // all-merged sentence gets a capital: the others start with the owner's name, which stays as the hub wrote it.
-  const cut = String(S.title) + ": ", rest = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
-  const head = rest !== headline && merged === prs.length && prs.length ? rest.charAt(0).toUpperCase() + rest.slice(1) : rest;
+  const cut = String(S.title) + ": ", bare = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
+  const head = bare !== headline && merged === prs.length && prs.length ? bare.charAt(0).toUpperCase() + bare.slice(1) : bare;
   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
   // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
   const signal = (w, item) => {

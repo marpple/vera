@@ -37,7 +37,7 @@ index 9de1644..df9a641 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..88f53f9 100644
+index 006f329..0375b89 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -407,8 +407,8 @@ index 006f329..88f53f9 100644
  
 +  // The header names the feature on its first line, so the headline below it says only what is true of it now. Only the
 +  // all-merged sentence gets a capital: the others start with the owner's name, which stays as the hub wrote it.
-+  const cut = String(S.title) + ": ", rest = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
-+  const head = rest !== headline && merged === prs.length && prs.length ? rest.charAt(0).toUpperCase() + rest.slice(1) : rest;
++  const cut = String(S.title) + ": ", bare = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
++  const head = bare !== headline && merged === prs.length && prs.length ? bare.charAt(0).toUpperCase() + bare.slice(1) : bare;
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
    const signal = (w, item) => {
