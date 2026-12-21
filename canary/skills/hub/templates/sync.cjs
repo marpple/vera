@@ -1,0 +1,974 @@
+#!/usr/bin/env node
+/* Live sync for the hub dashboard. Copied into the hub folder; never edited there.
+   Every cycle (15 s after the previous one started, never overlapping) it runs, in parallel:
+   - `orca worktree ps --agent-wait` (what each worker is doing, prompt waits),
+   - `orca orchestration worker-list`, `task-list`, and `inbox` for the hub's Run, so it sees workers the hub has not
+     written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
+   - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
+     its last answer, marked stale with the time it was read, and the error stays in live.js until gh runs again,
+   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes walk-feedback/ on submission, live.js, sync.pid, and, in loop mode, notified.json and this hub
+   folder's line in vera-canary-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
+   compaction hook reads), removed again at closed: true; state.js stays the hub's. The done worker rows that
+   scripts/archive.cjs moved from state.js to archive.js are read with state.js's own, as they were before the move.
+   With state.js runtime "claude-app" (references/claude-app.md) it reads each worker's Claude Code transcript instead of Orca
+   (the newest .jsonl in the home directory's .claude/projects/<worktree path, non-alphanumerics as "-">) for its activity and the VERA messages it sent,
+   because the app's browser pane shows file:// pages outside the project only as static snapshots.
+   In loop mode a claude-app hub's sync serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port).
+   An Orca hub's sync serves no file there: its dashboard is a file:// page. It takes authenticated walkthrough requests at POST /walk and
+   POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
+   state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
+   reads the hub folder from disk can see.
+   In loop mode, on every runtime, it shows a desktop notification when a new row lands on the developer's to-do list, and
+   one more after 10 minutes while it is still open (notified.json keeps which rows it told; "Telling the developer" below).
+
+   node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true,
+                                state.js has been missing for 4 cycles, or sync.pid names another process
+   node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests, optionally waiting for one
+   node <hub>/sync.cjs --once   one cycle, no lock
+   node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
+                                something for the hub, printing one line each, after its time: a VERA message newer than state.js
+                                lastMsgAt, or "stopped <item>: <its last text>" for a worker whose turn ended after lastMsgAt
+                                without ask, question, or done, while no background command, agent, or workflow it started
+                                still runs (one with no end after an hour counts as gone); exits 1 when state.js stays unreadable, 2 when the hub is not
+                                claude-app. One wait per hub folder (wait.pid): a new one replaces the running one, which exits 3
+                                and prints nothing; one ended from outside exits 143. Each VERA line is followed by its
+                                message's body, indented by four spaces. The hub runs it in the background so a worker's
+                                message wakes it: SendMessage can stop on a prompt in the app, so workers end their turn
+                                with the VERA message as its text instead (references/claude-app.md).
+   node <hub>/sync.cjs --wait --now   the same lines at once (none when nothing waits), then exit; never touches wait.pid
+   node <hub>/sync.cjs --stop   stop the running loop, when sync.pid names one, and return once it has ended; exit 1 when it
+                                still runs after 10 s */
+"use strict";
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const crypto = require("crypto");
+const { execFile, execFileSync } = require("child_process");
+
+const HUB = __dirname;
+const STATE = path.join(HUB, "state.js"), ARCHIVE = path.join(HUB, "archive.js"), LIVE = path.join(HUB, "live.js"), PID = path.join(HUB, "sync.pid"), PORT = path.join(HUB, "sync.port"), WAIT_PID = path.join(HUB, "wait.pid");
+const PROJECTS = process.env.VERA_TRANSCRIPTS || path.join(os.homedir(), ".claude", "projects"); // claude-app transcripts
+const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, GH_EVERY = 4, INBOX_LIMIT = 60, MISSING_CYCLES = 4;
+const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }; // status --phase → state.js phases
+const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escalation"]);
+
+const oneLine = (s, n) => String(s ?? "").split("\n")[0].replace(/\s+/g, " ").trim().slice(0, n);
+const flat = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const iso = ms => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null);
+const arr = x => Array.isArray(x) ? x : [];
+const rows = x => arr(x).filter(e => e && typeof e === "object"); // a list from a CLI: one bad entry must not stop the cycle
+
+function run(cmd, args) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { encoding: "utf8", timeout: 25000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) { err.stderr = stderr; return reject(err); }
+      try { resolve(JSON.parse(stdout)); } catch (e) { reject(e); }
+    });
+  });
+}
+const result = j => (j && j.result !== undefined ? j.result : j) || {};
+const errLine = (what, e) => `${what}: ${oneLine(e.stderr || e.message, 120)}`;
+
+function readState() {
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(STATE, "utf8"), ctx, { timeout: 1000 });
+  if (!ctx.window.HUB_STATE) throw new Error("state.js did not set window.HUB_STATE");
+  return ctx.window.HUB_STATE;
+}
+
+// state.js with the done worker rows scripts/archive.cjs moved to archive.js after its own: a cleaned-up worker counts as
+// it did before the move (its dispatch and path are known, its transcript is still read). No archive.js, or one that
+// does not run, adds none.
+function readHub() {
+  const S = readState();
+  try {
+    const ctx = { window: {} };
+    vm.runInNewContext(fs.readFileSync(ARCHIVE, "utf8"), ctx, { timeout: 1000 });
+    const A = ctx.window.HUB_ARCHIVE;
+    if (A && Array.isArray(A.workers) && A.workers.length) S.workers = arr(S.workers).concat(A.workers);
+  } catch {}
+  return S;
+}
+
+function lastAssistantText(read) {
+  const msgs = (read && read.transcript && read.transcript.messages) || [];
+  const texts = msgs.filter(m => m.role === "assistant")
+    .flatMap(m => (m.blocks || []).filter(b => b.type === "text" && b.text).map(b => ({ t: m.timestamp || 0, text: b.text })));
+  texts.sort((a, b) => a.t - b.t);
+  return texts.length ? flat(texts[texts.length - 1].text, 200) : null;
+}
+
+function ciOf(rollup) {
+  let pass = 0, fail = 0, pending = 0;
+  for (const c of rollup || []) {
+    const st = c.__typename === "StatusContext" ? c.state : (c.status !== "COMPLETED" ? "PENDING" : c.conclusion);
+    if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(st)) pass++;
+    else if (!st || ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"].includes(st)) pending++;
+    else fail++; // FAILURE, ERROR, CANCELLED (blocks a required check), TIMED_OUT, ACTION_REQUIRED, STARTUP_FAILURE, STALE
+  }
+  return { ci: !(pass + fail + pending) ? "none" : fail ? "fail" : pending ? "pending" : "pass", pass, fail, pending };
+}
+
+// Item ids in state.js; a task titled "<id>: <title>" (references/start.md, step 6) belongs to that item.
+function itemOfTitle(title, ids) {
+  const m = String(title || "").match(/^([A-Za-z0-9_-]+):/);
+  return m && ids.has(m[1]) ? m[1] : null;
+}
+
+// The worktree path in a worker-list row's workspace ("<repo id>::<path>").
+const pathOf = (workspace) => { const ws = String(workspace || ""); return ws.includes("::") ? ws.slice(ws.indexOf("::") + 2) : null; };
+
+// Workers the hub started but has not recorded in state.js yet, from the Run's worker list.
+function discover(S, workerList, taskList, ids) {
+  const known = new Set(arr(S.workers).map(w => w.dispatch).filter(Boolean));
+  const paths = new Set(arr(S.workers).map(w => w.path).filter(Boolean));
+  const titleOf = new Map(rows(result(taskList).tasks).map(t => [t.id, t.title]));
+  const out = {};
+  for (const w of rows(result(workerList).workers)) {
+    if (known.has(w.dispatchId) || ["succeeded", "failed", "stopped", "abandoned", "released"].includes(w.state)) continue;
+    if (paths.has(pathOf(w.workspace))) continue; // a follow-up dispatch of a worker state.js already names
+    const item = itemOfTitle(titleOf.get(w.taskId), ids);
+    if (!item || arr(S.workers).some(x => x.item === item && x.tone !== "done")) continue;
+    out[item] = { dispatch: w.dispatchId, path: pathOf(w.workspace), state: w.state };
+  }
+  return out;
+}
+
+// The "SUMMARY: <sentence>" line (protocol rule 7), also indented, in a list, or in bold.
+const SUMMARY_LINE = /^[ \t>*\-\d.]*SUMMARY:[ \t*]*(.+)$/im;
+
+// Each item's newest "SUMMARY: <sentence>" line from its worker's status and worker_done messages (protocol rule 7):
+// the card shows what the PR does so far without waiting for the hub. Uses every fetched message, handled or not.
+function notes(inbox, itemOf, after) {
+  const out = {};
+  for (const m of rows(result(inbox).messages).filter(m => ["status", "worker_done"].includes(m.type)).sort((a, b) => a.sequence - b.sequence)) {
+    const hit = SUMMARY_LINE.exec(String(m.body || ""));
+    const item = hit && itemOf(m);
+    // fresh: the hub has not handled this message yet, so its own `done` in state.js is older than this line.
+    if (item) out[item] = { text: oneLine(hit[1], 200), at: m.created_at, fresh: m.sequence > after };
+  }
+  return out;
+}
+
+// Worker messages newer than state.js lastMsgId: what the hub has not handled yet.
+function pending(S, inbox, workerList, taskList, ids, discovered) {
+  const msgs = rows(result(inbox).messages).filter(m => FROM_WORKERS.has(m.type)).sort((a, b) => a.sequence - b.sequence);
+  const all = rows(result(inbox).messages);
+  const last = S.lastMsgId ? all.find(m => m.id === S.lastMsgId) : null;
+  // lastMsgId outside the fetched window is older than all of it; an empty one means nothing was handled yet.
+  const after = last ? last.sequence : -Infinity;
+  const fresh = msgs.filter(m => m.sequence > after);
+  const titleOf = new Map(rows(result(taskList).tasks).map(t => [t.id, t.title]));
+  // `send` to a worker that already reported, or was stopped, continues it under a new dispatch id whose task is titled
+  // after the message, not the item. Its worktree still names the item, so the path comes last and
+  // wins: a message titled "N1: merged, rebase" sent to N2's worker makes a task whose title names N1.
+  const itemOfPath = new Map(arr(S.workers).filter(w => w.path).map(w => [w.path, w.item]));
+  const itemOfDispatch = new Map([
+    ...arr(S.workers).filter(w => w.dispatch).map(w => [w.dispatch, w.item]),
+    ...Object.entries(discovered).map(([item, d]) => [d.dispatch, item]),
+    ...rows(result(workerList).workers).map(w => [w.dispatchId, itemOfTitle(titleOf.get(w.taskId), ids)]).filter(([, i]) => i),
+    ...rows(result(workerList).workers).map(w => [w.dispatchId, itemOfPath.get(pathOf(w.workspace))]).filter(([, i]) => i)
+  ]);
+  const payload = m => { try { return JSON.parse(m.payload || "{}"); } catch { return {}; } };
+  const itemOf = m => { const p = payload(m); return itemOfDispatch.get(p.dispatchId) || itemOfTitle(titleOf.get(p.taskId), ids) || itemOfTitle(m.subject, ids); };
+  const items = {};
+  for (const m of fresh) {
+    const p = payload(m);
+    const item = itemOf(m);
+    if (!item) continue;
+    const e = items[item] || (items[item] = { count: 0 });
+    e.count++;
+    e.last = { type: m.type, subject: oneLine(m.subject, 100), at: m.created_at };
+    if (m.type === "status" && PHASE_NUM[p.phase] && (!e.phase || PHASE_NUM[p.phase] >= PHASE_NUM[e.phase])) e.phase = p.phase;
+  }
+  return {
+    count: fresh.length, more: !last && !!S.lastMsgId && all.length >= INBOX_LIMIT,
+    oldestAt: fresh.length ? fresh[0].created_at : null, items, notes: notes(inbox, itemOf, after)
+  };
+}
+
+async function syncWorkers(S, ps, discovered, errors) {
+  const watched = [
+    ...arr(S.workers).filter(w => w.tone !== "done" && w.path),
+    ...Object.entries(discovered).filter(([, d]) => d.path).map(([item, d]) => ({ item, path: d.path, dispatch: d.dispatch }))
+  ];
+  if (!watched.length || !ps) return {};
+  const byPath = new Map(rows(result(ps).worktrees).map(r => [r.path, r]));
+  const out = {};
+  await Promise.all(watched.map(async w => {
+    const row = byPath.get(w.path);
+    if (!row) return;
+    const agents = row.agents || [];
+    // An agent waiting on a prompt matters most, then one that is working (a worktree can hold several agents).
+    const a = agents.find(x => x.agentWait) || agents.find(x => x.state === "working") || agents[0] || {};
+    const entry = {
+      at: iso(Math.max(a.updatedAt || 0, row.lastActivityAt || 0)),
+      state: a.state || row.status || null,
+      say: a.lastAssistantMessage ? flat(a.lastAssistantMessage, 200) : null,
+      tool: a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null,
+      wait: a.agentWait || null
+    };
+    if (!["done", "idle"].includes(entry.state) && w.dispatch) { // working or waiting on a prompt: show its latest sentence
+      try { entry.say = lastAssistantText(result(await run("orca", ["orchestration", "worker-read", "--dispatch", w.dispatch, "--limit", "8", "--json"]))) || entry.say; }
+      catch (e) { errors.push(errLine(`orca worker-read ${w.item}`, e)); }
+    }
+    out[w.item] = entry;
+  }));
+  return out;
+}
+
+// ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
+const APP_WAIT_MS = 5 * 60000; // a tool call open this long may be a permission prompt
+// A background command, agent, or workflow the worker started: its end starts the worker's next turn, so a turn that ended
+// while one runs is no stop. The transcript says so in fields, never only in text the worker could have quoted: a tool
+// result's toolUseResult names the task it started (backgroundTaskId, also for a command moved to the background after a
+// timeout; agentId or taskId with an async launch, or with a skill forked into the background). It ends with a task
+// notification (a prompt line, or a queued_command attachment while the worker was in a turn, or only a queue-operation
+// line when the session ended first), a task_status attachment that is no longer running, a TaskOutput result that is no
+// longer running, or a TaskStop result.
+// One with no end after an hour (an app restart ended it) no longer counts, and the worker counts as stopped from then on.
+const BG_MAX_MS = 60 * 60000;
+// The app queues the notice of a task's end (a queue-operation line) before it hands it to the worker: into the turn that
+// runs (a queued_command attachment, or a remove line), or as the prompt that starts the next turn, milliseconds later as
+// a rule, seconds later when the turn's Stop hooks run first. So a turn that ended with a notice still queued is no stop
+// for a minute. With no turn by then (the worker's session is gone) the worker stopped at the end of that minute.
+// A notice the app dropped (a dequeue line with no prompt after it, when the session ended there) stays queued here:
+// one queued more than ten minutes before the turn ended holds nothing.
+const BG_WAKE_MS = 60000, NOTICE_MAX_MS = 10 * 60000;
+const queuedAt = c => Math.max(0, ...[...c.notices.values()].filter(t => c.endedAt - t < NOTICE_MAX_MS));
+const TASK_IDS = /<task-id>([^<]+)<\/task-id>/g;
+const bgStarted = r => !r || typeof r !== "object" || Array.isArray(r) ? null
+  : r.backgroundTaskId || ((r.isAsync || r.status === "async_launched" || (r.status === "forked" && r.background === true)) && (r.agentId || r.taskId)) || null;
+// The app's notice that tasks ended. queued: the time it was queued, and it waits for the worker; 0: the worker has it.
+function bgEnded(c, text, queued) {
+  text = String(text || "");
+  if (!text.includes("<task-notification>")) return; // only the app's own notice, never a message that quotes a task id
+  for (const m of text.matchAll(TASK_IDS)) {
+    const id = m[1].trim();
+    c.bg.delete(id);
+    if (queued) c.notices.set(id, queued); else c.notices.delete(id);
+  }
+}
+const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+=\S+)*)\s*(?::\s*(.*))?$/;
+const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "worker_done" }; // VERA kind → Orca type
+const ms = t => { const v = Date.parse(t || ""); return Number.isFinite(v) ? v : 0; };
+
+// One VERA message (references/claude-app.md, "Worker to hub") from a worker's text or a SendMessage call, or null.
+// The message starts at the block's first VERA line, so a summary the worker wrote above it does not hide it.
+function parseVera(text, at) {
+  const all = String(text || "").split("\n");
+  const from = all.findIndex(l => VERA.test(l.trim()));
+  if (from < 0) return null;
+  const lines = all.slice(from);
+  const m = lines[0].trim().match(VERA);
+  const opts = Object.fromEntries((m[3].match(/[a-z]+=\S+/g) || []).map(kv => kv.split("=")));
+  const hit = SUMMARY_LINE.exec(lines.slice(1).join("\n"));
+  const raw = m[4] || "";
+  const subject = raw.startsWith(`${m[2]}:`) ? raw.slice(m[2].length + 1).trim() : raw; // Orca subjects already start with the id
+  const body = lines.slice(1).join("\n").trim();
+  return { kind: m[1], item: m[2], phase: opts.phase || null, outcome: opts.outcome || null, subject, at, summary: hit ? hit[1].trim() : null, body };
+}
+
+// The worker's transcript: the newest top-level .jsonl in its worktree's project folder, and how many there are.
+function transcriptOf(worktree) {
+  const dir = path.join(PROJECTS, String(worktree).replace(/[^A-Za-z0-9]/g, "-"));
+  let best = null, count = 0;
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    if (!f.endsWith(".jsonl")) continue;
+    count++;
+    const p = path.join(dir, f), m = fs.statSync(p).mtimeMs;
+    if (!best || m > best.m) best = { p, m };
+  }
+  return { dir, file: best && best.p, count };
+}
+
+// Reads only the bytes appended since the last cycle. Lines are cut at a newline byte, so a multibyte
+// character split across two reads is decoded whole.
+const transcripts = new Map();
+// A turn ends with at most one ask, question, or done for an item, so a second one in the same turn is that message written
+// again (a Stop hook asked it to rewrite its text, say), whatever its subject: keep the first one's time, so a hub that
+// handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts.
+const ENDS_TURN = new Set(["ask", "question", "done"]);
+function addVera(c, v) {
+  const t = c.turnVera;
+  if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
+  c.vera.push(v);
+  c.turnVera = v;
+}
+const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reason (end_turn, max_tokens, refusal, …) ends the turn
+function readTranscript(file) {
+  let c = transcripts.get(file);
+  const size = fs.statSync(file).size;
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null };
+  if (size > c.offset) {
+    const fd = fs.openSync(file, "r");
+    const buf = Buffer.alloc(size - c.offset);
+    fs.readSync(fd, buf, 0, buf.length, c.offset);
+    fs.closeSync(fd);
+    c.offset = size;
+    const all = Buffer.concat([c.rest, buf]);
+    const cut = all.lastIndexOf(0x0a) + 1;
+    c.rest = all.subarray(cut);
+    for (const line of all.subarray(0, cut).toString("utf8").split("\n")) {
+      let o; try { o = JSON.parse(line); } catch { continue; }
+      if (o.type === "attachment" && o.attachment) { // the app's notes in the transcript: only how background work ended matters here
+        const a = o.attachment;
+        if (a.type === "queued_command") bgEnded(c, typeof a.prompt === "string" ? a.prompt : JSON.stringify(a.prompt || ""), 0);
+        if (a.type === "task_status" && a.taskId && a.status && a.status !== "running") c.bg.delete(String(a.taskId));
+        continue;
+      }
+      if (o.type === "queue-operation") { // a notice the app queues (the prompt that starts the next turn follows, or never comes) or takes into the turn
+        const text = typeof o.content === "string" ? o.content : JSON.stringify(o.content || "");
+        if (o.operation === "enqueue") bgEnded(c, text, ms(o.timestamp) || c.at || 1);
+        else if (o.operation === "remove") bgEnded(c, text, 0);
+        continue;
+      }
+      if (o.type !== "assistant" && o.type !== "user") continue;
+      const t = ms(o.timestamp), msg = o.message || {}, content = msg.content;
+      if (t) c.at = Math.max(c.at, t);
+      if (o.type === "user") {
+        const r = o.toolUseResult, started = bgStarted(r);
+        if (started) c.bg.set(String(started), t || c.at);
+        else if (r && typeof r === "object" && r.task_id && !r.backgroundTaskId) c.bg.delete(String(r.task_id)); // a TaskStop result
+        else if (r && r.task && typeof r.task === "object" && r.task.task_id && r.task.status && r.task.status !== "running") c.bg.delete(String(r.task.task_id)); // TaskOutput saw it end
+      }
+      if (o.type === "user") {
+        for (const b of arr(content)) {
+          if (b.type !== "tool_result") continue;
+          c.open.delete(b.tool_use_id);
+          // A VERA message counts once its SendMessage returned without an error.
+          const v = c.sent.get(b.tool_use_id);
+          if (v && !b.is_error) addVera(c, v);
+          c.sent.delete(b.tool_use_id);
+        }
+        const text = typeof content === "string" ? content : arr(content).filter(b => b.type === "text").map(b => b.text || "").join("");
+        const from = typeof o.origin === "string" ? o.origin : o.origin && o.origin.kind;
+        if (from === "task-notification") bgEnded(c, text, 0);
+        if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; } // an interrupt ends the turn
+        else if (from === "peer") { c.ended = false; c.turnVera = null; } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
+        else if (!o.isMeta && !/^\s*<(command-name|local-command-)/.test(text)) {
+          c.ended = false; // local slash commands start no turn
+          // A prompt starts a new turn. A task notification does too, but a worker that wakes for one while it waits on the hub still waits.
+          // A compaction's summary is no prompt either: the worker still waits on what it asked.
+          if (from !== "task-notification" && !o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) c.turnVera = null;
+        }
+        continue;
+      }
+      for (const b of arr(content)) {
+        if (b.type === "text" && b.text) {
+          c.say = flat(b.text, 200);
+          const v = parseVera(b.text, o.timestamp); // a worker that ends its turn with the VERA message as its text
+          if (v) addVera(c, v);
+        }
+        if (b.type !== "tool_use") continue;
+        c.open.set(b.id, { name: b.name, input: b.input || {}, t });
+        if (/SendMessage$/.test(b.name || "")) {
+          const v = parseVera(b.input && b.input.message, o.timestamp);
+          if (v) c.sent.set(b.id, v);
+        }
+      }
+      // Each content block is its own line, carrying its message's stop_reason. The turn is over unless the model goes on to a
+      // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
+      c.ended = o.isApiErrorMessage === true || (!!msg.stop_reason && !TURN_GOES_ON.has(msg.stop_reason));
+      if (c.ended) c.endedAt = t; // when the turn ended: later lines that open no turn (a local /cost) do not move it
+    }
+  }
+  transcripts.set(file, c);
+  return c;
+}
+
+function syncAppWorkers(S, errors) {
+  const workers = {}, vera = [];
+  for (const w of arr(S.workers)) {
+    if (!w.path || !w.item) continue;
+    try {
+      const found = transcriptOf(w.path);
+      if (!found.file) {
+        if (w.tone !== "done") errors.push(`transcript ${w.item}: none yet in ${path.basename(found.dir)}`);
+        continue;
+      }
+      if (found.count > 1 && w.tone !== "done") errors.push(`transcript ${w.item}: ${found.count} transcripts in its folder; showing the newest`);
+      const c = readTranscript(found.file);
+      vera.push(...c.vera.filter(v => v.item === w.item)); // a worker reports only on its own item
+      if (w.tone === "done") continue;
+      const open = [...c.open.values()].sort((x, y) => y.t - x.t)[0] || null;
+      const i = open ? open.input : {};
+      const arg = i.command || i.file_path || i.description || i.pattern || "";
+      const now = Date.now(), bg = [...c.bg.values()].filter(t => t);
+      const gone = bg.filter(t => now - t >= BG_MAX_MS).map(t => t + BG_MAX_MS); // when each task with no end stopped counting
+      workers[w.item] = {
+        at: c.at ? new Date(c.at).toISOString() : null,
+        endedAt: c.ended && c.endedAt ? new Date(c.endedAt).toISOString() : null,
+        state: open || !c.ended ? "working" : "idle",
+        turnKind: c.turnVera && c.turnVera.item === w.item ? c.turnVera.kind : null, // the last VERA kind of its latest turn: ask, question, or done means it waits on the hub
+        say: c.say,
+        background: bg.length - gone.length, // background commands, agents, and workflows still running
+        bgGoneAt: gone.length ? new Date(Math.max(...gone)).toISOString() : null, // the latest a task with no end stopped counting
+        // A notice of a task's end still queued for the worker after its turn ended: the later of the two times
+        wakeFrom: c.ended && c.endedAt && queuedAt(c) ? new Date(Math.max(c.endedAt, queuedAt(c))).toISOString() : null,
+        tool: open ? `${open.name}${arg ? `: ${oneLine(arg, 80)}` : ""}` : null,
+        wait: open && open.t && Date.now() - open.t >= APP_WAIT_MS ? { source: "transcript", since: open.t, reason: null } : null
+      };
+    } catch (e) { errors.push(errLine(`transcript ${w.item}`, e)); }
+  }
+  return { workers, vera };
+}
+
+// Worker messages newer than state.js lastMsgAt, in the shape pending() gives the page for Orca.
+function appPending(S, vera) {
+  const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
+  const after = ms(S.lastMsgAt);
+  const msgs = vera.filter(v => ids.has(v.item)).sort((a, b) => ms(a.at) - ms(b.at));
+  const fresh = msgs.filter(v => ms(v.at) > after);
+  const items = {}, notesOut = {};
+  for (const v of fresh) {
+    const e = items[v.item] || (items[v.item] = { count: 0 });
+    e.count++;
+    e.last = { type: VERA_TYPE[v.kind], subject: oneLine(`${v.item}: ${v.subject}`, 100), at: v.at };
+    if (v.kind === "status" && PHASE_NUM[v.phase] && (!e.phase || PHASE_NUM[v.phase] >= PHASE_NUM[e.phase])) e.phase = v.phase;
+  }
+  for (const v of msgs) if ((v.kind === "status" || v.kind === "done") && v.summary) notesOut[v.item] = { text: oneLine(v.summary, 200), at: v.at, fresh: ms(v.at) > after };
+  return { count: fresh.length, more: false, oldestAt: fresh.length ? fresh[0].at : null, items, notes: notesOut };
+}
+
+// --wait: the lines that end the wait, or none. Each starts with the time to set lastMsgAt to once it is handled.
+// The body follows its line, each line indented by four spaces: the options of a question, a SUMMARY:, the background.
+const veraLine = v => `${v.at} VERA ${v.kind} ${v.item}${v.phase ? ` phase=${v.phase}` : ""}${v.outcome ? ` outcome=${v.outcome}` : ""}: ${oneLine(v.subject, 200)}` +
+  (v.body ? "\n" + (v.body.length > 4000 ? `${v.body.slice(0, 4000)}\n… (cut here: read the rest with list_events)` : v.body).split("\n").map(l => `    ${l}`).join("\n") : "");
+const WAITS_ON_HUB = new Set(["ask", "question", "done"]);
+function waitLines(S, workers, vera, now = Date.now()) {
+  const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
+  const after = ms(S.lastMsgAt);
+  const out = vera.filter(v => ids.has(v.item) && ms(v.at) > after).sort((a, b) => ms(a.at) - ms(b.at)).map(veraLine);
+  // A worker whose turn ended after lastMsgAt without ask, question, or done stopped on its own, whenever that happened,
+  // unless a background command, agent, or workflow it started still runs: that one's end starts its next turn.
+  // A task with no end stops counting after an hour, and the worker stopped then: the line takes that time, so a hub that
+  // handled another worker's line in that hour (lastMsgAt past the turn's end) still hears of it.
+  // A notice still queued starts the next turn within moments: no stop for BG_WAKE_MS, and with no turn by then the line
+  // takes the time that wait ran out, for the same reason.
+  for (const [item, w] of Object.entries(workers)) {
+    if (!ids.has(item) || w.state !== "idle" || w.background || WAITS_ON_HUB.has(w.turnKind) || !w.endedAt) continue;
+    const woke = w.wakeFrom ? ms(w.wakeFrom) + BG_WAKE_MS : 0; // when the queued notice had started no turn
+    if (woke > now) continue;
+    const at = [w.bgGoneAt, woke ? new Date(woke).toISOString() : null].reduce((a, b) => b && ms(b) > ms(a) ? b : a, w.endedAt);
+    if (ms(at) > after) out.push(`${at} stopped ${item}: ${w.say || ""}`);
+  }
+  return out;
+}
+
+// One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
+// so a hub that started a second wait (after a compaction, or in a new session) is woken once per message.
+// A wait of this hub: never the sync loop, which a stale pid in wait.pid could name after a reboot.
+function isWait(pid) {
+  if (!isSync(pid)) return false;
+  try { return /\s--wait(\s|$)/.test(execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 })); }
+  catch { return false; } // without ps, end nothing: a stale pid may name something else
+}
+const ownsWait = () => { try { return fs.readFileSync(WAIT_PID, "utf8").trim() === String(process.pid); } catch { return false; } };
+function waitForWorkers(now) {
+  const every = Number(process.env.VERA_WAIT_MS) || 5000;
+  const leave = code => { try { if (ownsWait()) fs.unlinkSync(WAIT_PID); } catch {} process.exit(code); };
+  if (now) { // --wait --now: the same lines at once, none when nothing waits; no lock, so it never replaces a running wait
+    let S;
+    try { S = readHub(); } catch (e) { console.error(`state.js: ${oneLine(e.message, 120)}`); process.exit(1); }
+    if (S.closed) { console.log("closed"); process.exit(0); }
+    if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); process.exit(2); }
+    const { workers, vera } = syncAppWorkers(S, []);
+    const out = waitLines(S, workers, vera);
+    try { if (outstanding().length) out.push("Walkthrough feedback: run sync.cjs --feedback"); } catch {}
+    return process.stdout.write(out.length ? out.join("\n") + "\n" : "", () => process.exit(0)); // exit once a piped stdout has it all
+  }
+  // Replaced: wait.pid names the new wait, so exit 3. Ended from outside (it still owns wait.pid): exit 143, and the hub starts one again.
+  // Exit 3 only when wait.pid names another live wait; with no wait left (wait.pid gone or stale) the hub must start one.
+  process.on("SIGTERM", () => {
+    if (ownsWait()) leave(143);
+    let next = 0;
+    try { next = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
+    process.exit(next && next !== process.pid && isWait(next) ? 3 : 143);
+  });
+  let other = 0;
+  try { other = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
+  fs.writeFileSync(WAIT_PID, String(process.pid)); // first, so the replaced wait, which removes only its own pid, leaves it
+  if (other && other !== process.pid && isWait(other)) { try { process.kill(other, "SIGTERM"); } catch {} }
+  let misses = 0;
+  const tick = () => {
+    if (!ownsWait()) { // a newer wait took over; with none left (wait.pid removed), 143 so the hub starts one
+      let next = 0;
+      try { next = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
+      process.exit(next && next !== process.pid && alive(next) ? 3 : 143);
+    }
+    let S;
+    try { S = readHub(); misses = 0; } catch (e) {
+      console.error(`state.js: ${oneLine(e.message, 120)}`);
+      if (++misses >= 4) leave(1); // as the loop does: a hub folder without a readable state.js is gone
+      return setTimeout(tick, every);
+    }
+    if (S.closed) { console.log("closed"); leave(0); }
+    if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); leave(2); }
+    const { workers, vera } = syncAppWorkers(S, []);
+    const out = waitLines(S, workers, vera);
+    try { if (outstanding().length) out.push("Walkthrough feedback: run sync.cjs --feedback"); } catch {}
+    if (out.length) return process.stdout.write(out.join("\n") + "\n", () => leave(0)); // exit once a piped stdout has it all
+    setTimeout(tick, every);
+  };
+  tick();
+}
+
+// ---- end of the Claude app runtime ----
+
+// ---- Telling the developer that the hub waits for them (loop mode only) ----
+// The hub ends its turn after every worker message, and the developer usually looks at another workspace, so a wait for
+// them looks like any other turn end. The loop sends one desktop notification, with a sound, for each new row of the
+// dashboard's to-do list at the hub's autonomy level (the same rows dashboard.html draws), and one more after 10 minutes
+// while that row is still open; never a third. notified.json in the hub folder keeps which rows were told, so a sync that
+// starts again tells nothing twice. The notifier is optional: osascript on macOS, notify-send on Linux when it is
+// installed, nothing elsewhere. It is never required, and a notifier that is missing or fails is ignored without a word.
+const REMIND_MS = Number(process.env.VERA_NOTIFY_REMIND_MS) || 10 * 60000;
+const NOTIFIED = path.join(HUB, "notified.json");
+// The words of a notification, in state.js lang; Korean when absent or unknown, as on the pages.
+const SAY = {
+  ko: {
+    walk: id => `${id} 워크스루가 승인을 기다립니다`, merge: id => `${id} 병합이 승인을 기다립니다`,
+    prompt: id => `${id}: 작업자가 터미널에서 답을 기다립니다`, decision: t => `결정: ${t}`, blocked: id => `${id} 막힘`,
+    still: t => `아직 기다리는 중: ${t}`, more: (t, n) => `${t} 외 ${n}건`
+  },
+  en: {
+    walk: id => `${id} walkthrough is waiting for your approval`, merge: id => `${id} merge is waiting for your approval`,
+    prompt: id => `${id}: a worker waits for your answer at a prompt`, decision: t => `Decision: ${t}`, blocked: id => `${id} is blocked`,
+    still: t => `Still waiting: ${t}`, more: (t, n) => `${t} (+${n} more)`
+  }
+};
+const sayOf = S => SAY[S && S.lang] || SAY.ko;
+const clip = (s, n) => { const t = flat(s, 10000); return t.length <= n ? t : `${t.slice(0, n - 1)}…`; };
+
+// The developer's to-do list as dashboard.html builds it, each row with a key that changes when it is a new wait: a new
+// walkthrough round, a new change to read before its commit, a new prompt. `workers` is live.js workers (their prompt waits).
+function waitsOf(S, workers) {
+  const say = sayOf(S);
+  const level = ["medium", "high"].includes(S.autonomy) ? S.autonomy : "low"; // very-low is low here, as on the dashboard
+  const all = rows(S.lanes).flatMap(l => rows(l.items));
+  const own = rows(S.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items));
+  const waitsApproval = i => i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending;
+  const hubLed = i => (level !== "low" && i.status === "walk") || (level === "high" && waitsApproval(i));
+  const out = new Map();
+  const add = (key, text) => { if (!out.has(key)) out.set(key, { key, text }); };
+  for (const [id, w] of Object.entries(workers || {})) if (w && w.wait) add(`prompt:${id}:${w.wait.since ?? ""}`, say.prompt(id));
+  const needs = Array.isArray(S.needs) ? S.needs : typeof S.needs === "string" && S.needs ? [S.needs] : [];
+  for (const n of needs) { const t = typeof n === "string" ? n : n && n.text; if (t) add(`need:${t}`, flat(t, 1000)); }
+  for (const d of rows(S.decisions)) if (d.status === "open" && d.text) add(`decision:${d.id || ""}:${d.text}`, say.decision(flat(d.text, 1000)));
+  for (const i of own) if (i.status === "walk" && !hubLed(i)) add(`walk:${i.id}:${i.walkthrough || ""}`, say.walk(i.id));
+  for (const i of own) if (waitsApproval(i) && !hubLed(i)) add(`merge:${i.id}`, say.merge(i.id));
+  for (const i of all) if (i.status === "blocked") add(`blocked:${i.id}`, say.blocked(i.id));
+  // With no row, ask still says what the developer must do (a stop-list hit at high): the dashboard counts it as one.
+  if (!out.size && typeof S.ask === "string" && S.ask.trim()) add(`ask:${S.ask.trim()}`, flat(S.ask, 1000));
+  return [...out.values()];
+}
+
+// Which waits to tell now: a new one at once, an open one once more after `remind`, never a third. A closed wait leaves the
+// record, so it is told again if it opens again. Returns the record to keep.
+function due(waits, record, now, remind = REMIND_MS) {
+  const next = {}, send = [];
+  for (const w of waits) {
+    const r = record && record[w.key];
+    if (!r || typeof r.at !== "number") { next[w.key] = { at: now, reminded: false }; send.push({ key: w.key, text: w.text, reminder: false }); }
+    else if (!r.reminded && now - r.at >= remind) { next[w.key] = { at: r.at, reminded: true }; send.push({ key: w.key, text: w.text, reminder: true }); }
+    else next[w.key] = { at: r.at, reminded: !!r.reminded };
+  }
+  return { send, record: next };
+}
+
+// One notification per cycle: the first new wait (else the first reminder), and how many more there are.
+function notification(S, send) {
+  if (!send.length) return null;
+  const say = sayOf(S);
+  const first = send.find(s => !s.reminder) || send[0];
+  const text = clip(first.reminder ? say.still(first.text) : first.text, 150);
+  return { title: clip(`Vera · ${S.title || ""}`.replace(/ · $/, ""), 80), body: clip(send.length > 1 ? say.more(text, send.length - 1) : text, 180) };
+}
+
+// The command that shows a notification here, or null. Title and body are arguments, never part of a script.
+// VERA_NOTIFY: "0" turns it off; a path runs that command with the title and the body (the tests' fake).
+function notifier(platform = process.platform, env = process.env) {
+  const v = env.VERA_NOTIFY;
+  if (v === "0") return null;
+  if (v) return { cmd: v, args: (t, b) => [t, b] };
+  if (platform === "darwin") return { cmd: "osascript", args: (t, b) => ["-e", "on run argv", "-e", 'display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"', "-e", "end run", t, b] };
+  if (platform === "linux") return { cmd: "notify-send", args: (t, b) => ["-h", "string:sound-name:message-new-instant", "--", t, b] };
+  return null;
+}
+
+function tell(n) {
+  const how = n && notifier();
+  if (!how) return;
+  try { execFile(how.cmd, how.args(n.title, n.body), { timeout: 10000 }, () => {}); } catch {} // missing, failing, or slow: ignored
+}
+
+function watchWaits(S, workers) {
+  try {
+    let record = {};
+    try { record = JSON.parse(fs.readFileSync(NOTIFIED, "utf8")) || {}; } catch {}
+    const { send, record: next } = due(waitsOf(S, workers), record, Date.now());
+    if (JSON.stringify(next) !== JSON.stringify(record)) {
+      const tmp = `${NOTIFIED}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(next, null, 1) + "\n");
+      fs.renameSync(tmp, NOTIFIED);
+    }
+    tell(notification(S, send));
+  } catch {} // a notification is a courtesy: it never stops the sync
+}
+
+// Dashboard action: show a worker's worktree in Orca (the dashboard's "Open session").
+// The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
+// request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
+// the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
+const TOKEN = crypto.randomBytes(16).toString("hex");
+let focusing = false;
+function focusWorker(req, res, id, token) {
+  // Only the success is readable from another origin, which the file:// page is: a refusal reaches the page as a failed
+  // request, and tells a page that probes ports nothing.
+  const end = code => res.writeHead(code, { ...(code === 204 ? { "access-control-allow-origin": "*" } : {}), "cache-control": "no-store" }).end();
+  if (req.method !== "POST") return end(405);
+  const given = Buffer.from(String(token || "")), mine = Buffer.from(TOKEN);
+  if (given.length !== mine.length || !crypto.timingSafeEqual(given, mine)) return end(403);
+  let w = null;
+  try {
+    const S = readState();
+    if (S.runtime !== "claude-app" && !S.closed) w = rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
+  } catch {}
+  if (!w || typeof w.path !== "string" || !path.isAbsolute(w.path)) return end(404);
+  if (focusing) return end(429); // one at a time: clicks cannot pile commands up
+  focusing = true;
+  // execFile throws at once for an argument it cannot pass (a NUL in the path): that must not end the sync.
+  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { timeout: 15000 }, err => { focusing = false; end(err ? 502 : 204); }); }
+  catch { focusing = false; end(502); }
+}
+
+// A browser writes requests, never decisions or commands. The hub answers in the round's qa list.
+const MAIL = path.join(HUB, "walk-feedback");
+function roundData(id) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]+-w\d+$/.test(id)) throw Error("invalid round");
+  const text = fs.readFileSync(path.join(HUB, "walkthroughs", id + ".js"), "utf8");
+  const d = JSON.parse(text.match(/^\s*window\.HUB_WALK\s*=\s*([\s\S]*?);?\s*$/)[1]);
+  if (id !== d.item + "-w" + d.round || !/^[a-f0-9]{7,64}$/.test(d.head)) throw Error("invalid head");
+  return d;
+}
+function messages() {
+  if (!fs.existsSync(MAIL)) return [];
+  return fs.readdirSync(MAIL).filter(f => /^[a-f0-9-]{36}\.json$/.test(f))
+    .map(f => JSON.parse(fs.readFileSync(path.join(MAIL, f), "utf8"))).sort((a,b) => a.at - b.at);
+}
+const answered = (d, m) => rows(d.qa).some(q => q.feedbackId === m.id && String(q.a || "").trim());
+function outstanding() {
+  const rounds = new Map();
+  return messages().filter(m => {
+    if (!rounds.has(m.round)) {
+      try { rounds.set(m.round, roundData(m.round)); }
+      catch { rounds.set(m.round, {}); } // A missing round must not hide other requests.
+    }
+    return !answered(rounds.get(m.round), m);
+  });
+}
+function feedback(wait) {
+  const s = readState();
+  if (s.closed) return console.log("[]");
+  const pending = outstanding();
+  if (pending.length || !wait) return console.log(JSON.stringify(pending));
+  setTimeout(() => feedback(true), 1500);
+}
+function walkRequest(req, res) {
+  const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",
+    ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end(JSON.stringify(result));
+  if (req.method !== "POST") return end(405);
+  let input = "";
+  req.setEncoding("utf8");
+  req.on("data", chunk => { if (input.length <= 16384) input += chunk; });
+  req.on("end", () => {
+    try {
+      if (input.length > 16384) return end(413);
+      const b = JSON.parse(input);
+      if (b.token !== TOKEN) return end(403);
+      const s = readState(), app = s.runtime === "claude-app";
+      // Orca can omit Origin for a file: tab. Its capability still comes only from disk.
+      if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
+      const d = roundData(b.round), i = rows(s.lanes).flatMap(l => rows(l.items)).find(x => x.id === d.item);
+      if (!i || s.closed || i.walkthrough !== b.round || b.head !== d.head || i.status === "merged" || i.reviewPending) return end(409);
+      const level = s.autonomy || "low";
+      const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m));
+      const pass = rows(d.review).at(-1);
+      const ready = level === "low" && !i.pr && i.status === "walk" && !i.walkApproved && i.reviewedDiff &&
+        pass?.verdict === "PASS" && String(i.reviewHead || "").startsWith(d.head) && String(pass.head || "").startsWith(d.head);
+      const w = rows(s.workers).find(x => x.item === d.item && x.tone !== "done");
+      const canOpen = !app && typeof w?.path === "string" && path.isAbsolute(w.path) && fs.existsSync(w.path);
+      if (b.action === "read") return end(200, { mail, canOpen, ready: !!ready && !mail.length, level });
+      const f = Number.isInteger(b.flow) ? arr(d.flow)[b.flow] : null;
+      const file = f ? f.file : Number.isInteger(b.file) ? arr(d.files)[b.file]?.path : null;
+      const line = f ? b.line : 1;
+      if (b.flow != null && !f || b.file != null && !file || f && (!Number.isInteger(line) || line < 1 || !Number.isInteger(f.line) || line < f.line ||
+          line >= Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length)) return end(400);
+      // A saved form must not follow an index to a different file after a live refresh.
+      if (file && b.label != null && b.label !== (f ? file + ":" + line : file)) return end(409);
+      if (b.action === "open") {
+        if (!canOpen || !file || /^[-/]/.test(file) || file.split("/").includes("..")) return end(403);
+        const root = fs.realpathSync(w.path), target = path.resolve(root, file);
+        if (!target.startsWith(root + path.sep) || fs.realpathSync(target) !== target || !fs.statSync(target).isFile()) return end(403);
+        if (focusing) return end(429);
+        const git = (...args) => execFileSync("git", ["-C", root, ...args], { timeout: 3000, encoding: "utf8", stdio: ["ignore","pipe","ignore"] }).trim();
+        if (!git("rev-parse","HEAD").startsWith(d.head) || git("hash-object","--",file) !== git("rev-parse","HEAD:" + file)) return end(409);
+        focusing = true;
+        try { execFile("orca", ["file","open",file,"--line",String(line),"--worktree","path:" + root,"--focus","--json"],
+          { timeout: 10000 }, err => { focusing = false; end(err ? 502 : 200); }); }
+        catch { focusing = false; end(502); }
+        return;
+      }
+      if (!["low","medium"].includes(level) || !["ask","change","proceed"].includes(b.action)) return end(403);
+      if (b.diff !== i.reviewedDiff || (b.level != null && b.level !== level)) return end(409);
+      if (b.action === "proceed" && (!ready || mail.length)) return end(409);
+      if (typeof b.text !== "string" || !b.text.trim() || b.text.length > 2000) return end(400);
+      if (mail.length >= 30) return end(429);
+      if (mail.some(m => m.action === b.action && m.file === (file || undefined) &&
+          (!file || m.line === line) && m.text === b.text.trim())) return end(200);
+      const m = { id: crypto.randomUUID(), at: Date.now(), round: b.round, head: d.head, level, action: b.action,
+        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : undefined } : {}) };
+      fs.mkdirSync(MAIL, { recursive: true, mode: 0o700 });
+      const tmp = path.join(MAIL, m.id);
+      fs.writeFileSync(tmp, JSON.stringify(m), { flag: "wx", mode: 0o600 });
+      fs.renameSync(tmp, tmp + ".json");
+      end(201, { id: m.id });
+      // Wake the coordinator without putting user text in the command or the Run inbox.
+      if (!app && s.runId) {
+        execFile("orca", ["orchestration", "send", "--to", "run:" + s.runId, "--type", "question",
+          "--subject", b.round + ": walkthrough feedback",
+          "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
+          { timeout: 15000 }, err => { if (err) console.error("Walkthrough wake failed; request saved"); });
+      }
+    } catch { if (!res.headersSent) end(409); }
+  });
+}
+
+// The server of loop mode. A claude-app hub gets its pages from it, read-only: only .html, .js, and .md files inside the
+// hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus and /walk: state.js and the token in
+// live.js stay off HTTP, where a page on another port of this machine could read them.
+function serve() {
+  const http = require("http");
+  const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
+  const root = fs.realpathSync(HUB);
+  const server = http.createServer((req, res) => {
+    // Only this machine's own pages: a Host other than 127.0.0.1/localhost is DNS rebinding, and a cross-site
+    // request is another site pulling state.js in with <script src>.
+    const host = String(req.headers.host || "").replace(/:\d+$/, "");
+    if (!["127.0.0.1", "localhost"].includes(host)) { res.writeHead(403).end(); return; }
+    let rel, url;
+    try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
+    catch { res.writeHead(400).end(); return; }
+    if (rel === "walk") return walkRequest(req, res);
+    const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
+    if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
+    if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
+    let app = false;
+    try { app = readState().runtime === "claude-app"; } catch {}
+    if (!app) { res.writeHead(404).end(); return; }
+    const type = TYPES[path.extname(rel)];
+    // The real path, so a link inside the hub folder cannot serve a file outside it.
+    let file = null;
+    try { file = fs.realpathSync(path.resolve(HUB, rel)); } catch {}
+    let isFile = false;
+    try { isFile = !!file && file.startsWith(root + path.sep) && fs.statSync(file).isFile(); } catch {}
+    if (!type || !isFile) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
+    fs.createReadStream(file).on("error", () => res.destroy()).pipe(res); // a file removed or unreadable mid-request must not end the sync
+  });
+  server.on("error", e => console.error(new Date().toISOString(), "server:", e.message));
+  server.listen(Number(process.env.VERA_PORT) || 0, "127.0.0.1", () => {
+    myPort = String(server.address().port);
+    fs.writeFileSync(PORT, myPort);
+    console.log(`serving http://127.0.0.1:${server.address().port}/dashboard.html`);
+  });
+}
+
+// errors: this gh run's own list. syncOnce keeps it in live.js until the next run, three cycles later.
+async function syncPrs(S, errors) {
+  const items = arr(S.lanes).flatMap(l => arr(l.items)).filter(i => i.pr && i.status !== "merged");
+  const out = {}, at = new Date().toISOString();
+  await Promise.all(items.map(async i => {
+    try {
+      const args = ["pr", "view", String(i.pr)];
+      const repo = i.repo || S.repo; // an item may live in another repo than the hub's
+      if (repo) args.push("--repo", repo);
+      args.push("--json", "state,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid");
+      const p = await run("gh", args);
+      out[i.pr] = { at, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
+    } catch (e) {
+      errors.push(errLine(`gh pr view ${i.pr}`, e));
+      // The last answer, marked: the page shows it muted with the time it was read, where a missing entry would only drop the CI pill.
+      if (prev.prs[i.pr]) out[i.pr] = { ...prev.prs[i.pr], stale: true };
+    }
+  }));
+  return out;
+}
+
+function writeLive(live) {
+  if (myPort) live.walk = { port: Number(myPort), token: TOKEN };
+  const tmp = `${LIVE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
+  fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
+}
+
+let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
+let ghErrors = []; // what the last gh run could not read: shown until the next one, not only in the cycle that ran it
+// When state.js was last written: the page shows it as how long ago the hub wrote its state, without a field the hub must keep.
+// Anything that rewrites the file moves it too (scripts/trimlog.cjs and scripts/archive.cjs on a resume or after a compaction).
+const stateAt = () => { try { return iso(fs.statSync(STATE).mtimeMs); } catch { return null; } };
+async function syncOnce(withGh) {
+  const started = Date.now(), errors = [];
+  let S;
+  try { S = readHub(); }
+  catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
+  const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
+  if (S.runtime === "claude-app") {
+    const prs = await readPrs();
+    const { workers, vera } = syncAppWorkers(S, errors);
+    prev = { workers, prs, discovered: {}, hub: appPending(S, vera) };
+    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
+    return S;
+  }
+  const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
+  const soft = (what, p) => p.catch(e => { errors.push(errLine(what, e)); return null; });
+  const runArgs = S.runId ? ["--run", S.runId, "--json"] : null;
+  const [ps, workerList, taskList, inbox, prs] = await Promise.all([
+    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"])),
+    runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
+    runArgs ? soft("orca task-list", run("orca", ["orchestration", "task-list", ...runArgs])) : null,
+    S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,
+    readPrs()
+  ]);
+  const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
+  const workers = await syncWorkers(S, ps, discovered, errors);
+  const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
+  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub };
+  const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
+  writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
+  return S;
+}
+
+function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } }
+// Is the process sync.pid names a sync? After a reboot the pid may belong to another program, and the sync would never start.
+// Without a ps to ask (or when it fails), a live pid counts as the sync, as before.
+function isSync(pid) {
+  if (!alive(pid)) return false;
+  let cmd;
+  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8 (en_US.UTF-8 is always there on macOS).
+  const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
+  try { cmd = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env }).normalize("NFC"); }
+  catch { return true; }
+  // This hub's own copy, by its real path or by the path this command was run with (a link to the hub folder), or one
+  // started with a relative path. Another hub's sync (an absolute path to another folder) is not this one.
+  // macOS reaches one folder by its name in NFC or in NFD, so both sides are compared in NFC.
+  const own = file => cmd.includes(file.normalize("NFC"));
+  return own(path.join(HUB, "sync.cjs")) || own(path.resolve(process.argv[1])) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd);
+}
+const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
+
+// vera-canary-hubs: one open hub folder per line, in the git common dir of the hub's hubWorktree. scripts/compacted.cjs (the
+// plugin's compaction hook) reads it to find the hub of the session's folder. Only the loop keeps it: every cycle it checks
+// that the line is still there (another hub's rewrite at the same moment, or a removed file, can drop it) and puts it back.
+function registryOf(worktree) {
+  const out = execFileSync("git", ["-C", worktree, "rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  if (!out) throw new Error("git printed no common dir");
+  return path.join(path.resolve(worktree, out), "vera-canary-hubs");
+}
+// Is the hub folder closed? A state.js that cannot be read is not: its line stays.
+function closedHub(dir) {
+  try {
+    const ctx = { window: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(dir, "state.js"), "utf8"), ctx, { timeout: 1000, microtaskMode: "afterEvaluate" });
+    return !!ctx.window.HUB_STATE && ctx.window.HUB_STATE.closed === true;
+  } catch { return false; }
+}
+// Rewrites the list with this hub folder in it or out of it, dropping folders that no longer hold a state.js or are closed.
+function keepRegistry(file, add) {
+  let lines = [];
+  try { lines = fs.readFileSync(file, "utf8").split("\n"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  const keep = [...new Set(lines.map(l => l.trim()).filter(l => l && l !== HUB && fs.existsSync(path.join(l, "state.js")) && !closedHub(l)))];
+  if (add) keep.push(HUB);
+  if (!keep.length) { fs.rmSync(file, { force: true }); return; }
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, keep.join("\n") + "\n");
+  fs.renameSync(tmp, file);
+}
+const registered = new Map(); // hubWorktree → its vera-canary-hubs file, or null when git could not name it (asked once per hubWorktree)
+const listed = file => { try { return fs.readFileSync(file, "utf8").split("\n").some(l => l.trim() === HUB); } catch { return false; } };
+function register(S) {
+  const wt = S.hubWorktree;
+  if (typeof wt !== "string" || !wt) return; // no hubWorktree (claude-app, or before references/start.md step 5): nothing to register
+  if (registered.has(wt)) { // later cycles: one read, and a silent rewrite only when the line went missing
+    const file = registered.get(wt);
+    if (file && !listed(file)) { try { keepRegistry(file, true); } catch {} }
+    return;
+  }
+  registered.set(wt, null);
+  try { const file = registryOf(wt); registered.set(wt, file); keepRegistry(file, true); }
+  catch (e) { console.error(new Date().toISOString(), "vera-canary-hubs:", oneLine(e.stderr || e.message, 120)); }
+}
+function unregister(S) {
+  const files = new Set([...registered.values()].filter(Boolean));
+  try { if (typeof S.hubWorktree === "string" && S.hubWorktree) files.add(registryOf(S.hubWorktree)); } catch {}
+  for (const file of files) { try { keepRegistry(file, false); } catch {} }
+}
+
+if (require.main !== module) {
+  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, waitsOf, due, notification, notifier }; // loaded by tests: export the pure functions, start nothing
+} else if (process.argv.includes("--feedback")) {
+  feedback(process.argv.includes("--follow"));
+} else if (process.argv.includes("--wait")) {
+  waitForWorkers(process.argv.includes("--now"));
+} else if (process.argv.includes("--once")) {
+  syncOnce(true).then(() => process.exit(0));
+} else if (process.argv.includes("--stop")) {
+  // Stops this hub's running sync. A bare kill of the pid in sync.pid could end another program that got the pid after a reboot.
+  // Returns once the sync has ended: one inside a call that blocks it (git, ps, each with a 5 s limit) runs its SIGTERM
+  // handler only after the call, and a start in between would find it still running and leave the hub with none.
+  // Ended means sync.pid no longer names it (its handler removes the file) or the process is gone.
+  const other = fs.existsSync(PID) ? Number(fs.readFileSync(PID, "utf8").trim()) : 0;
+  if (other && isSync(other)) {
+    process.kill(other, "SIGTERM");
+    const by = Date.now() + (Number(process.env.VERA_STOP_MS) || 10000);
+    const named = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(other); } catch { return false; } };
+    const ended = () => {
+      if (!named() || !alive(other)) return console.log(`stopped sync (pid ${other})`);
+      if (Date.now() >= by) { console.log(`not stopped: sync (pid ${other}) still runs; run --stop again before you start the sync`); process.exit(1); }
+      setTimeout(ended, 50);
+    };
+    ended();
+  } else console.log("no sync running");
+} else {
+  const other = fs.existsSync(PID) ? Number(fs.readFileSync(PID, "utf8").trim()) : 0;
+  if (other && other !== process.pid && isSync(other)) {
+    console.log(`sync already running (pid ${other})`);
+    process.exit(0);
+  }
+  fs.writeFileSync(PID, String(process.pid));
+  const stop = () => { try { if (ownsPid()) { fs.unlinkSync(PID); fs.rmSync(PORT, { force: true }); } } catch {} process.exit(0); };
+  let missing = 0;
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+  // One cycle at a time: the next starts CYCLE_MS after this one started, or right away when it ran longer.
+  const loop = async () => {
+    const t = Date.now();
+    if (!ownsPid()) { // another sync started at the same moment and wrote sync.pid last: it runs, this one leaves
+      try { if (myPort && fs.readFileSync(PORT, "utf8").trim() === myPort) fs.rmSync(PORT, { force: true }); } catch {} // only its own port
+      process.exit(0);
+    }
+    // The hub folder was removed. One cycle without state.js is the hub rewriting it, so wait a few before leaving.
+    missing = fs.existsSync(STATE) ? 0 : missing + 1;
+    if (missing >= MISSING_CYCLES) stop();
+    let S = null;
+    try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
+    if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
+    if (S) register(S);
+    if (S) watchWaits(S, prev.workers);
+    if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
+    setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
+  };
+  loop();
+}

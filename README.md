@@ -307,3 +307,7 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) describ
 ## License
 
 [MIT](LICENSE)
+
+## Opt-in preview
+
+[Vera Canary](canary/README.md) is a separate public pilot. Installing Vera does not activate the preview.

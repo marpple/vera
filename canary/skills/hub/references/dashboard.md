@@ -1,0 +1,99 @@
+# Dashboard: the whole run at a glance
+
+Read this before you fill `state.js` the first time, and keep to it on every later edit. The reader is the developer coming back after an hour away, with none of your context. In five seconds, without asking you, they must know three things in this order: **what only they can do now**, **where every PR stands in the whole flow**, and **what matters that the cards do not show**. Then every claim on the page is one click from its source: the PR, the walkthrough, the task spec, the governing document.
+
+`dashboard.html` is fixed and draws the layout. You control what it says through `state.js`, so the page is as clear as your sentences and as connected as your links.
+
+Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
+
+## What the page shows, and from which field
+
+| On the page, top to bottom | Comes from | You write |
+|---|---|---|
+| Project (repository fallback), feature, agent count and headline (the developer's to-do count). The header also says how long ago you last wrote `state.js`, from the file's own time, and turns that amber when it is over 30 minutes old while a worker works and the developer has no to-do; without a live sync it shows `updatedAt` as you typed it. Beside it: whether the sync is live, and how many errors it has | `title`, `owner`, counts, `updatedAt`, `live.js`, and in a stage hub `project`, `stage`, `stages` | `title`: the feature's name in the developer's words; `owner`: the `gh api user -q .login` of whoever runs the hub (not the owner in `repo`, not the template's example name); `project`, `stage`, `stages`: only in a stage hub, and the header then adds "stage 2 of 3 · name" |
+| **Progress bar**, below the project and feature: the share of all checkpoints the owner's PRs reached (8 per PR, a merged PR counts 8; 100% only when every PR is merged) and the merged count | item `phases` and `status` | nothing more |
+| **To-do list**: one ticket per thing only the developer can do, each with its link and how to answer | prompt waits (from `sync.cjs`), `needs`, open `decisions`, items in `walk`, `ready` items on `main`, `blocked` items; by autonomy level ([SKILL.md](../SKILL.md), "Autonomy levels"): at `very-low` each change that waits for its approval before a commit is an open `CODE-<item-id>` decision ([code-review.md](code-review.md)), at `medium` walkthroughs are not to-dos, at `high` neither walkthroughs nor merge approvals are, and the decisions you took alone are listed under their own heading | `ask`, `needs`, and each decision's `text`, `options`, `recommend`, `items` |
+| **Stage strip**: how many PRs are in each stage, Waiting → Working → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels); each id jumps to its card | item `status` | nothing more: keep `status` true |
+| What to know now | `summary` | at most 3 sentences |
+| Governing documents | `spec.md`, `protocol.md`, `refs` | `refs` |
+| **Working now**, in Agents after work status, headed by how many agents are at work and how much of `workerCap` is in use: one line per agent at work: a worker doing item work or waiting at a prompt, with its last sentence, the command it runs, and how long ago, and an item in review, with its status; a prompt wait comes first in red, and each line jumps to its card. A worker's line ends in **Open session**, which brings that worker's session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent when the row's tone is `done`, when it has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no agent is at work | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
+| **Flow**: lanes of tickets with connected milestones; each card has its status, PR link, CI, what GitHub says about the PR when it is out of the ordinary (already merged, closed, behind its base, in conflict, changes requested), walkthrough, task spec, what the PR does so far, and the worker's live activity. A merge approval whose PR is merged, closed, in conflict, or red says so in the to-do list in place of how to approve. What `gh` could not read again, or what a stopped sync left behind, shows in grey with the time it was read | `lanes`, `live.js` (a worker's newest `SUMMARY:` line shows on its card within a sync cycle, until you handle that message; from then on your `done` shows, so a line you rewrote replaces the worker's) | item `title`, `done`, `ext`, `risk`, `after`, `waiting`, `pr`, `prUrl`, `walkthrough` |
+| Checkpoint table: eight rows with one column per PR, linked to the walkthrough and the PR | `phases` | nothing more |
+| What was decided; the last 8 log lines under their own heading | answered `decisions`, `log` | `answer`, `log` |
+
+When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
+
+## Sentences
+
+Write every field the way you would say it to a colleague who was not here.
+
+1. **A whole plain sentence, in the developer's language.** Subject, verb, ending. "N2 is stacked on N1, so N1 has to merge first", not "N1 first". No clever or compressed phrasing.
+2. **The page's own words for stages**: Test fails, Code passes, Full check, Review passed, Walkthrough OK, PR open, CI passed, Merged (the `ko` table has the Korean ones). Never the protocol's (`ci-green`, `worker_done`, `r2`, "phase 6"), a dispatch id, or a bare commit hash without what it is.
+3. **Name the thing**: the item id, and the PR number once it exists ("N1 (#41)"). "That PR", "the task above" mean nothing on a page read alone.
+4. **Say the consequence, not only the fact.** A wait says what it waits for and what starts after; a risk says what could break; a decision says what depends on the answer.
+5. **Each fact once among what is current.** `ask` does not repeat the rows under it. `summary` does not repeat a card or a decision. Never copy what `sync.cjs` shows live: CI pass and fail counts, what GitHub says about the PR, the worker's current command. `log` is history, so an event appears there as well as in the field it changed.
+6. **Short enough to scan**: `title`, `ext`, a log line: one line (about 12 words). `ask`, a `summary` line, a decision's `text`: at most two.
+7. **Times from the clock.** Each `log` time and `updatedAt` is the local time you read from the clock in the command that writes `state.js` (for example `date '+%Y-%m-%d %H:%M'`), never a time you did not read: not one you estimate, not one from a message, not one you remember from an earlier command. When a file edit writes `state.js`, read the clock in a command right before that edit.
+
+| Field | Write | Good | Not |
+|---|---|---|---|
+| item `title` | the outcome, as a sentence someone can check | "Add the notification settings table" | "DB work" |
+| item `done` | what this PR does so far, one sentence in terms of the outcome; taken from the worker's `SUMMARY:` line at each status and rewritten when it breaks these rules; at the merge, what the PR delivered | "The function that decides night hours is written and 6 tests pass" | "green", "implemented" |
+| item `ext` | why the item is where it is, or what it waits for | "Starts once N2's PR is open" | "after N2 PR" |
+| item `waiting` | "Decision: <the question in five words>" | "Decision: night notification default" | "ask pending" |
+| `ask` | which to-do comes first, and why; empty with no to-do or only one (the row already says it), except a merge approval with a required step not done or either line `unknown`: then it says what the merge sets off and asks about that step or that line first (merging.md, "What a merge sets off"); never a to-do the list lacks (that is `needs`); never a walkthrough at `medium`, nor a walkthrough or merge approval at `high`, where it names a stop-list hit with its reason | "Approve the merge of N1 first. N2 is stacked on it." | a list of every to-do |
+| decision `text` | the question, then what depends on it; `options` 2-4, `recommend` one of them, `items` waiting for it | "Should notifications be off by default from 10 pm to 8 am? N2's default follows this answer." | "night default TBD" |
+| decision `answer` | the developer's choice in their words | "Off by default" | "A" |
+| `summary` | what changed the plan, what is riskier or later than planned, what the developer would be surprised to learn at the merge | "N3 was larger than planned, so it is split in two. The second half is N5." | progress the stage strip already shows |
+| `log` line | "HH:MM · <item> <what happened>", newest first, HH:MM from the clock (rule 7) | "14:20 · CI passed on N1 (#41), so I asked for the merge approval" | "14:20 N1 ci-green" |
+| worker `state` | a status label of two to four words (it is drawn as a pill, the one field that is not a sentence); never CI | "Waiting for merge OK" | "support", "CI passed" |
+| `needs` | what only a human can do and no status shows (a login, a secret): `text` what and where, `how` the way to do it; remove it when done | "Put the staging DB secret into the N3 worker's terminal." | a decision, a walkthrough, a merge approval, or a prompt wait: the page lists those itself, by level (at `medium` and `high` it does not list walkthroughs; at `high` not merge approvals either) |
+
+## Links: everything can be followed
+
+- **PR**: set `pr` and `prUrl` in the same edit that records `pr-open`. A PR number without its URL is a dead end.
+- **Walkthrough**: set `walkthrough` the moment the review passes (walkthrough.md); the card, the checkpoint table, and the to-do row all link to it.
+- **Task spec**: the card links `specs/<id>.md` once the item has a `workers` row, so write that file before the row.
+- **Governing documents**: `refs` holds what this run obeys beyond `spec.md` and `protocol.md`: the repo's `AGENTS.md`/`CLAUDE.md`, the product or design document the spec was written from, a ticket. `{ label, href }`, the label saying what the document is ("Repo rules"), the href `https://…` (the file on GitHub: `https://github.com/<repo>/blob/main/<path>`) or a path inside the hub folder. Add one when a decision or a review finding cites a rule the list lacks.
+- **Dependencies across lanes**: `after: ["N3"]` on the dependent item, so its card links to the one it waits for. Keep it true when an item is split or dropped.
+
+## archive.js
+
+On a resume and after a compaction, `scripts/archive.cjs` moves history you no longer edit from `state.js` to `<hub>/archive.js` (`window.HUB_ARCHIVE`), so the file you read whole stays small. It moves every field of a merged item with no live worker except `id`, `title`, `status`, `phases`, `pr`, `repo`, and `after` (that stub keeps its place in its lane), each answered decision whose `items` are all such items, and the `done` worker rows of those items (the rows of an item still in work stay: a replacement worker is chosen from them, [worker-model.md](worker-model.md)). The dashboard and the walkthrough pages draw the two files as one, so nothing on them changes. It moves nothing while `dashboard.html`, `walkthrough.html`, or `sync.cjs` in the hub folder is a copy from before `archive.js` (a skill update you have not resumed under yet), since that copy would drop what moved: its `ok: nothing moved` line names the file, and the next resume copies the templates.
+
+- Never edit `archive.js`: only the script writes it.
+- A stub is complete: do not write its `done`, `prUrl`, `walkthrough`, `ext`, `mergeSha`, `branch`, or any other moved field again. When you need an archived field (a merged item's `branch`, its `mergeSha`), read it from `archive.js`.
+- To change an archived field, set it on the stub in `state.js`. The page shows the stub's value, and the next run moves it over the archived one.
+
+## state.good.js
+
+When "Checking `state.js`" in [SKILL.md](../SKILL.md) sends you here, copy back the newest copy that is there: `state.good.js`, else `state.good.1.js`, else `state.good.2.js` (`cp <hub>/state.good.js <hub>/state.js`). Then:
+
+1. Tell the developer that you copied it back.
+2. Ask the developer again for every approval or answer that the copy does not show: only `state.js` records them.
+3. Reconcile the copy as the Resume bullet with `run-use` in SKILL.md does: the workers, the open PRs, the state of the PR of each item in `pr` or `ready` (`gh pr view <n> --json state`: a PR merged since the copy is merged), and the messages after its `lastMsgId` (`lastMsgAt` on the Claude app). Then redo the edit of the event you were handling.
+4. Run the check again.
+
+If a `problem:` line is back on the run right after your fix while you redo that event, do not copy back again: tell the developer what it says, and wait for their answer. With no copy there, tell the developer, and change nothing in the hub folder until they answer.
+
+## Glance check, after every edit
+
+Read the page as the developer would (`state.js` top to bottom is enough once you know the page; a merged stub's sentence and links are in `archive.js`):
+
+1. Is everything only the developer can do in the to-do list, and nothing else? An answered decision still `open`, or a blocked item without the reason in its `ext`, fails.
+2. Does `ask` name the one to do first? Is it empty when the list is empty?
+3. Can each card explain itself from `status` and `ext` alone, to someone who has not read your chat?
+4. Is `summary` still true and still news? Drop a line once the developer has acted on it.
+5. Does every PR, walkthrough, and cited rule have its link?
+6. Any shorthand, protocol word, or fact said twice? Rewrite it.
+
+## Design rules the pages hold
+
+`dashboard.html` and `walkthrough.html` are never edited during a run. When this skill's templates are changed, or you build any other page for the developer, hold these, so every page of a hub reads the same way:
+
+- **The first screen stands alone**: a header line saying what this is, for whom, and when; a headline that states the point; what the reader must do, once, with how to answer; then one visual of the whole.
+- **Show it, then label it**: counts, a stage strip, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
+- **Colour means one thing each.** Red: the developer must act, or something is wrong. Amber: watch. Green: done or passed. Yellow: progress, navigation and the next request, never proof of approval. Both pages use a near-black background, muted perforated section bands and the same focus outline.
+- **Each number and each list once.** Detail the reader needs later sits one click away, never on the first screen.
+- **No walls of text**: two lines per paragraph, about ten words per table cell, one label per thing. The only second line a thing gets is how to act on it.
+- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.

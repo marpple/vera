@@ -89,12 +89,12 @@ test("the hub skill's VERSION file holds the plugin's version", () => {
   assert.strictEqual(text.trim(), p.version, "skills/hub/VERSION differs from version in plugin.json");
 });
 
-test("the mco marketplace lists the vera plugin, at the marpple/vera repo", () => {
+test("the mco marketplace lists stable and canary, at the marpple/vera repo", () => {
   const m = readJson(".claude-plugin/marketplace.json");
   const p = readJson(".claude-plugin/plugin.json");
   assert.strictEqual(m.name, "mco");
   assert.strictEqual(m.owner.name, "marpple");
-  assert.deepStrictEqual(m.plugins.map((e) => e.name), ["vera"]);
+  assert.deepStrictEqual(m.plugins.map((e) => e.name), ["vera", "vera-canary"]);
   assert.match(m.metadata.description, /Vera/);
   assert.strictEqual(p.name, "vera");
   assert.strictEqual(p.homepage, "https://github.com/marpple/vera");
