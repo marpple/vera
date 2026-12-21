@@ -72,6 +72,29 @@ test("the start commands carry the choice and state.js records it", () => {
   assert.match(rule, /an item that ran a step down gets the baseline, and an item at the baseline goes up/);
   assert.match(rule, /An item that was already one step up, or whose replacement also fails at the work, gets no further worker: set it `blocked`/);
   assert.match(read("references/claude-app.md"), /\| `model` \| the alias you choose for this item \(\[worker-model\.md\]\(worker-model\.md\)\)/);
-  assert.match(read("templates/state.js"), /model, effort \(bookkeeping, not rendered\): what the hub chose for this worker/);
+  assert.match(read("templates/state.js"), /model, effort, capped \(bookkeeping, not rendered\): what the hub started this worker with, after any cap/);
   assert.match(rule, /Orca refuses `--effort` without `--model`/);
+});
+
+test("a worker on the Claude app gets the chosen effort, capped at the hub's own", () => {
+  // start_session has an effort field that takes a level at or below the calling session's (issue #187).
+  const app = read("references/claude-app.md");
+  assert.doesNotMatch(app, /The tool has no effort field/);
+  assert.match(app, /\| `effort` \| the level you choose for this item \(\[worker-model\.md\]\(worker-model\.md\)\)/);
+  assert.match(app, /capped at your own: the app takes only a level at or below the hub session's own effort, which `get_session` with `self` gives\. That file, "Starting and recording", says what to do when the cap lowers your choice/);
+  assert.match(app, /Omit it with `model` when the lookup failed, and omit it when the tool has no `effort` field \(an older app\) or `get_session` gives no effort/);
+  assert.match(rule, /On the Claude app, set `model` and `effort` in `start_session` \(\[claude-app\.md\]\(claude-app\.md\), "Starting a worker"\)/);
+  // A hub at the baseline or above passes the choice; its one capped step, xhigh, moves to the model and is logged.
+  assert.match(rule, /- The hub's own effort is `high` or more: pass your choice\. The one choice above it, `xhigh` from a hub at `high`, becomes `high` with the step taken on the model axis instead; log that move in the item's worker-start line\./);
+  // The hub's effort can change during the run, so it is read before each start.
+  assert.match(rule, /read it with `get_session` \(`self`\) before each start, since the developer may change it during the run/);
+  // A hub below the baseline cannot express it on effort: it behaves as an app without the field, and says so for each worker.
+  assert.match(rule, /- The hub's own effort is below `high` or unknown, or the tool has no `effort` field \(an older app\): effort cannot carry the baseline, so steps go on the model axis alone\. Pass the hub's own effort \(nothing, when it is unknown or without the field\)/);
+  assert.match(rule, /Log "the hub's effort cap \(<level>\)" in the worker-start line, so the final report lists it\./);
+  // The row says whether the worker started under the cap, so a later change of the hub's effort cannot turn the cap into a step.
+  assert.match(rule, /and `capped: true` when it started under the second case above/);
+  assert.match(rule, /in a row with `capped: true` the effort is the hub's cap, not a step, so they judge the worker's step by the model alone, whatever the hub's effort is now/);
+  // A hub whose effort dropped during the run must not restart a failed item with the same settings.
+  assert.match(rule, /A replacement started under the second case whose `model` and `effort` would equal the failed worker's takes its step on the model axis; with no family left to take, set the item `blocked` and tell the developer\./);
+  assert.match(rule, /so never the lightest effort or `max` \(on the Claude app, a hub below `high` passes its own effort instead: "Starting and recording"\)/);
 });
