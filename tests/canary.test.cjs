@@ -53,6 +53,15 @@ test("the preview dashboard's status block keeps one height per stage and says n
   assert.match(page, /\.refs a \{ border: 1px solid var\(--line\);/);
 });
 
+test("the preview walkthrough keeps its header in view and offers the way back as a tab, not a text link", () => {
+  const page = hub("templates/walkthrough.html");
+  assert.match(page, /<header class="top"><div class="trail"><a class="back" href="dashboard\.html">\$\{T\.back\}<\/a>/);
+  assert.match(page, /\.top \{ position: sticky; top: 0;/);
+  assert.match(page, /\.trail \{ display: flex; align-items: stretch; min-height: 54px; \}/);
+  assert.match(page, /@media \(max-height: 560px\) \{ \.top \{ position: static; \} \}/);
+  assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /class="top"|class="back"/);
+});
+
 test("each compaction hook sees only its own open hubs in the same repository", t => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vera-channels-"));
   t.after(() => fs.rmSync(work, {recursive:true, force:true}));

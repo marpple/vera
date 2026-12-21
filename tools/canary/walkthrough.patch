@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 07a2777..a165fd4 100644
+index f1dfd0e..2b3b676 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -141,6 +141,8 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
@@ -260,7 +260,7 @@ index bccece8..0ad95a4 100644
    waitForWorkers(process.argv.includes("--now"));
  } else if (process.argv.includes("--once")) {
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index e1bc6f5..ff2545e 100644
+index e1bc6f5..914a434 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -6,35 +6,29 @@
@@ -340,7 +340,7 @@ index e1bc6f5..ff2545e 100644
  /* where this PR sits in the feature */
  .lanes { display: grid; gap: 10px; }
  .lane-h { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
-@@ -131,10 +127,53 @@ th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
+@@ -131,10 +127,66 @@ th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
  .code .row.hunk { color: var(--text-3); background: var(--idle-bg); }
  .code .ln2 { flex: 0 0 44px; text-align: right; padding-right: 8px; color: var(--text-3); user-select: none; }
  @media (max-width: 600px) { main { padding: 0 12px 48px; } .card { padding: 16px; } }
@@ -375,6 +375,19 @@ index e1bc6f5..ff2545e 100644
 +.code .row:has(button) { align-items:center }
 +main .card { padding: 16px; border: 0; }
 +main .meta { font-size: 13px; gap: 6px; }
++/* the header stays in view while the page scrolls; the way back to the dashboard is a tab as tall as its row, not a text link */
++.top { position: sticky; top: 0; z-index: 5; margin: 0 -20px; background: var(--clay); color: var(--on-solid); }
++.trail { display: flex; align-items: stretch; min-height: 54px; }
++.back { flex: none; display: flex; align-items: center; padding: 0 46px 0 20px; background: var(--bg); color: var(--clay); font-size: 18px; font-weight: 800; white-space: nowrap; text-decoration: none; clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 50%, calc(100% - 24px) 100%, 0 100%); }
++.back:hover, .back:focus-visible { color: var(--text); }
++.tag { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 8px; padding: 4px 20px 4px 6px; font-size: 14px; font-weight: 800; }
++.tag b { font: bold 36px/.8 var(--display); padding-top: 7px; }
++.top .identity { display: block; padding: 8px 20px 0; border-top: 3px solid var(--bg); line-height: 1.35; }
++.top .identity b, .top .identity span { color: inherit; margin-right: 8px; }
++main .top .meta { border: 0; padding: 2px 20px 10px; color: inherit; font-weight: 600; }
++.top .meta a { color: inherit; }
++@media (max-width: 600px) { .top { margin: 0 -12px; } .back { padding-left: 12px; } .tag { padding-right: 12px; } .top .identity { padding: 8px 12px 0; } main .top .meta { padding: 2px 12px 10px; } }
++@media (max-height: 560px) { .top { position: static; } }
 +main .tiles { gap: 4px; grid-template-columns: repeat(4,minmax(0,1fr)); }
 +.tile .num { font: bold 32px/1 var(--display); color: var(--clay); white-space: normal; }
 +.path a { border-width: 1px; }
@@ -395,7 +408,7 @@ index e1bc6f5..ff2545e 100644
  <script>
  /* Fixed renderer for one PR walkthrough. Never edit this file: the worker writes walkthroughs/<id>-w<n>.js, the hub
     appends the review result and Q&A to it, and walkcheck.cjs writes <id>-w<n>.diff.js beside it. state.js (the hub's),
-@@ -145,6 +184,7 @@ const POLL_MS = 5000;
+@@ -145,6 +197,7 @@ const POLL_MS = 5000;
     Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
  const L10N = {
    ko: {
@@ -403,7 +416,7 @@ index e1bc6f5..ff2545e 100644
      lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
      steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
      st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
-@@ -153,6 +193,7 @@ const L10N = {
+@@ -153,6 +206,7 @@ const L10N = {
      changedLater: " 승인 뒤 코드가 바뀌었습니다.", askAnytime: " 궁금한 점은 언제든 허브 대화에서 물어보세요.", older: "이전 회차입니다.",
      afterMerged: "워크스루 승인 뒤 바뀐 코드를 보여 주는 회차입니다.",
      afterOpen: `워크스루를 승인한 뒤 코드가 바뀌었습니다. 1단계의 "승인 뒤 바뀐 코드"를 보고 병합 승인 때 함께 판단해 주세요.`,
@@ -411,7 +424,7 @@ index e1bc6f5..ff2545e 100644
      walkAsk: `일곱 단계를 보고 허브 대화에서 질문하거나, 이해했으면 <b>"PR 올려"</b> 로 승인해 주세요.`,
      prOpen: pr => `${pr} 은 이미 열려 있고, 승인 전에는 병합하지 않습니다.`, noPrYet: "승인 전에는 PR 이 만들어지지 않습니다.",
      pending: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 PR 생성 승인을 요청합니다.",
-@@ -180,6 +221,7 @@ const L10N = {
+@@ -180,6 +234,7 @@ const L10N = {
      prev: "← 이전", next: s => `다음: ${s} →`, end: "끝"
    },
    en: {
@@ -419,7 +432,7 @@ index e1bc6f5..ff2545e 100644
      lang: "en", pageTitle: "PR walkthrough", docTitle: (i, r) => `${i} walkthrough round ${r}`,
      steps: ["Purpose", "Structure", "Execution flow", "How it is built", "Tests", "Risks and review", "Q&A"],
      st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
-@@ -188,6 +230,7 @@ const L10N = {
+@@ -188,6 +243,7 @@ const L10N = {
      changedLater: " The code changed after approval.", askAnytime: " Ask anything in the hub chat at any time.", older: "This is an earlier round.",
      afterMerged: "This round shows the code that changed after the walkthrough was approved.",
      afterOpen: `The code changed after you approved the walkthrough. Read "Changed after approval" in step 1 and weigh it when you approve the merge.`,
@@ -427,7 +440,7 @@ index e1bc6f5..ff2545e 100644
      walkAsk: `Read the seven steps and ask in the hub chat, or once it is clear, approve with <b>"open the PR"</b>.`,
      prOpen: pr => `${pr} is already open and is not merged before you approve.`, noPrYet: "The PR is not created before you approve.",
      pending: "Once the independent review passes, the hub explains this page and asks you to approve opening the PR.",
-@@ -255,12 +298,16 @@ const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="$
+@@ -255,12 +311,16 @@ const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="$
  function codeBlock(f) {
    const start = Number(f.line) || 1;
    const rows = String(f.code ?? "").replace(/\n$/, "").split("\n")
@@ -446,7 +459,7 @@ index e1bc6f5..ff2545e 100644
  function banner() {
    const i = me(), owner = T.owner(esc(D.owner));
    const merged = i && i.status === "merged";
-@@ -271,8 +318,9 @@ function banner() {
+@@ -271,8 +331,9 @@ function banner() {
    if (D.afterApproval)
      return merged ? `<div class="ask">${T.afterMerged} ${prLink(i)} ${T.mergedDot}</div>`
        : `<div class="ask warnbar">${owner}${T.afterOpen} ${prLink(i)}</div>`;
@@ -457,7 +470,7 @@ index e1bc6f5..ff2545e 100644
    return `<div class="ask">${T.pending}</div>`;
  }
  
-@@ -287,7 +335,7 @@ function position() {
+@@ -287,7 +348,7 @@ function position() {
    return `<div class="card" style="margin-top:12px"><div class="lbl2">${T.positionH}${S.title ? `: ${esc(S.title)}` : ""}</div><div class="lanes">${lanes.map(l => `<div><div class="lane-h">${esc(l.name)}</div><div class="chips">${arr(l.items).map(i => {
      const href = i.id === D.item ? "" : walkHref(i.walkthrough);
      const cls = `chip${i.id === D.item ? " here" : ""}${i.status === "merged" ? " done" : ""}`;
@@ -466,7 +479,7 @@ index e1bc6f5..ff2545e 100644
      return href ? `<a class="${cls}" href="${href}">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
    }).join('<span class="sep">→</span>')}</div></div>`).join("")}</div></div>`;
  }
-@@ -344,6 +392,7 @@ function stepFlow() {
+@@ -344,6 +405,7 @@ function stepFlow() {
    if (!flow.length) return `<div class="card">${T.noFlow}</div>`;
    if (sel >= flow.length) sel = 0;
    const f = flow[sel];
@@ -474,7 +487,7 @@ index e1bc6f5..ff2545e 100644
    const edges = arr(D.edges);
    return `
  <div class="flowwrap">
-@@ -392,7 +441,7 @@ ${selFile ? `<div class="card" style="margin-top:12px"><div class="codehead">${T
+@@ -392,7 +454,7 @@ ${selFile ? `<div class="card" style="margin-top:12px"><div class="codehead">${T
  function stepTests() {
    const v = D.verify || {};
    return `
@@ -483,7 +496,7 @@ index e1bc6f5..ff2545e 100644
  ${arr(D.tests).map(t => `<tr><td><span class="sid">${esc(t.spec)}</span></td><td>${esc(t.test)}<div class="mono" style="color:var(--text-3)">${esc(t.file)}:${esc(t.line)}</div></td><td class="mono">${esc(t.asserts)}</td><td class="mono" style="color:var(--bad)">${esc(t.red)}</td></tr>`).join("")}
  </tbody></table></div></div>
  <div class="grid2" style="margin-top:12px">
-@@ -413,10 +462,102 @@ function stepRisks() {
+@@ -413,10 +475,102 @@ function stepRisks() {
    <ul class="items">${arr(r.findings).map(f => `<li><span class="pill ${f.level === "blocking" ? "bad" : "idle"}">${f.level === "blocking" ? T.blocking : T.note}</span> ${esc(f.what)}${where(f)}${f.fix ? `<div style="color:var(--text-2)">${T.fix}${esc(f.fix)}</div>` : ""}</li>`).join("") || `<li>${T.noFindings}</li>`}</ul></div>`).join("") : T.noReview}</div>`;
  }
  
@@ -587,17 +600,20 @@ index e1bc6f5..ff2545e 100644
  }
  
  function render() {
-@@ -435,7 +576,9 @@ function render() {
+@@ -435,8 +589,11 @@ function render() {
    const reviews = arr(D.review), lastReview = reviews[reviews.length - 1];
    const counts = [null, arr(D.map && D.map.nodes).length, arr(D.flow).length, files.length, arr(D.tests).length, arr(D.risks).length, arr(D.qa).length];
    const body = [stepPurpose, stepMap, stepFlow, stepDesign, stepTests, stepRisks, stepQa][n - 1]();
 +  if (dock && app.contains(dock)) app.after(dock);
    app.innerHTML = `
+-<div class="meta"><span><a href="dashboard.html">${T.back}</a> · ${T.metaTitle(esc(D.item), esc(D.round))} · ${esc(D.worker)} → ${esc(D.owner)} · ${esc(D.date)}${rounds}</span><span class="mono">${esc(D.branch)} @ ${esc(D.head)} · base ${esc(D.base)} ${esc(D.baseSha)}</span></div>
++<header class="top"><div class="trail"><a class="back" href="dashboard.html">${T.back}</a><div class="tag">${T.metaTitle(`<b>${esc(D.item)}</b>`, esc(D.round))}</div></div>
 +<div class="identity"><b>${esc(S?.project || S?.repo || D.item)}</b><span>/</span>${esc(S?.title || D.title)}</div>
- <div class="meta"><span><a href="dashboard.html">${T.back}</a> · ${T.metaTitle(esc(D.item), esc(D.round))} · ${esc(D.worker)} → ${esc(D.owner)} · ${esc(D.date)}${rounds}</span><span class="mono">${esc(D.branch)} @ ${esc(D.head)} · base ${esc(D.base)} ${esc(D.baseSha)}</span></div>
++<div class="meta"><span>${esc(D.worker)} → ${esc(D.owner)} · ${esc(D.date)}${rounds}</span><span class="mono">${esc(D.branch)} @ ${esc(D.head)} · base ${esc(D.base)} ${esc(D.baseSha)}</span></div></header>
  ${broken ? `<div class="ask warnbar">${T.broken}</div>` : ""}
  <h1>${esc(D.title)}</h1>
-@@ -447,17 +590,64 @@ ${banner()}
+ ${banner()}
+@@ -447,17 +604,64 @@ ${banner()}
    <div class="card tile"><div class="lbl">${T.tReview}</div><div class="num">${lastReview ? (lastReview.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</div>${lastReview ? `<div class="tag">${T.round(esc(lastReview.round))}</div>` : ""}</div>
  </div>
  <ol class="path">${T.steps.map((s, k) => `<li class="step${k + 1 === n ? " on" : ""}"><a href="#${k + 1}"><span class="n">${k + 1}</span><span class="name">${s}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</a></li>`).join("")}</ol>
@@ -664,7 +680,7 @@ index e1bc6f5..ff2545e 100644
  async function tick() {
    if (ID_RE.test(id)) {
      const d = await load(`walkthroughs/${id}.js`, "HUB_WALK");
-@@ -472,12 +662,19 @@ async function tick() {
+@@ -472,12 +676,19 @@ async function tick() {
    const a = await load("archive.js", "HUB_ARCHIVE");
    if (a === undefined) A = null; else if (a) A = a;
    S = withArchive(raw, A);
