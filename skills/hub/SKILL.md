@@ -141,8 +141,6 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
 
 ## Loop: each time Orca or the developer wakes you
 
-At low and medium, also check `node <hub>/sync.cjs --feedback` on wake and resume, before advancing a walkthrough or asking to merge. Handle each pending request as [references/walkthrough.md](references/walkthrough.md), "Walkthrough inbox", says. Never treat a browser request as a merge approval.
-
 | Event | Action |
 |---|---|
 | `status --phase` | Set the item's `done` from the message's `SUMMARY:` line (dashboard.md), then `phases`: red 1, green 2, verified 3, pr-open 6 (status `pr`; store `pr`, `prUrl`; post the saved review rounds on the PR: review.md, "After the verdict"), ci-green 7. A `green` with no `red` evidence before it breaks TDD: `send` the worker back to protocol rule 4. A `pr-open` on an item whose phases are below 5: walkthrough.md, "An open PR without an approved walkthrough". Phase `approval`: tell the developer which worker waits on a prompt; the dashboard lists that wait by itself from `sync.cjs`. |

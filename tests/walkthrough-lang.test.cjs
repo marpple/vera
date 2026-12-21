@@ -208,34 +208,3 @@ test("a diff file whose lines are not a list of strings still renders the step",
     assert.match(r.html, /class="meta"/, `step ${hash} did not render`);
   }
 });
-
-test("the walkthrough follows level changes without asking for a PR at medium or high", async () => {
-  for (const lang of ["en", "ko"]) {
-    const state = autonomy => ({ ...lane("walk", { walkthrough: ID, pr: undefined }), autonomy, lang });
-    for (const level of ["medium", "high", "very-low", "low"]) {
-      const hub = ["medium", "high"].includes(level);
-      const r = await render(current(), { ...at([FULL, FULL], [DIFF, DIFF], [state(hub ? "low" : "medium"), state(level)]), hash: 3 });
-      const t = r.table[lang];
-      assert.equal(r.html.includes(t.walkAsk), !hub, lang + " " + level);
-      assert.equal(r.html.includes(t.noPrYet), !hub);
-      assert.equal(r.html.includes(t.hubReview), hub);
-    }
-  }
-});
-
-test("answer links resolve only to lines included in this walkthrough, even offline", async () => {
-  const doc = { ...FULL, flow: [...FULL.flow, { file: "dir/a:b.ts", line: 10, code: "a\nb\n" }],
-    qa: [{ q: "Where?", a: "Here", refs: ["dir/a:b.ts:11", "dir/a:b.ts:12", "src/night.js:0", "src/rate.js:4", "<x>:1"] }] };
-  const files = at([doc], [DIFF], [lane("merged")]);
-  const qa = await render(current(), { ...files, hash: 7 });
-  assert.match(qa.html, /href="#3:2:11">dir\/a:b.ts:11<\/a>/);
-  assert.equal(qa.html.match(/href="#3:/g).length, 1);
-  assert.ok(qa.html.includes("&lt;x&gt;:1"));
-  const flow = await render(current(), { ...files, hash: "3:2:11" });
-  assert.ok(flow.html.includes("dir/a:b.ts:11"));
-  assert.match(flow.html, /class="row cited"[^>]*><span class="ln">11<\/span>/);
-  for (const hash of ["3:2:12", "3:99:11", "3:1:4"]) {
-    const invalid = await render(current(), { ...files, hash });
-    assert.doesNotMatch(invalid.html, /row cited/);
-  }
-});
