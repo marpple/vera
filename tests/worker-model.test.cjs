@@ -72,7 +72,7 @@ test("the start commands carry the choice and state.js records it", () => {
   assert.match(rule, /an item that ran a step down gets the baseline, and an item at the baseline goes up/);
   assert.match(rule, /An item that was already one step up, or whose replacement also fails at the work, gets no further worker: set it `blocked`/);
   assert.match(read("references/claude-app.md"), /\| `model` \| the alias you choose for this item \(\[worker-model\.md\]\(worker-model\.md\)\)/);
-  assert.match(read("templates/state.js"), /model, effort \(bookkeeping, not rendered\): what the hub chose for this worker/);
+  assert.match(read("templates/state.js"), /model, effort \(bookkeeping, not rendered\): what the hub started this worker with, after any cap/);
   assert.match(rule, /Orca refuses `--effort` without `--model`/);
 });
 
@@ -81,8 +81,15 @@ test("a worker on the Claude app gets the chosen effort, capped at the hub's own
   const app = read("references/claude-app.md");
   assert.doesNotMatch(app, /The tool has no effort field/);
   assert.match(app, /\| `effort` \| the level you choose for this item \(\[worker-model\.md\]\(worker-model\.md\)\)/);
-  assert.match(app, /`get_session` with `self` gives your own: pass the lower of the two/);
+  assert.match(app, /capped at your own: the app takes only a level at or below the hub session's own effort, which `get_session` with `self` gives\. That file, "Starting and recording", says what to do when the cap lowers your choice/);
+  assert.match(app, /Omit it with `model` when the lookup failed, and when the tool has no `effort` field \(an older app\)/);
   assert.match(rule, /On the Claude app, set `model` and `effort` in `start_session` \(\[claude-app\.md\]\(claude-app\.md\), "Starting a worker"\)/);
-  assert.match(rule, /takes only a level at or below the hub session's own effort/);
+  assert.match(rule, /so pass the lower of your choice and that/);
+  // A capped step up is not lost: it moves to the model, as on an app without the field.
+  assert.match(rule, /When the cap lowers a step up on the effort axis, take that step on the model axis instead, as for a tool without the field/);
+  // A capped baseline or step down runs below the choice: logged per item and reported, not hidden.
+  assert.match(rule, /Whenever the effort you pass is below the one you chose, log it with the reason "the hub's effort cap" in that item's worker-start line, so it is listed in the final report/);
+  // A replacement worker and the reviewer step from what the worker really ran with.
+  assert.match(rule, /the `model` and `effort` the worker started with, after any cap: a replacement worker and the reviewer step from what the worker had/);
   assert.match(rule, /When the tool has no `effort` field \(an older app\)/);
 });
