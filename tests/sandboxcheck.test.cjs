@@ -448,3 +448,56 @@ test("when more than ten commits are named, the output says that only ten were j
   assert.strictEqual(res.code, 1, res.out);
   assert.match(res.out, /Only the first 10 of the 11 commits named were judged\./);
 });
+
+const evidence = (heading, hash) => [`### ${heading}`, `Ran on: ${hash}`, "The hub resumed. No workers started."];
+
+test("Canary runtime changes require visible Canary evidence, not a Stable run or the template", () => {
+  for (const file of ["Canary/Skills/hub/a", "canary/hooks/hooks.json", "canary/.claude-plugin/plugin.json"]) {
+    const r = repo();
+    r.write(file, "preview");
+    const head = r.commit("package");
+    const missing = r.run(body(...evidence("Sandbox run", head), "<!--", ...evidence("Canary sandbox run", head), "-->"));
+    assert.strictEqual(missing.code, 1, file);
+    assert.match(missing.out, /### Canary sandbox run/);
+    assert.strictEqual(r.run(body(...evidence("Canary sandbox run", head))).code, 0, file);
+  }
+});
+
+test("shared changes need both runs; a later Canary edit invalidates only the Canary run", () => {
+  const r = repo();
+  r.write("skills/hub/a", "shared");
+  r.write("canary/skills/hub/a", "shared");
+  const first = r.commit("shared");
+  const stable = evidence("Sandbox run", first);
+  const preview = evidence("Canary sandbox run", first);
+  assert.strictEqual(r.run(body(...preview)).code, 1);
+  assert.strictEqual(r.run(body(...stable)).code, 1);
+  assert.strictEqual(r.run(body(...stable, ...preview)).code, 0);
+  r.write("canary/skills/hub/a", "changed");
+  const next = r.commit("preview only");
+  assert.strictEqual(r.run(body(...stable, ...preview)).code, 1);
+  assert.strictEqual(r.run(body(...stable, ...evidence("Canary sandbox run", next))).code, 0);
+});
+
+test("Canary releases check the actual packaged files, including changes from main", () => {
+  const r = repo();
+  r.write("canary/skills/hub/VERSION", "1.2.3");
+  const ran = r.commit("release");
+  r.git("checkout", "-q", "main");
+  r.write("canary/hooks/a", "new");
+  r.commit("hook");
+  r.git("checkout", "-q", "pr");
+  r.git("merge", "-q", "main");
+  const stale = r.run(body(...evidence("Canary sandbox run", ran)));
+  assert.strictEqual(stale.code, 1);
+  assert.match(stale.out, /a release names a run/);
+  assert.strictEqual(r.run(body(...evidence("Canary sandbox run", r.git("rev-parse", "HEAD")))).code, 0);
+});
+
+test("Canary documentation and tooling alone do not require a sandbox", () => {
+  const r = repo();
+  r.write("canary/README.md", "instructions");
+  r.write("tools/package-canary.cjs", "// packaging");
+  r.commit("tooling");
+  assert.strictEqual(r.run(body("Tests passed.")).code, 0);
+});

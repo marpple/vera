@@ -21,7 +21,7 @@ How the repo itself is run on GitHub: the forms an issue starts from, the pull r
 |-----------|---------|
 | `ISSUE_TEMPLATE/` | `bug.yml` and `feature.yml`, the two forms; `config.yml` turns blank issues off and sends a vulnerability to a private report |
 | `workflows/` | `ci.yml` runs `node --test` on Linux with Node 18 and 26, and on macOS with Node 26; `sandbox.yml` runs `scripts/sandboxcheck.cjs` on every pull request; `release.yml` tags and publishes a release when `version` in the plugin manifest changes on `main` |
-| `scripts/` | `sandboxcheck.cjs`, the `sandbox` check: it fails a pull request that changes `skills/` or `hooks/` until its body names, under `### Sandbox run`, a commit whose changes there are the pull request's own. It replays that commit's change onto the pull request's fork point with `git merge-tree`, so it needs git 2.40 or newer. The check cannot see the run itself: whoever reads the pull request reads what that part says the hub did |
+| `scripts/` | `sandboxcheck.cjs`, the `sandbox` check: it fails a pull request that changes `skills/` or `hooks/` until its body names, under `### Sandbox run`, a commit whose changes there are the pull request's own. It independently checks packaged Canary skills, hooks and the plugin manifest under `### Canary sandbox run`. It replays that commit's change onto the pull request's fork point with `git merge-tree`, so it needs git 2.40 or newer. The check cannot see the run itself: whoever reads the pull request reads what that part says the hub did |
 | `rulesets/` | `main.json` and `release-tags.json`, the rulesets as they are applied in the GitHub settings |
 
 ## For AI Agents
