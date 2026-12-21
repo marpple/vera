@@ -37,7 +37,7 @@ index 9de1644..df9a641 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..6970e7e 100644
+index 006f329..686d667 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -83,10 +83,10 @@ index 006f329..6970e7e 100644
 -  --good: #4ade80; --good-bg: rgba(74,222,128,.15); --bad: #f87171; --bad-bg: rgba(248,113,113,.15);
 -  --watch: #fbbf24; --watch-bg: rgba(251,191,36,.16); --amber: #fbbf24; color-scheme: dark; }
 +:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
-+.identity { display: flex; gap: 8px; align-items: baseline; padding: 10px 0 2px; font-weight: 750; }
-+.identity b { color: var(--clay); flex: none; max-width: 48%; }
++.identity { padding: 10px 0 2px; font-weight: 750; line-height: 1.35; }
++.identity b { color: var(--clay); margin-right: 8px; }
 +.identity b::before { content: ""; display: inline-block; width: 4px; height: .75em; background: currentColor; box-shadow: 6px 0 currentColor; transform: skew(-21deg); margin: 0 14px 0 3px; }
-+.identity span { color: var(--text-3); }
++.identity span { color: var(--text-3); margin-right: 8px; }
 +main .band { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; background: var(--band); color: var(--bg); font: 800 17px/1.3 var(--sans); padding-right: 12px; }
 +.band svg { flex: none; width: 54px; height: 42px; padding: 11px 15px; border-right: 1px dashed #62645c; }
 +.band { position: relative; }
