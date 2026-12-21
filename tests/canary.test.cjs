@@ -17,6 +17,11 @@ test("Canary is a separate opt-in marketplace package and updates only itself", 
   assert.match(hub("SKILL.md"), /vera-canary:hub/);
   assert.doesNotMatch(hub("SKILL.md"), /\/_hub\//);
   assert.match(hub("SKILL.md"), /\/_hub-canary\//);
+  assert.match(read("skills/hub/SKILL.md"), /scripts\/findhub\.cjs <root>\/_hub\/`/);
+  for (const file of ["SKILL.md", "references/cleanup.md", "references/staging.md"]) {
+    assert.match(hub(file), /scripts\/findhub\.cjs <root>\/_hub-canary\/`/);
+    assert.doesNotMatch(hub(file), /findhub\.cjs <root>\/_hub\b(?!-canary\/)/);
+  }
   assert.match(hub("templates/sync.cjs"), /"vera-canary-hubs"/);
   assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /reviewDock/);
   assert.match(hub("templates/walkthrough.html"), /reviewDock/);

@@ -532,8 +532,8 @@ test("the hub folder table names the saved copies as statecheck.cjs's, never edi
   assert.match(table, /^\| `state\.good\.js`, `state\.good\.1\.js`, `state\.good\.2\.js` \| `statecheck\.cjs`: [^\n|]*never edited by you \|$/, "the hub folder table has no row for the saved copies");
   // A folder whose state.js is gone is a hub that ran, not one that was only prepared.
   const step1 = lineOf(text("SKILL.md"), "1. **Find the hub.**");
-  assert.ok(step1.includes("list `<root>/_hub/*/state.js`, and `state.good.js` in a folder without one, and keep the ones without `closed: true`:"), step1);
-  assert.ok(step1.includes("holds a `spec.md` and no `state.js` or `state.good.js` too"), step1);
+  // findhub.cjs prints it as `saved:`, and as `prepared:` only a folder with neither file (tests/findhub.test.cjs).
+  assert.ok(step1.includes("count its `open:`, `saved:`, and `unreadable:` lines (read that file first): one is this hub;"), step1);
   const row = lineOf(fs.readFileSync(path.join(HUB, "..", "AGENTS.md"), "utf8"), "| `statecheck.cjs` |");
   assert.doesNotMatch(row, /no instruction names it yet/);
   assert.ok(row.includes("The hub runs it after every edit of `state.js`, with `--resume` on a resume"), row);

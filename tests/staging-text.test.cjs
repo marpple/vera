@@ -48,7 +48,7 @@ test("the rules for the first stage, one stage at a time, deploy waits, growth, 
   assert.match(s, /`project`, `stage: 1`, and `stages` to `state\.js`/);
   assert.match(s, /write "Dropped: <reason>" under its subheading/);
   assert.match(s, /set `Status: dropped`/);
-  assert.match(s, /When the developer confirms a move[^\n]*and this hub was not part of a project, first list `<root>\/_hub\/\*\.project\.md`/);
+  assert.match(s, /When the developer confirms a move[^\n]*and this hub was not part of a project, first run `findhub\.cjs` as "When to stage" does and choose a `<feature-slug>` that no `\.project\.md` file it prints uses \(never overwrite one\)/);
   assert.match(s, /is dropped, whatever its folder shows/);
 });
 
@@ -64,7 +64,7 @@ test("SKILL.md sends work over 12 PRs to staging.md, and a stage hub is not stag
 });
 test("a stage is offered only when this conversation has not discussed a feature", () => {
   const step1 = read("SKILL.md").split("\n").find(l => l.startsWith("1. **Find the hub.**"));
-  assert.match(step1, /`<root>\/_hub\/\*\.project\.md`/);
+  assert.match(step1, /take its `project:` lines/);
   assert.match(step1, /\*\.project\.md` with `Status: open`/);
   assert.match(step1, /only when this conversation has discussed no new feature to build/);
   assert.match(step1, /none, this is a new hub/); // the sentence that was there stays
@@ -85,7 +85,7 @@ test("a stage's hand-off is written before closed: true, and a hub the developer
   assert.match(s, /Before you set `closed: true` \(\[cleanup\.md\]\(cleanup\.md\), "Closing the hub", step 3\), update the project file's "Carried forward"/);
   assert.match(s, /Skip this section when an answered decision in `state\.js` says the developer keeps this work in one hub or declined a move, unless the count is now above the number that decision names/);
   assert.match(s, /A hub that was not part of a project asks at every autonomy level, `high` included/);
-  assert.match(s, /Before you estimate, list `<root>\/_hub\/\*\.project\.md`/);
+  assert.match(s, /Before you estimate, run `node <this skill's folder>\/scripts\/findhub\.cjs <root>\/_hub\/` and read every line that names a `\.project\.md` file, whatever its first word:/);
   assert.match(s, /Every stage of a project runs in the runtime and on the computer that hold this file/);
 });
 test("a stage start takes only autonomy and workerCap from the closed stage's state.js, with a command that prints just those", () => {
