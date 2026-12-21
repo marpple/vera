@@ -26,7 +26,7 @@ The baseline is what an ordinary item gets, and every doubt resolves to it or ab
 
 ## One step up or down
 
-Judge each item as a whole from its spec: what it touches, what depends on it, and how its result is checked. Then move at most one step from the baseline, on one axis only: the model one family, or the effort one level (`xhigh` above `high`, `medium` below it). Never move both, never two steps, and so never the lightest effort or `max`.
+Judge each item as a whole from its spec: what it touches, what depends on it, and how its result is checked. Then move at most one step from the baseline, on one axis only: the model one family, or the effort one level (`xhigh` above `high`, `medium` below it). Never move both, never two steps, and so never the lightest effort or `max` (on the Claude app, a hub below `high` passes its own effort instead: "Starting and recording").
 
 | Choice | When | What changes |
 |---|---|---|
@@ -52,6 +52,8 @@ Every reviewer ([review.md](review.md), "Who") gets a model and effort too, chos
 ## Starting and recording
 
 - Pass both flags to `worker-start`: `--model <model> --effort <effort>`. Orca refuses `--effort` without `--model`, and refuses a level the model does not support; when it refuses the level, use the nearest level it accepts toward `high`.
-- On the Claude app, set `model` in `start_session`, and the effort only when the tool has a field for it. Without one the worker runs at the app's effort, a step up is a model step, and a step down is a model step for a mechanical or docs-only item and the baseline for any other.
-- Write `model` and `effort` into the item's `workers` row in `state.js`, with the receipt.
+- On the Claude app, set `model` and `effort` in `start_session` ([claude-app.md](claude-app.md), "Starting a worker"). The tool takes only a level at or below the hub session's own effort: read it with `get_session` (`self`) before each start, since the developer may change it during the run.
+  - The hub's own effort is `high` or more: pass your choice. The one choice above it, `xhigh` from a hub at `high`, becomes `high` with the step taken on the model axis instead; log that move in the item's worker-start line.
+  - The hub's own effort is below `high` or unknown, or the tool has no `effort` field (an older app): effort cannot carry the baseline, so steps go on the model axis alone. Pass the hub's own effort (nothing, when it is unknown or without the field); a step up is a model step, and a step down is a model step for a mechanical or docs-only item and the baseline for any other. Log "the hub's effort cap (<level>)" in the worker-start line, so the final report lists it.
+- Write into the item's `workers` row in `state.js`, with the receipt, the `model` and `effort` the worker started with (leave `effort` out when you passed none), and `capped: true` when it started under the second case above. A replacement worker and the reviewer step from that row; in a row with `capped: true` the effort is the hub's cap, not a step, so they judge the worker's step by the model alone, whatever the hub's effort is now. A replacement started under the second case whose `model` and `effort` would equal the failed worker's takes its step on the model axis; with no family left to take, set the item `blocked` and tell the developer.
 - Log a choice that is not the baseline with its reason, in the worker-start line: "Started the N1 worker one effort level up (xhigh): migration". List these choices in the final report ([cleanup.md](cleanup.md)).
