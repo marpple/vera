@@ -19,8 +19,8 @@ function namespace(target) {
     .replaceAll("vera-hubs", "vera-canary-hubs").replaceAll("/_hub/", "/_hub-canary/")
     .replaceAll("Vera Hub", "Vera Canary Hub")
     .replace("main/.claude-plugin/plugin.json", "main/canary/.claude-plugin/plugin.json")
-    .replace("update: Vera ", "update: Vera Canary ")
-    .replace("VERA_LATEST_URL", "VERA_CANARY_LATEST_URL")
+    .replaceAll("update: Vera ", "update: Vera Canary ")
+    .replaceAll("VERA_LATEST_URL", "VERA_CANARY_LATEST_URL")
     .replace("npx skills update hub", "update vera-canary through the mco marketplace")
     .replace("# Vera hub\n", "# Vera Canary hub\n\nUse only Canary folders and namespaced invocations. Never resume, upgrade or clean a stable hub. Use a separate worktree and a unique slug; if the same task already runs on stable, stop and ask.\n")
     .replace("/hub <slug>` when the skill was installed without the plugin, `$vera-canary:hub <slug>` or `$hub <slug>", "$vera-canary:hub <slug>");
