@@ -2,7 +2,7 @@
 
 ## What
 
-<!-- The change and the reason for it. Use a table when cases differ. -->
+<!-- The change and the reason for it. Use a table when cases differ. Include the change record from docs/maintaining-channels.md#change-record. -->
 
 ## Issue
 

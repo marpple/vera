@@ -35,6 +35,8 @@ Without write access, fork the repo and open the pull request from a branch of y
 
 ## 3. Change and test
 
+Before editing, use [Maintaining Stable and Canary](docs/maintaining-channels.md) to classify the change, locate its source and choose the verification for each affected channel. Keep the change record in the issue or pull request.
+
 ```sh
 node --test
 ```
