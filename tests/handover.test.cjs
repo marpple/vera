@@ -84,7 +84,8 @@ test("a handover that was cut short goes on from the files", () => {
   // "Starting a stage" would write over a spec that another session prepared and the developer confirmed.
   assert.match(read("references/staging.md"), /^1\. When the stage's folder already holds a `spec\.md`, do not write it again/m);
   assert.match(cut, /^\| `spec\.md` alone otherwise \|/m);
-  assert.match(skillStep1(), /holds a `spec\.md` and no `state\.js`/);
+  // findhub.cjs prints such a folder (a `spec.md` and neither state file) as `prepared:`.
+  assert.match(skillStep1(), /count each `prepared:` line too, and ask about it even when it is the only one/);
   assert.match(skillStep1(), /\[references\/handover\.md\]\(references\/handover\.md\)/);
 });
 
