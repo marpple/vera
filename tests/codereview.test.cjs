@@ -16,7 +16,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
-const { sleep, until } = require("./helpers.cjs");
+const { sleep, until, publishDecision } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
 
@@ -90,7 +90,7 @@ const run = (ctx, args, env = {}) => new Promise(resolve => {
   }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
 });
 const records = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
-const decide = (ctx, d, item = "N1") => fs.writeFileSync(path.join(ctx.hub, "code-review", item, "decide.json"), JSON.stringify(d));
+const decide = (ctx, d, item = "N1") => publishDecision(path.join(ctx.hub, "code-review", item, "decide.json"), d);
 // The fake removes decide.json when it takes the decision; the page writes u<n>.json once the fake has printed it.
 const taken = (ctx, item = "N1") => !fs.existsSync(path.join(ctx.hub, "code-review", item, "decide.json"));
 const onDisk = (ctx, n, item = "N1") => fs.existsSync(path.join(ctx.hub, "code-review", item, `u${n}.json`));

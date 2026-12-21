@@ -18,11 +18,18 @@ Ran on: <the full hash of this pull request's commit that the sandbox hub ran>
 What the hub did and printed, and which cases the run did not reach.
 -->
 
+<!-- For packaged Canary skills, hooks or plugin manifest changes, include this section too. Keep only the sections for the runtimes you changed.
+### Canary sandbox run
+Ran on: <full commit hash>
+What the preview hub did and printed, and which cases the run did not reach.
+-->
+
 ## Checklist
 
 - [ ] This pull request has one concern.
 - [ ] I ran `node --test` from the repo root and every test passed.
 - [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo, and `### Sandbox run` names that commit.
+- [ ] Where the packaged Canary runtime changed, `### Canary sandbox run` records the separate preview run.
 - [ ] Where I reworded a sentence a test quotes, I changed the test here and said why above.
 - [ ] Where I added, renamed, or removed a template, I updated all four copy lists.
 - [ ] `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request.

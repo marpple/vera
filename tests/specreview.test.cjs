@@ -18,7 +18,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, spawn } = require("node:child_process");
-const { until } = require("./helpers.cjs");
+const { until, publishDecision } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "specreview.cjs");
 
@@ -100,7 +100,7 @@ function run(ctx, args, env = {}, preload = []) {
 const starts = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter(r => r.args);
 const sigterms = ctx => fs.readFileSync(ctx.record, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter(r => r.sigterm);
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
-const decide = (ctx, d) => fs.writeFileSync(path.join(ctx.hub, "spec-review", "decide.json"), JSON.stringify(d));
+const decide = (ctx, d) => publishDecision(path.join(ctx.hub, "spec-review", "decide.json"), d);
 // The fake removes decide.json when it takes the decision.
 const taken = ctx => !fs.existsSync(path.join(ctx.hub, "spec-review", "decide.json"));
 const result = (ctx, n) => fs.existsSync(path.join(ctx.hub, "spec-review", `r${n}.json`));

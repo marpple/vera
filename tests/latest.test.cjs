@@ -165,3 +165,15 @@ test("by default it reads plugin.json on main, the file installs read", () => {
   const text = fs.readFileSync(SCRIPT, "utf8");
   assert.ok(text.includes('"https://raw.githubusercontent.com/marpple/vera/main/.claude-plugin/plugin.json"'));
 });
+
+test("Canary uses its own lookup and names the preview in both clients' update notices", async () => {
+  for (const kind of ["claude", "codex"]) {
+    const script = install(kind, "0.11.0");
+    fs.copyFileSync(path.join(ROOT, "canary/skills/hub/scripts/latest.cjs"), script);
+    const r = await run(script, "/v/0.13.0", { VERA_CANARY_LATEST_URL: base + "/v/0.12.0" });
+    assert.strictEqual(r.code, 0);
+    const command = kind === "claude" ? "claude plugin marketplace update mco && claude plugin update vera-canary@mco"
+      : "codex plugin marketplace upgrade mco && codex plugin add vera-canary@mco";
+    assert.strictEqual(r.out, `update: Vera Canary 0.12.0 is out; this hub runs 0.11.0. Update with: ${command}\n`);
+  }
+});
