@@ -191,7 +191,7 @@ test("the preview dashboard says that an approval sent from the walkthrough page
   const vm = require("node:vm");
   const script = hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1];
   const draw = async (lang, item, live, autonomy = "low") => {
-    const app = { innerHTML: "", querySelector: () => null }, ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {} };
+    const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {} };
     ctx.window = ctx;
     ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener() {},
       head: { appendChild(el) {
@@ -216,7 +216,7 @@ test("the preview dashboard says that an approval sent from the walkthrough page
   assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
   // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");
-  assert.match(page, /\(m\.action === "proceed" \? t\.waitChat : t\.wait\)/);
+  assert.match(page, /\(m\.action === "proceed" && !m\.late \? t\.waitChat : t\.wait\)/);
   assert.match(page, /waitChat:"The hub is handling the approval"/);
   assert.match(page, /waitChat:"허브가 승인을 처리하는 중"/);
   for (const [why, item, l] of [["an older round", walkItem({ walkthrough: "A4-w2" }), live("A4-w1")], ["approved", walkItem({ status: "pr", walkApproved: "A4-w1" }), live("A4-w1")],
