@@ -7,6 +7,7 @@
 //   node <this skill's folder>/scripts/codereview.cjs start <hub> <item> <worktree> [--title <text>] [--run <runId>] [--chat]
 //   node <this skill's folder>/scripts/codereview.cjs read <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs approve <hub> <item>
+//   node <this skill's folder>/scripts/codereview.cjs void <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs stop <hub> [<item>]
 //   node <this skill's folder>/scripts/codereview.cjs check <hub> <item> <worktree> origin/<base> [<head>]
 //   node <this skill's folder>/scripts/codereview.cjs accept <hub> <item> <worktree> origin/<base>
@@ -25,12 +26,14 @@
 //   "pending: unit <n>, ..."                 no decision yet; an open page stays open
 //   "closed: unit <n>, ..."                  the page ended without a decision, which is not an approval
 //   "changed: unit <n>, ..."                 the worktree changed after it was shown: not approved, run start again
+//   "held: unit <n>, ..."                    void set it aside: the developer took it back, or asked to wait, in the chat
 // with "message:" and the page's text after approved and annotated when there is one. stop ends an open page.
 // check prints "ok: <n> commits, each approved", or one "unapproved: <sha> <subject>" per commit of the branch that the
 // developer did not approve and exits 1. A commit counts as approved when its tree was approved, or when its
 // changed-lines hash was (templates/diffhash.cjs), which a rebase without a conflict keeps. accept records the commits
 // the branch has now as accepted as they are: the ones made at another level. "cannot check: <reason>" and "refused: <reason>" exit 2.
-// With --chat, start opens no page even when Plannotator is installed: the developer chose to approve in the chat.
+// With --chat, start opens no page even when Plannotator is installed, and ends one that is open: the developer chose to
+// approve in the chat.
 // With --run, a decision in the page sends the Orca run a message, which wakes the hub; a page this script ended does not.
 //   VERA_CODE_REVIEW_WAIT_MS: how long start waits for the page's address, 10000 by default; VERA_CODE_REVIEW_GRACE_MS:
 //   how long read waits for a decision on its way from a page that is still open, 2000 by default (tests).
@@ -49,7 +52,7 @@ const MAX = 256 * 1024 * 1024;
 class Stop extends Error { constructor(word, why) { super(`${word}: ${why}`); } }
 const refuse = why => { throw new Stop("refused", why); };
 const cannot = why => { throw new Stop("cannot check", why); };
-const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] [--chat] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base> | leave <hub> <item> <worktree> origin/<base>";
+const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] [--chat] | read <hub> <item> | approve <hub> <item> | void <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base> | leave <hub> <item> <worktree> origin/<base>";
 
 // The objects this script makes (the blobs and tree of what it shows, and the commit it hashes) go into the hub folder,
 // and git reads the repository's own beside them. A hub writes nothing into the repository: a Codex hub's sandbox would
@@ -176,7 +179,7 @@ async function sessionId(url) {
   return m ? m[1] : null;
 }
 // The mark is a token of plain letters on the page process's command line: ps may escape the other characters of a path.
-const session = (s, u) => ({ pid: u.pid, mark: u.token || s.result(u.n), url: u.url, shows: async () => !!u.session && await sessionId(u.url) === u.session });
+const session = (s, u) => ({ pid: u.pid, mark: u.token || s.result(u.n), url: u.url, shows: async () => { const id = u.session ? await sessionId(u.url) : null; return id && id === u.session; } });
 const isOpen = async (s, u) => !!u.pid && pn.isOpen(session(s, u));
 
 // Ends a unit's page. The .ended file tells the process behind the page that the hub did it and needs no message.
@@ -198,6 +201,7 @@ function said(u) {
   if (u.state === "annotated") return [`annotated: unit ${u.n}`, ...words(u)];
   if (u.state === "changed") return [`changed: unit ${u.n}, the worktree changed after it was shown, so nothing is approved: run start again`];
   if (u.state === "closed") return [`closed: unit ${u.n}, the page ended without a decision, which is not an approval`];
+  if (u.state === "held") return [`held: unit ${u.n}, the developer took it back or asked to wait in the chat, so nothing is approved`];
   return [`pending: unit ${u.n}, ${u.url ? "the page is still open with no decision yet" : "shown in the chat with no answer recorded yet"}`];
 }
 
@@ -226,9 +230,9 @@ async function start(hub, item, wtArg, opt) {
   const last = s.last;
   if (last && last.state === "shown") {
     settle(s, last);
-    if (last.state === "shown" && last.url && same(last, now) && await isOpen(s, last)) return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
+    if (last.state === "shown" && last.url && !opt.chat && same(last, now) && await isOpen(s, last)) return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
     if (last.state === "shown") {
-      if (!await endPage(s, last)) refuse(`unit ${last.n}'s page shows an older change and did not end when asked: ask the developer to close it, then run start again`);
+      if (!await endPage(s, last)) refuse(`unit ${last.n}'s page did not end when asked: ask the developer to close it, then run start again`);
       if (!settle(s, last)) { last.state = "closed"; s.save(); }
     }
     // notes the developer wrote just now are not dropped for a newer change: the hub passes them on first
@@ -278,7 +282,8 @@ function page(bin, result, wt, title, item, run) {
     const mark = ext => fs.existsSync(result.replace(/\.json$/, ext));
     // Once the hub read the decision, a late message would only make it read the same approval again. A record this
     // cannot read counts as waiting: a message too many costs less than a hub that sleeps.
-    const waits = () => { try { const u = JSON.parse(fs.readFileSync(path.join(path.dirname(result), "record.json"), "utf8")).units.find(x => `u${x.n}.json` === path.basename(result)); return !u || u.state === "shown"; } catch { return true; } };
+    // A unit closed with no dismissal in its page is one that read could not see: its decision is news.
+    const waits = () => { try { const u = JSON.parse(fs.readFileSync(path.join(path.dirname(result), "record.json"), "utf8")).units.find(x => `u${x.n}.json` === path.basename(result)); return !u || u.state === "shown" || (u.state === "closed" && !!line && JSON.parse(line).decision !== "dismissed"); } catch { return true; } };
     if (run === "-" || mark(".ended") || !mark(".opened")) process.exit(line ? 0 : 1);
     await pn.wake(run, `${item}: code review decided`, `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}. The hub's own script sent this, not a worker: it needs no reply.`, () => !mark(".ended") && waits());
     process.exit(0);
@@ -317,8 +322,21 @@ async function approve(hub, item) {
   const late = u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n)) ? decisionOf(s, u.n) : null;
   if (late && late.decision !== "dismissed") { settle(s, u); return said(u); }
   if (u.state === "annotated") refuse(`unit ${u.n} was annotated: its change is shown again first`);
-  if (["shown", "closed"].includes(u.state)) approveUnit(s, u, "");
+  if (["shown", "closed", "held"].includes(u.state)) approveUnit(s, u, "");
   return said(u);
+}
+
+// The developer's chat message beats Approve in the page (approvals.md): the last unit stops counting as approved, for read
+// and for check, until approve records their yes or start shows the change again. Notes they left in the page stay.
+async function setAside(hub, item) {
+  const s = store(hub, item), u = s.last;
+  if (!u) refuse(`no change of ${item} was shown yet`);
+  const ended = u.state !== "shown" || await endPage(s, u);
+  if (u.state === "shown") settle(s, u);
+  if (u.state === "annotated") return said(u);
+  u.state = "held";
+  s.save();
+  return [...said(u), ...(ended ? [] : ["its page did not end: ask the developer to close that tab, since Approve in it does nothing now"])];
 }
 
 async function stop(hub, item) {
@@ -426,14 +444,14 @@ function options(args) {
 
 async function main([cmd, hubArg, item, ...rest]) {
   if (cmd === "tool" && !hubArg) { const bin = pn.find(); return [bin ? `ok: ${bin}` : "missing: plannotator is not installed, neither on PATH nor in ~/.local/bin"]; }
-  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, stop: n => n === 0, check: n => n === 2 || n === 3, accept: n => n === 2, leave: n => n === 2 }[cmd];
+  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, void: n => n === 0, stop: n => n === 0, check: n => n === 2 || n === 3, accept: n => n === 2, leave: n => n === 2 }[cmd];
   if (!arity || !hubArg || !arity(rest.length) || (cmd !== "stop" && !item) || (item && !okItem(item))) refuse(USAGE);
   const hub = path.resolve(hubArg);
   if (!fs.existsSync(hub)) refuse(`there is no folder ${hub}`);
   if (cmd === "check") return check(hub, item, ...rest); // it only reads
   if (cmd === "stop") return stop(hub, item); // it locks each item it ends
   const opt = cmd === "start" ? options(rest.slice(1)) : null;
-  return locked(hub, item, () => (cmd === "start" ? start(hub, item, rest[0], opt) : { read, approve, accept, leave }[cmd](hub, item, ...rest)));
+  return locked(hub, item, () => (cmd === "start" ? start(hub, item, rest[0], opt) : { read, approve, void: setAside, accept, leave }[cmd](hub, item, ...rest)));
 }
 
 if (process.argv[2] === "page") page(...process.argv.slice(3));

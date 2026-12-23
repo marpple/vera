@@ -122,6 +122,30 @@ test("void takes an approval back for good, and the next start asks again about 
   assert.deepStrictEqual(ctx.sent(), []);
 });
 
+test("a round set aside says so although its page left no decision", { timeout: 30000 }, async () => {
+  const ctx = setup();
+  ctx.write("PLAN", "# Plan\n");
+  await ctx.run(["start", ctx.hub, "PLAN"]);
+  process.kill(ctx.starts()[0].pid, "SIGKILL");
+  await ctx.run(["void", ctx.hub, "PLAN"]);
+  assert.match((await ctx.run(["read", ctx.hub, "PLAN"])).out, /^decision: none \(round 1\): it was set aside/);
+});
+
+// In a sandbox neither ps nor the page answers. read then took the page for gone, and its later Approve woke no one.
+test("a page this command cannot reach stays open, and its approval still wakes the hub", { timeout: 30000 }, async () => {
+  const ctx = setup(), open = path.join(ctx.hub, "approvals", "PLAN", "open.json");
+  ctx.write("PLAN", "# Plan\n");
+  await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"]);
+  const was = fs.readFileSync(open, "utf8"), blind = { PATH: path.join(ctx.hub, "none"), VERA_APPROVAL_GRACE_MS: "300" };
+  fs.writeFileSync(open, JSON.stringify({ ...JSON.parse(was), url: "http://localhost:1" }));
+  assert.match((await ctx.run(["read", ctx.hub, "PLAN"], blind)).out, /^decision: pending \(round 1\): .*run it again outside the sandbox$/);
+  assert.match((await ctx.run(["stop", ctx.hub, "PLAN"], blind)).out, /^still open: round 1's process runs/);
+  fs.writeFileSync(open, was);
+  ctx.decide("PLAN", { decision: "approved" });
+  await until("the hub to be told", () => ctx.sent().length);
+  assert.strictEqual((await ctx.run(["read", ctx.hub, "PLAN"])).out, "decision: approved (round 1)");
+});
+
 test("an approval whose text and copy are both gone approves nothing", { timeout: 30000 }, async () => {
   const ctx = setup();
   ctx.write("PLAN", "# Plan\n");
