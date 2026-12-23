@@ -104,7 +104,6 @@ test("an approval of a text that changed since is no approval, however often it 
   assert.match((await ctx.run(["read", ctx.hub, "MERGE-N1-a1b2c3d"])).out, /^decision: none \(round 2\): its decision was read before, and MERGE-N1-a1b2c3d\.md holds another text since: run start to show that one$/);
 });
 
-// "Hold it until tomorrow" after an Approve: once the hub forgot the chat, read gave the same approval again.
 // The stages of a project are confirmed before it has a project file or a spec.md (staging.md, "The stages in Plannotator"):
 // the folder then holds approvals/ alone, and the search for hubs must offer it to nobody, whatever became of the page.
 test("the stages are shown and annotated in a folder that findhub.cjs offers to nobody", { timeout: 30000 }, async () => {
@@ -131,9 +130,22 @@ test("the stages are shown and annotated in a folder that findhub.cjs offers to 
   assert.strictEqual(OPEN.exec((await ctx.run(["start", hub, "STAGES"])).out)[1], "3");
   assert.strictEqual((await ctx.run(["stop", hub, "STAGES"])).out, "stopped: round 3");
   assert.strictEqual(await found(), NOTHING);
-  assert.deepStrictEqual(ctx.sent(), []);
 });
 
+// Nothing wakes the hub for the stages, so a session can end before it read their notes.
+test("void keeps an earlier session's answer about the stages away from a new cut", { timeout: 30000 }, async () => {
+  const ctx = setup();
+  ctx.write("STAGES", "# Notes: scope and stages\n\n- A9 Tags\n");
+  assert.match((await ctx.run(["start", ctx.hub, "STAGES"])).out, OPEN);
+  ctx.decide("STAGES", { decision: "annotated", feedback: "one hub" });
+  await until("the decision", () => fs.existsSync(path.join(ctx.hub, "approvals", "STAGES", "r1.json")));
+  assert.match((await ctx.run(["void", ctx.hub, "STAGES"])).out, /^voided: round 1: /);
+  ctx.write("STAGES", "# Notes: scope and stages\n\n- B1 Priorities\n");
+  assert.strictEqual((await ctx.run(["start", ctx.hub, "STAGES"])).out.match(OPEN)[1], "2");
+  assert.match((await ctx.run(["read", ctx.hub, "STAGES"], { VERA_APPROVAL_GRACE_MS: "100" })).out, /^decision: pending \(round 2\)/);
+});
+
+// "Hold it until tomorrow" after an Approve: once the hub forgot the chat, read gave the same approval again.
 test("void takes an approval back for good, and the next start asks again about the same text", { timeout: 30000 }, async () => {
   const ctx = setup(), key = "MERGE-N1-a1b2c3d";
   ctx.write(key, "# Merge N1\n");

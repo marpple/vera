@@ -81,6 +81,7 @@ test("only a confirmation of the stages writes the project file", () => {
   assert.strictEqual(answers.length, 5);
   // An answer to the question about a criterion, or a number of workers, beside the yes is no change to the stages.
   assert.match(answers[0], /^- \*\*They confirm\*\*, also with an answer to what point 4 asks, or a setting, beside it: record that, write the project file, and start stage 1\./);
+  assert.match(answers[0], /When they take it back before the handover, delete the project file and stage 1's folder/);
   assert.match(answers[1], /^- \*\*A change to the spec or the cut\*\*, even with "go on" beside it: make it and estimate again\. Twelve PRs or fewer are one hub: .*Otherwise run the checks of "Cutting the stages" again, and show the whole message again/);
   assert.match(answers[2], /^- \*\*One hub is enough\*\*: write no project file/);
   assert.match(answers[3], /^- \*\*Anything else\*\*, a question or silence: not a confirmation\. Answer it, end with the choices again, and write nothing\.$/);
@@ -99,15 +100,17 @@ test("with the choice for Plannotator the stages open as a page, before there is
   assert.deepStrictEqual(more, []);
   // A spec.md there would make findhub.cjs offer the folder as a prepared hub.
   assert.match(folder, /`<hub>` is `<root>\/_hub\/<project-slug>\/`/);
+  // Notes that nobody read before the first session ended must not be taken for an answer to another cut.
+  assert.match(folder, /A folder with `approvals\/` alone is an earlier session's try at this project: run `approval\.cjs void` with the key/);
   assert.match(folder, /Until they answer, put `approvals\/` in it and nothing else, no `spec\.md` above all/);
   // Approve can answer one of the three choices, so the page says how to give the other two.
   assert.match(text, /Points 2 to 4 above/);
   assert.match(text, /Approve goes on with these stages and prepares stage 1; that they mark a line to change it, or to answer what point 4 asks; and that they write "one hub" in a note or in the chat/);
   assert.match(answer, /leave out `--run`: nothing wakes you when they decide in the page\. The message that ends your turn asks them to approve or annotate it there and then say so here/);
-  assert.match(answer, /`approved` is "They confirm" above/);
+  assert.match(answer, /With no decision there, a "done" approves nothing: tell them so and wait\. `approved` is "They confirm" above/);
   assert.match(answer, /it is no approval: put it into the text/);
   assert.match(next, /Write `STAGES\.md` new, .*and run `start` again/);
-  assert.match(compacted, /^- \*\*After a compaction\*\*, `approvals\/STAGES\.md` holds the text and `read` gives the decision/);
+  assert.match(compacted, /^- \*\*After a compaction\*\*, while the page is the last form you showed, take what they saw from `approvals\/STAGES\.md` and what they decided from `read`/);
 });
 test("stage 1 asks nothing that the developer answered with the stages, where approvals are shown included", () => {
   const start = section("Starting a stage");
