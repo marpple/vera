@@ -65,4 +65,120 @@ if (mode !== "silent") {
 }
 `;
 
-module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR };
+// The checks of one commit as `gh pr view --json statusCheckRollup` gives them: every run of a check, not only its newest.
+const T1 = "2026-12-21T06:54:18Z", T2 = "2026-12-21T06:59:33Z", NONE = "0001-01-01T00:00:00Z"; // gh's time for a run that never started
+const checkRun = (workflowName, name, conclusion, startedAt, more) => ({ __typename: "CheckRun", workflowName, name, status: "COMPLETED", conclusion, startedAt, completedAt: startedAt, ...more });
+const openRun = (workflowName, name, status, startedAt) => checkRun(workflowName, name, "", startedAt, { status, completedAt: NONE });
+// Each case with the names of the checks that count as passed, failed, and not finished.
+const ROLLUPS = {
+  "failed, then passed": { rollup: [checkRun("sandbox", "sandbox", "FAILURE", T1), checkRun("ci", "test (18)", "SUCCESS", T1), checkRun("sandbox", "sandbox", "SUCCESS", T2)], pass: ["ci / test (18)", "sandbox / sandbox"] },
+  "cancelled, then passed": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), checkRun("ci", "lint", "SUCCESS", T2)], pass: ["ci / lint"] },
+  "cancelled before it started, then passed": { rollup: [checkRun("ci", "lint", "CANCELLED", NONE, { completedAt: T1 }), checkRun("ci", "lint", "SUCCESS", T2)], pass: ["ci / lint"] },
+  "passed, then failed": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), checkRun("ci", "lint", "FAILURE", T2)], fail: ["ci / lint"] },
+  "passed, then cancelled": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), checkRun("ci", "lint", "CANCELLED", T2)], fail: ["ci / lint"] },
+  "failed, then running": { rollup: [checkRun("ci", "lint", "FAILURE", T1), openRun("ci", "lint", "IN_PROGRESS", T2)], open: ["ci / lint"] },
+  "passed, then queued with no start time": { rollup: [checkRun("ci", "lint", "SUCCESS", T2), openRun("ci", "lint", "QUEUED", NONE)], open: ["ci / lint"] },
+  "two checks": { rollup: [checkRun("ci", "test (18)", "FAILURE", T1), checkRun("ci", "test (26)", "SUCCESS", T2)], pass: ["ci / test (26)"], fail: ["ci / test (18)"] },
+  "two workflows with a job of one name": { rollup: [checkRun("release", "build", "FAILURE", T1), checkRun("ci", "build", "SUCCESS", T2)], pass: ["ci / build"], fail: ["release / build"] },
+  // A push run and a pull_request run of one workflow often start in the same second, and the rollup does not name the event.
+  "passed and failed, started together": { rollup: [checkRun("ci", "lint", "FAILURE", T1), checkRun("ci", "lint", "SUCCESS", T1)], fail: ["ci / lint"] },
+  "cancelled and running, started together": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), openRun("ci", "lint", "IN_PROGRESS", T1)], fail: ["ci / lint"] },
+  "passed and running, started together": { rollup: [openRun("ci", "lint", "IN_PROGRESS", T1), checkRun("ci", "lint", "SUCCESS", T1)], open: ["ci / lint"] },
+  "commit statuses": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), { __typename: "StatusContext", context: "deploy", state: "SUCCESS", startedAt: T1 }, { __typename: "StatusContext", context: "preview", state: "ERROR", startedAt: T1 }], pass: ["ci / lint", "deploy"], fail: ["preview"] },
+  "a commit status still pending": { rollup: [{ __typename: "StatusContext", context: "deploy", state: "PENDING", startedAt: T1 }], open: ["deploy"] }
+};
+
+// What one cycle of a sync.cjs writes into live.js for open pull requests with these rollups, in their order. `gh` is a script.
+function livePrs(sync, rollups) {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), ctx = { window: {} };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "live-prs-"));
+  try {
+    fs.copyFileSync(sync, path.join(dir, "sync.cjs"));
+    fs.writeFileSync(path.join(dir, "gh"), '#!/bin/sh\ncat "$GH_DIR/$3.json"\n', { mode: 0o755 });
+    rollups.forEach((statusCheckRollup, i) => fs.writeFileSync(path.join(dir, `${i + 1}.json`), JSON.stringify({ state: "OPEN", mergeStateStatus: "CLEAN", reviewDecision: "", headRefOid: "abc", statusCheckRollup })));
+    const items = rollups.map((_, i) => ({ id: `N${i + 1}`, status: "ready", pr: i + 1 }));
+    fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items }] })};\n`);
+    require("node:child_process").execFileSync(process.execPath, [path.join(dir, "sync.cjs"), "--once"], { timeout: 30000,
+      env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, GH_DIR: dir, VERA_TRANSCRIPTS: dir } });
+    require("node:vm").runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx);
+    const live = JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); // plain objects of this realm
+    if (live.errors.length) throw new Error(live.errors.join("; "));
+    return rollups.map((_, i) => live.prs[i + 1]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// Git settings that change what git prints, lists, or applies, as the text of a gitconfig: each alone, then all of them
+// together. DIFFT is a program that prints text for people in place of a diff, as difftastic does; the driver "nb" is the one
+// that gitLab's .gitattributes gives to *.nb.
+const GIT_SETTINGS = {
+  "no setting": "",
+  "diff.external": "[diff]\nexternal = DIFFT\n",
+  "color.ui=always": "[color]\nui = always\n",
+  "diff.noprefix=true": "[diff]\nnoprefix = true\n",
+  "a diff driver": '[diff "nb"]\ncommand = DIFFT\n',
+  "status.showUntrackedFiles=no": "[status]\nshowUntrackedFiles = no\n",
+  "apply.whitespace=fix": "[apply]\nwhitespace = fix\n",
+  "apply.whitespace=error": "[apply]\nwhitespace = error\n",
+  "submodule.recurse=true": "[submodule]\nrecurse = true\n",
+  "submodule.<name>.ignore=all": '[submodule "vendor"]\nignore = all\n[submodule "inner"]\nignore = all\n',
+  "diff.ignoreSubmodules=all": "[diff]\nignoreSubmodules = all\n",
+};
+GIT_SETTINGS["all, apply.whitespace=error"] = Object.values(GIT_SETTINGS).join(""); // the last value of a setting holds
+GIT_SETTINGS["all, apply.whitespace=fix"] = GIT_SETTINGS["all, apply.whitespace=error"] + GIT_SETTINGS["apply.whitespace=fix"];
+
+// A hub folder and a repo with one commit in a temp folder, removed after the test, and a git that reads no setting but the
+// ones use(name) gave it: not the machine's own config, and not its global ignore file either.
+function gitLab(t) {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "git-lab-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const wt = path.join(root, "wt"), hub = path.join(root, "hub"), config = path.join(root, "gitconfig"), difft = path.join(root, "difft");
+  for (const d of [wt, path.join(hub, "handoff")]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(difft, '#!/bin/sh\necho "$1 --- Text"\n', { mode: 0o755 });
+  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: root, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+  const use = (name) => fs.writeFileSync(config, GIT_SETTINGS[name].split("DIFFT").join(difft));
+  const sh = (cmd, dir = wt, extra = {}) => {
+    const r = require("node:child_process").spawnSync("sh", ["-c", cmd], { cwd: dir, env: { ...env, ...extra }, encoding: "utf8" });
+    return { code: r.status, out: r.stdout, err: r.stderr };
+  };
+  const write = (files, dir = wt) => {
+    for (const [name, body] of Object.entries(files)) {
+      const file = path.join(dir, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, body);
+    }
+  };
+  // The tree of every file git does not ignore, from an index of its own: the worktree's index stays as it is.
+  let n = 0;
+  const tree = (dir = wt) => sh("git add -A 2>/dev/null && git write-tree", dir, { GIT_INDEX_FILE: path.join(root, `index-${++n}`) }).out.trim();
+  use("no setting");
+  write({ ".gitattributes": "*.nb diff=nb\n", "app.txt": "one\ntwo \nthree\n", "other.txt": "other\n", "gone.txt": "gone\n", "run.sh": "echo hi\n",
+    "logo.bin": Buffer.from([0, 1, 2, 255, 0]), "end.txt": "a\nb", "book.nb": "{}\n" });
+  sh("git init -q -b main && git add -A && git commit -qm base");
+  // Work of every kind, none of it staged: text with whitespace errors, in the committed lines too, a file with a diff driver, a binary file, a deleted
+  // one, a changed mode, no newline at the end, and new files, one of them empty.
+  const work = () => {
+    write({ "app.txt": "one\ntwo  \n \tthree\n\n\n", "logo.bin": Buffer.from([0, 9, 255, 0, 7]), "end.txt": "a\nc", "book.nb": "{ }\n",
+      "src/new.txt": "new \nfile", "src/new.bin": Buffer.from([1, 0, 3]), "src/empty.txt": "" });
+    fs.rmSync(path.join(wt, "gone.txt"));
+    fs.chmodSync(path.join(wt, "run.sh"), 0o755);
+  };
+  // A submodule at vendor/, with one of its own at vendor/inner/, that the work moved to a new commit, the one it returns, with
+  // a change in it that is not committed.
+  const vendor = () => {
+    const submodule = "git -c protocol.file.allow=always submodule --quiet", sub = path.join(wt, "vendor");
+    for (const [name, more] of [["inner", ""], ["lib", `&& ${submodule} add ../inner && git commit -qm inner`]]) {
+      write({ [`${name}/file.txt`]: "v1\n" }, root);
+      sh(`git init -q -b main && git add -A && git commit -qm v1 ${more}`, path.join(root, name));
+    }
+    sh(`${submodule} add ../lib vendor && ${submodule} update --init --recursive && git commit -qm vendor`);
+    write({ "file.txt": "v2\n" }, sub);
+    sh("git commit -qam v2", sub);
+    write({ "file.txt": "not committed\n" }, sub);
+    return sh("git rev-parse HEAD", sub).out.trim();
+  };
+  return { root, wt, hub, use, sh, write, tree, work, vendor };
+}
+
+module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, ROLLUPS, livePrs, GIT_SETTINGS, gitLab };

@@ -8,7 +8,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 After its checks pass (protocol rule 5) the worker commits locally, does not push, writes `<hub>/walkthroughs/<item-id>-w<n>.js` in the shape below, runs `node <hub>/walkcheck.cjs` on it until it prints `ok`, sends `ask` "ready for review", and waits for the reply (protocol rule 8). Its worktree holds exactly the commits that will be pushed.
 
-The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same design rules as the dashboard ([dashboard.md](dashboard.md), "Design rules the pages hold"), and whose sentences you and the worker write by that file's "Sentences": a header line, the outcome as the title, what the developer should do now, four numbers, then seven steps (the page's labels: Purpose → Structure → Execution flow → How it is built → Tests → Risks and review → Q&A; the `ko` table in `templates/walkthrough.html` has the Korean ones), one per screen with Back and Next. Step 1 also shows where the PR sits among the feature's items (from `state.js`), step 2 draws the `map`, step 3 shows each flow step's code with its real line numbers, step 4 shows each file's diff (from `<item-id>-w<n>.diff.js`, which walkcheck writes), and step 6 shows the independent review. The page re-reads its files every 5 s, so what you add appears while the developer reads. Never hand-write HTML for a walkthrough: write the data, and the page stays the same for every item and round.
+The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same design rules as the dashboard ([dashboard.md](dashboard.md), "Design rules the pages hold"), and whose sentences you and the worker write by that file's "Sentences": a header line, the outcome as the title, what the developer should do now, the PR's numbers, then six sections on one page, read by scrolling (the page's labels: Look first → Promises and proof → Flow → The code, explained → Review and risks → Q&A; the `ko` table in `templates/walkthrough.html` has the Korean ones). Section 1 gathers what is open: findings, what is not verified, promises without a test. Section 2 shows each spec line by its `title` with the tests that prove it, section 3 draws the `flow` as a path through the parts of the `map`, section 4 is the `guide`, chapter by chapter over the real lines and their diff (from `<item-id>-w<n>.diff.js`, which walkcheck writes), with every file's whole diff below it, and section 5 shows the independent review and the risks. A click on a flow step opens the chapter that explains its lines, and a code in the text shows the name that `terms` gives it. The page re-reads its files every 5 s, so what you add appears while the developer reads. Never hand-write HTML for a walkthrough: write the data, and the page stays the same for every item and round.
 
 ```js
 /* <hub>/walkthroughs/<item-id>-w<n>.js. The page runs this file as a script, so it must be plain data: exactly
@@ -31,9 +31,13 @@ window.HUB_WALK = {
   purpose: {
     why: "<why this PR exists, one sentence>",
     after: "<what users or operators can do after it that they could not before>",
-    spec: [ { id: "C3", text: "<the spec line, word for word>" } ],       // every spec line it implements
+    spec: [ { id: "C3", title: "<what this line promises, at most 8 words>", text: "<the spec line, word for word>" } ], // every spec line it implements
     notHere: [ { item: "<item-id>", what: "<what that PR does instead>" } ]
   },
+  terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision.
+    // The page writes the name where the text has the code, so the name fits into the sentence and the text does not say its kind as well:
+    // write "C03 opens first" with the name "the first-login screen", never "the screen C03 opens first" or the name "Screen: first login"
+    "C03": { name: "<a noun phrase that stands in the sentence in place of the code>", means: "<one sentence that explains it>" } },
   map: { // the modules this PR touches and their direct neighbours, top layer first; the page draws it
     layers: [ "<layer names in the repo's own words, e.g. UI, API, service, repository>" ],
     nodes: [ { id: "<short ascii id>", label: "<what it is, a few words>", layer: "<one of layers>",
@@ -42,11 +46,17 @@ window.HUB_WALK = {
   },
   flow: [ // the path one real request or event takes, entry point to stored result or response
     { title: "<what happens, one sentence>", file: "<repo path>", line: <first line>,
-      code: "<the 3-12 lines that do it, verbatim>", note: "<optional: why it is written this way>" }
+      code: "<the 3-12 lines that do it, verbatim>", note: "<optional: why it is written this way>",
+      node: "<the id of the map node this step runs in>" }
   ],
   edges: [ // each error or edge path the tests cover: duplicate, unauthorised, concurrent, retried
-    { name: "<the case>", steps: [ { title: "<what happens>", file: "<repo path>", line: <n> } ] }
+    { name: "<the case>", steps: [ { title: "<what happens>", file: "<repo path>", line: <n> } ],
+      step: <the number of the flow step it leaves from, counted from 1; leave it out when it leaves from none> }
   ],
+  guide: [ // the code explained in the order that makes it easiest to understand, as if you sat beside the developer: 2-7 chapters
+    { title: "<what this chapter shows, one sentence>", text: "<what to understand here and why it is built so, 1-3 sentences>",
+      parts: [ { file: "<repo path>", from: <first line>, to: <last line, about 40 lines at most>,
+                 notes: [ { line: <n>, text: "<what this line does or guards against, one sentence>" } ] } ] } ],
   design: [ { decision: "<what was chosen>", why: "<why>", rejected: "<the alternative and why not>", rule: "<repo doc path, optional>" } ],
   data: [ { table: "<table>", column: "<optional>", stores: "<what it now stores, in words>", safe: "<why safe for the code already deployed>" } ],
   tests: [ { spec: "C3", test: "<test name>", file: "<path>", line: <n>, asserts: "<what it asserts>", red: "<the failing assertion before the code>" } ],
@@ -55,7 +65,7 @@ window.HUB_WALK = {
   risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
   unverified: [ "<what is not verified, and why>" ],
   followups: [ "<follow-up work>" ],
-  files: [ /* one row per line of `git diff --numstat --no-renames origin/<base>...HEAD` (a moved file is two rows: removed
+  files: [ /* one row per line of `git diff --numstat --no-renames --diff-algorithm=myers --ignore-submodules=none origin/<base>...HEAD` (a moved file is two rows: removed
               and added); walkcheck compares with exactly that */
     { path: "<repo path>", added: <n>, removed: <n>, role: "<its role, a few words>" } ],
   qa: [ /* { q, a, refs: ["file:line"] }: the hub and the worker append here, newest last; a new round copies the previous round's */ ],
@@ -63,33 +73,37 @@ window.HUB_WALK = {
 };
 /* Kind mechanical: flow is [] (the page says "No change in behaviour") and map may be {}; design says what moved where and how to check nothing
    else changed (`git diff -M --stat`); tests is the suite before and after. Kind schema: flow is what each new table or
-   column stores and who will write it. Kind docs: purpose and files only. Kinds behaviour and schema need map.nodes. */
+   column stores and who will write it. Kind docs: purpose and files only. Kinds behaviour and schema need map.nodes and guide;
+   the guide holds the line of every flow step, and it may leave out files that need no explaining: the page lists those.
+   Do not say in the guide what the flow already says: the flow says what happens, the guide how the code does it and why.
+   A code such as C03 that is neither a spec id of this round nor an item id needs an entry in terms; a name from the code goes in backticks. */
 ```
 
 ## Check it, then have it reviewed
 
 Store the ask's message id as `askId`; the worker waits for the answer and needs no message from you until then ([SKILL.md](../SKILL.md), "After every event"). At `very-low`, then run `codereview.cjs check` ([code-review.md](code-review.md), "Every commit approved"). Then, read-only, in the worker's worktree:
 
-- `git -C <path> fetch origin`, then `node <this skill's folder>/templates/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>` prints `ok` (this skill's copy, as for the hash: review.md). It checks that the file is plain JSON data in which every list of records holds only objects, the worktree is clean and at the walkthrough's `head`, every `file:line` exists at that head, every `code` excerpt equals the file line by line, the `map` names real files, layers, and nodes, and `files` equals `git diff --numstat --no-renames origin/<base>...HEAD` path by path (always `origin/<base>`, never a local branch that may be behind). Each problem it prints names the field and the `file:line`. On `ok` it writes the diff file the page shows. A line `cannot check: <reason>` (exit 2) is about the run, not the walkthrough: never send it as `FIX-DOC`. Fix how you ran it (`git fetch origin`, the path, the base) and run it again.
+- `git -C <path> fetch origin`, then `node <this skill's folder>/templates/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>` prints `ok` (this skill's copy, as for the hash: review.md). It checks that the file is plain JSON data in which every list of records holds only objects, the worktree is clean and at the walkthrough's `head`, every `file:line` exists at that head, every `code` excerpt equals the file line by line, the `map` names real files, layers, and nodes, and `files` equals `git diff --numstat --no-renames origin/<base>...HEAD` path by path (`origin/<base>`, never a local branch that may be behind; while the item holds a `pendingRebase`, the SHA in it: [review.md](review.md), "Changed-lines hash"). Each problem it prints names the field and the `file:line`. On `ok` it writes the diff file the page shows. A line `cannot check: <reason>` (exit 2) is about the run, not the walkthrough: never send it as `FIX-DOC`. Fix how you ran it (`git fetch origin`, the path, the base) and run it again.
+  It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, and every code in the texts is explained in `terms`.
 - `purpose.spec` cites only spec lines from this item's task spec, word for word; `flow` is the path the `tests` exercise.
 
-Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`. Every reply in this file is `orca orchestration reply --id <askId> --body "<reply>"`; clear `askId` after each one (the worker's next ask brings a new id).
+Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`, with the SHA when you ran walkcheck with one. Every reply in this file is `orca orchestration reply --id <askId> --body "<reply>"`; clear `askId` after each one (the worker's next ask brings a new id).
 
 Clean: start the independent review ([review.md](review.md)), unless its "When" sends you to finish a walkthrough correction. The developer sees the walkthrough only after the review passes, so the item's `walkthrough` (the dashboard's link) is set then, not now.
 
 ## Show it to the developer
 
-As soon as the review passes ([review.md](review.md), "After the verdict"), open the page (`orca tab create --url "file://<hub>/walkthrough.html?w=<id>-w<n>#1" --json`) and read it as the developer would: the first screen says what this is and what to do; every heading and label is a plain sentence a colleague would say; no text runs past 2 lines; every flow step says what happens, not which function is called; the map shows each changed module once; nothing spills out of its box. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
+As soon as the review passes ([review.md](review.md), "After the verdict"), open the page (`orca tab create --url "file://<hub>/walkthrough.html?w=<id>-w<n>#1" --json`) and read it as the developer would: the first screen says what this is and what to do; every heading and label is a plain sentence a colleague would say; no text runs past 2 lines; every flow step says what happens, not which function is called; every sentence still reads well with the names of `terms` in it; the map shows each changed module once; nothing spills out of its box. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
 
 Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>` (the dashboard links it from now on, in every status), the item `walk` (the dashboard shows "Walkthrough waiting" in red), and its `workers` row state to the same label in the developer's language. At `medium` and `high` ([SKILL.md](../SKILL.md), "Autonomy levels") the developer is not waited for: right after this check, do "The answer", "Approved" yourself (the hash check, `walkDiff`, `walkApproved`, the reply) and log it; the walkthrough stays linked for the merge approval (`medium`) or the final report (`high`), and questions about it are answered as below. At `low` the conversation follows, one item per message, oldest first when several wait. With `approvals: "plannotator"`, what steps 1-2 say goes into the page, not into the chat, and Approve there is **Open the PR**: [approvals.md](approvals.md), "Showing one".
 
 1. Start your message with the waiting line ([SKILL.md](../SKILL.md), "The waiting line"), then lead with the item id, the outcome sentence, and the page URL.
-2. Walk the developer through the seven steps in order, naming the step they should look at ("node 3 of step 3, Execution flow"): purpose and intent and where this PR sits, then the structure map, then the execution flow node by node with each `file:line`, then how it was built and why, then which tests prove which spec line, then the risks and what the reviewer found. Your message adds what the page cannot: how the pieces connect and why. Do not paste the page back into the chat.
+2. Walk the developer through the six sections in order, naming the place they should look at ("step 3 of section 3, Flow"): what is open, then what was promised and which tests prove it, then the execution flow step by step, then the guide chapter by chapter with each `file:line`, then what the reviewer found and the risks. Your message adds what the page cannot: how the pieces connect and why. Do not paste the page back into the chat.
 3. End the message with the four choices as a numbered list, in the developer's language: approve and open the PR · I have a question · something needs a fix · park it (**Open the PR (approve)** · **I have a question** · **Something needs a fix** · **Park it**). Then end your turn: no AskUserQuestion and no other tool call after this message (on the Claude app, start `sync.cjs --wait` before you write it). The developer answers in the chat, with a number or in their own words. Text written in the same message as an AskUserQuestion call may never reach the developer ([SKILL.md](../SKILL.md), "Asking without stalling"), so steps 1-3 are one message, and it is the last thing you write in the turn.
 
 ## Walkthrough inbox
 
-Use exact `path:line` entries in `qa[].refs`. If the cited line is in a flow excerpt, the page links to that line and highlights it even offline. Other references stay plain text. With sync running, the developer can copy the path or, for a connected Orca worktree, open the checked file. Do not promise an editor launch in the Claude app.
+Use exact `path:line` entries in `qa[].refs`. If the cited line is in a file the PR changed or in a flow excerpt, the page links to that line and highlights it even offline. Other references stay plain text. With sync running, the developer can copy the path or, for a connected Orca worktree, open the checked file. Do not promise an editor launch in the Claude app.
 
 At very low, low and medium the sync sends the Orca Run a "walkthrough feedback" question (a wake, not a worker question; no reply), or ends the Claude app's existing `--wait` with a walkthrough notice. Read the inbox on either notice. Without a Run or app wait, `node <hub>/sync.cjs --feedback --follow` waits for a request on runtimes that support background commands. A notice that fails is sent again every cycle, and the page says so meanwhile; a chat message wakes you too. Chat always works; keep the normal waiting line and choices. An offline page has no live controls. At very low the review before each commit stays ([code-review.md](code-review.md)); the walkthrough is asked and approved as at low.
 
@@ -135,8 +149,8 @@ After answering, end that message with the four choices again, as step 3 above d
 
 An answer that arrives while `askId` is empty (you replied `QUESTION:` and the worker's "walkthrough answered" has not arrived): record it in the log and reply to that next ask.
 
-- **Approved**: Compute the changed-lines hash ([review.md](review.md), "Changed-lines hash"): it must equal `reviewedDiff`; if it differs, the code moved after the review, so review again first. Then `state.js`, before the reply ([dashboard.md](dashboard.md), "When an answer arrives"): the hash as `walkDiff`, `walkApproved` `<id>-w<n>`, and a log line with the head SHA. No PR yet: item `active`, phases 5, an `ext` saying the walkthrough is approved and the PR is being opened ("Walkthrough approved, opening the PR"), and the item's `reply`; then reply `APPROVED: open the PR`. PR already open: item `pr`, phases 6, clear `walkPending` (its follow-up worker_done goes through SKILL.md, "After a green worker_done"), and set the item's `reply`; then reply `APPROVED`. The reply also carries the item's `pendingRebase`, if a parent moved meanwhile (merging.md; clear the field once sent). Without a PR the worker pushes and opens it (protocol rule 6d); the PR body carries the walkthrough's purpose and execution flow as Markdown (with `file:line`).
-- **Changes**: first item `active`; phases 3 when no PR is open (an open PR keeps its phases: the changed code is verified and reviewed again either way), an `ext` that names what they asked for, and the item's `reply`. Then reply `CHANGES: <each change, with file:line>`. The worker changes the code test-first (rules 4-5), writes walkthrough round `n+1` with `changes` filled, and asks "ready for review" again; the changed code is reviewed again before you show the new round. Show only what changed, then ask again.
+- **Approved**: Compute the changed-lines hash ([review.md](review.md), "Changed-lines hash", which names another base while a rebase is held): it must equal `reviewedDiff`; if it differs, the code moved after the review, so review again first. Then `state.js`, before the reply ([dashboard.md](dashboard.md), "When an answer arrives"): the hash as `walkDiff`, `walkApproved` `<id>-w<n>`, and a log line with the head SHA. No PR yet: item `active`, phases 5, an `ext` saying the walkthrough is approved and the PR is being opened ("Walkthrough approved, opening the PR"), and the item's `reply`; then reply `APPROVED: open the PR`. PR already open: item `pr`, phases 6, clear `walkPending` (its follow-up worker_done goes through SKILL.md, "After a green worker_done"), and set the item's `reply`; then reply `APPROVED`. The reply also carries the item's held rebase, if a parent moved meanwhile, and the edit before it changes `base` and `pendingRebase` ([merging.md](merging.md), "A held rebase"). Without a PR the worker pushes and opens it (protocol rule 6d); the PR body carries the walkthrough's purpose and execution flow as Markdown (with `file:line`).
+- **Changes**: first item `active`; phases 3 when no PR is open (an open PR keeps its phases: the changed code is verified and reviewed again either way), an `ext` that names what they asked for, and the item's `reply`. Then reply `CHANGES: <each change, with file:line>`, with a held rebase as for **Approved**. The worker changes the code test-first (rules 4-5), writes walkthrough round `n+1` with `changes` filled, and asks "ready for review" again; the changed code is reviewed again before you show the new round. Show only what changed, then ask again.
 - **Parked**: [cleanup.md](cleanup.md), "Parking or dropping an item": the item leaves the to-do list first, and then the worker gets `PARKED`.
 
 ## Changes after the approval

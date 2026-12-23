@@ -103,15 +103,27 @@ function lastAssistantText(read) {
   return texts.length ? flat(texts[texts.length - 1].text, 200) : null;
 }
 
+const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"];
+// The newest entry of each check: the same function as in scripts/checkswait.cjs, whose header says which entry that is. This
+// file is copied into the hub folder, so it cannot require the skill's scripts.
+function checks(rollup) {
+  const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
+  const newest = new Map();
+  rollup.filter(c => c && typeof c === "object").forEach(c => {
+    const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
+    const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
+    const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
+    const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
+    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
+    const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
+    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
+  });
+  return [...newest.values()];
+}
 function ciOf(rollup) {
-  let pass = 0, fail = 0, pending = 0;
-  for (const c of rollup || []) {
-    const st = c.__typename === "StatusContext" ? c.state : (c.status !== "COMPLETED" ? "PENDING" : c.conclusion);
-    if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(st)) pass++;
-    else if (!st || ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"].includes(st)) pending++;
-    else fail++; // FAILURE, ERROR, CANCELLED (blocks a required check), TIMED_OUT, ACTION_REQUIRED, STARTUP_FAILURE, STALE
-  }
-  return { ci: !(pass + fail + pending) ? "none" : fail ? "fail" : pending ? "pending" : "pass", pass, fail, pending };
+  const all = checks(rollup || []), pass = all.filter(c => PASSED.includes(c.result)).length, pending = all.filter(c => !c.result).length;
+  const fail = all.length - pass - pending; // FAILURE, ERROR, CANCELLED (blocks a required check), TIMED_OUT, ACTION_REQUIRED, STARTUP_FAILURE, STALE
+  return { ci: !all.length ? "none" : fail ? "fail" : pending ? "pending" : "pass", pass, fail, pending };
 }
 
 // Item ids in state.js; a task titled "<id>: <title>" (references/start.md, step 6) belongs to that item.
@@ -558,6 +570,21 @@ function roundData(id) {
   if (id !== d.item + "-w" + d.round || !/^[a-f0-9]{7,64}$/.test(d.head)) throw Error("invalid head");
   return d;
 }
+// The text of a line as the page shows it: from the diff file walkcheck wrote for this round at this head, its hunks and the
+// guide's own lines. undefined: the page shows no such line.
+function shownLine(id, d, file, line) {
+  let x;
+  try { x = JSON.parse(fs.readFileSync(path.join(HUB, "walkthroughs", id + ".diff.js"), "utf8").match(/^\s*window\.HUB_DIFF\s*=\s*([\s\S]*?);?\s*$/)[1]); } catch { return undefined; }
+  if (typeof x.head !== "string" || !x.head || !d.head.startsWith(x.head) && !x.head.startsWith(d.head)) return undefined;
+  let n = 0;
+  for (const l of arr(arr(x.files).find(f => f?.path === file)?.lines)) {
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    if (h) n = Number(h[1]);
+    else if (l[0] !== "-" && l[0] !== "\\") { if (n === line) return l.slice(1); n++; }
+  }
+  const part = arr(x.code).find(c => c?.file === file && line >= c.from && line < c.from + arr(c.lines).length);
+  return part ? part.lines[line - part.from] : undefined;
+}
 function messages() {
   if (!fs.existsSync(MAIL)) return [];
   return fs.readdirSync(MAIL).filter(f => /^[a-f0-9-]{36}\.json$/.test(f))
@@ -675,11 +702,14 @@ function walkRequest(req, res) {
       if (b.action === "read") return end(200, { mail: mail.map(m => late(MAIL, m.id) ? { ...m, late: true } : m), canOpen, ready: !!ready && !mail.length, level });
       const f = Number.isInteger(b.flow) ? arr(d.flow)[b.flow] : null;
       const file = f ? f.file : Number.isInteger(b.file) ? arr(d.files)[b.file]?.path : null;
-      const line = f ? b.line : 1;
+      const line = f || b.line != null ? b.line : 1;
+      // A line beside `file` is one of that changed file; without it the request is about the whole file.
+      const shown = !f && file && b.line != null ? shownLine(b.round, d, file, line) : undefined;
+      if (!f && b.line != null && shown === undefined) return end(400);
       if (b.flow != null && !f || b.file != null && !file || f && (!Number.isInteger(line) || line < 1 || !Number.isInteger(f.line) || line < f.line ||
           line >= Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length)) return end(400);
       // A saved form must not follow an index to a different file after a live refresh.
-      if (file && b.label != null && b.label !== (f ? file + ":" + line : file)) return end(409);
+      if (file && b.label != null && b.label !== (f || b.line != null ? file + ":" + line : file)) return end(409);
       if (b.action === "open") {
         if (!canOpen || !file || /^[-/]/.test(file) || file.split("/").includes("..")) return end(403);
         const root = fs.realpathSync(w.path), target = path.resolve(root, file);
@@ -701,7 +731,7 @@ function walkRequest(req, res) {
       if (mail.some(m => m.action === b.action && m.file === (file || undefined) &&
           (!file || m.line === line) && m.text === b.text.trim())) return end(200);
       const m = { id: crypto.randomUUID(), at: Date.now(), round: b.round, head: d.head, level, action: b.action,
-        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : undefined } : {}) };
+        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : shown } : {}) };
       fs.mkdirSync(MAIL, { recursive: true, mode: 0o700 });
       const tmp = path.join(MAIL, m.id);
       fs.writeFileSync(tmp, JSON.stringify(m), { flag: "wx", mode: 0o600 });

@@ -8,10 +8,12 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const { ROLLUPS, livePrs } = require("./helpers.cjs");
 
 const MERGECHECK = path.join(__dirname, "..", "skills", "hub", "scripts", "mergecheck.cjs");
 const DIFFHASH = path.join(__dirname, "..", "skills", "hub", "templates", "diffhash.cjs");
+const CHECKSWAIT = path.join(__dirname, "..", "skills", "hub", "scripts", "checkswait.cjs");
 const CODEREVIEW = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
 // Ignore the machine's git config (signing, hooks, default branch) so the run is the same locally and on CI.
 const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
@@ -165,6 +167,38 @@ test("a failed, cancelled, or running check refuses, and a pull request with no 
   assert.deepStrictEqual(refused(h.run()).lines, [`refused: a check of #41 failed or was cancelled: lint ok: N1 (#41) at ${h.first}: x ok: y [2Kok: z`]);
   h.gh({ statusCheckRollup: [] });
   ok(h.run());
+});
+
+// Three scripts read the rollup, and sync.cjs, copied into the hub folder, cannot share code with the other two. Every case is
+// asked in both orders: GitHub's order says nothing about which run is newer.
+test("a check counts by its newest run, and mergecheck.cjs, checkswait.cjs, and both channels' sync.cjs agree on it", async t => {
+  const h = setup(t), cases = Object.entries(ROLLUPS).flatMap(([name, c]) => [{ ...c, name }, { ...c, name: `${name} (reversed)`, rollup: [...c.rollup].reverse() }]);
+  const want = c => ({ pass: c.pass || [], fail: c.fail || [], open: c.open || [] }), wrong = [];
+  const same = (who, c, got, exp) => { if (JSON.stringify(got) !== JSON.stringify(exp)) wrong.push(`${who}, ${c.name}: ${JSON.stringify(got)}, not ${JSON.stringify(exp)}`); };
+  for (const channel of ["", "canary"]) {
+    const prs = livePrs(path.join(__dirname, "..", channel, "skills", "hub", "templates", "sync.cjs"), cases.map(c => c.rollup));
+    cases.forEach((c, i) => {
+      const { pass, fail, open } = want(c), { ci, ...n } = prs[i];
+      same(`${channel || "stable"} sync.cjs`, c, [ci, n.pass, n.fail, n.pending], [fail.length ? "fail" : open.length ? "pending" : "pass", pass.length, fail.length, open.length]);
+    });
+  }
+  const names = (out, re) => ((out.match(re) || [])[1] || "").split(", ").filter(Boolean).sort();
+  await Promise.all(cases.map(async (c, i) => { // side by side: this script asks gh alone, and each has an answer of its own
+    const { fail, open } = want(c), file = path.join(h.root, `rollup-${i}.json`);
+    fs.writeFileSync(file, JSON.stringify({ headRefOid: h.first, mergeStateStatus: "CLEAN", statusCheckRollup: c.rollup }));
+    // An open check is waited for: one question, and its timeout is over.
+    const [code, out] = await new Promise(done => execFile(process.execPath, [CHECKSWAIT, h.wt, "41", "--timeout-ms", open.length ? "1" : "20000"], { timeout: 30000,
+      env: { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: file, VERA_CHECKSWAIT_INTERVAL_MS: "5" } }, (e, stdout) => done([e ? e.code : 0, stdout])));
+    const failed = names(out, /^failed: (.*); at /).map(n => n.replace(/ \([A-Z]+\)$/, "")), waits = names(out, /not concluded: (.*)/).map(n => n.replace(/ [A-Z_]+$/, ""));
+    same("checkswait.cjs", c, [code, failed, waits], [open.length ? 3 : fail.length ? 1 : 0, open.length ? [] : fail, open]);
+  }));
+  for (const c of cases) {
+    const { fail, open } = want(c), code = fail.length || open.length ? 1 : 0;
+    h.gh({ statusCheckRollup: c.rollup });
+    const m = h.run();
+    same("mergecheck.cjs", c, [m.code, /^ok: /.test(m.out), names(m.out, /failed or was cancelled: (.*)/), names(m.out, /still runs: (.*)/)], [code, !code, fail, open]);
+  }
+  assert.deepStrictEqual(wrong, []);
 });
 
 test("a base or branch on GitHub that differs from state.js refuses, and so does a merged or closed PR", t => {
