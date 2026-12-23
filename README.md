@@ -83,7 +83,10 @@ claude plugin install vera@mco
 ```sh
 codex plugin marketplace add marpple/vera
 codex plugin add vera@mco
+codex features enable default_mode_request_user_input
 ```
+
+The last line lets the hub ask its questions one at a time in a prompt where you pick the answer, as in Claude Code. Codex calls that feature under development and says so when a session starts; without it the hub asks in the chat. In your next Codex session, trust Vera's hook when Codex asks to review hooks (or run `/hooks`): the hook reminds a hub of its steps after a compaction. Codex asks again after each update of Vera.
 
 **Other agents**, with the `skills` CLI:
 
@@ -135,7 +138,7 @@ The dashboard opens in an Orca tab, or in the Claude desktop app's browser pane,
 
 When something new lands on that to-do list, such as a walkthrough to approve, a merge to approve, a decision, or a worker's permission prompt, the hub's message about it starts with a line such as "Waiting for you: N1 walkthrough approval". Orca shows a notification when the hub's turn ends, with the start of that message as its text, and a click on it opens Orca. The hub shows no notification of its own, so each one comes from the app the hub runs in.
 
-In Claude Code the plugin also runs a hook after every compaction: it reminds the hub of the steps it takes after a compaction, which include trimming its log. The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
+The plugin also runs a hook after every compaction, in Claude Code and in Codex: it reminds the hub of the steps it takes after a compaction, which include trimming its log. The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
 
 ### Autonomy levels
 
@@ -192,6 +195,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 ### When something is stuck
 
 - **The hub stopped on a `missing:` line.** Fix what the line names and tell the hub: it runs the check again before it goes on.
+- **In Codex, the hub says a command ran inside the sandbox.** Orca and GitHub do not answer in there. Allow the hub's request to run it outside, or start the hub in a session whose settings let `orca`, `gh`, and `git` run outside the sandbox.
 - **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet. It may be asking you something, and their messages wait until you answer; or it may still be busy with other work.
 - **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume (`<hub>` is the hub folder, as in [Language](#language)).
 - **A worker waits at a permission prompt.** It comes first, in red, under **Working now** on the dashboard, and its **Open session** brings that worker's session up for you to answer.

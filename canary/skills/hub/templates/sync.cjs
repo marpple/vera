@@ -25,6 +25,9 @@
                                 state.js has been missing for 4 cycles, or sync.pid names another process
    node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
    node <hub>/sync.cjs --answered <id>...      mark page answers as handled (answers/<id>.json becomes <id>.done.json)
+   node <hub>/sync.cjs --start  the loop as a process of its own, its output added to sync.log: returns once it runs (or one
+                                already does); exit 1 when it ended at once. The hub starts it this way: an agent's command
+                                tool can end what a command left behind, nohup and & included (Codex does)
    node <hub>/sync.cjs --once   one cycle, no lock
    node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
                                 something for the hub, printing one line each, after its time: a VERA message newer than state.js
@@ -45,7 +48,7 @@ const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const crypto = require("crypto");
-const { execFile, execFileSync } = require("child_process");
+const { spawn, execFile, execFileSync } = require("child_process");
 
 const HUB = __dirname;
 const STATE = path.join(HUB, "state.js"), ARCHIVE = path.join(HUB, "archive.js"), LIVE = path.join(HUB, "live.js"), PID = path.join(HUB, "sync.pid"), PORT = path.join(HUB, "sync.port"), WAIT_PID = path.join(HUB, "wait.pid");
@@ -994,6 +997,28 @@ if (require.main !== module) {
   waitForWorkers(process.argv.includes("--now"));
 } else if (process.argv.includes("--once")) {
   syncOnce(true).then(() => process.exit(0));
+} else if (process.argv.includes("--start")) {
+  const named = () => { try { return Number(fs.readFileSync(PID, "utf8").trim()) || 0; } catch { return 0; } };
+  const running = () => { const pid = named(); return pid && isSync(pid) ? pid : 0; };
+  const other = running();
+  if (other) { console.log(`sync already running (pid ${other})`); process.exit(0); }
+  const log = path.join(HUB, "sync.log"), out = fs.openSync(log, "a");
+  // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
+  const child = spawn(process.execPath, [__filename], { detached: true, stdio: ["ignore", out, out] });
+  const by = Date.now() + 10000;
+  const end = (code, line) => { console.log(line); process.exit(code); };
+  const started = () => {
+    if (named() === child.pid) end(0, `started sync (pid ${child.pid})`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      const first = running(); // another start at the same moment came first
+      if (first) end(0, `sync already running (pid ${first})`);
+      end(1, `not started: the sync ended at once; its last output is in ${log}`);
+    }
+    if (Date.now() >= by) end(1, `not started: the sync (pid ${child.pid}) did not take sync.pid within 10 s; its output is in ${log}`);
+    setTimeout(started, 50);
+  };
+  child.on("error", e => end(1, `not started: ${oneLine(e.message, 120)}`));
+  started();
 } else if (process.argv.includes("--stop")) {
   // Stops this hub's running sync. A bare kill of the pid in sync.pid could end another program that got the pid after a reboot.
   // Returns once the sync has ended: one inside a call that blocks it (git, ps, each with a 5 s limit) runs its SIGTERM

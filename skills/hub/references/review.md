@@ -34,7 +34,7 @@ Run this skill's copy, never `<hub>/diffhash.cjs`: workers write in the hub fold
 
 ## Who
 
-The reviewer the developer chose in the standing choices. Default: a subagent you start in the background with your agent tool, using a code-review agent type when the session has one (for example `code-reviewer`), else a general-purpose one. Alternative: an Orca worker of a different agent (`worker-start --agent codex`, the brief below as its spec, told to change no file but its verdict file, with the brief's fallback for a sandbox that refuses the write) when the developer wants a second model to look. Either one runs with the model and effort from [worker-model.md](worker-model.md), "The reviewer".
+The reviewer the developer chose in the standing choices. Default: a subagent you start in the background with your agent tool, using a code-review agent type when the session has one (for example `code-reviewer`), else a general-purpose one; in Codex, by [codex.md](codex.md), "The reviewer", since its default hands the reviewer your conversation. Alternative: an Orca worker of another agent than the item's worker (`worker-start --agent codex`, or `--agent claude` for a Codex worker's item; the brief below as its spec, told to change no file but its verdict file, with the brief's fallback for a sandbox that refuses the write) when the developer wants a second model to look. Either one runs with the model and effort from [worker-model.md](worker-model.md), "The reviewer".
 
 ## Brief
 

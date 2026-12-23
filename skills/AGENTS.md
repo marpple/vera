@@ -29,6 +29,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | File | The hub reads it when |
 |------|-----------------------|
 | `claude-app.md` | it runs in the Claude desktop app: replaces every Orca command with the app's tools |
+| `codex.md` | its session is a Codex session: which of Codex's tools asks the developer, starts the reviewer, and runs a long command, and what the sandbox and the hook's trust change |
 | `start.md` | a new hub has passed step 1 of "Start or resume": steps 2-6, from the spec to the first workers; again for step 6 whenever it starts a worker from the loop, and after a compaction during those steps |
 | `handover.md` | step 3 of a new hub is done (the session that discussed the feature prepares the hub, and a fresh one runs it); a hub folder has no `state.js`; a running hub moves to another session or workspace; it is not the hub any more |
 | `allow-list.md` | it runs `allow.cjs write` for a worker: a worker's start at `medium` or `high`, a level change, and a resume |
@@ -50,7 +51,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 
 | File | Description |
 |------|-------------|
-| `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem; installs nothing |
+| `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem, or says that it ran inside Codex's sandbox, where Orca and GitHub do not answer; in Codex without `ORCA_TERMINAL_HANDLE` it gives the export for this terminal; installs nothing |
 | `latest.cjs` | Compares `VERSION` with `version` in `plugin.json` on `main` and prints one `update:` line, with the commands for this install, when `main` is newer; prints nothing otherwise, offline, or with `VERA_UPDATE_CHECK=0`; installs nothing |
 | `specreview.cjs` | Opens `spec.md` in Plannotator, when it is installed, for the developer to approve or annotate at `start.md` step 3, runs it detached, and reads the decision when the developer answers in the chat; prints `skipped:` without Plannotator; installs nothing |
 | `codereview.cjs` | At `very-low`, shows a worker's uncommitted change before each commit, in Plannotator's page when it is installed, records as a git tree what the developer approved, and checks that every commit of a branch was approved; on Orca a decision in the page wakes the hub; installs nothing |
@@ -74,7 +75,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `dashboard.html` | The dashboard page; draws `state.js` with `archive.js` under it, and `live.js` |
 | `walkthrough.html` | The walkthrough page for one round of one item; reads the item's place from `state.js` with `archive.js` under it |
 | `state.js` | The sample state; the only template the hub fills and then edits |
-| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs`. It shows no desktop notification: one from a script comes from Script Editor on macOS, not from the app the hub runs in |
+| `sync.cjs` | The live sync: worker activity, prompt waits, and CI into `live.js`; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs`; `--start` starts the loop as a process of its own, which outlives the command that started it in Codex too. It shows no desktop notification: one from a script comes from Script Editor on macOS, not from the app the hub runs in |
 | `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head |
 | `diffhash.cjs` | The changed-lines hash of a PR that the review and the merge compare |
 

@@ -768,7 +768,7 @@ test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs the
   // What every resume runs is written out in SKILL.md, so a resume reads start.md only for a step it names.
   const resume = skill.match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1];
   assert.match(resume, /Run `node <this skill's folder>\/scripts\/protocolhash\.cjs` \(with `--runtime claude-app` on the Claude app\)/);
-  assert.match(resume, /Start the sync \(`nohup node <hub>\/sync\.cjs >> <hub>\/sync\.log 2>&1 &`; it exits at once if it is already running\), open the dashboard tab \(`orca tab create --url "file:\/\/<hub>\/dashboard\.html" --split right --json`\)/);
+  assert.match(resume, /Start the sync \(`node <hub>\/sync\.cjs --start`; it changes nothing when one already runs\), open the dashboard tab \(`orca tab create --url "file:\/\/<hub>\/dashboard\.html" --split right --json`\)/);
   assert.match(resume, /with `orca worktree set --worktree path:<worker path> --parent-worktree path:<hubWorktree>`/);
   assert.match(startText(), /^Read this when a new hub has passed step 1 of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Start or resume"/m);
   assert.match(allowText(), /^Read this before you run `allow\.cjs write` for a worker/m);
@@ -1381,7 +1381,7 @@ test("merging.md refuses an approval that disagrees with the question, a wish, a
 test("SKILL.md forbids ending a sync.cjs process by any means, and gives --stop for this hub's sync", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
-  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data until that hub starts it again, and after a reboot the pid in `sync\.pid` can belong to another program \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, then start it as "Resume" does \|/);
+  assert.match(mistakes, /\| Ending a `sync\.cjs` process yourself, by any means \(`pkill`, `killall`, `kill`\), such as to restart a sync that seems stale: a pattern such as `sync\.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data until that hub starts it again, and after a reboot the pid in `sync\.pid` can belong to another program \| `node <hub>\/sync\.cjs --stop`, which ends only this hub's sync; to restart it, run that, copy `sync\.cjs` from `templates\/` again, then start it as "Resume" does \|/);
 });
 
 // A reviewer finding that is a product question is the hub's to decide at high, as every product decision is there; and
