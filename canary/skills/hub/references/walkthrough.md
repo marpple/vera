@@ -65,7 +65,7 @@ window.HUB_WALK = {
   risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
   unverified: [ "<what is not verified, and why>" ],
   followups: [ "<follow-up work>" ],
-  files: [ /* one row per line of `git diff --numstat --no-renames origin/<base>...HEAD` (a moved file is two rows: removed
+  files: [ /* one row per line of `git diff --numstat --no-renames --diff-algorithm=myers --ignore-submodules=none origin/<base>...HEAD` (a moved file is two rows: removed
               and added); walkcheck compares with exactly that */
     { path: "<repo path>", added: <n>, removed: <n>, role: "<its role, a few words>" } ],
   qa: [ /* { q, a, refs: ["file:line"] }: the hub and the worker append here, newest last; a new round copies the previous round's */ ],

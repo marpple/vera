@@ -212,7 +212,7 @@ index 1bdcabd..024f7e7 100644
     - `phases`, from the old order (… verified 3, walkthrough approved 4, pr-open 5, ci-green 6, reviewed 7, merged 8) to the new one (… verified 3, reviewed 4, walkthrough approved 5, pr-open 6, ci-green 7, merged 8): 0-3, 7, and 8 stay; old 4 becomes 5, old 5 becomes 6, old 6 becomes 7. An item moved this way (old 4, 5, or 6) passed the review's place without a review: set `reviewPending: true` (the dashboard marks the review box late and holds its merge approval).
     - An item whose walkthrough was approved: set `walkApproved` to its `walkthrough`.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index acce95a..461711a 100644
+index 942b25a..62fb861 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -8,7 +8,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -2218,7 +2218,7 @@ index a5a20bd..cce373e 100644
    };
    loop();
 diff --git a/skills/hub/templates/walkcheck.cjs b/skills/hub/templates/walkcheck.cjs
-index df7c666..1dd593c 100644
+index da7b4f9..5cbbd00 100644
 --- a/skills/hub/templates/walkcheck.cjs
 +++ b/skills/hub/templates/walkcheck.cjs
 @@ -4,9 +4,12 @@
@@ -2235,7 +2235,7 @@ index df7c666..1dd593c 100644
  const { execFileSync } = require("child_process");
  
  const [file, wt, base] = process.argv.slice(2);
-@@ -101,7 +104,70 @@ for (const n of nodes) {
+@@ -113,7 +116,70 @@ for (const n of nodes) {
  }
  for (const l of objs(map.links, "map.links")) for (const end of [l.from, l.to]) if (!ids.has(end)) problems.push(`map: link ${l.from} → ${l.to} names ${JSON.stringify(end)}, which is not a node id`);
  
@@ -2305,18 +2305,18 @@ index df7c666..1dd593c 100644
 +
 +// 8. files equals the diff against the base, path by path and count by count.
  const diff = new Map();
- for (const row of git("diff", "--numstat", "--no-renames", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
+ for (const row of gitWith(DIFF_CONF, ...DIFF, "--numstat", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
    const [a, r, p] = row.split("\t");
-@@ -117,7 +183,7 @@ for (const p of listed.keys()) if (!diff.has(p)) problems.push(`files: ${p} is l
+@@ -129,7 +195,7 @@ for (const p of listed.keys()) if (!diff.has(p)) problems.push(`files: ${p} is l
  
  if (problems.length) { console.log(problems.join("\n")); process.exit(1); }
  
 -// 7. The per-file diff, from git and never by hand. A file with more than MAX_LINES diff lines is listed without its lines.
 +// 9. The per-file diff, from git and never by hand. A file with more than MAX_LINES diff lines is listed without its lines.
  const MAX_LINES = 800;
- const raw = git("diff", "--no-ext-diff", "--no-color", "--no-renames", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", `${base}...HEAD`);
+ const raw = gitWith(DIFF_CONF, ...DIFF, ...PATCH, `${base}...HEAD`);
  const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
-@@ -134,7 +200,7 @@ const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
+@@ -146,7 +212,7 @@ const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
  });
  const out = file.replace(/\.js$/, "") + ".diff.js";
  try {
