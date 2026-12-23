@@ -16,6 +16,8 @@
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
+//   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
+//     stop-list steps, and a merge approval whose mergeAsked is not the item's head;
 //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
 //     that does not start with window.HUB_STATE = {;
@@ -130,6 +132,7 @@ function standing(S, src) {
     if (T[k] !== S[k]) out.push(`warn: ${k}: the compaction hook reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
   }
   const live = new Set(objs(S.workers).filter(w => w.tone !== "done").map(w => String(w.item)));
+  const own = new Set(objs(S.lanes).filter(lane => lane.countsAsPr).flatMap(lane => objs(lane.items))); // another owner's item has no merge row
   for (const item of objs(S.lanes).flatMap(lane => objs(lane.items)).filter(item => named(item.id))) {
     const id = item.id;
     if (item.status === "ready" && !item.reviewedDiff && !item.reviewPending) out.push(`warn: ${id}: it is ready with no reviewedDiff, and reviewPending is not set`);
@@ -137,9 +140,14 @@ function standing(S, src) {
     for (const k of ["reviewedDiff", "walkDiff"]) {
       if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
     }
+    if (own.has(item) && item.status === "ready" && item.base === "main" && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: the page shows no Merge button until the edit that goes with your approval message sets it`);
     if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
   }
   if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
+  for (const d of objs(S.decisions)) {
+    if (d.status === "open" && d.options && !(Array.isArray(d.options) && d.options.every(o => typeof o === "string" && o))) out.push(`warn: ${d.id || "decisions"}: its options are not a list of texts: the page draws a button only for a text`);
+    if (d.status === "open" && d.chat && !["data", "money", "secrets"].includes(d.chat)) out.push(`warn: ${d.id || "decisions"}: chat is ${show(d.chat)}, which names no stop-list step ("data", "money", "secrets"): the page shows no button, and a click does nothing. Remove it, unless the decision asks for one of the three`);
+  }
   if (S.approvals && !["plannotator", "chat"].includes(S.approvals)) out.push(`warn: approvals: it is ${show(S.approvals)}, not "plannotator", "chat", or "": the developer counts as not asked`);
   list(S.workers).forEach((w, n) => { if (isObj(w) && !("tone" in w)) out.push(`warn: workers[${n}]: it has no tone`); });
   return out;

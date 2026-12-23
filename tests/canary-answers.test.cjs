@@ -23,10 +23,10 @@ const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "l
 // A hub folder with the preview's sync.cjs running in loop mode, and an `orca` on PATH that only records what it was asked.
 async function hub(t, s) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-answers-")));
-  const dir = path.join(top, "hub"), bin = path.join(top, "bin"), calls = path.join(top, "orca-calls");
+  const dir = path.join(top, "hub"), bin = path.join(top, "bin"), calls = path.join(top, "orca-calls"), refuse = path.join(top, "refuse");
   fs.mkdirSync(dir);
   fs.mkdirSync(bin);
-  for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\necho '{}'\n`, { mode: 0o755 });
+  for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\nif [ "$2" = send ] && [ -f "${refuse}" ]; then echo "runtime unavailable" >&2; exit 1; fi\necho '{}'\n`, { mode: 0o755 });
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const write = next => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(next)};\n`);
   write(s);
@@ -54,7 +54,8 @@ async function hub(t, s) {
   });
   const run = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env });
   const feedback = () => JSON.parse(run("--feedback"));
-  return { dir, write, live, post, run, feedback, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
+  const refuseSends = on => on ? fs.writeFileSync(refuse, "") : fs.rmSync(refuse, { force: true });
+  return { dir, write, live, post, run, feedback, refuseSends, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
 }
 
 const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", ...o });
@@ -81,10 +82,10 @@ test("an option clicked on an open decision is saved once, listed for the hub, a
 });
 
 test("an answer is refused without the token, from another site, for a to-do that is not open, and for an option the decision does not have", async t => {
-  const h = await hub(t, state({ decisions: [decision(), decision({ id: "K2", status: "answered" }), decision({ id: "K3", chat: true }), decision({ id: "PLAN" })] }));
+  const h = await hub(t, state({ decisions: [decision(), decision({ id: "K2", status: "answered" }), decision({ id: "K3", chat: "money" }), decision({ id: "K4", chat: true })] }));
   assert.strictEqual((await h.post({ token: "0".repeat(32), kind: "decision", ref: "K1", option: "Ten" })).status, 403);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" }, { origin: "https://example.com" })).status, 403);
-  for (const ref of ["K2", "K3", "PLAN", "K9"])
+  for (const ref of ["K2", "K3", "K4", "K9"])
     assert.deepStrictEqual(await h.post({ kind: "decision", ref, option: "Ten" }).then(x => [x.status, x.body.why]), [409, "gone"], ref);
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K1", option: "Thirty" }).then(x => [x.status, x.body.why]), [409, "changed"]);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1" })).status, 400);
@@ -92,6 +93,96 @@ test("an answer is refused without the token, from another site, for a to-do tha
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1", text: "x".repeat(2001) })).status, 400);
   assert.deepStrictEqual(h.feedback(), []);
   assert.ok(!fs.existsSync(path.join(h.dir, "answers")), "nothing was saved");
+});
+
+// One try was all a click had: when Orca refused it, the row said "sent" and the hub slept.
+test("a click whose notice fails is told to the hub again until it goes through, and the page says so meanwhile", async t => {
+  const h = await hub(t, state({ decisions: [decision(), decision({ id: "K2" })] }));
+  const sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send"));
+  h.refuseSends(true);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
+  await until("a second try", () => sends().length >= 2);
+  await until("the page to say it", () => h.live()?.answers?.[0]?.late === true);
+  h.refuseSends(false);
+  await until("the notice to go through", () => h.live()?.answers?.length === 1 && !h.live().answers[0].late);
+  const n = sends().length;
+  assert.ok(sends().every(l => l.includes("K1: page answer")));
+  await new Promise(r => setTimeout(r, 500));
+  assert.strictEqual(sends().length, n, "one that went through is not sent again");
+  // An answer the hub has read already needs no notice.
+  h.refuseSends(true);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K2", option: "Ten" })).status, 201);
+  await until("its first try", () => sends().length > n);
+  assert.strictEqual(h.feedback().length, 2);
+  await new Promise(r => setTimeout(r, 300));
+  const read = sends().length;
+  await new Promise(r => setTimeout(r, 500));
+  assert.strictEqual(sends().length, read);
+  assert.ok(!h.live().answers.some(a => a.late));
+});
+
+test("a click whose mark cannot be written wakes the hub once, not without end", { skip: process.getuid && process.getuid() === 0 ? "root writes anywhere" : false }, async t => {
+  const h = await hub(t, state({ decisions: [decision()] })), sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send")).length;
+  h.refuseSends(true);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
+  await until("the first try", () => sends());
+  fs.chmodSync(path.join(h.dir, "answers"), 0o500);
+  try {
+    h.refuseSends(false);
+    await until("the notice to go through", () => h.live()?.answers?.length === 1 && !h.live().answers[0].late);
+    const n = sends();
+    await new Promise(r => setTimeout(r, 600));
+    assert.strictEqual(sends(), n);
+  } finally { fs.chmodSync(path.join(h.dir, "answers"), 0o700); } // or the hub's folder could not be removed
+});
+
+test("a walkthrough request the hub has read is not told again", async t => {
+  const h = await hub(t, state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })] })), sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send")).length;
+  h.refuseSends(true);
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  fs.mkdirSync(path.join(h.dir, "walk-feedback"));
+  const id = "0a1b2c3d-0000-4000-8000-000000000001";
+  fs.writeFileSync(path.join(h.dir, "walk-feedback", `${id}.json`), JSON.stringify({ id, at: Date.now(), round: "N1-w1", head: "d4e5f6a", level: "low", action: "proceed", diff: "aa", text: "ok" }));
+  await until("a try", () => sends());
+  await until("the page to say it", () => h.live()?.walkAsked?.N1?.late === true);
+  assert.strictEqual(h.feedback()[0].id, id);
+  await until("the page to stop saying it", () => h.live()?.walkAsked?.N1 && !h.live().walkAsked.N1.late);
+  const n = sends();
+  await new Promise(r => setTimeout(r, 500));
+  assert.strictEqual(sends(), n);
+});
+
+test("options that are numbers or one text have buttons that work", async t => {
+  const h = await hub(t, state({ decisions: [decision({ options: [10, 20] }), decision({ id: "K2", options: "Yes" })] }));
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "20" })).status, 201);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K2", option: "Yes" })).status, 201);
+  assert.deepStrictEqual(h.feedback().map(a => [a.option, a.stale]), [["20", undefined], ["Yes", undefined]]);
+});
+
+// The plan was left out of the buttons for a review page that never existed: its options were drawn, and a click did nothing.
+test("the work plan is approved by its first option, only as the page showed it, and changed in words", async t => {
+  const plan = decision({ id: "PLAN", text: "Start with this plan?", options: ["Start with this plan", "Change the plan"], recommend: "Start with this plan", items: ["N1", "N2"] });
+  const items = [item("N1"), item("N2", { after: ["N1"] })], s = o => state({ items, decisions: [plan], ...o });
+  const h = await hub(t, s());
+  // planOf as the page has it: what the page shows and what the sync reads must give the same words.
+  const src = read("canary", "skills", "hub", "templates", "dashboard.html").match(/^const planOf = [^\n]*$/m)[0];
+  const planOf = vm.runInNewContext(`${src}; planOf`), shown = planOf(s());
+  for (const body of [{ option: "Start with this plan" }, { option: "Start with this plan", plan: planOf(s({ items: [items[1], items[0]] })) }, { option: "Change the plan", plan: shown }])
+    assert.deepStrictEqual(await h.post({ kind: "decision", ref: "PLAN", ...body }).then(x => [x.status, x.body.why]), [409, "changed"], JSON.stringify(body));
+  assert.strictEqual((await h.post({ kind: "decision", ref: "PLAN", option: "Start with this plan", plan: shown }, { origin: "null" })).status, 201);
+  await until("the wake", () => h.calls().includes("PLAN: page answer"));
+  assert.deepStrictEqual(h.feedback().map(a => [a.kind, a.ref, a.option, a.stale]), [["decision", "PLAN", "Start with this plan", undefined]]);
+  // What the plan message tells beside the ids counts too: an outcome, a lane's name, and how many workers run at a time.
+  for (const o of [{ items: [item("N1", { ext: "Also deletes old accounts" }), items[1]] }, { top: { workerCap: 6 } }, { top: { lanes: [{ name: "Another lane", countsAsPr: true, items }] } }]) {
+    h.write(s(o));
+    assert.strictEqual(h.feedback()[0].stale, "the plan changed", JSON.stringify(o));
+  }
+  // The hub planned again before it read the click: the approval is not one of the new plan.
+  h.write(s({ items: [...items, item("N3")] }));
+  assert.strictEqual(h.feedback()[0].stale, "the plan changed");
+  assert.strictEqual((await h.post({ kind: "decision", ref: "PLAN", text: "Put N3 first.", plan: planOf(s({ items: [...items, item("N3")] })) })).status, 201, "a stale click does not hold the row");
+  assert.deepStrictEqual(h.feedback().map(a => [a.text, a.stale]), [["Put N3 first.", undefined]]);
 });
 
 test("a merge click names the head it saw, goes stale when the head moves, and leaves the list when the item is merged", async t => {
@@ -126,6 +217,9 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
   const round = (id, o) => fs.writeFileSync(path.join(h.dir, "walkthroughs", `${id}.js`), `window.HUB_WALK = ${JSON.stringify({ item: id.split("-w")[0], round: 1, ...o })};\n`);
   round("N1-w1", { head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] });
   round("N2-w1", { head: "1234567", review: [{ verdict: "CHANGES", head: "1234567" }] });
+  // The dashboard draws the button only for a round the sync would take.
+  await until("live.js to name the round", () => h.live()?.walkReady?.length);
+  assert.deepStrictEqual(h.live().walkReady, ["N1"]);
   assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w0" })).status, 409, "another round than the one the page showed");
   assert.strictEqual((await h.post({ kind: "walk", ref: "N2", round: "N2-w1" })).status, 409, "not passed by the reviewer");
   assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
@@ -188,17 +282,41 @@ test("a need is marked done and a blocked item takes the developer's words", asy
 
 test("the preview's dashboard has the answer controls in both locales, and Stable has none", () => {
   const canary = read("canary", "skills", "hub", "templates", "dashboard.html"), stable = read("skills", "hub", "templates", "dashboard.html");
-  const keys = ["ansHow", "ansSay", "ansSayBlocked", "ansSayCode", "ansSend", "ansDone", "ansWalk", "ansMerge", "ansSent", "ansWait", "ansFail", "ansGone", "ansQuestions"];
+  const keys = ["ansHow", "ansSay", "ansSayBlocked", "ansSayCode", "ansSend", "ansDone", "ansWalk", "ansMerge", "ansSent", "ansWait", "ansFail", "ansGone", "ansQuestions", "ansSaved", "ansLate", "decChat"];
+  assert.match(canary, /list\(L && L\.walkReady\)\.includes\(i\.id\) \? answer\("walk"/);
+  assert.match(canary, /optsOf\(d\)\.map\(o => `<span class="opt chat">/, "an option without a button never looks like one");
   for (const k of keys) assert.strictEqual(canary.split(`${k}:`).length - 1, 2, `${k} in ko and en`);
   assert.match(canary, /\/answer`/);
+  // Every to-do's id is drawn in one size: PLAN had a small text of its own beside Q1.
+  assert.doesNotMatch(canary, /\.stub\.long|stub\$\{/);
+  assert.match(canary, /<span class="stub"><b>\$\{/);
   for (const text of [stable, read("skills", "hub", "templates", "sync.cjs")]) assert.doesNotMatch(text, /data-ans|\/answer|answers\//);
   const walk = read("canary", "skills", "hub", "references", "walkthrough.md");
   assert.match(walk, /^## Answers from the pages$/m);
   assert.match(walk, /A click is the developer's answer, as binding as the same words typed in the chat, a merge approval included/);
-  assert.match(walk, /carries `chat: true`/);
+  assert.match(walk, /carries `chat` with the step's name, `"data"`, `"money"`, or `"secrets"`[^\n]*No other decision carries it/);
+  assert.match(walk, /`decision` with the `ref` `PLAN`/);
   assert.match(walk, /`decision` with a `ref` of `CODE-<item-id>` \(`very-low`\)/);
   const page = read("canary", "skills", "hub", "templates", "walkthrough.html");
-  for (const k of [' merge:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
+  for (const k of [' merge:"', ' late:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
   assert.match(page, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);
   assert.match(read("canary", "skills", "hub", "SKILL.md"), /Do not use AskUserQuestion for them: its open menu holds your turn/);
+});
+
+// A hub in Codex marked an ordinary product question chat: true, and its row had no button (2026-12-23).
+test("the preview's statecheck.cjs names a to-do the page would show without its button, and Stable's does not", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canary-statecheck-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ready = item("N1", { status: "ready", phases: 7, pr: 41, head: "d4e5f6a", reviewPending: false, reviewedDiff: "a".repeat(40) });
+  const warns = (channel, s) => {
+    fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ updatedAt: "2026-12-23 10:00", ...s })};\n`);
+    return execFileSync(process.execPath, [path.join(ROOT, channel, "skills", "hub", "scripts", "statecheck.cjs"), dir, "--resume"], { encoding: "utf8" }).split("\n").filter(l => l.startsWith("warn:")).map(l => l.split(": ").slice(1, 3).join(": "));
+  };
+  const s = state({ items: [ready], decisions: [decision({ chat: true }), decision({ id: "K2", chat: "money" }), decision({ id: "K3", chat: true, status: "answered" })] });
+  assert.deepStrictEqual(warns("canary", s), ["N1: it waits for the merge approval, and mergeAsked is not its head", "K1: chat is true, which names no stop-list step (\"data\", \"money\", \"secrets\")"]);
+  assert.deepStrictEqual(warns(".", s), []);
+  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }] })), []);
+  assert.deepStrictEqual(warns("canary", state({ items: [ready], top: { autonomy: "high" } })), []);
+  assert.deepStrictEqual(warns("canary", state({ top: { lanes: [{ name: "Other", countsAsPr: false, items: [ready] }] } })), [], "another owner's item has no merge row");
+  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [{ label: "Ten" }] }), decision({ id: "K2", options: "Yes", status: "answered" })] })), ["K1: its options are not a list of texts"]);
 });
