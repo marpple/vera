@@ -721,6 +721,24 @@ test("at high the Codex rules refuse what medium asks about but rm, and ask abou
   assert.deepStrictEqual(gaps, CODEX_GAPS, "a named gap changed at high");
 });
 
+// Protocol rule 4 (worker-spec.md) sets production code aside with commands a worker runs at every level. What asks a Claude
+// Code worker even at high is an edit under .git and an rm it cannot judge, so the recovery holds neither.
+test("at high nothing asks about the recovery of protocol rule 4, and nothing refuses it", () => {
+  const spec = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "worker-spec.md"), "utf8");
+  const recovery = spec.split("\n").find((line) => line.includes("Recovery, not an option"));
+  const cmds = [...recovery.matchAll(/`((?:git|test|rm|mv) [^`]+)`/g)].flatMap((m) => [m[1], ...m[1].split(" && ")]);
+  assert.ok(cmds.some((cmd) => cmd.includes("<files>")), "no command names the files");
+  const l = lab();
+  assert.strictEqual(l.run("write", l.wt, "high").code, 0);
+  const p = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions, rules = codexRules(fs.readFileSync(codexFiles(l.wt).rules, "utf8"));
+  assert.ok(p.allow.includes("Bash"));
+  for (const cmd of cmds) {
+    assert.deepStrictEqual([...p.ask, ...p.deny].filter((r) => matches(r, cmd)), [], cmd);
+    assert.strictEqual(decide(rules, cmd), null, cmd);
+    assert.doesNotMatch(cmd, /\brm |\.git\b/, cmd);
+  }
+});
+
 const hasCodex = spawnSync("codex", ["--version"], { encoding: "utf8" }).status === 0;
 test("the real Codex matcher gives every command in both tables the same decision", { skip: !hasCodex && "codex is not on PATH" }, async () => {
   for (const [level, want] of [["medium", CODEX_WANT], ["high", CODEX_WANT_HIGH]]) await realCodex(level, want);

@@ -539,7 +539,7 @@ test("Codex workers get the allow list, push only in the forms their prefix rule
     "step 6 writes the allow list for Claude workers only");
   const rule13 = read(path.join(refDir, "worker-spec.md")).split("\n").find((l) => l.startsWith("13. ")) || "";
   assert.match(rule13, /As a Codex worker[^.]*`git push -u origin HEAD` in place of the bare `git push` in rules 6d, 6e and 11, and `git push --force-with-lease` after a rebase/);
-  assert.match(read(path.join(refDir, "cleanup.md")), /':!\.codex\/rules\/vera-hub\.rules'/);
+  assert.match(read(path.join(refDir, "cleanup.md")), /reset -q -- \.claude\/settings\.local\.json \.codex\/rules\/vera-hub\.rules/);
 });
 
 test("the Codex rules are described as prefixes that also allow what follows, and refusals go to the developer", () => {
