@@ -194,7 +194,8 @@ test("the hub asks once whether approvals open in Plannotator, only where it is 
   const a = doc("references/approvals.md");
   assert.match(a, /- `ok:`: Plannotator is on this machine\. Ask, once for this hub:/);
   assert.match(a, /"Always in Plannotator" \(recommended\)/);
-  assert.match(a, /- `missing:`: ask nothing, show every approval in the chat, and leave the field `""`\./);
+  // Without Plannotator there is nothing to choose: the install offer is a question of its own (skill-text.test.cjs).
+  assert.match(a, /- `missing:`: do not ask this question\. Show every approval in the chat, leave the field `""`, and offer the install as below\./);
   assert.match(a, /A hub that was started before this question existed asks it right before the next approval\./);
   assert.match(a, /A skipped or unclear answer is `"chat"`\./);
   const start = doc("references/start.md");
