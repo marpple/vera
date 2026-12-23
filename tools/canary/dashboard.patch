@@ -37,7 +37,7 @@ index 9de1644..fab2027 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..61846c3 100644
+index 006f329..2a772ad 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -470,9 +470,9 @@ index 006f329..61846c3 100644
 +    ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: S.runtime === "claude-app" ? T.waitHowApp : T.waitHow })),
 +    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => n.text).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
 +    ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}`,
-+      opts: optsOf(d).map(o => `<span class="opt chat">${esc(o)}${o === d.recommend ? T.recommend : ""}</span>`).join(""),
++      opts: optsOf(d).map(o => `<span class="opt chat">${esc(o)}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
 +      how: canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
-+      act: clickable(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `${esc(o)}${o === d.recommend ? T.recommend : ""}`, rec: o === d.recommend, label: o, body: { option: o } })) }) : null })),
++      act: clickable(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `${esc(o)}${o === String(d.recommend) ? T.recommend : ""}`, rec: o === String(d.recommend), label: o, body: { option: o } })) }) : null })),
 +    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : T.walkHow, act: !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough }) }) : null })),
 +    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: mergeStop(i) || T.mergeHow(esc(i.id)), act: !mergeStop(i) && !changedAfter(i) && okId(i.id) && i.head && i.mergeAsked === i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
 +    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
@@ -556,7 +556,7 @@ index 006f329..61846c3 100644
    const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).slice(0, 6).map(r => refLink(r.href, r.label))];
    const sync = S.closed ? `<span class="pill idle">${T.syncDone}</span>`
      : liveMissing ? `<span class="pill idle">${T.syncOff}</span>`
-@@ -540,40 +663,72 @@ function render() {
+@@ -540,40 +663,74 @@ function render() {
    const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
    const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
    // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
@@ -578,7 +578,7 @@ index 006f329..61846c3 100644
    const asks = todoN
 -    ? `<div class="ask"><b>${T.askHead(esc(S.owner))}</b>${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map(t => `<li><span class="pill bad">${t.kind}</span> ${t.text}${t.links ? ` · ${t.links}` : ""}${t.opts ? `<div class="opts">${t.opts}</div>` : ""}<div class="how">${t.how}</div></li>`).join("")}</ol>` : ""}</div>`
 -    : allMerged || S.closed ? "" : `<div class="ask calm"><b>${T.calm(esc(S.owner))}</b></div>`;
-+    ? `<div class="requests" id="requests">${band("ask", T.askHead(esc(S.owner)) + " · " + todoN)}${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && t.act.how === T.ansWait ? ` ${T.ansWait}` : ""}${t.tail || ""}</div></div></li>`).join("")}</ol>` : ""}</div>`
++    ? `<div class="requests" id="requests">${band("ask", T.askHead(esc(S.owner)) + " · " + todoN)}${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail || ""}</div></div></li>`).join("")}</ol>` : ""}</div>`
 +    : "";
  
 -  app.innerHTML = `${prog}
@@ -626,12 +626,14 @@ index 006f329..61846c3 100644
 +  clearHeader();
 +  fitIds();
 +}
-+// A to-do's id keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit.
++// A to-do's id keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
++// that would shrink below 12 px wraps instead.
 +function fitIds() {
 +  for (const b of app.querySelectorAll("ol.todo .stub b")) {
-+    b.style.fontSize = "";
-+    const room = b.parentNode.clientWidth - 4; // its padding
-+    if (b.offsetWidth > room) b.style.fontSize = Math.max(12, Math.floor(36 * room / b.offsetWidth)) + "px";
++    Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
++    const size = Math.floor(36 * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
++    if (size < 36) b.style.fontSize = Math.max(12, size) + "px";
++    if (size < 12) Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "1.3" });
 +  }
  }
 +// A jump inside the page lands below the fixed header, not under it. The header's height follows the window's width.
@@ -643,7 +645,7 @@ index 006f329..61846c3 100644
  
  tick();
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
-@@ -586,6 +741,46 @@ document.addEventListener("click", e => {
+@@ -586,6 +743,46 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
      .catch(() => { b.textContent = T.openFail; });
  });

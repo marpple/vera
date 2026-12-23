@@ -318,5 +318,6 @@ test("the preview's statecheck.cjs names a to-do the page would show without its
   assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }] })), []);
   assert.deepStrictEqual(warns("canary", state({ items: [ready], top: { autonomy: "high" } })), []);
   assert.deepStrictEqual(warns("canary", state({ top: { lanes: [{ name: "Other", countsAsPr: false, items: [ready] }] } })), [], "another owner's item has no merge row");
-  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [{ label: "Ten" }] }), decision({ id: "K2", options: "Yes", status: "answered" })] })), ["K1: its options are not a list of texts"]);
+  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [{ label: "Ten" }] }), decision({ id: "K2", options: "Yes", status: "answered" })] })), ["K1: one of its options is not a text"]);
+  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [10, 20] }), decision({ id: "K2", options: "Yes" })] })), [], "a number and a single text get a button");
 });

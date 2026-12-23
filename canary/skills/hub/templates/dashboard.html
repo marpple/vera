@@ -525,9 +525,9 @@ function render() {
     ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: S.runtime === "claude-app" ? T.waitHowApp : T.waitHow })),
     ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => n.text).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}`,
-      opts: optsOf(d).map(o => `<span class="opt chat">${esc(o)}${o === d.recommend ? T.recommend : ""}</span>`).join(""),
+      opts: optsOf(d).map(o => `<span class="opt chat">${esc(o)}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
-      act: clickable(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `${esc(o)}${o === d.recommend ? T.recommend : ""}`, rec: o === d.recommend, label: o, body: { option: o } })) }) : null })),
+      act: clickable(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `${esc(o)}${o === String(d.recommend) ? T.recommend : ""}`, rec: o === String(d.recommend), label: o, body: { option: o } })) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : T.walkHow, act: !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough }) }) : null })),
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: mergeStop(i) || T.mergeHow(esc(i.id)), act: !mergeStop(i) && !changedAfter(i) && okId(i.id) && i.head && i.mergeAsked === i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
@@ -679,7 +679,7 @@ function render() {
   const figs = `<div class="figs"><span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div>`;
   const hero = !prs.length ? "" : `<div class="hero"><b class="pct" aria-hidden="true">${esc(pct)}%</b>${figs}${todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 5 ? esc(first.id) + " · " : ""}${first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : ""}${prog}</div>`;
   const asks = todoN
-    ? `<div class="requests" id="requests">${band("ask", T.askHead(esc(S.owner)) + " · " + todoN)}${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && t.act.how === T.ansWait ? ` ${T.ansWait}` : ""}${t.tail || ""}</div></div></li>`).join("")}</ol>` : ""}</div>`
+    ? `<div class="requests" id="requests">${band("ask", T.askHead(esc(S.owner)) + " · " + todoN)}${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail || ""}</div></div></li>`).join("")}</ol>` : ""}</div>`
     : "";
 
   app.innerHTML = `<header class="top"><div class="identity">${identity ? `<b>${esc(identity)}</b><span>/</span>` : ""}${esc(S.title)}</div>
@@ -716,12 +716,14 @@ ${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>
   clearHeader();
   fitIds();
 }
-// A to-do's id keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit.
+// A to-do's id keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
+// that would shrink below 12 px wraps instead.
 function fitIds() {
   for (const b of app.querySelectorAll("ol.todo .stub b")) {
-    b.style.fontSize = "";
-    const room = b.parentNode.clientWidth - 4; // its padding
-    if (b.offsetWidth > room) b.style.fontSize = Math.max(12, Math.floor(36 * room / b.offsetWidth)) + "px";
+    Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
+    const size = Math.floor(36 * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
+    if (size < 36) b.style.fontSize = Math.max(12, size) + "px";
+    if (size < 12) Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "1.3" });
   }
 }
 // A jump inside the page lands below the fixed header, not under it. The header's height follows the window's width.

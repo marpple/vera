@@ -110,7 +110,7 @@ index 8e5a62e..81760b5 100644
  
  The developer may ask as many questions as they need, in any order, before the approval and after it (the page stays open to them until the merge). For each:
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
-index c661582..a94b21c 100644
+index c661582..b3adba1 100644
 --- a/skills/hub/scripts/statecheck.cjs
 +++ b/skills/hub/scripts/statecheck.cjs
 @@ -16,6 +16,8 @@
@@ -139,7 +139,7 @@ index c661582..a94b21c 100644
    }
    if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
 +  for (const d of objs(S.decisions)) {
-+    if (d.status === "open" && d.options && !(Array.isArray(d.options) && d.options.every(o => typeof o === "string" && o))) out.push(`warn: ${d.id || "decisions"}: its options are not a list of texts: the page draws a button only for a text`);
++    if (d.status === "open" && [].concat(d.options ?? []).some(o => !(typeof o === "string" ? o : Number.isFinite(o)))) out.push(`warn: ${d.id || "decisions"}: one of its options is not a text: the page draws no button for it`);
 +    if (d.status === "open" && d.chat && !["data", "money", "secrets"].includes(d.chat)) out.push(`warn: ${d.id || "decisions"}: chat is ${show(d.chat)}, which names no stop-list step ("data", "money", "secrets"): the page shows no button, and a click does nothing. Remove it, unless the decision asks for one of the three`);
 +  }
    if (S.approvals && !["plannotator", "chat"].includes(S.approvals)) out.push(`warn: approvals: it is ${show(S.approvals)}, not "plannotator", "chat", or "": the developer counts as not asked`);
