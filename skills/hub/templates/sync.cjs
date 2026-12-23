@@ -54,6 +54,9 @@ const PROJECTS = process.env.VERA_TRANSCRIPTS || path.join(os.homedir(), ".claud
 const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, GH_EVERY = 4, INBOX_LIMIT = 60, MISSING_CYCLES = 4;
 const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }; // status --phase → state.js phases
 const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escalation"]);
+// The notices that wake the hub for the developer's click or decision, and its own reviewer's, are questions too, since Orca
+// wakes no one for a status. A worker may use the same words, so all three count: subject, body, and a sender that is no worker.
+const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done)$/, OWN_BODY = /, not a worker( question\.|:) /;
 
 const oneLine = (s, n) => String(s ?? "").split("\n")[0].replace(/\s+/g, " ").trim().slice(0, n);
 const flat = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -155,7 +158,11 @@ function notes(inbox, itemOf, after) {
 
 // Worker messages newer than state.js lastMsgId: what the hub has not handled yet.
 function pending(S, inbox, workerList, taskList, ids, discovered) {
-  const msgs = rows(result(inbox).messages).filter(m => FROM_WORKERS.has(m.type)).sort((a, b) => a.sequence - b.sequence);
+  const payload = m => { try { return JSON.parse(m.payload || "{}") || {}; } catch { return {}; } };
+  const terminals = new Set(rows(result(workerList).workers).map(w => w.terminal));
+  const own = m => m.type === "question" && OWN_SUBJECT.test(m.subject) && OWN_BODY.test(m.body) &&
+    !payload(m).dispatchId && !/^dispatch:/.test(m.from_handle) && !terminals.has(m.from_handle);
+  const msgs = rows(result(inbox).messages).filter(m => FROM_WORKERS.has(m.type) && !own(m)).sort((a, b) => a.sequence - b.sequence);
   const all = rows(result(inbox).messages);
   const last = S.lastMsgId ? all.find(m => m.id === S.lastMsgId) : null;
   // lastMsgId outside the fetched window is older than all of it; an empty one means nothing was handled yet.
@@ -172,7 +179,6 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
     ...rows(result(workerList).workers).map(w => [w.dispatchId, itemOfTitle(titleOf.get(w.taskId), ids)]).filter(([, i]) => i),
     ...rows(result(workerList).workers).map(w => [w.dispatchId, itemOfPath.get(pathOf(w.workspace))]).filter(([, i]) => i)
   ]);
-  const payload = m => { try { return JSON.parse(m.payload || "{}"); } catch { return {}; } };
   const itemOf = m => { const p = payload(m); return itemOfDispatch.get(p.dispatchId) || itemOfTitle(titleOf.get(p.taskId), ids) || itemOfTitle(m.subject, ids); };
   const items = {};
   for (const m of fresh) {

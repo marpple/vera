@@ -19,9 +19,9 @@ const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
 // Runs the page script. states: what state.js assigns on each tick (undefined = file missing).
 // fetch: what the page's fetch does. The result's click(target) fires the page's click handler.
 async function render(html, { states, live, ticks = states.length, fetch }) {
-  const app = { innerHTML: "" }, on = {};
+  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, on = {};
   let tickFn = null, n = 0;
-  const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; }, fetch };
+  const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; }, addEventListener() {}, fetch };
   ctx.window = ctx;
   ctx.document = {
     title: "", documentElement: { lang: "ko" }, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { on[type] = fn; },
@@ -732,3 +732,31 @@ test("the words of a hold show once: in the to-do row that has them, on the card
     assert.deepStrictEqual(n, { A1: 1, A2: 1, A3: 1, A4: 1, A5: 1, A6: 1, A7: 0, X1: 1, X2: 1 }, autonomy);
   }
 });
+
+// After the developer's own click the card said "Worker question · hub not updated", and a banner counted a worker's message.
+const OWN = [["K1: page answer", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
+  ["A2-w1: walkthrough feedback", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
+  ["A2: page answer", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
+  ["A2: approval decided (WALK-A2-w1)", "The developer decided in the page, or closed it. The hub's own script sent this, not a worker: it needs no reply."],
+  ["A2: code review decided", "The developer decided in the page, or it closed. The hub's own script sent this, not a worker: it needs no reply."],
+  ["A2: review done", "The hub's own reviewer sent this, not a worker: it needs no reply. Its answer follows."]];
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`${channel}: the developer's own click or decision is no worker's question, and a real one beside it still shows`, async () => {
+    const { pending } = require(path.join(ROOT, folder, "hub/templates/sync.cjs")), html = fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8");
+    const msg = (subject, body, o = {}) => ({ type: "question", from_handle: "term_hub", subject, body, payload: null, created_at: ago(5), ...o });
+    const workers = { result: { workers: [{ dispatchId: "ctx_1", terminal: "term_worker" }] } };
+    const hub = (...messages) => pending({ ...SAMPLE, lastMsgId: "" }, { result: { messages: messages.map((m, k) => ({ id: `m${k}`, sequence: k + 1, ...m })) } }, workers, null, new Set(["A2"]), {});
+    const own = OWN.map(m => msg(...m)), asked = msg("Question", "Which limit?", { from_handle: "dispatch:ctx_1", payload: JSON.stringify({ dispatchId: "ctx_1" }) });
+    assert.deepStrictEqual([hub(...own).count, hub(...own).items, hub(...own).oldestAt], [0, {}, null]);
+    // The words alone make no notice: not in a worker's subject, and not in a whole copy that its terminal or its dispatch sent.
+    for (const m of [asked, msg("A2: page answer", "The page shows no answer. What now?"), msg("A2: page answer is empty", OWN[2][1]), msg(...OWN[2], { from_handle: "term_worker" }), msg(...OWN[2], { from_handle: "dispatch:ctx_1" })])
+      assert.strictEqual(hub(...own, m).count, 1, m.subject);
+    const S = { ...SAMPLE, workers: [{ ...SAMPLE.workers[0], dispatch: "ctx_1" }] };
+    const real = pending(S, { result: { messages: [...own, asked].map((m, k) => ({ id: `m${k}`, sequence: k + 1, ...m })) } }, workers, null, new Set(["A2"]), {});
+    for (const [lang, question, banner] of [["en", "Worker question", /not yet in the hub \(oldest/], ["ko", "작업자 질문", /허브가 아직 반영하지 않은/]]) {
+      const draw = async h => (await render(html, { states: [{ ...S, lang }], live: { ...LIVE, at: ago(0.1), hub: h } })).html;
+      const quiet = await draw(hub(...own)), loud = await draw(real);
+      assert.ok(!quiet.includes(question) && !banner.test(quiet), `${lang}: ${question}`);
+      assert.ok(loud.includes(question) && banner.test(loud), `${lang}: a real question`);
+    }
+  });
