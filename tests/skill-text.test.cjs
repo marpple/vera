@@ -760,7 +760,7 @@ test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs the
   const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
   assert.match(step1, /When it prints one `ok:` line, run `node <this skill's folder>\/scripts\/latest\.cjs` and handle what it prints \("A newer Vera" below\), then go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
   const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
-  assert.match(para, /So read this whole file again from this skill's folder before you handle the next event, and references\/start\.md too if you were following it;/);
+  assert.match(para, /So read this whole file again from this skill's folder before you handle the next event, and references\/start\.md or staging\.md too if you were following it;/);
   // start.md is not reread after a compaction, so the loop tells the hub to read step 6 before each worker it starts.
   assert.match(skill, /start items that can now start: read step 6 of \[references\/start\.md\]\(references\/start\.md\) before each one and start it by that step/);
   assert.match(skill, /Every later worker, from the loop or as a replacement, starts by step 6 in start\.md too: read that step before you start one\./);
@@ -937,8 +937,26 @@ test("every question to the developer is short and plain, in their words", () =>
   assert.match(rule, /The question is one sentence\. What they need to answer it is a few short lines, not paragraphs/);
   assert.match(rule, /its description one short sentence on what that choice leads to/);
   assert.match(rule, /a tool they may not know is named only in the question that decides about it, with what it does/);
+  // A hub wrote a spec summary and two stages as one paragraph. Claude Code's question tool keeps line breaks and shows
+  // Markdown signs as typed, so the layout there is lines of plain text. A message keeps its Markdown.
+  assert.match(rule, /not paragraphs: a blank line, then one fact a line, without Markdown in a question tool, an id only with what it names/);
   assert.match(settings(), /one short sentence with what the row does not say \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\)/);
   assert.match(section(read(path.join(refDir, "approvals.md")), "When it is not installed"), /"Install Plannotator, a page where you approve or mark the lines to change\?/);
+});
+
+test("the spec summary question shows the layout: the question, a blank line, and one fact on each line in plain text", () => {
+  const start = startText();
+  const bullet = start.slice(start.indexOf("   - Is the spec summary right?"), start.indexOf("   - The open questions that the first items depend on"));
+  const example = bullet.match(/```\n([\s\S]*?)\n\s*```/);
+  assert.ok(example, "the spec summary bullet has no example");
+  assert.match(bullet, /Each line says what it is about, then the fact, for example for a command that counts notes:\n/);
+  const lines = example[1].split("\n").map((l) => l.trim());
+  assert.match(lines[0], /\?$/);
+  assert.strictEqual(lines[1], "", "no blank line under the question");
+  const facts = lines.slice(2);
+  assert.ok(facts.length >= 3 && facts.length <= 6, `${facts.length} lines are not a summary of 3-6 lines`);
+  for (const l of facts) assert.match(l, /^[A-Z][^:]{2,20}: \S/, `"${l}" does not say what it is about first`);
+  assert.doesNotMatch(example[1], /\*\*|\||`|^\s*#/m, "Markdown in a question tool's text");
 });
 
 test("the settings can be seen and changed while the hub runs, and a later stage recommends the last stage's level", () => {

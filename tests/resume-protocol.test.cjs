@@ -188,7 +188,7 @@ test("the old-layout upgrade records protocolFrom when it replaces protocol.md",
 test("a compaction before state.js exists continues the start, since trimlog.cjs refuses such a folder", () => {
   const text = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "SKILL.md"), "utf8");
   const para = text.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
-  assert.match(para, /and references\/start\.md too if you were following it; if the hub folder holds no `state\.js` yet \(a compaction during start\.md steps 2-5\), continue the step you were on, and otherwise, once "Are you still the hub\?" below shows you are the hub, run `trimlog\.cjs`/);
+  assert.match(para, /and references\/start\.md or staging\.md too if you were following it; if the hub folder holds no `state\.js` yet \(a compaction during the start\), continue the step you were on, and otherwise, once "Are you still the hub\?" below shows you are the hub, run `trimlog\.cjs`/);
   assert.doesNotMatch(para, /hub folder does not exist yet/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-start-"));
   try {

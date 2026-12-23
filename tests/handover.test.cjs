@@ -125,7 +125,7 @@ test("a resume from another workspace moves the tree, and gives the old parent i
 
 test("stage 1 is handed over like any new hub, and a later stage's session stays the developer's to open", () => {
   const s = read("references/staging.md");
-  assert.match(s, /Stage 1 starts in the session that cut the project, once the developer confirms the table: that session prepares it and hands it over \(\[handover\.md\]\(handover\.md\)\)/);
+  assert.match(s, /Stage 1 starts in the session that cut the project, once the developer confirms the stages: that session prepares it and hands it over \(\[handover\.md\]\(handover\.md\)\)/);
   assert.match(s, /Notes for the plan H go by the stage's row too/);
   assert.match(s, /Start every later stage only in a new session the developer opens/);
 });
