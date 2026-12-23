@@ -917,7 +917,10 @@ async function syncPrs(S, errors) {
   return out;
 }
 
+// When the hub's folder was made: the dashboard counts the run's time from it.
+const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch { return null; } })();
 function writeLive(live) {
+  if (STARTED) live.startedAt = STARTED;
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
