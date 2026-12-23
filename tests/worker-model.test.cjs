@@ -1,11 +1,15 @@
 "use strict";
 // references/worker-model.md: the hub chooses each worker's model and effort by itself, from what the agent offers
 // when the hub runs. These tests keep the instructions free of model names, so a new model needs no new release,
-// and keep the bounds of the choice in place.
+// and keep the bounds of the choice in place. They also hold what a new worker of an item starts without: every approval
+// and review of the old worker's code, shown on each channel's dashboard.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const vm = require("node:vm");
+const { spawnSync } = require("node:child_process");
 
 const skillDir = path.join(__dirname, "..", "skills", "hub");
 const read = f => fs.readFileSync(path.join(skillDir, f), "utf8");
@@ -68,7 +72,7 @@ test("the start commands carry the choice and state.js records it", () => {
   assert.match(start, /--agent <agent> --model <model> --effort <effort> --json/);
   assert.doesNotMatch(skill, /\[--model <model>\]/);
   assert.doesNotMatch(start, /\[--model <model>\]/);
-  assert.match(skill, /The worker failed at the work itself: clean it up and start a new worker one step up, or set the item `blocked` when that section says so \(references\/worker-model\.md, "A replacement worker"\)/);
+  assert.match(skill, /the worker failed at the work itself \(one step up, or `blocked`\): clean it up and start a new worker by references\/worker-model\.md, "A replacement worker"/);
   assert.match(rule, /an item that ran a step down gets the baseline, and an item at the baseline goes up/);
   assert.match(rule, /An item that was already one step up, or whose replacement also fails at the work, gets no further worker: set it `blocked`/);
   assert.match(read("references/claude-app.md"), /\| `model` \| the alias you choose for this item \(\[worker-model\.md\]\(worker-model\.md\)\)/);
@@ -97,4 +101,157 @@ test("a worker on the Claude app gets the chosen effort, capped at the hub's own
   // A hub whose effort dropped during the run must not restart a failed item with the same settings.
   assert.match(rule, /A replacement started under the second case whose `model` and `effort` would equal the failed worker's takes its step on the model axis; with no family left to take, set the item `blocked` and tell the developer\./);
   assert.match(rule, /so never the lightest effort or `max` \(on the Claude app, a hub below `high` passes its own effort instead: "Starting and recording"\)/);
+});
+
+// "A replacement worker": what the hub takes from an item that gets another worker.
+const replacement = rule.slice(rule.indexOf("\n## A replacement worker\n"), rule.indexOf("\n## The reviewer\n"));
+const removed = () => {
+  const [, names] = replacement.match(/remove these fields: ((?:`\w+`(?:,? and |, )?)+)\./) || assert.fail("the section names no fields to remove");
+  return [...names.matchAll(/`(\w+)`/g)].map(m => m[1]);
+};
+
+test("no approval and no review of the old worker's code counts for a new worker's", () => {
+  assert.match(replacement, /Whatever the reason for a new worker, no approval and no review of the old worker's code counts for the new code\./);
+  // Each of these says that something of the old worker's code passed, was approved, or waits for an answer.
+  assert.deepStrictEqual(removed().sort(), ["askId", "done", "head", "mergeApproved", "mergeAsked", "overruled", "pendingRebase", "pr", "prUrl", "reply", "reviewHead",
+    "reviewPending", "reviewedDiff", "sinceWalk", "waiting", "walkApproved", "walkDiff", "walkPending", "walkthrough"]);
+  assert.match(replacement, /set its `phases` to 0/);
+  assert.match(replacement, /an open `CODE-<item-id>` decision to `answered`/);
+  assert.match(replacement, /- \*\*`hold` stays\*\*: it is the developer's word, and it still stops the item\./);
+  // statecheck.cjs takes a field that goes while the item has a live worker for a slip.
+  assert.match(replacement, /The old worker's row is `done` by then and stays/);
+});
+
+test("a new worker's rounds go on from the old one's, and its spec says where they start", () => {
+  assert.match(replacement, /Keep `reviewRound`, so the next review is the round after it/);
+  assert.match(replacement, /first walkthrough round is one above the highest `<id>-w<n>\.js` in `<hub>\/walkthroughs\/`/);
+  assert.match(replacement, /"This item had another worker before you\. Your first walkthrough round is <n>, not 1 \(protocol rule 6a\)/);
+  // The number goes on, but nothing of the new code passed an earlier round: the reviewer reads all of it.
+  assert.match(replacement, /The brief has no "Round 2 or later" part, `verdict\.cjs record` gets no `--from`/);
+  assert.match(replacement, /CHANGES verdicts in a row are counted from it/);
+  // The hub reads the first section when it starts the worker, often a compaction before the review.
+  assert.match(rule.slice(rule.indexOf("\n## The reviewer\n")), /The first review of a new worker's code follows the last point of "A replacement worker" above/);
+});
+
+test("the old worker's open pull request is closed, and the new worker opens its own from another branch", () => {
+  assert.match(replacement, /opens its own after its `APPROVED` \(protocol rule 6d\)/);
+  assert.match(replacement, /`gh pr close <n> --comment "<reason>"`/);
+  assert.match(replacement, /give the new worker a branch name that is not taken/);
+  assert.match(replacement, /For a parked item that is taken up again, first tell the developer that the work starts over from the base and that the old branch is kept\./);
+});
+
+test("the steps that start a replacement point to what it starts without", () => {
+  const row = skill.split("\n").find(l => l.startsWith("| `worker_done` failed |"));
+  assert.match(row, /"A replacement worker"[^|]*no approval or review of the old code counts/);
+  const step6 = start.slice(start.indexOf("6. **Start items that can start**"), start.indexOf("## The work plan"));
+  assert.match(step6, /When the item had a worker before, first read \[worker-model\.md\]\(worker-model\.md\), "A replacement worker"/);
+});
+
+const stateOf = (item, workers = []) => ({ v: 2, runId: "run_1", title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-24 04:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], ask: "", decisions: [], log: [], workers, lanes: [{ name: "Base", countsAsPr: true, items: [item] }] });
+
+// The to-do rows a channel's dashboard draws for one item, as text. The page script runs with a small document stub.
+async function todos(channel, item) {
+  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, at = new Date().toISOString();
+  const S = stateOf(item);
+  // walkReady: the rounds whose Approve button Canary's sync serves (sync.cjs).
+  const live = { at, stateAt: at, workers: {}, prs: {}, answers: [], walkReady: item.status === "walk" && !item.pr && !item.walkApproved ? [item.id] : [], walk: { port: 4321, token: "a".repeat(32) } };
+  const ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {}, matchMedia: () => ({ matches: true }) };
+  ctx.window = ctx;
+  ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener() {},
+    head: { appendChild(el) {
+      const [key, v] = { "state.js": ["HUB_STATE", S], "live.js": ["HUB_LIVE", live] }[el.src.split("?")[0]] || [];
+      queueMicrotask(() => { if (!key) return el.onerror(); ctx[key] = structuredClone(v); el.onload(); });
+    } } };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(skillDir, "..", "..", channel, "skills", "hub", "templates", "dashboard.html"), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
+  for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
+  assert.match(app.innerHTML, /Save a search/, "the page drew the item");
+  return ((app.innerHTML.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split(/<li[ >]/).slice(1).map(l => l.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/^[^<]*>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+}
+
+const old = { id: "N1", title: "Save a search", base: "main", branch: "feat/n1", status: "ready", phases: 7, pr: 41, prUrl: "https://github.com/o/r/pull/41", head: "aaaaaaa", reviewRound: 1, reviewHead: "aaaaaaa",
+  reviewedDiff: "1".repeat(40), walkDiff: "1".repeat(40), walkthrough: "N1-w1", walkApproved: "N1-w1", mergeApproved: "1".repeat(40) };
+// The item after its new worker's review passed: review.md, step 3, PASS, where the item's walkDiff decides whether the developer is asked.
+const passed = i => ({ ...i, reviewRound: 2, reviewHead: "bbbbbbb", reviewedDiff: "2".repeat(40), ...(i.walkDiff ? { status: "active", phases: 5 } : { status: "walk", phases: 4, walkthrough: "N1-w2" }) });
+
+test("after a new worker's review passes at low, each channel's dashboard asks for its walkthrough and for no merge", async () => {
+  const taken = { ...old, status: "active", phases: 0, branch: "feat/n1-again" };
+  for (const k of removed()) delete taken[k];
+  assert.deepStrictEqual(taken, { id: "N1", title: "Save a search", base: "main", branch: "feat/n1-again", status: "active", phases: 0, reviewRound: 1 });
+  const review = read("references/review.md");
+  assert.match(review, /- No `walkDiff` yet \(the developer has not approved this item's code\): [^\n]*phases 4 [^\n]*set the item `walk`/);
+  assert.match(review, /- `walkDiff` set: [^\n]*no PR yet → `active`, phases 5/);
+  for (const channel of [".", "canary"]) {
+    const rows = await todos(channel, passed(taken));
+    assert.strictEqual(rows.length, 1, `${channel}: ${rows}`);
+    assert.match(rows[0], /Walkthrough.*Save a search/, channel);
+    assert.match(rows[0], channel === "canary" ? /Approve · open the PR/ : /The PR opens after you approve\./, channel);
+    assert.doesNotMatch(rows[0], /[Mm]erge/, channel);
+    // With the old approval left in place nobody is asked: the bug this rule ends.
+    assert.deepStrictEqual(await todos(channel, passed({ ...old, status: "active", pr: undefined })), [], channel);
+  }
+});
+
+// A replacement by the text, cut off at each place. The steps after the cleanup have start.md's numbers; the edit that clears
+// the item is the one the text names: 2, before the worker starts, or 4, with its row. A resume that finds the worker
+// running adds the row by itself ("Reconcile the worker list", SKILL.md) and reads neither step 6 nor this section.
+const clears = /the edit that sets the item `active` \(\[start\.md\]\(start\.md\), step 6, 2\)/.test(replacement) ? "2" : "4";
+for (const [cut, name] of [["1", "the cleanup"], ["2", "the edit that clears the item"], ["3", "worker-start, before its row is written"]]) {
+  test(`a replacement cut off after ${name} leaves the new worker no old approval, no old answer, and no field to put back`, async t => {
+    for (const channel of [".", "canary"]) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-cut-"));
+      t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+      const S = stateOf({ ...old, status: "active", askId: "msg_1", reply: "APPROVED: open the PR", done: "The old code works" }, [{ item: "N1", tone: "support", dispatch: "ctx_1", path: "/w/n1" }]), item = S.lanes[0].items[0];
+      const check = (...args) => {
+        fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(S, null, 1)};\n`);
+        const r = spawnSync(process.execPath, [path.join(skillDir, "..", "..", channel, "skills", "hub", "scripts", "statecheck.cjs"), dir, ...args], { encoding: "utf8" });
+        assert.match(r.stdout, /^ok: /, channel);
+        assert.doesNotMatch(r.stdout, /is now empty/, channel);
+      };
+      check();
+      let reply;
+      for (const step of ["1", "2", "3", "4"]) {
+        if (step === "1") S.workers[0].tone = "done";
+        if (step === "2") item.status = "active";
+        if (step === "4") { S.workers.push({ item: "N1", tone: "active", dispatch: "ctx_2", path: "/w/n1-2" }); item.branch = "feat/n1-again"; }
+        if (step === clears && !(step === "4" && cut === "3")) { for (const k of removed()) delete item[k]; item.phases = 0; }
+        check();
+        if (step === cut) { check("--resume"); reply = item.reply; }
+      }
+      assert.deepStrictEqual(item, { id: "N1", title: "Save a search", base: "main", branch: "feat/n1-again", status: "active", phases: 0, reviewRound: 1 }, channel);
+      assert.match((await todos(channel, passed(item))).join("\n"), /^[^\n]*Walkthrough[^\n]*$/, channel);
+      // Only the first cut leaves the old answer for a resume to find, and the next test keeps it from a worker that is gone.
+      assert.strictEqual(reply, cut === "1" ? "APPROVED: open the PR" : undefined, channel);
+    }
+  });
+}
+
+test("a resume sends nothing for a worker that is cleaned up: no old answer, no held rebase, and no old verdict", () => {
+  for (const channel of [".", "canary"]) {
+    const page = fs.readFileSync(path.join(skillDir, "..", "..", channel, "skills", "hub", "references", "dashboard.md"), "utf8");
+    const marks = page.slice(page.indexOf("**Cut off between 2 and 3.**"), page.indexOf("\n## archive.js")).split("\n").filter(l => l.startsWith("- "));
+    const at = start => { const i = marks.findIndex(l => l.startsWith(start)); assert.ok(i >= 0, `${channel}: ${start}`); return i; };
+    // An unanswered "ready for review" ask of the old worker leaves askId beside the held rebase and the saved verdict: each
+    // of the three marks alone would have the hub send one of them. So the rule comes before all of them and names them.
+    const gone = at("- **No worker of the item is left** (its rows are all `done`, or its worktree is gone): send nothing");
+    assert.match(marks[gone], /act on no saved verdict, and skip the marks of `reply`, `pendingRebase`, and `askId` below/, channel);
+    assert.match(marks[gone], /go before the item's next worker starts \(\[worker-model\.md\]\(worker-model\.md\), "A replacement worker"\)/, channel);
+    for (const mark of ["- **`reply` sends the work back**", "- **`reply` is set**", "- **`pendingRebase` is set on an item in `review`", "- **`askId` is set, with no `reply`**"]) assert.ok(gone < at(mark), `${channel}: ${mark}`);
+  }
+  for (const k of ["reply", "pendingRebase", "askId"]) assert.ok(removed().includes(k), k);
+});
+
+test("a replaced item whose parent merged while its rebase was held starts from main, and its merge is asked for", async () => {
+  // merging.md, "A held rebase": base stays the parent's branch until the rebase goes out, and here it never does.
+  assert.match(read("references/merging.md"), /Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is\./);
+  assert.match(start, /--base-branch origin\/<base>/);
+  const item = { ...old, status: "review", base: "feat/a", pendingRebase: "git fetch origin && git rebase --onto origin/main " + "a".repeat(40) + " feat/n1" };
+  if (/When the item's parent has merged, set its `base` to `main` in that edit too, and in the spec: a rebase that was held had left the parent's branch there\./.test(replacement)) item.base = "main";
+  for (const k of removed()) delete item[k];
+  assert.deepStrictEqual([item.base, item.pendingRebase], ["main", undefined]);
+  const ready = { ...item, status: "ready", phases: 7, pr: 42, prUrl: "https://github.com/o/r/pull/42", walkthrough: "N1-w2", walkApproved: "N1-w2", walkDiff: "2".repeat(40), reviewedDiff: "2".repeat(40) };
+  for (const channel of [".", "canary"]) {
+    assert.match((await todos(channel, ready)).join("\n"), /^[^\n]*[Mm]erge[^\n]*Save a search[^\n]*$/, channel);
+    assert.deepStrictEqual(await todos(channel, { ...ready, base: "feat/a" }), [], `${channel}: with the merged parent as its base nobody is asked`);
+  }
 });
