@@ -35,7 +35,7 @@ const DIFFHASH = path.join(__dirname, "..", "templates", "diffhash.cjs");
 const CODEREVIEW = path.join(__dirname, "codereview.cjs");
 // A fetch of a large repo over a slow network takes a while; a call that outlives this hangs, and a SIGKILL ends it.
 const TIMEOUT_MS = Number(process.env.MERGECHECK_TIMEOUT_MS) || 120000;
-const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], RUNNING = ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"];
+const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"];
 // One line per reason: a line break or another control character in a value from state.js, git, or gh becomes a space, so no
 // value can start a line of its own with a first word.
 const print = (code, lines) => { console.log(lines.map(([word, l]) => `${word}: ${l.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")}`).join("\n")); process.exit(code); };
@@ -105,13 +105,26 @@ if (pr.state !== "OPEN") no.push(`#${it.pr} is ${pr.state} on GitHub, not open`)
 if (pr.baseRefName !== it.base) no.push(`the base of #${it.pr} on GitHub is ${pr.baseRefName}, and state.js says ${it.base}`);
 if (pr.headRefName !== it.branch) no.push(`the branch of #${it.pr} on GitHub is ${pr.headRefName}, and state.js says ${it.branch}`);
 if (pr.headRefOid !== S) no.push(`GitHub's head of #${it.pr} is ${pr.headRefOid}, and origin/${it.branch} is ${S}: run this again once they agree`);
-// A check is read as sync.cjs reads it: a run that is not completed still runs, and one that is neither passed nor running
-// failed. A pull request with no check at all passes.
-const failed = [], running = [];
-for (const c of pr.statusCheckRollup.filter(Boolean)) {
-  const st = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
-  if (!PASSED.includes(st)) (!st || RUNNING.includes(st) ? running : failed).push(c.name || c.context || "a check with no name");
+// The newest entry of each check: the same function as in checkswait.cjs, whose header says which entry that is.
+function checks(rollup) {
+  const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
+  const newest = new Map();
+  rollup.filter(c => c && typeof c === "object").forEach(c => {
+    const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
+    const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
+    const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
+    const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
+    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
+    const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
+    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
+  });
+  return [...newest.values()];
 }
+// A run that is not completed still runs, and one that is neither passed nor running failed. A pull request with no check at
+// all passes. The rollup names no event, so a push run that failed is passed over for a pull_request run that started later
+// and passed: GitHub's own mergeStateStatus, read below, is the second guard.
+const all = checks(pr.statusCheckRollup), running = all.filter(c => !c.result).map(c => c.name);
+const failed = all.filter(c => c.result && !PASSED.includes(c.result)).map(c => c.name);
 if (failed.length) no.push(`a check of #${it.pr} failed or was cancelled: ${failed.join(", ")}`);
 if (running.length) no.push(`a check of #${it.pr} still runs: ${running.join(", ")}`);
 if (no.length) say(1, "refused", no);

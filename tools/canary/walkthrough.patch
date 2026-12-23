@@ -1763,7 +1763,7 @@ index 47c3881..1a018f9 100644
      "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
      "14:05 · N2 saw its 6 tests fail and started the code",
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index a5a20bd..cce373e 100644
+index 40f95e9..b993051 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -6,7 +6,7 @@
@@ -1793,7 +1793,7 @@ index a5a20bd..cce373e 100644
     node <hub>/sync.cjs --once   one cycle, no lock
     node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
                                  something for the hub, printing one line each, after its time: a VERA message newer than state.js
-@@ -478,6 +480,8 @@ function waitForWorkers(now) {
+@@ -490,6 +492,8 @@ function waitForWorkers(now) {
      if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); process.exit(2); }
      const { workers, vera } = syncAppWorkers(S, []);
      const out = waitLines(S, workers, vera);
@@ -1802,7 +1802,7 @@ index a5a20bd..cce373e 100644
      return process.stdout.write(out.length ? out.join("\n") + "\n" : "", () => process.exit(0)); // exit once a piped stdout has it all
    }
    // Replaced: wait.pid names the new wait, so exit 3. Ended from outside (it still owns wait.pid): exit 143, and the hub starts one again.
-@@ -509,6 +513,8 @@ function waitForWorkers(now) {
+@@ -521,6 +525,8 @@ function waitForWorkers(now) {
      if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); leave(2); }
      const { workers, vera } = syncAppWorkers(S, []);
      const out = waitLines(S, workers, vera);
@@ -1811,7 +1811,7 @@ index a5a20bd..cce373e 100644
      if (out.length) return process.stdout.write(out.join("\n") + "\n", () => leave(0)); // exit once a piped stdout has it all
      setTimeout(tick, every);
    };
-@@ -517,7 +523,7 @@ function waitForWorkers(now) {
+@@ -529,7 +535,7 @@ function waitForWorkers(now) {
  
  // ---- end of the Claude app runtime ----
  
@@ -1820,7 +1820,7 @@ index a5a20bd..cce373e 100644
  // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
  // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
  // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
-@@ -543,8 +549,332 @@ function focusWorker(req, res, id, token) {
+@@ -555,8 +561,332 @@ function focusWorker(req, res, id, token) {
    catch { focusing = false; end(502); }
  }
  
@@ -2154,7 +2154,7 @@ index a5a20bd..cce373e 100644
  // live.js stay off HTTP, where a page on another port of this machine could read them.
  function serve() {
    const http = require("http");
-@@ -558,6 +888,8 @@ function serve() {
+@@ -570,6 +900,8 @@ function serve() {
      let rel, url;
      try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
      catch { res.writeHead(400).end(); return; }
@@ -2163,7 +2163,7 @@ index a5a20bd..cce373e 100644
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -603,7 +935,16 @@ async function syncPrs(S, errors) {
+@@ -615,7 +947,16 @@ async function syncPrs(S, errors) {
    return out;
  }
  
@@ -2180,7 +2180,7 @@ index a5a20bd..cce373e 100644
    const tmp = `${LIVE}.${process.pid}.tmp`;
    fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -623,7 +964,7 @@ async function syncOnce(withGh) {
+@@ -635,7 +976,7 @@ async function syncOnce(withGh) {
    if (S.runtime === "claude-app") {
      const prs = await readPrs();
      const { workers, vera } = syncAppWorkers(S, errors);
@@ -2189,7 +2189,7 @@ index a5a20bd..cce373e 100644
      writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
      return S;
    }
-@@ -640,7 +981,7 @@ async function syncOnce(withGh) {
+@@ -652,7 +993,7 @@ async function syncOnce(withGh) {
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
    const workers = await syncWorkers(S, ps, discovered, errors);
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
@@ -2198,7 +2198,7 @@ index a5a20bd..cce373e 100644
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
    return S;
-@@ -713,6 +1054,10 @@ function unregister(S) {
+@@ -725,6 +1066,10 @@ function unregister(S) {
  
  if (require.main !== module) {
    module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
@@ -2209,7 +2209,7 @@ index a5a20bd..cce373e 100644
  } else if (process.argv.includes("--wait")) {
    waitForWorkers(process.argv.includes("--now"));
  } else if (process.argv.includes("--once")) {
-@@ -782,6 +1127,7 @@ if (require.main !== module) {
+@@ -794,6 +1139,7 @@ if (require.main !== module) {
      if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
      if (S) register(S);
      if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
