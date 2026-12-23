@@ -68,10 +68,34 @@ function sideObjects(s, wt) {
   side = { GIT_OBJECT_DIRECTORY: own };
 }
 
-function git(wt, args, env) {
-  const r = spawnSync("git", ["-c", "core.quotePath=false", "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
-  if (r.error || r.status !== 0) throw new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
+// The user's git config must not change an answer: what a command reads from it is pinned to git's default, by a flag or,
+// where git has none, by one of these. An `add` is the exception: it stages as the worker's own would. A merge reads too many
+// settings for that: see mergeAlone.
+const DIFF_CONF = ["core.attributesFile=/dev/null", "core.bigFileThreshold=512m"];
+
+function git(wt, args, env, conf = []) {
+  const r = spawnSync("git", ["-c", "core.quotePath=false", ...conf.flatMap(c => ["-c", c]), "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
+  if (r.error || r.status !== 0) throw Object.assign(new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`), { status: r.status });
   return r.stdout.trim();
+}
+
+// The tree that git makes of two commits by itself, or null: made in `bare`, an empty repository that only borrows the objects
+// (sideObjects), so that no setting and no merge driver of the user's or of this clone's decides it. The worktree's own
+// .gitattributes still holds. The one of the home folder is read without a setting, so that is pinned.
+function mergeAlone(wt, bare, a, b) {
+  const none = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_COUNT: undefined, GIT_CONFIG_PARAMETERS: undefined };
+  const merge = ["merge-tree", "--write-tree", a, b];
+  const alone = () => git(wt, merge, { ...none, GIT_DIR: bare, GIT_WORK_TREE: wt }, ["core.attributesFile=/dev/null"]).split("\n")[0];
+  if (!fs.existsSync(bare)) {
+    git(wt, ["init", "-q", "--bare", "--template=", `--object-format=${git(wt, ["rev-parse", "--show-object-format"])}`, bare], none);
+    const shallow = path.resolve(wt, git(wt, ["rev-parse", "--git-path", "shallow"])); // where a shallow clone's history ends
+    if (fs.existsSync(shallow)) fs.copyFileSync(shallow, path.join(bare, "shallow"));
+  }
+  try { return alone(); } catch (e) { if (e.status === 1) return null; } // 1: a conflict
+  // An object is missing: in a partial clone git fetches what a merge reads, but only a merge made in the clone itself. What
+  // that merge answers does not count; it looks for renames, which read the most files.
+  try { git(wt, merge, {}, ["merge.renames=true", "merge.renameLimit=7000"]); } catch { /* a conflict, or nothing to fetch */ }
+  try { return alone(); } catch { return null; }
 }
 
 // One item's reviews: <hub>/code-review/<item>/, with record.json, and for unit n u<n>.json (the page's decision) and
@@ -158,7 +182,7 @@ function treeHash(wt, head, tree) {
 }
 
 function filesOf(wt, u) {
-  const rows = git(wt, ["diff", "--numstat", "--no-renames", "--no-ext-diff", u.head, u.tree]).split("\n").filter(Boolean).map(l => {
+  const rows = git(wt, ["diff", "--numstat", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--diff-algorithm=myers", "-O/dev/null", u.head, u.tree], {}, DIFF_CONF).split("\n").filter(Boolean).map(l => {
     const [add, del, ...name] = l.split("\t");
     return add === "-" ? `${name.join("\t")} (binary)` : `${name.join("\t")} +${add} -${del}`;
   });
@@ -343,8 +367,7 @@ async function approve(hub, item) {
 // Did the worker commit what the unit showed? After a rebase its tree is another, and its changed lines are the same.
 function committed(u) {
   try {
-    const rows = git(u.worktree, ["log", "--format=%T %H %P", `${u.head}..HEAD`]).split("\n").filter(Boolean).map(l => l.split(" "));
-    return rows.some(([tree, sha, parent, second]) => tree === u.tree || (!second && hashOf(u.worktree, parent, sha) === u.hash));
+    return commitsOf(u.worktree, u.head).some(c => c.tree === u.tree || (c.parents.length === 1 && hashOf(u.worktree, c.parent, c.sha) === u.hash));
   } catch { return false; }
 }
 
@@ -389,7 +412,7 @@ async function stop(hub, item) {
 function commitsOf(wt, base, head = "HEAD") {
   if ([base, head].some(r => String(r).startsWith("-"))) cannot(`${base} or ${head} is not a ref`);
   try {
-    const out = git(wt, ["log", "--reverse", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
+    const out = git(wt, ["log", "--reverse", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
     return out.split("\n").filter(Boolean).map(l => { const [sha, tree, parents, ...subject] = l.split("\t"); const ps = parents.split(" ").filter(Boolean); return { sha, tree, parent: ps[0], parents: ps, subject: subject.join(" ") }; });
   } catch (e) { return cannot(e.message); }
 }
@@ -409,12 +432,12 @@ function unapproved(s, wt, base, head = "HEAD") {
     if (!(major > 2 || (major === 2 && minor >= 38))) cannot(`the branch holds a merge commit, and git 2.38 or newer is needed to make that merge again (this is ${major}.${minor})`);
   }
   // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
-  const plainMerge = c => {
-    if (c.parents.length !== 2) return false;
-    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]]).split("\n")[0] === c.tree; } catch { return false; }
-  };
-  const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
-  return { commits, bad };
+  const bare = path.join(s.dir, `merge.${process.pid}`);
+  const plainMerge = c => c.parents.length === 2 && mergeAlone(wt, bare, c.parents[0], c.parents[1]) === c.tree;
+  try {
+    const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
+    return { commits, bad };
+  } finally { fs.rmSync(bare, { recursive: true, force: true }); }
 }
 
 function check(hub, item, wtArg, base, head = "HEAD") {
