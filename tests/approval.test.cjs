@@ -214,7 +214,7 @@ test("each approval has its page and its chat form, and what Approve cannot answ
   assert.match(a, /\| `approved` \| An explicit approval of exactly what the page showed, and of nothing else\./);
   assert.match(a, /\| `dismissed` or `none` \| There is no answer to this text: [^|]*That is not an approval\./);
   assert.match(a, /\*\*A chat message beats Approve\.\*\*[^\n]*it is not approved, whatever the page says, before or after Approve: do what they wrote\. Only a message you had already acted on when they approved[^\n]*no longer counts\./);
-  assert.match(a, /Where it says "set aside", follow the hold in your log and open nothing\. Where it still says `approved` but the item has a `hold`, or `PLAN` is `open` and the last log line about it says that they took it back, you were cut off before `void`: run it now, then the same\./);
+  assert.match(a, /Where it says "set aside", follow the hold in your log and open nothing\. Where it still says `approved` but the item has a `hold` or a `reply` that sends the work back, or `PLAN` is `open` and the last log line about it says that they took it back, you were cut off before `void`: run it now, then the same\./);
   assert.match(a, /When `read` printed a decision that the chat overrides, first undo in `state\.js` what the decision had set [^\n]*, then run `approval\.cjs void <hub> <key>`: it sets the decision aside/);
   assert.match(a, /A page with no decision yet stays open while they ask to wait: they may be writing notes in it\./);
   assert.match(a, /The key names the walkthrough round, or the first 7 characters of each head the message is about/);

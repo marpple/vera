@@ -67,16 +67,19 @@ test("the preview dashboard's header is one ticket, and a bar of one line takes 
 test("a redraw of the preview dashboard keeps the focus on the same button, and a scroll brings the bar", async () => {
   const at = new Date().toISOString();
   // A few buttons and links as the page would find them: in a section or the bar, on a row, by text, link, or data.
-  const el = ({ section = "requests", bar, row, first, text = "", href, open, focus }) => {
+  const el = ({ section = "requests", label, bar, row, first, text = "", href, open, focus }) => {
     const e = { dataset: { ...(open && { open }), ...(focus && { focus }) }, textContent: text, focused: 0, focus() { e.focused++; }, getAttribute: () => href,
       matches: sel => sel === "a[href], button" || (sel === "a[href]" && !!href),
-      closest: sel => sel === ".mini" ? (bar ? {} : null) : sel === "section" ? { id: section } : row ? { querySelector: q => /\.stub b/.test(q) ? { textContent: row } : first ? { firstChild: { textContent: first } } : null } : null };
+      closest: sel => sel === ".mini" ? (bar ? {} : null) : sel === "section" ? (label ? { id: "", getAttribute: () => label } : { id: section }) : row ? { querySelector: q => /\.stub b/.test(q) ? { textContent: row } : first ? { childNodes: [].concat(first).map(textContent => ({ textContent })).concat({ textContent: "2 min ago", matches: sel => sel === ".opts" }) } : null } : null };
     return e;
   };
   const merge = { row: "N1", text: "Merge N1" }, need = { row: "01", first: "Log in", text: "Done" };
   const cases = [
     [merge, [el({ row: "N2", text: "Merge N2" }), el(merge)], 1],
     [need, [el({ row: "01", first: "Rotate the key", text: "Done" })], -1], // another task has its number now
+    [{ row: "CODE-N1", first: ["CODE-N1", " Adds the rule."], text: "Approve" }, [el({ row: "CODE-N1", first: ["CODE-N1", " Adds its test."], text: "Approve" })], -1], // the next change waits under the same name
+    [{ row: "CODE-N1", first: ["CODE-N1", " Adds the rule."], text: "Approve" }, [el({ row: "CODE-N1", first: ["CODE-N1", " Adds the rule."], text: "Approve" })], 0],
+    [{ label: "Steps", href: "#i-N1" }, [el({ label: "Status", href: "#i-N1" }), el({ label: "Steps", href: "#i-N1" })], 1],
     [{ section: "agents", row: "N1", focus: "N1", text: "Open session" }, [el({ section: "agents", row: "N2", focus: "N2", text: "Open session" }), el({ section: "agents", row: "N1", focus: "N1", text: "Open session" })], 1],
     [{ section: "flow", row: "N1", href: "walkthrough.html?w=N1-w1" }, [el({ row: "N1", href: "walkthrough.html?w=N1-w1" }), el({ section: "flow", row: "N1", href: "walkthrough.html?w=N1-w1" })], 1],
     [{ bar: true, open: "docs" }, [el({ open: "docs" }), el({ bar: true, open: "docs" })], 1],

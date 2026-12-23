@@ -264,6 +264,37 @@ test("at very-low the change that waits for its commit is approved by its first 
   assert.deepStrictEqual(h.feedback().map(a => [a.kind, a.ref, a.option || a.round, a.level]), [["decision", "CODE-N2", "Approve", "very-low"], ["walk", "N1", "N1-w1", "very-low"]]);
   h.run("--answered", h.feedback()[0].id);
   assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", text: "Rename the helper." })).status, 201);
+  // They asked to wait in the chat: the click from before counts no more, and only the chat lifts the hold.
+  h.write(state({ items: [walk, item("N2", { status: "active", hold: "until Friday" })], decisions: [code], top: { autonomy: "very-low" } }));
+  assert.deepStrictEqual(h.feedback().filter(a => a.kind === "decision"), []);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve" })).status, 409, "on hold");
+  h.write(state({ items: [walk, item("N2", { status: "active" })], decisions: [code], top: { autonomy: "very-low" } }));
+  assert.deepStrictEqual(h.feedback().filter(a => a.kind === "decision"), [], "lifted: they approve again");
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve" })).status, 201);
+});
+
+// "Approve · open the PR", then "wait until Friday": lifting the hold must not let the old click open the PR.
+test("a PR request from the walkthrough page that a hold overtook stays void once the hold is lifted", async t => {
+  const walk = item("N1", { status: "walk", phases: 4, walkthrough: "N1-w1", reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" }), at = o => state({ items: [{ ...walk, ...o }] });
+  const h = await hub(t, at());
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  const { port, token } = h.live().walk, ask = async (action, text) => { const r = await fetch(`http://127.0.0.1:${port}/walk`, { method: "POST", body: JSON.stringify({ token, action, round: "N1-w1", head: "d4e5f6a", diff: "0f1e2d3c", text }) }); return [r.status, await r.json().catch(() => ({}))]; };
+  assert.strictEqual((await ask("proceed", "Approved"))[0], 201);
+  assert.deepStrictEqual(h.feedback().map(m => m.action), ["proceed"]);
+  h.write(at({ hold: "until Friday" }));
+  assert.deepStrictEqual(h.feedback(), [], "on hold");
+  assert.strictEqual((await ask("proceed", "Approved"))[0], 409, "on hold: only the chat lifts it");
+  h.write(at());
+  assert.deepStrictEqual(h.feedback(), [], "the click from before the hold");
+  const [, page] = await ask("read");
+  assert.deepStrictEqual([page.ready, page.mail], [true, []], "the page offers the approval again");
+  assert.strictEqual((await ask("proceed", "Approved"))[0], 201);
+  assert.strictEqual(h.feedback().length, 1);
+  // A question is no approval: a hold leaves it in the inbox.
+  h.write(at({ walkthrough: "N1-w1", hold: "until Friday" }));
+  assert.strictEqual((await ask("ask", "Why this name?"))[0], 201);
+  assert.deepStrictEqual(h.feedback().map(m => m.action), ["ask"]);
 });
 
 test("a decision without an id is answered by its text, another owner's item has no approval, and --follow waits only for an answer the hub was not told about", async t => {
@@ -314,7 +345,7 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
   assert.match(walk, /carries `chat` with the step's name, `"data"`, `"money"`, or `"secrets"`[^\n]*No other decision carries it/);
   assert.match(walk, /`decision` with the `ref` `PLAN`/);
   assert.match(walk, /`decision` with a `ref` of `CODE-<item-id>` \(`very-low`\)/);
-  assert.match(walk, /where it prints `pending:` or `held:` \(a click made after the hold lifts it; an earlier one does not count\), take `option` as their explicit chat approval/);
+  assert.match(walk, /where it prints `pending:` or `held:` \(the page has no button while the item has a `hold`, so the click came after they lifted it\), take `option` as their explicit chat approval/);
   // The step that asks for the merge says to note it, since a click counts as the answer to that message.
   assert.match(read("canary", "skills", "hub", "references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
   assert.match(walk, /it never depends on your notes\. An item with a `hold` has no button, and neither has one whose PR GitHub reports as closed, conflicting, or failing\. A click counts when `mergeAsked` is the `head` it names/);
@@ -350,6 +381,11 @@ test("the walkthrough page offers the merge only while it still waits for the de
   assert.deepStrictEqual([undefined, { state: "OPEN", merge: "CLEAN", ci: "pass" }, { state: "MERGED" }, { state: "CLOSED" }, { state: "OPEN", merge: "DIRTY" }, { state: "OPEN", ci: "fail" }].map(stop), ["", "", "m", "c", "d", "f"]);
   assert.match(page, /canMerge && !merging && !stop \? btn\("merge"\)/);
   assert.match(page, /a === "merge" && me\(\)\?\.ext \? '<p>'\+esc\(me\(\)\.ext\)/, "the confirmation says what the merge sets off");
+  // The buttons are drawn again when the item or GitHub's word changes, not only when an answer comes in (a rerun that passed, a hold that was lifted).
+  const drawn = page.match(/ drawn = (JSON\.stringify\([^\n]*\));\n/)[1], key = (item, pr) => new Function("next", "me", "pr", `return ${drawn}`)([], () => item, pr);
+  const N1 = { id: "N1", head: "a" }, pass = { state: "OPEN", merge: "CLEAN", ci: "pass" };
+  assert.strictEqual(new Set([key(N1, pass), key({ ...N1, hold: "until Friday" }, pass), key({ ...N1, head: "b" }, pass), key(N1, { ...pass, ci: "fail" }), key(N1)]).size, 5);
+  assert.match(page, /if \(drawn !== lastDock\) \{ lastDock = drawn; answers = next; updateDock\(\); \}/);
   for (const k of [' between:"', ' mergeChanged:"', ' held:"', ' stopMerged:"', ' stopClosed:"', ' stopConflict:"', ' stopCi:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
 });
 

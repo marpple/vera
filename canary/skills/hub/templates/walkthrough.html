@@ -495,7 +495,7 @@ function stepQa() {
   return `<div class="card">${qa.map(x => `<div class="qa"><div class="q">${esc(x.q)}</div><div>${esc(x.a)}</div>${arr(x.refs).length ? `<div class="refs">${arr(x.refs).map(citation).join("")}</div>` : ""}</div>`).join("")}</div>`;
 }
 
-let bridge, inbox, selectedLine, sending = false, answers = null, prs = {}, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
+let bridge, inbox, selectedLine, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
 const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
 function anchor() {
   const f = step() === 3 && arr(D.flow)[sel];
@@ -703,7 +703,9 @@ async function tick() {
     bridge = live?.walk;
     prs = live?.prs || {};
     const next = Array.isArray(live?.answers) ? live.answers : null;
-    if (JSON.stringify(next) !== JSON.stringify(answers)) { answers = next; updateDock(); }
+    // The buttons also hang on the item (a hold set or lifted, a new head) and on what GitHub says about its PR.
+    const pr = prs[me()?.pr], drawn = JSON.stringify([next, me(), pr && [pr.state, pr.merge, pr.ci]]);
+    if (drawn !== lastDock) { lastDock = drawn; answers = next; updateDock(); }
     await refreshMail();
   }
   if (navigate && D) { lastKey = key; navigateToStep(); }

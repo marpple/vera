@@ -243,6 +243,24 @@ test("an item on hold says so in place of its next step, at every level", async 
   }
 });
 
+test("a hold on an item that is not on the to-do list stands on its card, and a blocked item stays blocked", async () => {
+  for (const lang of ["ko", "en"]) {
+    const at = (status, x) => renderAuto("low", lang, { ...AUTO, needs: [], decisions: [], lanes: [{ name: "b", countsAsPr: true, items: [item("R1", status, { base: "main", pr: 9, phases: 5, ...x })] }] });
+    for (const status of ["active", "review", "pr"]) {
+      const r = await at(status, { hold: "Wait until Friday." }), t = r.table[lang];
+      assert.strictEqual(card(r.html, "R1")[2], t.onHold, `${lang} ${status}`);
+      assert.strictEqual(r.html.split(t.heldHow("Wait until Friday")).length - 1, 1, `${lang} ${status}: their words once, with one full stop`);
+    }
+    for (const status of ["walk", "ready"]) {
+      const r = await at(status, { hold: "Wait until Friday." });
+      assert.strictEqual(r.html.split(r.table[lang].heldHow("Wait until Friday")).length - 1, 1, `${lang} ${status}: on the to-do row alone`);
+    }
+    const r = await at("blocked", { hold: "Wait until Friday.", ext: "Needs a key." }), t = r.table[lang];
+    assert.strictEqual(card(r.html, "R1")[2], t.st.blocked, lang);
+    assert.deepStrictEqual(todoRows(r.html).filter(x => x.endsWith(" R1")), [`${t.kBlocked} R1`], lang);
+  }
+});
+
 // very-low changes what workers do before a commit, not which to-dos the page lists: the wait is an open decision.
 test("very-low draws as low, with its level named in the header and the code review wait as a decision", async () => {
   for (const lang of ["ko", "en"]) {
