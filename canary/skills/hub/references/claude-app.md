@@ -91,6 +91,7 @@ When the loop's `question` row has you ask the developer, start from the (a), (b
 |---|---|
 | Exit 0 with VERA or `stopped` lines | Handle them as above, then start the wait again. |
 | Exit 0 with `closed` | Nothing: the hub is closed, so do not start it again. |
+| Exit 0 with `Walkthrough feedback: run sync.cjs --feedback` or `Page answers: run sync.cjs --feedback` | Run it, handle what it lists ([walkthrough.md](walkthrough.md), "Walkthrough inbox" and "Answers from the pages"), then start the wait again. |
 | Exit 0 with any other line, such as `sync already running (pid N)` | The hub folder holds a `sync.cjs` from before `--wait`: copy `sync.cjs` from this skill's `templates/` into it again, then start the wait. |
 | Exit 1 | It could not read `state.js`: fix it, then start the wait again. |
 | Exit 2 | This hub's `runtime` is not `claude-app`: do not start it again. |

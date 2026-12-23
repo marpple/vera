@@ -499,7 +499,7 @@ function waitForWorkers(now) {
     const { workers, vera } = syncAppWorkers(S, []);
     const out = waitLines(S, workers, vera);
     try { if (outstanding().length) out.push("Walkthrough feedback: run sync.cjs --feedback"); } catch {}
-    try { if (openAnswers(S).length) out.push("Page answers: run sync.cjs --feedback"); } catch {}
+    try { if (unhandled(S).length) out.push("Page answers: run sync.cjs --feedback"); } catch {}
     return process.stdout.write(out.length ? out.join("\n") + "\n" : "", () => process.exit(0)); // exit once a piped stdout has it all
   }
   // Replaced: wait.pid names the new wait, so exit 3. Ended from outside (it still owns wait.pid): exit 143, and the hub starts one again.
@@ -616,13 +616,12 @@ function outstanding() {
 }
 // The requests this hub session was told about, by a wait or by --feedback: a wait ends once for each, not again while it is
 // open. The file names the session, so the wait of one that resumed the hub still ends for a request the last one left.
+// It holds ids and no time, since a clock that is set back would hide a new request.
 const WALKS_NOTICED = path.join(MAIL, "noticed");
-const freshWalks = S => {
-  let told = [];
-  try { told = JSON.parse(fs.readFileSync(WALKS_NOTICED, "utf8")); } catch {}
-  return outstanding().filter(m => told[0] !== (S.hubSession || "") || m.at > told[1]);
-};
-const noticeWalks = (S, list) => { if (list.length) try { fs.writeFileSync(WALKS_NOTICED, JSON.stringify([S.hubSession || "", Math.max(...list.map(m => m.at))])); } catch {} };
+const toldIn = (file, who) => { try { const [w, ids] = JSON.parse(fs.readFileSync(file, "utf8")); return w === who && Array.isArray(ids) ? ids : []; } catch { return []; } };
+const tellIn = (file, who, list) => { const ids = toldIn(file, who), more = list.map(m => m.id).filter(id => !ids.includes(id)); if (more.length) try { fs.writeFileSync(file, JSON.stringify([who, [...ids, ...more]])); } catch {} };
+const freshWalks = S => { const told = toldIn(WALKS_NOTICED, S.hubSession || ""); return outstanding().filter(m => !told.includes(m.id)); };
+const noticeWalks = (S, list) => tellIn(WALKS_NOTICED, S.hubSession || "", list);
 // PR requests from the walkthrough page that the hub has not answered yet, by item id: the ones the page itself still
 // counts (walkRequest below). The request is the developer's approval (references/walkthrough.md, "Walkthrough inbox"): the
 // dashboard says that it was sent and that the hub is handling it. An unreadable request or round lists nothing, as before.
@@ -645,8 +644,13 @@ function feedback(wait) {
   const s = readState();
   if (s.closed) return console.log("[]");
   voidHeld(s);
-  const walk = outstanding(), answers = openAnswers(s);
-  if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) { notice(answers); noticeWalks(s, walk); for (const m of walk) hear(MAIL, m.id); for (const a of answers) hear(ANSWERS, a.id); return console.log(JSON.stringify([...walk, ...answers])); }
+  const walk = outstanding(), answers = unhandled(s);
+  if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) {
+    console.log(JSON.stringify([...walk, ...answers]));
+    notice(answers); noticeWalks(s, walk);
+    for (const m of walk) hear(MAIL, m.id);
+    return answers.forEach(a => { hear(ANSWERS, a.id); mark(a.id, "read"); });
+  }
   setTimeout(() => feedback(true), 1500);
 }
 // A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before, not on hold.
@@ -664,7 +668,7 @@ const walksReady = s => itemsOf(s).filter(i => { try { const d = roundData(i.wal
 // that takes no new file. UNHEARD holds the ones a try failed for, which the pages say. No user text is in the command.
 // Orca may have stored a notice although its answer was lost, so every try carries the click's own id, and Orca answers the
 // same id from its receipt in place of a second message. The other cases are as wake() in scripts/plannotator.cjs has them;
-// RENEWED holds the new id of a click whose first one Orca can no longer tell about. VERA_WAKE_TIMEOUT_MS: for the tests.
+// RENEWED holds the new id of a click whose last one Orca can no longer tell about. VERA_WAKE_TIMEOUT_MS: for the tests.
 const UNHEARD = new Set(), WOKEN = new Set(), RENEWED = new Map();
 const heard = (dir, id) => WOKEN.has(id) || fs.existsSync(path.join(dir, id + ".woke"));
 const hear = (dir, id) => { WOKEN.add(id); if (!fs.existsSync(path.join(dir, id + ".woke"))) try { fs.writeFileSync(path.join(dir, id + ".woke"), ""); } catch {} };
@@ -677,7 +681,7 @@ function wakeHub() {
     if (waking || s.closed || s.runtime === "claude-app" || !s.runId) return;
     voidHeld(s);
     due = [...outstanding().map(m => ({ id: m.id, at: m.at, dir: MAIL, subject: m.round + ": walkthrough feedback" })),
-      ...openAnswers(s).map(a => ({ id: a.id, at: a.at, dir: ANSWERS, subject: (/^[A-Za-z0-9_-]+$/.test(a.ref) ? a.ref : a.kind) + ": page answer" }))]
+      ...unhandled(s).map(a => ({ id: a.id, at: a.at, dir: ANSWERS, subject: (/^[A-Za-z0-9_-]+$/.test(a.ref) ? a.ref : a.kind) + ": page answer" }))]
       .filter(x => !heard(x.dir, x.id)).sort((a, b) => a.at - b.at);
   } catch { return; } // state.js is being written: the next cycle looks again
   if (!due.length) return;
@@ -686,8 +690,8 @@ function wakeHub() {
   const done = (err, stdout, stderr) => {
     const [, code, unknown] = err && /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(stderr) || [];
     if (unknown) return send([]);
-    if (code === "operation_unknown" && !RENEWED.has(id)) { RENEWED.set(id, crypto.randomUUID()); return send(); }
-    if (code === "operation_unknown" || code === "request_mismatch") err = null;
+    if (code === "operation_unknown") { const again = RENEWED.has(id); RENEWED.set(id, crypto.randomUUID()); if (!again) return send(); } // a second time: the next cycle sends it
+    if (code === "request_mismatch") err = null;
     waking = false;
     if (err) console.error(`${due[0].subject}: the hub could not be told, trying again: ${oneLine(err.message, 120)}`);
     for (const x of due) err ? UNHEARD.add(x.id) : hear(x.dir, x.id);
@@ -720,10 +724,12 @@ function walkRequest(req, res) {
       const level = s.autonomy || "low";
       voidHeld(s);
       const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m));
-      const ready = walkReady(s, i, d);
+      // A round takes one approval, from either page: this one looks into the dashboard's inbox, and answerRequest into this one.
+      const clicked = openAnswers(s).some(a => !a.stale && a.kind === "walk" && a.round === b.round);
+      const approved = clicked || i.walkApproved === b.round || mail.some(m => m.action === "proceed"), ready = !approved && walkReady(s, i, d);
       const w = rows(s.workers).find(x => x.item === d.item && x.tone !== "done");
       const canOpen = !app && typeof w?.path === "string" && path.isAbsolute(w.path) && fs.existsSync(w.path);
-      if (b.action === "read") return end(200, { mail: mail.map(m => late(MAIL, m.id) ? { ...m, late: true } : m), canOpen, ready: !!ready && !mail.length, level });
+      if (b.action === "read") return end(200, { mail: mail.map(m => late(MAIL, m.id) ? { ...m, late: true } : m), canOpen, ready: ready && !mail.length, ...(clicked ? { approved: true } : {}), level });
       const f = Number.isInteger(b.flow) ? arr(d.flow)[b.flow] : null;
       const file = f ? f.file : Number.isInteger(b.file) ? arr(d.files)[b.file]?.path : null;
       const line = f || b.line != null ? b.line : 1;
@@ -749,6 +755,7 @@ function walkRequest(req, res) {
       }
       if (!["very-low","low","medium"].includes(level) || !["ask","change","proceed"].includes(b.action)) return end(403);
       if (b.diff !== i.reviewedDiff || (b.level != null && b.level !== level)) return end(409);
+      if (b.action === "proceed" && approved) return end(409, { why: "approved" });
       if (b.action === "proceed" && (!ready || mail.length)) return end(409);
       if (typeof b.text !== "string" || !b.text.trim() || b.text.length > 2000) return end(400);
       if (mail.length >= 30) return end(429);
@@ -782,7 +789,11 @@ const decRef = d => typeof d.id === "string" && /^[A-Za-z0-9_-]+$/.test(d.id) ? 
 // The options a click may choose. The plan (PLAN) and a change that waits for its commit at very-low (CODE-<item>) have
 // one, the first: the approval. What to change is said in words.
 // They have it also when the hub wrote no options: "Approve", as the dashboard's optsOf.
-const firstOnly = d => d.id === "PLAN" || String(d.id).startsWith("CODE-");
+const isCode = d => String(d.id).startsWith("CODE-");
+const firstOnly = d => d.id === "PLAN" || isCode(d);
+// A change that waits for its commit has the number codereview.cjs start gave it (unit): an answer counts for that one only.
+// One without a number, from a page or in a decision written before there were any, is about no change the sync can name.
+const sameChange = (a, d) => !isCode(d) || !!d.unit && a.unit === d.unit;
 const optionsOf = d => {
   const o = (Array.isArray(d.options) ? d.options : [d.options]).filter(o => typeof o === "string" ? o : Number.isFinite(o)).map(String);
   return firstOnly(d) ? (o.length ? o.slice(0, 1) : ["Approve"]) : o;
@@ -812,14 +823,17 @@ function todoFor(s, kind, ref) {
 function staleWhy(s, a, t) {
   if (a.kind === "decision" && a.option != null && !optionsOf(t.d).includes(a.option)) return "the decision's options changed";
   if (a.kind === "decision" && a.ref === "PLAN" && a.plan !== planOf(s)) return "the plan changed";
+  if (a.kind === "decision" && !sameChange(a, t.d)) return "the change that waits for its commit is another one";
   if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
   return "";
 }
-function answerMail() {
+const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));
+const mark = (id, how) => { if (!marked(id, how)) try { fs.writeFileSync(path.join(ANSWERS, `${id}.${how}`), ""); } catch {} };
+function answerMail(end = ".json", want = () => true) {
   if (!fs.existsSync(ANSWERS)) return [];
-  return fs.readdirSync(ANSWERS).filter(f => /^[a-f0-9-]{36}\.json$/.test(f)).flatMap(f => {
-    try { const a = JSON.parse(fs.readFileSync(path.join(ANSWERS, f), "utf8")); return a && f === a.id + ".json" && KINDS.includes(a.kind) ? [a] : []; }
+  return fs.readdirSync(ANSWERS).filter(f => f.endsWith(end) && /^[a-f0-9-]{36}$/.test(f.slice(0, -end.length)) && want(f.slice(0, 36))).flatMap(f => {
+    try { const a = JSON.parse(fs.readFileSync(path.join(ANSWERS, f), "utf8")); return a && f === a.id + end && KINDS.includes(a.kind) ? [a] : []; }
     catch { return []; } // one unreadable file must not hide the others
   }).sort((a, b) => a.at - b.at);
 }
@@ -827,16 +841,21 @@ const retire = (id, how) => { try { fs.renameSync(path.join(ANSWERS, id + ".json
 // The answers the hub has not handled: not marked with --answered, and their to-do is still open. One whose to-do changed
 // under it carries `stale`, so the hub tells the developer and does not act on it. One whose to-do closed is retired
 // (<id>.gone.json), so a to-do that opens again under the same name never brings an old answer back.
+// The hub writes state.js before it marks an answer, so every handled answer closes this way. <id>.read beside the file marks
+// one --feedback listed; one set aside without it gets <id>.closed, and unhandled() lists it, with `closed`, until it is read.
+const setAside = id => { if (!marked(id, "read")) mark(id, "closed"); retire(id, "gone"); };
 function openAnswers(s) {
   try { s = s || readState(); } catch { return []; }
   if (s.closed) return [];
   return answerMail().flatMap(a => {
     const t = todoFor(s, a.kind, a.ref);
-    if (!t) { retire(a.id, "gone"); return []; }
+    if (!t) { setAside(a.id); return []; }
     const stale = staleWhy(s, a, t);
     return [stale ? { ...a, stale } : a];
   });
 }
+const unhandled = s => [...openAnswers(s), ...answerMail(".gone.json", id => marked(id, "closed") && !marked(id, "read"))
+  .map(a => ({ ...a, closed: "its to-do closed, or they answered it again, before you read this answer" }))];
 function markAnswered(ids) {
   let rc = 0;
   for (const id of ids) {
@@ -849,9 +868,8 @@ function markAnswered(ids) {
 }
 // What the hub was told about already: a wait and --follow wake it once per answer, not again for one it keeps open.
 const NOTICED = path.join(ANSWERS, "noticed");
-const noticedAt = () => { try { return Number(fs.readFileSync(NOTICED, "utf8")) || 0; } catch { return 0; } };
-const freshAnswers = s => { const n = noticedAt(); return openAnswers(s).filter(a => a.at > n); };
-const notice = list => { const at = Math.max(0, ...list.map(a => a.at)); if (at > noticedAt()) { try { fs.writeFileSync(NOTICED, String(at)); } catch {} } };
+const freshAnswers = s => { const told = toldIn(NOTICED, ""); return unhandled(s).filter(a => !told.includes(a.id)); };
+const notice = list => tellIn(NOTICED, "", list);
 let lastLive = null;
 function answerRequest(req, res) {
   const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",
@@ -879,6 +897,9 @@ function answerRequest(req, res) {
       if (text.length > 2000) return end(400);
       const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
       if (b.kind === "decision") {
+        if (isCode(t.d) && b.unit == null) return end(400, { why: "old" }); // a tab from before the update has no way to show the new number: it sends them to the chat
+        if (!sameChange(b, t.d)) return end(409, { why: "changed" });
+        if (isCode(t.d)) a.unit = b.unit;
         if (b.option != null) { if (!optionsOf(t.d).includes(b.option)) return end(409, { why: "changed" }); a.option = b.option; }
         else if (text) a.text = text;
         else return end(400);
@@ -890,6 +911,9 @@ function answerRequest(req, res) {
         const d = roundData(t.i.walkthrough);
         // The round and the code the page showed must be the ones state.js holds now, reviewed and not approved yet.
         if (b.round !== t.i.walkthrough || d.item !== t.i.id || !walkReady(s, t.i, d)) return end(409, { why: "changed" });
+        if (b.diff == null) return end(400, { why: "old" }); // as above
+        if (b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" });
+        if (walkAsked(s)[t.i.id]) return end(409, { why: "approved" });
         if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
         Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
       } else if (b.kind === "merge") {
@@ -901,7 +925,7 @@ function answerRequest(req, res) {
       const tmp = path.join(ANSWERS, a.id);
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });
       fs.renameSync(tmp, tmp + ".json");
-      for (const old of open) if (old.stale && old.kind === a.kind && old.ref === a.ref) retire(old.id, "gone"); // the new answer replaces the one the to-do changed under
+      for (const old of open) if (old.stale && old.kind === a.kind && old.ref === a.ref) setAside(old.id); // the new answer replaces the one the to-do changed under
       end(201, { id: a.id });
       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
       wakeHub();
@@ -978,7 +1002,7 @@ function writeLive(live) {
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
-    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.text ? { text: a.text } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     lastLive = live;
   }
   const tmp = `${LIVE}.${process.pid}.tmp`;

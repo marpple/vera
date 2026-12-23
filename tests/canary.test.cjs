@@ -287,10 +287,6 @@ test("the preview sync lists an unanswered page request for a PR and drops it on
   assert.deepEqual(asked(walkItem()), {}, "a question is the hub's to answer");
 });
 
-// Runs the packaged dashboard's script once over a state and a live file; resolves what it drew. With `press`, it then presses
-// the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
-// `again`, it draws once more over the same two files.
-// `page`: { had, after }, what has the focus and what the redraw finds; or { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view.
 // start.md had the hub ask them with the question tool, whose open menu holds the turn that a click must start.
 test("the preview asks product decisions one way, as the last message of the turn, and Stable keeps its own", () => {
   assert.match(hub("SKILL.md"), /product decisions are asked as the last message of your turn[^\n]*Do not use AskUserQuestion for them/);
@@ -301,6 +297,10 @@ test("the preview asks product decisions one way, as the last message of the tur
   assert.match(read("skills/hub/references/start.md"), /at most 4 per call; at `high` decide them[^]*ask the remaining open decisions first/);
 });
 
+// Runs the packaged dashboard's script once over a state and a live file; resolves what it drew. With `press`, it then presses
+// the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
+// `again`, it draws once more over the same two files.
+// `page`: { had, after }, what has the focus and what the redraw finds; or { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view.
 async function drawPage(state, live, press = [], again = false, page = {}) {
   const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
   const on = {}, bar = page.scroll;

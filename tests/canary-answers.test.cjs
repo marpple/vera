@@ -63,6 +63,146 @@ async function hub(t, s, mode) {
 
 const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", ...o });
 
+// A packaged page's own script on a stand-in document, over the files and the sync of a hub of these tests. It holds what an
+// answer needs: a click on a button, a text typed in a field, which holds the dashboard's redraw, and the page's next cycle.
+async function openPage(h, file, search = "", edit = x => x) {
+  let busy = 0;
+  const track = p => { const done = () => { busy--; }; busy++; p.then(done, done); return p; }, settle = async () => { for (let calm = 0; calm < 3; calm = busy ? 0 : calm + 1) await sleep(20); };
+  const on = {}, ticks = [], el = () => { const kids = {}; return { innerHTML: "", textContent: "", querySelector: q => q === "textarea" || q[0] === "." ? null : kids[q] ||= el(), querySelectorAll: () => [], contains: () => false, append() {}, after() {}, close() {}, showModal() {} }; };
+  const parts = { app: el(), reviewDock: el(), composer: el() }, listen = (type, fn) => (on[type] ||= []).push(fn);
+  parts.app.querySelector = () => null;
+  const ctx = { console, fetch: (...a) => track(fetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
+  const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => parts[k] || null, addEventListener: listen,
+    head: { appendChild: s => track(new Promise(setImmediate)).then(() => { try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
+  Object.assign(ctx, { window: ctx, document });
+  vm.createContext(ctx);
+  vm.runInContext(edit(read("canary", "skills", "hub", "templates", file).match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
+  await settle();
+  const fire = (type, sel, target) => { for (const fn of on[type]) fn({ type, preventDefault() {}, target: { closest: q => q === sel ? target : null } }); };
+  const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<b>${id}</b><small>`)) || "";
+  return { parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
+    type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
+    click: id => { const [, ans, opt] = row(id).match(/data-ans="(\d+)" data-opt="(\d+)"/); fire("click", "button[data-ans][data-opt]", { dataset: { ans, opt } }); return settle(); },
+    approve: async () => { fire("click", "button", { dataset: { review: "proceed" }, closest: () => null }); await parts.composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); return parts.composer.querySelector("[role=alert]").textContent; } };
+}
+const CLOSED = "its to-do closed, or they answered it again, before you read this answer";
+const change = (n, unit, o) => decision({ id: `CODE-N${n}`, text: `N${n}: adds the rule.`, options: ["Approve", "Ask for changes"], recommend: undefined, items: [`N${n}`], unit, ...o });
+const changes = (...decisions) => state({ items: [item("N2", { status: "active" }), item("N3", { status: "active" })], decisions, top: { autonomy: "very-low", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } });
+
+// A text typed in N3's row holds the redraw. N2's row still showed its last change, and Approve there approved the next one.
+test("a click on a row that shows an earlier change approves nothing, and the row then shows the new one", async t => {
+  const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html");
+  assert.match(page.row("CODE-N2"), /N2: adds the rule\.[^\n]*Change 1</);
+  page.type("CODE-N3", "Rename the helper");
+  await page.cycle(changes(change(2, 2, { text: "N2: deletes the old table." }), change(3, 1)));
+  assert.match(page.row("CODE-N2"), /adds the rule/, "the typed text holds the redraw");
+  await page.click("CODE-N2");
+  assert.deepStrictEqual(h.feedback(), [], "nothing is approved");
+  assert.match(page.row("CODE-N2"), /N2: deletes the old table\.[^\n]*Change 2<[^\n]*data-opt="0"[^\n]*This to-do just changed/);
+  assert.match(page.row("CODE-N3"), />Rename the helper<\/textarea>/);
+  await page.click("CODE-N2");
+  assert.deepStrictEqual(h.feedback(), [], "the second click of a double click lands on a change that was on the page for a moment");
+  await sleep(1000);
+  await page.click("CODE-N2");
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.unit]), [["CODE-N2", "Approve", 2]]);
+  assert.match(page.row("CODE-N2"), /Sent to the hub: Approve/);
+  // What was sent for one change is not shown as sent for the next.
+  await page.cycle(changes(change(2, 3), change(3, 1)));
+  assert.match(page.row("CODE-N2"), /Change 3<[^\n]*data-opt="0"/);
+  // A hub that has not written the number yet: no button, and the row says where the answer goes.
+  await page.cycle(changes(change(2), change(3, 1)));
+  assert.doesNotMatch(page.row("CODE-N2"), /data-ans=/);
+  assert.match(page.row("CODE-N2"), /This one has no button\. Answer it in the hub chat\./);
+});
+
+test("a change before its commit takes only an answer that carries its number", async t => {
+  const h = await hub(t, changes(change(2, 4), change(3, 1))), post = (ref, body) => h.post({ kind: "decision", ref, ...body }).then(x => [x.status, x.body.why]);
+  for (const body of [{ option: "Approve" }, { text: "Rename it." }]) assert.deepStrictEqual(await post("CODE-N2", body), [400, "old"], "a page from before the numbers");
+  for (const body of [{ option: "Approve", unit: 3 }, { option: "Approve", unit: "4" }, { text: "Rename it.", unit: 3 }])
+    assert.deepStrictEqual(await post("CODE-N2", body), [409, "changed"], JSON.stringify(body));
+  assert.deepStrictEqual([await post("CODE-N2", { option: "Approve", unit: 4 }), await post("CODE-N3", { text: "Rename it.", unit: 1 })], [[201, undefined], [201, undefined]]);
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.unit, a.stale]), [["CODE-N2", 4, undefined], ["CODE-N3", 1, undefined]]);
+  // N2's next change comes with the same sentence before the hub acted on the click.
+  h.write(changes(change(2, 5), change(3, 1)));
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.stale]), [["CODE-N2", "the change that waits for its commit is another one"], ["CODE-N3", undefined]]);
+  h.write(changes(change(2), change(3, 1)));
+  assert.deepStrictEqual(await post("CODE-N2", { option: "Approve", unit: 5 }), [409, "changed"], "the hub has not written the number");
+});
+
+// A tab that was open during the update keeps its old script: it draws a button for every change and sends no number.
+test("a page from before the numbers sends the developer to the chat", async t => {
+  const h = await hub(t, changes(change(2, 1))), cut = { " && (!isCode(d) || !!d.unit)": "", "isCode(d) ? { unit: d.unit } : {}": "{}" };
+  const page = await openPage(h, "dashboard.html", "", src => Object.entries(cut).reduce((x, [a, b]) => { assert.ok(x.includes(a), a); return x.replace(a, b); }, src));
+  await page.click("CODE-N2");
+  assert.match(page.row("CODE-N2"), /Could not send it\. Answer in the hub chat\./);
+  assert.deepStrictEqual(h.feedback(), []);
+});
+
+// They wrote what to change, the change got a new number before the hub read it, and they approved the row that stood there.
+test("an answer they replaced before the hub read it is listed once beside the new one", async t => {
+  const h = await hub(t, changes(change(2, 1))), post = b => h.post({ kind: "decision", ref: "CODE-N2", ...b }).then(x => x.status);
+  assert.strictEqual(await post({ text: "Do not drop the table!", unit: 1 }), 201);
+  h.write(changes(change(2, 2)));
+  assert.strictEqual(await post({ option: "Approve", unit: 2 }), 201);
+  assert.deepStrictEqual(h.feedback().map(a => [a.option || a.text, a.unit, a.closed]), [["Approve", 2, undefined], ["Do not drop the table!", 1, CLOSED]]);
+  assert.deepStrictEqual(h.feedback().map(a => a.option), ["Approve"], "once");
+});
+
+// The page said "sent", and --feedback printed an empty list.
+test("an answer whose to-do closed before the hub read it is reported once, and one the hub read is not", async t => {
+  const open = state({ decisions: [decision(), decision({ id: "K2" })], items: [item("N4", { status: "blocked" })] }), h = await hub(t, open);
+  const say = a => [a.kind, a.ref, a.option || a.text, a.closed], send = async b => (await h.post(b)).body.id;
+  await send({ kind: "decision", ref: "K1", option: "Ten" });
+  assert.deepStrictEqual(h.feedback().map(say), [["decision", "K1", "Ten", undefined]]);
+  h.refuseSends(true);
+  const ids = [await send({ kind: "decision", ref: "K2", option: "Twenty" }), await send({ kind: "blocked", ref: "N4", text: "Use the staging key." })];
+  // The hub writes what the developer said in the chat, and unblocks N4 by itself.
+  h.write(state({ decisions: [decision({ status: "answered", answer: "Ten" }), decision({ id: "K2", status: "answered", answer: "Ten" })], items: [item("N4", { status: "active" })] }));
+  await until("the sync to see them closed", () => fs.readdirSync(path.join(h.dir, "answers")).filter(f => f.endsWith(".gone.json")).length === 3);
+  h.refuseSends(false);
+  await until("the notice to go out all the same", () => ids.every(id => fs.existsSync(path.join(h.dir, "answers", `${id}.woke`))));
+  assert.deepStrictEqual(h.feedback().map(say), [["decision", "K2", "Twenty", CLOSED], ["blocked", "N4", "Use the staging key.", CLOSED]]);
+  assert.deepStrictEqual(h.feedback(), [], "once");
+  assert.match(h.run("--answered", ...ids), /answered .*\nanswered /);
+  h.write(open);
+  assert.deepStrictEqual(h.feedback(), [], "opened again, the to-do starts without an answer");
+});
+
+// With both pages open, one round was approved twice: two notices, two entries, and one of them stayed after the hub was done.
+for (const first of ["dashboard", "walkthrough"]) test(`a round approved on the ${first} page is approved once, and the other page says so`, async t => {
+  const walk = item("N1", { status: "walk", phases: 4, walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" }), s = o => state({ items: [{ ...walk, ...o }], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } });
+  const h = await hub(t, s()), sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send")).length;
+  const round = qa => fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a", qa, review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  round([]);
+  await until("the dashboard's button", () => h.live()?.walkReady?.length);
+  const dash = await openPage(h, "dashboard.html"), page = await openPage(h, "walkthrough.html", "?w=N1-w1"), SAID = /This round was approved already/;
+  assert.match(page.parts.reviewDock.innerHTML, /data-review="proceed"/);
+  if (first === "dashboard") {
+    await dash.click("N1");
+    assert.match(await page.approve(), SAID);
+    await page.cycle();
+    assert.doesNotMatch(page.parts.reviewDock.innerHTML, /data-review="proceed"/);
+    assert.match(page.parts.reviewDock.innerHTML, SAID);
+  } else {
+    assert.strictEqual(await page.approve(), "");
+    await dash.click("N1");
+    assert.match(dash.row("N1"), SAID);
+  }
+  await sleep(400);
+  assert.strictEqual(sends(), 1, "one notice");
+  const [a, ...more] = h.feedback();
+  assert.deepStrictEqual([a.kind || a.action, more], [first === "dashboard" ? "walk" : "proceed", []]);
+  assert.strictEqual((await h.walk({ action: "ask", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text: "Why this name?" })).status, 201, "a question is no approval");
+  // The hub handled the approval and the question.
+  const asked = h.feedback().find(m => m.action === "ask");
+  round([asked, a].map(m => ({ q: "?", a: "Done.", feedbackId: m.id })));
+  h.write(s({ status: "active", walkApproved: "N1-w1" }));
+  if (a.kind) h.run("--answered", a.id);
+  assert.deepStrictEqual(h.feedback(), []);
+  assert.deepStrictEqual(await h.walk({ action: "proceed", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text: "Approved" }).then(x => [x.status, x.body.why]), [409, "approved"]);
+});
+
 test("an option clicked on an open decision is saved once, listed for the hub, and shown as sent", async t => {
   const h = await hub(t, state({ decisions: [decision()] }));
   const r = await h.post({ kind: "decision", ref: "K1", option: "Twenty" }, { origin: "null" });
@@ -128,7 +268,7 @@ test("a click whose notice fails is told to the hub again until it goes through,
 
 // Orca can store the notice and then lose its answer, and every cycle after that left one more. The table: what Orca does,
 // the ids of the tries in order (c the click's own, n a new one, - none), and how many notices it keeps.
-for (const [mode, ids, kept, then] of [["lost", /^cccc+$/, 1], ["hang", /^cc+$/, 1, "ok"], ["down", /^cc+$/, 1, "ok"], ["old", /^c-$/, 1], ["quit", /^ccn$/, 1], ["unknown", /^cn$/, 0], ["mismatch", /^c$/, 0]])
+for (const [mode, ids, kept, then] of [["lost", /^cccc+$/, 1], ["hang", /^cc+$/, 1, "ok"], ["down", /^cc+$/, 1, "ok"], ["old", /^c-$/, 1], ["quit", /^ccn$/, 1], ["unknown", /^cnn+$/, 1, "ok"], ["mismatch", /^c$/, 0]])
   test(`one click leaves the hub one notice when Orca's answer is "${mode}"${then ? `, then "${then}"` : ""}`, async t => {
     const h = await hub(t, state({ decisions: [decision()] }), mode), { orca } = h;
     const click = (await h.post({ kind: "decision", ref: "K1", option: "Ten" })).body.id;
@@ -151,7 +291,7 @@ test("an open walkthrough request ends the wait once in a hub session, and a new
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const session = (hubSession, lastMsgAt = "2026-12-24T00:00:00Z") => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1" })], top: { runtime: "claude-app", hubSession, lastMsgAt, workers: [{ item: "N1", path: "/w/n1" }] } }))};\n`);
   fs.writeFileSync(path.join(dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a" })};\n`);
-  const ask = n => { const id = `0a1b2c3d-0000-4000-8000-00000000000${n}`; fs.writeFileSync(path.join(dir, "walk-feedback", `${id}.json`), JSON.stringify({ id, at: n, round: "N1-w1", head: "d4e5f6a", level: "low", action: "ask", text: "Why?" })); };
+  const ask = (n, at = n) => { const id = `0a1b2c3d-0000-4000-8000-00000000000${n}`; fs.writeFileSync(path.join(dir, "walk-feedback", `${id}.json`), JSON.stringify({ id, at, round: "N1-w1", head: "d4e5f6a", level: "low", action: "ask", text: "Why?" })); };
   const env = { ...process.env, VERA_TRANSCRIPTS: path.join(dir, "projects"), VERA_WAIT_MS: "50" };
   const run = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env });
   const wait = () => { const w = spawn(process.execPath, [path.join(dir, "sync.cjs"), "--wait"], { env }); w.out = ""; w.stdout.on("data", d => { w.out += d; }); w.on("close", code => { w.code = code; }); waits.push(w); return w; };
@@ -174,12 +314,22 @@ test("an open walkthrough request ends the wait once in a hub session, and a new
   assert.strictEqual(await ends(wait()), LINE);
   await holds(wait());
   // What the hub read with --feedback needs no wake, and stays listed until it is answered.
-  ask(3);
+  ask(3, 1); // the computer's clock was set back
   assert.strictEqual(await ends(waits.at(-1)), LINE);
   ask(4);
   assert.strictEqual(JSON.parse(run("--feedback")).length, 4);
   await holds(wait());
   assert.strictEqual(run("--wait", "--now"), LINE);
+  // An answer from the dashboard whose to-do closed before the hub read it (state.js holds no K1).
+  const id = "0a1b2c3d-0000-4000-8000-000000000005", ANSWER = "Page answers: run sync.cjs --feedback\n";
+  fs.mkdirSync(path.join(dir, "answers"));
+  fs.writeFileSync(path.join(dir, "answers", `${id}.json`), JSON.stringify({ id, at: 5, action: "answer", kind: "decision", ref: "K1", level: "low", option: "Ten" }));
+  assert.strictEqual(await ends(waits.at(-1)), ANSWER);
+  await holds(wait());
+  assert.strictEqual(run("--wait", "--now"), LINE + ANSWER);
+  assert.deepStrictEqual(JSON.parse(run("--feedback")).filter(a => a.closed).map(a => [a.ref, a.option]), [["K1", "Ten"]]);
+  assert.strictEqual(run("--wait", "--now"), LINE);
+  await holds(waits.at(-1));
 });
 
 test("a click whose mark cannot be written wakes the hub once, not without end", { skip: process.getuid && process.getuid() === 0 ? "root writes anywhere" : false }, async t => {
@@ -276,7 +426,7 @@ test("a merge click names the head it saw, goes stale when the head moves, and l
   h.write(state({ items: [{ ...asked, mergeApproved: "d".repeat(40) }] }));
   assert.strictEqual((await h.post({ kind: "merge", ref: "N1", head: "9999999" })).status, 201, "the lines changed after the approval");
   h.write(state({ items: [{ ...asked, hold: "until Friday" }] }));
-  assert.deepStrictEqual(h.feedback(), [], "on hold: an earlier click does not merge it");
+  assert.deepStrictEqual([h.feedback(), h.feedback()].map(l => l.map(x => [x.ref, x.closed])), [[["N1", CLOSED]], []], "on hold: an earlier click does not merge it, and the hub hears of it once");
   assert.strictEqual((await h.post({ kind: "merge", ref: "N1", head: "9999999" })).status, 409, "on hold: only the chat lifts it");
   h.write(state({ items: [{ ...ready, status: "merged", phases: 8 }] }));
   assert.deepStrictEqual(h.feedback(), []);
@@ -296,14 +446,15 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
   assert.deepStrictEqual(h.live().walkReady, ["N1"]);
   assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w0" })).status, 409, "another round than the one the page showed");
   assert.strictEqual((await h.post({ kind: "walk", ref: "N2", round: "N2-w1" })).status, 409, "not passed by the reviewer");
-  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
+  for (const [diff, ...no] of [[undefined, 400, "old"], ["ffff", 409, "changed"]]) assert.deepStrictEqual(await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff }).then(x => [x.status, x.body.why]), no, "the code the page showed");
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c" })).status, 201);
   const [a] = h.feedback();
   assert.deepStrictEqual([a.kind, a.ref, a.round, a.head, a.diff], ["walk", "N1", "N1-w1", "d4e5f6a", "0f1e2d3c"]);
   h.write(state({ items: [{ ...walk, reviewedDiff: "ffff" }] }));
   assert.match(h.feedback()[0].stale, /reviewed code/);
   await until("the page to stop showing a stale answer as sent", () => h.live()?.answers?.length === 0);
   // A stale answer does not hold the to-do: the new click replaces it.
-  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff: "ffff" })).status, 201);
   assert.deepStrictEqual(h.feedback().map(x => [x.diff, x.stale]), [["ffff", undefined]]);
   h.write(state({ items: [{ ...walk, hold: "until Friday" }] }));
   assert.deepStrictEqual(h.feedback(), [], "on hold: an earlier click opens no PR");
@@ -315,23 +466,23 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
 
 test("at very-low the change that waits for its commit is approved by its first option or answered in words, and the walkthrough is approved as at low", async t => {
   const walk = item("N1", { status: "walk", phases: 4, walkthrough: "N1-w1", reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" });
-  const code = decision({ id: "CODE-N2", text: "N2: adds the rule.", options: ["Approve", "Ask for changes"], recommend: undefined });
+  const code = change(2, 1);
   const h = await hub(t, state({ items: [walk, item("N2", { status: "active" })], decisions: [code], top: { autonomy: "very-low" } }));
   fs.mkdirSync(path.join(h.dir, "walkthroughs"));
   fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
-  assert.deepStrictEqual(await h.post({ kind: "decision", ref: "CODE-N2", option: "Ask for changes" }).then(x => [x.status, x.body.why]), [409, "changed"], "changes need words");
-  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve" })).status, 201);
-  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
+  assert.deepStrictEqual(await h.post({ kind: "decision", ref: "CODE-N2", option: "Ask for changes", unit: 1 }).then(x => [x.status, x.body.why]), [409, "changed"], "changes need words");
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve", unit: 1 })).status, 201);
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c" })).status, 201);
   assert.deepStrictEqual(h.feedback().map(a => [a.kind, a.ref, a.option || a.round, a.level]), [["decision", "CODE-N2", "Approve", "very-low"], ["walk", "N1", "N1-w1", "very-low"]]);
   h.run("--answered", h.feedback()[0].id);
-  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", text: "Rename the helper." })).status, 201);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", text: "Rename the helper.", unit: 1 })).status, 201);
   // They asked to wait in the chat: the click from before counts no more, and only the chat lifts the hold.
   h.write(state({ items: [walk, item("N2", { status: "active", hold: "until Friday" })], decisions: [code], top: { autonomy: "very-low" } }));
-  assert.deepStrictEqual(h.feedback().filter(a => a.kind === "decision"), []);
-  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve" })).status, 409, "on hold");
+  assert.deepStrictEqual(h.feedback().filter(a => a.kind === "decision").map(a => [a.text, a.closed]), [["Rename the helper.", CLOSED]]);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve", unit: 1 })).status, 409, "on hold");
   h.write(state({ items: [walk, item("N2", { status: "active" })], decisions: [code], top: { autonomy: "very-low" } }));
   assert.deepStrictEqual(h.feedback().filter(a => a.kind === "decision"), [], "lifted: they approve again");
-  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve" })).status, 201);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve", unit: 1 })).status, 201);
 });
 
 // "Approve · open the PR", then "wait until Friday": lifting the hold must not let the old click open the PR.
@@ -406,7 +557,12 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
   assert.match(walk, /carries `chat` with the step's name, `"data"`, `"money"`, or `"secrets"`[^\n]*No other decision carries it/);
   assert.match(walk, /`decision` with the `ref` `PLAN`/);
   assert.match(walk, /`decision` with a `ref` of `CODE-<item-id>` \(`very-low`\)/);
-  assert.match(walk, /where it prints `pending:` or `held:` \(the page has no button while the item has a `hold`, so the click came after they lifted it\), take `option` as their explicit chat approval/);
+  assert.match(walk, /where it prints `pending:`, `closed:` or `held:` \(the page has no button while the item has a `hold`, so the click came after they lifted it\) with the answer's own `unit`, take `option` as their explicit chat approval/);
+  assert.match(walk, /^- \*\*Its to-do had closed\.\*\* [^\n]*`closed`[^\n]*answered the same row again[^\n]*lists it once[^\n]*tell the developer which of the two you followed[^\n]*never take it as the approval of anything else/m);
+  const code = read("canary", "skills", "hub", "references", "code-review.md");
+  assert.match(code, /\*\*The number of the change\.\*\* Each time `start` prints `\(unit <n>\)`, here or below, write `unit: <n>` into the `CODE-<item-id>` decision before you show the change/);
+  assert.match(code, /run `node <hub>\/sync\.cjs --feedback` first: an answer to this decision whose `unit` is the one `read` printed is about this same change[^\n]*Otherwise run `start` again/);
+  assert.match(read("canary", "skills", "hub", "references", "claude-app.md"), /^\| Exit 0 with `Walkthrough feedback: run sync\.cjs --feedback` or `Page answers: run sync\.cjs --feedback` \| Run it, handle what it lists [^\n]*then start the wait again\. \|$/m);
   // The step that asks for the merge says to note it, since a click counts as the answer to that message.
   assert.match(read("canary", "skills", "hub", "references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
   assert.match(walk, /it never depends on your notes\. An item with a `hold` has no button, and neither has one whose PR GitHub reports as closed, conflicting, or failing\. A click counts when `mergeAsked` is the `head` it names/);
@@ -452,14 +608,14 @@ test("the walkthrough page offers the merge only while it still waits for the de
 
 // Each approval a level asks for has its button on the dashboard, whatever the hub forgot to write (2026-12-23).
 test("at very-low the dashboard has a button for the plan, a commit, a walkthrough, and a merge", async t => {
-  const plan = { id: "PLAN", status: "open", text: "Start?" }, code = { id: "CODE-N1", status: "open", text: "Commit it?", options: [], items: ["N1"] };
+  const plan = { id: "PLAN", status: "open", text: "Start?" }, code = { id: "CODE-N1", status: "open", text: "Commit it?", options: [], items: ["N1"], unit: 1 };
   const s = state({ decisions: [plan, code], top: { autonomy: "very-low", lang: "en", title: "T", owner: "D", baseSha: "a", summary: [], refs: [], ask: "", updatedAt: "2026-12-23 10:00" },
     items: [item("N1", { status: "active" }), item("N2", { status: "walk", walkthrough: "N2-w1", reviewedDiff: "a".repeat(40), reviewHead: "abc1234" }), item("N3", { status: "ready", pr: 7, head: "d4e5f6a", walkthrough: "N3-w2", walkApproved: "N3-w1", ext: "Merging deploys <prod>" }), item("N4", { status: "ready", pr: 8, head: "e5f6a7b", hold: "until <Friday>" }), item("N5", { status: "walk", pr: 9, walkthrough: "N5-w2", reviewedDiff: "b".repeat(40) })] });
   const planOf = vm.runInNewContext(`${read("canary", "skills", "hub", "templates", "dashboard.html").match(/^const planOf = [^\n]*$/m)[0]}; planOf`);
   const h = await hub(t, s);
   // The sync takes the approval of a decision that came without options, and only that word.
-  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N1", option: "Ship it" })).status, 409);
-  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N1", option: "Approve" })).status, 201);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N1", option: "Ship it", unit: 1 })).status, 409);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N1", option: "Approve", unit: 1 })).status, 201);
   assert.strictEqual((await h.post({ kind: "decision", ref: "PLAN", option: "Approve", plan: planOf(s) })).status, 201);
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.stale, a.level]), [["CODE-N1", "Approve", undefined, "very-low"], ["PLAN", "Approve", undefined, "very-low"]]);
   const page = read("canary", "skills", "hub", "templates", "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], drawn = async (lang, sent = []) => {
@@ -482,7 +638,7 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
   assert.deepStrictEqual(await drawn("en"), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
   assert.deepStrictEqual(await drawn("ko"), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
   // The answer that was sent reads as the button did.
-  const sent = [{ kind: "decision", ref: "CODE-N1", option: "Approve", at: Date.now() }];
+  const sent = [{ kind: "decision", ref: "CODE-N1", option: "Approve", unit: 1, at: Date.now() }];
   assert.match(await drawn("ko", sent), /승인/); assert.match(await drawn("en", sent), /Approve/);
 });
 
@@ -505,6 +661,7 @@ test("the preview's statecheck.cjs names a to-do the page would show without its
   assert.deepStrictEqual(warns("canary", state({ top: { lanes: [{ name: "Other", countsAsPr: false, items: [ready] }] } })), [], "another owner's item has no merge row");
   assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [{ label: "Ten" }] }), decision({ id: "K2", options: "Yes", status: "answered" })] })), ["K1: one of its options is not a text"]);
   assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [10, 20] }), decision({ id: "K2", options: "Yes" })] })), [], "a number and a single text get a button");
+  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [change(2), change(3, 1), change(4, undefined, { status: "answered" })] })), ["CODE-N2: it has no unit, so its row has no button"]);
   const walk = o => state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }, item("N2", { status: "walk", phases: 4, walkthrough: "N2-w1", reviewedDiff: "a".repeat(40), reviewHead: "abc1234", ...o })] });
   assert.deepStrictEqual(warns("canary", walk()), []);
   assert.deepStrictEqual(warns("canary", walk({ reviewHead: undefined })), ["N2: it waits for the walkthrough approval without reviewHead"]);
