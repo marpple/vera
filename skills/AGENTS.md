@@ -51,7 +51,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 
 | File | Description |
 |------|-------------|
-| `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem, or says that it ran inside Codex's sandbox, where Orca and GitHub do not answer; installs nothing |
+| `preflight.cjs` | Checks what a new hub needs and prints one `missing:` line per problem, or says that it ran inside Codex's sandbox, where Orca and GitHub do not answer; in Codex without `ORCA_TERMINAL_HANDLE` it gives the export for this terminal; installs nothing |
 | `latest.cjs` | Compares `VERSION` with `version` in `plugin.json` on `main` and prints one `update:` line, with the commands for this install, when `main` is newer; prints nothing otherwise, offline, or with `VERA_UPDATE_CHECK=0`; installs nothing |
 | `specreview.cjs` | Opens `spec.md` in Plannotator, when it is installed, for the developer to approve or annotate at `start.md` step 3, runs it detached, and reads the decision when the developer answers in the chat; prints `skipped:` without Plannotator; installs nothing |
 | `codereview.cjs` | At `very-low`, shows a worker's uncommitted change before each commit, in Plannotator's page when it is installed, records as a git tree what the developer approved, and checks that every commit of a branch was approved; on Orca a decision in the page wakes the hub; installs nothing |
