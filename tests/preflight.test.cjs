@@ -185,8 +185,8 @@ test("in Codex with another terminal's handle: gives this terminal's", () => {
   assert.strictEqual(run(above({ tty: "??", command: "codex app-server", env: HANDLE }), { ...IN_CODEX, ORCA_TERMINAL_HANDLE: "term_set" }).code, 0, "one that cannot be compared stays");
 });
 
-test("a folder or a prompt that names a server is not one", () => {
-  for (const command of ["codex --cd /w/remote-control", "codex -C /w/app-server resume", "codex fix the app-server please"]) {
+test("a folder that has a server's name is not one", () => {
+  for (const command of ["codex --cd /w/remote-control", "codex -C /w/app-server resume"]) {
     const r = run(above({ tty: "ttys025", command, env: HANDLE }), IN_CODEX);
     assert.ok(r.lines.length === 1 && r.lines[0].endsWith("export ORCA_TERMINAL_HANDLE=term_ab12-cd;"), `${command}: ${r.lines}`);
   }
@@ -198,6 +198,8 @@ test("a handle that may be another terminal's is not given: the developer starts
     "a server under a name of its own": { tty: "ttys025", command: "/opt/bin/codex-app-server --listen unix://", env: HANDLE },
     "an exec server": { tty: "ttys025", command: "codex exec-server", env: HANDLE },
     "a remote control server": { tty: "ttys025", command: "codex -c a=b remote-control", env: HANDLE },
+    "a server after an option value with a space": { tty: "ttys025", command: "codex -c a='/Users/x/Application Support/orca' app-server", env: HANDLE },
+    "a server of the native build": { tty: "ttys025", command: "/opt/codex-aarch64-apple-darwin app-server", env: HANDLE },
     "a server started by node": { tty: "ttys025", command: "node /opt/bin/codex --search app-server", env: HANDLE },
     "a process without a terminal": { tty: "??", command: "codex", env: HANDLE },
     "a prompt that names a handle": { tty: "ttys025", command: "codex use ORCA_TERMINAL_HANDLE=term_other now", env: "A=b" },
