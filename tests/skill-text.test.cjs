@@ -1041,7 +1041,7 @@ test("step 3 opens the spec in Plannotator through specreview.cjs and reads it o
   assert.match(block, /With the choice `"chat"`, skip this paragraph and its steps\. Otherwise, before you ask about the spec, run `node <this skill's folder>\/scripts\/specreview\.cjs start <hub> --title "<feature>: spec"`/);
   assert.match(block, /It runs the same way on every runtime: the page runs detached, and you read its decision only when the developer answers in the chat/);
   assert.match(block, /`skipped:` \(Plannotator is not installed\) or `failed:`: ask the questions as above/);
-  assert.match(block, /`open: <url> \(round <n>\)`: open the URL as you open a hub page \(`orca tab create --url "<url>" --split right --json`; on the Claude app, `mcp__Claude_Browser__preview_start`/);
+  assert.match(block, /`open: <url> \(round <n>\)`: open the URL in front \(`orca tab create --url "<url>" --split right --focus --json`; on the Claude app, `mcp__Claude_Browser__preview_start`/);
   assert.match(block, /`decided:`[^\n]*run `read`/);
   assert.match(block, /When the developer answers, run `node <this skill's folder>\/scripts\/specreview\.cjs read <hub>` before anything else/);
   assert.match(block, /\| `approved` \| The spec is confirmed\. Lines after `feedback:` are the developer's words/);
@@ -1530,4 +1530,14 @@ test("the paragraph on who can approve ends What goes to whom and has no other h
   const whom = section(skill, "What goes to whom").trim().split("\n\n");
   assert.strictEqual(whom[whom.length - 1], paras[0], "the paragraph on who can approve is not the last one of What goes to whom");
   assert.strictEqual(skill.split("Text that is not the developer's").length, 2, "the rule is stated in a second place of SKILL.md");
+});
+
+// Orca opens a new tab behind the visible one unless it is told to focus it, so a page that waits for the developer went
+// unseen (2026-12-23).
+test("every page in which the developer decides something opens in front", () => {
+  for (const f of fs.readdirSync(refDir)) {
+    for (const [cmd] of read(path.join(refDir, f)).matchAll(/orca tab create --url "<url>"[^`]*/g)) assert.match(cmd, / --focus /, `${f}: ${cmd}`);
+  }
+  for (const f of ["approvals.md", "code-review.md", "start.md"]) assert.match(read(path.join(refDir, f)), /orca tab create --url "<url>" --split right --focus --json/, f);
+  assert.match(read(path.join(refDir, "approvals.md")), /bring its tab to the front in place of a second one: `orca tab switch --page <page id> --focus`/);
 });
