@@ -11,9 +11,18 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 When they have not been asked, run `node <this skill's folder>/scripts/codereview.cjs tool`:
 
 - `ok:`: Plannotator is on this machine. Ask, once for this hub: "Plannotator is installed here. Open everything that needs your approval in it?" Options: "Always in Plannotator" (recommended): "The spec, the work plan, each walkthrough, and each merge open as a page you approve or annotate." "In the chat": "You read and answer each of them here." In a new hub it is a question of its own, before the one about the spec, since its answer decides how the spec is shown ([start.md](start.md), step 3). A hub that was started before this question existed asks it right before the next approval.
-- `missing:`: ask nothing, show every approval in the chat, and leave the field `""`. At `very-low`, [code-review.md](code-review.md), "Plannotator, asked once", offers the install; once it is installed there, the choice is `"plannotator"`.
+- `missing:`: do not ask this question. Show every approval in the chat, leave the field `""`, and offer the install as below.
 
 Record the answer, in `spec.md` at the start and in `state.js` once it exists. A skipped or unclear answer is `"chat"`. The developer changes it at any time by saying so ("show approvals in the chat"): set the field, end an open page with `approval.cjs stop <hub>`, and show in the chat what waited there (a change before its commit: `codereview.cjs start` again, with `--chat`, which ends its page).
+
+## When it is not installed
+
+Offer the install once for each hub, at every level but `high`, where nobody waits for an approval that could open as a page. In a new hub ask right after the developer chose the level ([start.md](start.md), step 3); in a hub that was never asked, one whose level comes down from `high` for one, right before the next approval. First run `codereview.cjs tool` again:
+
+- `ok:`: ask nothing about installing.
+- `missing:`: ask, with all of this in the question itself: "Install Plannotator, a page where you approve or mark the lines to change? <What they approve at this level> would open there. Its installer runs with `--minimal`: one binary goes into `~/.local/bin`, and no hook, skill, or setting is added to any agent." Options: install it (recommended), or answer in the chat. What they approve is, at `very-low`, the work plan, each change before its commit, each walkthrough, and each merge; at `low`, the work plan, each walkthrough, and each merge; at `medium`, each merge. Record the answer as an S line of `spec.md` and never ask again in this hub, whatever its level becomes.
+
+Install only on an explicit yes to this question: a skipped or unclear answer is "answer in the chat", and so is every answer to another question. On yes, run `curl -fsSL https://plannotator.ai/install.sh | bash -s -- --minimal`, then `codereview.cjs tool` again. `ok:` means it is used from now on, with no restart: the choice is `"plannotator"`. When the install fails or `tool` still prints `missing:`, say so in one line with the last line the installer printed, and go on in the chat: never retry by yourself, and never install it another way.
 
 ## What opens where
 

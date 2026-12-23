@@ -938,7 +938,7 @@ test("every question to the developer is short and plain, in their words", () =>
   assert.match(rule, /its description one short sentence on what that choice leads to/);
   assert.match(rule, /a tool they may not know is named only in the question that decides about it, with what it does/);
   assert.match(settings(), /one short sentence with what the row does not say \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\)/);
-  assert.match(section(read(path.join(refDir, "code-review.md")), "Plannotator, asked once"), /"Install Plannotator, a page where you read each change and mark the lines to fix\?/);
+  assert.match(section(read(path.join(refDir, "approvals.md")), "When it is not installed"), /"Install Plannotator, a page where you approve or mark the lines to change\?/);
 });
 
 test("the settings can be seen and changed while the hub runs, and a later stage recommends the last stage's level", () => {
@@ -1179,20 +1179,25 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(read(path.join(refDir, "cleanup.md")), /At `very-low`, first `node <skill folder>\/scripts\/codereview\.cjs stop <hub> <item-id>`/);
 });
 
-test("Plannotator is offered only when very-low is chosen and it is missing, and installed only on an explicit yes", () => {
-  const offer = section(codeReview(), "Plannotator, asked once");
-  assert.match(offer, /Right after the developer chooses `very-low`[^\n]*and at no other level, run `node <this skill's folder>\/scripts\/codereview\.cjs tool`/);
-  assert.match(offer, /`ok: <path>`: it is installed\. Ask nothing/);
-  assert.match(offer, /`missing:`: ask once for this hub, with all of this in the question itself/);
-  assert.match(offer, /Install only on an explicit yes to this question: a skipped or unclear answer is "review in the chat"/);
+test("Plannotator is offered at every level but high when it is missing, and installed only on an explicit yes", () => {
+  const offer = section(read(path.join(refDir, "approvals.md")), "When it is not installed");
+  assert.match(offer, /Offer the install once for each hub, at every level but `high`/);
+  assert.match(offer, /In a new hub ask right after the developer chose the level[^\n]*; in a hub that was never asked[^\n]*right before the next approval\. First run `codereview\.cjs tool` again/);
+  assert.match(offer, /`ok:`: ask nothing about installing/);
+  assert.match(offer, /`missing:`: ask, with all of this in the question itself/);
+  // Each level names what the developer approves at it (SKILL.md, "Autonomy levels").
+  assert.match(offer, /at `very-low`, the work plan, each change before its commit, each walkthrough, and each merge; at `low`, the work plan, each walkthrough, and each merge; at `medium`, each merge\./);
+  assert.match(offer, /never ask again in this hub, whatever its level becomes/);
+  assert.match(offer, /Install only on an explicit yes to this question: a skipped or unclear answer is "answer in the chat"/);
   assert.match(offer, /`curl -fsSL https:\/\/plannotator\.ai\/install\.sh \| bash -s -- --minimal`/);
   assert.match(offer, /no hook, skill, or setting is added to any agent/);
   assert.match(offer, /go on in the chat: never retry by yourself, and never install it another way/);
   const start = startText();
   const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
-  assert.match(step3, /When the answer is `very-low`, and only then, do \[code-review\.md\]\(code-review\.md\), "Plannotator, asked once"/);
+  assert.match(step3, /Unless the answer is `high`, do \[approvals\.md\]\(approvals\.md\), "When it is not installed", right after it\./);
+  assert.match(codeReview(), /Then do \[approvals\.md\]\(approvals\.md\), "When it is not installed"\./);
   // No other file tells the hub to install anything.
-  for (const f of docs()) if (path.basename(f) !== "code-review.md") assert.doesNotMatch(read(f), /install\.sh/, path.basename(f));
+  for (const f of docs()) if (path.basename(f) !== "approvals.md") assert.doesNotMatch(read(f), /install\.sh/, path.basename(f));
   const agents = read(path.join(root, "AGENTS.md"));
   assert.match(agents, /installs only after the developer said yes to that question/);
   assert.match(agents, /it never becomes a prerequisite, and `preflight\.cjs` does not check it/);
