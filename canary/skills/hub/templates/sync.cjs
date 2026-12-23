@@ -716,7 +716,12 @@ const clickable = d => !d.chat && !!decRef(d);
 const decRef = d => typeof d.id === "string" && /^[A-Za-z0-9_-]+$/.test(d.id) ? d.id : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
 // The options a click may choose. The plan (PLAN) and a change that waits for its commit at very-low (CODE-<item>) have
 // one, the first: the approval. What to change is said in words.
-const optionsOf = d => (Array.isArray(d.options) ? d.options : [d.options]).filter(o => typeof o === "string" ? o : Number.isFinite(o)).map(String).slice(0, d.id === "PLAN" || String(d.id).startsWith("CODE-") ? 1 : undefined);
+// They have it also when the hub wrote no options: "Approve", as the dashboard's optsOf.
+const firstOnly = d => d.id === "PLAN" || String(d.id).startsWith("CODE-");
+const optionsOf = d => {
+  const o = (Array.isArray(d.options) ? d.options : [d.options]).filter(o => typeof o === "string" ? o : Number.isFinite(o)).map(String);
+  return firstOnly(d) ? (o.length ? o.slice(0, 1) : ["Approve"]) : o;
+};
 // The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
 // item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
@@ -732,9 +737,9 @@ function todoFor(s, kind, ref) {
   if (!i) return null;
   if (kind === "blocked") return i.status === "blocked" ? { i } : null;
   if (kind === "walk") return i.status === "walk" && ["low", "very-low"].includes(level) && typeof i.walkthrough === "string" ? { i } : null;
-  // mergeAsked: the head the hub's approval message was about. Without it, or after the head moved, there is nothing to approve yet.
+  // Never by whether the hub noted that it asked (mergeAsked): a hub that forgot the note left the developer with no button at all.
   // mergeApproved: the reviewed lines whose merge the developer approved already: the hub is merging them.
-  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head && i.mergeAsked === i.head ? { i } : null;
+  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head ? { i } : null;
   return null;
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.
@@ -822,9 +827,8 @@ function answerRequest(req, res) {
         if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
         Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
       } else if (b.kind === "merge") {
-        const changed = t.i.walkApproved && t.i.walkthrough && t.i.walkthrough !== t.i.walkApproved;
         // The head the page showed must be the one state.js holds now; the hub checks the PR itself before it merges.
-        if (b.head !== t.i.head || changed || mergeStopped(t.i)) return end(409, { why: "changed" });
+        if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
         Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null });
       }
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
