@@ -110,11 +110,14 @@ if (RUNTIME === "claude-app") {
   }
 }
 
-// The variable whose token gh uses for `host` in place of its login, or undefined.
-function tokenVariable(host) {
-  const names = host === "github.com" || host.endsWith(".ghe.com") ? ["GH_TOKEN", "GITHUB_TOKEN"] : ["GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
-  return names.find((name) => process.env[name]);
+// The variables that are set and whose token gh uses for `host` in place of its login, its first choice first; those of
+// every host while the host is not known. `gh auth login` refuses while one is set, and this session keeps them.
+function tokenVariables(host) {
+  const github = ["GH_TOKEN", "GITHUB_TOKEN"], other = ["GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
+  const names = !host ? [...github, ...other] : host === "github.com" || host.endsWith(".ghe.com") ? github : other;
+  return names.filter((name) => process.env[name]);
 }
+const without = (tokens) => (tokens.length ? `start this session again without ${tokens.join(" and ")} (or with a new token there), then ` : "");
 
 // Why gh did not answer `asked`, from its exit code and its words: 4 is its code for no login. Of those words the line
 // shows the first line only, without a token. The host is undefined until gh named the repo; a 401 names it in its URL.
@@ -125,13 +128,12 @@ function ghProblem(r, asked, host) {
   if (r.status === 4) return "gh is not logged in — run: gh auth login";
   if (/HTTP 401/.test(r.out)) {
     const [, api, own] = r.out.match(/\(https:\/\/(?:api\.([^\/\s]+)\/graphql|([^\/\s]+)\/api\/)/) || [];
-    const at = host || api || own || "github.com", token = tokenVariable(at);
-    if (token) return `${at} refused the token in ${token}, which gh uses in place of its login — replace that token, or unset ${token}`;
-    return `gh is not logged in to ${at} — run: gh auth login --hostname ${at}`;
+    const at = host || api || own || "github.com", tokens = tokenVariables(at);
+    const cause = tokens.length ? `${at} refused the token in ${tokens[0]}` : `gh is not logged in to ${at}`;
+    return `${cause} — ${without(tokens)}run: gh auth login --hostname ${at}`;
   }
   if (/Resource not accessible by integration/.test(r.out)) {
-    const token = tokenVariable(host || "github.com");
-    return `the token gh uses belongs to an app, not to a person — ${token ? `unset ${token}, then ` : ""}log in as yourself: gh auth login`;
+    return `the token gh uses belongs to an app, not to a person — ${without(tokenVariables(host))}log in as yourself: gh auth login`;
   }
   const said = (r.stderr.trim() || r.stdout.trim() || "it gave no reason").split("\n")[0]
     .replace(/\b(gh[a-z]_|github_pat_)[\w.-]+|(?<=:\/\/)[^\s\/@]+(?=@)/g, "***");
@@ -139,7 +141,7 @@ function ghProblem(r, asked, host) {
     return `this folder has no GitHub remote that gh can use (${said}) — run this in the folder of your repo, and check: git remote -v`;
   }
   if (/Could not resolve to a Repository|SAML|Resource not accessible by personal/.test(r.out)) {
-    return `the gh account has no access to this repo (${said}) — give it access, or log in to an account that has it: gh auth login`;
+    return `the gh account has no access to this repo (${said}) — give it access, or ${without(tokenVariables(host))}log in to an account that has it: gh auth login`;
   }
   return `gh could not ask GitHub (${said}) — run: ${asked}`;
 }

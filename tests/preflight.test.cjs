@@ -180,18 +180,24 @@ test("the hub's own account cannot do the work: one missing line that names the 
   }
 });
 
-// gh uses a token in the environment in place of its login, and then refuses `gh auth login`.
-test("a refused token from the environment: names the variable, never its value", () => {
+// gh uses a token in the environment in place of its login, and then refuses `gh auth login`. The session keeps the
+// variable it was started with, so taking it out of a shell profile alone changes nothing for the hub.
+test("gh's token comes from the environment: names the variable, never its value, and starts the session again", () => {
   const github = { repo: fail(1, "HTTP 401: Bad credentials (https://api.github.com/graphql)") };
   const other = { repo: fail(1, "HTTP 401: Bad credentials (https://ghe.example.test/api/graphql)") };
-  const refused = (host, name) => `missing: ${host} refused the token in ${name}, which gh uses in place of its login — replace that token, or unset ${name}`;
+  const app = "gh: Resource not accessible by integration (HTTP 403)";
+  const again = (names) => `start this session again without ${names} (or with a new token there), then `;
+  const refused = (host, name, names = name) => `missing: ${host} refused the token in ${name} — ${again(names)}run: gh auth login --hostname ${host}`;
   const cases = [
-    [github, { GH_TOKEN: "hush1", GITHUB_TOKEN: "hush2" }, refused("github.com", "GH_TOKEN")],
+    [github, { GH_TOKEN: "hush1", GITHUB_TOKEN: "hush2" }, refused("github.com", "GH_TOKEN", "GH_TOKEN and GITHUB_TOKEN")],
     [github, { GH_TOKEN: "", GITHUB_TOKEN: "hush2" }, refused("github.com", "GITHUB_TOKEN")],
     [{ user: fail(1, "gh: Bad credentials (HTTP 401)") }, { GH_TOKEN: "hush1" }, refused("github.com", "GH_TOKEN")],
     [other, { GH_TOKEN: "hush1", GH_ENTERPRISE_TOKEN: "hush3" }, refused("ghe.example.test", "GH_ENTERPRISE_TOKEN")],
     [other, { GH_TOKEN: "hush1" }, "missing: gh is not logged in to ghe.example.test — run: gh auth login --hostname ghe.example.test"],
-    [{ user: fail(1, "gh: Resource not accessible by integration (HTTP 403)") }, { GITHUB_TOKEN: "hush2" }, "missing: the token gh uses belongs to an app, not to a person — unset GITHUB_TOKEN, then log in as yourself: gh auth login"],
+    [{ user: fail(1, app) }, { GITHUB_TOKEN: "hush2", GH_ENTERPRISE_TOKEN: "hush3" }, `missing: the token gh uses belongs to an app, not to a person — ${again("GITHUB_TOKEN")}log in as yourself: gh auth login`],
+    // The first question fails before the host is known: every variable that is set is named, and none is guessed.
+    [{ repo: fail(1, app) }, { GH_TOKEN: "hush1", GH_ENTERPRISE_TOKEN: "hush3" }, `missing: the token gh uses belongs to an app, not to a person — ${again("GH_TOKEN and GH_ENTERPRISE_TOKEN")}log in as yourself: gh auth login`],
+    [{ repo: fail(1, "GraphQL: Could not resolve to a Repository with the name acme/app. (repository)") }, { GITHUB_ENTERPRISE_TOKEN: "hush4" }, `missing: the gh account has no access to this repo (GraphQL: Could not resolve to a Repository with the name acme/app. (repository)) — give it access, or ${again("GITHUB_ENTERPRISE_TOKEN")}log in to an account that has it: gh auth login`],
   ];
   for (const [parts, env, line] of cases) assert.deepStrictEqual(run({ gh: gh(parts) }, env).lines, [line]);
 });
