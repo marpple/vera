@@ -151,13 +151,13 @@ test("the preview dashboard's status block keeps one height per stage and says n
   assert.doesNotMatch(page, /calm|headNone|headTodo|has nothing to do|할 일은 없/);
 });
 
-test("the preview walkthrough keeps its header in view and offers the way back as a tab, not a text link", () => {
+test("the preview walkthrough leads back to the dashboard from its header, and from a bar that stays once the header is gone", () => {
   const page = hub("templates/walkthrough.html");
-  assert.match(page, /<header class="top"><div class="trail"><a class="back" href="dashboard\.html">\$\{T\.back\}<\/a>/);
-  assert.match(page, /\.top \{ position: sticky; top: 0;/);
-  assert.match(page, /\.trail \{ display: flex; align-items: stretch; min-height: 54px; \}/);
-  assert.match(page, /@media \(max-height: 560px\) \{ \.top \{ position: static; \} \}/);
-  assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /class="top"|class="back"/);
+  const home = '<a class="home" href="dashboard.html"><i>←</i>${T.home}</a>';
+  assert.ok(page.includes(`<header class="ticket"><div class="figs">${home}`), "the header has no way back");
+  assert.ok(page.includes(`<div class="mini" id="mini"><div>${home}`), "the bar has no way back");
+  assert.match(page, /\.mini \{ position: fixed;[^}]*inset: 0 0 auto;/);
+  assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /class="ticket"|class="home"/);
 });
 
 test("the preview dashboard names the feature once and lines its reference lists up in columns", () => {
