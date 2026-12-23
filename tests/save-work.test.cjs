@@ -9,34 +9,35 @@ const path = require("node:path");
 const { GIT_SETTINGS, gitLab } = require("./helpers.cjs");
 
 const refs = (skill) => (f) => fs.readFileSync(path.join(__dirname, "..", skill, "references", f), "utf8");
-const commands = (text) => [...text.matchAll(/`((?:git|test) [^`]+)`/g)].map((m) => m[1]);
+const commands = (text) => [...text.matchAll(/`((?:git|test|mv) [^`]+)`/g)].map((m) => m[1]);
 // What each place gives. Where it gives several commands, a test runs each of them whether or not the one before failed:
 // only an && inside a command holds anything back.
 function given(skill) {
   const spec = refs(skill)("worker-spec.md");
   const rule = (n) => spec.match(new RegExp(`^${n}\\. [\\s\\S]*?(?=^(?:${n + 1}\\. |\`\`\`))`, "m"))[0];
-  const cleanup = refs(skill)("cleanup.md").split("\n").find((l) => l.startsWith("3. **Uncommitted work.**"));
+  const cleanup = refs(skill)("cleanup.md").match(/^3\. \*\*Uncommitted work\.\*\* [\s\S]*?(?=^4\. )/m)[0];
   const [two, four, fourteen, three] = [rule(2), rule(4), rule(14), cleanup].map(commands);
   return {
     text: { two: rule(2), four: rule(4), cleanup, task: spec.split("\n").find((l) => l.startsWith("<If continuing a split:>")) },
     handoff: two.filter((c) => !c.startsWith("git apply")), apply: two.find((c) => c.startsWith("git apply")),
     aside: four.find((c) => c.includes("<files>")), back: four.find((c) => /^git (apply|stash pop)/.test(c)),
     split: fourteen.filter((c) => c.includes("--cached --binary") || c.startsWith("git apply -R")),
-    status: three[0], leftover: three[1],
+    status: three[0], leftover: three.find((c) => c.includes("--cached --binary")), older: three.find((c) => c.startsWith("mv ")),
   };
 }
 const { text, ...cmd } = given("skills/hub");
 // Runs a command of the text with its <slots> filled in.
-const runIn = (lab, files = "app.txt book.nb src/new.txt", dir = lab.wt, branch = "feat-a") => (command) => {
-  const slots = { path: dir, files, patch: `${lab.hub}/handoff/feat-next.patch`, aside: `${lab.hub}/handoff/${branch}-aside-1.patch` };
+const runIn = (lab, files = "app.txt book.nb end.txt gone.txt logo.bin run.sh src", dir = lab.wt, branch = "feat-a") => (command) => {
+  const slots = { path: dir, files, patch: `${lab.hub}/handoff/feat-next.patch`, aside: `${lab.hub}/handoff/${branch}-aside-1.patch`,
+    hub: lab.hub, "branch-slug": branch, n: 1 };
   return lab.sh(command.replace(/<([^<>]+)>/g, (slot, name) => slots[name] || assert.fail(`${command}: no value for ${slot}`)), dir);
 };
 const clear = (lab) => lab.sh("git reset -q --hard HEAD && git clean -fdxq");
 const back = (lab, run) => run(cmd.back);
 const next = (lab, run) => { clear(lab); run(cmd.apply); }; // the next worker starts in a clean worktree
-// The settings of GIT_SETTINGS under which `save` clears nothing, or `restore` does not give back the tree the work had.
+// The settings of GIT_SETTINGS under which `save` does not leave the tree of HEAD, or `restore` does not give back the one before.
 function lost(t, save, restore) {
-  const lab = gitLab(t), run = runIn(lab);
+  const lab = gitLab(t), run = runIn(lab), head = lab.tree();
   return Object.keys(GIT_SETTINGS).filter((name) => {
     lab.use("no setting");
     clear(lab);
@@ -45,7 +46,7 @@ function lost(t, save, restore) {
     const before = lab.tree();
     lab.use(name);
     save(lab, run);
-    const cleared = lab.tree() !== before;
+    const cleared = lab.tree() === head;
     restore(lab, run);
     return !cleared || lab.tree() !== before;
   });
@@ -115,11 +116,62 @@ test("a second run of a save does not empty the patch of the first", (t) => {
   }).map(([name]) => name), []);
 });
 
-test("the cleanup finds a new file that git status does not show under the user's settings", (t) => {
-  const lab = gitLab(t);
+test("a save has the new commit of a submodule in its patch and leaves the files in the submodule alone", (t) => {
+  const bad = [];
+  for (const [name, steps] of [...SAVES, ["cleanup", [cmd.leftover]]]) {
+    for (const setting of ["no setting", "submodule.recurse=true", "submodule.vendor.ignore=all"]) {
+      const lab = gitLab(t), commit = lab.vendor(), handoff = path.join(lab.hub, "handoff");
+      lab.write({ "app.txt": "changed\n" });
+      lab.sh("git add -A");
+      lab.use(setting);
+      steps.forEach(runIn(lab, "app.txt vendor"));
+      if (!fs.readFileSync(path.join(handoff, fs.readdirSync(handoff)[0]), "utf8").includes(`\n+Subproject commit ${commit}\n`)) bad.push(`${name}, ${setting}: not in the patch`);
+      if (fs.readFileSync(path.join(lab.wt, "vendor/lib.txt"), "utf8") !== "not committed\n") bad.push(`${name}, ${setting}: the file is lost`);
+    }
+  }
+  assert.deepStrictEqual(bad, []);
+});
+
+const OWN = { ".claude/settings.local.json": "{}\n", ".codex/rules/vera-hub.rules": "x\n" }; // the allow list files
+test("the cleanup finds a new file and a moved submodule that the user's settings hide, and no allow list file", (t) => {
+  const lab = gitLab(t), run = runIn(lab);
+  lab.write(OWN);
+  assert.deepStrictEqual(run(cmd.status), { code: 0, out: "", err: "" }, "only the allow list files are left: nothing to save");
   lab.write({ "src/new.txt": "new\n" });
   lab.use("status.showUntrackedFiles=no");
-  assert.strictEqual(runIn(lab)(cmd.status).out, "?? src/new.txt\n");
+  assert.strictEqual(run(cmd.status).out, "?? src/new.txt\n");
+  lab.vendor();
+  lab.use("submodule.vendor.ignore=all");
+  assert.strictEqual(run(cmd.status).out, " M vendor\n?? src/new.txt\n");
+});
+
+test("a second cleanup of a branch keeps the leftover patch of the first", (t) => {
+  const lab = gitLab(t), run = runIn(lab), patch = path.join(lab.hub, "handoff/feat-next.patch");
+  const read = (f) => fs.readFileSync(f, "utf8");
+  lab.write({ "src/parked.txt": "the parked work\n" });
+  run(cmd.leftover);
+  const first = read(patch);
+  clear(lab);
+  lab.write({ "stray.txt": "stray\n" });
+  run(cmd.leftover);
+  assert.strictEqual(read(patch), first, "the save alone never writes over it");
+  for (let i = 0; i < 2; i++) { run(cmd.older); run(cmd.leftover); } // the second time the number is taken
+  assert.strictEqual(read(path.join(lab.hub, "handoff/feat-a-leftover-1.patch")), first);
+  assert.match(read(patch), /stray\.txt/, "the newest has the name other steps look for");
+});
+
+test("the cleanup stops before it deletes files inside a submodule or a nested repo, which no patch holds", (t) => {
+  const lab = gitLab(t), run = runIn(lab), nested = gitLab(t);
+  lab.vendor();
+  lab.sh("git commit -qam moved");
+  lab.write({ "app.txt": "changed\n" });
+  assert.strictEqual(run(cmd.leftover).code, 0);
+  assert.strictEqual(run(cmd.status).out, "M  app.txt\n M vendor\n", "run again, the status shows what is not in the patch");
+  nested.write({ "nested/a.txt": "a\n" });
+  nested.sh("git init -q && git add -A && git commit -qm a", path.join(nested.wt, "nested"));
+  assert.strictEqual(runIn(nested)(cmd.leftover).code, 0);
+  assert.match(fs.readFileSync(path.join(nested.hub, "handoff/feat-next.patch"), "utf8"), /^\+Subproject commit /m);
+  assert.match(text.cleanup, /`Subproject commit`[^.]* `M` in the second column[^.]* stop before step 4/);
 });
 
 test("the leftover patch of the cleanup gives back the identical tree under any git setting", (t) => {
@@ -127,13 +179,12 @@ test("the leftover patch of the cleanup gives back the identical tree under any 
 });
 
 test("the cleanup saves the work without the allow list files, ignored or not, and never with -f", (t) => {
-  const own = { ".claude/settings.local.json": "{}\n", ".codex/rules/vera-hub.rules": "x\n" };
   for (const ignore of ["", "**/.claude/settings.local.json\n", ".claude/\n", ".codex/\n", ".claude/\n.codex/\n.env\n"]) {
     const lab = gitLab(t), run = runIn(lab);
     lab.write({ "git/ignore": ignore }, lab.root);
     lab.work();
     const before = lab.tree();
-    lab.write({ ...own, ...(ignore.includes(".env") ? { ".env": "secret\n" } : {}) });
+    lab.write({ ...OWN, ...(ignore.includes(".env") ? { ".env": "secret\n" } : {}) });
     const r = run(cmd.leftover);
     assert.strictEqual(r.code, 0, `ignored: ${JSON.stringify(ignore)}: ${r.err}`);
     next(lab, run);

@@ -1128,7 +1128,7 @@ test("at very-low a worker commits only what the hub answered with COMMIT, and a
   // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
   assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
   // Rule 2's own `git reset --hard` would delete the part that stays, which is still uncommitted here.
-  assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --cached <patch> && git apply -R <patch>`[^\n]*then ask about the part that stays/);
+  assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --whitespace=nowarn --cached <patch> && git apply -R --whitespace=nowarn <patch>`[^\n]*then ask about the part that stays/);
   assert.match(text, /While a decision of this rule waits and other parts of the task do not depend on it, work on those parts after the `ask`, and start the wait once nothing else is left\./);
   assert.match(body, /neither does a stop whose resolution leaves nothing to commit \(`git rebase --skip`\)/);
   assert.match(body, /`COMMIT` with no tree → the level is no longer very-low/);

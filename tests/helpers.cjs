@@ -77,6 +77,8 @@ const GIT_SETTINGS = {
   "status.showUntrackedFiles=no": "[status]\nshowUntrackedFiles = no\n",
   "apply.whitespace=fix": "[apply]\nwhitespace = fix\n",
   "apply.whitespace=error": "[apply]\nwhitespace = error\n",
+  "submodule.recurse=true": "[submodule]\nrecurse = true\n",
+  "submodule.vendor.ignore=all": '[submodule "vendor"]\nignore = all\n',
 };
 GIT_SETTINGS["all, apply.whitespace=error"] = Object.values(GIT_SETTINGS).join(""); // the last value of a setting holds
 GIT_SETTINGS["all, apply.whitespace=fix"] = GIT_SETTINGS["all, apply.whitespace=error"] + GIT_SETTINGS["apply.whitespace=fix"];
@@ -108,10 +110,10 @@ function gitLab(t) {
   let n = 0;
   const tree = (dir = wt) => sh("git add -A 2>/dev/null && git write-tree", dir, { GIT_INDEX_FILE: path.join(root, `index-${++n}`) }).out.trim();
   use("no setting");
-  write({ ".gitattributes": "*.nb diff=nb\n", "app.txt": "one\ntwo\nthree\n", "other.txt": "other\n", "gone.txt": "gone\n", "run.sh": "echo hi\n",
+  write({ ".gitattributes": "*.nb diff=nb\n", "app.txt": "one\ntwo \nthree\n", "other.txt": "other\n", "gone.txt": "gone\n", "run.sh": "echo hi\n",
     "logo.bin": Buffer.from([0, 1, 2, 255, 0]), "end.txt": "a\nb", "book.nb": "{}\n" });
   sh("git init -q -b main && git add -A && git commit -qm base");
-  // Work of every kind, none of it staged: text with whitespace errors, a file with a diff driver, a binary file, a deleted
+  // Work of every kind, none of it staged: text with whitespace errors, in the committed lines too, a file with a diff driver, a binary file, a deleted
   // one, a changed mode, no newline at the end, and new files, one of them empty.
   const work = () => {
     write({ "app.txt": "one\ntwo  \n \tthree\n\n\n", "logo.bin": Buffer.from([0, 9, 255, 0, 7]), "end.txt": "a\nc", "book.nb": "{ }\n",
@@ -119,7 +121,18 @@ function gitLab(t) {
     fs.rmSync(path.join(wt, "gone.txt"));
     fs.chmodSync(path.join(wt, "run.sh"), 0o755);
   };
-  return { root, wt, hub, use, sh, write, tree, work };
+  // A submodule at vendor/ that the work moved to a new commit, the one it returns, with a change in it that is not committed.
+  const vendor = () => {
+    const lib = path.join(root, "lib"), sub = path.join(wt, "vendor");
+    write({ "lib.txt": "v1\n" }, lib);
+    sh("git init -q -b main && git add -A && git commit -qm v1", lib);
+    sh("git -c protocol.file.allow=always submodule --quiet add ../lib vendor && git commit -qm vendor");
+    write({ "lib.txt": "v2\n" }, sub);
+    sh("git commit -qam v2", sub);
+    write({ "lib.txt": "not committed\n" }, sub);
+    return sh("git rev-parse HEAD", sub).out.trim();
+  };
+  return { root, wt, hub, use, sh, write, tree, work, vendor };
 }
 
 module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, GIT_SETTINGS, gitLab };
