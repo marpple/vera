@@ -1,6 +1,6 @@
 "use strict";
 // Keeps true: approval.cjs shows one text of <hub>/approvals/ in Plannotator for the developer to approve or annotate
-// (references/approvals.md): the work plan, a walkthrough, or a merge. Without Plannotator it prints `skipped:` and starts
+// (references/approvals.md): the stages of a project, the work plan, a walkthrough, or a merge. Without Plannotator it prints `skipped:` and starts
 // nothing; each key has rounds of its own; an approval counts only while the file still holds the text the page showed;
 // with --run, the developer's decision, or a page they closed, sends the Orca run one question, which wakes the hub, and a
 // page the hub ended or a decision it has read already sends none; stop without a key ends every open page of the hub.
@@ -104,6 +104,47 @@ test("an approval of a text that changed since is no approval, however often it 
   assert.match((await ctx.run(["read", ctx.hub, "MERGE-N1-a1b2c3d"])).out, /^decision: none \(round 2\): its decision was read before, and MERGE-N1-a1b2c3d\.md holds another text since: run start to show that one$/);
 });
 
+// The stages of a project are confirmed before it has a project file or a spec.md (staging.md, "The stages in Plannotator"):
+// the folder then holds approvals/ alone, and the search for hubs must offer it to nobody, whatever became of the page.
+test("the stages are shown and annotated in a folder that findhub.cjs offers to nobody", { timeout: 30000 }, async () => {
+  const ctx = setup();
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "approval-root-")));
+  dirs.push(root);
+  const hub = path.join(root, "notes-cli"), text = path.join(hub, "approvals", "STAGES.md");
+  fs.mkdirSync(path.join(hub, "approvals"), { recursive: true });
+  const found = () => new Promise(resolve => execFile(process.execPath, [path.join(path.dirname(SCRIPT), "findhub.cjs"), root], { encoding: "utf8" }, (err, out) => resolve(out.trim())));
+  const NOTHING = `none: nothing to resume or start in ${root}`;
+  const decide = d => publishDecision(path.join(hub, "approvals", "STAGES", "decide.json"), d);
+  fs.writeFileSync(text, "# Notes: scope and stages\n\n- A9 Tags\n");
+  assert.match((await ctx.run(["start", hub, "STAGES", "--title", "Notes: scope and stages"])).out, OPEN);
+  assert.strictEqual(await found(), NOTHING);
+  decide({ decision: "annotated", feedback: "A9: move it to stage 2" });
+  assert.strictEqual((await ctx.run(["read", hub, "STAGES"])).out, "decision: annotated (round 1)\nfeedback:\nA9: move it to stage 2");
+  fs.writeFileSync(text, "# Notes: scope and stages\n\nA9 is in stage 2 now.\n");
+  assert.strictEqual(OPEN.exec((await ctx.run(["start", hub, "STAGES"])).out)[1], "2");
+  decide({ decision: "approved" });
+  assert.strictEqual((await ctx.run(["read", hub, "STAGES"])).out, "decision: approved (round 2)");
+  // A later cut needs its own approval, and a page that ends without one gives none.
+  fs.writeFileSync(text, "# Notes: scope and stages\n\nB1 is new.\n");
+  assert.match((await ctx.run(["read", hub, "STAGES"])).out, /^decision: none \(round 2\): its decision was read before/);
+  assert.strictEqual(OPEN.exec((await ctx.run(["start", hub, "STAGES"])).out)[1], "3");
+  assert.strictEqual((await ctx.run(["stop", hub, "STAGES"])).out, "stopped: round 3");
+  assert.strictEqual(await found(), NOTHING);
+});
+
+// Nothing wakes the hub for the stages, so a session can end before it read their notes.
+test("void keeps an earlier session's answer about the stages away from a new cut", { timeout: 30000 }, async () => {
+  const ctx = setup();
+  ctx.write("STAGES", "# Notes: scope and stages\n\n- A9 Tags\n");
+  assert.match((await ctx.run(["start", ctx.hub, "STAGES"])).out, OPEN);
+  ctx.decide("STAGES", { decision: "annotated", feedback: "one hub" });
+  await until("the decision", () => fs.existsSync(path.join(ctx.hub, "approvals", "STAGES", "r1.json")));
+  assert.match((await ctx.run(["void", ctx.hub, "STAGES"])).out, /^voided: round 1: /);
+  ctx.write("STAGES", "# Notes: scope and stages\n\n- B1 Priorities\n");
+  assert.strictEqual((await ctx.run(["start", ctx.hub, "STAGES"])).out.match(OPEN)[1], "2");
+  assert.match((await ctx.run(["read", ctx.hub, "STAGES"], { VERA_APPROVAL_GRACE_MS: "100" })).out, /^decision: pending \(round 2\)/);
+});
+
 // "Hold it until tomorrow" after an Approve: once the hub forgot the chat, read gave the same approval again.
 test("void takes an approval back for good, and the next start asks again about the same text", { timeout: 30000 }, async () => {
   const ctx = setup(), key = "MERGE-N1-a1b2c3d";
@@ -197,6 +238,7 @@ test("the hub asks once whether approvals open in Plannotator, only where it is 
   // Without Plannotator there is nothing to choose: the install offer is a question of its own (skill-text.test.cjs).
   assert.match(a, /- `missing:`: do not ask this question\. Show every approval in the chat, leave the field `""`, and offer the install as below\./);
   assert.match(a, /A hub that was started before this question existed asks it right before the next approval\./);
+  assert.match(a, /For a project over 12 PRs it comes before the stages, with "The scope and the stages" in place of "The spec"/);
   assert.match(a, /A skipped or unclear answer is `"chat"`\./);
   const start = doc("references/start.md");
   const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
@@ -209,7 +251,7 @@ test("the hub asks once whether approvals open in Plannotator, only where it is 
 
 test("each approval has its page and its chat form, and what Approve cannot answer never opens as one", () => {
   const a = doc("references/approvals.md");
-  for (const row of ["| Spec | `specreview.cjs`", "| Change before its commit | `codereview.cjs start`", "| Work plan | `approval.cjs`, key `PLAN` |", "| Walkthrough | `approval.cjs`, key `WALK-<item-id>-w<n>` |", "| Merge | `approval.cjs`, key `MERGE-<item-id>-<head>`"]) assert.ok(a.includes(row), row);
+  for (const row of ["| Scope and stages of a project | `approval.cjs`, key `STAGES` ([staging.md](staging.md), \"The stages in Plannotator\")", "| Spec | `specreview.cjs`", "| Change before its commit | `codereview.cjs start`", "| Work plan | `approval.cjs`, key `PLAN` |", "| Walkthrough | `approval.cjs`, key `WALK-<item-id>-w<n>` |", "| Merge | `approval.cjs`, key `MERGE-<item-id>-<head>`"]) assert.ok(a.includes(row), row);
   assert.match(a, /Approve cannot answer them: a product decision or any other question with options, a merge while a required step is not done or a constraint line is `unknown`, a bypass with `--admin`, a stop-list hit, and a worker's permission prompt\./);
   assert.match(a, /\| `approved` \| An explicit approval of exactly what the page showed, and of nothing else\./);
   assert.match(a, /\| `dismissed` or `none` \| There is no answer to this text: [^|]*That is not an approval\./);

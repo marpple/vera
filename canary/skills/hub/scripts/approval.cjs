@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 "use strict";
-// Shows the developer one text to approve in Plannotator, and reads their decision (references/approvals.md): the work plan,
-// a walkthrough, or a merge, when they chose Plannotator for their approvals. The hub writes the text first, as
-// <hub>/approvals/<key>.md. A key names what the approval is of, so the decision about an earlier walkthrough round or
-// head never answers a later one: PLAN, WALK-<item id>-w<n>, MERGE-<item id>-<head>, or MERGE-ALL-<head>-<head>... for one
-// message that lists several items, where <head> is at least the first 7 characters of the commit. Installs nothing.
+// Shows the developer one text to approve in Plannotator, and reads their decision (references/approvals.md): the scope and
+// the stages of a project, the work plan, a walkthrough, or a merge, when they chose Plannotator for their approvals. The
+// hub writes the text first, as <hub>/approvals/<key>.md. A key names what the approval is of, so the decision about an
+// earlier walkthrough round or head never answers a later one: STAGES, PLAN, WALK-<item id>-w<n>, MERGE-<item id>-<head>,
+// or MERGE-ALL-<head>-<head>... for one message that lists several items, where <head> is at least the first 7 characters
+// of the commit. Nothing else has to be in <hub>: the stages are confirmed before there is a hub. Installs nothing.
 //   node <this skill's folder>/scripts/approval.cjs start <hub> <key> [--title <text>] [--run <runId>]
 //   node <this skill's folder>/scripts/approval.cjs read <hub> <key>
 //   node <this skill's folder>/scripts/approval.cjs void <hub> <key>
@@ -36,7 +37,7 @@ function refuse(msg) {
   process.exit(2);
 }
 
-const KEY = /^(?:PLAN|WALK-([A-Za-z0-9_-]+)-w\d+|(MERGE-ALL)(?:-[0-9a-f]{7,40})+|MERGE-([A-Za-z0-9_-]+)-[0-9a-f]{7,40})$/;
+const KEY = /^(?:STAGES|PLAN|WALK-([A-Za-z0-9_-]+)-w\d+|(MERGE-ALL)(?:-[0-9a-f]{7,40})+|MERGE-([A-Za-z0-9_-]+)-[0-9a-f]{7,40})$/;
 const itemOf = key => { const m = KEY.exec(key) || []; return m[1] || m[2] || m[3] || key; };
 
 const reviewOf = (hub, key) => filereview({
@@ -76,7 +77,7 @@ async function stopSome(hub, item) {
   return { out: said.join("\n") || `nothing open: no approval page${item ? ` of ${item}` : ""} is open`, code: 0 };
 }
 
-const USAGE = "usage: node approval.cjs start <hub> <key> [--title <text>] [--run <runId>] | read <hub> <key> | void <hub> <key> | stop <hub> [<key> | <item id>]; <key>: PLAN, WALK-<item id>-w<n>, MERGE-<item id>-<head>, or MERGE-ALL-<head>-<head>...";
+const USAGE = "usage: node approval.cjs start <hub> <key> [--title <text>] [--run <runId>] | read <hub> <key> | void <hub> <key> | stop <hub> [<key> | <item id>]; <key>: STAGES, PLAN, WALK-<item id>-w<n>, MERGE-<item id>-<head>, or MERGE-ALL-<head>-<head>...";
 async function main([cmd, hubArg, key, ...rest]) {
   if (!["start", "read", "void", "stop"].includes(cmd) || !hubArg || (cmd === "stop" ? key && !/^[A-Za-z0-9_-]+$/.test(key) : !KEY.test(key || ""))) refuse(USAGE);
   const opt = {};
