@@ -93,7 +93,7 @@ Use these icons and no other icon in the two questions. A level the developer ch
 **The other defaults.** One question, "Start with these, or change some?", with each default in the question itself as a short name and its value:
 
 - PR assignee: the current gh login (`gh api user -q .login`).
-- Worker agent: workers run the agent you run as (`--agent claude`, or `--agent codex` when your own session is Codex), and you choose each item's model and effort yourself ([worker-model.md](worker-model.md)). A hub that recorded another agent keeps it, on a resume too.
+- Worker agent: workers run the agent you run as (`--agent claude`, or `--agent codex` when your own session is Codex), and you choose each item's model and effort yourself ([worker-model.md](worker-model.md)). Write the agent's name into the S line of the defaults, also when they keep it. A running hub keeps the agent its record names, on a resume in the other agent too, and `claude` when the record names none: that was the default of every hub before.
 - Reviewer: a fresh code-review subagent.
 - Language of PR bodies, commit messages, and PR comments: <PR language> ([SKILL.md](../SKILL.md), "Language").
 - Session: the hub runs in a fresh session that you open (only when [handover.md](handover.md), "Who hands over", says this session hands over).
