@@ -56,6 +56,9 @@ const PROJECTS = process.env.VERA_TRANSCRIPTS || path.join(os.homedir(), ".claud
 const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, GH_EVERY = 4, INBOX_LIMIT = 60, MISSING_CYCLES = 4;
 const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }; // status --phase → state.js phases
 const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escalation"]);
+// The notices that wake the hub for the developer's click or decision, and its own reviewer's, are questions too, since Orca
+// wakes no one for a status. A worker may use the same words, so all three count: subject, body, and a sender that is no worker.
+const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done)$/, OWN_BODY = /, not a worker( question\.|:) /;
 
 const oneLine = (s, n) => String(s ?? "").split("\n")[0].replace(/\s+/g, " ").trim().slice(0, n);
 const flat = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -169,7 +172,11 @@ function notes(inbox, itemOf, after) {
 
 // Worker messages newer than state.js lastMsgId: what the hub has not handled yet.
 function pending(S, inbox, workerList, taskList, ids, discovered) {
-  const msgs = rows(result(inbox).messages).filter(m => FROM_WORKERS.has(m.type)).sort((a, b) => a.sequence - b.sequence);
+  const payload = m => { try { return JSON.parse(m.payload || "{}") || {}; } catch { return {}; } };
+  const terminals = new Set(rows(result(workerList).workers).map(w => w.terminal));
+  const own = m => m.type === "question" && OWN_SUBJECT.test(m.subject) && OWN_BODY.test(m.body) &&
+    !payload(m).dispatchId && !/^dispatch:/.test(m.from_handle) && !terminals.has(m.from_handle);
+  const msgs = rows(result(inbox).messages).filter(m => FROM_WORKERS.has(m.type) && !own(m)).sort((a, b) => a.sequence - b.sequence);
   const all = rows(result(inbox).messages);
   const last = S.lastMsgId ? all.find(m => m.id === S.lastMsgId) : null;
   // lastMsgId outside the fetched window is older than all of it; an empty one means nothing was handled yet.
@@ -186,7 +193,6 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
     ...rows(result(workerList).workers).map(w => [w.dispatchId, itemOfTitle(titleOf.get(w.taskId), ids)]).filter(([, i]) => i),
     ...rows(result(workerList).workers).map(w => [w.dispatchId, itemOfPath.get(pathOf(w.workspace))]).filter(([, i]) => i)
   ]);
-  const payload = m => { try { return JSON.parse(m.payload || "{}"); } catch { return {}; } };
   const itemOf = m => { const p = payload(m); return itemOfDispatch.get(p.dispatchId) || itemOfTitle(titleOf.get(p.taskId), ids) || itemOfTitle(m.subject, ids); };
   const items = {};
   for (const m of fresh) {
@@ -525,7 +531,7 @@ function waitForWorkers(now) {
     if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); leave(2); }
     const { workers, vera } = syncAppWorkers(S, []);
     const out = waitLines(S, workers, vera);
-    try { if (outstanding().length) out.push("Walkthrough feedback: run sync.cjs --feedback"); } catch {}
+    try { const fresh = freshWalks(S); if (fresh.length) { out.push("Walkthrough feedback: run sync.cjs --feedback"); noticeWalks(S, fresh); } } catch {}
     try { const fresh = freshAnswers(S); if (fresh.length) { out.push("Page answers: run sync.cjs --feedback"); notice(fresh); } } catch {}
     if (out.length) return process.stdout.write(out.join("\n") + "\n", () => leave(0)); // exit once a piped stdout has it all
     setTimeout(tick, every);
@@ -608,6 +614,15 @@ function outstanding() {
     return !answered(rounds.get(m.round), m);
   });
 }
+// The requests this hub session was told about, by a wait or by --feedback: a wait ends once for each, not again while it is
+// open. The file names the session, so the wait of one that resumed the hub still ends for a request the last one left.
+const WALKS_NOTICED = path.join(MAIL, "noticed");
+const freshWalks = S => {
+  let told = [];
+  try { told = JSON.parse(fs.readFileSync(WALKS_NOTICED, "utf8")); } catch {}
+  return outstanding().filter(m => told[0] !== (S.hubSession || "") || m.at > told[1]);
+};
+const noticeWalks = (S, list) => { if (list.length) try { fs.writeFileSync(WALKS_NOTICED, JSON.stringify([S.hubSession || "", Math.max(...list.map(m => m.at))])); } catch {} };
 // PR requests from the walkthrough page that the hub has not answered yet, by item id: the ones the page itself still
 // counts (walkRequest below). The request is the developer's approval (references/walkthrough.md, "Walkthrough inbox"): the
 // dashboard says that it was sent and that the hub is handling it. An unreadable request or round lists nothing, as before.
@@ -631,7 +646,7 @@ function feedback(wait) {
   if (s.closed) return console.log("[]");
   voidHeld(s);
   const walk = outstanding(), answers = openAnswers(s);
-  if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) { notice(answers); for (const m of walk) hear(MAIL, m.id); for (const a of answers) hear(ANSWERS, a.id); return console.log(JSON.stringify([...walk, ...answers])); }
+  if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) { notice(answers); noticeWalks(s, walk); for (const m of walk) hear(MAIL, m.id); for (const a of answers) hear(ANSWERS, a.id); return console.log(JSON.stringify([...walk, ...answers])); }
   setTimeout(() => feedback(true), 1500);
 }
 // A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before, not on hold.
@@ -647,7 +662,10 @@ const walksReady = s => itemsOf(s).filter(i => { try { const d = roundData(i.wal
 // leaves the hub asleep behind a page that says "sent". <id>.woke beside the file marks one the hub knows of, because its
 // notice went through or --feedback listed it, so a new sync does not repeat it; WOKEN is the same in memory, for a folder
 // that takes no new file. UNHEARD holds the ones a try failed for, which the pages say. No user text is in the command.
-const UNHEARD = new Set(), WOKEN = new Set();
+// Orca may have stored a notice although its answer was lost, so every try carries the click's own id, and Orca answers the
+// same id from its receipt in place of a second message. The other cases are as wake() in scripts/plannotator.cjs has them;
+// RENEWED holds the new id of a click whose first one Orca can no longer tell about. VERA_WAKE_TIMEOUT_MS: for the tests.
+const UNHEARD = new Set(), WOKEN = new Set(), RENEWED = new Map();
 const heard = (dir, id) => WOKEN.has(id) || fs.existsSync(path.join(dir, id + ".woke"));
 const hear = (dir, id) => { WOKEN.add(id); if (!fs.existsSync(path.join(dir, id + ".woke"))) try { fs.writeFileSync(path.join(dir, id + ".woke"), ""); } catch {} };
 const late = (dir, id) => UNHEARD.has(id) && !heard(dir, id);
@@ -664,17 +682,23 @@ function wakeHub() {
   } catch { return; } // state.js is being written: the next cycle looks again
   if (!due.length) return;
   waking = true;
-  const done = err => {
+  const id = due[0].id;
+  const done = (err, stdout, stderr) => {
+    const [, code, unknown] = err && /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(stderr) || [];
+    if (unknown) return send([]);
+    if (code === "operation_unknown" && !RENEWED.has(id)) { RENEWED.set(id, crypto.randomUUID()); return send(); }
+    if (code === "operation_unknown" || code === "request_mismatch") err = null;
     waking = false;
     if (err) console.error(`${due[0].subject}: the hub could not be told, trying again: ${oneLine(err.message, 120)}`);
     for (const x of due) err ? UNHEARD.add(x.id) : hear(x.dir, x.id);
     try { if (lastLive) writeLive({ ...lastLive, walkAsked: walkAsked(s) }); } catch {}
     if (!err) wakeHub(); // for one that came in the meantime
   };
-  try {
+  const send = (retry = ["--retry-request", RENEWED.get(id) || id]) => { try {
     execFile("orca", ["orchestration", "send", "--to", "run:" + s.runId, "--type", "question", "--subject", due[0].subject,
-      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."], { timeout: 15000 }, done);
-  } catch (e) { done(e); }
+      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.", ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, done);
+  } catch (e) { done(e); } };
+  send();
 }
 function walkRequest(req, res) {
   const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",

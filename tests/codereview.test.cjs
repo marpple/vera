@@ -16,7 +16,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
-const { sleep, until, publishDecision } = require("./helpers.cjs");
+const { sleep, until, publishDecision, fakeOrca } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
 
@@ -86,7 +86,7 @@ function setup({ plannotator = true, withPs = true } = {}) {
 // it long enough for a slow machine. A read that must answer pending passes PENDING, or it would wait all of that.
 const PENDING = { VERA_CODE_REVIEW_GRACE_MS: "300" };
 const run = (ctx, args, env = {}) => new Promise(resolve => {
-  execFile(process.execPath, [SCRIPT, ...args], {
+  execFile(process.execPath, [ctx.script || SCRIPT, ...args], {
     env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_RECORD: ctx.record, VERA_CODE_REVIEW_GRACE_MS: "15000", ...env }, encoding: "utf8", timeout: 30000,
   }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
 });
@@ -346,6 +346,20 @@ test("a wake Orca refuses is not tried again once the hub has read the decision"
   await sleep(1200);
   assert.strictEqual(sent(), 1);
 });
+
+// approval.test.cjs holds the table of what else Orca can answer.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`${channel}: a decision whose notice Orca stored without an answer is not told again`, async () => {
+    const at = f => path.join(__dirname, "..", folder, "hub", f), ctx = { ...setup(), script: at("scripts/codereview.cjs") }, orca = fakeOrca(ctx.bin);
+    orca.mode("lost");
+    write(ctx, "b.txt", "b\n");
+    await start(ctx, ["--run", "run_1"], { VERA_WAKE_RETRY_MS: "20" });
+    decide(ctx, { decision: "approved", message: "ok" });
+    await until("the fifth try", () => orca.tries().length === 5);
+    assert.strictEqual(orca.stored().length, 1);
+    const inbox = { result: { messages: [{ ...orca.stored()[0], type: "question", sequence: 1, from_handle: "term_hub" }] } };
+    assert.strictEqual(require(at("templates/sync.cjs")).pending({}, inbox, null, null, new Set(["N1"]), {}).count, 0);
+  });
 
 test("with --chat no page opens although Plannotator is installed, and the chat's approval is recorded", async () => {
   const ctx = setup();

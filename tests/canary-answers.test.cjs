@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { until } = require("./helpers.cjs");
+const { sleep, until, fakeOrca } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const SYNC = path.join(ROOT, "canary", "skills", "hub", "templates", "sync.cjs");
@@ -21,16 +21,18 @@ const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "l
   workers: [], decisions: o.decisions || [], needs: o.needs || [], log: [], ...(o.top || {}) });
 
 // A hub folder with the preview's sync.cjs running in loop mode, and an `orca` on PATH that only records what it was asked.
-async function hub(t, s) {
+async function hub(t, s, mode) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-answers-")));
   const dir = path.join(top, "hub"), bin = path.join(top, "bin"), calls = path.join(top, "orca-calls"), refuse = path.join(top, "refuse");
   fs.mkdirSync(dir);
   fs.mkdirSync(bin);
   for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\nif [ "$2" = send ] && [ -f "${refuse}" ]; then echo "runtime unavailable" >&2; exit 1; fi\necho '{}'\n`, { mode: 0o755 });
+  const orca = mode && fakeOrca(bin); // one that keeps receipts, in place of the one above
+  if (orca) orca.mode(mode);
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const write = next => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(next)};\n`);
   write(s);
-  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100" };
+  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", ...(mode === "hang" ? { VERA_WAKE_TIMEOUT_MS: "1000" } : {}) };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
   t.after(async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
@@ -56,7 +58,7 @@ async function hub(t, s) {
   const run = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env });
   const feedback = () => JSON.parse(run("--feedback"));
   const refuseSends = on => on ? fs.writeFileSync(refuse, "") : fs.rmSync(refuse, { force: true });
-  return { dir, write, live, post, walk, run, feedback, refuseSends, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
+  return { dir, orca, write, live, post, walk, run, feedback, refuseSends, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
 }
 
 const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", ...o });
@@ -122,6 +124,62 @@ test("a click whose notice fails is told to the hub again until it goes through,
   await new Promise(r => setTimeout(r, 500));
   assert.strictEqual(sends().length, read);
   assert.ok(!h.live().answers.some(a => a.late));
+});
+
+// Orca can store the notice and then lose its answer, and every cycle after that left one more. The table: what Orca does,
+// the ids of the tries in order (c the click's own, n a new one, - none), and how many notices it keeps.
+for (const [mode, ids, kept, then] of [["lost", /^cccc+$/, 1], ["hang", /^cc+$/, 1, "ok"], ["down", /^cc+$/, 1, "ok"], ["old", /^c-$/, 1], ["quit", /^ccn$/, 1], ["unknown", /^cn$/, 0], ["mismatch", /^c$/, 0]])
+  test(`one click leaves the hub one notice when Orca's answer is "${mode}"${then ? `, then "${then}"` : ""}`, async t => {
+    const h = await hub(t, state({ decisions: [decision()] }), mode), { orca } = h;
+    const click = (await h.post({ kind: "decision", ref: "K1", option: "Ten" })).body.id;
+    if (then) { await until("the first try to fail", () => h.live()?.answers?.[0]?.late); orca.mode(then); }
+    if (mode === "lost") await until("a fourth try", () => orca.tries().length >= 4);
+    else await until("the hub to count as told", () => fs.existsSync(path.join(h.dir, "answers", `${click}.woke`)));
+    await sleep(400);
+    assert.strictEqual(orca.stored().length, kept);
+    assert.match(orca.tries().map(m => !m.id ? "-" : m.id === click ? "c" : "n").join(""), ids);
+    // The dashboard does not count it as a worker's.
+    const inbox = { result: { messages: orca.stored().map(m => ({ ...m, type: "question", sequence: 1, from_handle: "term_hub" })) } };
+    assert.strictEqual(require(SYNC).pending({}, inbox, null, null, new Set(["K1"]), {}).count, 0);
+  });
+
+// On the Claude app every wait ended at once for as long as one request was open, and each end is a turn of the hub.
+test("an open walkthrough request ends the wait once in a hub session, and a new one or a worker's message ends the next", { timeout: 60000 }, async t => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-wait-"))), worker = path.join(dir, "projects", "-w-n1"), waits = [];
+  t.after(() => { for (const w of waits) w.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (const d of [worker, path.join(dir, "walkthroughs"), path.join(dir, "walk-feedback")]) fs.mkdirSync(d, { recursive: true });
+  fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
+  const session = (hubSession, lastMsgAt = "2026-12-24T00:00:00Z") => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1" })], top: { runtime: "claude-app", hubSession, lastMsgAt, workers: [{ item: "N1", path: "/w/n1" }] } }))};\n`);
+  fs.writeFileSync(path.join(dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a" })};\n`);
+  const ask = n => { const id = `0a1b2c3d-0000-4000-8000-00000000000${n}`; fs.writeFileSync(path.join(dir, "walk-feedback", `${id}.json`), JSON.stringify({ id, at: n, round: "N1-w1", head: "d4e5f6a", level: "low", action: "ask", text: "Why?" })); };
+  const env = { ...process.env, VERA_TRANSCRIPTS: path.join(dir, "projects"), VERA_WAIT_MS: "50" };
+  const run = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env });
+  const wait = () => { const w = spawn(process.execPath, [path.join(dir, "sync.cjs"), "--wait"], { env }); w.out = ""; w.stdout.on("data", d => { w.out += d; }); w.on("close", code => { w.code = code; }); waits.push(w); return w; };
+  const ends = async w => { await until("the wait to end", () => w.code !== undefined); assert.strictEqual(w.code, 0); return w.out; };
+  const holds = async w => { await until("the wait to run", () => { if (w.code !== undefined) return true; try { return fs.readFileSync(path.join(dir, "wait.pid"), "utf8") === String(w.pid); } catch { return false; } }); await sleep(500); assert.strictEqual(w.code, undefined, `the wait ended: ${w.out}`); };
+  const LINE = "Walkthrough feedback: run sync.cjs --feedback\n";
+  session("local_1");
+  ask(1);
+  assert.strictEqual(await ends(wait()), LINE);
+  let w = wait();
+  await holds(w);
+  ask(2);
+  assert.strictEqual(await ends(w), LINE, "a new request");
+  await holds(w = wait());
+  fs.writeFileSync(path.join(worker, "t.jsonl"), JSON.stringify({ type: "assistant", timestamp: "2026-12-24T00:01:00Z", message: { stop_reason: "end_turn", content: [{ type: "text", text: "VERA question N1: Which one?" }] } }) + "\n");
+  assert.strictEqual(await ends(w), "2026-12-24T00:01:00Z VERA question N1: Which one?\n", "a worker's message, without the open requests");
+  // The session ended before it handled them, and another one resumed the hub.
+  session("local_2", "2026-12-24T00:01:00Z");
+  assert.strictEqual(run("--wait", "--now"), LINE);
+  assert.strictEqual(await ends(wait()), LINE);
+  await holds(wait());
+  // What the hub read with --feedback needs no wake, and stays listed until it is answered.
+  ask(3);
+  assert.strictEqual(await ends(waits.at(-1)), LINE);
+  ask(4);
+  assert.strictEqual(JSON.parse(run("--feedback")).length, 4);
+  await holds(wait());
+  assert.strictEqual(run("--wait", "--now"), LINE);
 });
 
 test("a click whose mark cannot be written wakes the hub once, not without end", { skip: process.getuid && process.getuid() === 0 ? "root writes anywhere" : false }, async t => {

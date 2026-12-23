@@ -6,6 +6,7 @@
 // page's address; and shows(), which asks the page whether it is this session's (null: it does not answer), for a machine
 // where ps is refused.
 const { spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -28,13 +29,23 @@ function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { ret
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Wakes the hub: sends its Orca run a question, because a status wakes no one (Orca). Tried again for about a minute while
-// wanted() holds, since a decision nobody hears leaves the hub asleep. VERA_WAKE_RETRY_MS: the first wait between tries (tests).
+// wanted() holds, since a decision nobody hears leaves the hub asleep. Every try carries one request id: Orca may have stored
+// the message although its answer was lost, and it answers the same id from its receipt in place of a second message. An
+// Orca that does not know the option gets the message without it. operation_unknown (Orca quit in between, so nobody knows):
+// once more under a new id. request_mismatch: an earlier try was accepted. sync.cjs has the same rules for the pages' clicks.
+// VERA_WAKE_RETRY_MS: the first wait between tries, VERA_WAKE_TIMEOUT_MS: how long one may take (tests).
 async function wake(run, subject, body, wanted = () => true) {
+  let id = crypto.randomUUID(), renewed = false;
   for (let n = 0, ms = Number(process.env.VERA_WAKE_RETRY_MS) || 4000; wanted(); n++, ms *= 2) {
-    const r = spawnSync("orca", ["orchestration", "send", "--to", `run:${run}`, "--type", "question", "--subject", subject, "--body", body], { encoding: "utf8", timeout: 30000 });
+    const r = spawnSync("orca", ["orchestration", "send", "--to", `run:${run}`, "--type", "question", "--subject", subject, "--body", body, ...(id ? ["--retry-request", id] : [])],
+      { encoding: "utf8", timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 30000 });
     if (!r.error && r.status === 0) return true;
+    const [, code, unknown] = /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(r.stderr) || [];
+    if (code === "request_mismatch") return true;
+    if (id && unknown) { id = null; continue; }
+    if (code === "operation_unknown" && !renewed) { id = crypto.randomUUID(); renewed = true; continue; }
     console.error(`orca send failed: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
-    if (n === 4) return false;
+    if (n >= 4 || code === "operation_unknown") return false;
     await sleep(ms);
   }
   return false;

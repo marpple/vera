@@ -181,4 +181,34 @@ function gitLab(t) {
   return { root, wt, hub, use, sh, write, tree, work, vendor };
 }
 
-module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, ROLLUPS, livePrs, GIT_SETTINGS, gitLab };
+// An `orca` for the folder bin that keeps receipts as Orca 1.4.318 does: a send with a --retry-request id it stored before
+// is answered from that receipt and stores nothing, and the same id with another text is refused. mode(m) says how a send
+// goes from now on: "ok"; "lost" (stored, then exit 1); "hang" (stored, then no answer); "down" (fails before it stores);
+// "old" (does not know the option); "quit" (Orca quit before it answered the first id: that id's outcome stays unknown);
+// "unknown" (every id's does); "mismatch" (the id was used before). tries() gives every send, stored() the messages kept.
+function orcaMain(bin, args) {
+  const fs = require("fs"), rows = f => { try { return fs.readFileSync(bin + "/" + f, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
+  const add = (f, x) => fs.appendFileSync(bin + "/" + f, JSON.stringify(x) + "\n"), fail = (code, why) => { console.error(`error: ${code}: ${why}`); process.exit(1); };
+  if (args[1] !== "send") return console.log("{}");
+  const opt = k => args.includes(k) ? args[args.indexOf(k) + 1] : null, [mode = "ok"] = rows("mode"), first = rows("tries")[0];
+  const m = { id: opt("--retry-request"), subject: opt("--subject"), body: opt("--body") }, was = m.id && rows("stored").find(x => x.id === m.id);
+  add("tries", m);
+  if (mode === "down") fail("runtime_unavailable", "Orca is not running.");
+  if (mode === "old" && m.id) fail("invalid_argument", "Unknown flag --retry-request for command: orchestration send");
+  if (mode === "quit" && !first) fail("runtime_unavailable", "Orca closed the connection.");
+  if (mode === "unknown" || (mode === "quit" && m.id === first.id)) fail("operation_unknown", `Mutation ${m.id} may have been accepted before restart.`);
+  if (mode === "mismatch" || (was && (was.subject !== m.subject || was.body !== m.body))) fail("request_mismatch", `Mutation request ${m.id} was already used with different input.`);
+  if (!was) add("stored", m);
+  if (mode === "lost") fail("runtime_timeout", "Orca did not answer.");
+  if (mode === "hang") return setTimeout(() => {}, 60000);
+  console.log("Sent msg_1");
+}
+function fakeOrca(bin) {
+  const fs = require("node:fs"), path = require("node:path"), file = f => path.join(bin, f);
+  fs.writeFileSync(file("orca.cjs"), `(${orcaMain})(${JSON.stringify(bin)}, process.argv.slice(2));\n`);
+  fs.writeFileSync(file("orca"), `#!/bin/sh\nexec "${process.execPath}" "${file("orca.cjs")}" "$@"\n`, { mode: 0o755 });
+  const rows = f => { try { return fs.readFileSync(file(f), "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
+  return { mode: m => fs.writeFileSync(file("mode"), JSON.stringify(m)), tries: () => rows("tries"), stored: () => rows("stored") };
+}
+
+module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, GIT_SETTINGS, gitLab };

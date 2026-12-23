@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
-const { sleep, until, publishDecision, FAKE_PLANNOTATOR } = require("./helpers.cjs");
+const { sleep, until, publishDecision, FAKE_PLANNOTATOR, fakeOrca } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "approval.cjs");
 const dirs = [], records = [];
@@ -22,7 +22,7 @@ test.after(() => {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 
-function setup({ plannotator = true } = {}) {
+function setup({ plannotator = true, script = SCRIPT } = {}) {
   const tmp = name => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name))); dirs.push(d); return d; };
   const hub = tmp("approval-hub-"), bin = tmp("approval-bin-");
   fs.mkdirSync(path.join(hub, "approvals"));
@@ -34,13 +34,13 @@ function setup({ plannotator = true } = {}) {
   const record = path.join(bin, "record");
   records.push(record);
   const ctx = {
-    hub, record,
+    hub, bin, record,
     refuse: n => fs.writeFileSync(refusals, String(n)),
     write: (key, text) => fs.writeFileSync(path.join(hub, "approvals", `${key}.md`), text),
     starts: () => lines(record).filter(r => r.args),
     sent: () => lines(path.join(bin, "orca.log")),
     decide: (key, d) => publishDecision(path.join(hub, "approvals", key, "decide.json"), d),
-    run: (args, env = {}) => new Promise(resolve => execFile(process.execPath, [SCRIPT, ...args], {
+    run: (args, env = {}) => new Promise(resolve => execFile(process.execPath, [script, ...args], {
       env: { PATH: `${bin}${path.delimiter}/usr/bin${path.delimiter}/bin`, HOME: hub, FAKE_PN_RECORD: record, VERA_APPROVAL_GRACE_MS: "15000", ...env }, encoding: "utf8", timeout: 30000,
     }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }))),
   };
@@ -77,7 +77,7 @@ test("an approval in the page wakes the hub once and is read back, and each key 
   ctx.decide("WALK-N1-w1", { decision: "approved", feedback: "Nice." });
   await until("the hub to be told", () => ctx.sent().length);
   assert.deepStrictEqual(ctx.sent(), [["orchestration", "send", "--to", "run:run_1", "--type", "question", "--subject", "N1: approval decided (WALK-N1-w1)",
-    "--body", "The developer decided in the page, or closed it. Run approval.cjs read for WALK-N1-w1, and write the decision into state.js before anything it sets off. The hub's own script sent this, not a worker: it needs no reply."]]);
+    "--body", "The developer decided in the page, or closed it. Run approval.cjs read for WALK-N1-w1, and write the decision into state.js before anything it sets off. The hub's own script sent this, not a worker: it needs no reply.", "--retry-request", ctx.sent()[0].at(-1)]]);
   assert.deepStrictEqual(await ctx.run(["read", ctx.hub, "WALK-N1-w1"]), { code: 0, out: "decision: approved (round 1)\nfeedback:\nNice." });
   assert.strictEqual((await ctx.run(["read", ctx.hub, "MERGE-N2-a1b2c3d"], { VERA_APPROVAL_GRACE_MS: "300" })).out, "decision: pending (round 1): the page is still open, with no decision yet");
   assert.strictEqual((await ctx.run(["stop", ctx.hub])).out, "MERGE-N2-a1b2c3d: stopped: round 1");
@@ -228,6 +228,39 @@ test("a page the developer closes, or that ends by itself, wakes the hub and rea
   await until("the hub to be told again", () => ctx.sent().length === 2);
   assert.match((await ctx.run(["read", ctx.hub, "PLAN"])).out, /^decision: none \(round 2\): the session ended without a decision\./);
 });
+
+// Orca can store the notice and then lose its answer, and each try after that left one more. Every try of one decision now
+// carries one request id, which Orca answers from its receipt. The table: what Orca does, the ids of the tries in order
+// (a and b, or - for none), and how many notices it keeps.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]]) {
+  const hub = path.join(__dirname, "..", folder, "hub");
+  test(`${channel}: one decision leaves the hub one notice, whatever Orca answers`, { timeout: 60000 }, async t => {
+    const ctx = setup({ script: path.join(hub, "scripts", "approval.cjs") }), page = fakeOrca(ctx.bin);
+    page.mode("lost");
+    ctx.write("PLAN", "# Plan\n");
+    await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"], { VERA_WAKE_RETRY_MS: "20" });
+    ctx.decide("PLAN", { decision: "approved" });
+    await until("the fifth try", () => page.tries().length === 5);
+    assert.strictEqual(page.stored().length, 1);
+    // The dashboard does not count it as a worker's.
+    const inbox = { result: { messages: [{ ...page.stored()[0], type: "question", sequence: 1, from_handle: "term_hub" }] } };
+    assert.strictEqual(require(path.join(hub, "templates", "sync.cjs")).pending({}, inbox, null, null, new Set(["PLAN"]), {}).count, 0);
+
+    for (const [mode, ids, kept, then] of [["lost", "aaaaa", 1], ["hang", "aa", 1, "ok"], ["down", "aa", 1, "ok"], ["down", "aaaaa", 0], ["old", "a-", 1], ["quit", "aab", 1], ["unknown", "ab", 0], ["mismatch", "a", 0]])
+      await t.test(`${mode}${then ? `, then ${then}` : ""}`, async () => {
+        const c = setup(), orca = fakeOrca(c.bin);
+        orca.mode(mode);
+        const done = new Promise(r => execFile(process.execPath, ["-e", "require(process.argv[1]).wake('run_1', 'N1: x', 'y')", path.join(hub, "scripts", "plannotator.cjs")],
+          { env: { PATH: c.bin, VERA_WAKE_RETRY_MS: then ? "1000" : "20", VERA_WAKE_TIMEOUT_MS: mode === "hang" ? "1000" : "20000" } }, r));
+        if (then) { await until("the first try", () => orca.tries().length); await until("Orca to store it", () => mode === "down" || orca.stored().length); orca.mode(then); }
+        await done;
+        const seen = [...new Set(orca.tries().map(m => m.id).filter(Boolean))];
+        assert.strictEqual(orca.tries().map(m => m.id ? "ab"[seen.indexOf(m.id)] : "-").join(""), ids);
+        assert.ok(seen.every(id => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)), "Orca takes only a UUID");
+        assert.strictEqual(orca.stored().length, kept);
+      });
+  });
+}
 
 const root = path.join(__dirname, "..");
 const doc = f => fs.readFileSync(path.join(root, "skills", "hub", f), "utf8");

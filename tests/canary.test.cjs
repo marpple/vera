@@ -291,6 +291,16 @@ test("the preview sync lists an unanswered page request for a PR and drops it on
 // the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
 // `again`, it draws once more over the same two files.
 // `page`: { had, after }, what has the focus and what the redraw finds; or { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view.
+// start.md had the hub ask them with the question tool, whose open menu holds the turn that a click must start.
+test("the preview asks product decisions one way, as the last message of the turn, and Stable keeps its own", () => {
+  assert.match(hub("SKILL.md"), /product decisions are asked as the last message of your turn[^\n]*Do not use AskUserQuestion for them/);
+  const start = hub("references/start.md"), steps = start.slice(start.indexOf("4. **Plan items**")); // before step 5 there is no page
+  assert.match(steps, /Otherwise ask the remaining `open` product decisions in the message that ends your turn, with no question tool \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Asking without stalling"/);
+  assert.match(steps, /At `medium`, that message also asks the remaining open decisions, below the plan and with no question tool/);
+  assert.doesNotMatch(steps, /per call|ask the remaining open decisions first/);
+  assert.match(read("skills/hub/references/start.md"), /at most 4 per call; at `high` decide them[^]*ask the remaining open decisions first/);
+});
+
 async function drawPage(state, live, press = [], again = false, page = {}) {
   const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
   const on = {}, bar = page.scroll;
