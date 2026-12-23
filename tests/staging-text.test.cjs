@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const read = f => fs.readFileSync(path.join(__dirname, "..", "skills", "hub", f), "utf8");
+const section = name => read("references/staging.md").split(`\n## ${name}\n`)[1].split("\n## ")[0];
 
 test("staging starts only above 12 PRs, and aims for the fewest stages", () => {
   const s = read("references/staging.md");
@@ -14,7 +15,7 @@ test("staging starts only above 12 PRs, and aims for the fewest stages", () => {
   assert.match(s, /cut the project into the fewest stages that pass the checks below/);
   assert.match(s, /the estimate divided by 12, rounded up/);
   assert.match(s, /It is 6 to 12 PRs\. The last stage may be smaller, but not under 2/);
-  assert.match(s, /the developer confirms the stage table before anything starts/);
+  assert.match(s, /the developer confirms the stages before anything starts/);
   assert.match(s, /Do not write a criterion yourself/);
 });
 test("the project file, the stage folder, and the first line of a stage's spec have one form", () => {
@@ -37,8 +38,8 @@ test("staging.md has the sections SKILL.md and cleanup.md send the hub to", () =
 });
 test("the rules for the first stage, one stage at a time, deploy waits, growth, and dropping", () => {
   const s = read("references/staging.md");
-  assert.match(s, /write the file only once they confirm/);
-  assert.match(s, /write no file, record the answer, with the estimate it was given for, as an `answered` decision, and go on as one hub/);
+  assert.match(s, /Write it only once the developer confirmed the stages/);
+  assert.match(s, /write no project file, since a file left behind would offer a stage to every later session\. [^\n]*Record the answer, with the estimate it was given for, as an S line of `spec\.md`, which step 5 writes into `state\.js` as an `answered` decision/);
   assert.match(s, /Stage 1 starts in the session that cut the project/);
   assert.match(s, /and no other stage of the project is running \(unless the developer asks to run both\)/);
   assert.match(s, /stays `todo` with an `ext` naming the wait/);
@@ -50,6 +51,72 @@ test("the rules for the first stage, one stage at a time, deploy waits, growth, 
   assert.match(s, /set `Status: dropped`/);
   assert.match(s, /When the developer confirms a move[^\n]*and this hub was not part of a project, first run `findhub\.cjs` as "When to stage" does and choose a `<feature-slug>` that no `\.project\.md` file it prints uses \(never overwrite one\)/);
   assert.match(s, /is dropped, whatever its folder shows/);
+});
+
+// In a real project of 21 PRs the hub asked "is this scope and stage split right?" with a question tool: one paragraph, the
+// PRs as "A1-A12" without a title, and three questions that depended on the cut in the same call. Claude Code cuts the top
+// off a question that long, so the stages are a message that ends the turn, as the plan and the walkthrough are.
+test("the scope and the stages are the last message of a turn, with every PR's title", () => {
+  const show = section("Showing the stages").split("\n### ")[0];
+  assert.match(show, /at every autonomy level and before you write the project file or a `spec\.md`\. First ask where approvals are shown, when Plannotator is installed [^\n]*Every other question of \[start\.md\]\(start\.md\), step 3, comes after their answer about the stages/);
+  assert.match(show, /Never ask about the stages with a question tool/);
+  assert.match(show, /as the last message of your turn \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Asking without stalling"\), with no tool call after it/);
+  assert.match(show, /Then end your turn, and act on the answer/);
+  const steps = show.split("\n").filter((l) => /^\d\. /.test(l));
+  assert.strictEqual(steps.length, 5);
+  assert.match(steps[0], /^1\. The waiting line .*"Waiting for you: the scope and the stages"/);
+  assert.match(steps[1], /^2\. The spec summary, 3-6 lines, one fact on each: the goal, .*how many PRs you expect, and why one session does not hold them\./);
+  assert.match(steps[2], /^3\. Each stage, .*its number, its outcome, and how many PRs it has\. One line for each PR of every stage: its id and its title/);
+  assert.match(steps[2], /A range of ids \("A1-A12"\), or a count in place of the titles, tells them nothing they could confirm\. Then what the stage waits for/);
+  assert.match(steps[3], /^4\. What is not in this project; the open questions, .*and the work without a criterion, for which you ask here what would show that it is done/);
+  assert.match(steps[4], /^5\. The choices as a numbered list: go on with these stages \(recommended\).* · change something.* · one hub for all of it/);
+  assert.match(show, /Leave out what only you need: the C lines, the hub folders, and the project file's path/);
+  // The project file's own section sends the hub here, and says nothing else about how to ask.
+  const file = section("The project file");
+  assert.match(file, /Write it only once the developer confirmed the stages \("Showing the stages"\)/);
+  assert.doesNotMatch(file, /Show the developer|AskUserQuestion|question tool/);
+});
+test("only a confirmation of the stages writes the project file", () => {
+  const answers = section("Showing the stages").split("\n### ")[0].split("\n").filter((l) => l.startsWith("- **"));
+  assert.strictEqual(answers.length, 5);
+  // An answer to the question about a criterion, or a number of workers, beside the yes is no change to the stages.
+  assert.match(answers[0], /^- \*\*They confirm\*\*, also with an answer to what point 4 asks, or a setting, beside it: record that, write the project file, and start stage 1\./);
+  assert.match(answers[0], /When they take it back before the handover, delete the project file and stage 1's folder/);
+  assert.match(answers[1], /^- \*\*A change to the spec or the cut\*\*, even with "go on" beside it: make it and estimate again\. Twelve PRs or fewer are one hub: .*Otherwise run the checks of "Cutting the stages" again, and show the whole message again/);
+  assert.match(answers[2], /^- \*\*One hub is enough\*\*: write no project file/);
+  assert.match(answers[3], /^- \*\*Anything else\*\*, a question or silence: not a confirmation\. Answer it, end with the choices again, and write nothing\.$/);
+  // Nothing is on disk while the stages wait. Claude Code 2.1.357 kept the message word for word through a compaction, and
+  // the sandbox hub went on from a "1" with every title in the project file; a runtime that keeps only a summary cannot.
+  assert.match(answers[4], /^- \*\*After a compaction\*\*, act on an answer only while you still hold the message you showed, word for word, and the developer's own answer\. Otherwise show the whole message again and wait: a confirmation that only your summary holds is not one\.$/);
+  for (const a of answers.slice(1)) assert.doesNotMatch(a, /(?<!no )project file, and start|write the project file/, a);
+});
+
+// The stages were shown in the chat even when the developer had chosen "Always in Plannotator" (#255).
+test("with the choice for Plannotator the stages open as a page, before there is a hub", () => {
+  assert.match(section("Showing the stages").split("\n### ")[0], /with the answer `"plannotator"`, go by "The stages in Plannotator" below/);
+  const page = section("Showing the stages").split("\n### The stages in Plannotator\n")[1];
+  assert.match(page, /with the key `STAGES`/);
+  const [folder, text, answer, next, compacted, ...more] = page.split("\n").filter((l) => l.startsWith("- **"));
+  assert.deepStrictEqual(more, []);
+  // A spec.md there would make findhub.cjs offer the folder as a prepared hub.
+  assert.match(folder, /`<hub>` is `<root>\/_hub\/<project-slug>\/`/);
+  // Notes that nobody read before the first session ended must not be taken for an answer to another cut.
+  assert.match(folder, /A folder with `approvals\/` alone is an earlier session's try at this project: run `approval\.cjs void` with the key/);
+  assert.match(folder, /Until they answer, put `approvals\/` in it and nothing else, no `spec\.md` above all/);
+  // Approve can answer one of the three choices, so the page says how to give the other two.
+  assert.match(text, /Points 2 to 4 above/);
+  assert.match(text, /Approve goes on with these stages and prepares stage 1; that they mark a line to change it, or to answer what point 4 asks; and that they write "one hub" in a note or in the chat/);
+  assert.match(answer, /leave out `--run`: nothing wakes you when they decide in the page\. The message that ends your turn asks them to approve or annotate it there and then say so here/);
+  assert.match(answer, /With no decision there, a "done" approves nothing: tell them so and wait\. `approved` is "They confirm" above/);
+  assert.match(answer, /it is no approval: put it into the text/);
+  assert.match(next, /Write `STAGES\.md` new, .*and run `start` again/);
+  assert.match(compacted, /^- \*\*After a compaction\*\*, while the page is the last form you showed, take what they saw from `approvals\/STAGES\.md` and what they decided from `read`/);
+});
+test("stage 1 asks nothing that the developer answered with the stages, where approvals are shown included", () => {
+  const start = section("Starting a stage");
+  assert.match(start, /standing choices S are copied for stage 1 only/);
+  assert.match(start, /\(for stage 1, skip the spec-summary question and each question that an S line answers, the one about where approvals are shown for one:/);
+  assert.match(read("references/approvals.md"), /for the first stage of a project, in the project file, once the stages are confirmed/);
 });
 
 test("SKILL.md sends work over 12 PRs to staging.md, and a stage hub is not staged again", () => {
