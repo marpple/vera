@@ -360,6 +360,8 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
       head: { appendChild(el) { if (/state\.js/.test(el.src)) ctx.HUB_STATE = { ...s, lang }; else ctx.HUB_LIVE = { at, stateAt: at, workers: {}, prs: {}, answers: [], walkReady: ["N2"], walk: { port: 4321, token: "a".repeat(32) } }; setImmediate(() => el.onload && el.onload()); } } };
     vm.createContext(ctx); vm.runInContext(page, ctx);
     await until("the page to draw its buttons", () => /data-ans=/.test(app.innerHTML));
+    // N3 has a later round than the one approved: its ticket says so above the button.
+    assert.match(app.innerHTML, lang === "en" ? /<div class="how">The code changed after you approved the walkthrough: [^<]*<\/div><div class="opts">/ : /<div class="how">워크스루를 승인한 뒤에 코드가 바뀌었습니다\. [^<]*<\/div><div class="opts">/);
     return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>([^<]*)</g)].map(m => m[1]);
   };
   assert.deepStrictEqual(await drawn("en"), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
