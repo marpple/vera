@@ -69,14 +69,33 @@ function sideObjects(s, wt) {
 }
 
 // The user's git config must not change an answer: what a command reads from it is pinned to git's default, by a flag or,
-// where git has none, by one of these. An `add` is the exception: it stages as the worker's own would.
+// where git has none, by one of these. An `add` is the exception: it stages as the worker's own would. A merge reads too many
+// settings for that: see mergeAlone.
 const DIFF_CONF = ["core.attributesFile=/dev/null", "core.bigFileThreshold=512m"];
-const MERGE_CONF = ["core.attributesFile=/dev/null", "merge.default=text", "merge.renames=true", "merge.renameLimit=7000", "merge.directoryRenames=conflict"];
 
 function git(wt, args, env, conf = []) {
   const r = spawnSync("git", ["-c", "core.quotePath=false", ...conf.flatMap(c => ["-c", c]), "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
-  if (r.error || r.status !== 0) throw new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
+  if (r.error || r.status !== 0) throw Object.assign(new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`), { status: r.status });
   return r.stdout.trim();
+}
+
+// The tree that git makes of two commits by itself, or null: made in `bare`, an empty repository that only borrows the objects
+// (sideObjects), so that no setting and no merge driver of the user's or of this clone's decides it. The worktree's own
+// .gitattributes still holds. The one of the home folder is read without a setting, so that is pinned.
+function mergeAlone(wt, bare, a, b) {
+  const none = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_COUNT: undefined, GIT_CONFIG_PARAMETERS: undefined };
+  const merge = ["merge-tree", "--write-tree", a, b];
+  const alone = () => git(wt, merge, { ...none, GIT_DIR: bare, GIT_WORK_TREE: wt }, ["core.attributesFile=/dev/null"]).split("\n")[0];
+  if (!fs.existsSync(bare)) {
+    git(wt, ["init", "-q", "--bare", "--template=", `--object-format=${git(wt, ["rev-parse", "--show-object-format"])}`, bare], none);
+    const shallow = path.resolve(wt, git(wt, ["rev-parse", "--git-path", "shallow"])); // where a shallow clone's history ends
+    if (fs.existsSync(shallow)) fs.copyFileSync(shallow, path.join(bare, "shallow"));
+  }
+  try { return alone(); } catch (e) { if (e.status === 1) return null; } // 1: a conflict
+  // An object is missing: in a partial clone git fetches what a merge reads, but only a merge made in the clone itself. What
+  // that merge answers does not count; it looks for renames, which read the most files.
+  try { git(wt, merge, {}, ["merge.renames=true", "merge.renameLimit=7000"]); } catch { /* a conflict, or nothing to fetch */ }
+  try { return alone(); } catch { return null; }
 }
 
 // One item's reviews: <hub>/code-review/<item>/, with record.json, and for unit n u<n>.json (the page's decision) and
@@ -413,14 +432,12 @@ function unapproved(s, wt, base, head = "HEAD") {
     if (!(major > 2 || (major === 2 && minor >= 38))) cannot(`the branch holds a merge commit, and git 2.38 or newer is needed to make that merge again (this is ${major}.${minor})`);
   }
   // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
-  // A driver is a command of the user's config that the repo's .gitattributes names: each is made git's own merge of a file.
-  const drivers = () => git(wt, ["config", "--list", "--name-only", "-z"]).split("\0").filter(k => /^merge\..*\.driver$/.test(k)).map(k => `${k}=git merge-file -q --marker-size=%L %A %O %B`);
-  const plainMerge = c => {
-    if (c.parents.length !== 2) return false;
-    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]], {}, [...MERGE_CONF, ...drivers()]).split("\n")[0] === c.tree; } catch { return false; }
-  };
-  const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
-  return { commits, bad };
+  const bare = path.join(s.dir, `merge.${process.pid}`);
+  const plainMerge = c => c.parents.length === 2 && mergeAlone(wt, bare, c.parents[0], c.parents[1]) === c.tree;
+  try {
+    const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
+    return { commits, bad };
+  } finally { fs.rmSync(bare, { recursive: true, force: true }); }
 }
 
 function check(hub, item, wtArg, base, head = "HEAD") {

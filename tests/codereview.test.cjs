@@ -882,48 +882,84 @@ test("start lists the same files whatever git setting changes a diff", async t =
 
 // GitHub made the merge without the user's settings, so making it again must not use them either. The other way round, a
 // merge that only the user's settings make by itself is one that git by default would have asked about.
+const long = (name, ...changed) => Array.from({ length: 20 }, (_, i) => (changed.includes(i) ? "changed" : `${name} ${i}`)).join("\n") + "\n";
+const all = files => ctx => { for (const [f, text] of Object.entries(files)) write(ctx, f, text); };
+// A branch and a main that each changed the files of `base`, and a merge of the two: git's own with `conf`, or `by`'s files.
+async function merged(base, ours, theirs, conf = [], by = null) {
+  const ctx = setup();
+  git(ctx.wt, "config", "core.autocrlf", "false"); // whatever this machine's own config says
+  git(ctx.wt, "switch", "-q", "main"); base(ctx); commit(ctx, "base");
+  git(ctx.wt, "switch", "-q", "feat/x"); git(ctx.wt, "merge", "-q", "--ff-only", "main");
+  ours(ctx); commit(ctx, "ours");
+  assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
+  git(ctx.wt, "switch", "-q", "main"); theirs(ctx); commit(ctx, "theirs");
+  git(ctx.wt, "switch", "-q", "feat/x");
+  const merge = () => git(ctx.wt, ...conf.flatMap(c => ["-c", c]), "merge", "-q", "--no-ff", "-m", "Merge main", "main");
+  if (by) { assert.throws(merge); by(ctx); commit(ctx, "Merge main"); } else merge();
+  return { ctx, check: (conf = {}, wt = ctx.wt) => run(ctx, ["check", ctx.hub, "N1", wt, wt === ctx.wt ? "main" : "origin/main"], conf) };
+}
+// One line for each letter: the base, two sides, and what `git merge-file` makes of them, where `git merge` finds a conflict.
+const REPEATED = ["aaacaacbc", "aaacaac", "daacbacbc", "daacbac"];
+const APPROVED = { code: 0, out: "ok: 2 commits, each approved" };
+const renames = () => merged(all({ "one.txt": long("one"), "two.txt": long("two") }), all({ "one.txt": long("one", 3), "two.txt": long("two", 3) }),
+  c => { for (const n of ["one", "two"]) { git(c.wt, "mv", `${n}.txt`, `${n}.md`); write(c, `${n}.md`, long(n, 15)); } });
+
 test("check makes a merge of the base again without the user's merge settings", async t => {
-  const long = (name, ...changed) => Array.from({ length: 20 }, (_, i) => (changed.includes(i) ? "changed" : `${name} ${i}`)).join("\n") + "\n";
-  // A branch and a main that each changed the files of `base`, and a merge of the two by git with `conf`.
-  const merged = async (base, ours, theirs, conf = []) => {
-    const ctx = setup();
-    git(ctx.wt, "switch", "-q", "main"); base(ctx); commit(ctx, "base");
-    git(ctx.wt, "switch", "-q", "feat/x"); git(ctx.wt, "merge", "-q", "--ff-only", "main");
-    ours(ctx); commit(ctx, "ours");
-    assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
-    git(ctx.wt, "switch", "-q", "main"); theirs(ctx); commit(ctx, "theirs");
-    git(ctx.wt, "switch", "-q", "feat/x");
-    git(ctx.wt, ...conf.flatMap(c => ["-c", c]), "merge", "-q", "--no-ff", "-m", "Merge main", "main");
-    return pairs => run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"], pairs ? settings(pairs) : {});
-  };
-  const ok = { code: 0, out: "ok: 2 commits, each approved" };
-  const renamed = await merged(c => { write(c, "one.txt", long("one")); write(c, "two.txt", long("two")); },
-    c => { write(c, "one.txt", long("one", 3)); write(c, "two.txt", long("two", 3)); },
-    c => { for (const n of ["one", "two"]) { git(c.wt, "mv", `${n}.txt`, `${n}.md`); write(c, `${n}.md`, long(n, 15)); } });
-  assert.deepStrictEqual(await renamed(), ok);
+  const renamed = await renames();
+  assert.deepStrictEqual(await renamed.check(), APPROVED);
   for (const [key, value] of [["merge.renames", "false"], ["diff.renames", "false"], ["merge.renameLimit", "1"], ["diff.renameLimit", "1"]])
-    await t.test(key, async () => assert.deepStrictEqual(await renamed([[key, value]]), ok));
-  await t.test("merge.directoryRenames", async () => {
-    const moved = await merged(c => { write(c, "old/a.txt", long("a")); write(c, "old/b.txt", long("b")); }, c => write(c, "old/new.txt", "new\n"),
-      c => git(c.wt, "mv", "old", "lib"), ["merge.directoryRenames=true"]);
-    const plain = await moved();
-    assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
-    assert.deepStrictEqual(await moved([["merge.directoryRenames", "true"]]), plain);
-  });
-  const attributes = path.join(tmp("codereview-attributes-"), "attributes");
+    await t.test(key, async () => assert.deepStrictEqual(await renamed.check(settings([[key, value]])), APPROVED));
+  const file = settings([["merge.renames", "false"]]).GIT_CONFIG_GLOBAL;
+  for (const env of [{ GIT_CONFIG_SYSTEM: file }, { GIT_CONFIG_PARAMETERS: "'merge.renames=false'" }, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "merge.renames", GIT_CONFIG_VALUE_0: "false" }])
+    await t.test(`merge.renames in ${Object.keys(env)[0]}`, async () => assert.deepStrictEqual(await renamed.check(env), APPROVED));
+  const attributes = path.join(tmp("codereview-attributes-"), "attributes"), ours = { ".gitattributes": "*.lock merge=ours\n" };
   fs.writeFileSync(attributes, "*.lock merge=union\n");
-  const locks = (ctx, text) => { write(ctx, ".gitattributes", "*.lock merge=ours\n"); write(ctx, "x.lock", text); };
-  for (const [key, value] of [["core.attributesFile", attributes], ["merge.default", "union"], ["merge.ours.driver", "true"]]) await t.test(key, async () => {
-    // Both sides change one line, and the setting alone settles it: for the driver, in the file the repo names it for.
-    const own = key === "merge.ours.driver", file = own || key === "core.attributesFile" ? "x.lock" : "x.json";
-    const both = await merged(c => (own ? locks(c, "1\n2\n3\n") : write(c, file, "1\n2\n3\n")), c => write(c, file, "1\nours\n3\n"), c => write(c, file, "1\ntheirs\n3\n"), [`${key}=${value}`]);
-    const plain = await both();
-    assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
-    assert.deepStrictEqual(await both([[key, value]]), plain);
-  });
+  const line = n => ({ "x.lock": `1\n${n}\n3\n` });
+  // Merges that the setting alone makes without a conflict.
+  for (const [key, value, base, mine, main] of [["merge.directoryRenames", "true", { "old/a.txt": long("a"), "old/b.txt": long("b") }, { "old/new.txt": "new\n" }, c => git(c.wt, "mv", "old", "lib")],
+    ["core.attributesFile", attributes, line(2), line("ours"), all(line("theirs"))], ["merge.default", "union", line(2), line("ours"), all(line("theirs"))],
+    ["merge.ours.driver", "true", { ...line(2), ...ours }, line("ours"), all(line("theirs"))],
+    ["merge.renormalize", "true", { "a.txt": "1\r\n2\r\n3\r\n" }, { ".gitattributes": "*.txt text=auto\n", "a.txt": "1\n2\n3\n" }, all({ "a.txt": "1\r\nmain\r\n3\r\n" })]])
+    await t.test(key, async () => {
+      const { ctx, check } = await merged(all(base), all(mine), main, [`${key}=${value}`]);
+      const plain = await check();
+      assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
+      assert.deepStrictEqual(await check(settings([[key, value]])), plain);
+      git(ctx.wt, "config", key, value);
+      assert.deepStrictEqual(await check(), plain, "the same in the repo's own config");
+    });
   await t.test("merge.ours.driver, on a merge git makes without it", async () => {
-    const clean = await merged(c => locks(c, long("n")), c => write(c, "x.lock", long("n", 3)), c => write(c, "x.lock", long("n", 15)));
-    assert.deepStrictEqual(await clean(), ok);
-    assert.deepStrictEqual(await clean([["merge.ours.driver", "true"]]), ok);
+    const { check } = await merged(all({ "x.lock": long("n"), ...ours }), all({ "x.lock": long("n", 3) }), all({ "x.lock": long("n", 15) }));
+    assert.deepStrictEqual(await check(settings([["merge.ours.driver", "true"]])), APPROVED);
   });
+  await t.test("the repo's own .gitattributes still holds", async () => {
+    const { check } = await merged(all({ ...line(2), ".gitattributes": "*.lock merge=union\n" }), all(line("ours")), all(line("theirs")));
+    assert.deepStrictEqual(await check(), APPROVED);
+  });
+  // git asks about this merge, and `git merge-file` would not: it takes other lines of the file for the ones that stayed.
+  await t.test("merge.ours.driver, on a merge that another diff algorithm makes", async () => {
+    const [base, mine, main, other] = REPEATED.map(text => ({ "x.lock": text.split("").join("\n") + "\n" }));
+    const { check } = await merged(all({ ...base, ...ours }), all(mine), all(main), [], all(other));
+    for (const conf of [{}, settings([["merge.ours.driver", "true"]])]) assert.match((await check(conf)).out, /^unapproved: [0-9a-f]{40} Merge main$/);
+  });
+  // Read without any setting: the attributes file in the home folder.
+  await t.test("the attributes file of the home folder", async () => {
+    const { ctx, check } = await merged(all(line(2)), all(line("ours")), all(line("theirs")), ["merge.default=union"]);
+    write({ wt: ctx.hub }, ".config/git/attributes", "*.lock merge=union\n");
+    assert.match((await check()).out, /^unapproved: /);
+  });
+});
+
+test("check makes a merge again in a linked worktree, a shallow clone, and a clone without its blobs, and leaves no folder", async t => {
+  const { ctx, check } = await renames(), dir = tmp("codereview-clones-");
+  git(ctx.wt, "config", "uploadpack.allowFilter", "true"); git(ctx.wt, "config", "uploadpack.allowAnySHA1InWant", "true");
+  const clone = (...how) => ["clone", "-q", "--single-branch", "-b", "feat/x", ...how, `file://${ctx.wt}`];
+  // The shallow one ends at the commit the two sides share.
+  for (const [name, args] of [["linked tree", ["worktree", "add", "-q", "--detach"]], ["shallow", clone("--depth", "3")], ["partial", clone("--filter=blob:none")]])
+    await t.test(name, async () => {
+      const wt = path.join(dir, name);
+      git(ctx.wt, ...args, wt); git(wt, "update-ref", "refs/remotes/origin/main", git(ctx.wt, "rev-parse", "main"));
+      assert.deepStrictEqual(await check(settings([["merge.renames", "false"]]), wt), APPROVED);
+    });
+  assert.deepStrictEqual(fs.readdirSync(path.join(ctx.hub, "code-review", "N1")).sort(), ["objects", "record.json"]);
 });
