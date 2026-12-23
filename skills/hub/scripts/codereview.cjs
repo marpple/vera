@@ -71,7 +71,7 @@ function sideObjects(s, wt) {
 // The user's git config must not change an answer: what a command reads from it is pinned to git's default, by a flag or,
 // where git has none, by one of these. An `add` is the exception: it stages as the worker's own would.
 const DIFF_CONF = ["core.attributesFile=/dev/null", "core.bigFileThreshold=512m"];
-const MERGE_CONF = ["core.attributesFile=/dev/null", "merge.renames=true", "merge.renameLimit=7000", "merge.directoryRenames=conflict"];
+const MERGE_CONF = ["core.attributesFile=/dev/null", "merge.default=text", "merge.renames=true", "merge.renameLimit=7000", "merge.directoryRenames=conflict"];
 
 function git(wt, args, env, conf = []) {
   const r = spawnSync("git", ["-c", "core.quotePath=false", ...conf.flatMap(c => ["-c", c]), "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
@@ -413,9 +413,11 @@ function unapproved(s, wt, base, head = "HEAD") {
     if (!(major > 2 || (major === 2 && minor >= 38))) cannot(`the branch holds a merge commit, and git 2.38 or newer is needed to make that merge again (this is ${major}.${minor})`);
   }
   // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
+  // A driver is a command of the user's config that the repo's .gitattributes names: each is made git's own merge of a file.
+  const drivers = () => git(wt, ["config", "--list", "--name-only", "-z"]).split("\0").filter(k => /^merge\..*\.driver$/.test(k)).map(k => `${k}=git merge-file -q --marker-size=%L %A %O %B`);
   const plainMerge = c => {
     if (c.parents.length !== 2) return false;
-    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]], {}, MERGE_CONF).split("\n")[0] === c.tree; } catch { return false; }
+    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]], {}, [...MERGE_CONF, ...drivers()]).split("\n")[0] === c.tree; } catch { return false; }
   };
   const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
   return { commits, bad };

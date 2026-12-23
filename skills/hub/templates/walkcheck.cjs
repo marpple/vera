@@ -21,7 +21,8 @@ const gitWith = (conf, ...a) => {
 };
 const git = (...a) => gitWith([], ...a);
 // The user's git config must not change the answer. These pin what git does by default, as diffhash.cjs does; the settings
-// in DIFF_CONF have no flag. A diff setting that the repo's own .gitattributes makes still holds: it is everyone's.
+// in DIFF_CONF have no flag. What the repo's own .gitattributes says still holds, since it is everyone's, and so do the
+// diff.<driver>.binary and diff.<driver>.xfuncname of a driver it names, which the user's config defines.
 const DIFF_CONF = ["core.attributesFile=/dev/null", "core.bigFileThreshold=512m", "diff.suppressBlankEmpty=false"];
 const DIFF = ["diff", "--no-renames", "--submodule=short", "--ignore-submodules=none", "--diff-algorithm=myers", "--no-relative", "-O/dev/null"];
 const PATCH = ["--no-ext-diff", "--no-color", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--inter-hunk-context=0", "--indent-heuristic"];
@@ -59,11 +60,11 @@ objs(purpose.notHere, "purpose.notHere");
 objs(D.review, "review").forEach(r => objs(r.findings, `review[${arr(D.review).indexOf(r)}].findings`));
 
 // 3. The worktree is clean and at the walkthrough's head.
-// A submodule's `ignore` in the user's config is set aside, and the one in the repo's .gitmodules holds: a flag would set both aside.
-const config = (...a) => { try { return run("config", ...a); } catch { return ""; } }; // exit 1: not set
-const ignores = config("-z", "--name-only", "--get-regexp", "^submodule\\..*\\.ignore$").split("\0").filter(Boolean)
-  .map(key => `${key}=${config("--file", ".gitmodules", "--get", key).trim() || "none"}`);
-if (gitWith(["diff.ignoreSubmodules=none", ...ignores], "status", "--porcelain", "--untracked-files=all").trim()) problems.push("the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again");
+// A submodule's `ignore` in the user's config is set aside, and the one in the repo's .gitmodules holds: a flag would set both
+// aside. New files are asked for by a setting too: git hands it down to each submodule, and no flag.
+const ofRepo = key => { try { return run("config", "--blob", "HEAD:.gitmodules", "--get", key).trim(); } catch { return "none"; } }; // not set there
+const ignores = git("config", "--list", "--name-only", "-z").split("\0").filter(k => /^submodule\..*\.ignore$/.test(k)).map(k => `${k}=${ofRepo(k)}`);
+if (gitWith(["status.showUntrackedFiles=all", "diff.ignoreSubmodules=none", ...ignores], "status", "--porcelain").trim()) problems.push("the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again");
 const head = git("rev-parse", "HEAD").trim();
 if (!/^[0-9a-f]{7,40}$/.test(String(D.head || "")) || !head.startsWith(String(D.head))) problems.push(`head ${D.head} is not the worktree's head ${head.slice(0, 7)}`);
 

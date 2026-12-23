@@ -284,6 +284,15 @@ test("walkcheck finds a new file that was not committed under status.showUntrack
   assert.ok(!fs.existsSync(r.diff));
 });
 
+test("walkcheck finds a new file inside a submodule under status.showUntrackedFiles=no", t => {
+  const s = setupWide(t);
+  fs.writeFileSync(path.join(s.mod, "forgotten"), "x\n");
+  for (const conf of [{}, withConfig(s.root, [["status.showUntrackedFiles", "no"]])]) {
+    const r = walkcheck(s, s.data, "origin/main", conf);
+    assert.deepStrictEqual([r.code, r.out], [1, DIRTY]);
+  }
+});
+
 for (const format of ["log", "diff"]) test(`walkcheck shows a submodule's change under its own path under diff.submodule=${format}`, t => {
   const s = setupWide(t);
   const r = walkcheck(s, s.data, "origin/main", withConfig(s.root, [["diff.submodule", format]]));
@@ -332,6 +341,31 @@ test("walkcheck keeps to the ignore setting of the repo's own .gitmodules", t =>
   s.data.head = git(s.wt, "rev-parse", "--short", "HEAD").trim();
   s.data.files.push({ path: ".gitmodules", added: 1, removed: 0 });
   fs.writeFileSync(path.join(s.mod, "built"), "x\n");
-  for (const settings of [[], [["submodule.mod.ignore", "none"]], [["diff.ignoreSubmodules", "none"]]])
-    assert.strictEqual(walkcheck(s, s.data, "origin/main", settings.length ? withConfig(s.root, settings) : {}).out, "ok\n", JSON.stringify(settings));
+  for (const settings of [[], [["submodule.mod.ignore", "none"]], [["submodule.mod.ignore", "untracked"]], [["diff.ignoreSubmodules", "none"]], [["status.showUntrackedFiles", "all"]]])
+    for (const wt of [s.wt, path.join(s.wt, "dir")])
+      assert.strictEqual(walkcheck({ ...s, wt }, s.data, "origin/main", settings.length ? withConfig(s.root, settings) : {}).out, "ok\n", `${JSON.stringify(settings)} in ${path.basename(wt)}`);
+});
+
+// The changed-lines hash counts a submodule's move whatever .gitmodules says, so the page shows it too.
+test("walkcheck wants a submodule's committed move listed although the repo's .gitmodules ignores it", t => {
+  const s = setupWide(t);
+  git(s.wt, "config", "--file", ".gitmodules", "submodule.mod.ignore", "all");
+  git(s.wt, "commit", "-qam", "ignore mod");
+  s.data.head = git(s.wt, "rev-parse", "--short", "HEAD").trim();
+  s.data.files.push({ path: ".gitmodules", added: 1, removed: 0 });
+  const listed = walkcheck(s, s.data);
+  assert.strictEqual(listed.out, "ok\n");
+  assert.ok(diffFiles(listed.diff).some(f => f.path === "mod"));
+  s.data.files = s.data.files.filter(f => f.path !== "mod");
+  assert.strictEqual(walkcheck(s, s.data).out, "files: mod changed (+1 −1) but is not listed\n");
+});
+
+// The worker writes `files` from the command the template names, under the same git settings.
+test("the command that the walkthrough template gives the worker counts as walkcheck does", t => {
+  const text = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "walkthrough.md"), "utf8");
+  const [, command] = text.match(/files: \[ \/\* one row per line of `(git diff [^`]+)`/);
+  const s = setupWide(t), conf = withConfig(s.root, [["diff.algorithm", "histogram"], ["diff.ignoreSubmodules", "all"]]);
+  const rows = execFileSync("git", command.replace("<base>", "main").split(" ").slice(1), { cwd: s.wt, env: { ...env, ...conf }, encoding: "utf8" }).trim().split("\n").map(l => l.split("\t"));
+  s.data.files = rows.map(([a, r, p]) => ({ path: p, added: Number(a), removed: Number(r) }));
+  assert.strictEqual(walkcheck(s, s.data, "origin/main", conf).out, "ok\n");
 });

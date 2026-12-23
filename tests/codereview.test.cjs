@@ -910,12 +910,20 @@ test("check makes a merge of the base again without the user's merge settings", 
     assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
     assert.deepStrictEqual(await moved([["merge.directoryRenames", "true"]]), plain);
   });
-  await t.test("core.attributesFile", async () => {
-    const attributes = path.join(tmp("codereview-attributes-"), "attributes");
-    fs.writeFileSync(attributes, "*.lock merge=union\n");
-    const both = await merged(c => write(c, "x.lock", "1\n2\n3\n"), c => write(c, "x.lock", "1\nours\n3\n"), c => write(c, "x.lock", "1\ntheirs\n3\n"), [`core.attributesFile=${attributes}`]);
+  const attributes = path.join(tmp("codereview-attributes-"), "attributes");
+  fs.writeFileSync(attributes, "*.lock merge=union\n");
+  const locks = (ctx, text) => { write(ctx, ".gitattributes", "*.lock merge=ours\n"); write(ctx, "x.lock", text); };
+  for (const [key, value] of [["core.attributesFile", attributes], ["merge.default", "union"], ["merge.ours.driver", "true"]]) await t.test(key, async () => {
+    // Both sides change one line, and the setting alone settles it: for the driver, in the file the repo names it for.
+    const own = key === "merge.ours.driver", file = own || key === "core.attributesFile" ? "x.lock" : "x.json";
+    const both = await merged(c => (own ? locks(c, "1\n2\n3\n") : write(c, file, "1\n2\n3\n")), c => write(c, file, "1\nours\n3\n"), c => write(c, file, "1\ntheirs\n3\n"), [`${key}=${value}`]);
     const plain = await both();
     assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
-    assert.deepStrictEqual(await both([["core.attributesFile", attributes]]), plain);
+    assert.deepStrictEqual(await both([[key, value]]), plain);
+  });
+  await t.test("merge.ours.driver, on a merge git makes without it", async () => {
+    const clean = await merged(c => locks(c, long("n")), c => write(c, "x.lock", long("n", 3)), c => write(c, "x.lock", long("n", 15)));
+    assert.deepStrictEqual(await clean(), ok);
+    assert.deepStrictEqual(await clean([["merge.ours.driver", "true"]]), ok);
   });
 });
