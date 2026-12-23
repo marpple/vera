@@ -55,12 +55,41 @@ test("the preview dashboard's header is one ticket, and a bar of one line takes 
   // A long sync error gives way in the bar, never the to-do link and the documents after it.
   assert.match(page, /\.mini \.sync \{ flex: 0 1 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; \}/);
   // The redraw gives the keyboard's focus back, to a button and to a link.
-  assert.match(page, /had\.dataset\.open \? `\[data-open="\$\{had\.dataset\.open\}"\]` : had\.matches\("a\[href\]"\) \? `a\[href=/);
+  // (the next test shows it)
   assert.match(page, /html \{ scroll-padding-top: 58px; \}/);
   // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it.
   const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line)).join("\n");
   assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
   assert.doesNotMatch(read("skills/hub/templates/dashboard.html"), /class="top"|position: sticky|class="mini"/);
+});
+
+// What had the focus is found again by what it does and on which row: by its place in the list, Enter could approve the next to-do.
+test("a redraw of the preview dashboard keeps the focus on the same button, and a scroll brings the bar", async () => {
+  const at = new Date().toISOString();
+  // A few buttons and links as the page would find them: in a section or the bar, on a row, by text, link, or data.
+  const el = ({ section = "requests", bar, row, first, text = "", href, open, focus }) => {
+    const e = { dataset: { ...(open && { open }), ...(focus && { focus }) }, textContent: text, focused: 0, focus() { e.focused++; }, getAttribute: () => href,
+      matches: sel => sel === "a[href], button" || (sel === "a[href]" && !!href),
+      closest: sel => sel === ".mini" ? (bar ? {} : null) : sel === "section" ? { id: section } : row ? { querySelector: q => /\.stub b/.test(q) ? { textContent: row } : first ? { firstChild: { textContent: first } } : null } : null };
+    return e;
+  };
+  const merge = { row: "N1", text: "Merge N1" }, need = { row: "01", first: "Log in", text: "Done" };
+  const cases = [
+    [merge, [el({ row: "N2", text: "Merge N2" }), el(merge)], 1],
+    [need, [el({ row: "01", first: "Rotate the key", text: "Done" })], -1], // another task has its number now
+    [{ section: "agents", row: "N1", focus: "N1", text: "Open session" }, [el({ section: "agents", row: "N2", focus: "N2", text: "Open session" }), el({ section: "agents", row: "N1", focus: "N1", text: "Open session" })], 1],
+    [{ section: "flow", row: "N1", href: "walkthrough.html?w=N1-w1" }, [el({ row: "N1", href: "walkthrough.html?w=N1-w1" }), el({ section: "flow", row: "N1", href: "walkthrough.html?w=N1-w1" })], 1],
+    [{ bar: true, open: "docs" }, [el({ open: "docs" }), el({ bar: true, open: "docs" })], 1],
+  ];
+  for (const [had, after, want] of cases) {
+    await drawPage(quiet({}), { at, workers: {}, prs: {} }, [], true, { had: el(had), after });
+    assert.deepEqual(after.map(e => e.focused), after.map((_, k) => k === want ? 1 : 0), JSON.stringify(had));
+  }
+  // The ticket leaves the window: the bar comes, and the next draw has it in place already.
+  const seen = { bottom: 40, on: null }, html = await drawPage(quiet({}), { at, workers: {}, prs: {} }, [], true, { scroll: seen });
+  assert.deepEqual([seen.first, seen.on], [false, true]);
+  assert.match(html, /<div class="mini on">/);
+  assert.match(hub("templates/dashboard.html"), /\.mini:not\(\.on\) \.unfold \{ visibility: hidden; \}/, "a list left open in the hidden bar takes no Tab");
 });
 
 // "Live · just now" could never say anything else while the sync ran (2026-12-23).
@@ -253,9 +282,12 @@ test("the preview sync lists an unanswered page request for a PR and drops it on
 // Runs the packaged dashboard's script once over a state and a live file; resolves what it drew. With `press`, it then presses
 // the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
 // `again`, it draws once more over the same two files.
-async function drawPage(state, live, press = [], again = false) {
+// `page`: { had, after }, what has the focus and what the redraw finds; or { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view.
+async function drawPage(state, live, press = [], again = false, page = {}) {
   const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
-  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener() {}, matchMedia: () => ({ matches: true }) };
+  const on = {}, bar = page.scroll;
+  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener: (type, fn) => { on[type] = fn; }, matchMedia: () => ({ matches: true }) };
+  if (bar) app.querySelector = sel => sel === ".top" ? { getBoundingClientRect: () => ({ bottom: bar.bottom }) } : sel === ".mini" ? { classList: { toggle: (_, v) => { bar.on = v; } } } : null;
   ctx.window = ctx;
   ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); },
     getElementById: id => id === "app" ? app : panels[id] ||= { classList: { toggle(name, on) { panels[id][name] = on; } } },
@@ -267,6 +299,8 @@ async function drawPage(state, live, press = [], again = false) {
   vm.createContext(ctx);
   vm.runInContext(hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
+  if (page.had) { ctx.document.activeElement = page.had; app.contains = () => true; app.querySelectorAll = sel => sel === "a[href], button" ? page.after : []; }
+  if (bar) { on.scroll(); bar.first = bar.on; bar.bottom = 0; on.scroll(); }
   if (again) ctx.render();
   if (!press.length) return app.innerHTML;
   const before = app.draws;
@@ -353,6 +387,11 @@ test("the preview dashboard lists each agent that still exists once", async () =
   // Nobody left: no empty list and no heading over nothing. One that just started counts.
   for (const workers of [[], [row("A", "done", "Cleaned up")]]) assert.doesNotMatch(await draw(workers), /id="agents"/);
   assert.deepEqual(rows(await draw([], { discovered: { N: { path: "/w/n" } } })), ["clay N Started · hub not updated"]);
+  // A worker that rests can still be opened, and an item in review counts for its reviewer also when its worker is gone.
+  const open = await draw([{ ...row("C", "support", "Waiting for the merge"), path: "/w/c" }], { focus: { port: 4321, token: "a".repeat(32) } });
+  assert.match(open, /<div class="wn-row t-idle">.*?<button type="button" class="wn-open" data-focus="C"/);
+  const reviewed = await drawPage(quiet({ workers: [row("R", "done", "Cleaned up")], lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "R", title: "Rows", status: "review", phases: 4 }] }] }), { at, workers: {}, prs: {} });
+  assert.deepEqual(rows(reviewed).map(x => x.split(" ").slice(0, 2).join(" ")), ["watch R"]);
 });
 
 // The section titles stand at the left and stay in view while their section scrolls (2026-12-23).

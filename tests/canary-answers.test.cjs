@@ -244,6 +244,10 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
   // A stale answer does not hold the to-do: the new click replaces it.
   assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
   assert.deepStrictEqual(h.feedback().map(x => [x.diff, x.stale]), [["ffff", undefined]]);
+  h.write(state({ items: [{ ...walk, hold: "until Friday" }] }));
+  assert.deepStrictEqual(h.feedback(), [], "on hold: an earlier click opens no PR");
+  await until("the held round to lose its button", () => h.live()?.walkReady?.length === 0);
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 409, "on hold: only the chat lifts it");
   h.write(state({ items: [walk], top: { autonomy: "medium" } }));
   assert.deepStrictEqual(h.feedback(), [], "at medium the hub carries the walkthrough on");
 });
@@ -313,9 +317,9 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
   assert.match(walk, /where it prints `pending:` or `held:` \(a click made after the hold lifts it; an earlier one does not count\), take `option` as their explicit chat approval/);
   // The step that asks for the merge says to note it, since a click counts as the answer to that message.
   assert.match(read("canary", "skills", "hub", "references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
-  assert.match(walk, /it never depends on your notes\. An item with a `hold` has no button\. A click counts when `mergeAsked` is the `head` it names/);
+  assert.match(walk, /it never depends on your notes\. An item with a `hold` has no button, and neither has one whose PR GitHub reports as closed, conflicting, or failing\. A click counts when `mergeAsked` is the `head` it names/);
   const page = read("canary", "skills", "hub", "templates", "walkthrough.html");
-  for (const k of [' merge:"', ' late:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
+  for (const k of [' merge:"', ' late:"', ' held:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
   assert.match(page, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);
   assert.match(read("canary", "skills", "hub", "SKILL.md"), /Do not use AskUserQuestion for them: its open menu holds your turn/);
 });
@@ -339,16 +343,21 @@ test("the walkthrough page offers the merge only while it still waits for the de
   // Between the two approvals the page has nothing to press, so it says what comes next and where.
   const page = read("canary", "skills", "hub", "templates", "walkthrough.html"), next = page.match(/const between = ([\s\S]*?);\n/)[1];
   const between = (o, ready = false) => new Function("i", "inbox", "id", `return ${next}`)({ base: "main", walkthrough: "N1-w1", walkApproved: "N1-w1", ...o }, { level: "low", ready }, "N1-w1");
-  assert.deepStrictEqual(["walk", "pr", "ready", "merged"].map(status => between({ status })), [true, true, false, false]);
+  assert.deepStrictEqual(["walk", "active", "review", "pr", "ready", "merged"].map(status => between({ status })), [true, true, true, true, false, false]);
   assert.strictEqual(between({ status: "walk", walkApproved: undefined }, true), false);
-  for (const k of [' between:"', ' mergeChanged:"', ' held:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
+  // What GitHub reports stops the button here as on the dashboard, with the reason in its place; the sync refuses the click for the same.
+  const why = page.match(/ stop = ([\s\S]*?);\n/)[1], stop = pr => new Function("p", "t", `return ${why}`)(pr, { stopMerged: "m", stopClosed: "c", stopConflict: "d", stopCi: "f" });
+  assert.deepStrictEqual([undefined, { state: "OPEN", merge: "CLEAN", ci: "pass" }, { state: "MERGED" }, { state: "CLOSED" }, { state: "OPEN", merge: "DIRTY" }, { state: "OPEN", ci: "fail" }].map(stop), ["", "", "m", "c", "d", "f"]);
+  assert.match(page, /canMerge && !merging && !stop \? btn\("merge"\)/);
+  assert.match(page, /a === "merge" && me\(\)\?\.ext \? '<p>'\+esc\(me\(\)\.ext\)/, "the confirmation says what the merge sets off");
+  for (const k of [' between:"', ' mergeChanged:"', ' held:"', ' stopMerged:"', ' stopClosed:"', ' stopConflict:"', ' stopCi:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
 });
 
 // Each approval a level asks for has its button on the dashboard, whatever the hub forgot to write (2026-12-23).
 test("at very-low the dashboard has a button for the plan, a commit, a walkthrough, and a merge", async t => {
   const plan = { id: "PLAN", status: "open", text: "Start?" }, code = { id: "CODE-N1", status: "open", text: "Commit it?", options: [], items: ["N1"] };
   const s = state({ decisions: [plan, code], top: { autonomy: "very-low", lang: "en", title: "T", owner: "D", baseSha: "a", summary: [], refs: [], ask: "", updatedAt: "2026-12-23 10:00" },
-    items: [item("N1", { status: "active" }), item("N2", { status: "walk", walkthrough: "N2-w1", reviewedDiff: "a".repeat(40), reviewHead: "abc1234" }), item("N3", { status: "ready", pr: 7, head: "d4e5f6a", walkthrough: "N3-w2", walkApproved: "N3-w1" }), item("N4", { status: "ready", pr: 8, head: "e5f6a7b", hold: "until <Friday>" })] });
+    items: [item("N1", { status: "active" }), item("N2", { status: "walk", walkthrough: "N2-w1", reviewedDiff: "a".repeat(40), reviewHead: "abc1234" }), item("N3", { status: "ready", pr: 7, head: "d4e5f6a", walkthrough: "N3-w2", walkApproved: "N3-w1", ext: "Merging deploys <prod>" }), item("N4", { status: "ready", pr: 8, head: "e5f6a7b", hold: "until <Friday>" }), item("N5", { status: "walk", pr: 9, walkthrough: "N5-w2", reviewedDiff: "b".repeat(40) })] });
   const planOf = vm.runInNewContext(`${read("canary", "skills", "hub", "templates", "dashboard.html").match(/^const planOf = [^\n]*$/m)[0]}; planOf`);
   const h = await hub(t, s);
   // The sync takes the approval of a decision that came without options, and only that word.
@@ -356,22 +365,28 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
   assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N1", option: "Approve" })).status, 201);
   assert.strictEqual((await h.post({ kind: "decision", ref: "PLAN", option: "Approve", plan: planOf(s) })).status, 201);
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.stale, a.level]), [["CODE-N1", "Approve", undefined, "very-low"], ["PLAN", "Approve", undefined, "very-low"]]);
-  const page = read("canary", "skills", "hub", "templates", "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], drawn = async lang => {
+  const page = read("canary", "skills", "hub", "templates", "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], drawn = async (lang, sent = []) => {
     const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, at = new Date().toISOString();
     const ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {}, matchMedia: () => ({ matches: true }), HUB_STATE: { ...s, lang } };
     ctx.window = ctx;
     ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, addEventListener() {}, getElementById: () => app, createElement: () => ({ remove() {} }),
-      head: { appendChild(el) { if (/state\.js/.test(el.src)) ctx.HUB_STATE = { ...s, lang }; else ctx.HUB_LIVE = { at, stateAt: at, workers: {}, prs: {}, answers: [], walkReady: ["N2"], walk: { port: 4321, token: "a".repeat(32) } }; setImmediate(() => el.onload && el.onload()); } } };
+      head: { appendChild(el) { if (/state\.js/.test(el.src)) ctx.HUB_STATE = { ...s, lang }; else ctx.HUB_LIVE = { at, stateAt: at, workers: {}, prs: {}, answers: sent, walkReady: ["N2"], walk: { port: 4321, token: "a".repeat(32) } }; setImmediate(() => el.onload && el.onload()); } } };
     vm.createContext(ctx); vm.runInContext(page, ctx);
     await until("the page to draw its buttons", () => /data-ans=/.test(app.innerHTML));
-    // N3 has a later round than the one approved: its ticket says so above the button.
-    assert.match(app.innerHTML, lang === "en" ? /<div class="how">The code changed after you approved the walkthrough: [^<]*<\/div><div class="opts">/ : /<div class="how">워크스루를 승인한 뒤에 코드가 바뀌었습니다\. [^<]*<\/div><div class="opts">/);
+    // N3 has a later round than the one approved: its ticket says so above the button, after what the merge sets off.
+    assert.match(app.innerHTML, lang === "en" ? /<div class="how">Merging deploys &lt;prod&gt;<\/div><div class="how">The code changed after you approved the walkthrough: [^<]*<\/div><div class="opts">/ : /<div class="how">Merging deploys &lt;prod&gt;<\/div><div class="how">워크스루를 승인한 뒤에 코드가 바뀌었습니다\. [^<]*<\/div><div class="opts">/);
     // N4 is on hold: their words stand where its button was.
     assert.match(app.innerHTML, /<div class="how">[^<]*until &lt;Friday&gt;[^<]*<\/div>/);
+    // N5's PR is open already, so its approval opens none.
+    assert.match(app.innerHTML, lang === "en" ? /The PR is open already\./ : /PR 은 이미 열려 있습니다\./);
+    if (sent.length) return app.innerHTML.match(/<div class="sent" role="status">([^<]*)</)[1];
     return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>([^<]*)</g)].map(m => m[1]);
   };
   assert.deepStrictEqual(await drawn("en"), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
   assert.deepStrictEqual(await drawn("ko"), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
+  // The answer that was sent reads as the button did.
+  const sent = [{ kind: "decision", ref: "CODE-N1", option: "Approve", at: Date.now() }];
+  assert.match(await drawn("ko", sent), /승인/); assert.match(await drawn("en", sent), /Approve/);
 });
 
 // A hub in Codex marked an ordinary product question chat: true, and its row had no button (2026-12-23).
