@@ -1219,7 +1219,11 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(ref("merging.md"), /Ask for approval only for an item that is `ready` [^\n]*and that has no `hold` and no `walkPending` or `reviewPending`/);
   assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now/);
   // A change that was sent back has its decision answered, so the check of the open ones missed it (#245).
-  assert.match(ref("code-review.md"), /- \*\*A `reply` that starts with `CODE-CHANGES`, after a resume or a compaction\*\*: its decision is `answered` already[^\n]*Run `codereview\.cjs read <hub> <item-id>` for that item too, before you go on with the `reply`: `approved:` means that you were cut off before `void`, and `pending:` before `stop`\. Run that one now\./);
+  assert.match(ref("code-review.md"), /- \*\*A `reply` that starts with `CODE-CHANGES`, after a resume or a compaction\*\*:[^\n]* this item's is `answered`\. Run `codereview\.cjs read <hub> <item-id>` for it too, before you go on with the `reply`\. On `approved:` or `pending:`[^\n]*: run `void`\.[^\n]*run no `start` here, whatever the line says/);
+  // The worker asked again: void would close the page the developer was just given, or set a new approval aside.
+  assert.match(ref("code-review.md"), /- \*\*The same `reply` beside an open `CODE-<item-id>` decision\*\*:[^\n]*Remove the `reply`, keep `askId`, which is the new ask's, and do only the check of an open decision\./);
+  // A compaction skips the rest of step 1, where a resume finds the marks.
+  assert.match(read(path.join(skillDir, "SKILL.md")), /\*\*After a compaction\.\*\*[^\n]*handle what it finds as in the Loop, then dashboard\.md, "Cut off between 2 and 3"\. Then run `protocolhash\.cjs`/);
   assert.match(arrives, /- \*\*`reply` sends the work back\*\* \(it starts with `CODE-CHANGES` or `CHANGES`\): the approval that it took back may still stand\.[^\n]*, then the next bullet\.\n- \*\*`reply` is set\*\*/);
   for (const say of [/clear `walkPending` [^\n]*and set the item's `reply`; then reply `APPROVED`/, /and the item's `reply`\. Then reply `CHANGES:/]) assert.match(ref("walkthrough.md"), say);
   const answer = section(read(path.join(refDir, "walkthrough.md")), "The answer");
