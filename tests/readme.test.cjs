@@ -177,6 +177,14 @@ test("README names Plannotator as optional, outside the prerequisites, and prefl
   assert.doesNotMatch(preflight, /plannotator/i);
 });
 
+// The minimum git is the one preflight.cjs refuses below, as tests/agents-md.test.cjs keeps it for Node.
+test("README names the minimum git that preflight.cjs enforces", () => {
+  const named = section(readme(), "Prerequisites").match(/^- `git` (\d+\.\d+) or newer$/m);
+  assert.ok(named, "the prerequisites name the minimum git");
+  const preflight = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "preflight.cjs"), "utf8");
+  assert.ok(preflight.includes(`MIN_GIT = "${named[1]}"`), `preflight.cjs refuses a git older than ${named[1]}`);
+});
+
 // The text of one "### " section of README, up to the next heading of either level.
 function section(text, heading) {
   const start = text.indexOf(`\n### ${heading}\n`);

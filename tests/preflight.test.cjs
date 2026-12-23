@@ -17,13 +17,28 @@ const OK = {
     "  *) exit 2 ;;",
     "esac",
   ].join("\n"),
-  gh: [
+  gh: gh(),
+};
+
+// A stub gh logged in as octo, in a folder whose repo is on github.com. Each part is the shell code that answers one
+// command, so a test replaces only what it is about. Like the gh of Ubuntu 22.04 (2.4.0), it does not know --active.
+function gh(parts = {}) {
+  const p = {
+    auth: 'echo "  ✓ Logged in to github.com account octo (keyring)"',
+    repo: 'echo "https://github.com/acme/app"',
+    user: 'case " $* " in *" --hostname github.com "*) echo octo ;; *) echo "asked another host" >&2; exit 1 ;; esac',
+    ...parts,
+  };
+  return [
+    'case " $* " in *" --active "*) echo "unknown flag: --active" >&2; exit 1 ;; esac',
     'case "$1 $2" in',
-    '  "auth status") echo "  ✓ Logged in to github.com account octo (keyring)" ;;',
+    `  "auth status") ${p.auth} ;;`,
+    `  "repo view") ${p.repo} ;;`,
+    `  "api user") ${p.user} ;;`,
     "  *) exit 2 ;;",
     "esac",
-  ].join("\n"),
-};
+  ].join("\n");
+}
 
 // Builds a PATH dir of stub executables; a null body leaves that tool out.
 function run(overrides = {}, env = {}) {
@@ -99,15 +114,94 @@ test("gh absent: install pointer", () => {
 });
 
 test("gh not logged in: gh auth login", () => {
-  const r = run({ gh: 'echo "You are not logged into any GitHub hosts." >&2; exit 1' });
+  const r = run({ gh: 'echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4' });
   assert.strictEqual(r.code, 1);
   assert.ok(r.lines.some((l) => /^missing: .*gh auth login/.test(l)), r.lines.join("\n"));
+});
+
+// `gh auth status` exits 1 when any account on any host of gh fails, and waits for a host that does not answer, so a
+// hub whose own account worked was stopped with "gh is not logged in".
+test("another account or host of gh fails or hangs: ok, with the account the hub uses", () => {
+  const others = {
+    "another account is revoked": 'printf "github.com\\n  X Failed to log in to github.com account old (keyring)\\n  ✓ Logged in to github.com account octo (keyring)\\n" >&2; exit 1',
+    "another host never answers": "exec /bin/sleep 30",
+  };
+  for (const [name, auth] of Object.entries(others)) {
+    const r = run({ gh: gh({ auth }) }, { PREFLIGHT_TIMEOUT_MS: "1500" });
+    assert.match(r.lines.join("\n"), /^ok: orca 1\.4\.256, gh octo, /, name);
+    assert.strictEqual(r.code, 0, name);
+  }
+});
+
+test("a repo on another host: the ok line names the account of that host", () => {
+  const r = run({ gh: gh({
+    repo: 'echo "https://ghe.example.test/acme/app"',
+    user: 'case " $* " in *" --hostname ghe.example.test "*) echo octo-work ;; *) echo octo ;; esac',
+  }) });
+  assert.match(r.lines.join("\n"), /^ok: .*, gh octo-work, /);
+});
+
+// The words are gh's own, from gh 2.4.0 and 2.106.1.
+test("the hub's own account cannot do the work: one missing line that names the cause", () => {
+  const fail = (code, ...lines) => `printf '%s\\n' ${lines.map((l) => `'${l}'`).join(" ")} >&2; exit ${code}`;
+  const login = /^missing: gh is not logged in — run: gh auth login$/;
+  const remote = /^missing: this folder has no GitHub remote that gh can use \(.+\) — /;
+  const access = /^missing: the gh account has no access to this repo \(.+\) — /;
+  const cases = [
+    ["no login", { repo: fail(4, "Welcome to GitHub CLI!", "", "To authenticate, please run gh auth login.") }, login],
+    ["a revoked login", { repo: fail(1, "HTTP 401: Bad credentials (https://api.github.com/graphql)", "Try authenticating with:  gh auth login") }, login],
+    ["a login refused at the second question", { user: fail(1, "gh: Bad credentials (HTTP 401)") }, login],
+    ["no remote", { repo: fail(1, "no git remotes found") }, remote],
+    ["a remote on another host", { repo: fail(1, "none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use gh auth login") }, remote],
+    ["no repo", { repo: fail(1, "failed to run git: fatal: not a git repository (or any of the parent directories): .git") }, remote],
+    ["no repo, in an older gh", { repo: fail(1, "fatal: not a git repository (or any of the parent directories): .git", "git: exit status 128") }, remote],
+    ["a repo git does not trust", { repo: fail(1, "failed to run git: fatal: detected dubious ownership in repository at /w/app") }, remote],
+    ["a repo it cannot see", { repo: fail(1, "GraphQL: Could not resolve to a Repository with the name acme/app. (repository)") }, access],
+    ["single sign-on", { repo: fail(1, "GraphQL: Resource protected by organization SAML enforcement. You must grant your token access. (repository)") }, access],
+    ["a token for other repos", { repo: fail(1, "GraphQL: Resource not accessible by personal access token (repository)") }, access],
+    ["GitHub is down", { repo: fail(1, "HTTP 502: Server Error (https://api.github.com/graphql)") }, /^missing: gh could not ask GitHub \(HTTP 502: Server Error .+\) — run: gh repo view$/],
+    ["a token without a user", { user: fail(1, "gh: Resource not accessible by integration (HTTP 403)") }, /^missing: gh could not ask GitHub \(gh: Resource not .+\) — run: gh api user --hostname github\.com$/],
+    ["no words at all", { repo: "exit 1" }, /^missing: gh could not ask GitHub \(it gave no reason\) — run: gh repo view$/],
+    ["no answer to the first question", { repo: "exec /bin/sleep 30" }, /^missing: gh did not answer within 1500 ms — .*gh repo view$/],
+    ["no answer to the second question", { user: "exec /bin/sleep 30" }, /^missing: gh did not answer within 1500 ms — .*gh api user --hostname github\.com$/],
+  ];
+  for (const [name, parts, line] of cases) {
+    const r = run({ gh: gh(parts) }, { PREFLIGHT_TIMEOUT_MS: "1500" });
+    assert.strictEqual(r.lines.length, 1, `${name}: ${r.lines}`);
+    assert.match(r.lines[0], line, name);
+    assert.strictEqual(r.code, 1, name);
+  }
+});
+
+test("what gh said is cut to its first line and holds no token", () => {
+  const r = run({ gh: gh({ repo: `printf '%s\\n' 'cannot use gho_abc123 or github_pat_11A_b2 at https://me:hush@github.com/acme/app' 'second line' >&2; exit 1` }) });
+  assert.deepStrictEqual(r.lines, ["missing: gh could not ask GitHub (cannot use *** or *** at https://***@github.com/acme/app) — run: gh repo view"]);
 });
 
 test("git absent: names git", () => {
   const r = run({ git: null });
   assert.strictEqual(r.code, 1);
   assert.ok(r.lines.some((l) => /^missing: git\b/.test(l)), r.lines.join("\n"));
+});
+
+// The merge preflight runs `git merge-tree --write-tree`, which git has since 2.38: on an older one every merge looked
+// like a conflict.
+test("a git older than 2.38 is refused, with the version found and the one needed", () => {
+  for (const version of ["2.37.9", "2.9.5", "1.99.0"]) {
+    const r = run({ git: `echo "git version ${version}"` });
+    assert.deepStrictEqual(r.lines, [`missing: git ${version} is older than 2.38 — install git 2.38 or newer: https://git-scm.com/downloads`]);
+    assert.strictEqual(r.code, 1);
+  }
+  assert.match(runArgs(["--runtime", "claude-app"], { git: 'echo "git version 2.34.1"' }).out, /^missing: git 2\.34\.1 is older than 2\.38 /);
+});
+
+test("git 2.38 and newer pass, with what a build adds to its version, and so does a version that cannot be read", () => {
+  const passes = { "2.38.0": "2.38.0", "2.39.5 (Apple Git-154)": "2.39.5", "2.53.0.windows.1": "2.53.0", "2.100.1": "2.100.1", "3.0.0": "3.0.0", "built from source, 1.2": "git version built from source, 1.2" };
+  for (const [version, shown] of Object.entries(passes)) {
+    const r = run({ git: `echo "git version ${version}"` });
+    assert.strictEqual(r.code, 0, `${version}: ${r.lines}`);
+    assert.ok(r.lines[0].endsWith(`, git ${shown}`), `${version}: ${r.lines}`);
+  }
 });
 
 test("two failures: both lines in one run", () => {
@@ -126,9 +220,9 @@ test("hung tool: times out into a missing line", () => {
 });
 
 // The audit ran `--runtime=claude-app` and got Orca checked instead: an argument the script did not know was ignored.
-function runArgs(args) {
+function runArgs(args, overrides = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "preflight-"));
-  for (const [name, body] of Object.entries({ ...OK, orca: null })) {
+  for (const [name, body] of Object.entries({ ...OK, orca: null, ...overrides })) {
     if (body === null) continue;
     fs.writeFileSync(path.join(dir, name), "#!/bin/sh\n" + body + "\n");
     fs.chmodSync(path.join(dir, name), 0o755);

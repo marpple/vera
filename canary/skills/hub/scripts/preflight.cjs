@@ -22,8 +22,8 @@ const TIMEOUT_MS = Number(process.env.PREFLIGHT_TIMEOUT_MS) || 10000;
 // The timeout kills only the direct child: a hung tool's own children may keep running.
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { encoding: "utf8", timeout: TIMEOUT_MS, killSignal: "SIGKILL" });
-  const out = `${r.stdout || ""}${r.stderr || ""}`;
-  return { ok: !r.error && r.status === 0, absent: r.error && r.error.code === "ENOENT", hung: r.error && r.error.code === "ETIMEDOUT", out };
+  const stdout = r.stdout || "", stderr = r.stderr || "", out = `${stdout}${stderr}`;
+  return { ok: !r.error && r.status === 0, status: r.status, stdout, stderr, absent: r.error && r.error.code === "ENOENT", hung: r.error && r.error.code === "ETIMEDOUT", out };
 }
 
 function why(r, tool) {
@@ -67,9 +67,18 @@ const major = Number(process.versions.node.split(".")[0]);
 if (major >= 18) found.node = process.version;
 else missing.push(`node ${process.version} is older than 18 — install node 18 or newer: https://nodejs.org`);
 
+// The merge preflight and codereview.cjs run `git merge-tree --write-tree`, which git has since this version. A version
+// that cannot be read passes.
+const MIN_GIT = "2.38";
 const git = run("git", ["--version"]);
-if (git.ok) found.git = (git.out.match(/\d+\.\d+(\.\d+)?/) || [git.out.trim()])[0];
-else missing.push(`${why(git, "git") || "git does not run"} — install git: https://git-scm.com/downloads`);
+if (git.ok) {
+  const [, version, gitMajor, gitMinor] = git.out.match(/^git version ((\d+)\.(\d+)(?:\.\d+)?)/m) || [];
+  const [needMajor, needMinor] = MIN_GIT.split(".").map(Number);
+  if (version && (Number(gitMajor) < needMajor || (Number(gitMajor) === needMajor && Number(gitMinor) < needMinor))) {
+    missing.push(`git ${version} is older than ${MIN_GIT} — install git ${MIN_GIT} or newer: https://git-scm.com/downloads`);
+  }
+  found.git = version || git.out.trim();
+} else missing.push(`${why(git, "git") || "git does not run"} — install git: https://git-scm.com/downloads`);
 
 if (RUNTIME === "claude-app") {
   // Workers are Claude app sessions; sync.cjs reads their transcripts from here.
@@ -101,12 +110,35 @@ if (RUNTIME === "claude-app") {
   }
 }
 
-const auth = run("gh", ["auth", "status"]);
-if (auth.absent) missing.push("gh is not installed — install the GitHub CLI: https://cli.github.com");
-else if (!auth.ok && SANDBOXED) missing.push(`gh cannot check its login — ${OUTSIDE}`);
-else if (auth.hung) missing.push(`gh did not answer within ${TIMEOUT_MS} ms — check gh, then run: gh auth status`);
-else if (!auth.ok) missing.push("gh is not logged in — run: gh auth login");
-else found.gh = (auth.out.match(/account (\S+)/) || [, "logged in"])[1];
+// Why gh did not answer `asked`, from its exit code and its words: 4 is its code for no login. Of those words the line
+// shows the first line only, without a token.
+function ghProblem(r, asked) {
+  if (r.absent) return "gh is not installed — install the GitHub CLI: https://cli.github.com";
+  if (SANDBOXED) return `gh cannot check its login — ${OUTSIDE}`;
+  if (r.hung) return `gh did not answer within ${TIMEOUT_MS} ms — check the connection to GitHub, then run: ${asked}`;
+  if (r.status === 4 || /HTTP 401/.test(r.out)) return "gh is not logged in — run: gh auth login";
+  const said = (r.stderr.trim() || r.stdout.trim() || "it gave no reason").split("\n")[0]
+    .replace(/\b(gh[a-z]_|github_pat_)\w+|(?<=:\/\/)[^\s\/@]+(?=@)/g, "***");
+  if (/no git remotes|git remotes configured|not a git repository|failed to run git/.test(r.out)) {
+    return `this folder has no GitHub remote that gh can use (${said}) — run this in the folder of your repo, and check: git remote -v`;
+  }
+  if (/Could not resolve to a Repository|SAML|Resource not accessible by personal/.test(r.out)) {
+    return `the gh account has no access to this repo (${said}) — give it access, or choose the account that has it: gh auth switch`;
+  }
+  return `gh could not ask GitHub (${said}) — run: ${asked}`;
+}
+
+// Asks gh what the hub will ask it: this folder's repo, then who gh is on that repo's host. `gh auth status` also tests
+// the accounts and hosts the hub never uses, and an older gh does not know the `--active` that would leave them out.
+let asked = "gh repo view";
+let gh = run("gh", ["repo", "view", "--json", "url", "--jq", ".url"]);
+if (gh.ok) {
+  const host = gh.stdout.split("/")[2];
+  asked = `gh api user --hostname ${host}`;
+  gh = run("gh", ["api", "user", "--hostname", host, "--jq", ".login"]);
+}
+if (gh.ok) found.gh = gh.stdout.trim();
+else missing.push(ghProblem(gh, asked));
 
 if (missing.length) {
   for (const line of missing) console.log(`missing: ${line}`);
