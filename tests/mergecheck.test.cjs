@@ -367,6 +367,10 @@ test("a pull request with no check gets a merge line only when the hub says that
   for (const flags of [[], ["--admin"]]) okWith(merge(...flags), `note: no check has reported on #41 at ${S}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`);
   okWith(h.run(h.hub, "N1", h.wt, "--no-ci"), none);
   okWith(merge("--no-ci"), none, line);
+  // GitHub can list a required check that nothing runs as EXPECTED: it holds the merge as an empty rollup does.
+  h.gh({ statusCheckRollup: [{ __typename: "StatusContext", context: "test", state: "EXPECTED" }] });
+  refused(merge(), /still runs: test$/);
+  okWith(merge("--no-ci"), none, line);
   // A required check that never reports: GitHub holds the merge, and --no-ci is no bypass.
   h.gh({ statusCheckRollup: [], mergeStateStatus: "BLOCKED" });
   okWith(merge("--no-ci"), none, "note: GitHub cannot merge #41 as it is: mergeStateStatus is BLOCKED");

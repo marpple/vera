@@ -122,10 +122,11 @@ function checks(rollup) {
   });
   return [...newest.values()];
 }
-// A run that is not completed still runs, and one that is neither passed nor running failed. A pull request with no check at
-// all passes. The rollup names no event, so a push run that failed is passed over for a pull_request run that started later
-// and passed: GitHub's own mergeStateStatus, read below, is the second guard.
-const all = checks(pr.statusCheckRollup), running = all.filter(c => !c.result).map(c => c.name);
+// A run that is not completed still runs, and one that is neither passed nor running failed. No check at all is step 8's, and
+// with --no-ci, so are required checks that GitHub only expects. The rollup names no event, so a push run that failed is passed
+// over for a pull_request run that started later and passed: GitHub's own mergeStateStatus, read below, is the second guard,
+// but --admin passes over BLOCKED.
+const all = flag["--no-ci"] && pr.statusCheckRollup.every(c => c && c.state === "EXPECTED") ? [] : checks(pr.statusCheckRollup), running = all.filter(c => !c.result).map(c => c.name);
 const failed = all.filter(c => c.result && !PASSED.includes(c.result)).map(c => c.name);
 if (failed.length) no.push(`a check of #${it.pr} failed or was cancelled: ${failed.join(", ")}`);
 if (running.length) no.push(`a check of #${it.pr} still runs: ${running.join(", ")}`);
@@ -167,7 +168,7 @@ if (forMerge) {
 
 // 8. What comes first: each note says it, and one that holds the merge back leaves out the merge line.
 const notes = [], note = (text, hold) => notes.push({ text, hold });
-if (!pr.statusCheckRollup.length) note(flag["--no-ci"] ? `no CI ran on #${it.pr} at ${S}: the merge question says so (no-ci.md, "No CI runs here")`
+if (!all.length) note(flag["--no-ci"] ? `no CI ran on #${it.pr} at ${S}: the merge question says so (no-ci.md, "No CI runs here")`
   : `no check has reported on #${it.pr} at ${S}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`, !flag["--no-ci"]);
 if (pr.mergeStateStatus === "BEHIND") note(`#${it.pr} is behind ${it.base}: ${forMerge ? `run gh pr update-branch ${it.pr} --repo ${name}, wait for green CI, and run this again for its new head` : "it needs a base update before the merge"}`, true);
 else if (!["CLEAN", "HAS_HOOKS"].includes(pr.mergeStateStatus)) note(`GitHub cannot merge #${it.pr} as it is: mergeStateStatus is ${pr.mergeStateStatus}`, !(admin && pr.mergeStateStatus === "BLOCKED"));
