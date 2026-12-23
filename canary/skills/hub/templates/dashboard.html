@@ -31,7 +31,7 @@
   .sec { --rail: 42px; } .rail-h h2 { display: flex; align-items: center; gap: 8px; width: 100%; writing-mode: vertical-rl; padding: 13px 0 21px; font-size: 17px; line-height: 1; white-space: nowrap; }
   .rail-h svg { width: 20px; height: 20px; margin: 0; } .rail-h h2 b { writing-mode: horizontal-tb; margin: 0; font-size: 24px; } .sec .sec-b { padding-left: 12px; }
 }
-.sec-b { min-width: 0; padding: var(--pad) 0 var(--pad) var(--pad); }
+.sec-b { min-width: 0; padding: var(--pad) 0 var(--pad) var(--pad); } .sec:first-of-type > .sec-b { padding-top: 0; } .sec:last-of-type > .sec-b { padding-bottom: 0; }
 .sec + .sec > * { border-top: 1px dashed var(--perf); }
 .sec + .sec > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .sec + .sec > .rail-h > i:first-child { right: auto; left: -6px; }
 main .pill { border-radius: var(--r-ctl); padding: 2px 6px; font-size: 12px; white-space: normal; }
