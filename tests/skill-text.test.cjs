@@ -1217,7 +1217,10 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(ref("code-review.md"), /remove its item's `waiting`, and set its `reply` to `COMMIT`, and then reply `COMMIT` with no tree/);
   assert.match(ref("cleanup.md"), /First `state\.js` \([^\n]*remove its `waiting`, `mergeApproved`, and `hold`/);
   assert.match(ref("merging.md"), /Ask for approval only for an item that is `ready` [^\n]*and that has no `hold` and no `walkPending` or `reviewPending`/);
-  assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold` or a `reply` of `CODE-CHANGES`, you were cut off before `void`: run it now/);
+  assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now/);
+  // A change that was sent back has its decision answered, so the check of the open ones missed it (#245).
+  assert.match(ref("code-review.md"), /- \*\*A `reply` that starts with `CODE-CHANGES`, after a resume or a compaction\*\*: its decision is `answered` already[^\n]*Run `codereview\.cjs read <hub> <item-id>` for that item too, before you go on with the `reply`: `approved:` means that you were cut off before `void`, and `pending:` before `stop`\. Run that one now\./);
+  assert.match(arrives, /- \*\*`reply` sends the work back\*\* \(it starts with `CODE-CHANGES` or `CHANGES`\): the approval that it took back may still stand\.[^\n]*, then the next bullet\.\n- \*\*`reply` is set\*\*/);
   for (const say of [/clear `walkPending` [^\n]*and set the item's `reply`; then reply `APPROVED`/, /and the item's `reply`\. Then reply `CHANGES:/]) assert.match(ref("walkthrough.md"), say);
   const answer = section(read(path.join(refDir, "walkthrough.md")), "The answer");
   assert.match(answer, /Then `state\.js`, before the reply[^\n]*item `active`, phases 5[^\n]*; then reply `APPROVED: open the PR`/);

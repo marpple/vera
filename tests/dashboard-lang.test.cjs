@@ -719,3 +719,16 @@ test("the bottom of the page lists the workers without their live lines, and the
     assert.strictEqual(empty.html.split('<section class="grid2">')[1].split(`<li>${t.noneYet}</li>`).length - 1, 2, lang + ": an empty roster and an empty log say so");
   }
 });
+
+// A held item in another owner's lane has no to-do row, and its card, which went by the status, left the words out (#245).
+test("the words of a hold show once: in the to-do row that has them, on the card of any other item", async () => {
+  const own = (id, status, more) => item(id, status, { base: "main", hold: `until ${id}-day`, ...more });
+  const lanes = [{ name: "mine", countsAsPr: true, items: [own("A1", "active"), own("A2", "walk", { walkthrough: "A2-w1" }), own("A3", "ready", { pr: 3 }), own("A4", "ready", { pr: 4, base: "feat/x" }), own("A5", "blocked"), own("A6", "active"), own("A7", "merged", { pr: 7 })] },
+    { name: "theirs", countsAsPr: false, items: [own("X1", "walk", { walkthrough: "X1-w1" }), own("X2", "ready", { pr: 9 })] }];
+  const decisions = [{ id: "CODE-A6", status: "open", text: "A6: a change.", options: ["Approve", "Ask for changes"], items: ["A6"] }];
+  for (const autonomy of ["very-low", "medium", "high"]) {
+    const { html } = await render(current(), { states: [{ ...SAMPLE, lang: "en", autonomy, ask: "", needs: [], workers: [], lanes, decisions }], live: { at: ago(0.2) } });
+    const n = Object.fromEntries(lanes.flatMap(l => l.items).map(i => [i.id, html.split(i.hold).length - 1]));
+    assert.deepStrictEqual(n, { A1: 1, A2: 1, A3: 1, A4: 1, A5: 1, A6: 1, A7: 0, X1: 1, X2: 1 }, autonomy);
+  }
+});

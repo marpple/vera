@@ -348,6 +348,20 @@ test("the preview dashboard says each to-do once, in its ticket, and shows the h
   assert.doesNotMatch(await need({ chat: true }), /data-ans=/);
 });
 
+// A held change before its commit had the words on its to-do row and on its card, and a held item in another owner's lane
+// had them nowhere (#245).
+test("the preview shows the words of a hold once: in the to-do row that has them, on the card of any other item", async () => {
+  const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: `Title ${id}`, status, phases: 3, base: "main", hold: `until ${id}-day`, ...o });
+  const lanes = [{ name: "Mine", countsAsPr: true, items: [own("A1", "active"), own("A2", "walk", { walkthrough: "A2-w1" }), own("A3", "ready", { pr: 3 }), own("A4", "ready", { pr: 4, base: "feat/x" }), own("A5", "blocked"), own("A6", "active"), own("A7", "merged", { pr: 7 })] },
+    { name: "Theirs", countsAsPr: false, items: [own("X1", "walk", { walkthrough: "X1-w1" }), own("X2", "ready", { pr: 9 })] }];
+  const decisions = [{ id: "CODE-A6", status: "open", text: "A6: a change.", options: ["Approve", "Ask for changes"], items: ["A6"] }];
+  for (const autonomy of ["very-low", "medium", "high"]) {
+    const html = await drawPage({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy, updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], workers: [], lanes, decisions }, { at, workers: {}, prs: {} });
+    const n = Object.fromEntries(lanes.flatMap(l => l.items).map(i => [i.id, html.split(i.hold).length - 1]));
+    assert.deepEqual(n, { A1: 1, A2: 1, A3: 1, A4: 1, A5: 1, A6: 1, A7: 0, X1: 1, X2: 1 }, autonomy);
+  }
+});
+
 // Merged and waiting cards had the same grey stub, and working, reviewed, and waiting-for-you ones the same yellow
 // (2026-12-23): only a small word told them apart.
 test("each card of the preview dashboard names its state in a band, one kind per thing to know", async () => {
