@@ -45,8 +45,8 @@ async function hub(t, s, mode) {
   };
   await until("live.js to offer answers", () => Array.isArray(live()?.answers) && live().walk);
   const { port, token } = live().walk;
-  const post = (body, headers = {}) => new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, path: "/answer", method: "POST", headers }, res => {
+  const send = to => (body, headers = {}) => new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path: to, method: "POST", headers }, res => {
       let text = "";
       res.on("data", d => { text += d; });
       res.on("end", () => resolve({ status: res.statusCode, body: text ? JSON.parse(text) : {}, cors: res.headers["access-control-allow-origin"] }));
@@ -54,10 +54,11 @@ async function hub(t, s, mode) {
     req.on("error", reject);
     req.end(JSON.stringify({ token, ...body }));
   });
+  const post = send("/answer"), walk = send("/walk");
   const run = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env });
   const feedback = () => JSON.parse(run("--feedback"));
   const refuseSends = on => on ? fs.writeFileSync(refuse, "") : fs.rmSync(refuse, { force: true });
-  return { dir, orca, write, live, post, run, feedback, refuseSends, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
+  return { dir, orca, write, live, post, walk, run, feedback, refuseSends, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
 }
 
 const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", ...o });
@@ -507,4 +508,21 @@ test("the preview's statecheck.cjs names a to-do the page would show without its
   const walk = o => state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }, item("N2", { status: "walk", phases: 4, walkthrough: "N2-w1", reviewedDiff: "a".repeat(40), reviewHead: "abc1234", ...o })] });
   assert.deepStrictEqual(warns("canary", walk()), []);
   assert.deepStrictEqual(warns("canary", walk({ reviewHead: undefined })), ["N2: it waits for the walkthrough approval without reviewHead"]);
+});
+
+test("a question about a line of a changed file keeps the line and its code, and one about a line the page does not show is refused", async t => {
+  const h = await hub(t, state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa" })] }));
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  const put = (f, name, v) => fs.writeFileSync(path.join(h.dir, "walkthroughs", f), `window.${name} = ${JSON.stringify(v)};\n`);
+  put("N1-w1.js", "HUB_WALK", { item: "N1", round: 1, head: "d4e5f6a", files: [{ path: "src/a.js" }], flow: [], review: [{ verdict: "PASS", head: "d4e5f6a" }] });
+  const diff = head => put("N1-w1.diff.js", "HUB_DIFF", { head, files: [{ path: "src/a.js", lines: ["@@ -3,2 +3,3 @@", " three", "-gone", "+four", "+five", "\\ No newline at end of file"] }], code: [{ file: "src/a.js", from: 20, lines: ["twenty", "twenty-one"] }] });
+  diff("d4e5f6a");
+  const ask = o => h.walk({ action: "ask", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text: "Why?", file: 0, ...o });
+  for (const line of [3, 5, 21]) assert.strictEqual((await ask({ line, label: `src/a.js:${line}` })).status, 201, `line ${line}`);
+  assert.strictEqual((await ask({ label: "src/a.js" })).status, 201, "the whole file");
+  assert.deepStrictEqual(h.feedback().map(m => [m.file, m.line, m.code]), [["src/a.js", 3, "three"], ["src/a.js", 5, "five"], ["src/a.js", 21, "twenty-one"], ["src/a.js", 1, undefined]]);
+  for (const line of [2, 6, 19, 22, 0, -1, "4", 4.5]) assert.strictEqual((await ask({ line })).status, 400, `line ${line}`);
+  assert.strictEqual((await ask({ line: 4, label: "src/b.js:4" })).status, 409, "the list of files changed under the form");
+  diff("fff9999");
+  assert.strictEqual((await ask({ line: 4 })).status, 400, "the diff is another commit's");
 });

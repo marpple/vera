@@ -11,7 +11,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 3. Tests (TDD): every behaviour in "Evidence required" has a test that fails without this code; no skipped, focused (.only), deleted, or weakened tests; the repo's coverage rule holds. The walkthrough's `tests` and `injections` list the red evidence.
 4. Risk: migrations safe for the code already deployed; money, permissions, personal data handled by the repo's rules; every risk listed in the walkthrough's `risks`.
 5. Shape: within the size budget in the spec; no mechanical change mixed into behaviour.
-6. Walkthrough: its purpose, map, flow, and design say what the code really does. Anything that would give the developer a wrong picture of the code is a blocking finding.
+6. Walkthrough: its purpose, map, flow, guide, terms, and design say what the code really does, and each note of the guide stands at the line it speaks of. Anything that would give the developer a wrong picture of the code is a blocking finding.
 
 ## What blocks
 

@@ -4,9 +4,12 @@
    Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok". Exit 2: the check could not run (wrong arguments, or the
    data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
    about how it was run, not about the walkthrough. It never changes the worktree.
-   On "ok" it also writes <id>-w<n>.diff.js beside the data file: the per-file diff the page shows, taken from git. */
+   On "ok" it also writes <id>-w<n>.diff.js beside the data file: the per-file diff and the lines of the code guide the page shows,
+   taken from git. */
 "use strict";
 const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
 const { execFileSync } = require("child_process");
 
 const [file, wt, base] = process.argv.slice(2);
@@ -113,7 +116,70 @@ for (const n of nodes) {
 }
 for (const l of objs(map.links, "map.links")) for (const end of [l.from, l.to]) if (!ids.has(end)) problems.push(`map: link ${l.from} → ${l.to} names ${JSON.stringify(end)}, which is not a node id`);
 
-// 6. files equals the diff against the base, path by path and count by count.
+// 6. The code guide: chapters that lead through the change, each over real lines. Its lines go into the diff file for the page.
+const MAX_PART = 200; // the page draws no more lines of one part
+const inGuide = new Map(); // "file:line" -> true, and the code of each part
+const guideCode = [];
+const list = (x, where) => { if (x !== undefined && !Array.isArray(x)) problems.push(`${where}: not a list`); return objs(x, where); };
+const guide = list(D.guide, "guide");
+const before = problems.length;
+if (["behaviour", "schema"].includes(D.kind) && !guide.length) problems.push('missing field: guide (the code explained in reading order: [{ title, text, parts: [{ file, from, to, notes: [{ line, text }] }] }])');
+guide.forEach((c, i) => {
+  const at = `guide[${i}]`;
+  for (const k of ["title", "text"]) if (typeof c[k] !== "string" || !c[k].trim()) problems.push(`${at}: missing ${k}`);
+  const parts = list(c.parts, `${at}.parts`);
+  if (!parts.length) problems.push(`${at}: missing parts (the lines of code this chapter explains)`);
+  for (const p of parts) {
+    const L = p.file ? fileLines(p.file) : null, from = p.from, to = p.to;
+    if (!L) { problems.push(`${at}: ${p.file} does not exist at the head`); continue; }
+    if (typeof from !== "number" || typeof to !== "number") { problems.push(`${at}: ${p.file} — from and to must be numbers, without quotes`); continue; }
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to > L.length) { problems.push(`${at}: ${p.file} lines ${from} to ${to} — the file has ${L.length} lines`); continue; }
+    if (to - from >= MAX_PART) { problems.push(`${at}: ${p.file} lines ${from} to ${to} — a part holds at most ${MAX_PART} lines: split it`); continue; }
+    for (let n = from; n <= to; n++) inGuide.set(`${p.file}:${n}`, true);
+    guideCode.push({ file: p.file, from, lines: L.slice(from - 1, to) });
+    for (const n of list(p.notes, `${at}.parts.notes`)) {
+      if (typeof n.line !== "number") { problems.push(`${at}: a note in ${p.file} — line must be a number, without quotes`); continue; }
+      if (!Number.isInteger(n.line) || n.line < from || n.line > to) problems.push(`${at}: the note at ${p.file}:${n.line} is outside its part (${from} to ${to})`);
+      if (typeof n.text !== "string" || !n.text.trim()) problems.push(`${at}: the note at ${p.file}:${n.line} has no text`);
+    }
+  }
+});
+// A step of the flow opens its lines in the guide, so the guide holds them (asked once the guide itself is right).
+if (guide.length && problems.length === before) arr(D.flow).forEach((f, i) => {
+  if (isObj(f) && f.file && fileLines(f.file) && !inGuide.has(`${f.file}:${f.line}`)) problems.push(`flow[${i}]: ${f.file}:${f.line} is in no part of the guide: add the part that explains it`);
+});
+
+// What the page draws the flow with: the part a step runs in, and the step an edge case leaves from.
+arr(D.flow).forEach((f, i) => { if (isObj(f) && f.node !== undefined && !ids.has(f.node)) problems.push(`flow[${i}]: node ${JSON.stringify(f.node)} is not a node id of the map`); });
+arr(D.edges).forEach((e, i) => { if (isObj(e) && e.step !== undefined && !(Number.isInteger(e.step) && e.step >= 1 && e.step <= arr(D.flow).length)) problems.push(`edges[${i}]: step ${JSON.stringify(e.step)} — the flow has steps 1 to ${arr(D.flow).length}; leave step out when the case leaves from none`); });
+
+// 7. Words the developer can read: every spec line has a short title, and every code such as C03 says what it stands for.
+if (D.kind !== "docs") for (const s of spec) if (typeof s.title !== "string" || !s.title.trim()) problems.push(`purpose.spec ${s.id}: missing title (what this line promises, in a few plain words)`);
+const terms = isObj(D.terms) ? D.terms : {};
+for (const [k, t] of Object.entries(terms)) for (const f of ["name", "means"]) if (!isObj(t) || typeof t[f] !== "string" || !t[f].trim()) problems.push(`terms ${k}: missing ${f}`);
+// The ids the page explains by itself: this round's spec lines, this item, and the hub's other items.
+const known = new Set([String(D.item), ...spec.flatMap(s => [String(s.id), ...String(s.id).split(/[^A-Za-z0-9_.-]+/)])]);
+try {
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(path.dirname(path.resolve(file)), "..", "state.js"), "utf8"), ctx, { timeout: 1000, microtaskMode: "afterEvaluate" });
+  for (const l of arr(ctx.window.HUB_STATE.lanes)) for (const i of arr(l.items)) known.add(String(i.id));
+} catch { /* no state.js beside the walkthroughs: only this file's own ids are known */ }
+const PAIR = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?:\/[A-Z]{1,2}\d{1,3})+(?![\w\/-]|\.\w)/g; // "C7/C8" is two codes, not a path
+const CODE = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-]|\.\w)/g;
+const pick = (xs, ...ks) => arr(xs).filter(isObj).flatMap(x => ks.map(k => x[k]));
+const prose = {
+  title: [D.title], purpose: [purpose.why, purpose.after, ...pick(spec, "title", "text"), ...pick(purpose.notHere, "what")], changes: pick(D.changes, "what", "why"),
+  map: [...pick(map.nodes, "label"), ...pick(map.links, "label")], flow: pick(D.flow, "title", "note"), edges: [...pick(D.edges, "name"), ...arr(D.edges).filter(isObj).flatMap(e => pick(e.steps, "title"))],
+  guide: [...pick(guide, "title", "text"), ...guide.flatMap(c => arr(c.parts).filter(isObj).flatMap(p => pick(p.notes, "text")))],
+  design: pick(D.design, "decision", "why", "rejected"), data: pick(D.data, "stores", "safe"), tests: pick(D.tests, "asserts"), injections: pick(D.injections, "broke"),
+  risks: pick(D.risks, "guard"), unverified: arr(D.unverified), followups: arr(D.followups), files: pick(D.files, "role"), terms: Object.values(terms).filter(isObj).flatMap(t => [t.name, t.means]),
+};
+const unexplained = new Map();
+for (const [where, texts] of Object.entries(prose)) for (const t of texts) if (typeof t === "string")
+  for (const [w] of t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(CODE)) if (!known.has(w) && !Object.hasOwn(terms, w)) unexplained.set(w, (unexplained.get(w) || new Set()).add(where));
+for (const [w, at] of unexplained) problems.push(`terms: ${w} (in ${[...at].join(", ")}) is not explained: add terms["${w}"] = { name, means }, write what it stands for instead, or put it in backticks when it is code`);
+
+// 8. files equals the diff against the base, path by path and count by count.
 const diff = new Map();
 for (const row of gitWith(DIFF_CONF, ...DIFF, "--numstat", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
   const [a, r, p] = row.split("\t");
@@ -129,7 +195,7 @@ for (const p of listed.keys()) if (!diff.has(p)) problems.push(`files: ${p} is l
 
 if (problems.length) { console.log(problems.join("\n")); process.exit(1); }
 
-// 7. The per-file diff, from git and never by hand. A file with more than MAX_LINES diff lines is listed without its lines.
+// 9. The per-file diff, from git and never by hand. A file with more than MAX_LINES diff lines is listed without its lines.
 const MAX_LINES = 800;
 const raw = gitWith(DIFF_CONF, ...DIFF, ...PATCH, `${base}...HEAD`);
 const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
@@ -146,7 +212,7 @@ const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
 });
 const out = file.replace(/\.js$/, "") + ".diff.js";
 try {
-  fs.writeFileSync(`${out}.${process.pid}.tmp`, "window.HUB_DIFF = " + JSON.stringify({ head: head.slice(0, 7), base, files: diffFiles }) + ";\n");
+  fs.writeFileSync(`${out}.${process.pid}.tmp`, "window.HUB_DIFF = " + JSON.stringify({ head: head.slice(0, 7), base, files: diffFiles, code: guideCode }) + ";\n");
   fs.renameSync(`${out}.${process.pid}.tmp`, out);
 } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
 console.log("ok");

@@ -1,0 +1,247 @@
+"use strict";
+// The Canary walkthrough: what walkcheck asks of the worker's code guide and words, what the page draws from them, and
+// that the page still draws a round written before they existed.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const vm = require("node:vm");
+const { execFileSync, spawnSync } = require("node:child_process");
+
+const HUB = path.join(__dirname, "..", "canary", "skills", "hub");
+const read = f => fs.readFileSync(path.join(HUB, f), "utf8");
+
+// ---- walkcheck
+const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" });
+
+// One repo with one feature commit, shared by every case: walkcheck never changes the worktree.
+let made;
+function fixture() {
+  if (made) return made;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "canary-walk-")), wt = path.join(root, "wt"), walks = path.join(root, "hub", "walkthroughs");
+  fs.mkdirSync(wt); fs.mkdirSync(walks, { recursive: true });
+  git(wt, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(wt, "app.js"), "const a = 1;\nmodule.exports = a;\n");
+  fs.writeFileSync(path.join(wt, "long.js"), "x;\n".repeat(300));
+  git(wt, "add", "."); git(wt, "commit", "-qm", "base"); git(wt, "branch", "base");
+  fs.writeFileSync(path.join(wt, "app.js"), "const a = 2;\nconst b = a + 1;\nmodule.exports = b;\n");
+  git(wt, "add", "."); git(wt, "commit", "-qm", "feature");
+  fs.writeFileSync(path.join(root, "hub", "state.js"), 'window.HUB_STATE = { lanes: [{ items: [{ id: "S9" }, { id: "N2" }] }] };\n');
+  return made = { root, wt, walks, head: git(wt, "rev-parse", "--short", "HEAD").trim() };
+}
+test.after(() => { if (made) fs.rmSync(made.root, { recursive: true, force: true }); });
+
+const good = () => ({
+  item: "S9", round: 1, title: "Adds one", head: fixture().head, base: "base", kind: "behaviour",
+  purpose: { why: "w", after: "a", spec: [{ id: "C1", title: "One is added", text: "C1: the sum is one more" }] },
+  terms: { D4: { name: "the rounding rule", means: "Sums are never rounded." } },
+  map: { layers: ["code"], nodes: [{ id: "app", label: "app", layer: "code", file: "app.js", state: "changed" }], links: [] },
+  flow: [{ title: "adds one", file: "app.js", line: 2, code: "const b = a + 1;", node: "app" }],
+  guide: [{ title: "The sum", text: "It follows D4.", parts: [{ file: "app.js", from: 1, to: 3, notes: [{ line: 2, text: "Adds one." }] }] }],
+  files: [{ path: "app.js", added: 3, removed: 2, role: "the sum" }],
+});
+function check(change) {
+  const f = fixture(), data = good(); change?.(data);
+  const file = path.join(f.walks, "S9-w1.js");
+  fs.writeFileSync(file, "window.HUB_WALK = " + JSON.stringify(data) + ";\n");
+  const r = spawnSync(process.execPath, [path.join(HUB, "templates", "walkcheck.cjs"), file, f.wt, "base"], { env, encoding: "utf8" });
+  return { code: r.status, out: r.stdout + r.stderr, diff: path.join(f.walks, "S9-w1.diff.js") };
+}
+
+test("walkcheck passes a guide over real lines and hands its code to the page", () => {
+  const r = check();
+  assert.equal(r.out, "ok\n");
+  const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(r.diff, "utf8"), ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.window.HUB_DIFF.code)), [{ file: "app.js", from: 1, lines: ["const a = 2;", "const b = a + 1;", "module.exports = b;"] }]);
+});
+
+for (const [name, change, says, lines = 1] of [
+  ["a behaviour round without a guide", d => { delete d.guide; }, /^missing field: guide \(.*parts: \[\{ file, from, to, notes/m],
+  ["a guide that is no list", d => { d.guide = { title: "t" }; }, /^guide: not a list\nmissing field: guide/m, 2],
+  ["line numbers in quotes", d => { d.guide[0].parts[0].from = "1"; }, /^guide\[0\]: app\.js — from and to must be numbers, without quotes$/m],
+  ["a note's line number in quotes", d => { d.guide[0].parts[0].notes[0].line = "2"; }, /^guide\[0\]: a note in app\.js — line must be a number, without quotes$/m],
+  ["notes that are no list", d => { d.guide[0].parts[0].notes = { line: 2 }; }, /^guide\[0\]\.parts\.notes: not a list$/m],
+  ["a flow step in a part the map lacks", d => { d.flow[0].node = "ap"; }, /^flow\[0\]: node "ap" is not a node id of the map$/m],
+  ["an edge case that leaves from no step", d => { d.edges = [{ name: "n", steps: [], step: 2 }]; }, /^edges\[0\]: step 2 — the flow has steps 1 to 1/m],
+  ["a chapter without text", d => { d.guide[0].text = " "; }, /^guide\[0\]: missing text$/m],
+  ["a chapter without code", d => { d.guide[0].parts = []; }, /^guide\[0\]: missing parts/m],
+  ["a file that is not there", d => { d.guide[0].parts[0].file = "gone.js"; }, /^guide\[0\]: gone\.js does not exist at the head$/m],
+  ["lines past the end of the file", d => { d.guide[0].parts[0].to = 4; }, /^guide\[0\]: app\.js lines 1 to 4 — the file has 3 lines$/m],
+  ["a part longer than the page draws", d => { d.guide.push({ title: "t", text: "t", parts: [{ file: "long.js", from: 1, to: 201 }] }); }, /^guide\[1\]: long\.js lines 1 to 201 — a part holds at most 200 lines/m],
+  ["a note outside its part", d => { d.guide[0].parts[0].from = 2; d.guide[0].parts[0].notes[0].line = 1; }, /^guide\[0\]: the note at app\.js:1 is outside its part \(2 to 3\)$/m],
+  ["a flow step no chapter explains", d => { d.guide[0].parts[0].from = 3; d.guide[0].parts[0].notes = []; }, /^flow\[0\]: app\.js:2 is in no part of the guide/m],
+  ["a spec line without a title", d => { delete d.purpose.spec[0].title; }, /^purpose\.spec C1: missing title/m],
+  ["a term without its meaning", d => { delete d.terms.D4.means; }, /^terms D4: missing means$/m],
+  ["a code in a part's name", d => { d.map.nodes[0].label = "L7 screen"; }, /^terms: L7 \(in map\) is not explained/m],
+  ["two codes with a slash between them", d => { d.title = "D4/D5 hold"; }, /^terms: D5 \(in title\) is not explained/m],
+  ["a code inside the meaning of another", d => { d.terms.D4.means = "As D6 says."; }, /^terms: D6 \(in terms\) is not explained/m],
+  ["a code that terms do not explain, named once with every place", d => { d.terms = {}; d.risks = [{ area: "money", guard: "D4 holds, and D4 again" }]; }, /^terms: D4 \(in guide, risks\) is not explained: add terms\["D4"\]/m],
+]) test(`walkcheck refuses ${name}`, () => { const r = check(change); assert.equal(r.code, 1, r.out); assert.match(r.out, says); assert.equal(r.out.trim().split("\n").length, lines, r.out); });
+
+test("walkcheck leaves alone the words the page explains by itself, and code in backticks", () => {
+  const r = check(d => { d.unverified = ["C1 on S9 waits for N2", "`X1` and v2.X3 and src/A1/B2.js, A1/B2.js, A1.js and a UTF-8 file, ES2024"]; d.qa = [{ q: "Why Z9?", a: "Z9" }]; });
+  assert.equal(r.out, "ok\n");
+});
+
+test("walkcheck asks no guide of a mechanical or a docs round", () => {
+  for (const kind of ["mechanical", "docs"]) assert.equal(check(d => { d.kind = kind; delete d.guide; if (kind === "docs") delete d.purpose.spec; }).out, "ok\n", kind);
+});
+
+// ---- the page
+const page = read("templates/walkthrough.html");
+const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+// The page's own script with a document that only holds what it writes, as in walkthrough-lang.test.cjs. `click` presses a
+// button with that data, `follow` a link; each returns what section 4 then shows.
+async function open(walk, { diff, state, library, id = "S9-w1", hash = "" } = {}) {
+  const parts = {}, heard = {}, scrolled = [], copied = [], app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  const part = k => parts[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView: () => scrolled.push(k) };
+  const ctx = { console: { ...console, error() {} }, queueMicrotask, URLSearchParams, setInterval() {}, addEventListener: (k, f) => { heard[k] = f; }, CSS: { escape: x => x },
+    navigator: { platform: "", clipboard: { writeText: async t => { copied.push(t); } } }, location: { search: `?w=${id}`, pathname: "/hub/walkthrough.html", hash } };
+  ctx.window = ctx;
+  ctx.document = {
+    title: "", documentElement: {}, addEventListener: (k, f) => { heard[k] = f; }, createElement: () => ({ remove() {} }),
+    getElementById: k => k === "app" ? app : /^(s|b|ch)\d+$/.test(k) ? part(k) : null,
+    head: { appendChild(el) {
+      const file = el.src.split("?")[0], [name, v] = file.endsWith(".diff.js") ? ["HUB_DIFF", diff] : file.startsWith("walkthroughs/") ? ["HUB_WALK", walk] : file === "state.js" ? ["HUB_STATE", state] : [];
+      queueMicrotask(() => { if (!v) return el.onerror?.(); ctx[name] = JSON.parse(JSON.stringify(v)); el.onload(); });
+    } },
+  };
+  vm.createContext(ctx);
+  if (library) vm.runInContext(library, ctx);
+  vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
+  for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
+  const press = target => { scrolled.length = 0; heard.click({ target }); };
+  return { html: app.innerHTML, scrolled, copied, go: to => { scrolled.length = 0; ctx.location.hash = to; heard.hashchange(); }, code: () => part("b4").innerHTML,
+    click: (data, near = {}) => press({ closest: q => q === "button" ? { dataset: data, closest: x => near[x] ?? null } : null }),
+    follow: href => press({ closest: q => q.startsWith("a[") ? { getAttribute: () => href } : null }) };
+}
+const render = async (...a) => (await open(...a)).html;
+const sectionOf = (html, n) => html.slice(html.indexOf(`id="b${n}"`), n < 6 ? html.indexOf(`id="b${n + 1}"`) : undefined);
+const EN = { lang: "en", title: "F", repo: "o/r", lanes: [{ name: "l", items: [{ id: "S9", title: "Sum", status: "walk", pr: 7, walkthrough: "S9-w1" }] }] };
+const DIFF = { head: "abc1234", base: "main", files: [{ path: "app.js", lines: ["@@ -1,2 +1,2 @@", "-const a = 1;", "+const a = 2;", " module.exports = a;"] }],
+  code: [{ file: "app.js", from: 1, lines: ["const a = 2;", "module.exports = a;", "", "last <line>"] }] };
+const walk = change => { const d = { ...JSON.parse(JSON.stringify(GOOD)), head: "abc1234" }; change?.(d); return d; };
+const GOOD = { item: "S9", round: 1, title: "Adds one", owner: "Dev", worker: "Worker S9", date: "2026-11-13", base: "main", branch: "b", kind: "behaviour",
+  purpose: { why: "It keeps D4.", after: "a", spec: [{ id: "C1", title: "One is added", text: "The sum is one more" }] },
+  terms: { D4: { name: "the rounding rule", means: "Sums are never rounded." } },
+  map: { layers: ["code"], nodes: [{ id: "app", label: "the sum", layer: "code", file: "app.js", state: "changed" }], links: [] },
+  flow: [{ title: "adds one", file: "app.js", line: 1, code: "const a = 2;", node: "app" }],
+  guide: [{ title: "How it adds", text: "One place adds.", parts: [{ file: "app.js", from: 1, to: 4, notes: [{ line: 1, text: "The new value." }] }] }],
+  tests: [{ spec: "C1", test: "adds", file: "app.js", line: 1, asserts: "two", red: "1 !== 2" }], files: [{ path: "app.js", added: 1, removed: 1, role: "the sum" }] };
+
+test("the page has six sections in both languages, and English holds no Hangul", async () => {
+  for (const lang of ["en", "ko"]) {
+    const html = await render(walk(), { diff: DIFF, state: { ...EN, lang } });
+    assert.deepEqual([...html.matchAll(/<section class="sec" id="s(\d)"/g)].map(m => m[1]), ["1", "2", "3", "4", "5", "6"]);
+    assert.equal(HANGUL.test(html), lang === "ko");
+    assert.ok(html.includes('href="https://github.com/o/r/pull/7"'), "the way to the pull request");
+  }
+});
+
+test("codes with a slash between them are two words, and code in backticks stays as written", async () => {
+  const html = await render(walk(d => { d.purpose.why = "D4/D4 and `D4/D5`"; }), { diff: DIFF, state: EN });
+  assert.match(html, /<small>D4<\/small><\/span> \/ <span class="tm tip"/); assert.ok(html.includes('<code class="q">D4/D5</code>'));
+});
+
+test("a code is shown by the name its term gives, and a spec line by its title", async () => {
+  const html = await render(walk(), { diff: DIFF, state: EN });
+  assert.match(html, /It keeps <span class="tm tip"[^>]*data-tip="D4 · Sums are never rounded\."[^>]*>the rounding rule<small>D4<\/small><\/span>\./);
+  assert.match(html, /<summary class="tt">One is added <span class="id">C1<\/span><\/summary><p>The sum is one more<\/p>/);
+});
+
+test("the guide draws its lines with the change marked, the note under its line, and lines the diff does not hold", async () => {
+  const html = await render(walk(), { diff: DIFF, state: EN }), chapter = html.slice(html.indexOf('id="ch0"'), html.indexOf('class="fi"'));
+  assert.match(chapter, /class="r del/); assert.match(chapter, /class="r add/);
+  assert.match(chapter, /<div class="cm"><b class="pn">1<\/b><span>The new value\.<\/span><\/div>/);
+  assert.ok(chapter.includes("last &lt;line&gt;"), "line 4 is outside the diff and comes from the guide's own code");
+});
+
+test("each section says what is its own", async () => {
+  const html = await render(walk(d => {
+    d.unverified = ["Not tried on Windows"]; d.injections = [{ broke: "returned zero", red: ["adds"] }];
+    d.edges = [{ name: "Nothing to add", steps: [{ title: "Returns early", file: "app.js", line: 1 }], step: 1 }, { name: "Elsewhere", steps: [{ title: "Refuses", file: "other.js", line: 9 }] }]; d.edges[0].steps[0].file = "far.js";
+    d.risks = [{ area: "money", guard: "A cap holds it" }]; d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [{ level: "note", file: "app.js", line: 1, what: "Name it better" }, { level: "blocking", what: "Off by one", fix: "Fixed it" }] }];
+    d.qa = [{ q: "Why two?", a: "Because.", refs: ["app.js:1", "gone.js:4"] }];
+  }), { diff: DIFF, state: EN }), has = (n, ...xs) => xs.forEach(x => assert.ok(sectionOf(html, n).includes(x), `section ${n}: ${x}`));
+  has(1, "Name it better", 'href="#4:0:1"', "Not tried on Windows"); assert.ok(!sectionOf(html, 1).includes("Off by one"), "a handled finding is not open");
+  has(2, "One is added", "1 !== 2", "returned zero");
+  has(3, "adds one", "Nothing to add", "Returns early", "Other cases it handles", "Elsewhere");
+  assert.match(sectionOf(html, 3), /<div class="lhd"[^>]*><div><b>the sum<\/b>/, "the column is the part the step names");
+  assert.match(sectionOf(html, 3), /adds one[\s\S]*class="ifc"[\s\S]*Nothing to add[\s\S]*Other cases it handles[\s\S]*Elsewhere/, "a case stands under its step, the other below");
+  has(4, "How it adds", "app.js");
+  has(5, "Off by one", "Fixed it", "A cap holds it");
+  has(6, "Why two?", "Because.", '<a class="mono" href="#4:0:1">app.js:1</a>', '<span class="mono dim" title="gone.js:4">');
+});
+
+test("a round written before the guide, the terms and the titles still draws, with a chapter per flow step", async () => {
+  const html = await render(walk(d => { delete d.guide; delete d.terms; delete d.purpose.spec[0].title; }), { diff: { ...DIFF, code: undefined }, state: EN });
+  assert.match(html, /id="ch0"[\s\S]*?adds one/);
+  assert.ok(html.includes("The sum is one more") && html.includes("It keeps D4."));
+  assert.doesNotMatch(html, /undefined|NaN/);
+});
+
+test("what the worker wrote cannot become markup", async () => {
+  const x = '"><img src=x onerror=alert(1)>', html = await render(walk(d => {
+    d.title = x; d.purpose.why = x; d.guide[0].title = x; d.guide[0].text = x; d.guide[0].parts[0].notes[0].text = x; d.terms.D4 = { name: x, means: `"${x}` }; d.purpose.after = "D4"; d.purpose.spec[0].title = x; d.map.nodes[0].label = x; d.files[0].role = x; d.qa = [{ q: x, a: x, refs: [x] }];
+    d.review = [{ round: x, verdict: x, head: "abc1234", findings: [{ level: x, file: "app.js", line: x, what: x, fix: "" }] }];
+  }), { diff: DIFF, state: EN });
+  assert.ok(!html.includes("<img"));
+});
+
+test("a link leads to its lines, and the step numbers the dashboard links to lead to the sections that hold them now", async () => {
+  const at = async hash => { const p = await open(walk(), { diff: DIFF, state: EN, hash }); return p.scrolled.at(-1); };
+  assert.deepEqual([await at("#1"), await at("#5"), await at("#6"), await at("#7"), await at("#s6")], ["s1", "s2", "s5", "s6", "s6"]);
+  assert.match(read("templates/dashboard.html"), /k === REVIEW \? walkHref\(i, 6\)/, "the dashboard's review box links to step 6");
+  for (const hash of ["#4:0:4", "#3:0:1"]) assert.match((await open(walk(), { diff: DIFF, state: EN, hash })).html, new RegExp(`class="r [^"]*pick[^"]*lit"[\\s\\S]{0,60}data-line="${hash.at(-1)}"`), hash);
+  const p = await open(walk(), { diff: DIFF, state: EN, hash: "#s2" });
+  p.go("#s4"); assert.deepEqual(p.scrolled, ["s4"], "a link to another section");
+  p.go("#s2"); p.follow("#s2"); assert.deepEqual(p.scrolled, ["s2"], "the same link works again after the reader scrolled away");
+});
+
+test("a click opens a chapter, marks it read, shows the lines of a flow step, and picks a line", async () => {
+  const two = d => { d.guide.push({ title: "Second", text: "More.", parts: [{ file: "app.js", from: 2, to: 2 }] }); }, p = await open(walk(two), { diff: DIFF, state: EN });
+  p.click({ read: "0" }); assert.match(p.code(), /class="ch done" id="ch0"[\s\S]*class="ch open" id="ch1"/);
+  p.click({ k: "0" }); assert.match(p.code(), /class="ch open done" id="ch0"[\s\S]* lit"/);
+  p.click({ line: "2", path: "app.js" }); assert.match(p.code(), /class="nb bare"[\s\S]*app\.js:2/);
+  p.click({ f: "app.js" }); assert.match(p.code(), /class="fi open"/);
+});
+
+test("the copy button says so beside itself", async () => {
+  const status = {}, p = await open(walk(), { diff: DIFF, state: EN });
+  p.click({ review: "copy", t: JSON.stringify({ label: "app.js:1" }) }, { ".nb": { querySelector: () => status } });
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([p.copied, status.textContent], [["app.js:1"], "Copied."]);
+});
+
+test("the diff of another commit is not shown as this one's", async () => {
+  const html = await render(walk(), { diff: { ...DIFF, head: "fff9999" }, state: EN });
+  assert.match(sectionOf(html, 4), /The diff does not hold the code at this place/);
+  assert.doesNotMatch((await open(walk(), { diff: { ...DIFF, head: "fff9999" }, state: EN, hash: "#4:0:1" })).html, /class="r (?:add|del)/);
+});
+
+test("an entry the page cannot read costs its section, not the page", async () => {
+  const html = await render(walk(d => { d.risks = [null]; d.qa = [null, { q: "Still here?", a: "Yes." }]; d.review = [null, { round: 1, verdict: "PASS", findings: [null] }]; }), { diff: DIFF, state: EN });
+  assert.match(sectionOf(html, 5), /Something under &?"?Review and risks/);
+  assert.ok(sectionOf(html, 6).includes("Still here?") && sectionOf(html, 1).includes("has no linked test") === false);
+});
+
+test("the colour library is the one the page loads, runs by itself, and ships with its licence", async () => {
+  const lib = read("templates/highlight.min.js"), ctx = {};
+  assert.ok(page.includes('<script src="highlight.min.js"></script>'));
+  vm.createContext(ctx); vm.runInContext(lib, ctx);
+  assert.match(vm.runInContext('hljs.highlight("const a = 1", { language: "javascript" }).value', ctx), /<span class="hljs-keyword">const<\/span>/);
+  assert.match(read("licenses/highlight.js.txt"), /BSD 3-Clause License[\s\S]*Ivan Sagalaev/);
+});
+
+// ---- the preview's own copy lists: template-copies.test.cjs reads the stable ones
+test("every place that copies the preview's templates copies all of them", () => {
+  const names = fs.readdirSync(path.join(HUB, "templates")).filter(n => !n.startsWith(".") && n !== "state.js").sort(), found = [];
+  for (const file of ["SKILL.md", "references/start.md", "references/upgrade.md"]) for (const m of read(file).matchAll(/(?:^\| |[Cc]opy )((?:`[^`]+`(?:, and |, | and )?){3,})(?: from (?:this skill's )?`templates\/`| \| copied from this skill's `templates\/`)/gm)) {
+    found.push(file);
+    assert.deepEqual([...m[1].matchAll(/`([^`]+)`/g)].map(x => x[1]).filter(n => n !== "state.js").sort(), names, file);
+  }
+  assert.deepEqual(found, ["SKILL.md", "SKILL.md", "references/start.md", "references/upgrade.md"]);
+});
