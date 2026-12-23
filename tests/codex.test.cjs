@@ -40,6 +40,12 @@ test("in Codex every question is a prompt of its own that waits for the answer",
   assert.match(q, /`codex resume --last` in the same folder, which keeps this conversation/);
 });
 
+// Seen in the sandbox: Claude Code asked this in a prompt, and Codex only wrote it in the chat, as the step said "say so and stop".
+test("whether a small feature needs a hub is a question in both agents", () => {
+  assert.match(read("skills/hub/SKILL.md"), /\*\*Say so and ask\*\* when it is one PR[^\n]*ask with AskUserQuestion: do the work directly in this session[^\n]*or run a hub anyway\. Start a hub only on that answer\./);
+  assert.match(section("Questions"), /At the start that means whether a small feature needs a hub at all,/);
+});
+
 test("in Codex a reviewer starts without the hub's conversation, and its verdict reaches the hub", () => {
   const r = section("The reviewer");
   assert.match(r, /\| `fork_turns` \| `"none"`, always\./);
