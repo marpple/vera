@@ -220,9 +220,38 @@ for (const [cut, name] of [["1", "the cleanup"], ["2", "the edit that clears the
       }
       assert.deepStrictEqual(item, { id: "N1", title: "Save a search", base: "main", branch: "feat/n1-again", status: "active", phases: 0, reviewRound: 1 }, channel);
       assert.match((await todos(channel, passed(item))).join("\n"), /^[^\n]*Walkthrough[^\n]*$/, channel);
-      // Only the first cut leaves the old answer for a resume to find, and dashboard.md keeps it from a worker that is gone.
+      // Only the first cut leaves the old answer for a resume to find, and the next test keeps it from a worker that is gone.
       assert.strictEqual(reply, cut === "1" ? "APPROVED: open the PR" : undefined, channel);
-      assert.match(read("references/dashboard.md"), /- \*\*`reply` is set\*\*: [^\n]* A worker that is cleaned up \(its row is `done`, or its worktree is gone\) gets nothing: /);
     }
   });
 }
+
+test("a resume sends nothing for a worker that is cleaned up: no old answer, no held rebase, and no old verdict", () => {
+  for (const channel of [".", "canary"]) {
+    const page = fs.readFileSync(path.join(skillDir, "..", "..", channel, "skills", "hub", "references", "dashboard.md"), "utf8");
+    const marks = page.slice(page.indexOf("**Cut off between 2 and 3.**"), page.indexOf("\n## archive.js")).split("\n").filter(l => l.startsWith("- "));
+    const at = start => { const i = marks.findIndex(l => l.startsWith(start)); assert.ok(i >= 0, `${channel}: ${start}`); return i; };
+    // An unanswered "ready for review" ask of the old worker leaves askId beside the held rebase and the saved verdict: each
+    // of the three marks alone would have the hub send one of them. So the rule comes before all of them and names them.
+    const gone = at("- **No worker of the item is left** (its rows are all `done`, or its worktree is gone): send nothing");
+    assert.match(marks[gone], /act on no saved verdict, and skip the marks of `reply`, `pendingRebase`, and `askId` below/, channel);
+    assert.match(marks[gone], /go before the item's next worker starts \(\[worker-model\.md\]\(worker-model\.md\), "A replacement worker"\)/, channel);
+    for (const mark of ["- **`reply` sends the work back**", "- **`reply` is set**", "- **`pendingRebase` is set on an item in `review`", "- **`askId` is set, with no `reply`**"]) assert.ok(gone < at(mark), `${channel}: ${mark}`);
+  }
+  for (const k of ["reply", "pendingRebase", "askId"]) assert.ok(removed().includes(k), k);
+});
+
+test("a replaced item whose parent merged while its rebase was held starts from main, and its merge is asked for", async () => {
+  // merging.md, "A held rebase": base stays the parent's branch until the rebase goes out, and here it never does.
+  assert.match(read("references/merging.md"), /Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is\./);
+  assert.match(start, /--base-branch origin\/<base>/);
+  const item = { ...old, status: "review", base: "feat/a", pendingRebase: "git fetch origin && git rebase --onto origin/main " + "a".repeat(40) + " feat/n1" };
+  if (/When the item's parent has merged, set its `base` to `main` in that edit too, and in the spec: a rebase that was held had left the parent's branch there\./.test(replacement)) item.base = "main";
+  for (const k of removed()) delete item[k];
+  assert.deepStrictEqual([item.base, item.pendingRebase], ["main", undefined]);
+  const ready = { ...item, status: "ready", phases: 7, pr: 42, prUrl: "https://github.com/o/r/pull/42", walkthrough: "N1-w2", walkApproved: "N1-w2", walkDiff: "2".repeat(40), reviewedDiff: "2".repeat(40) };
+  for (const channel of [".", "canary"]) {
+    assert.match((await todos(channel, ready)).join("\n"), /^[^\n]*[Mm]erge[^\n]*Save a search[^\n]*$/, channel);
+    assert.deepStrictEqual(await todos(channel, { ...ready, base: "feat/a" }), [], `${channel}: with the merged parent as its base nobody is asked`);
+  }
+});
