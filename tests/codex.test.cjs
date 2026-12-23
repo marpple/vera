@@ -50,6 +50,12 @@ test("in Codex the terminal's handle comes from the preflight alone, and stands 
   assert.match(read("skills/hub/references/codex.md"), /with the export of "The terminal's handle" in front of its command/);
 });
 
+// Seen in the sandbox: a hub printed `r.answers`, got `undefined`, and asked the same question again.
+test("the answer of Codex's prompt is printed whole", () => {
+  assert.match(section("Questions"), /^text\(r\);$/m);
+  assert.match(section("Questions"), /`r` is a string that holds JSON, not an object\. Print it whole/);
+});
+
 test("whether a small feature needs a hub is a question in both agents", () => {
   assert.match(read("skills/hub/SKILL.md"), /\*\*Say so and ask\*\* when it is one PR[^\n]*ask with AskUserQuestion: do the work directly in this session[^\n]*or run a hub anyway\. Start a hub only on that answer\./);
   assert.match(section("Questions"), /At the start that means whether a small feature needs a hub at all,/);
