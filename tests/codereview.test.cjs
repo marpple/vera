@@ -49,6 +49,7 @@ setInterval(() => {
 `;
 const FAKE_ORCA = `#!/usr/bin/env node
 require("fs").appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ orca: process.argv.slice(2) }) + "\\n");
+if (process.env.FAKE_ORCA_FAILS) process.exit(1);
 `;
 
 const dirs = [], pids = [];
@@ -333,6 +334,24 @@ test("on Orca a decision wakes the hub; a page the hub ended does not", async ()
   assert.strictEqual(opt("--subject"), "N1: code review decided");
   assert.match(opt("--body"), /codereview\.cjs read/);
   assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 2\n/);
+});
+
+test("a wake Orca refuses is not tried again once the hub has read the decision", async () => {
+  const ctx = setup(), sent = () => records(ctx).filter(x => x.orca).length;
+  write(ctx, "b.txt", "b\n");
+  await start(ctx, ["--run", "run_1"], { FAKE_ORCA_FAILS: "1", VERA_WAKE_RETRY_MS: "700" });
+  decide(ctx, { decision: "approved", message: "ok" });
+  await until("the first try", sent);
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+  await sleep(1200);
+  assert.strictEqual(sent(), 1);
+});
+
+test("with --chat no page opens although Plannotator is installed, and the chat's approval is recorded", async () => {
+  const ctx = setup();
+  fs.writeFileSync(path.join(ctx.wt, "b.txt"), "new\n");
+  assert.strictEqual((await start(ctx, ["--chat", "--title", "N1: b"])).out, "chat: (unit 1) the developer approves in the chat: show the change in the chat\nfiles:\nb.txt +1 -0");
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
 });
 
 test("without Plannotator, or when its page does not open, start says chat: and the chat's approval is recorded the same way", async () => {

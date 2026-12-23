@@ -4,7 +4,7 @@
 // before each commit at very-low (references/code-review.md). The page is Plannotator's when it is installed; without it
 // the hub shows the change in the chat and this keeps the same record. It installs nothing.
 //   node <this skill's folder>/scripts/codereview.cjs tool
-//   node <this skill's folder>/scripts/codereview.cjs start <hub> <item> <worktree> [--title <text>] [--run <runId>]
+//   node <this skill's folder>/scripts/codereview.cjs start <hub> <item> <worktree> [--title <text>] [--run <runId>] [--chat]
 //   node <this skill's folder>/scripts/codereview.cjs read <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs approve <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs stop <hub> [<item>]
@@ -30,6 +30,7 @@
 // developer did not approve and exits 1. A commit counts as approved when its tree was approved, or when its
 // changed-lines hash was (templates/diffhash.cjs), which a rebase without a conflict keeps. accept records the commits
 // the branch has now as accepted as they are: the ones made at another level. "cannot check: <reason>" and "refused: <reason>" exit 2.
+// With --chat, start opens no page even when Plannotator is installed: the developer chose to approve in the chat.
 // With --run, a decision in the page sends the Orca run a message, which wakes the hub; a page this script ended does not.
 //   VERA_CODE_REVIEW_WAIT_MS: how long start waits for the page's address, 10000 by default; VERA_CODE_REVIEW_GRACE_MS:
 //   how long read waits for a decision on its way from a page that is still open, 2000 by default (tests).
@@ -48,7 +49,7 @@ const MAX = 256 * 1024 * 1024;
 class Stop extends Error { constructor(word, why) { super(`${word}: ${why}`); } }
 const refuse = why => { throw new Stop("refused", why); };
 const cannot = why => { throw new Stop("cannot check", why); };
-const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base> | leave <hub> <item> <worktree> origin/<base>";
+const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] [--chat] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base> | leave <hub> <item> <worktree> origin/<base>";
 
 // The objects this script makes (the blobs and tree of what it shows, and the commit it hashes) go into the hub folder,
 // and git reads the repository's own beside them. A hub writes nothing into the repository: a Codex hub's sandbox would
@@ -240,8 +241,8 @@ async function start(hub, item, wtArg, opt) {
   const u = { n: last ? last.n + 1 : 1, state: "shown", worktree: wt, ...now, hash: treeHash(wt, now.head, now.tree), at: new Date().toISOString(), token: `vera${crypto.randomBytes(8).toString("hex")}` };
   for (const f of [s.result(u.n), s.ended(u.n), s.opened(u.n), s.ready(u.n), s.log(u.n)]) fs.rmSync(f, { force: true });
   s.data.units.push(u);
-  const bin = pn.find();
-  let why = "Plannotator is not installed";
+  const bin = opt.chat ? null : pn.find();
+  let why = opt.chat ? "the developer approves in the chat" : "Plannotator is not installed";
   if (bin) {
     const log = fs.openSync(s.log(u.n), "a");
     const child = spawn(process.execPath, [__filename, "page", bin, s.result(u.n), wt, opt.title || `${item}: review before the commit`, item, opt.run || "-", u.token], {
@@ -269,17 +270,17 @@ function page(bin, result, wt, title, item, run) {
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", d => { out += d; });
   child.on("error", e => { console.error(e.message); process.exit(1); });
-  child.on("close", code => {
+  child.on("close", async code => {
     const line = out.split("\n").reverse().find(l => { try { return !!JSON.parse(l).decision; } catch { return false; } });
     if (line) { fs.writeFileSync(`${result}.tmp`, line + "\n"); fs.renameSync(`${result}.tmp`, result); }
     else if (out.trim()) console.error(out.trim());
     // No message when the hub ended the page itself, or when the page never opened (start then said chat:).
     const mark = ext => fs.existsSync(result.replace(/\.json$/, ext));
+    // Once the hub read the decision, a late message would only make it read the same approval again. A record this
+    // cannot read counts as waiting: a message too many costs less than a hub that sleeps.
+    const waits = () => { try { const u = JSON.parse(fs.readFileSync(path.join(path.dirname(result), "record.json"), "utf8")).units.find(x => `u${x.n}.json` === path.basename(result)); return !u || u.state === "shown"; } catch { return true; } };
     if (run === "-" || mark(".ended") || !mark(".opened")) process.exit(line ? 0 : 1);
-    // A question, because a status wakes no one (Orca).
-    const r = spawnSync("orca", ["orchestration", "send", "--to", `run:${run}`, "--type", "question", "--subject", `${item}: code review decided`,
-      "--body", `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}. The hub's own script sent this, not a worker: it needs no reply.`], { encoding: "utf8", timeout: 30000 });
-    if (r.error || r.status !== 0) console.error(`orca send failed: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
+    await pn.wake(run, `${item}: code review decided`, `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}. The hub's own script sent this, not a worker: it needs no reply.`, () => !mark(".ended") && waits());
     process.exit(0);
   });
 }
@@ -414,7 +415,8 @@ function leave(hub, item, wtArg, base) {
 
 const okItem = id => /^[A-Za-z0-9_-]+$/.test(String(id));
 function options(args) {
-  const opt = {};
+  const opt = { chat: args.includes("--chat") };
+  args = args.filter(a => a !== "--chat");
   for (let i = 0; i < args.length; i += 2) {
     if (!["--title", "--run"].includes(args[i]) || !args[i + 1]) refuse(USAGE);
     opt[args[i].slice(2)] = args[i + 1];

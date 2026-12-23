@@ -1038,7 +1038,7 @@ test("step 3 opens the spec in Plannotator through specreview.cjs and reads it o
   const block = step3.slice(step3.indexOf("**The spec in Plannotator.**"), step3.indexOf("**Hand over here.**"));
   assert.ok(block.length > 0, "step 3 has no 'The spec in Plannotator' block before the handover");
   assert.match(block, /is optional, and the skill never installs it/);
-  assert.match(block, /Before you ask the questions above, run `node <this skill's folder>\/scripts\/specreview\.cjs start <hub> --title "<feature>: spec"`/);
+  assert.match(block, /With the choice `"chat"`, skip this paragraph and its steps\. Otherwise, before you ask about the spec, run `node <this skill's folder>\/scripts\/specreview\.cjs start <hub> --title "<feature>: spec"`/);
   assert.match(block, /It runs the same way on every runtime: the page runs detached, and you read its decision only when the developer answers in the chat/);
   assert.match(block, /`skipped:` \(Plannotator is not installed\) or `failed:`: ask the questions as above/);
   assert.match(block, /`open: <url> \(round <n>\)`: open the URL as you open a hub page \(`orca tab create --url "<url>" --split right --json`; on the Claude app, `mcp__Claude_Browser__preview_start`/);
@@ -1143,7 +1143,7 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(text, /Only that record makes a commit approved\. An approval that only your summary holds is not one/);
   const ask = section(text, "A worker asks \"review before commit\"");
   assert.match(ask, /`\{ id: "CODE-<item-id>", status: "open", text: [^\n]*items: \["<item-id>"\] \}`/);
-  assert.match(ask, /codereview\.cjs start <hub> <item-id> <worktree path> --title "[^"]*" --run <runId>` \(on the Claude app, without `--run`\)/);
+  assert.match(ask, /codereview\.cjs start <hub> <item-id> <worktree path> --title "[^"]*" --run <runId>` \(on the Claude app, without `--run`; with `approvals: "chat"`, add `--chat`, which opens no page\)/);
   assert.match(ask, /Show it in the message that ends your turn, with no question tool after it/);
   assert.match(ask, /`chat: \(unit <n>\) <why>`: there is no page/);
   const decision = section(text, "The decision");

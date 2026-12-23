@@ -316,7 +316,9 @@ const WARNS = [
   ["an open PLAN beside a live worker", S => { S.decisions.push({ id: "PLAN", status: "open" }); }, "warn: PLAN: it is open while a worker row is live"],
   ["a reviewedDiff or walkDiff that is not 40 hex characters", S => Object.assign(item(S, "A2"), { reviewedDiff: HASH.slice(0, 8), walkDiff: `${HASH}0` }),
     'warn: A2: reviewedDiff is "0f1e2d3c", not 40 hex characters', `warn: A2: walkDiff is "${HASH}0", not 40 hex characters`],
-  ["a worker row without tone", S => { delete S.workers[0].tone; }, "warn: workers[0]: it has no tone"]
+  ["a worker row without tone", S => { delete S.workers[0].tone; }, "warn: workers[0]: it has no tone"],
+  ["an approvals that is no known choice", S => { S.approvals = "Plannotatr"; }, 'warn: approvals: it is "Plannotatr", not "plannotator", "chat", or "": the developer counts as not asked'],
+  ["the two choices of approvals", S => { S.approvals = "chat"; }]
 ];
 
 test("each warning is one line after the first, and changes neither the first line nor the exit code", async t => {

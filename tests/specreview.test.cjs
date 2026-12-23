@@ -18,49 +18,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, spawn } = require("node:child_process");
-const { until, publishDecision } = require("./helpers.cjs");
+const { until, publishDecision, FAKE_PLANNOTATOR: FAKE } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "specreview.cjs");
-
-const FAKE = `#!/usr/bin/env node
-"use strict";
-const fs = require("fs"), http = require("http"), path = require("path");
-const args = process.argv.slice(2);
-const mode = process.env.FAKE_PN_MODE || "serve";
-const rf = args[args.indexOf("--result-file") + 1];
-fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ args, browser: process.env.PLANNOTATOR_BROWSER, ready: process.env.PLANNOTATOR_READY_FILE, cwd: process.cwd(), pid: process.pid }) + "\\n");
-process.on("SIGTERM", () => { fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ sigterm: process.pid }) + "\\n"); process.exit(143); });
-if (mode === "fail") { console.error("File not found: spec.md"); process.exit(2); }
-setTimeout(() => process.exit(0), 300000); // a run cut short, with no test.after, leaves no fake behind for long
-setInterval(() => { if (!fs.existsSync(path.dirname(rf))) process.exit(0); }, 30); // its test is over; "silent" waits here
-if (mode !== "silent") {
-  if (fs.existsSync(rf)) { console.error("Result file already exists: " + rf); process.exit(2); }
-  let settled = null;
-  const settle = d => {
-    if (settled) return;
-    settled = d;
-    console.log(JSON.stringify(d));
-    setTimeout(() => { fs.writeFileSync(rf, JSON.stringify(d)); process.exit(0); }, Number(process.env.FAKE_PN_DELAY || 300));
-  };
-  const srv = http.createServer((req, res) => {
-    if (req.method === "POST" && req.url === "/api/exit" && mode !== "deaf") { res.end('{"ok":true}'); settle({ decision: "dismissed" }); }
-    else if (req.method === "GET" && req.url === "/api/plan") res.end(JSON.stringify({ plan: "", mode: "annotate", filePath: args[1] }));
-    else { res.statusCode = 404; res.end(); }
-  });
-  srv.listen(0, "127.0.0.1", () => {
-    const url = "http://localhost:" + srv.address().port;
-    if (process.env.PLANNOTATOR_READY_FILE && !process.env.FAKE_PN_NOREADY) fs.appendFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url, isRemote: false, port: srv.address().port }) + "\\n");
-    console.error("Resolved: spec.md\\n\\n  Plannotator session ready: " + (process.env.FAKE_PN_NOREADY ? url : "http://localhost:1"));
-  });
-  const decide = path.join(path.dirname(rf), "decide.json");
-  setInterval(() => {
-    if (!fs.existsSync(decide)) return;
-    const d = JSON.parse(fs.readFileSync(decide, "utf8"));
-    fs.unlinkSync(decide);
-    settle(d);
-  }, 30);
-}
-`;
 
 const dirs = [], records = [];
 function tmp(name) {
@@ -285,7 +245,7 @@ test("a page that does not answer its exit is ended with a signal", async () => 
   const o = await opened(ctx, [], env);
   assert.strictEqual((await run(ctx, ["read", ctx.hub], { ...env, ...PENDING })).out, "decision: pending (round 1): the page is still open, with no decision yet");
   assert.strictEqual((await run(ctx, ["stop", ctx.hub], env)).out, "stopped: round 1");
-  assert.ok(!alive(o.pid));
+  await until("the signalled page to end", () => !alive(o.pid)); // on a busy machine it is still leaving when stop returns
   assert.deepStrictEqual(sigterms(ctx).map(s => s.sigterm), [o.pid]);
 });
 

@@ -1,0 +1,61 @@
+# Approvals in Plannotator
+
+Read this before you first ask the developer to approve something, on a resume too, and again whenever you show an approval or an answer to one arrives while they chose Plannotator. An approval is the spec, the work plan, a change before its commit (`very-low`), a walkthrough, or a merge. The autonomy level decides which of them the developer is asked for ([SKILL.md](../SKILL.md), "Autonomy levels"); this file only decides where they are shown.
+
+Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
+
+## Where, asked once
+
+[Plannotator](https://github.com/backnotprop/plannotator) shows a text or a change as a page the developer approves or annotates line by line. It is optional. `approvals` in `state.js` holds the developer's choice: `"plannotator"` or `"chat"`; any other value, or no such field, means they have not been asked. Before there is a `state.js`, the answer is an S line of `spec.md`.
+
+When they have not been asked, run `node <this skill's folder>/scripts/codereview.cjs tool`:
+
+- `ok:`: Plannotator is on this machine. Ask, once for this hub: "Plannotator is installed here. Open everything that needs your approval in it?" Options: "Always in Plannotator" (recommended): "The spec, the work plan, each walkthrough, and each merge open as a page you approve or annotate." "In the chat": "You read and answer each of them here." In a new hub it is a question of its own, before the one about the spec, since its answer decides how the spec is shown ([start.md](start.md), step 3). A hub that was started before this question existed asks it right before the next approval.
+- `missing:`: ask nothing, show every approval in the chat, and leave the field `""`. At `very-low`, [code-review.md](code-review.md), "Plannotator, asked once", offers the install; once it is installed there, the choice is `"plannotator"`.
+
+Record the answer, in `spec.md` at the start and in `state.js` once it exists. A skipped or unclear answer is `"chat"`. The developer changes it at any time by saying so ("show approvals in the chat"): set the field, and end an open page with `approval.cjs stop <hub>`.
+
+## What opens where
+
+| Approval | With `"plannotator"` | With `"chat"` |
+|---|---|---|
+| Spec | `specreview.cjs` ([start.md](start.md), step 3) | the question about its summary; do not run `specreview.cjs` |
+| Change before its commit | `codereview.cjs start` ([code-review.md](code-review.md)) | the same command with `--chat` |
+| Work plan | `approval.cjs`, key `PLAN` | the message of [start.md](start.md), "The work plan" |
+| Walkthrough | `approval.cjs`, key `WALK-<item-id>-w<n>` | the message of [walkthrough.md](walkthrough.md), "Show it to the developer" |
+| Merge | `approval.cjs`, key `MERGE-<item-id>-<head>`, or `MERGE-ALL-<head>-<head>` for one message that lists several items | the message of [merging.md](merging.md), "Preflight before asking for approval" |
+
+The key names the walkthrough round, or the first 7 characters of each head the message is about, so what they decided about an earlier round or head never answers a later one.
+
+These stay out of the page at every choice, because Approve cannot answer them: a product decision or any other question with options, a merge while a required step is not done or a constraint line is `unknown`, a bypass with `--admin`, a stop-list hit, and a worker's permission prompt.
+
+## Showing one
+
+1. Write `<hub>/approvals/<key>.md` in the developer's language: a heading that names the item and what is asked, then everything the chat message of that approval holds by its own file, in that order, and as the last line what Approve does ("Approve opens the PR of N1." "Approve merges N1 and N2 into `main`, and the production deploy starts."). Links are absolute, the walkthrough page's included. For a merge, name the head the preflight passed for each item.
+2. Run `node <this skill's folder>/scripts/approval.cjs start <hub> <key> --title "<the heading>" --run <runId>` (on the Claude app, without `--run`), and act on its first word:
+   - `open: <url> (round <n>)`: open the URL as you open a hub page (`orca tab create --url "<url>" --split right --json`, keeping the page id it prints; on the Claude app, `mcp__Claude_Browser__preview_start` with that `url`).
+   - `decided:`: they decided already (you are here again after a compaction): go to "The decision".
+   - `skipped:` or `failed:`: show it in the chat as with `"chat"`. After `failed:`, say in one line that the page did not open and why.
+3. End your turn at once, with nothing running that watches for the decision, with a short message and no question tool: the waiting line ([SKILL.md](../SKILL.md), "The waiting line"), what the page asks, and that they approve or annotate it in that tab or answer here instead (on the Claude app, where nothing wakes you when they decide in the tab: ask them to say so here once they have). One approval at a time, oldest first.
+
+What `state.js` holds while an approval waits (the open `PLAN`, an item in `walk` or `ready`) is the same with a page and without one.
+
+## The decision
+
+On Orca, a decision in the page, or a page the developer closed, sends the run a message "<item-id>: approval decided (<key>)", which wakes you. It comes from this skill's script, not from a worker, so it needs no reply, and its id is the next `lastMsgId`. Everywhere, the developer may answer in the chat. Either way do the check of [SKILL.md](../SKILL.md), "When the answer comes", then run `node <this skill's folder>/scripts/approval.cjs read <hub> <key>`.
+
+**A chat message beats Approve.** When the developer also wrote in the chat about this approval, that they object to it, want something changed, or want to wait, it is not approved, whatever the page says, before or after Approve: do what they wrote. Only a message you had already acted on when they approved, such as "wait, still reading", no longer counts. Notes from the page and from the chat both count. When the chat overrides the page, also run `approval.cjs void <hub> <key>` at once: it ends the page and sets its decision aside. Without it, `read` gives the same `approved` again after a compaction, when their "hold it until tomorrow" is out of your context. Log what they said, and run `start` again when they are ready. The spec and a change before its commit have no key: write the hold into an S line of `spec.md`, or into the text of the `CODE-<item-id>` decision, and follow it over what `read` prints. Otherwise act on the `decision:` line:
+
+| `decision:` | You |
+|---|---|
+| `approved` | An explicit approval of exactly what the page showed, and of nothing else. Do what the approval's own file says for an approval. Lines after `feedback:` are a comment on it: read them as [merging.md](merging.md), "Approval", says, for every kind of approval, so a change they want now is not an approval |
+| `annotated` | Not an approval. A note that asks a question: answer it as the approval's own file says, then show the approval again. A note that asks for a change, or to park or drop the item: that file's step for it. Pass on the developer's own words and the place each note marks |
+| `changed` | They approved, but the file is not the text the page opened with, so nothing is approved. The line names the copy of that text: compare the two. What you rewrote: run `start` again and say why. What the developer edited in the page: a change they ask for, as below. Lines after `feedback:` count as notes |
+| `pending` | The page is still open. A chat answer that approves or asks for a change decides: run `approval.cjs stop <hub> <key>`, then act on that answer (when `stop` prints `decided:`, they decided in the page just then: run `read`, and weigh the two as above). A question: answer it and leave the page open |
+| `dismissed` or `none` | There is no answer to this text: the page ended without one, or you read its decision before and wrote the text new since, or you set it aside with `void`. That is not an approval. After `void`, do what they said in the chat (your log line holds it): a hold lasts until they lift it. A chat answer about this approval decides; without one, ask whether they approve it here or want the page again (`start`) |
+
+The developer can also edit the text in the page. The notes then hold a diff that says it is already applied: it is, but only to `approvals/<key>.md`, never to the plan, the code, or the PR. Take it as a change they ask for, do that file's step for a change, and write `approvals/<key>.md` new before the next `start`.
+
+Close the page's tab after a decision (`orca tab close --page <the page id>`). Approving in the page changes no check: the changed-lines hash, the merge preflight, and `--match-head-commit` hold as they do for a chat approval.
+
+After a resume or a compaction, run `read` for each approval that still waits. Where it says "set aside", follow the hold in your log and open nothing. Otherwise run `start` again: it prints the same page's `open:` line while the page is up, and opens the next round when it is not. End a page once nothing waits for it: `approval.cjs stop <hub>` at the close of the hub and when a new autonomy level no longer asks for what is open, and `approval.cjs stop <hub> <item-id>` when an item is parked or dropped or its approval was settled in the chat. With an item id it also ends an open `MERGE-ALL` page, which may list that item: show that one again without it.
