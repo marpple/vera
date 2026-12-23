@@ -422,6 +422,8 @@ function render() {
     ...approvals.map(i => ({ kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)) })),
     ...blockedAll.map(i => ({ kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow })),
   ];
+  // The held items whose words a to-do row above shows. The card of any other held item shows them itself.
+  const rowSays = new Set([...walks, ...approvals]);
   const todoN = todo.length || (S.ask ? 1 : 0);
   const headline = merged === prs.length && prs.length
     ? T.headAllMerged(S.title, prs.length)
@@ -499,7 +501,7 @@ function render() {
     const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
     const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
     // The foot: the card's links, then its records.
-    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && !["merged", "walk"].includes(i.status) && !waitsApproval(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
+    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node s-${hubLed(i) ? "hub" : esc(i.status)}${yours(i) ? " s-you" : ""}${ACT.has(i) ? " act" : ""} t-${tone}"${okId(i.id) ? ` id="i-${i.id}"` : ""}><div class="hd"><span class="id">${esc(i.id)} ${prLink(i)}</span><span class="st">${label}</span></div><div class="bd"><div class="t">${esc(i.title)}</div>${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   const rows = own.flatMap(l => l.items.map(i => {

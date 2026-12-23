@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 39cc664..fd0a98b 100644
+index ba0298b..39ca698 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -72,7 +72,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
@@ -63,7 +63,7 @@ index e339097..5c49750 100644
  When the loop's `question` row has you ask the developer, start from the (a), (b), (c) options in the body, keeping their words, add impact and your recommendation as that row says, and never offer an option the body does not give; at `high`, or for a technical question, decide as that row says.
  
 diff --git a/skills/hub/references/code-review.md b/skills/hub/references/code-review.md
-index 3af11d8..0b55cf1 100644
+index a069ec2..aebcfa5 100644
 --- a/skills/hub/references/code-review.md
 +++ b/skills/hub/references/code-review.md
 @@ -12,7 +12,7 @@ Whether a change opens as a page in Plannotator is the developer's choice for ev

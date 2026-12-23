@@ -558,6 +558,7 @@ test("void takes an approval back, for read and check, until the chat approves o
   await start(ctx);
   decide(ctx, { decision: "approved" });
   assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+  assert.match((await start(ctx)).out, /^approved: unit 1\n/, "without void the same change is not asked about again");
   assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).out, held);
   assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, held);
   assert.match((await start(ctx)).out, /^open: .* \(unit 2\)/, "the same change is asked about again");
