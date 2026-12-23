@@ -288,7 +288,7 @@ function page(bin, result, wt, title, item, run) {
     // A unit closed with no dismissal in its page is one that read could not see: its decision is news.
     const waits = () => { try { const u = JSON.parse(fs.readFileSync(path.join(path.dirname(result), "record.json"), "utf8")).units.find(x => `u${x.n}.json` === path.basename(result)); return !u || u.state === "shown" || (u.state === "closed" && !!line && JSON.parse(line).decision !== "dismissed"); } catch { return true; } };
     if (run === "-" || mark(".ended") || !mark(".opened")) process.exit(line ? 0 : 1);
-    await pn.wake(run, `${item}: code review decided`, `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}. The hub's own script sent this, not a worker: it needs no reply.`, () => !mark(".ended") && waits());
+    await pn.wake(run, `${item}: code review decided`, `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}, and write the decision into state.js before the reply. The hub's own script sent this, not a worker: it needs no reply.`, () => !mark(".ended") && waits());
     process.exit(0);
   });
 }

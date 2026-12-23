@@ -57,7 +57,7 @@ function setup(t) {
   // `head` is a commit that was never the branch's: the script must not read it.
   h.state = (item = {}, top = {}, more = []) => fs.writeFileSync(path.join(h.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, hashForm: 2, repo: "acme/app", autonomy: "low", ...top,
     lanes: [{ items: [{ id: "N0", status: "merged", branch: "feature-0", pr: 40 }, { id: "N1", status: "ready", base: "main", branch: "feature", pr: 41, head: "0000000",
-      reviewedDiff: h.reviewed, walkDiff: h.reviewed, walkthrough: "N1-w1", walkApproved: "N1-w1", ...item }, ...more] }] })};\n`);
+      reviewedDiff: h.reviewed, mergeApproved: h.reviewed, walkDiff: h.reviewed, walkthrough: "N1-w1", walkApproved: "N1-w1", ...item }, ...more] }] })};\n`);
   h.env = {};
   // Each run is bounded: a script that never ends fails its own test, not the suite.
   h.run = (...args) => {
@@ -273,6 +273,25 @@ test("the merge line uses the method asked for, refuses one the repo does not al
   okWith(h.merge("--method", "rebase"), line("rebase"));
   refused(h.merge("--method", "squash"), /^refused: acme\/app does not allow --squash merges$/);
   assert.ok(h.calls().includes("repo view acme/app --json nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"), h.calls().join("\n"));
+});
+
+// The developer approved the merge, the lines changed, and a new review passed: the old approval is not one for them.
+test("a run for the merge refuses an item on hold, and below high one without an approval of the reviewed lines", t => {
+  const h = setup(t);
+  const line = `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${h.S()}`;
+  okWith(h.merge("--method", "squash"), line);
+  h.state({ mergeApproved: "b".repeat(40) });
+  refused(h.merge("--method", "squash"), /^refused: mergeApproved of N1 is for other lines than the reviewed ones: the approval came before they changed, so ask again$/);
+  okWith(h.run()); // the run before the question asks for nothing yet
+  // Taken back, the field is gone. At high there is none: the passing preflight is the approval, and only a hold stops it.
+  h.state({ mergeApproved: undefined });
+  refused(h.merge("--method", "squash"), /^refused: N1 has no mergeApproved: the developer has not approved this merge, or took it back$/);
+  h.state({ mergeApproved: undefined }, { autonomy: "high" });
+  okWith(h.merge("--method", "squash"), line);
+  for (const autonomy of ["low", "high"]) {
+    h.state({ hold: "until the demo on Friday" }, { autonomy });
+    refused(h.merge("--method", "squash"), /^refused: N1 is on hold: until the demo on Friday$/);
+  }
 });
 
 test("a run without --for-merge prints no command", t => {

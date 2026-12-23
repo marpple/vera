@@ -79,10 +79,14 @@ window.HUB_STATE = {
       //   rendered as a pill, and the page then does not mark the worker as stopped. Remove it when answered.
       // walkthrough: the latest walkthrough round, "<id>-w<n>". The card and the checkpoint row link to it in every status.
       // walkApproved: the round the developer approved. A later `walkthrough` renders "Changed after OK" until the merge.
+      // hold: the developer's words when they asked to wait with the item ("until the demo on Friday"); say it in `ext` too. While it is
+      //   set the hub merges nothing of the item and sends its worker nothing that goes on. Remove it when they lift the hold.
       // walkPending / reviewPending: true for an upgraded hub's item that passed that checkpoint's place without it
       //   (rendered: the box late, no merge approval).
+      // mergeApproved: the `reviewedDiff` the developer approved the merge of, set before the merge runs. While the two are
+      //   equal the page shows that the hub carries on, not a merge approval. Remove it when you ask again or they take it back.
       // repo: only when the item's PR lives in another repo than the hub's (sync.cjs looks it up there).
-      // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reviewRound, reviewHead (head sent
+      // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reply (the text of an answer you are about to send there, until it went out), reviewRound, reviewHead (head sent
       //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
       //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.
       { id: "N1", title: "Add the notification settings table", status: "ready", phases: 7, done: "The table that stores each user's night notification choice is added and 4 tests pass.", base: "main", risk: ["migration"],

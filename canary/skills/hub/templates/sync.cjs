@@ -561,7 +561,14 @@ function roundData(id) {
 function messages() {
   if (!fs.existsSync(MAIL)) return [];
   return fs.readdirSync(MAIL).filter(f => /^[a-f0-9-]{36}\.json$/.test(f))
+    .filter(f => !fs.existsSync(path.join(MAIL, f.replace(/json$/, "held"))))
     .map(f => JSON.parse(fs.readFileSync(path.join(MAIL, f), "utf8"))).sort((a,b) => a.at - b.at);
+}
+// A PR request sent before the developer asked to wait (the item's hold) approves nothing any more, and stays void once they
+// lift the hold: <id>.held beside its file takes it out of every list, as openAnswers does with a click on the dashboard.
+function voidHeld(s) {
+  const ids = new Set(rows(s.lanes).flatMap(l => rows(l.items)).filter(i => i.hold).map(i => i.id));
+  if (ids.size) try { for (const m of messages()) if (m.action === "proceed" && ids.has(String(m.round).replace(/-w\d+$/, ""))) fs.writeFileSync(path.join(MAIL, m.id + ".held"), ""); } catch {}
 }
 const answered = (d, m) => rows(d.qa).some(q => q.feedbackId === m.id && String(q.a || "").trim());
 function outstanding() {
@@ -578,9 +585,10 @@ function outstanding() {
 // counts (walkRequest below). The request is the developer's approval (references/walkthrough.md, "Walkthrough inbox"): the
 // dashboard says that it was sent and that the hub is handling it. An unreadable request or round lists nothing, as before.
 function walkAsked(S) {
+  voidHeld(S);
   const asked = {};
   const items = ["low", "very-low"].includes(S.autonomy || "low") ? arr(S.lanes).flatMap(l => arr(l.items))
-    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending) : [];
+    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending && !i.hold) : [];
   if (!items.length) return asked;
   let mail = [];
   try { mail = messages(); } catch {}
@@ -594,14 +602,15 @@ function walkAsked(S) {
 function feedback(wait) {
   const s = readState();
   if (s.closed) return console.log("[]");
+  voidHeld(s);
   const walk = outstanding(), answers = openAnswers(s);
   if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) { notice(answers); for (const m of walk) hear(MAIL, m.id); for (const a of answers) hear(ANSWERS, a.id); return console.log(JSON.stringify([...walk, ...answers])); }
   setTimeout(() => feedback(true), 1500);
 }
-// A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before.
+// A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before, not on hold.
 function walkReady(s, i, d) {
   const pass = rows(d.review).at(-1);
-  return ["low", "very-low"].includes(s.autonomy || "low") && !i.pr && i.status === "walk" && !i.walkApproved && !!i.reviewedDiff &&
+  return ["low", "very-low"].includes(s.autonomy || "low") && !i.pr && i.status === "walk" && !i.hold && !i.walkApproved && !!i.reviewedDiff &&
     pass?.verdict === "PASS" && String(i.reviewHead || "").startsWith(d.head) && String(pass.head || "").startsWith(d.head);
 }
 // The items whose walkthrough row takes an approval, for the dashboard: a round the sync would refuse gets no button.
@@ -621,6 +630,7 @@ function wakeHub() {
   try {
     s = readState();
     if (waking || s.closed || s.runtime === "claude-app" || !s.runId) return;
+    voidHeld(s);
     due = [...outstanding().map(m => ({ id: m.id, at: m.at, dir: MAIL, subject: m.round + ": walkthrough feedback" })),
       ...openAnswers(s).map(a => ({ id: a.id, at: a.at, dir: ANSWERS, subject: (/^[A-Za-z0-9_-]+$/.test(a.ref) ? a.ref : a.kind) + ": page answer" }))]
       .filter(x => !heard(x.dir, x.id)).sort((a, b) => a.at - b.at);
@@ -657,6 +667,7 @@ function walkRequest(req, res) {
       const d = roundData(b.round), i = rows(s.lanes).flatMap(l => rows(l.items)).find(x => x.id === d.item);
       if (!i || s.closed || i.walkthrough !== b.round || b.head !== d.head || i.status === "merged" || i.reviewPending) return end(409);
       const level = s.autonomy || "low";
+      voidHeld(s);
       const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m));
       const ready = walkReady(s, i, d);
       const w = rows(s.workers).find(x => x.item === d.item && x.tone !== "done");
@@ -716,7 +727,12 @@ const clickable = d => !d.chat && !!decRef(d);
 const decRef = d => typeof d.id === "string" && /^[A-Za-z0-9_-]+$/.test(d.id) ? d.id : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
 // The options a click may choose. The plan (PLAN) and a change that waits for its commit at very-low (CODE-<item>) have
 // one, the first: the approval. What to change is said in words.
-const optionsOf = d => (Array.isArray(d.options) ? d.options : [d.options]).filter(o => typeof o === "string" ? o : Number.isFinite(o)).map(String).slice(0, d.id === "PLAN" || String(d.id).startsWith("CODE-") ? 1 : undefined);
+// They have it also when the hub wrote no options: "Approve", as the dashboard's optsOf.
+const firstOnly = d => d.id === "PLAN" || String(d.id).startsWith("CODE-");
+const optionsOf = d => {
+  const o = (Array.isArray(d.options) ? d.options : [d.options]).filter(o => typeof o === "string" ? o : Number.isFinite(o)).map(String);
+  return firstOnly(d) ? (o.length ? o.slice(0, 1) : ["Approve"]) : o;
+};
 // The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
 // item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
@@ -725,15 +741,17 @@ const mergeStopped = i => { const p = i.pr && prev.prs && prev.prs[i.pr]; return
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
-  if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) ? { d } : null; }
+  if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
   // A blocked item of any lane is the developer's to-do; a walkthrough and a merge approval only in the owner's lanes, as on the page.
   const i = (kind === "blocked" ? itemsOf(s) : rows(s.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items))).find(x => x.id === ref);
   if (!i) return null;
   if (kind === "blocked") return i.status === "blocked" ? { i } : null;
+  if (i.hold) return null; // the developer stopped it, and lifts that in the chat
   if (kind === "walk") return i.status === "walk" && ["low", "very-low"].includes(level) && typeof i.walkthrough === "string" ? { i } : null;
-  // mergeAsked: the head the hub's approval message was about. Without it, or after the head moved, there is nothing to approve yet.
-  if (kind === "merge") return i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head && i.mergeAsked === i.head ? { i } : null;
+  // Never by whether the hub noted that it asked (mergeAsked): a hub that forgot the note left the developer with no button at all.
+  // mergeApproved: the reviewed lines whose merge the developer approved already: the hub is merging them.
+  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head ? { i } : null;
   return null;
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.
@@ -821,9 +839,8 @@ function answerRequest(req, res) {
         if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
         Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
       } else if (b.kind === "merge") {
-        const changed = t.i.walkApproved && t.i.walkthrough && t.i.walkthrough !== t.i.walkApproved;
         // The head the page showed must be the one state.js holds now; the hub checks the PR itself before it merges.
-        if (b.head !== t.i.head || changed || mergeStopped(t.i)) return end(409, { why: "changed" });
+        if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
         Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null });
       }
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
