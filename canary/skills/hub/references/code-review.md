@@ -48,6 +48,8 @@ Before you act on a "ready for review" ask ([walkthrough.md](walkthrough.md), "C
 - `unapproved: <sha> <subject>`, one line per commit the developer did not approve (a commit made without asking, one whose content differs from what was shown, such as after a commit hook, or a conflict resolved without asking): do not review, approve, or merge the item. Send the worker `UNCOMMIT: <the first sha>`, with `reply --id <askId>` when the item's `askId` is set (it waits on its "ready for review" ask; clear `askId`) and with `send` when it is not: it puts that commit and the later ones back as an uncommitted change and asks "review before commit" again. Tell the developer in one line which commits these were.
 - `cannot check:`: about the command, not the item: `git -C <worktree path> fetch origin`, check the path and base, and run it again.
 
+While the item holds a `pendingRebase`, the SHA in it takes the place of `origin/<base>` in `check`, `accept`, and `leave` ([review.md](review.md), "Changed-lines hash"): against the parent's moved branch, `check` calls the parent's commits unapproved.
+
 A rebase that git applies without a conflict keeps every approval. The merge preflight runs `check` once more with `origin/<branch>` as a last argument, so it reads the commits GitHub will merge (a merge of the base that GitHub's "Update branch" made counts as approved when git makes the same tree from its two parents), before you ask for the merge approval ([merging.md](merging.md)).
 
 ## When the level changes, and cleanup

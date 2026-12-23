@@ -223,7 +223,7 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   assert.ok(readme.includes("and overrules a review finding that blocked twice unless it is severe (lost data, a security hole, a risk), which stops that PR. A worker asks the hub before a step that drops data, spends money, or changes secrets, and the hub asks you."));
   // The High refusals in the README hold for Claude Code workers; Codex workers differ, and the table says so.
   const high = readme.split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
-  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its prompts except a PR in another repo, which runs, and follow their own approval settings for the rest"),
+  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its push and merge prompts; a PR in another repo runs, and they follow their own approval settings for the rest"),
     "the README's High cell does not say Codex workers differ");
   assert.ok(readme.includes("When you choose High, the hub tells you once what it and its workers will do without asking, and what still stops."));
 });
@@ -539,7 +539,7 @@ test("Codex workers get the allow list, push only in the forms their prefix rule
     "step 6 writes the allow list for Claude workers only");
   const rule13 = read(path.join(refDir, "worker-spec.md")).split("\n").find((l) => l.startsWith("13. ")) || "";
   assert.match(rule13, /As a Codex worker[^.]*`git push -u origin HEAD` in place of the bare `git push` in rules 6d, 6e and 11, and `git push --force-with-lease` after a rebase/);
-  assert.match(read(path.join(refDir, "cleanup.md")), /':!\.codex\/rules\/vera-hub\.rules'/);
+  assert.match(read(path.join(refDir, "cleanup.md")), /reset -q -- \.claude\/settings\.local\.json \.codex\/rules\/vera-hub\.rules/);
 });
 
 test("the Codex rules are described as prefixes that also allow what follows, and refusals go to the developer", () => {
@@ -1146,7 +1146,7 @@ test("at very-low a worker commits only what the hub answered with COMMIT, and a
   // A rebase replays the later commits after the stop, so the tree is compared at the stop, before it goes on.
   assert.match(body, /at a stop of a rebase: `git commit --no-edit`[^\n]*in a rebase: `git rebase --continue`, and ask again at each later stop/);
   // Rule 2's own `git reset --hard` would delete the part that stays, which is still uncommitted here.
-  assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --cached <patch> && git apply -R <patch>`[^\n]*then ask about the part that stays/);
+  assert.match(rule, /For a split \(rule 2\), nothing is committed yet, so never run rule 2's `git reset --hard` here: [^\n]*`git apply -R --whitespace=nowarn --cached <patch> && git apply -R --whitespace=nowarn <patch>`[^\n]*then ask about the part that stays/);
   assert.match(text, /While a decision of this rule waits and other parts of the task do not depend on it, work on those parts after the `ask`, and start the wait once nothing else is left\./);
   assert.match(body, /neither does a stop whose resolution leaves nothing to commit \(`git rebase --skip`\)/);
   assert.match(body, /`COMMIT` with no tree → the level is no longer very-low/);
@@ -1217,7 +1217,7 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(arrives, /\*\*`reply` is set\*\*: that text may not have reached the worker\. Look before you send/);
   // An approval taken back, or given for lines that changed since, must not be merged by a session that no longer knows why.
   assert.match(arrives, /\*\*`mergeApproved` is set\*\* on a `ready` item\. It equals `reviewedDiff`: [^\n]*go on with that merge[^\n]*It does not: [^\n]*it approves nothing\. Remove it and ask again\./);
-  assert.match(arrives, /\| An answer taken back \|[^\n]*its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk`[^\n]*a change is the answer of its own row, sent back, with no `hold`; a wait is the row below\. Then set the page's decision aside with the `void`/);
+  assert.match(arrives, /\| An answer taken back \|[^\n]*its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk` with the `waiting`, `walkApproved`, and `walkDiff` it had before; the rebase that this `reply` holds, if any, in `pendingRebase` again, and then `base` its parent's branch\.[^\n]*a change is the answer of its own row, sent back, with no `hold`; a wait is the row below\. Then set the page's decision aside with the `void`/);
   // Their "rename it first" once left the item on hold: no button on any page, and nothing sent to the worker.
   assert.match(arrives, /\| "Hold it", "wait until tomorrow" about an item, whether or not they had answered \| the item's `hold`: their words\. Only a wait sets it \|/);
   assert.match(arrives, /\*\*`hold` stops the item\*\* at every level, `high` included/);
@@ -1252,6 +1252,56 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(approval, /\*\*Recorded before the merge\.\*\* An approval that counts goes into `state\.js` before anything else, the preflight you run again included/);
   assert.match(approval, /When you ask for the merge again for any reason, remove it in the edit that goes with your message/);
   assert.match(read(path.join(refDir, "approvals.md")), /What it decides goes into `state\.js` first, and only then to a worker or into a merge/);
+});
+
+test("a stacked child's base becomes main together with the message that sends its rebase, also for a child without a PR", () => {
+  const stack = section(read(path.join(refDir, "merging.md")), "Merging the bottom of a stack");
+  // A child without a PR was left out once: its base stayed the merged parent's branch, and no merge approval ever showed.
+  assert.match(stack, /\n   - Each direct child, with or without a PR: set its `base` to `main` in `state\.js` together with the message that sends its rebase\. Not earlier: until then it sits on A's old commits\. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `main`\.\n/);
+  // A child without a PR reports no rebase and may not ask twice, so its crossing "ready for review" is the only one there is.
+  // Only once the rebase has gone out: a held one goes out with the answer to that ask, so neither may wait for the other.
+  assert.match(stack, /\n   - Once a rebase has gone out, what the child sent before running it \(a report, a "ready for review" ask\) is about its old commits: check it, and answer the ask, once the child's head sits on its new base\.\n/);
+  assert.strictEqual(stack.match(/`base` to `main`/g).length, 1, "one sentence sets it, for every direct child");
+  assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `main`/);
+});
+
+test("a held rebase keeps the SHA the child sits on, every check compares with it, and it goes out with the next answer", () => {
+  const ref = (name, heading) => section(read(path.join(refDir, name)), heading);
+  const stack = ref("merging.md", "Merging the bottom of a stack"), held = ref("merging.md", "A held rebase"), hash = ref("review.md", "Changed-lines hash");
+  assert.match(stack, /- Any child in `review` or `walk`, with or without a PR: hold its command \("A held rebase" below\)\./);
+  assert.match(stack, /When a parent moves before it merges \(review fixes, `update-branch`, a rebase\), its children rebase the same way[^\n]*one in `review` or `walk` holds its command/);
+  assert.match(held, /Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is\./);
+  assert.match(held, /\*\*The parent moves again\*\* \(rebased, then merged\)[^\n]*whatever the child's status is now\. First see where the command is: it is held while it stands in `pendingRebase` or in a `reply` that has not gone out, and after a resume or a compaction the marks of \[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3", tell\./);
+  assert.match(held, /\n   - Held: keep that SHA and change only the `--onto` target\. [^\n]*In a `reply`, the same edit sets `base` as above and corrects what the text says of it\.\n   - Gone out: the move is a new command, from the head the child was rebased onto\.\n/);
+  assert.match(held, /with your next `APPROVED`, `REVIEW:`, or `CHANGES:`[^\n]*or with the PASS verdict of a review after the approval[^\n]*Every other reply \(`FIX-DOC`, `QUESTION:`, `UNCOMMIT:`\) leaves it held\./);
+  // Taken before the rebase, against the moved branch, the worker's kept hash would hold the parent's lines.
+  assert.match(held, /With `APPROVED` it also says to take the hash of protocol rule 6f after the rebase; a conflict resolved there still changes the PR's lines, and gets the next walkthrough round\./);
+  assert.match(held, /The edit before the send puts the whole message, the rebase included, into the item's `reply`, sets `base` as above, clears `pendingRebase`, and sets the status and phases that the answer's own step gives: `active` for `REVIEW:` and `CHANGES:`, with a PR open too, since the worker has code to change\. `REVIEW:` has no `reply`: for it this is the edit after the send\./);
+  // The base while it is held: one home, and a pointer beside each command that takes a base.
+  assert.match(hash, /- \*\*While the item holds a `pendingRebase`\*\* \(\[merging\.md\]\(merging\.md\), "A held rebase"\), the SHA in that command, its parent's old head, takes the place of `origin\/<base>`: in this hash, in the reviewer's brief, in `walkcheck\.cjs`, and in `codereview\.cjs`\./);
+  assert.match(hash, /A `FIX-DOC` names the SHA for the worker's own `walkcheck\.cjs` run\./);
+  assert.match(ref("review.md", "Brief"), /While the item holds a `pendingRebase`, write its SHA for each `origin\/<base>` \("Changed-lines hash"\), and say in the brief that it stands for `origin\/<base>` in reviewer\.md too\./);
+  const verdict = ref("review.md", "After the verdict");
+  assert.match(verdict, /- `walkDiff` set: in one edit, which is also the edit before the send of the item's held rebase if any \(\[merging\.md\]\(merging\.md\), "A held rebase"\), clear `reviewPending` and set status and phases from what has happened:[^\n]*PR open without a green `worker_done` since, or a held rebase to send → `pr`, phases 6;/);
+  assert.match(verdict, /\n4\. \*\*CHANGES\*\*[^\n]*\n   - A held rebase goes out in the same message, after `\$body` \(\[merging\.md\]\(merging\.md\), "A held rebase"\)\./);
+  // Without the SHA the worker's own walkcheck lists the parent's files, and it adds them to the page until it prints ok.
+  assert.match(verdict, /\n7\. \*\*Only the walkthrough\.\*\*[^\n]*\n   - A held rebase stays held, and the `FIX-DOC` names its SHA \("Changed-lines hash"\)\.\n/);
+  const check = ref("walkthrough.md", "Check it, then have it reviewed"), answer = ref("walkthrough.md", "The answer");
+  assert.match(check, /`origin\/<base>`, never a local branch that may be behind; while the item holds a `pendingRebase`, the SHA in it: \[review\.md\]\(review\.md\), "Changed-lines hash"/);
+  assert.match(check, /Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`, with the SHA when you ran walkcheck with one\./);
+  assert.match(answer, /- \*\*Approved\*\*: Compute the changed-lines hash \(\[review\.md\]\(review\.md\), "Changed-lines hash", which names another base while a rebase is held\)/);
+  assert.match(answer, /The reply also carries the item's held rebase, if a parent moved meanwhile, and the edit before it changes `base` and `pendingRebase` \(\[merging\.md\]\(merging\.md\), "A held rebase"\)\./);
+  assert.match(answer, /- \*\*Changes\*\*:[^\n]*Then reply `CHANGES: [^\n]*`, with a held rebase as for \*\*Approved\*\*\./);
+  assert.match(ref("code-review.md", "Every commit approved"), /\nWhile the item holds a `pendingRebase`, the SHA in it takes the place of `origin\/<base>` in `check`, `accept`, and `leave` \(\[review\.md\]\(review\.md\), "Changed-lines hash"\): against the parent's moved branch, `check` calls the parent's commits unapproved\.\n/);
+});
+
+// Run twice, the rebase replays commits of others onto the child, and a `REVIEW:` leaves no `reply` to look for: its mark is the verdict.
+test("a hub cut off after a `REVIEW:` that carried a held rebase looks before it sends the rebase again", () => {
+  const ref = (name, heading) => section(read(path.join(refDir, name)), heading), arrives = ref("dashboard.md", "When an answer arrives");
+  assert.match(arrives, /\n- \*\*`pendingRebase` is set on an item in `review` whose round has a saved `CHANGES` verdict\*\*: the `REVIEW:` that carries the rebase may have gone out\. Look as for a `reply`, before you handle that verdict or a new message of its worker\. It has the text: make the edit after the send now \(\[merging\.md\]\(merging\.md\), "A held rebase"\) and send nothing\. It does not: go on with the verdict\.\n/);
+  // A resume handles the verdict and the messages before it looks for marks, so what it reads there points to this one.
+  assert.match(ref("review.md", "Changed-lines hash"), /- \*\*While the item holds a `pendingRebase`\*\*[^\n]*After a resume or a compaction, first make sure that it is still held \(\[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3"\)\.\n/);
+  assert.match(ref("review.md", "After the verdict"), /\n   - A held rebase goes out in the same message, after `\$body` \([^\n]*\)\. After a resume or a compaction, look first whether it has gone out: \[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3"\.\n5\. /);
 });
 
 test("Plannotator is offered at every level but high when it is missing, and installed only on an explicit yes", () => {
