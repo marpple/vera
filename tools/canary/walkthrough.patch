@@ -1,8 +1,8 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index d2e5cf4..08ed73b 100644
+index 3934fcd..e5f4f2d 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
-@@ -141,6 +141,8 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
+@@ -143,6 +143,8 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
  
  ## Loop: each time Orca or the developer wakes you
  
@@ -11,16 +11,16 @@ index d2e5cf4..08ed73b 100644
  | Event | Action |
  |---|---|
  | `status --phase` | Set the item's `done` from the message's `SUMMARY:` line (dashboard.md), then `phases`: red 1, green 2, verified 3, pr-open 6 (status `pr`; store `pr`, `prUrl`; post the saved review rounds on the PR: review.md, "After the verdict"), ci-green 7. A `green` with no `red` evidence before it breaks TDD: `send` the worker back to protocol rule 4. A `pr-open` on an item whose phases are below 5: walkthrough.md, "An open PR without an approved walkthrough". Phase `approval`: tell the developer which worker waits on a prompt; the dashboard lists that wait by itself from `sync.cjs`. |
-@@ -148,7 +150,7 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
- | `ask` "ready for review" | Store its id as `askId`. At `very-low`, then `codereview.cjs check` (code-review.md, "Every commit approved"). [references/walkthrough.md](references/walkthrough.md), "Check it, then have it reviewed": walkcheck, then the independent review; the developer sees the walkthrough once the review passes. |
+@@ -151,7 +153,7 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
  | Review verdict | "After the verdict" in [references/review.md](references/review.md). |
  | `ask` or `status` "walkthrough answered" | An `ask` (before the approval): store its message id as the item's `askId`. Either way relay the answer (walkthrough.md, "Questions and answers"); a `status` needs no reply. When the worker's turn ends with that status as its last text, the `escalation` right after it (on the Claude app, a `stopped` line whose text is that status) needs nothing; a stop that ends with anything else is the `escalation` row as usual. |
+ | In Codex, "<item-id>: review done" | Sent by your reviewer: never an `askId`, no reply. [codex.md](references/codex.md), "The reviewer" |
 -| `question` from a worker | Store its id as `askId`; set the item's `waiting` ("Decision: <short question>"). Product or cross-owner contract (at `high`, decide it: "Autonomy levels"): ask the developer (background, in the question itself, 2-4 options with impact on users/operations/revenue, your recommendation), an `open` decision with `text`, `options`, `recommend`, and `items` (`id` only when `spec.md` has the handle); once answered, set it `answered` with the developer's `answer`, `reply --id <askId>`, and add the answer to `spec.md` (a docs PR records it in the repo: splitting.md, step 0). Technical: decide, `reply`, log the reason. A `STOP LIST:` question (protocol rule 13: a worker at `high` asks before a step of the stop list) is a stop-list hit ("Stop list at High"), at whatever level the hub is now: an `open` decision with the command and the worker's reason, a to-do for the developer, approved only by an answer that names the step (merging.md, "Approval"); then `reply` with their answer, never before it. A Codex policy refusal (protocol rule 13): below `high`, tell the developer the command and why the worker ran it, and let them decide; at `high`, decide it yourself, since what is refused there is refused on purpose ("At High, without asking"): `reply` with how the item goes on within the protocol (you run the merge, the worker pushes only the forms rule 13 lists), or set the item `blocked` and report it when it cannot. The hub never replies with another form of the refused command. Clear `waiting` and `askId` when you reply. |
 +| `question` from a worker | Store its id as `askId`; set the item's `waiting` ("Decision: <short question>"). Product or cross-owner contract (at `high`, decide it: "Autonomy levels"): ask the developer (background, in the question itself, 2-4 options with impact on users/operations/revenue, your recommendation), an `open` decision with `text`, `options`, `recommend`, and `items` (`id` only when `spec.md` has the handle); once answered, set it `answered` with the developer's `answer`, `reply --id <askId>`, and add the answer to `spec.md` (a docs PR records it in the repo: splitting.md, step 0). Technical: decide, `reply`, log the reason. A `STOP LIST:` question (protocol rule 13: a worker at `high` asks before a step of the stop list) is a stop-list hit ("Stop list at High"), at whatever level the hub is now: an `open` decision with the command, the worker's reason, and `chat: true` (the dashboard then offers no button for it), a to-do for the developer, approved only by an answer that names the step (merging.md, "Approval"); then `reply` with their answer, never before it. A Codex policy refusal (protocol rule 13): below `high`, tell the developer the command and why the worker ran it, and let them decide; at `high`, decide it yourself, since what is refused there is refused on purpose ("At High, without asking"): `reply` with how the item goes on within the protocol (you run the merge, the worker pushes only the forms rule 13 lists), or set the item `blocked` and report it when it cannot. The hub never replies with another form of the refused command. Clear `waiting` and `askId` when you reply. |
  | `escalation` with `stopReason` (the worker stopped without `worker_done`) | Read its last output (`orca orchestration worker-read --dispatch <id>`). The item's `askId` is set, and the last message the worker received was Orca's notice that you stopped without answering, a `WAIT` of an earlier version, or another message of yours that asked for no reply, with no command run after it, or, after a message of yours, none beyond what that message asked: the worker ended its turn to wait, and it needs nothing but your answer. Write the developer nothing about it, and change nothing in `state.js` but `lastMsgId` (on the Claude app, `lastMsgAt`) and the worker's `dispatch` when the `send` below gives a new `dispatchId`, so the dashboard and the next wait count the message as handled. On Orca, when that last message was Orca's notice, a `WAIT`, or the protocol you sent on a resume, also send the worker once, on the ask's thread: `orca orchestration send --to dispatch:<its dispatch> --thread-id <askId> --subject "<item-id>: your ask is open" --body "Your ask <askId> has no reply yet, and this is not the reply. Wait for it as protocol rule 8 says: orca orchestration ask --resume <askId> --timeout-ms 540000"`. A message on the ask's thread stops Orca's notice for that ask, and a worker that waits inside the command has no turn end for Orca to report; when the last message was already this one, send nothing. A worker that did anything else after that message is handled by the rest of this row. Stopped on a permission prompt: tell the developer. Stopped by mistake or confused: `send` it the next step. Cannot continue: `orca orchestration worker-stop`, then retry with a corrected spec or mark the item `blocked` and tell the developer. |
  | Orca's `escalation` "Worker is waiting for permission" (this row, not the one above), or its "Worker approval closed" `status` | Waiting: set the worker's `state` to "Waiting for permission" and tell the developer which worker and what it asks to run (at `high` too: a prompt outside the allow list blocks the worker until the developer answers). `send` the worker nothing, and answer or deny the prompt only when the developer says so. Closed with an answer Orca names (allow or deny): the wait is over; after a deny the worker goes on without that command, so handle what it reports next. Closed "without an answer Orca can name": not proof the worker moved on. Run `orca worktree ps --agent-wait --json` now and read `agentWait` in that worktree's `agents`: when no agent has one, the wait is over; when one has, keep the worker's `state` and tell the developer once more that the prompt is still open (the dashboard lists it until it is answered). |
  | Diff over the budget (an `ask` with a split proposal) | Store its id as `askId`. Decide the split with [references/splitting.md](references/splitting.md) and `reply --id <askId>` with it. The first part stays as this PR; the rest goes to one `handoff/<next-branch-slug>.patch` (protocol rule 2), and each later part becomes a new item; the next item's spec names the patch. |
-@@ -183,7 +185,7 @@ After every event:
+@@ -186,7 +188,7 @@ After every event:
  
  **The waiting line.** A message that leaves the developer something new to do starts with one short line of its own, in the developer's language: "Waiting for you: <what they must do>", such as "Waiting for you: N1 walkthrough approval". This holds for every checkpoint above that waits for them, at every level, and for a permission prompt or a stop-list hit you tell them about. Orca shows a notification when your turn ends, with the start of your last message as its text, and you end a turn after every worker message: this line is what makes the one that waits for them read as a wait. The rest of the message follows on the next lines. A question you ask with a question tool needs no such line: the notification then shows the question. `sync.cjs` shows no notification of its own: the one the developer sees comes from the app you run in.
  
@@ -118,7 +118,7 @@ index cae1aa5..3692ee5 100644
        //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
        //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 5d1a32e..0c04352 100644
+index a5a20bd..8a029f9 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -6,7 +6,7 @@
@@ -145,10 +145,10 @@ index 5d1a32e..0c04352 100644
                                  state.js has been missing for 4 cycles, or sync.pid names another process
 +   node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
 +   node <hub>/sync.cjs --answered <id>...      mark page answers as handled (answers/<id>.json becomes <id>.done.json)
-    node <hub>/sync.cjs --once   one cycle, no lock
-    node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
-                                 something for the hub, printing one line each, after its time: a VERA message newer than state.js
-@@ -475,6 +477,8 @@ function waitForWorkers(now) {
+    node <hub>/sync.cjs --start  the loop as a process of its own, its output added to sync.log: returns once it runs (or one
+                                 already does); exit 1 when it ended at once. The hub starts it this way: an agent's command
+                                 tool can end what a command left behind, nohup and & included (Codex does)
+@@ -478,6 +480,8 @@ function waitForWorkers(now) {
      if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); process.exit(2); }
      const { workers, vera } = syncAppWorkers(S, []);
      const out = waitLines(S, workers, vera);
@@ -157,7 +157,7 @@ index 5d1a32e..0c04352 100644
      return process.stdout.write(out.length ? out.join("\n") + "\n" : "", () => process.exit(0)); // exit once a piped stdout has it all
    }
    // Replaced: wait.pid names the new wait, so exit 3. Ended from outside (it still owns wait.pid): exit 143, and the hub starts one again.
-@@ -506,6 +510,8 @@ function waitForWorkers(now) {
+@@ -509,6 +513,8 @@ function waitForWorkers(now) {
      if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); leave(2); }
      const { workers, vera } = syncAppWorkers(S, []);
      const out = waitLines(S, workers, vera);
@@ -166,7 +166,7 @@ index 5d1a32e..0c04352 100644
      if (out.length) return process.stdout.write(out.join("\n") + "\n", () => leave(0)); // exit once a piped stdout has it all
      setTimeout(tick, every);
    };
-@@ -514,7 +520,7 @@ function waitForWorkers(now) {
+@@ -517,7 +523,7 @@ function waitForWorkers(now) {
  
  // ---- end of the Claude app runtime ----
  
@@ -175,7 +175,7 @@ index 5d1a32e..0c04352 100644
  // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
  // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
  // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
-@@ -540,8 +546,270 @@ function focusWorker(req, res, id, token) {
+@@ -543,8 +549,270 @@ function focusWorker(req, res, id, token) {
    catch { focusing = false; end(502); }
  }
  
@@ -447,7 +447,7 @@ index 5d1a32e..0c04352 100644
  // live.js stay off HTTP, where a page on another port of this machine could read them.
  function serve() {
    const http = require("http");
-@@ -555,6 +823,8 @@ function serve() {
+@@ -558,6 +826,8 @@ function serve() {
      let rel, url;
      try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
      catch { res.writeHead(400).end(); return; }
@@ -456,7 +456,7 @@ index 5d1a32e..0c04352 100644
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -601,6 +871,12 @@ async function syncPrs(S, errors) {
+@@ -604,6 +874,12 @@ async function syncPrs(S, errors) {
  }
  
  function writeLive(live) {
@@ -469,7 +469,7 @@ index 5d1a32e..0c04352 100644
    const tmp = `${LIVE}.${process.pid}.tmp`;
    fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -620,7 +896,7 @@ async function syncOnce(withGh) {
+@@ -623,7 +899,7 @@ async function syncOnce(withGh) {
    if (S.runtime === "claude-app") {
      const prs = await readPrs();
      const { workers, vera } = syncAppWorkers(S, errors);
@@ -478,7 +478,7 @@ index 5d1a32e..0c04352 100644
      writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
      return S;
    }
-@@ -637,7 +913,7 @@ async function syncOnce(withGh) {
+@@ -640,7 +916,7 @@ async function syncOnce(withGh) {
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
    const workers = await syncWorkers(S, ps, discovered, errors);
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
@@ -487,7 +487,7 @@ index 5d1a32e..0c04352 100644
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
    return S;
-@@ -710,6 +986,10 @@ function unregister(S) {
+@@ -713,6 +989,10 @@ function unregister(S) {
  
  if (require.main !== module) {
    module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing

@@ -1,5 +1,5 @@
 "use strict";
-// The loop itself: the sync.pid guard, which knows this hub's sync by its path whatever locale the shell has and through a
+// The loop itself: --start, which leaves it running after the command that started it, the sync.pid guard, which knows this hub's sync by its path whatever locale the shell has and through a
 // link, a state.js that is missing for a moment, closed: true, the page server and the one
 // request on it that runs a command (the dashboard's "Open session"),
 // and the hub folder's line in vera-hubs, the list of open hubs the plugin's compaction hook reads.
@@ -10,7 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
-const { spawn, execFileSync } = require("node:child_process");
+const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { sleep, until } = require("./helpers.cjs");
 
 const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs");
@@ -190,6 +190,43 @@ test("POST /focus shows a live worker's worktree in Orca, and nothing a request 
   assert.strictEqual(await post(ok), 404, "a claude-app hub has no Orca worktree to show");
   assert.strictEqual(shown().length, 3, "no refused request ran the command");
   assert.strictEqual((await get(port, "/state.js", { "sec-fetch-site": "cross-site" })).status, 403, "the pages still refuse a cross-site read");
+});
+
+// Codex ends every process a command leaves behind when the command ends, nohup and & included, so a sync started that way
+// never wrote a cycle there. --start puts the loop in a session of its own, which ending the command's group does not reach.
+test("--start leaves the loop running after the command and its process group are gone, and logs to sync.log", { timeout: 30000 }, async t => {
+  const h = hub(t);
+  const env = { ...process.env, VERA_CYCLE_MS: "100", VERA_TRANSCRIPTS: path.join(h.dir, "transcripts") };
+  const command = spawn("sh", ["-c", `"${process.execPath}" "${path.join(h.dir, "sync.cjs")}" --start; sleep 60`], { env, detached: true });
+  h.kids.push(command);
+  let out = "";
+  command.stdout.on("data", d => { out += d; });
+  try {
+    await until("--start to print what it did", () => out.includes("\n"));
+    const pid = h.pid();
+    assert.strictEqual(out, `started sync (pid ${pid})\n`, "--start returns only once sync.pid names the loop");
+    const group = p => execFileSync("ps", ["-p", String(p), "-o", "pgid="], { encoding: "utf8" }).trim();
+    assert.strictEqual(group(pid), String(pid), "the loop leads a process group of its own");
+    process.kill(-command.pid, "SIGKILL"); // what Codex does to a command that ended
+    fs.rmSync(path.join(h.dir, "live.js"), { force: true });
+    await until("a cycle after the command was gone", () => fs.existsSync(path.join(h.dir, "live.js")));
+    assert.strictEqual(h.pid(), pid);
+    assert.ok(fs.existsSync(path.join(h.dir, "sync.log")), "the loop's output goes to sync.log");
+    // A second --start changes nothing, as a second loop does.
+    const again = execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--start"], { encoding: "utf8", env });
+    assert.strictEqual(again, `sync already running (pid ${pid})\n`);
+    assert.strictEqual(h.pid(), pid);
+  } finally { h.stop(); }
+  assert.strictEqual(h.pid(), 0);
+});
+
+test("--start says so and exits 1 when the loop ends before it runs, and points to its log", { timeout: 30000 }, async t => {
+  const h = hub(t);
+  fs.mkdirSync(path.join(h.dir, "sync.pid")); // the loop cannot write its pid there
+  const r = spawnSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--start"], { encoding: "utf8" });
+  assert.strictEqual(r.status, 1);
+  assert.strictEqual(r.stdout, `not started: the sync ended at once; its last output is in ${path.join(h.dir, "sync.log")}\n`);
+  assert.match(fs.readFileSync(path.join(h.dir, "sync.log"), "utf8"), /EISDIR/);
 });
 
 test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { timeout: 30000 }, async t => {

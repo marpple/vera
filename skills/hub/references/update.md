@@ -10,7 +10,7 @@ When `needs` in `state.js` already holds an `update:` entry, replace it with thi
 
 ## After the update
 
-A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session.
+A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
 
 An invocation after an update keeps this session's place in [handover.md](handover.md), "Who hands over". Invoked again, the hub starts or resumes on the new copy, and a resume carries it across the change (the templates, `protocolhash.cjs`).
 

@@ -207,8 +207,8 @@ test("README says what a hub does not support", () => {
 test("README says what to do when a hub is stuck, and restarts the sync without ending a process", () => {
   const stuck = section(readme(), "When something is stuck");
   const lines = stuck.split("\n").filter((l) => l.startsWith("- "));
-  assert.strictEqual(lines.length, 6, "When something is stuck section does not have one line for each of six cases");
-  for (const needle of ["`missing:`", "hub not updated", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
+  assert.strictEqual(lines.length, 7, "When something is stuck section does not have one line for each of seven cases");
+  for (const needle of ["`missing:`", "inside the sandbox", "hub not updated", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
     assert.ok(stuck.includes(needle), `When something is stuck section does not mention ${needle}`);
   }
   const one = (needle) => {

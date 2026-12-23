@@ -32,6 +32,11 @@ function why(r, tool) {
   return null;
 }
 
+// Codex runs a command in its sandbox unless the developer allows it outside; in there neither Orca nor GitHub answers,
+// whatever their state is. Codex sets one of these for a command it runs that way.
+const SANDBOXED = !!process.env.CODEX_SANDBOX || process.env.CODEX_SANDBOX_NETWORK_DISABLED === "1";
+const OUTSIDE = "this ran inside Codex's sandbox: run it again outside the sandbox";
+
 const missing = [];
 const found = {};
 
@@ -58,7 +63,7 @@ if (RUNTIME === "claude-app") {
     const repos = run("orca", ["repo", "list", "--json"]);
     if (!repos.ok) {
       const said = repos.out.trim().split("\n")[0];
-      missing.push(`Orca does not answer (${why(repos, "orca") || `orca repo list failed${said ? `: ${said}` : ""}`}) — open the Orca app if it is closed`);
+      missing.push(`Orca does not answer (${why(repos, "orca") || `orca repo list failed${said ? `: ${said}` : ""}`}) — ${SANDBOXED ? OUTSIDE : "open the Orca app if it is closed"}`);
     }
     const skill = run("orca", ["skills", "get", "orchestration"]);
     if (!skill.ok) missing.push(`the Orca orchestration skill is not available — run: orca skills install --skill orchestration`);
@@ -67,6 +72,7 @@ if (RUNTIME === "claude-app") {
 
 const auth = run("gh", ["auth", "status"]);
 if (auth.absent) missing.push("gh is not installed — install the GitHub CLI: https://cli.github.com");
+else if (!auth.ok && SANDBOXED) missing.push(`gh cannot check its login — ${OUTSIDE}`);
 else if (auth.hung) missing.push(`gh did not answer within ${TIMEOUT_MS} ms — check gh, then run: gh auth status`);
 else if (!auth.ok) missing.push("gh is not logged in — run: gh auth login");
 else found.gh = (auth.out.match(/account (\S+)/) || [, "logged in"])[1];

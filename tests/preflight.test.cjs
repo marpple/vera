@@ -63,6 +63,26 @@ test("orca app closed: tells to open the Orca app", () => {
   assert.ok(r.lines.some((l) => /^missing: .*orca: app not running.*open the Orca app/.test(l)), r.lines.join("\n"));
 });
 
+// Codex's sandbox lets no command reach the Orca app or GitHub, so both checks failed there with advice that could not
+// help: "open the Orca app if it is closed" and "gh auth login", with Orca open and gh logged in.
+test("inside Codex's sandbox: names the sandbox, not Orca or the login, as what to change", () => {
+  const blocked = {
+    orca: 'case "$1 $2" in "repo list") echo "orca: connect EPERM" >&2; exit 1 ;; "skills get") echo x ;; *) echo 1.4.256 ;; esac',
+    gh: "exit 1",
+  };
+  for (const env of [{ CODEX_SANDBOX: "seatbelt" }, { CODEX_SANDBOX_NETWORK_DISABLED: "1" }]) {
+    const r = run(blocked, env);
+    assert.strictEqual(r.code, 1);
+    assert.deepStrictEqual(r.lines, [
+      "missing: Orca does not answer (orca repo list failed: orca: connect EPERM) — this ran inside Codex's sandbox: run it again outside the sandbox",
+      "missing: gh cannot check its login — this ran inside Codex's sandbox: run it again outside the sandbox",
+    ]);
+  }
+  // Outside the sandbox the same failures keep their own advice, and a tool that is not installed is named as that in it.
+  assert.ok(run(blocked).lines.every((l) => !l.includes("sandbox")));
+  assert.match(run({ gh: null }, { CODEX_SANDBOX: "seatbelt" }).lines.join("\n"), /^missing: gh is not installed/);
+});
+
 test("orchestration skill missing: names it and the install command", () => {
   const r = run({ orca: 'case "$1 $2" in "skills get") exit 1 ;; *) echo 1.4.256 ;; esac' });
   assert.strictEqual(r.code, 1);

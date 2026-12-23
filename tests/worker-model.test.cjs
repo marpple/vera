@@ -48,7 +48,7 @@ test("the hub decides alone and only the developer's own words override it", () 
   assert.match(rule, /Read "The reviewer" before you start a reviewer\./);
   assert.match(rule, /- An Orca worker: `--model` and `--effort` as for any worker/);
   // The standing-choices question tells the developer who chooses; it offers no model to pick.
-  assert.match(start, /workers run `--agent claude`, and you choose each item's model and effort yourself \(\[worker-model\.md\]\(worker-model\.md\)\)/);
+  assert.match(start, /workers run the agent you run as \(`--agent claude`, or `--agent codex` when your own session is Codex\), and you choose each item's model and effort yourself \(\[worker-model\.md\]\(worker-model\.md\)\)\. A hub that recorded another agent keeps it/);
 });
 
 test("the choice stays within one step of the baseline, on one axis", () => {
