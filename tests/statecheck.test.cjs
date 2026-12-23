@@ -350,7 +350,7 @@ test("a field of an unmerged item that held a value in state.good.js of the same
   assert.deepStrictEqual(check(dir), [0, PLAN]);
 });
 
-// worker-model.md, "A replacement worker": the edit that writes the new worker's row takes the old one's approvals away.
+// worker-model.md, "A replacement worker": once the old worker is cleaned up, one edit takes its review and approvals away.
 const APPROVED = { reviewedDiff: HASH, walkDiff: HASH, walkApproved: "A2-w1", walkthrough: "A2-w1", pr: 12 };
 const approved = () => {
   const S = plan();
@@ -358,11 +358,8 @@ const approved = () => {
   S.workers = [{ item: "A2", tone: "support", dispatch: "ctx_1", path: "/w/a2" }];
   return S;
 };
-const replace = S => {
-  for (const w of S.workers) if (w.item === "A2") w.tone = "done";
-  const n = S.workers.push({ item: "A2", tone: "active", dispatch: "ctx_2", path: "/w/a2-2" });
-  Object.assign(item(S, "A2"), { status: "active", phases: 0, branch: `feat/a2-${n}` });
-};
+const clean = S => { for (const w of S.workers) if (w.item === "A2") w.tone = "done"; };
+const start = S => { S.workers.push({ item: "A2", tone: "active", dispatch: "ctx_2", path: "/w/a2-2" }); };
 const drop = (S, ...fields) => { for (const k of fields) delete item(S, "A2")[k]; };
 const gone = (...fields) => fields.map(k => `warn: A2: ${k} was ${JSON.stringify(k === "branch" ? "feat/a2" : APPROVED[k])} in state.good.js and is now empty`);
 // Runs one channel's script on a copy of `from`, then on what `change` makes of it, and gives the second run's warnings.
@@ -379,22 +376,31 @@ const warnsAfter = (channel, from, change) => {
 };
 
 for (const [name, channel] of [["Stable", "."], ["Canary", "canary"]]) {
-  test(`${name}: the approvals that went in the edit that added the item's new worker do not warn, and its branch still does`, () => {
-    const fields = Object.keys(APPROVED);
-    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { replace(S); drop(S, ...fields); }), []);
-    // The same edit writes the new worker's branch, so an empty one is a slip.
-    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { replace(S); drop(S, ...fields, "branch"); }), gone("branch"));
+  test(`${name}: the review and approvals of an item whose workers are all cleaned up go without a warning, and its branch does not`, () => {
+    const fields = Object.keys(APPROVED), after = (...edits) => { const S = approved(); for (const e of edits) e(S); return S; }, clear = S => drop(S, ...fields);
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { clean(S); clear(S); }), [], "in the edit that sets the row done");
+    assert.deepStrictEqual(warnsAfter(channel, after(clean), clear), [], "in an edit after it");
+    assert.deepStrictEqual(warnsAfter(channel, after(clean, clear), start), [], "when the new worker's row comes");
+    // The next worker's branch takes the place of the old one's, and a parked item keeps its own: an empty one is a slip.
+    assert.deepStrictEqual(warnsAfter(channel, after(clean), S => drop(S, ...fields, "branch")), gone("branch"));
+    // Parked: it goes on only with a new worker, which starts without these.
+    assert.deepStrictEqual(warnsAfter(channel, after(clean, S => { item(S, "A2").status = "todo"; }), clear), [], "parked");
   });
 
-  test(`${name}: a review or an approval lost with no new worker of the item still warns, also after an earlier replacement`, () => {
-    const fields = Object.keys(APPROVED);
+  test(`${name}: a review or an approval lost while a worker of the item is live still warns, also after an earlier replacement`, () => {
+    const fields = Object.keys(APPROVED), row = w => S => { S.workers.push(w); drop(S, "reviewedDiff"); };
     assert.deepStrictEqual(warnsAfter(channel, approved(), S => drop(S, ...fields)), gone(...fields));
-    // The same worker reopened under a new dispatch, and another item's first worker, are no new worker of this item.
-    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { S.workers[0].dispatch = "ctx_9"; drop(S, "reviewedDiff"); }), gone("reviewedDiff"));
-    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { S.workers.push({ item: "A3", tone: "active" }); drop(S, "walkDiff", "walkApproved"); }), gone("walkDiff", "walkApproved"));
-    // The replacement's own review and approval, lost later: its row is in the copy already.
+    // An added row is no replacement while the item's worker is live: its reviewer's, or a second one of the same worker.
+    assert.deepStrictEqual(warnsAfter(channel, approved(), row({ item: "A2", tone: "active", dispatch: "ctx_r" })), gone("reviewedDiff"), "a reviewer's row");
+    assert.deepStrictEqual(warnsAfter(channel, approved(), row({ item: "A2", tone: "support", dispatch: "ctx_9", path: "/w/a2" })), gone("reviewedDiff"), "the same worker twice");
+    assert.deepStrictEqual(warnsAfter(channel, approved(), row({ item: "A3", tone: "done" })), gone("reviewedDiff"), "another item's row");
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { S.workers = []; drop(S, "reviewedDiff"); }), gone("reviewedDiff"), "no row left");
+    // Blocked with its worker still there: it can go on with that worker, so its approvals count.
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { item(S, "A2").status = "blocked"; drop(S, "reviewedDiff"); }), gone("reviewedDiff"), "blocked");
+    // The replacement's own review and approval, lost later.
     const again = approved();
-    replace(again);
+    clean(again);
+    start(again);
     assert.deepStrictEqual(warnsAfter(channel, again, S => drop(S, "reviewedDiff", "walkDiff", "walkApproved")), gone("reviewedDiff", "walkDiff", "walkApproved"));
   });
 }
