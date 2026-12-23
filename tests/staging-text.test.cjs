@@ -84,8 +84,9 @@ test("only a confirmation of the stages writes the project file", () => {
   assert.match(answers[1], /^- \*\*A change to the spec or the cut\*\*, even with "go on" beside it: make it and estimate again\. Twelve PRs or fewer are one hub: .*Otherwise run the checks of "Cutting the stages" again, and show the whole message again/);
   assert.match(answers[2], /^- \*\*One hub is enough\*\*: write no project file/);
   assert.match(answers[3], /^- \*\*Anything else\*\*, a question or silence: not a confirmation\. Answer it, end with the choices again, and write nothing\.$/);
-  // Nothing is on disk while the stages wait, so a compaction leaves only the summary.
-  assert.match(answers[4], /^- \*\*A compaction before you acted on an answer\*\*: show the whole message again and wait\. A confirmation that only your summary holds is not one\.$/);
+  // Nothing is on disk while the stages wait. Claude Code 2.1.357 kept the message word for word through a compaction, and
+  // the sandbox hub went on from a "1" with every title in the project file; a runtime that keeps only a summary cannot.
+  assert.match(answers[4], /^- \*\*After a compaction\*\*, act on an answer only while you still hold the message you showed, word for word, and the developer's own answer\. Otherwise show the whole message again and wait: a confirmation that only your summary holds is not one\.$/);
   for (const a of answers.slice(1)) assert.doesNotMatch(a, /(?<!no )project file, and start|write the project file/, a);
 });
 

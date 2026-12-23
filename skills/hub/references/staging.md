@@ -50,7 +50,7 @@ Leave out what only you need: the C lines, the hub folders, and the project file
 - **A change to the spec or the cut**, even with "go on" beside it: make it and estimate again. Twelve PRs or fewer are one hub: say so, and go on as one. Otherwise run the checks of "Cutting the stages" again, and show the whole message again, with what changed right after the waiting line.
 - **One hub is enough**: write no project file, since a file left behind would offer a stage to every later session. Go on as one hub from [start.md](start.md), step 2, its question about the spec included. Record the answer, with the estimate it was given for, as an S line of `spec.md`, which step 5 writes into `state.js` as an `answered` decision.
 - **Anything else**, a question or silence: not a confirmation. Answer it, end with the choices again, and write nothing.
-- **A compaction before you acted on an answer**: show the whole message again and wait. A confirmation that only your summary holds is not one.
+- **After a compaction**, act on an answer only while you still hold the message you showed, word for word, and the developer's own answer. Otherwise show the whole message again and wait: a confirmation that only your summary holds is not one.
 
 ## The project file
 
