@@ -602,28 +602,42 @@ test("a held change that the worker changed since is new, and a committed one ca
   const r = await run(ctx, ["void", ctx.hub, "N1"]);
   assert.deepStrictEqual([r.code, r.out.split(",")[0]], [2, "refused: unit 2 is committed already"]);
   assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^ok: 1 commit/);
+  // A rebase gives the commit another tree with the same changed lines.
+  git(ctx.wt, "switch", "-q", "main"); write(ctx, "other.txt", "o\n"); git(ctx.wt, "add", "-A"); git(ctx.wt, "commit", "-qm", "base moved");
+  git(ctx.wt, "switch", "-q", "feat/x"); git(ctx.wt, "rebase", "-q", "main");
+  assert.match((await run(ctx, ["void", ctx.hub, "N1"])).out, /^refused: unit 2 is committed already/);
 });
 
 // In a sandbox neither ps nor the page answers: the page may be open, and its decision still counts.
 test("a page this command cannot reach is not taken for closed", async () => {
-  const ctx = setup(), refused = path.join(ctx.hub, "refused"), again = /this command cannot reach it: run it again outside the sandbox$/;
-  fs.mkdirSync(refused);
-  fs.writeFileSync(path.join(refused, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  write(ctx, "b.txt", "b\n");
-  await start(ctx);
-  const file = path.join(ctx.hub, "code-review", "N1", "record.json"), was = JSON.parse(fs.readFileSync(file, "utf8"));
-  const away = JSON.parse(JSON.stringify(was));
-  away.units[0].url = "http://localhost:1";
-  fs.writeFileSync(file, JSON.stringify(away));
-  const blind = { PATH: `${refused}:${ctx.PATH}`, ...PENDING };
-  for (const [args, first] of [[["read", ctx.hub, "N1"], /^pending: unit 1/], [["approve", ctx.hub, "N1"], /^refused: unit 1/], [["start", ctx.hub, "N1", ctx.wt], /^refused: unit 1/], [["stop", ctx.hub, "N1"], /^still open: N1 unit 1/]]) {
-    const { out } = await run(ctx, args, blind);
+  const again = /this command cannot reach it: run it again outside the sandbox$/;
+  const hidden = async () => {
+    const ctx = setup(), refused = path.join(ctx.hub, "refused");
+    fs.mkdirSync(refused);
+    fs.writeFileSync(path.join(refused, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    write(ctx, "b.txt", "b\n");
+    await start(ctx);
+    const file = path.join(ctx.hub, "code-review", "N1", "record.json"), was = fs.readFileSync(file, "utf8"), away = JSON.parse(was);
+    away.units[0].url = "http://localhost:1";
+    fs.writeFileSync(file, JSON.stringify(away));
+    return { ctx, blind: { PATH: `${refused}:${ctx.PATH}`, ...PENDING }, found: () => fs.writeFileSync(file, was) };
+  };
+  const a = await hidden(), hub = a.ctx.hub;
+  for (const [args, first] of [[["read", hub, "N1"], /^pending: unit 1/], [["approve", hub, "N1"], /^refused: unit 1/], [["start", hub, "N1", a.ctx.wt], /^refused: unit 1/], [["stop", hub, "N1"], /^still open: N1 unit 1/]]) {
+    const { out } = await run(a.ctx, args, a.blind);
     assert.match(out, first); assert.match(out, again);
   }
-  assert.match((await run(ctx, ["void", ctx.hub, "N1"], blind)).out, /^held: unit 1.*\nits page did not end: ask the developer to close that tab/);
-  fs.writeFileSync(file, JSON.stringify(was));
-  decide(ctx, { decision: "approved" });
-  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+  // Without any ps the same silence counts as gone, or a page that is gone would stay for good.
+  assert.match((await run(a.ctx, ["read", hub, "N1"], { PATH: path.join(hub, "none"), ...PENDING })).out, /^closed: unit 1/);
+  a.found();
+  decide(a.ctx, { decision: "approved" });
+  assert.match((await run(a.ctx, ["read", hub, "N1"])).out, /^approved: unit 1\n/);
+  // void says that the tab is still there, and notes they still leave in it are read with the hold.
+  const b = await hidden();
+  assert.match((await run(b.ctx, ["void", b.ctx.hub, "N1"], b.blind)).out, /^held: unit 1.*\nits page did not end: ask the developer to close that tab/);
+  decide(b.ctx, { decision: "annotated", message: "b.txt: no." });
+  await until("u1.json", () => onDisk(b.ctx, 1));
+  assert.match((await run(b.ctx, ["read", b.ctx.hub, "N1"])).out, /^held: unit 1.*\nmessage:\nb\.txt: no\.$/);
 });
 
 test("the hold rules: a change they ask for goes to the worker, and only a wait waits", () => {

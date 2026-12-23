@@ -143,7 +143,6 @@ test("a page this command cannot reach stays open, and its approval still wakes 
   assert.match((await ctx.run(["read", ctx.hub, "PLAN"], blind)).out, /^decision: pending \(round 1\): .*run it again outside the sandbox$/);
   assert.match((await ctx.run(["stop", ctx.hub, "PLAN"], blind)).out, /^still open: round 1's process runs/);
   assert.match((await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"], blind)).out, /^failed: round 1's page may still be open, .*run it again outside the sandbox$/);
-  // A machine that has no ps at all says the same every time: there the page counts as gone, and start goes on.
   fs.writeFileSync(open, was);
   ctx.decide("PLAN", { decision: "approved" });
   await until("the hub to be told", () => ctx.sent().length);
