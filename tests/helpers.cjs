@@ -78,7 +78,8 @@ const GIT_SETTINGS = {
   "apply.whitespace=fix": "[apply]\nwhitespace = fix\n",
   "apply.whitespace=error": "[apply]\nwhitespace = error\n",
   "submodule.recurse=true": "[submodule]\nrecurse = true\n",
-  "submodule.vendor.ignore=all": '[submodule "vendor"]\nignore = all\n',
+  "submodule.<name>.ignore=all": '[submodule "vendor"]\nignore = all\n[submodule "inner"]\nignore = all\n',
+  "diff.ignoreSubmodules=all": "[diff]\nignoreSubmodules = all\n",
 };
 GIT_SETTINGS["all, apply.whitespace=error"] = Object.values(GIT_SETTINGS).join(""); // the last value of a setting holds
 GIT_SETTINGS["all, apply.whitespace=fix"] = GIT_SETTINGS["all, apply.whitespace=error"] + GIT_SETTINGS["apply.whitespace=fix"];
@@ -121,15 +122,18 @@ function gitLab(t) {
     fs.rmSync(path.join(wt, "gone.txt"));
     fs.chmodSync(path.join(wt, "run.sh"), 0o755);
   };
-  // A submodule at vendor/ that the work moved to a new commit, the one it returns, with a change in it that is not committed.
+  // A submodule at vendor/, with one of its own at vendor/inner/, that the work moved to a new commit, the one it returns, with
+  // a change in it that is not committed.
   const vendor = () => {
-    const lib = path.join(root, "lib"), sub = path.join(wt, "vendor");
-    write({ "lib.txt": "v1\n" }, lib);
-    sh("git init -q -b main && git add -A && git commit -qm v1", lib);
-    sh("git -c protocol.file.allow=always submodule --quiet add ../lib vendor && git commit -qm vendor");
-    write({ "lib.txt": "v2\n" }, sub);
+    const submodule = "git -c protocol.file.allow=always submodule --quiet", sub = path.join(wt, "vendor");
+    for (const [name, more] of [["inner", ""], ["lib", `&& ${submodule} add ../inner && git commit -qm inner`]]) {
+      write({ [`${name}/file.txt`]: "v1\n" }, root);
+      sh(`git init -q -b main && git add -A && git commit -qm v1 ${more}`, path.join(root, name));
+    }
+    sh(`${submodule} add ../lib vendor && ${submodule} update --init --recursive && git commit -qm vendor`);
+    write({ "file.txt": "v2\n" }, sub);
     sh("git commit -qam v2", sub);
-    write({ "lib.txt": "not committed\n" }, sub);
+    write({ "file.txt": "not committed\n" }, sub);
     return sh("git rev-parse HEAD", sub).out.trim();
   };
   return { root, wt, hub, use, sh, write, tree, work, vendor };

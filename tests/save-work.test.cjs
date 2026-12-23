@@ -23,6 +23,7 @@ function given(skill) {
     aside: four.find((c) => c.includes("<files>")), back: four.find((c) => /^git (apply|stash pop)/.test(c)),
     split: fourteen.filter((c) => c.includes("--cached --binary") || c.startsWith("git apply -R")),
     status: three[0], leftover: three.find((c) => c.includes("--cached --binary")), older: three.find((c) => c.startsWith("mv ")),
+    inside: three.find((c) => c.includes(" submodule ")),
   };
 }
 const { text, ...cmd } = given("skills/hub");
@@ -119,14 +120,16 @@ test("a second run of a save does not empty the patch of the first", (t) => {
 test("a save has the new commit of a submodule in its patch and leaves the files in the submodule alone", (t) => {
   const bad = [];
   for (const [name, steps] of [...SAVES, ["cleanup", [cmd.leftover]]]) {
-    for (const setting of ["no setting", "submodule.recurse=true", "submodule.vendor.ignore=all"]) {
-      const lab = gitLab(t), commit = lab.vendor(), handoff = path.join(lab.hub, "handoff");
-      lab.write({ "app.txt": "changed\n" });
+    const lab = gitLab(t), commit = lab.vendor(), run = runIn(lab, "app.txt vendor");
+    for (const setting of Object.keys(GIT_SETTINGS)) {
+      lab.use("no setting");
+      lab.sh(`rm -f ${lab.hub}/handoff/* && git -C vendor checkout -qf ${commit}`);
+      lab.write({ "app.txt": "changed\n", "vendor/file.txt": "not committed\n" });
       lab.sh("git add -A");
       lab.use(setting);
-      steps.forEach(runIn(lab, "app.txt vendor"));
-      if (!fs.readFileSync(path.join(handoff, fs.readdirSync(handoff)[0]), "utf8").includes(`\n+Subproject commit ${commit}\n`)) bad.push(`${name}, ${setting}: not in the patch`);
-      if (fs.readFileSync(path.join(lab.wt, "vendor/lib.txt"), "utf8") !== "not committed\n") bad.push(`${name}, ${setting}: the file is lost`);
+      steps.forEach(run);
+      if (!lab.sh(`cat ${lab.hub}/handoff/*`).out.includes(`\n+Subproject commit ${commit}\n`)) bad.push(`${name}, ${setting}: not in the patch`);
+      if (fs.readFileSync(path.join(lab.wt, "vendor/file.txt"), "utf8") !== "not committed\n") bad.push(`${name}, ${setting}: the file is lost`);
     }
   }
   assert.deepStrictEqual(bad, []);
@@ -137,11 +140,12 @@ test("the cleanup finds a new file and a moved submodule that the user's setting
   const lab = gitLab(t), run = runIn(lab);
   lab.write(OWN);
   assert.deepStrictEqual(run(cmd.status), { code: 0, out: "", err: "" }, "only the allow list files are left: nothing to save");
+  assert.match(refs("skills/hub")("cleanup.md"), /only after step 3 saved the changes\. In a repo without submodules it is also right when step 3 printed nothing and `git -C <path> status --porcelain --untracked-files=all` lists only the two allow list files\./);
   lab.write({ "src/new.txt": "new\n" });
   lab.use("status.showUntrackedFiles=no");
   assert.strictEqual(run(cmd.status).out, "?? src/new.txt\n");
   lab.vendor();
-  lab.use("submodule.vendor.ignore=all");
+  lab.use("submodule.<name>.ignore=all");
   assert.strictEqual(run(cmd.status).out, " M vendor\n?? src/new.txt\n");
 });
 
@@ -160,18 +164,25 @@ test("a second cleanup of a branch keeps the leftover patch of the first", (t) =
   assert.match(read(patch), /stray\.txt/, "the newest has the name other steps look for");
 });
 
-test("the cleanup stops before it deletes files inside a submodule or a nested repo, which no patch holds", (t) => {
-  const lab = gitLab(t), run = runIn(lab), nested = gitLab(t);
+test("the cleanup stops before it deletes files inside a submodule or a nested repo, under any git setting", (t) => {
+  const lab = gitLab(t), run = runIn(lab), nested = gitLab(t), wrong = [];
+  const stops = () => /^.M /m.test(run(cmd.status).out) || (!!cmd.inside && ((r) => r.out !== "" || r.code !== 0)(run(cmd.inside)));
   lab.vendor();
-  lab.sh("git commit -qam moved");
+  lab.sh("git -C vendor checkout -q file.txt && git commit -qam moved");
   lab.write({ "app.txt": "changed\n" });
   assert.strictEqual(run(cmd.leftover).code, 0);
-  assert.strictEqual(run(cmd.status).out, "M  app.txt\n M vendor\n", "run again, the status shows what is not in the patch");
+  for (const work of ["", "echo x > vendor/new.txt", "echo x > vendor/inner/new.txt", "echo x > vendor/inner/file.txt", "git -C vendor/inner commit -qm x --allow-empty"]) {
+    lab.sh(work);
+    for (const name of Object.keys(GIT_SETTINGS)) { lab.use(name); if (stops() !== !!work) wrong.push(`${name}: ${work}`); }
+    lab.use("no setting");
+    lab.sh("git submodule --quiet foreach --recursive 'git checkout -q . && git clean -fdq'");
+  }
+  assert.deepStrictEqual(wrong, []);
   nested.write({ "nested/a.txt": "a\n" });
   nested.sh("git init -q && git add -A && git commit -qm a", path.join(nested.wt, "nested"));
   assert.strictEqual(runIn(nested)(cmd.leftover).code, 0);
   assert.match(fs.readFileSync(path.join(nested.hub, "handoff/feat-next.patch"), "utf8"), /^\+Subproject commit /m);
-  assert.match(text.cleanup, /`Subproject commit`[^.]* `M` in the second column[^.]* stop before step 4/);
+  assert.match(text.cleanup, /Also when there was nothing to save[^.]* `git -C <path> submodule [^\n]* Stop before step 4[^.]* `Subproject commit`[^.]* `M` in the second column/);
 });
 
 test("the leftover patch of the cleanup gives back the identical tree under any git setting", (t) => {
