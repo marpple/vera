@@ -1,5 +1,5 @@
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index 9de1644..fab2027 100644
+index 135362a..6162412 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -10,16 +10,16 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -26,7 +26,7 @@ index 9de1644..fab2027 100644
  
  When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
  
-@@ -93,7 +93,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
+@@ -127,7 +127,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
  
  - **The first screen stands alone**: a header line saying what this is, for whom, and when; a headline that states the point; what the reader must do, once, with how to answer; then one visual of the whole.
  - **Show it, then label it**: counts, a stage strip, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
@@ -37,7 +37,7 @@ index 9de1644..fab2027 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..2a772ad 100644
+index d873996..25a55c1 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -307,7 +307,7 @@ index 006f329..2a772ad 100644
  </style>
  </head>
  <body>
-@@ -185,27 +262,29 @@ const L10N = {
+@@ -186,27 +263,29 @@ const L10N = {
      waitReason: r => `입력 대기: ${r}`, wait: "입력 대기", waitMin: m => `입력 대기 ${m}분`,
      kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
      waitText: (id, w) => `작업자 ${id} 가 터미널에서 답을 기다립니다 (${w}).`, waitHow: "Orca 사이드바에서 그 작업자를 열어 답합니다.", waitHowApp: "앱 사이드바에서 그 작업자 세션을 열어 답합니다.",
@@ -344,7 +344,7 @@ index 006f329..2a772ad 100644
      hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
      levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
      hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
-@@ -227,8 +306,10 @@ const L10N = {
+@@ -229,8 +308,10 @@ const L10N = {
      waitReason: r => `Waiting for input: ${r}`, wait: "Waiting for input", waitMin: m => `Waiting for input ${m} min`,
      kWait: "Input", kNeed: "Your task", kDec: "Decision", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
      waitText: (id, w) => `Worker ${id} waits for an answer in its terminal (${w}).`, waitHow: "Open that worker in the Orca sidebar and answer.", waitHowApp: "Open that worker's session in the app sidebar and answer.",
@@ -357,7 +357,7 @@ index 006f329..2a772ad 100644
      mergeHow: id => `Reply "merge ${id}" in the hub chat.`, mergeHold: f => `${f}. Check in the hub chat before you approve.`, mergeGone: f => `${f}. Tell the hub: there is nothing left to approve.`, blockedHow: "Decide in the hub chat how to unblock it.",
      headAllMerged: (t, n) => n === 1 ? `${t}: the PR is merged` : `${t}: all ${n} PRs are merged`,
      headTodo: (t, o, n) => `${t}: ${o} has ${n} ${n === 1 ? "thing" : "things"} to do`, headNone: (t, o) => `${t}: ${o} has nothing to do right now`,
-@@ -239,16 +320,16 @@ const L10N = {
+@@ -241,16 +322,16 @@ const L10N = {
      waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
      syncDone: "Sync ended (done)", syncOff: "Live sync off", syncStale: m => `Live sync has been stopped for ${m} min`, syncLive: a => `Live · ${a}`, syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
      syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
@@ -378,7 +378,7 @@ index 006f329..2a772ad 100644
      hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
      levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
      hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
-@@ -265,7 +346,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
+@@ -267,7 +348,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
  const DEC = { open: "bad", watching: "watch", answered: "good" };
  const TONE = { active: "clay", support: "watch", done: "good" };
  const check = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
@@ -386,20 +386,22 @@ index 006f329..2a772ad 100644
  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
  const app = document.getElementById("app");
  const onMain = i => i.base === "main";
-@@ -278,7 +358,11 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
+@@ -283,9 +363,13 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
  const walkLink = i => walkHref(i) ? `<a href="${walkHref(i)}" target="_blank" rel="noopener">${T.walkLink}</a>` : "";
  // The developer approved round walkApproved; a later round means the code changed after that approval.
  const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i.walkApproved && !["walk", "merged"].includes(i.status);
--const statusOf = i => hubLed(i) ? [T.hubGoes, "clay"] : waitsApproval(i) ? [T.waitsMerge, "bad"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad"]
 +// live.js walkAsked (written only by a sync that takes walkthrough page requests; absent otherwise): a PR request for this
 +// round came from the page, and the hub has not answered it. A request approves nothing and the page can run a worker's
 +// code, so the item stays the developer's to-do, and its label says that the approval in the hub chat is what is left.
 +const asked = i => { const a = L && L.walkAsked && Object.hasOwn(L.walkAsked, i.id) && L.walkAsked[i.id]; return !!a && i.status === "walk" && typeof a.round === "string" && a.round === i.walkthrough && !hubLed(i); };
-+const statusOf = i => hubLed(i) ? [T.hubGoes, "clay"] : asked(i) ? [T.walkAsked, "bad"] : waitsApproval(i) ? [T.waitsMerge, "bad"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad"]
+ // The developer's words of a hold, and how to lift it. A blocked item stays "Blocked": how to unblock it is still theirs to say.
+ const held = i => T.heldHow(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
+-const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch"] : hubLed(i) ? [T.hubGoes, "clay"] : waitsApproval(i) ? [T.waitsMerge, "bad"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad"]
++const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch"] : hubLed(i) ? [T.hubGoes, "clay"] : asked(i) ? [T.walkAsked, "bad"] : waitsApproval(i) ? [T.waitsMerge, "bad"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad"]
    : ST[i.status] ? [T.st[i.status], ST[i.status]] : [T.st.todo, ST.todo];
  const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `#${esc(i.pr)}`) : "";
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
-@@ -296,6 +380,20 @@ const openSession = (id, sw) => {
+@@ -303,6 +387,20 @@ const openSession = (id, sw) => {
    return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
  };
  let CARDS = new Set(); // ids that have a card on the page
@@ -420,7 +422,7 @@ index 006f329..2a772ad 100644
  const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
  const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
  const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 60000)); };
-@@ -337,6 +435,8 @@ function load(file, global) {
+@@ -344,6 +442,8 @@ function load(file, global) {
    });
  }
  
@@ -429,7 +431,7 @@ index 006f329..2a772ad 100644
  async function tick() {
    const s = await load("state.js", "HUB_STATE");
    if (s) { raw = s; stateBroken = false; } else stateBroken = true;
-@@ -347,7 +447,7 @@ async function tick() {
+@@ -354,7 +454,7 @@ async function tick() {
    const l = await load("live.js", "HUB_LIVE");
    if (l === undefined) { L = null; liveMissing = true; } else if (l) { L = l; liveMissing = false; }
    const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
@@ -438,7 +440,7 @@ index 006f329..2a772ad 100644
  }
  
  function render() {
-@@ -404,22 +504,42 @@ function render() {
+@@ -411,22 +511,42 @@ function render() {
      const read = why && oldPr(p) ? ago(p.at) : "";
      return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
    };
@@ -464,8 +466,8 @@ index 006f329..2a772ad 100644
 -    ...openDecisions.map(d => ({ kind: T.kDec, text: `${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}`,
 -      opts: list(d.options).map(o => `<span class="opt ${o === d.recommend ? "rec" : ""}">${esc(o)}${o === d.recommend ? T.recommend : ""}</span>`).join(""),
 -      how: `${T.decHow}${list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : ""}` })),
--    ...walks.map(i => ({ kind: T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: T.walkHow })),
--    ...approvals.map(i => ({ kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: mergeStop(i) || T.mergeHow(esc(i.id)) })),
+-    ...walks.map(i => ({ kind: T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : T.walkHow })),
+-    ...approvals.map(i => ({ kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)) })),
 -    ...blockedAll.map(i => ({ kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow })),
 +    ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: S.runtime === "claude-app" ? T.waitHowApp : T.waitHow })),
 +    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => n.text).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
@@ -473,8 +475,8 @@ index 006f329..2a772ad 100644
 +      opts: optsOf(d).map(o => `<span class="opt chat">${esc(o)}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
 +      how: canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
 +      act: clickable(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `${esc(o)}${o === String(d.recommend) ? T.recommend : ""}`, rec: o === String(d.recommend), label: o, body: { option: o } })) }) : null })),
-+    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : T.walkHow, act: !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough }) }) : null })),
-+    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: mergeStop(i) || T.mergeHow(esc(i.id)), act: !mergeStop(i) && !changedAfter(i) && okId(i.id) && i.head && i.mergeAsked === i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
++    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough }) }) : null })),
++    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && !changedAfter(i) && okId(i.id) && i.head && i.mergeAsked === i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
 +    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
    ];
    const todoN = todo.length || (S.ask ? 1 : 0);
@@ -489,7 +491,7 @@ index 006f329..2a772ad 100644
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
    const signal = (w, item) => {
-@@ -457,9 +577,9 @@ function render() {
+@@ -464,9 +584,9 @@ function render() {
      const tone = sig ? sig[0] : inReview ? "watch" : "clay";
      const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
@@ -501,15 +503,15 @@ index 006f329..2a772ad 100644
    }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
    // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
    const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
-@@ -491,21 +611,22 @@ function render() {
+@@ -498,21 +618,22 @@ function render() {
      const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
      const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
      const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
 -    // The foot: the card's links, then its records.
--    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
+-    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && !["merged", "walk"].includes(i.status) && !waitsApproval(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
 -    return `<div class="node s-${hubLed(i) ? "hub" : esc(i.status)}${yours(i) ? " s-you" : ""}${ACT.has(i) ? " act" : ""} t-${tone}"${okId(i.id) ? ` id="i-${i.id}"` : ""}><div class="hd"><span class="id">${esc(i.id)} ${prLink(i)}</span><span class="st">${label}</span></div><div class="bd"><div class="t">${esc(i.title)}</div>${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
 +    const rail = Array.from({ length: 8 }, (_, k) => `<i class="${i.status === "merged" || k < i.phases ? "on" : ""}"></i>`).join("");
-+    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
++    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && !["merged", "walk"].includes(i.status) && !waitsApproval(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
 +    return `<div class="node s-${hubLed(i) ? "hub" : esc(i.status)}${yours(i) ? " s-you" : ""}${ACT.has(i) ? " act" : ""} t-${tone}"${okId(i.id) ? ` id="i-${i.id}"` : ""}><div class="hd"><span class="id">${esc(i.id)} ${prLink(i)}</span>${docs ? `<div class="links">${docs}</div>` : ""}</div><div class="bd"><span class="st">${label}</span><div class="t">${esc(i.title)}</div><div class="rail" aria-hidden="true">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
    };
 -  const rows = own.flatMap(l => l.items.map(i => {
@@ -537,7 +539,7 @@ index 006f329..2a772ad 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -514,14 +635,16 @@ function render() {
+@@ -521,14 +642,16 @@ function render() {
      return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
    }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
    const know = list(S.summary).slice(0, 3);
@@ -556,7 +558,7 @@ index 006f329..2a772ad 100644
    const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).slice(0, 6).map(r => refLink(r.href, r.label))];
    const sync = S.closed ? `<span class="pill idle">${T.syncDone}</span>`
      : liveMissing ? `<span class="pill idle">${T.syncOff}</span>`
-@@ -540,40 +663,74 @@ function render() {
+@@ -547,40 +670,74 @@ function render() {
    const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
    const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
    // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
@@ -645,7 +647,7 @@ index 006f329..2a772ad 100644
  
  tick();
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
-@@ -586,6 +743,46 @@ document.addEventListener("click", e => {
+@@ -593,6 +750,46 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
      .catch(() => { b.textContent = T.openFail; });
  });

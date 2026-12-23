@@ -57,6 +57,40 @@ Write every field the way you would say it to a colleague who was not here.
 - **Governing documents**: `refs` holds what this run obeys beyond `spec.md` and `protocol.md`: the repo's `AGENTS.md`/`CLAUDE.md`, the product or design document the spec was written from, a ticket. `{ label, href }`, the label saying what the document is ("Repo rules"), the href `https://…` (the file on GitHub: `https://github.com/<repo>/blob/main/<path>`) or a path inside the hub folder. Add one when a decision or a review finding cites a rule the list lacks.
 - **Dependencies across lanes**: `after: ["N3"]` on the dependent item, so its card links to the one it waits for. Keep it true when an item is split or dropped.
 
+## When an answer arrives
+
+The developer answered and looks at the page: it must not ask them again while you work on the answer. So the order is always the same, for an answer from the chat, a question tool, Plannotator, or a page:
+
+1. Do only the checks that say whether the answer counts: the hub check ([SKILL.md](../SKILL.md), "When the answer comes"), the `read` of [approvals.md](approvals.md) or [code-review.md](code-review.md), the changed-lines hash of a walkthrough. One that does not count changes nothing below: ask again.
+2. Write it into `state.js`, in one edit: the row below; for an answer that goes to a worker, the item's `reply`, the exact text you are about to send it; a `log` line that says what they decided and where (the page, Plannotator, the chat), `ask` and `summary` as they are now, and `updatedAt`. Run `statecheck.cjs`.
+3. Do what the answer sets off: the `reply`, the `send`, the merge, the workers that can start.
+4. Update `state.js` again with what that changed, as after every event. `reply` and `askId` stay until the text has gone out, and then go together.
+
+| The answer | The edit before you act |
+|---|---|
+| A decision, `PLAN` included | `answered`, with their words as `answer`; the `waiting` of an item it held removed |
+| A change before its commit (`CODE-<item-id>`), approved or sent back | the decision `answered`, the item's `waiting` removed |
+| A walkthrough, approved or sent back | the item's fields as [walkthrough.md](walkthrough.md), "The answer", lists them |
+| A merge approval | the item's `mergeApproved`: its `reviewedDiff`. The page then shows that the hub carries on |
+| An answer taken back | what the answer had set, undone: its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk` with the `waiting`, `walkApproved`, and `walkDiff` it had before. In the same edit what they want instead: a change is the answer of its own row, sent back, with no `hold`; a wait is the row below. Then set the page's decision aside with the `void` of [approvals.md](approvals.md) or [code-review.md](code-review.md) |
+| "Hold it", "wait until tomorrow" about an item, whether or not they had answered | the item's `hold`: their words. Only a wait sets it |
+| They lift a hold | `hold` removed. What they approve with the same words is an answer of its own row |
+| A comment on a merge that asks for a change | item `pr`, phases 6, `mergeApproved` removed |
+| Park or drop | the item in the on-hold lane, `todo`, with its reason ([cleanup.md](cleanup.md), "Parking or dropping an item"); `waiting`, `mergeApproved`, and `hold` removed |
+| A `needs` row they did | the row removed |
+| How to unblock an item | the item in the status it goes on in (`active`, `pr`), and an `ext` that says what you do now; `blocked` again when that did not work |
+
+A question of theirs is no answer: the to-do stays open while you reply.
+
+**`hold` stops the item** at every level, `high` included: while it is set, send its worker nothing that goes on with the work, and merge nothing of it. An answer that has already gone out cannot be taken back this way: tell the worker, or say that the merge ran.
+
+**Cut off between 2 and 3.** After a resume or a compaction, look at every item with no `hold` for these marks:
+
+- **`reply` is set**: that text may not have reached the worker. Look before you send, since a worker that gets it twice does the work twice: its last output (`orca orchestration worker-read --dispatch <id>`; on the Claude app, `list_events`) and the messages after it, and for a `COMMIT: <tree>` whether that tree is in `git -C <worktree path> log --format=%T origin/<base>..HEAD`, which means that it committed. Never look with `codereview.cjs start`: it would open a review of what the worker does now. It has the text: remove `reply` and `askId`, and the `pendingRebase` that the text carried. It does not: send it now, then remove them.
+- **`askId` is set, with no `reply`**, and nothing of the item waits for the developer (no `waiting`, no open decision that names it, not in `walk`): an answer may be missing. Read the ask and your last log lines about the item, and answer it as they say.
+- **`mergeApproved` is set** on a `ready` item. It equals `reviewedDiff`: first `gh pr view <n> --json state,mergeCommit`, whose `MERGED` means that the merge ran: record it and clean up. Otherwise go on with that merge as [merging.md](merging.md) says, the preflight first, with no new question. It does not: the lines changed after the approval, so it approves nothing. Remove it and ask again.
+- **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
+
 ## archive.js
 
 On a resume and after a compaction, `scripts/archive.cjs` moves history you no longer edit from `state.js` to `<hub>/archive.js` (`window.HUB_ARCHIVE`), so the file you read whole stays small. It moves every field of a merged item with no live worker except `id`, `title`, `status`, `phases`, `pr`, `repo`, and `after` (that stub keeps its place in its lane), each answered decision whose `items` are all such items, and the `done` worker rows of those items (the rows of an item still in work stay: a replacement worker is chosen from them, [worker-model.md](worker-model.md)). The dashboard and the walkthrough pages draw the two files as one, so nothing on them changes. It moves nothing while `dashboard.html`, `walkthrough.html`, or `sync.cjs` in the hub folder is a copy from before `archive.js` (a skill update you have not resumed under yet), since that copy would drop what moved: its `ok: nothing moved` line names the file, and the next resume copies the templates.
@@ -70,7 +104,7 @@ On a resume and after a compaction, `scripts/archive.cjs` moves history you no l
 When "Checking `state.js`" in [SKILL.md](../SKILL.md) sends you here, copy back the newest copy that is there: `state.good.js`, else `state.good.1.js`, else `state.good.2.js` (`cp <hub>/state.good.js <hub>/state.js`). Then:
 
 1. Tell the developer that you copied it back.
-2. Ask the developer again for every approval or answer that the copy does not show: only `state.js` records them.
+2. Ask the developer again for every approval or answer that the copy does not show: only `state.js` records them. The copy may also come from before they took something back, so remove every `mergeApproved` and ask for that merge again, and keep a hold that `log` or this session tells you of.
 3. Reconcile the copy as the Resume bullet with `run-use` in SKILL.md does: the workers, the open PRs, the state of the PR of each item in `pr` or `ready` (`gh pr view <n> --json state`: a PR merged since the copy is merged), and the messages after its `lastMsgId` (`lastMsgAt` on the Claude app). Then redo the edit of the event you were handling.
 4. Run the check again.
 

@@ -179,6 +179,7 @@ const L10N = {
     stage: { todo: "대기", active: "작업 중", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
     msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
+    onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
     waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
     walkLink: "워크스루 보기", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
     justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
@@ -221,6 +222,7 @@ const L10N = {
     stage: { todo: "Waiting", active: "Working", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
     msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
     dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
+    onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
     waitsMerge: "Waiting for merge OK", needWalk: "Needs walkthrough", needReview: "Needs review",
     walkLink: "Walkthrough", openPr: "Open PR", specLink: "Task spec", specDoc: "Feature spec", protocolDoc: "Worker protocol",
     justNow: "just now", minAgo: m => `${m} min ago`, hAgo: (h, m) => `${h} h ${m} min ago`,
@@ -272,13 +274,18 @@ const onMain = i => i.base === "main";
 const waitsApproval = i => i.status === "ready" && onMain(i) && !i.walkPending && !i.reviewPending;
 // state.js autonomy: "very-low" (as low for everything below; only the header names it), "low" (default), "medium" (the hub carries walkthroughs on), "high" (it also merges ready PRs on main).
 let LEVEL = "low";
-const hubLed = i => (LEVEL !== "low" && i.status === "walk") || (LEVEL === "high" && waitsApproval(i));
+// mergeApproved: the reviewed lines the developer approved the merge of (state.js). A new review ends it.
+const mergeGiven = i => !!i.mergeApproved && i.mergeApproved === i.reviewedDiff;
+// hold: the developer stopped the item (state.js), so the hub carries nothing of it on, at any level, until they lift that in the chat.
+const hubLed = i => !i.hold && ((LEVEL !== "low" && i.status === "walk") || (waitsApproval(i) && (LEVEL === "high" || mergeGiven(i))));
 const yours = i => waitsApproval(i) && !hubLed(i);
 const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthrough || "")) ? `walkthrough.html?w=${i.walkthrough}#${step}` : "";
 const walkLink = i => walkHref(i) ? `<a href="${walkHref(i)}" target="_blank" rel="noopener">${T.walkLink}</a>` : "";
 // The developer approved round walkApproved; a later round means the code changed after that approval.
 const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i.walkApproved && !["walk", "merged"].includes(i.status);
-const statusOf = i => hubLed(i) ? [T.hubGoes, "clay"] : waitsApproval(i) ? [T.waitsMerge, "bad"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad"]
+// The developer's words of a hold, and how to lift it. A blocked item stays "Blocked": how to unblock it is still theirs to say.
+const held = i => T.heldHow(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
+const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch"] : hubLed(i) ? [T.hubGoes, "clay"] : waitsApproval(i) ? [T.waitsMerge, "bad"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad"]
   : ST[i.status] ? [T.st[i.status], ST[i.status]] : [T.st.todo, ST.todo];
 const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `#${esc(i.pr)}`) : "";
 // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
@@ -411,8 +418,8 @@ function render() {
     ...openDecisions.map(d => ({ kind: T.kDec, text: `${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}`,
       opts: list(d.options).map(o => `<span class="opt ${o === d.recommend ? "rec" : ""}">${esc(o)}${o === d.recommend ? T.recommend : ""}</span>`).join(""),
       how: `${T.decHow}${list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : ""}` })),
-    ...walks.map(i => ({ kind: T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: T.walkHow })),
-    ...approvals.map(i => ({ kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: mergeStop(i) || T.mergeHow(esc(i.id)) })),
+    ...walks.map(i => ({ kind: T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : T.walkHow })),
+    ...approvals.map(i => ({ kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)) })),
     ...blockedAll.map(i => ({ kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow })),
   ];
   const todoN = todo.length || (S.ask ? 1 : 0);
@@ -492,7 +499,7 @@ function render() {
     const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
     const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
     // The foot: the card's links, then its records.
-    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
+    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && !["merged", "walk"].includes(i.status) && !waitsApproval(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node s-${hubLed(i) ? "hub" : esc(i.status)}${yours(i) ? " s-you" : ""}${ACT.has(i) ? " act" : ""} t-${tone}"${okId(i.id) ? ` id="i-${i.id}"` : ""}><div class="hd"><span class="id">${esc(i.id)} ${prLink(i)}</span><span class="st">${label}</span></div><div class="bd"><div class="t">${esc(i.title)}</div>${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   const rows = own.flatMap(l => l.items.map(i => {

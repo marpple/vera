@@ -580,7 +580,7 @@ function outstanding() {
 function walkAsked(S) {
   const asked = {};
   const items = ["low", "very-low"].includes(S.autonomy || "low") ? arr(S.lanes).flatMap(l => arr(l.items))
-    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending) : [];
+    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending && !i.hold) : [];
   if (!items.length) return asked;
   let mail = [];
   try { mail = messages(); } catch {}
@@ -598,10 +598,10 @@ function feedback(wait) {
   if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) { notice(answers); for (const m of walk) hear(MAIL, m.id); for (const a of answers) hear(ANSWERS, a.id); return console.log(JSON.stringify([...walk, ...answers])); }
   setTimeout(() => feedback(true), 1500);
 }
-// A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before.
+// A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before, not on hold.
 function walkReady(s, i, d) {
   const pass = rows(d.review).at(-1);
-  return ["low", "very-low"].includes(s.autonomy || "low") && !i.pr && i.status === "walk" && !i.walkApproved && !!i.reviewedDiff &&
+  return ["low", "very-low"].includes(s.autonomy || "low") && !i.pr && i.status === "walk" && !i.hold && !i.walkApproved && !!i.reviewedDiff &&
     pass?.verdict === "PASS" && String(i.reviewHead || "").startsWith(d.head) && String(pass.head || "").startsWith(d.head);
 }
 // The items whose walkthrough row takes an approval, for the dashboard: a round the sync would refuse gets no button.
@@ -731,9 +731,11 @@ function todoFor(s, kind, ref) {
   const i = (kind === "blocked" ? itemsOf(s) : rows(s.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items))).find(x => x.id === ref);
   if (!i) return null;
   if (kind === "blocked") return i.status === "blocked" ? { i } : null;
+  if (i.hold) return null; // the developer stopped it, and lifts that in the chat
   if (kind === "walk") return i.status === "walk" && ["low", "very-low"].includes(level) && typeof i.walkthrough === "string" ? { i } : null;
   // mergeAsked: the head the hub's approval message was about. Without it, or after the head moved, there is nothing to approve yet.
-  if (kind === "merge") return i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head && i.mergeAsked === i.head ? { i } : null;
+  // mergeApproved: the reviewed lines whose merge the developer approved already: the hub is merging them.
+  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head && i.mergeAsked === i.head ? { i } : null;
   return null;
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.

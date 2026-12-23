@@ -83,6 +83,9 @@ if (it.base !== main) {
   const parent = items.find(i => i !== it && it.base && i.branch === it.base);
   no.push(parent ? `${id} is stacked on ${parent.id}: its base is ${it.base}, not ${main}` : `its base is ${it.base || "not set"}, not ${main}`);
 }
+if (it.hold) no.push(`${id} is on hold: ${typeof it.hold === "string" ? it.hold : "the developer asked to wait"}`);
+// Below high the developer approves each merge, for exactly the reviewed lines; at high the passing preflight is the approval.
+if (forMerge && state.autonomy !== "high" && it.mergeApproved !== it.reviewedDiff) no.push(it.mergeApproved ? `mergeApproved of ${id} is for other lines than the reviewed ones: the approval came before they changed, so ask again` : `${id} has no mergeApproved: the developer has not approved this merge, or took it back`);
 if (!Number.isInteger(it.pr) || it.pr < 1) no.push(`${id} has no pr number`);
 if (typeof it.branch !== "string" || !it.branch) no.push(`${id} has no branch`);
 if (no.length) say(1, "refused", no);

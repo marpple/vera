@@ -1153,6 +1153,8 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(decision, /\| `closed:` \| The page ended without a decision\. That is not an approval/);
   assert.match(decision, /\| `changed:` \| The worktree changed after it was shown, so nothing is approved/);
   assert.match(decision, /Silence, "looks good" about something else, an answer to another question, and a closed page are not approvals/);
+  // Written after the reply, the page still asked for an approval they had given.
+  assert.match(decision, /Before a reply that ends the wait, set the `CODE-<item-id>` decision `answered` with the developer's words \(or "approved in the page"\) and clear `waiting`/);
   // In a sandbox hub, seven decided pages stayed open as tabs beside the dashboard.
   assert.match(decision, /After each reply, close that unit's tab when you opened one \(`orca tab close --page <the page id that tab create printed>`/);
   const every = section(text, "Every commit approved");
@@ -1161,7 +1163,7 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(every, /do not review, approve, or merge the item\. Send the worker `UNCOMMIT: <the first sha>`, with `reply --id <askId>` when the item's `askId` is set \(it waits on its "ready for review" ask; clear `askId`\) and with `send` when it is not:/);
   const change = section(text, "When the level changes, and cleanup");
   assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run `codereview\.cjs stop <hub>`, then `codereview\.cjs leave <hub> <item-id> <worktree path> origin\/<base>` for each item that has a worker/);
-  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*: an item whose `reply` is still set was cut off around that reply: \[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3"\./);
   // Lowered first, the hub would answer the worker's next ask with a plain COMMIT, and the unread commit would come back.
   assert.match(change, /\*\*From `very-low`\*\*: before you set the new level anywhere, run/);
   assert.match(change, /the level stays `very-low` until that commit is read: do "Every commit approved" for it, then run `leave` again/);
@@ -1169,7 +1171,7 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(change, /\*\*To `very-low`\*\*[^\n]*together with the whole text of protocol rule 14[^\n]*codereview\.cjs accept/);
   assert.match(read(path.join(refDir, "splitting.md")), /plus, at `very-low`, items with an open `CODE-<item-id>` decision/);
   assert.match(change, /\*\*From `very-low`\*\*[^\n]*reply `COMMIT` with no tree/);
-  assert.match(change, /\*\*After a resume or a compaction\*\*: for each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first[^\n]*Otherwise run `start` again/);
+  assert.match(change, /\*\*After a resume or a compaction\*\*:[^\n]*For each open `CODE-<item-id>` decision run `codereview\.cjs read <hub> <item-id>` first[^\n]*Otherwise run `start` again/);
   const skill = read(path.join(skillDir, "SKILL.md"));
   assert.match(skill, /\| `ask` "review before commit", or a message "<item-id>: code review decided" \(only at `very-low`\) \| \[references\/code-review\.md\]/);
   assert.match(skill, /\n0\. At `very-low`: `codereview\.cjs check` first/);
@@ -1177,6 +1179,53 @@ test("the hub shows each change, replies COMMIT only for a recorded approval, an
   assert.match(read(path.join(refDir, "walkthrough.md")), /At `very-low`, then run `codereview\.cjs check`/);
   assert.match(read(path.join(refDir, "merging.md")), /at `very-low`, for which `codereview\.cjs check` with `origin\/<branch>` as its head prints `ok:`/);
   assert.match(read(path.join(refDir, "cleanup.md")), /At `very-low`, first `node <skill folder>\/scripts\/codereview\.cjs stop <hub> <item-id>`/);
+});
+
+// The page kept asking for an approval while the hub already worked on it: state.js was written after the reply or the
+// merge, and a merge that first updates its branch waits minutes for the checks (2026-12-23).
+test("an answer goes into state.js before anything it sets off, and one cut off in between is sent on a resume", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const rule = skill.split("\n").find((l) => l.startsWith("**The dashboard first.**"));
+  assert.match(rule, /into `state\.js` before the `reply`, `send`, merge, or new worker it sets off, from a page, Plannotator, or the chat alike/);
+  // The reconcile looks at messages, and a cut-off answer has none left to handle: the items are looked at on their own. It is
+  // a bullet of its own because claude-app.md replaces the one before it.
+  assert.match(skill, /\n   - Finish what a cut left half done: the marks of dashboard\.md, "Cut off between 2 and 3"\.\n/);
+  const arrives = section(read(path.join(refDir, "dashboard.md")), "When an answer arrives");
+  const order = ["1. Do only the checks", "2. Write it into `state.js`, in one edit", "3. Do what the answer sets off", "4. Update `state.js` again"].map((s) => arrives.indexOf(s));
+  assert.ok(order.every((i) => i > 0) && order.join() === [...order].sort((a, b) => a - b).join(), String(order));
+  assert.match(arrives, /`reply` and `askId` stay until the text has gone out, and then go together/);
+  assert.match(arrives, /\| A merge approval \| the item's `mergeApproved`: its `reviewedDiff`\./);
+  assert.match(arrives, /the item's `reply`, the exact text you are about to send it/);
+  assert.match(arrives, /\*\*`reply` is set\*\*: that text may not have reached the worker\. Look before you send/);
+  // An approval taken back, or given for lines that changed since, must not be merged by a session that no longer knows why.
+  assert.match(arrives, /\*\*`mergeApproved` is set\*\* on a `ready` item\. It equals `reviewedDiff`: [^\n]*go on with that merge[^\n]*It does not: [^\n]*it approves nothing\. Remove it and ask again\./);
+  assert.match(arrives, /\| An answer taken back \|[^\n]*its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk`[^\n]*a change is the answer of its own row, sent back, with no `hold`; a wait is the row below\. Then set the page's decision aside with the `void`/);
+  // Their "rename it first" once left the item on hold: no button on any page, and nothing sent to the worker.
+  assert.match(arrives, /\| "Hold it", "wait until tomorrow" about an item, whether or not they had answered \| the item's `hold`: their words\. Only a wait sets it \|/);
+  assert.match(arrives, /\*\*`hold` stops the item\*\* at every level, `high` included/);
+  assert.match(arrives, /look at every item with no `hold` for these marks:/);
+  // `start` opens a review of the work the worker has begun since, so it cannot tell whether the commit was made.
+  assert.match(arrives, /for a `COMMIT: <tree>` whether that tree is in `git -C <worktree path> log --format=%T origin\/<base>\.\.HEAD`[^\n]*Never look with `codereview\.cjs start`/);
+  assert.match(arrives, /- \*\*`askId` is set, with no `reply`\*\*, and nothing of the item waits for the developer/);
+  assert.match(arrives, /first `gh pr view <n> --json state,mergeCommit`, whose `MERGED` means that the merge ran: record it and clean up/);
+  assert.match(arrives, /- \*\*An item in the on-hold lane whose worker row is not `done`\*\*/);
+  assert.match(arrives, /\| How to unblock an item \| the item in the status it goes on in/);
+  const ref = (name) => read(path.join(refDir, name));
+  assert.match(ref("merging.md"), /\*\*Taken back\.\*\*[^\n]*Before you do anything else, `approval\.cjs void` included, remove `mergeApproved` and write their words into the item's `hold`[^\n]*At `high`, where no approval is recorded, `hold` alone stops the merge\.[^\n]*below `high` only what still has `mergeApproved`/);
+  // One order for both kinds of page: a cut after the void must not leave the recorded answer standing.
+  for (const [f, cmd] of [["approvals.md", "approval"], ["code-review.md", "codereview"]]) assert.match(ref(f), new RegExp(`first undo in \`state\\.js\` what the (?:decision|approval) had set \\([^\\n]*\\), then run \`${cmd}\\.cjs void`), f);
+  assert.match(ref("code-review.md"), /remove its item's `waiting`, and set its `reply` to `COMMIT`, and then reply `COMMIT` with no tree/);
+  assert.match(ref("cleanup.md"), /First `state\.js` \([^\n]*remove its `waiting`, `mergeApproved`, and `hold`/);
+  assert.match(ref("merging.md"), /Ask for approval only for an item that is `ready` [^\n]*and that has no `hold` and no `walkPending` or `reviewPending`/);
+  assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold` or a `reply` of `CODE-CHANGES`, you were cut off before `void`: run it now/);
+  for (const say of [/clear `walkPending` [^\n]*and set the item's `reply`; then reply `APPROVED`/, /and the item's `reply`\. Then reply `CHANGES:/]) assert.match(ref("walkthrough.md"), say);
+  const answer = section(read(path.join(refDir, "walkthrough.md")), "The answer");
+  assert.match(answer, /Then `state\.js`, before the reply[^\n]*item `active`, phases 5[^\n]*; then reply `APPROVED: open the PR`/);
+  assert.match(answer, /- \*\*Changes\*\*: first item `active`[^\n]*Then reply `CHANGES: /);
+  const approval = section(read(path.join(refDir, "merging.md")), "Approval");
+  assert.match(approval, /\*\*Recorded before the merge\.\*\* An approval that counts goes into `state\.js` before anything else, the preflight you run again included/);
+  assert.match(approval, /When you ask for the merge again for any reason, remove it in the edit that goes with your message/);
+  assert.match(read(path.join(refDir, "approvals.md")), /What it decides goes into `state\.js` first, and only then to a worker or into a merge/);
 });
 
 test("Plannotator is offered at every level but high when it is missing, and installed only on an explicit yes", () => {
@@ -1215,7 +1264,7 @@ test("a worker waits for the hub's answer with its turn open, and the hub still 
   const loop = skill.split("## Loop: each time Orca or the developer wakes you")[1];
   const lines = loop.split("\n");
   const line = start => lines.find(l => l.startsWith(start));
-  assert.match(line("- Clear `askId`"), /^- Clear `askId` in the same `state\.js` edit as every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
+  assert.match(line("- Clear `askId`"), /^- Clear `askId`, and the item's `reply` with it, in the `state\.js` edit right after every `reply --id <askId>`, whichever reference sends the reply and whatever it says \(`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`\): an `askId` that is set means an ask you have not replied to\.$/);
   const wait = line("- On Orca, a worker that waits on your answer inside its `ask` needs nothing from you until the answer");
   assert.ok(wait, "no bullet for a worker that waits");
   assert.match(wait, /a worker that waits on your answer inside its `ask` needs nothing from you until the answer: send it no `WAIT` and no other message that only tells it to keep waiting\. It waits inside `orca orchestration ask --resume` with its turn open \(protocol rule 8\), so Orca has no stopped worker to report to you, and your `reply --id <askId>` reaches it as that command's output\./);

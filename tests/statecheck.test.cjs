@@ -309,6 +309,8 @@ test("a saved copy of another run, such as the template's sample, refuses no ite
 
 // Each warning by what makes it: a change to the plan, and the lines it adds after the first.
 const WARNS = [
+  ["a merge approval for other lines", S => { const i = item(S, "A2"); i.reviewedDiff = "a".repeat(40); i.mergeApproved = "b".repeat(40); }, "warn: A2: mergeApproved is not its reviewedDiff, so it approves nothing and the page asks for the merge: remove it and ask again, and never copy the new hash into it"],
+  ["a merge approval for its reviewed lines", S => { const i = item(S, "A2"); i.reviewedDiff = i.mergeApproved = "a".repeat(40); }],
   ["a ready item without reviewedDiff", S => Object.assign(item(S, "A1"), { status: "ready", phases: 7 }), "warn: A1: it is ready with no reviewedDiff, and reviewPending is not set"],
   ["a ready item without reviewedDiff, with reviewPending", S => Object.assign(item(S, "A1"), { status: "ready", phases: 7, reviewPending: true })],
   ["walkApproved without walkDiff", S => { item(S, "A1").walkApproved = "A1-w2"; }, "warn: A1: walkApproved is set, and walkDiff is empty"],
