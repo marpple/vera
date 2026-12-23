@@ -1219,7 +1219,8 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(ref("merging.md"), /Ask for approval only for an item that is `ready` [^\n]*and that has no `hold` and no `walkPending` or `reviewPending`/);
   assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now/);
   // A change that was sent back has its decision answered, so the check of the open ones missed it (#245).
-  assert.match(ref("code-review.md"), /- \*\*A `reply` that starts with `CODE-CHANGES`, after a resume or a compaction\*\*:[^\n]* this item's is `answered`\. Run `codereview\.cjs read <hub> <item-id>` for it too, before you go on with the `reply`\. On `approved:` or `pending:`[^\n]*: run `void`\.[^\n]*run no `start` here, whatever the line says/);
+  assert.match(ref("code-review.md"), /- \*\*A `reply` that starts with `CODE-CHANGES`, after a resume or a compaction\*\*:[^\n]* this item's is `answered`\. Run `codereview\.cjs read <hub> <item-id>` for it too, before you go on with the `reply`\. On `approved:` or `pending:`[^\n]*: run `void`\.[^\n]*run no `start` here, whatever the line says, and go on with the `reply`\. Notes after `message:` that the `reply` lacks go into it before you send it\./);
+  assert.match(arrives, /It has the text: remove `reply` and `askId`[^\n]*When it has asked again since, `askId` is the new ask's: keep it\./);
   // The worker asked again: void would close the page the developer was just given, or set a new approval aside.
   assert.match(ref("code-review.md"), /- \*\*The same `reply` beside an open `CODE-<item-id>` decision\*\*:[^\n]*Remove the `reply`, keep `askId`, which is the new ask's, and do only the check of an open decision\./);
   // A compaction skips the rest of step 1, where a resume finds the marks.
