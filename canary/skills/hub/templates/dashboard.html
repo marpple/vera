@@ -15,45 +15,45 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --display: "DIN Condensed", "Arial Narrow", var(--sans);
-  --r-xs: 2px; --r-sm: 3px; --r-md: 3px; --r-lg: 4px; --r-full: 999rem;
+  --r-ctl: 2px; --r-full: 999rem; --perf: #64665d;
 }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 /* a section is a strip of one long ticket: its name stands on the stub at the left and stays in view while the section scrolls past */
-.sec { --rail: 66px; /* even, so that its middle, less the 1px edge, falls on the middle of the line and of the dots, which are odd */ display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
+.sec { --rail: 54px; /* even, so that its middle, less the 1px edge, falls on the middle of the line and of the dots, which are odd */ display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
 :not(.sec) + .sec { margin-top: 18px; }
-.rail-h { position: relative; padding-bottom: 30px; background: var(--rail-bg); color: var(--bg); border-right: 1px dashed #64665d; --rail-bg: var(--band); --dot: var(--clay); }
+.rail-h { position: relative; padding-bottom: 30px; background: var(--rail-bg); color: var(--bg); border-right: 1px dashed var(--perf); --rail-bg: var(--band); --dot: var(--clay); }
 .rail-h::before { content: ""; position: absolute; top: 40px; bottom: 20px; left: calc(var(--rail) / 2 - 1px); width: 1px; background: var(--bg); }
-.rail-h::after, .rail-h h2::after { content: ""; box-sizing: border-box; position: absolute; left: calc(var(--rail) / 2 - 6px); bottom: 14px; width: 11px; height: 11px; border: 2px solid var(--bg); border-radius: 50%; background: var(--dot); }
+.rail-h::after, .rail-h h2::after { content: ""; box-sizing: border-box; position: absolute; left: calc(var(--rail) / 2 - 6px); bottom: 14px; width: 11px; height: 11px; border: 2px solid var(--bg); border-radius: 50%; background: var(--bg); }
 .rail-h h2::after { bottom: 0; }
-.rail-h h2 { position: sticky; z-index: 1; top: 46px; margin: 0; padding: 15px 2px 20px; background: var(--rail-bg); font: 800 12px/1.3 var(--sans); letter-spacing: -.02em; text-align: center; }
-.rail-h svg { display: block; width: 24px; height: 24px; margin: 0 auto 6px; } .rail-h h2 b { display: block; margin-top: 7px; font: bold 32px/.8 var(--display); letter-spacing: 0; } .sec-b > .meta:first-child { padding-top: 0; }
+.rail-h h2 { position: sticky; z-index: 1; top: 60px; margin: 0; padding: 15px 1px 20px; background: var(--rail-bg); font: 800 11px/1.3 var(--sans); letter-spacing: -.02em; text-align: center; }
+.rail-h svg { display: block; width: 22px; height: 22px; margin: 0 auto 6px; } .rail-h h2 b { display: block; margin-top: 7px; font: bold 32px/.8 var(--display); letter-spacing: 0; }
 @media (max-width: 460px) { /* a narrow stub: the name runs down it */
-  .sec { --rail: 42px; } .rail-h h2 { display: flex; align-items: center; gap: 8px; width: 100%; writing-mode: vertical-rl; padding: 13px 0 21px; font-size: 16px; line-height: 1; white-space: nowrap; }
+  .sec { --rail: 42px; } .rail-h h2 { display: flex; align-items: center; gap: 8px; width: 100%; writing-mode: vertical-rl; padding: 13px 0 21px; font-size: 17px; line-height: 1; white-space: nowrap; }
   .rail-h svg { width: 20px; height: 20px; margin: 0; } .rail-h h2 b { writing-mode: horizontal-tb; margin: 0; font-size: 24px; } .sec .sec-b { padding-left: 12px; }
 }
-.sec-b { min-width: 0; padding: 18px 0 32px 14px; }
-.sec + .sec > * { border-top: 1px dashed #64665d; }
+.sec-b { min-width: 0; padding: var(--pad) 0 var(--pad) var(--pad); }
+.sec + .sec > * { border-top: 1px dashed var(--perf); }
 .sec + .sec > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .sec + .sec > .rail-h > i:first-child { right: auto; left: -6px; }
-main .pill { border-radius: 2px; padding: 2px 6px; font-size: 12px; white-space: normal; }
+main .pill { border-radius: var(--r-ctl); padding: 2px 6px; font-size: 12px; white-space: normal; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-main { max-width: 1200px; margin: 0 auto; padding: 0 20px 72px; }
+main { max-width: 1200px; margin: 0 auto; padding: 0 20px 20px; }
 h1, h2 { margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(30px, 2.4vw + 18px, 50px); font-weight: 800; letter-spacing: -.035em; line-height: 1.1; margin-top: 24px; }
-h2 { font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.3; margin-bottom: 14px; }
-h3 { font-size: 13px; font-weight: 700; color: var(--text-2); margin: 12px 0 4px; }
+h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; margin-bottom: 14px; }
+h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px; }
 /* working now: one row per agent at work, in the agents section; the columns line up across rows */
-.wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 14px; font-weight: 700; }
+.wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 800; }
 .wn-h span { font-weight: 400; color: var(--text-3); }
-.wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto auto; column-gap: .625rem; border: 2px solid var(--text); border-radius: var(--r-lg); background: var(--card); overflow: hidden; }
+.wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto auto; column-gap: .625rem; border: 2px solid var(--text); border-radius: 0; background: var(--card); overflow: hidden; }
 .wn-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: .7rem 1rem; font-size: 15px; position: relative; }
 .wn-row + .wn-row { border-top: 1px solid var(--line); }
 /* two clicks on a row: anywhere on it jumps to the item's card (the id's link, stretched over the row), and the button at its end opens the worker's session */
 a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: ""; position: absolute; inset: 0; }
 .wn-row:has(a.wn-id):hover { background: var(--soft); }
-.wn-open { position: relative; z-index: 1; font: inherit; font-size: 12px; font-weight: 700; line-height: 1.4; padding: .125rem .5rem; border: 2px solid var(--line); border-radius: var(--r-full); background: var(--card); color: var(--text-2); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.wn-open { position: relative; z-index: 1; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; padding: .125rem .5rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); text-decoration: none; white-space: nowrap; cursor: pointer; }
 .wn-row.t-idle .wn-dot { background: var(--text-3); } .wn-row.t-idle .wn-say { color: var(--text-2); }
-.wn-open:hover { color: var(--text); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
+.wn-open:hover { color: var(--clay); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
 .wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--clay); position: relative; }
 .wn-dot.live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: wn-ping 1.8s ease-out infinite; }
 @keyframes wn-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
@@ -62,39 +62,37 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
 .wn-tool, .wn-age { font-size: 12px; color: var(--text-3); }
 .wn-age { text-align: right; white-space: nowrap; }
 .wn-row.t-watch .wn-dot { background: var(--amber); }
-.wn-row.t-watch .wn-age:not(:empty) { background: var(--amber); color: var(--on-amber); padding: 1px 8px; border-radius: var(--r-full); font-weight: 600; }
+.wn-row.t-watch .wn-age:not(:empty) { background: var(--amber); color: var(--on-amber); padding: 1px 8px; border-radius: var(--r-ctl); font-weight: 600; }
 /* a worker that waits at a prompt: the whole row is filled, because nothing moves until the developer answers */
 .wn-row.t-bad { background: var(--bad); color: var(--on-solid); } .wn-row.t-bad:has(a.wn-id):hover { background: var(--bad); }
 .wn-row.t-bad .wn-dot { background: currentColor; } .wn-row.t-bad .wn-say, .wn-row.t-bad .wn-age { color: inherit; font-weight: 600; } .wn-row.t-bad .wn-open { border-color: var(--card); color: var(--text); }
 @media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .wn-tool { display: none; } }
 .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
-.pill { display: inline-block; border-radius: var(--r-full); padding: 2px 10px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.pill { display: inline-block; border-radius: var(--r-ctl); padding: 2px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .good { color: var(--on-solid); background: var(--good); } .bad { color: var(--on-solid); background: var(--bad); } .watch { color: var(--on-amber); background: var(--amber); }
 .clay { color: var(--on-solid); background: var(--clay-strong); } .idle { color: var(--text); background: var(--idle-bg); }
 /* what the developer must do: a filled heading band over a bordered box */
-.ask { margin-top: 18px; padding: 20px; border: 2px solid var(--clay-strong); border-radius: var(--r-lg); background: var(--card); overflow: hidden; font-size: 17px; }
-.ask > b { display: block; margin: -20px -20px 14px; padding: 12px 20px; background: var(--clay-strong); color: var(--on-solid); font-size: 19px; font-weight: 800; }
+.ask { margin-top: 18px; padding: 20px; border: 2px solid var(--clay-strong); border-radius: 0; background: var(--card); overflow: hidden; font-size: 17px; }
+.ask > b { display: block; margin: -20px -20px 14px; padding: 12px 20px; background: var(--clay-strong); color: var(--on-solid); font-size: 17px; font-weight: 800; }
 /* the developer's to-do list: one row per thing only they can do */
 ol.todo { list-style: none; padding: 0; margin: 10px 0 0; counter-reset: todo; }
-ol.todo .how { font-size: 14px; color: var(--text-2); margin-top: 4px; }
+ol.todo .how { font-size: 13px; color: var(--text-2); margin-top: 4px; }
 ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
-.opt { border: 2px solid var(--line); border-radius: var(--r-sm); padding: 3px 10px; font-size: 14px; font-weight: 600; background: var(--card); }
+.opt { border: 1.5px solid var(--line); border-radius: var(--r-ctl); padding: 3px 10px; font-size: 13px; font-weight: 600; background: var(--card); }
 .opt.rec { border-color: var(--clay-strong); background: var(--clay-bg); }
 /* stage strip: where every PR is, left to right; a stage the developer must act on and the merged stage are filled */
 .stages { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.stage { flex: 1 1 110px; border: 2px solid var(--text); border-radius: var(--r-md); padding: 12px 14px; background: var(--card); }
+.stage { flex: 1 1 110px; border: 2px solid var(--text); border-radius: 0; padding: 12px 14px; background: var(--card); }
 .stage .n { font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
-.stage .lbl { font-size: 14px; font-weight: 600; }
-.stage .ids { font-size: 14px; font-weight: 600; margin-top: 4px; min-height: 18px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.stage .lbl { font-size: 13px; font-weight: 600; }
+.stage .ids { font-size: 13px; font-weight: 600; margin-top: 4px; min-height: 18px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
 .stage.zero { border-style: dashed; border-color: var(--line); background: transparent; } .stage.zero .n, .stage.zero .lbl { color: var(--text-3); }
 .stage.you { border-color: var(--bad); background: var(--bad); color: var(--on-solid); }
-.stage.done { border-color: var(--good); background: var(--good); color: var(--on-solid); }
-.stage.you a, .stage.done a { color: inherit; }
+.stage.you a { color: inherit; }
 .node:target { outline: 3px solid var(--clay); outline-offset: 2px; }
-ul.know { margin: 14px 0 0; padding: 0 0 0 20px; font-size: 16px; } ul.know li { margin: 4px 0; }
 /* The ticket stub holds the item ID and all available source links. */
 .lane { margin-bottom: 10px; }
-.lane-h { font-size: 14px; margin-bottom: 8px; font-weight: 700; }
+.lane-h { font-size: 13px; margin-bottom: 8px; font-weight: 800; }
 .node .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
 .node .foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 2px; font-size: 13px; line-height: 1.45; color: var(--text-3); }
 .node a { color: var(--text-2); text-decoration-color: var(--line); }
@@ -110,73 +108,79 @@ ul.know { margin: 14px 0 0; padding: 0 0 0 20px; font-size: 16px; } ul.know li {
 .tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 15px; }
 th, td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: center; }
-th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
+th { font-size: 13px; font-weight: 600; border-bottom: 2px solid var(--text); }
 td.l, th.l { text-align: left; }
-.box { display: inline-flex; width: 22px; height: 22px; border-radius: var(--r-xs); border: 2px solid var(--line); align-items: center; justify-content: center; vertical-align: middle; }
+.box { display: inline-flex; width: 22px; height: 22px; border-radius: var(--r-ctl); border: 2px solid var(--line); align-items: center; justify-content: center; vertical-align: middle; }
 .box.on svg { stroke: var(--on-solid); }
 .box.late { border-color: var(--bad); border-style: dashed; }
 .box svg { width: 14px; height: 14px; }
 ul.items { list-style: none; padding: 0; margin: 0; }
 ul.items li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 ul.items li:last-child { border-bottom: 0; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.mono { font-family: var(--mono); font-size: 13px; } .wn-tool.mono { font-size: 12px; }
 a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-@media (max-width: 600px) { main { padding: 0 12px 48px; } .stage .n { font-size: 36px; } }
+@media (max-width: 600px) { main { padding: 0 12px 12px; } .stage .n { font-size: 36px; } }
 /* the header is one ticket: the run's figures on the stub, what this is and what to do beside them. Once it scrolled away, a bar of one line keeps the figures that matter in view */
-.top { padding-top: 16px; }
+.top { padding-top: 0; } /* the channel mark above stands in the middle of its own height, so the same space is over and under it */
 .ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); }
 .ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
 .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
-.figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 12px 14px 10px; border-right: 1px dashed #64665d; }
+.figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 12px 14px 10px; border-right: 1px dashed var(--perf); }
 .pct { font: bold 92px/.8 var(--display); letter-spacing: -.045em; text-align: center; white-space: nowrap; }
 .figs .pct { margin: auto 0; padding-top: 11px; } /* in the middle of what the figures leave; the face sits high in its line, so its box is cut to the digits */
 @supports (text-box: trim-both cap alphabetic) { .figs .pct { padding: 8px 0 6px; text-box: trim-both cap alphabetic; } }
-.figs span { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid rgba(16,17,16,.45); margin-top: 4px; padding-top: 4px; font-size: 12px; font-weight: 750; white-space: nowrap; }
-.figs span b { font: bold 21px/1 var(--display); } .figs i { font-style: normal; font-size: .65em; opacity: .75; }
+.figs span { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(16,17,16,.45); margin-top: 4px; padding-top: 4px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.figs span b { font: bold 20px/1 var(--display); text-box: trim-both cap alphabetic; } @supports not (text-box: trim-both cap alphabetic) { .figs span b { padding-top: 4px; } } .figs i { font-style: normal; font-size: .65em; opacity: .75; }
 .about { min-width: 0; display: flex; flex-direction: column; padding: 12px 16px 13px; }
 .pulse { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 12px; }
-.sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 12.5px; color: var(--text-2); }
+.sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 12px; color: var(--text-2); }
 .identity { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.25; margin-bottom: 14px; overflow-wrap: anywhere; }
-.identity b { display: block; color: var(--clay); font-size: 13px; font-weight: 750; letter-spacing: 0; line-height: 1.4; margin-bottom: 2px; }
-.next { margin-top: auto; border-top: 1px dashed #55574f; padding-top: 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 800; text-decoration: none; color: var(--clay); }
-.next b, .mini .todo { flex: none; background: var(--clay); color: var(--on-solid); font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: var(--r-xs); text-decoration: none; }
+.identity b { display: block; color: var(--clay); font-size: 13px; font-weight: 800; letter-spacing: 0; line-height: 1.4; margin-bottom: 2px; }
+.next { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 800; text-decoration: none; color: var(--bad); }
+.next b, .mini .todo { flex: none; background: var(--bad); color: var(--on-solid); font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: var(--r-ctl); text-decoration: none; }
 /* the signal moves once for each new reading of the sync, stands still between them, and is struck through when they stop */
 .radar { flex: none; width: 22px; height: 19px; fill: none; stroke: var(--good); stroke-width: 2.2; stroke-linecap: round; }
 .radar circle { fill: var(--good); stroke: none; } .radar .w1, .radar .w2 { opacity: .3; } .radar .cut { display: none; }
 .radar.beat .w1, .radar.beat .w2 { animation: wave 1.5s ease-out 1; } .radar.beat .w2 { animation-delay: .22s; }
 @keyframes wave { 12% { opacity: 1; } }
 .radar.idle { stroke: var(--text-3); } .radar.idle circle { fill: var(--text-3); }
-.radar.lost { stroke: var(--bad); } .radar.lost circle { fill: var(--bad); } .radar.lost .cut { display: inline; } .sync .lost { color: var(--bad); font-weight: 750; }
+.radar.lost { stroke: var(--bad); } .radar.lost circle { fill: var(--bad); } .radar.lost .cut { display: inline; } .sync .lost { color: var(--bad); font-weight: 800; }
 /* what the run follows: behind a button, since it is the same from the first day to the last */
-.docs { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-xs); background: none; color: var(--text); font: 700 12.5px/1.2 var(--sans); padding: 5px 9px; cursor: pointer; }
+.docs { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text); font: 600 12px/1.2 var(--sans); padding: 5px 9px; cursor: pointer; }
 .docs svg { width: 13px; height: 13px; fill: none; stroke: var(--clay); stroke-width: 2.4; } .docs:hover, .docs[aria-expanded="true"] { border-color: var(--clay); }
 .docs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); background: var(--soft); border: 1px solid var(--clay); }
-.docs-list > * { border: solid var(--line); border-width: 0 1px 1px 0; color: var(--text); padding: 9px 13px; font-size: 13.5px; font-weight: 650; text-decoration: none; overflow-wrap: anywhere; } .docs-list a:hover { color: var(--clay); }
-/* overall progress: checkpoints reached over 8 per PR; merged in yellow like the percentage, reached but not merged in the text colour */
+.docs-list > * { border: solid var(--line); border-width: 0 1px 1px 0; color: var(--text); padding: 9px 13px; font-size: 13px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; } .docs-list a:hover { color: var(--clay); }
+/* overall progress: checkpoints reached over 8 per PR; merged in green, as on the cards, and reached but not merged in yellow, as in the checkpoint table */
 .prog { height: 11px; margin: 10px 3px 0; background: #3a3617; display: flex; transform: skew(-22deg); mask: repeating-linear-gradient(90deg,#000 0 11px,transparent 11px 13px); }
-.prog-done { background: var(--clay); }
-.prog-move { background: var(--text); }
-.mini { position: fixed; z-index: 5; top: 0; left: 0; right: 0; background: var(--card); border-bottom: 2px solid var(--clay); visibility: hidden; transform: translateY(-100%); transition: transform .16s ease-out, visibility 0s .16s; }
+.prog-done { background: var(--good); }
+.prog-move { background: var(--clay); }
+.mprog { display: flex; height: 7px; margin: 0 4px 3px; background: #3a3617; transform: skew(-28deg); mask: repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 12px); }
+.mini { position: fixed; z-index: 5; top: 0; left: 0; right: 0; background: var(--card); visibility: hidden; transform: translateY(-100%); transition: transform .16s ease-out, visibility 0s .16s; }
 .mini.on { visibility: visible; transform: none; transition: transform .16s ease-out; }
-.mini > .line { display: flex; align-items: center; gap: 10px; height: 44px; max-width: 1200px; margin: 0 auto; padding-right: 20px; }
-.mini .pct { align-self: stretch; background: var(--clay); color: var(--on-solid); font-size: 28px; line-height: 1; letter-spacing: -.02em; padding: 11px 12px 0 20px; }
-.mini .name { flex: 1; min-width: 0; font-size: 14px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini .sync { flex: 0 1 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; } .mini .sync > span { overflow: hidden; text-overflow: ellipsis; } .mini .todo { padding: 4px 9px; } .mini .docs-list { max-height: 60vh; overflow: auto; border-width: 1px 0 0; }
+.mini > .line { display: flex; align-items: center; gap: 14px; height: 58px; max-width: 1200px; margin: 0 auto; padding-right: 20px; }
+.mini .pct { align-self: stretch; background: var(--clay); color: var(--on-solid); font-size: 36px; line-height: 1; letter-spacing: -.02em; padding: 15px 14px 0 20px; }
+.mini .name { flex: 1; min-width: 0; display: grid; gap: 1px; font-size: 17px; font-weight: 800; line-height: 1.25; white-space: nowrap; } .mini .name > * { overflow: hidden; text-overflow: ellipsis; }
+.mini .name small { font-size: 11px; color: var(--clay); } .mini .since { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 600 13px/1 var(--mono); color: var(--text-2); letter-spacing: .02em; }
+.since svg, .facts svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--clay); stroke-width: 2; stroke-linecap: round; } .facts .repo svg, .mini .repo svg { fill: currentColor; stroke: none; } .facts svg { stroke-linejoin: round; }
+.repo { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: inherit; text-decoration: none; } .repo:hover, .repo:focus-visible { color: var(--text); }
+/* Under the title, one line of facts about the run: its repository, when it started, how long it has run. */
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -6px 0 14px; font: 600 12px/1.4 var(--mono); color: var(--text-3); }
+.facts > * { display: inline-flex; align-items: center; gap: 6px; } .facts b { color: var(--text); font-weight: 600; }
+.mini .sync { flex: 0 1 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; } .mini .sync > span { overflow: hidden; text-overflow: ellipsis; } .mini .todo { padding: 6px 11px; font-size: 13px; } .mini .docs { padding: 7px 10px; } .mini .docs-list { max-height: 60vh; overflow: auto; border-width: 1px 0 0; }
 @media (max-width: 460px) { .ticket { --stub: 128px; } .pct { font-size: 78px; } .figs { padding: 12px 11px 9px; } .about { padding: 11px 12px 12px; } .identity { font-size: 22px; } .top .docs { padding: 5px 7px; } }
-html { scroll-padding-top: 58px; } /* a jump inside the page lands below that bar */
-@media (max-width: 600px) { .mini > .line { padding-right: 12px; gap: 8px; } .mini .pct { padding-left: 12px; } .mini .sync > span { display: none; } .mini .docs { font-size: 0; gap: 0; padding: 6px 8px; } }
+html { scroll-padding-top: 72px; } /* a jump inside the page lands below that bar */
+@media (max-width: 600px) { .mini > .line { padding-right: 12px; gap: 8px; } .mini .pct { padding-left: 12px; } .mini .sync > span, .mini .since, .mini .repo svg { display: none; } .mini .docs { font-size: 0; gap: 0; padding: 6px 8px; } }
 /* opens and closes in place: the row grows from nothing to the height of what it holds */
 .unfold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .24s cubic-bezier(.2, .7, .2, 1), visibility 0s .24s; }
 .unfold.open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .24s cubic-bezier(.2, .7, .2, 1); }
 .mini:not(.on) .unfold { visibility: hidden; } .unfold > div { min-height: 0; overflow: hidden; } .top .unfold .docs-list { margin-top: 8px; }
 .unfold > div > ul.items { border-top: 1px solid var(--line); }
 /* a list that grows for the whole run shows its newest entries; the rest is behind a button */
-.fold { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; padding: 9px 12px; border: 1px dashed var(--line); background: none; color: var(--text-2); font: 700 13px/1.3 var(--sans); cursor: pointer; }
+.fold { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; padding: 9px 12px; border: 1px dashed var(--line); background: none; color: var(--text-2); font: 600 13px/1.3 var(--sans); cursor: pointer; }
 .fold:hover { border-color: var(--clay); color: var(--clay); } .fold::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); } .fold[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
-.meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; color: var(--text-3); font-size: 13px; padding: 12px 0; }
-h1 { font-size: 18px; margin: 16px 0; }
+h1 { font-size: 17px; margin: 16px 0; }
 .wn { border: 0; }
-.wn-row { padding: 12px; }
+.wn-row { padding: 12px var(--pad); }
 .wn-say { white-space: normal; }
 @media(max-width: 600px) {
   .wn { grid-template-columns: auto minmax(0,1fr) auto; }
@@ -186,25 +190,25 @@ h1 { font-size: 18px; margin: 16px 0; }
   .wn-open { grid-row: 3; grid-column: 2 / -1; justify-self: start; margin-top: 6px; }
 }
 ol.todo { display: grid; gap: 8px; }
-ol.todo li { position: relative; display: grid; grid-template-columns: 76px minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 700; }
-ol.todo .stub { width: 76px; padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed #777970; font: bold 36px/1 var(--display); }
+ol.todo li { position: relative; display: grid; grid-template-columns: 80px minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 600; }
+ol.todo .stub { width: 80px; padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold 36px/1 var(--display); }
 ol.todo .request-body { padding: 14px 12px; }
 ol.todo .stub b { display: inline-block; vertical-align: top; font: inherit; line-height: 36px; white-space: nowrap; } /* every id in one size; fitIds shrinks one that is wider than its column */
-ol.todo .stub small { display: block; font: 700 11px/1.4 var(--sans); margin-top: 6px; }
+ol.todo .stub small { display: block; font: 600 11px/1.4 var(--sans); margin-top: 6px; }
 ol.todo li:first-child { background: var(--text); color: var(--bg); }
-ol.todo li:first-child .stub { background: var(--clay); }
+ol.todo li:first-child .stub { background: var(--bad); }
 ol.todo li:first-child :is(a,.how) { color: inherit; }
 ol.todo .how { font-weight: 400; }
 ol.todo .opt { color: var(--text); }
 /* Answer controls (live sync only): an option, an approval, or the developer's own words, sent to the hub by the sync. */
 button.opt { font-family: inherit; cursor: pointer; }
 ol.todo li:first-child span.opt.chat { color: inherit; } /* the first ticket is light, so its words are dark */
-ol.todo span.opt.chat { border-color: transparent; background: none; padding-inline: 0; margin-right: 12px; font-weight: 500; } /* options answered in the chat must not look like buttons */
+ol.todo span.opt.chat { border-color: transparent; background: none; padding-inline: 0; margin-right: 12px; font-weight: 400; } /* options answered in the chat must not look like buttons */
 button.opt:hover, button.opt:focus-visible { border-color: var(--clay-strong); }
 button.opt:disabled { cursor: default; opacity: .55; }
 ol.todo form.say { display: flex; gap: 6px; margin-top: 6px; }
-ol.todo form.say input { flex: 1; min-width: 0; font: 400 14px/1.4 var(--sans); padding: 4px 8px; border: 2px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--text); }
-ol.todo .sent { margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--text); background: var(--clay-bg); border: 2px solid var(--clay-strong); border-radius: var(--r-sm); padding: 4px 10px; overflow-wrap: anywhere; }
+ol.todo form.say textarea { flex: 1; min-width: 0; font: 400 13px/1.4 var(--sans); padding: 4px 8px; border: 2px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text); }
+ol.todo .sent { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--clay-bg); border: 1.5px solid var(--clay-strong); border-radius: var(--r-ctl); padding: 4px 10px; overflow-wrap: anywhere; }
 ol.todo .sent.fail { background: var(--card); border-color: var(--line); }
 /* stage strip: a row per stage in a narrow window and a column per stage in a wide one, so a stage with many ids never stands taller than the one beside it */
 .stages { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 10px; margin: 0; }
@@ -220,17 +224,13 @@ ol.todo .sent.fail { background: var(--card); border-color: var(--line); }
   .stage { grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; }
   .stage .n { text-align: left; } .stage .ids { justify-content: flex-start; margin-top: 4px; }
 }
-/* what to know now: a short note block below the strip it explains */
-ul.know { list-style: none; margin: 10px 0 0; padding: 0; border-left: 3px solid var(--line); font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
-ul.know li { margin: 0; padding: 4px 0 4px 10px; } ul.know li + li { border-top: 1px dashed var(--line); }
 /* the reference lists below the visuals share one scale: 14px text, 8px rows, a fixed first column so rows line up */
-ul.items li { padding: 8px 0; font-size: 14px; line-height: 1.5; }
+ul.items li { padding: 8px 0; font-size: 13px; line-height: 1.5; }
 li.dec { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
 li.dec > div:only-child { grid-column: 1 / -1; } li.dec b { color: var(--text); }
-li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 700; }
+li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 600; }
 li.logrow { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
 li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowrap; }
-.hint { margin: -4px 0 8px; font-size: 13px; color: var(--text-3); }
 .flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(330px,100%),1fr)); gap: 12px; }
 /* a card names its state in a band across its top. Each kind has its own colour, icon, and fill, so none rests on colour
    alone: filled moves or waits for someone now, outlined is still to come, striped is stuck. */
@@ -241,18 +241,19 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 :is(.k-soon,.k-ready) .st { background: none; color: var(--s); box-shadow: inset 0 0 0 2px var(--s); }
 .k-wait .st { background: var(--idle-bg); color: var(--text-2); }
 .node { display: grid; grid-template-columns: 80px 1fr; grid-template-rows: auto auto 1fr; max-width: none; min-width: 0; padding: 0; background: var(--card); }
-.node.k-wait { background: none; outline: 1px dashed #62645c; outline-offset: -1px; }
-.node > .st { grid-column: 1 / -1; padding: 7px 12px; font-size: 14px; flex-wrap: wrap; } .st .ln { margin-left: auto; font-size: 13px; font-weight: 650; }
-.node .hd { grid-row: 2 / 4; text-align: center; padding: 14px 4px; border-right: 1px dashed #64665d; }
+.node.k-wait { background: none; outline: 1px dashed var(--perf); outline-offset: -1px; }
+.node > .st { grid-column: 1 / -1; padding: 7px 12px; font-size: 13px; flex-wrap: wrap; }
+.node .hd { grid-row: 2 / 4; text-align: center; padding: 14px 4px; border-right: 1px dashed var(--perf); }
 .node .id { display: block; font: bold 36px/1 var(--display); }
 .node .id b { display: inline-block; font: inherit; line-height: 36px; white-space: nowrap; } /* fitIds shrinks one that is wider than its column, as in the to-do list */
-.node .hd a, .node .id span { display: block; font: 700 12px/1.5 var(--sans); padding: 4px 0; color: var(--text); }
-.node .links { display: block; border-top: 1px dashed #64665d; margin-top: 8px; padding-top: 4px; }
-.node .bd { min-width: 0; padding: 12px; }
-.node .t { font-size: 17px; font-weight: 750; line-height: 1.4; }
-.node .foot { margin: 0 12px 12px; align-self: start; }
+.node .hd a, .node .id span { display: block; font: 600 12px/1.5 var(--sans); padding: 4px 0; color: var(--text); }
+.node .links { display: grid; gap: 6px; border-top: 1px dashed var(--perf); margin-top: 8px; padding: 10px 6px 0; }
+.node .links a { padding: .125rem .25rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); font-size: 12px; line-height: 1.4; text-decoration: none; } .node .links a:hover, .node .links a:focus-visible { color: var(--clay); border-color: currentColor; }
+.node .bd { min-width: 0; padding: 12px var(--pad); }
+.node .t { font-size: 17px; font-weight: 800; line-height: 1.4; }
+.node .foot { margin: 0 var(--pad) 12px; align-self: start; }
 .rail { display: flex; align-items: center; margin: 12px 0; max-width: 220px; }
-.rail i { width: 8px; height: 8px; border-radius: 50%; background: #61645a; }
+.rail i { width: 8px; height: 8px; border-radius: 50%; background: var(--perf); }
 .rail i.on { background: var(--s); }
 .rail i.on:last-child, .rail i.on:has(+ i:not(.on)) { outline: 1px solid var(--s); outline-offset: 2px; }
 .rail i + i { margin-left: auto; }
@@ -262,13 +263,126 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 .tablewrap th:first-child { position: sticky; left: 0; background: var(--bg); min-width: 88px; max-width: 130px; text-align: left; }
 .box { border-radius: 50%; width: 18px; height: 18px; border-width: 1px; }
 .box.on { background: var(--clay); border-color: var(--clay); }
-.box.now { background: var(--clay); border: 4px solid var(--bg); outline: 1px solid var(--clay); animation: none; }
+.box.now { border: 4px solid var(--bg); outline: 1px solid; }
+/* One inset for a section on every side, and one gap between the blocks in it. */
+:root { --pad: 16px; --gap: 12px; }
+.sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
+.sec-b > :last-child { margin-bottom: 0; }
+:not(.sec) + .sec { margin-top: 16px; }
+ol.todo { margin: 0; gap: var(--gap); }
+.wn-h { margin: 0 0 8px; }
+.flow { gap: var(--gap); } .lane { margin-bottom: var(--gap); } .lane:last-child { margin-bottom: 0; } .lane-h { margin-bottom: var(--gap); }
+.sec-b > ul.items:first-child > li:first-child { padding-top: 0; } .sec-b > ul.items:last-child > li:last-child { padding-bottom: 0; }
+.fold { margin-top: var(--gap); }
+/* Scrollbars: the native ones are hidden, so none takes room. A thin thumb floats over whatever scrolls, shows while that
+   moves or is under the pointer, and fades once it rests (the script at the end of the page). */
+:root, :root * { scrollbar-width: none; } :root::-webkit-scrollbar, :root *::-webkit-scrollbar { display: none; }
+.sb { position: fixed; z-index: 9; border-radius: var(--r-full); background: var(--text-3); opacity: 0; pointer-events: none; transition: opacity .45s ease, height .15s ease, width .15s ease, margin .15s ease; touch-action: none; }
+.sb::before { content: ""; position: absolute; inset: -7px; } /* a larger target than the thumb that shows */
+.sb-x { height: 3px; } .sb-y { width: 3px; }
+.sb.on { opacity: .5; pointer-events: auto; transition-duration: .12s, .15s, .15s, .15s; }
+.sb.on:hover, .sb.drag { opacity: .85; }
+.sb-x.on:hover, .sb-x.drag { height: 6px; margin-top: -3px; } .sb-y.on:hover, .sb-y.drag { width: 6px; margin-left: -3px; }
+/* A card's band: the lane's name leads, and the state stands at the right with its icon. */
+.node > .st { padding: 8px var(--pad); gap: 6px 12px; }
+.st .ln { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+.st .sk { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+/* The section icons move, slowly and in a loop, each as what it stands for: a mark is drawn, bars rise and fall, a second
+   agent comes and goes, a branch grows, the cells of the table are visited in turn, a clock's hand turns. */
+.rail-h svg { overflow: visible; } .rail-h .i-cell { fill: currentColor; stroke: none; opacity: .32; animation: i-cell 7.2s steps(1) infinite; }
+.i-draw { stroke-dasharray: 1; animation: i-draw 4.5s ease-in-out infinite; } .i-draw + .i-draw { animation-delay: .35s; } .i-draw + .i-draw + .i-draw { animation-delay: .7s; }
+.i-peer { animation: i-peer 3.6s ease-in-out infinite; } .i-nudge { animation: i-nudge 4.5s ease-in-out infinite; }
+.i-hand { transform-origin: 12px 12px; animation: i-turn 12s steps(12) infinite; } .i-hand.slow { animation: i-turn 144s linear infinite; }
+@keyframes i-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 28%, 86% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes i-peer { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+@keyframes i-nudge { 0%, 28%, 100% { transform: none; } 40% { transform: translateY(-2px); } 52% { transform: none; } }
+@keyframes i-cell { 0% { transform: none; } 16.6% { transform: translate(6px, 0); } 33.3% { transform: translate(12px, 0); } 50% { transform: translate(12px, 7px); } 66.6% { transform: translate(6px, 7px); } 83.3% { transform: translate(0, 7px); } }
+@keyframes i-turn { to { transform: rotate(360deg); } }
+/* The question of a to-do: its controls take the colours of the card they stand on, and the options are the lettered rows of one list. */
+ol.todo li { --ink: var(--text); --mute: var(--text-3); --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; font-weight: 400; }
+ol.todo li:first-child { --ink: var(--bg); --mute: #55574f; --edge: #a3a49b; --field: #fffffa; --hover: #1011100f; }
+ol.todo li:first-child .stub { color: var(--on-solid); }
+ol.todo .stub { padding: 14px 2px; }
+ol.todo .request-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; padding: 12px var(--pad); }
+ol.todo .q { font-size: 17px; font-weight: 800; line-height: 1.4; letter-spacing: -.01em; }
+ol.todo .opts, ol.todo form.say, ol.todo .how, ol.todo .sent { margin: 0; }
+ol.todo button.opt, ol.todo form.say textarea { border: 1.5px solid var(--edge); border-radius: var(--r-ctl); background: none; color: var(--ink); font: 600 13px/1.4 var(--sans); padding: 7px 12px; transition: background .12s, border-color .12s; }
+ol.todo button.opt { display: inline-flex; align-items: center; gap: 8px; text-align: left; } ol.todo button.opt > span { min-width: 0; }
+ol.todo button.opt:hover, ol.todo button.opt:focus-visible { background: var(--hover); border-color: var(--ink); }
+ol.todo button.opt.rec, ol.todo button.opt.rec:hover { background: var(--clay); color: var(--on-solid); }
+ol.todo .tag { margin-left: auto; font: 800 11px/1.5 var(--sans); padding: 0 6px; border-radius: var(--r-ctl); background: var(--on-solid); color: var(--clay); white-space: nowrap; }
+ol.todo .opts:has(button) { display: grid; gap: 0; border: 1.5px solid var(--edge); border-radius: var(--r-ctl); counter-reset: o; overflow: hidden; }
+ol.todo .opts > button.opt { border: 0; border-radius: 0; padding: 9px 12px; counter-increment: o; }
+ol.todo .opts > button.opt + button.opt { border-top: 1px solid var(--edge); }
+ol.todo .opts > button.opt::before { content: counter(o, upper-alpha); flex: none; width: 20px; height: 20px; display: grid; place-items: center; border: 1.5px solid currentColor; border-radius: var(--r-ctl); font: 800 11px/1 var(--sans); }
+ol.todo form.say { position: relative; }
+ol.todo form.say textarea { flex: 1; min-width: 0; display: block; min-height: 62px; max-height: 220px; resize: none; overflow-y: auto; line-height: 1.5; padding: 9px 52px 9px 12px; }
+/* Send stands in the field's own corner, so the field and its button read as one control. */
+ol.todo form.say button.opt { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; }
+ol.todo form.say button.opt svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } ol.todo .how:empty { display: none; }
+ol.todo form.say textarea { font-weight: 400; background: var(--field); } ol.todo form.say textarea::placeholder { color: var(--mute); }
+ol.todo form.say textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 2px var(--clay); }
+ol.todo form.say button.opt, ol.todo form.say button.opt:hover { background: var(--clay); border-color: var(--ink); color: var(--ink); }
+ol.todo form.say button.opt:hover { opacity: .85; }
+ol.todo .how { font-size: 12px; line-height: 1.5; color: var(--mute); }
+ol.todo .how .tail { display: block; margin-top: 2px; font-weight: 600; color: var(--ink); }
+/* Nothing to do: a drawing in place of the cards. */
+.none { display: flex; align-items: center; gap: 18px; min-height: 96px; padding: 12px var(--pad); outline: 1px dashed var(--perf); outline-offset: -1px; color: var(--text-2); }
+.none > div { display: grid; gap: 3px; font-size: 13px; line-height: 1.5; } .none b { font-size: 17px; font-weight: 800; color: var(--text); letter-spacing: -.01em; }
+.art { flex: none; width: 64px; height: 64px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.art .hi { stroke: var(--clay); stroke-width: 2.6; animation: art-steam 3s ease-in-out infinite; } .art .hi:nth-of-type(5) { animation-delay: -1s; } .art .hi:nth-of-type(6) { animation-delay: -2s; }
+@keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
+/* What to know now opens the status section: a card with its name on a stub, like every card on the page. */
+.sum { display: grid; grid-template-columns: 80px minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); }
+.sum-h { display: grid; place-items: center; border-right: 1px dashed var(--perf); font: 800 13px/1.3 var(--sans); color: var(--clay); }
+ul.know { list-style: none; margin: 0; padding: 5px var(--pad); font-size: 15px; line-height: 1.5; }
+ul.know li { padding: 7px 0; } ul.know li + li { border-top: 1px solid var(--line); }
+/* The checkpoint table: a row per PR and a column per checkpoint, so the eight columns always fit the width. Every mark and
+   every column name share the middle of their column; the ids and "PR" share the left edge. */
+.tablewrap table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.tablewrap th:first-child { position: static; width: 80px; min-width: 0; max-width: none; padding-left: 2px; text-align: left; }
+.tablewrap thead th { min-width: 0; padding: 0 2px 8px; border-bottom: 2px solid var(--text); font: 600 11px/1.3 var(--sans); color: var(--text-2); vertical-align: bottom; text-align: center; }
+.tablewrap thead th:first-child { font: bold 20px/1 var(--display); letter-spacing: .01em; color: var(--text); padding-bottom: 6px; }
+.tablewrap .ph { display: inline-block; }
+.tablewrap:lang(ko) .ph { width: 2.1em; word-break: break-all; } /* two characters to a line: the names are made of words of two */
+.tablewrap tbody th, .tablewrap tbody td { min-width: 0; height: 38px; padding: 0 2px; vertical-align: middle; text-align: center; line-height: 0; }
+.tablewrap tbody tr:last-child > * { border-bottom: 0; } .tablewrap tbody tr:hover > * { background: var(--soft); }
+.tablewrap th a { color: inherit; text-decoration: none; } .tablewrap th a:hover { color: var(--clay); }
+.tablewrap .pid { display: inline-block; font: bold 20px/1 var(--display); letter-spacing: .01em; padding-top: 4px; white-space: nowrap; } /* the face sits high in its line */
+@supports (text-box: trim-both cap alphabetic) { .tablewrap .pid { padding-top: 0; text-box: trim-both cap alphabetic; } }
+.tablewrap td > a { display: inline-flex; }
+/* a checkpoint in progress: white, as the part of the progress bar that is reached and not merged, with a ring that spreads */
+.box.now { position: relative; background: var(--text); outline-color: var(--text); }
+.box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out infinite; }
+@keyframes now-ping { from { transform: scale(.75); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+/* Decided so far: a small card for each question and what was decided; its id, when it has one, on the stub. */
+.sec-b h3 { display: flex; align-items: baseline; gap: 8px; margin: calc(var(--gap) + 8px) 0 8px; font-size: 13px; font-weight: 800; color: var(--text); }
+.sec-b h3:first-child { margin-top: 0; }
+.sec-b h3 i { font: bold 17px/1 var(--display); color: var(--clay); font-style: normal; }
+.sec-b h3::after { content: ""; flex: 1; border-top: 1px dashed var(--line); transform: translateY(-3px); }
+ul.decs { display: grid; gap: 6px; } .unfold > div > ul.decs { border: 0; padding-top: 6px; }
+ul.decs li.dec { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; border: 0; background: var(--card); }
+ul.decs li.dec:has(.did:empty) { grid-template-columns: minmax(0, 1fr); } ul.decs .did:empty { display: none; }
+ul.decs .did { display: grid; place-items: center; padding: 12px 4px 8px; border-right: 1px dashed var(--perf); font: bold 20px/1 var(--display); color: var(--text); text-align: center; overflow-wrap: anywhere; }
+ul.decs .db { padding: 12px var(--pad); } ul.decs .db .pill { margin-bottom: 4px; }
+ul.decs .dq { font-size: 13px; line-height: 1.5; color: var(--text-2); }
+ul.decs .da { position: relative; margin-top: 4px; padding-left: 20px; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--text); }
+ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--clay); }
+/* A state tints its surface and is written in its colour: a filled block of colour would stand above the titles beside it. */
+.stage.you { background: color-mix(in srgb, var(--tone) 16%, var(--card)); color: var(--text); box-shadow: inset 3px 0 0 var(--tone); }
+.stage.you { --tone: var(--bad); }
+.stage.you .n { color: var(--tone); } .stage.you a { color: var(--text); text-decoration-color: var(--tone); }
+.node > .st { background: color-mix(in srgb, var(--s) 16%, var(--card)); color: var(--text); box-shadow: inset 0 2px 0 var(--s); } .node > .st .sk { color: var(--s); }
+.k-stop > .st { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--stop) 30%, var(--card)) 0 9px, color-mix(in srgb, var(--stop) 14%, var(--card)) 9px 18px); }
+:is(.k-soon,.k-ready) > .st { background: none; box-shadow: inset 0 0 0 1px var(--s); }
+.k-wait > .st { background: var(--idle-bg); box-shadow: none; } .k-wait > .st .sk { color: var(--text-2); }
 /* last, so that it holds against every rule above */
-@media (prefers-reduced-motion: reduce) { .wn-dot.live::after, .prog-move, .box.now, .radar path { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .wn-dot.live::after, .box.now::after, .radar path, .rail-h svg *, .art * { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
 </style>
 </head>
 <body>
-<div style="color:#ffdc00;background:#101110;padding:6px 16px;font:700 11px monospace;letter-spacing:.12em;text-align:center">VERA CANARY</div>
+<style>#vc{display:flex;align-items:center;gap:8px;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}#vc a{display:inline-flex;align-items:center;gap:7px;height:100%;margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}#vc a:hover,#vc a:focus-visible{color:#ffdc00}#vc svg{width:15px;height:15px;fill:currentColor}</style>
+<div id="vc"><i></i><span>VERA CANARY</span><a href="https://github.com/marpple/vera" target="_blank" rel="noopener" title="GitHub"><span>PREVIEW 0.1.5</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
 <main id="app"></main>
 <script>
 /* Fixed renderer. Never edit this file: the hub edits state.js, sync.cjs writes live.js.
@@ -290,15 +404,15 @@ const L10N = {
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
     onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
     waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
-    walkLink: "워크스루 보기", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
+    walkLink: "워크스루", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
     justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
     waitReason: r => `입력 대기: ${r}`, wait: "입력 대기", waitMin: m => `입력 대기 ${m}분`,
-    kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
+    kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", nextDec: "결정해야 할 것", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
     waitText: (id, w) => `작업자 ${id} 가 터미널에서 답을 기다립니다 (${w}).`, waitHow: "Orca 사이드바에서 그 작업자를 열어 답합니다.", waitHowApp: "앱 사이드바에서 그 작업자 세션을 열어 답합니다.",
     ansOk: "승인", mergeChanged: "워크스루를 승인한 뒤에 코드가 바뀌었습니다. 바뀐 내용은 워크스루에서 확인합니다.",
-    ansHow: "버튼을 누르면 허브에 바로 전달됩니다. 허브 대화에서 답해도 됩니다.", ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
+    startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
     ansSent: (a, t) => `허브에 보냄: ${a}${t ? ` · ${t}` : ""}`, ansWait: "허브가 이 답을 처리하고 있습니다. 바꾸려면 허브 대화에서 말합니다.", ansSaved: (a, t) => `저장함: ${a}${t ? ` · ${t}` : ""}`, ansLate: "저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", ansFail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", ansGone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", ansQuestions: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.",
-    needHow: "끝나면 허브 대화에 알려 줍니다.", recommend: " · 허브 권장", decHow: "허브 대화에서 답합니다.", decChat: "이 결정에는 버튼이 없습니다. 허브 대화에서 답해 주세요.", decWaits: ids => ` 이 답을 기다리는 작업: ${ids}`,
+    needHow: "끝나면 허브 대화에 알려 줍니다.", recommend: " · 허브 권장", recTag: "허브 권장", decHow: "허브 대화에서 답합니다.", decChat: "이 결정에는 버튼이 없습니다. 허브 대화에서 답해 주세요.", decWaits: ids => ` 이 답을 기다리는 작업: ${ids}`,
     walkHow: "워크스루를 읽고 허브 대화에서 승인하거나 질문합니다. 승인해야 PR 이 열립니다.", walkHowPr: "PR 은 이미 열려 있습니다. 워크스루를 읽고 허브 대화에서 승인하거나 질문합니다.", walkAsked: "승인 보냄", walkAskedHow: "워크스루 페이지에서 보낸 승인을 허브가 처리하고 있습니다. 직접 보낸 승인이 아니면 허브 대화에서 바로 알려 주세요.", changed: "승인 뒤 변경",
     mergeHow: id => `허브 대화에 "${id} 병합해" 라고 답합니다.`, mergeHold: f => `${f}. 승인하기 전에 허브 대화에서 확인합니다.`, mergeGone: f => `${f}. 허브 대화에 알립니다. 승인할 것이 없습니다.`, blockedHow: "허브 대화에서 어떻게 풀지 정합니다.",
     headAllMerged: (t, n) => `${t}: PR ${n}개를 모두 병합했다`,
@@ -309,15 +423,15 @@ const L10N = {
     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `병합한 PR ${pr}${sha}`,
     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncLost: m => `끊김 ${m}분째`, syncOn: "실시간 동기화 중. 새 값을 받을 때마다 신호가 움직입니다.", syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
     syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
-    askHead: o => `${o}님이 지금 할 일`, todoH: "할 일",
+    askHead: o => `${o}님이 지금 할 일`, todoH: "할 일", todoNone: "지금 할 일이 없습니다", todoNoneHow: "허브가 이어서 진행합니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
-    meta: (t, o, sha) => `허브 → ${o} · 기준 <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
-    hubWrote: a => `허브 기록 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
-    docsH: n => `문서 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름",
-    checkH: "PR별 체크포인트", checkHint: "칸을 누르면 워크스루나 PR 이 열립니다", thPr: "PR", thLane: "레인",
+    projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
+    hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
+    docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름",
+    checkH: "PR별 체크포인트", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
-    marks: ["완료", "진행 중", "대기", "재확인 필요"], statusH: "작업 현황", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
+    marks: ["완료", "진행 중", "대기", "재확인 필요"], statusH: "작업 현황", summaryH: "요약", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
     hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
     levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
@@ -338,12 +452,12 @@ const L10N = {
     walkLink: "Walkthrough", openPr: "Open PR", specLink: "Task spec", specDoc: "Feature spec", protocolDoc: "Worker protocol",
     justNow: "just now", minAgo: m => `${m} min ago`, hAgo: (h, m) => `${h} h ${m} min ago`,
     waitReason: r => `Waiting for input: ${r}`, wait: "Waiting for input", waitMin: m => `Waiting for input ${m} min`,
-    kWait: "Input", kNeed: "Your task", kDec: "Decision", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
+    kWait: "Input", kNeed: "Your task", kDec: "Decision", nextDec: "Decision to make", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
     waitText: (id, w) => `Worker ${id} waits for an answer in its terminal (${w}).`, waitHow: "Open that worker in the Orca sidebar and answer.", waitHowApp: "Open that worker's session in the app sidebar and answer.",
     ansOk: "Approve", mergeChanged: "The code changed after you approved the walkthrough: the walkthrough lists what changed.",
-    ansHow: "A click sends your answer to the hub. You can also answer in the hub chat.", ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
+    startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
     ansSent: (a, t) => `Sent to the hub: ${a}${t ? ` · ${t}` : ""}`, ansWait: "The hub is handling this answer. To change it, say so in the hub chat.", ansSaved: (a, t) => `Saved: ${a}${t ? ` · ${t}` : ""}`, ansLate: "Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", ansFail: "Could not send it. Answer in the hub chat.", ansGone: "This to-do just changed or was already handled. Check what the page shows now.", ansQuestions: "A question you sent from the walkthrough is still open. Approve after the hub answers it.",
-    needHow: "Tell the hub when it is done.", recommend: " · hub suggests", decHow: "Answer in the hub chat.", decChat: "This one has no button. Answer it in the hub chat.", decWaits: ids => ` Waiting on this: ${ids}`,
+    needHow: "Tell the hub when it is done.", recommend: " · hub suggests", recTag: "hub suggests", decHow: "Answer in the hub chat.", decChat: "This one has no button. Answer it in the hub chat.", decWaits: ids => ` Waiting on this: ${ids}`,
     walkHow: "Read the walkthrough, then approve or ask in the hub chat. The PR opens after you approve.", walkHowPr: "The PR is open already. Read the walkthrough, then approve or ask in the hub chat.", walkAsked: "Approval sent", walkAskedHow: "The hub is handling the approval sent from the walkthrough page. If you did not send it, say so in the hub chat at once.", changed: "Changed after OK",
     mergeHow: id => `Reply "merge ${id}" in the hub chat.`, mergeHold: f => `${f}. Check in the hub chat before you approve.`, mergeGone: f => `${f}. Tell the hub: there is nothing left to approve.`, blockedHow: "Decide in the hub chat how to unblock it.",
     headAllMerged: (t, n) => n === 1 ? `${t}: the PR is merged` : `${t}: all ${n} PRs are merged`,
@@ -354,15 +468,15 @@ const L10N = {
     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
     syncDone: "Sync ended (done)", syncOff: "Live sync off", syncLost: m => `Lost for ${m} min`, syncOn: "Live sync on. The signal moves with each new reading.", syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
     syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
-    askHead: o => `What ${o} needs to do now`, todoH: "To do",
+    askHead: o => `What ${o} needs to do now`, todoH: "To do", todoNone: "Nothing for you to do now", todoNoneHow: "The hub carries on. A decision or an approval it needs from you shows here.",
     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
-    meta: (t, o, sha) => `hub → ${o} · base <span class="mono">${sha}</span>`, projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
+    projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
     docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow",
-    checkH: "Steps per PR", checkHint: "Click a box to open the walkthrough or the PR", thPr: "PR", thLane: "Lane",
+    checkH: "Steps per PR", thPr: "PR", thLane: "Lane",
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
-    marks: ["Done", "In progress", "Waiting", "Recheck required"], statusH: "Work status", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
+    marks: ["Done", "In progress", "Waiting", "Recheck required"], statusH: "Work status", summaryH: "Summary", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
     hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
     levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
@@ -424,10 +538,10 @@ const kindOf = (i, mine) => i.status === "merged" ? "done" : i.status === "block
   : i.status === "walk" || i.walkPending || (i.reviewPending && i.status !== "review") || waitsApproval(i) ? "soon"
   : { active: "work", review: "check", pr: "check", ready: "ready" }[i.status] || "wait";
 const doneMark = '<path d="M3 13l6 6L21 5"/>', solid = 'fill="currentColor" stroke="none"';
-const KIND = { work: `<path d="M6 3l15 9-15 9z" ${solid}/>`, check: '<circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L22 22"/>',
+const KIND = { work: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>', check: '<circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L22 22"/>',
   you: `<circle cx="12" cy="7" r="5.5" ${solid}/><path d="M2 23a10 9 0 0 1 20 0z" ${solid}/>`, soon: '<circle cx="12" cy="7" r="4.5"/><path d="M3 22a9 8 0 0 1 18 0"/>',
-  done: doneMark, ready: doneMark, stop: '<path d="M4 4l16 16M20 4L4 20"/>', wait: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>' };
-const stateBand = (kind, label, lane) => `<div class="st"><svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>${label}${lane ? `<span class="ln">${esc(lane)}</span>` : ""}</div>`;
+  done: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>', ready: doneMark, stop: '<path d="M4 4l16 16M20 4L4 20"/>', wait: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>' };
+const stateBand = (kind, label, lane) => `<div class="st">${lane ? `<span class="ln">${esc(lane)}</span>` : ""}<span class="sk"><svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>${label}</span></div>`;
 // live.js answers: the sync takes the developer's answers to the to-dos (sync.cjs, POST /answer) and lists the ones the hub
 // has not handled. Null when no sync offers it: the rows then read as they do without it.
 const answerAt = () => { const f = L && L.walk; return f && Array.isArray(L.answers) && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
@@ -487,7 +601,9 @@ function load(file, global) {
 }
 
 // A redraw replaces the text field and would cut a word being composed: it waits while one is in use, two minutes at most.
-const typing = () => { const e = document.activeElement; return !!(e && e.matches && e.matches("form.say input")) && Date.now() - lastInput < 120000; };
+// Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
+const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + Enter" : "Ctrl + Enter";
+const typing = () => { const e = document.activeElement; return !!(e && e.matches && e.matches("form.say textarea")) && Date.now() - lastInput < 120000; };
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
   if (s) { raw = s; stateBroken = false; } else stateBroken = true;
@@ -566,8 +682,8 @@ function render() {
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1;
     return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}">${b.html}</button>`).join(""),
-      more: (say ? `<form class="say" data-ans="${n}"><input name="t" maxlength="2000" autocomplete="off" placeholder="${esc(say)}" aria-label="${esc(say)}" value="${esc(DRAFT[key] || "")}"><button class="opt">${T.ansSend}</button></form>` : "")
-        + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? `<div class="sent fail" role="alert">${FAIL[key].text}</div>` : ""), how: T.ansHow };
+      more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt" aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
+        + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? `<div class="sent fail" role="alert">${FAIL[key].text}</div>` : ""), how: "" };
   };
   const one = (label, body = {}) => [{ html: esc(label), label, body }];
   // The held item whose change waits for its commit (CODE-<item>): as for a walkthrough and a merge, only the chat lifts the hold.
@@ -579,7 +695,7 @@ function render() {
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
-      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })) }) : null })),
+      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough }) }) : null })),
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
@@ -678,18 +794,18 @@ function render() {
     const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${stateBand(kind, label, lane)}<div class="hd"><span class="id"><b>${esc(i.id)}</b> ${prLink(i)}</span>${docs ? `<div class="links">${docs}</div>` : ""}</div><div class="bd"><div class="t">${esc(i.title)}</div><div class="rail" aria-hidden="true">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
-  const rows = T.phases.map((name, k) => {
-    const cells = prs.map(i => {
-      const done = i.status === "merged" ? 8 : i.phases || 0;
-      const live = ["active", "walk", "pr", "review", "ready"].includes(i.status);
-      const late = (k === WALK && i.walkPending) || (k === REVIEW && i.reviewPending);
-      const href = k === REVIEW ? walkHref(i, 6) : k === WALK ? walkHref(i) : k === PR && /^https:\/\//.test(i.prUrl || "") ? esc(i.prUrl) : "";
-      const mark = late ? 3 : k < done ? 0 : k === done && live ? 1 : 2;
-      const box = `<span role="img" aria-label="${T.marks[mark]}" class="box ${["on", "now", "", "late"][mark]}">${k < done && !late ? check : ""}</span>`;
-      return `<td>${href ? `<a href="${href}" target="_blank" rel="noopener" title="${name}: ${k === PR ? T.openPr : T.walkLink}">${box}</a>` : box}</td>`;
-    }).join("");
-    return `<tr><th scope="row">${name}</th>${cells}</tr>`;
-  }).join("");
+  // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
+  const cellOf = (i, k) => {
+    const name = T.phases[k];
+    const done = i.status === "merged" ? 8 : i.phases || 0;
+    const live = ["active", "walk", "pr", "review", "ready"].includes(i.status);
+    const late = (k === WALK && i.walkPending) || (k === REVIEW && i.reviewPending);
+    const href = k === REVIEW ? walkHref(i, 6) : k === WALK ? walkHref(i) : k === PR && /^https:\/\//.test(i.prUrl || "") ? esc(i.prUrl) : "";
+    const mark = late ? 3 : k < done ? 0 : k === done && live ? 1 : 2;
+    const box = `<span role="img" aria-label="${T.marks[mark]}" class="box ${["on", "now", "", "late"][mark]}">${k < done && !late ? check : ""}</span>`;
+    return `<td>${href ? `<a href="${href}" target="_blank" rel="noopener" title="${name}: ${k === PR ? T.openPr : T.walkLink}">${box}</a>` : box}</td>`;
+  };
+  const rows = own.flatMap(l => l.items.map(i => `<tr><th scope="row" title="${esc(l.name)} · ${esc(i.title)}"><b class="pid">${jump(i.id)}</b></th>${T.phases.map((_, k) => cellOf(i, k)).join("")}</tr>`)).join("");
   // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
   const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
   const stages = STAGES.map(k => {
@@ -698,7 +814,7 @@ function render() {
     return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
   }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
   const know = list(S.summary).slice(0, 3);
-  const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="pill ${DEC[st]}">${T.dec[st]}</span><div>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? `<div class="ans">→ ${esc(d.answer)}</div>` : ""}</div></li>`; };
+  const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="did">${d.id ? esc(d.id) : ""}</span><div class="db">${st === "answered" ? "" : `<span class="pill ${DEC[st]}">${T.dec[st]}</span>`}<div class="dq">${esc(d.text)}</div>${d.answer ? `<div class="da">${esc(d.answer)}</div>` : ""}</div></li>`; };
   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
   const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
   const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
@@ -727,64 +843,80 @@ function render() {
   const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
   // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
   const prog = `<div class="prog" role="progressbar" aria-valuenow="${esc(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(T.progLabel)}" aria-valuetext="${esc(`${pct}% · ${T.progMerged(merged, prs.length)}`)}" title="${esc(T.progMerged(merged, prs.length))}"><span class="prog-done" style="width:${esc(mergedW.toFixed(2))}%"></span><span class="prog-move" style="width:${esc(Math.max(share - mergedW, 0).toFixed(2))}%"></span></div>`;
+  // Each icon in the parts that move on their own (the i- classes in the style sheet).
+  const part = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
   const icons = {
-    ask: "M3 3h18v18H3z M7 12l4 4 6-8", status: "M4 20V9m8 11V3m8 17v-8",
-    agents: "M2 21v-3a6 6 0 0 1 12 0v3 M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 4q7 4 0 7m1 3q5 1 5 7",
-    flow: "M6 3v18 M6 15Q18 15 18 3 M14 7l4-4 4 4", check: "M3 5h18v14H3z M9 5v14m6-14v14M3 12h18",
-    decision: "M3 4h18v13H9l-5 4v-4H3z M7 10l3 3 6-6", log: "M12 6v6l4 2 M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
+    ask: part("M3 3h18v18H3z") + part("M7 12l4 4 6-8", "i-draw"), status: part("M5 3h14v18H5z") + part("M9 8h6", "i-draw") + part("M9 12h6", "i-draw") + part("M9 16h3", "i-draw"),
+    agents: part("M2 21v-3a6 6 0 0 1 12 0v3") + part("M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0") + part("M16 4q7 4 0 7m1 3q5 1 5 7", "i-peer"),
+    flow: part("M6 3v18") + part("M6 15Q18 15 18 3", "i-draw") + part("M14 7l4-4 4 4", "i-nudge"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
+    decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6", "i-draw"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6", "i-hand") + part("M12 12l4 2", "i-hand slow"),
   };
-  const sec = (icon, title, body, id, full = title) => `<section class="sec"${id ? ` id="${id}"` : ""} aria-label="${full}"><div class="rail-h"><i></i><i></i><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${icons[icon]}"/></svg>${title}</h2></div><div class="sec-b">${body}</div></section>`;
+  const sec = (icon, title, body, id, full = title) => `<section class="sec"${id ? ` id="${id}"` : ""} aria-label="${full}"><div class="rail-h"><i></i><i></i><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icons[icon]}</svg>${title}</h2></div><div class="sec-b">${body}</div></section>`;
   // The project (or the repo) stands above the feature, so a feature named "<project> · <feature>" does not say it twice.
   // A hyphen or a slash cuts only with a space on both sides: "Vera-canary" and "auth/login" are names of their own.
   const CUT = /^(?:\s*[·:|–—]\s*|\s+[-\/]\s+)(?=\S)/;
   const identity = String((typeof S.project === "string" && S.project) || S.repo || ""), full = String(S.title);
   const feature = identity && full.startsWith(identity) && CUT.test(full.slice(identity.length)) ? full.slice(identity.length).replace(CUT, "") : full;
+  const staged = identity === S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages;
   const first = todo[0];
   // The three figures of the run. The label table joins "Merged" to its count, so the count's markup goes in through the two arguments.
-  const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div><span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
-  const next = todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 9 ? esc(first.id) + " · " : ""}${first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : "";
+  // The repository is a link only when its name has GitHub's own form; the start comes from the sync's reading (live.js).
+  const repoUrl = /^[\w.-]+\/[\w.-]+$/.test(S.repo || "") ? `https://github.com/${S.repo}` : "", began = new Date(Date.parse((L && L.startedAt) || ""));
+  const GH = '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>';
+  const WATCH = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6"/></svg>', ran = !isNaN(began);
+  const GAUGE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>', BRANCH = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>';
+  // The branch the run's pull requests go to: the base most of its items name.
+  const bases = {}; for (const i of prs) if (i.base) bases[i.base] = (bases[i.base] || 0) + 1;
+  const branch = Object.keys(bases).sort((a, b) => bases[b] - bases[a])[0] || "";
+  const since = ran ? `<span class="since" title="${T.elapsedL}">${WATCH}<b></b></span>` : "";
+  const facts = `<div class="facts">${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener">${GH}${esc(S.repo)}</a>` : ""}${ran ? `<span title="${T.startedL}">${WATCH}<b>${two(began.getMonth() + 1)}/${two(began.getDate())} ${two(began.getHours())}:${two(began.getMinutes())}</b></span>` : ""}<span title="${esc(T.levelTip[SHOWN] || T.levelL)}">${GAUGE}${T.levelL} <b>${T.levelName[SHOWN]}</b></span>${branch ? `<span title="${T.branchL}">${BRANCH}<b>${esc(branch)}</b></span>` : ""}</div>`;
+  const sinceFig = ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "";
+  const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
+  const next = todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 9 ? esc(first.id) + " · " : ""}${first?.kind === T.kDec ? T.nextDec : first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : "";
   // What a button opens is always drawn, closed or open, so a press only has to let it grow.
   const unfold = (key, html) => `<div class="unfold${OPEN[key] ? " open" : ""}" id="${key}"><div>${html}</div></div>`;
   const docs = key => [`<button type="button" class="docs" data-open="${key}" aria-expanded="${!!OPEN[key]}" aria-controls="${key}" aria-label="${esc(T.docsH(refs.length))}: ${esc(T.docsTip)}" title="${esc(T.docsTip)}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 2h10l5 5v15H5zM14 2v6h6M8 13h8M8 17h6"/></svg>${T.docsH(refs.length)}</button>`,
     unfold(key, `<nav class="docs-list" aria-label="${esc(T.docsTip)}">${refs.join("")}</nav>`)];
   const [docsTop, listTop] = docs("docs"), [docsMini, listMini] = docs("docs-mini");
   // Newest first, FOLD of them: the rest is one press away, and the choice holds through every redraw.
-  const fold = (key, rows) => `<ul class="items">${rows.slice(0, FOLD).join("")}</ul>${rows.length > FOLD ? `${unfold(key, `<ul class="items">${rows.slice(FOLD).join("")}</ul>`)}<button type="button" class="fold" data-open="${key}" data-more="${T.foldMore(rows.length - FOLD)}" aria-expanded="${!!OPEN[key]}" aria-controls="${key}">${OPEN[key] ? T.foldLess : T.foldMore(rows.length - FOLD)}</button>` : ""}`;
+  const fold = (key, rows, cls = "") => `<ul class="items${cls}">${rows.slice(0, FOLD).join("")}</ul>${rows.length > FOLD ? `${unfold(key, `<ul class="items${cls}">${rows.slice(FOLD).join("")}</ul>`)}<button type="button" class="fold" data-open="${key}" data-more="${T.foldMore(rows.length - FOLD)}" aria-expanded="${!!OPEN[key]}" aria-controls="${key}">${OPEN[key] ? T.foldLess : T.foldMore(rows.length - FOLD)}</button>` : ""}`;
   // What is still being checked is current, so it stands in front and never folds.
-  const hubLi = d => `<li class="dec"><div>${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${d.answer ? `<div class="ans">→ ${esc(d.answer)}</div>` : ""}</div></li>`;
-  const checking = other.length ? `<ul class="items">${other.map(decLi).join("")}</ul>` : "";
+  const hubLi = decLi;
+  const checking = other.length ? `<ul class="items decs">${other.map(decLi).join("")}</ul>` : "";
   const decided = hubDec.length
-    ? `${checking && `<h3>${T.watchDecH}</h3>${checking}`}<h3>${T.hubDecH}</h3>${fold("dec-hub", hubDec.slice().reverse().map(hubLi))}${mine.length ? `<h3>${T.yourDecH(esc(S.owner))}</h3>${fold("dec", mine.map(decLi))}` : ""}`
-    : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi)) : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
+    ? `${checking && `<h3>${T.watchDecH}<i>${other.length}</i></h3>${checking}`}<h3>${T.hubDecH}<i>${hubDec.length}</i></h3>${fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs")}${mine.length ? `<h3>${T.yourDecH(esc(S.owner))}<i>${mine.length}</i></h3>${fold("dec", mine.map(decLi), " decs")}` : ""}`
+    : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body">${t.text}${t.links ? ` · ${t.links}` : ""}${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail || ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
-    : "";
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    // Nothing to do: the section stays, with a drawing in place of the cards. A run that goes on says that the hub carries on.
+    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
 
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
   const had = document.activeElement, spot = had && had !== app && app.contains(had) && had.matches("a[href], button") ? spotOf(had) : "";
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>
-<div class="identity">${identity && identity !== feature ? `<b>${esc(identity)}</b>` : ""}${esc(feature)}</div>${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
-<div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${esc(feature)}</span>${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}</div>
+<div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
+<div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 ${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
 ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
 ${head ? `<h1>${esc(head)}</h1>` : ""}
 ${asks}
-${sec("status", T.statusH, `<div class="meta"><span>${T.meta(esc(S.title), esc(S.owner), esc(S.baseSha))}${typeof S.project === "string" && S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages ? ` · ${T.projectStage(S.stage, S.stages, esc(S.project))}` : ""}${SHOWN === "low" ? "" : ` · <span title="${esc(T.levelTip[SHOWN])}">${T.level[SHOWN]}</span>`}</span></div>
-<div class="stages">${stages}</div>
-${know.length || hubLine ? `<ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul>` : ""}`)}
+${sec("status", T.statusH, `${know.length || hubLine ? `<div class="sum"><b class="sum-h">${T.summaryH}</b><ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul></div>` : ""}
+<div class="stages">${stages}</div>`)}
 ${now ? sec("agents", T.rosterH, now, "agents") : ""}
 ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
   ${S.lanes.map(l => `<div class="lane"><div class="flow">${l.items.map(i => node(i, l.name)).join("")}</div></div>`).join("")}`)}
-${sec("check", T.checkH, `<p class="hint">${T.checkHint}</p>
-  <div class="tablewrap"><table>
-    <thead><tr><th>${T.thPr}</th>${own.flatMap(l => l.items.map(i => `<th scope="col" title="${esc(l.name)} · ${esc(i.title)}">${jump(i.id)}</th>`)).join("")}</tr></thead>
+${sec("check", T.checkH, `<div class="tablewrap"><table>
+    <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`)}
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
   placeMini();
   fitIds();
+  fitSay();
+  clock();
+  inPhase();
   if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
 }
 // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
@@ -833,6 +965,14 @@ document.addEventListener("click", e => {
   if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 });
 
+// How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.
+const two = n => String(n).padStart(2, "0");
+function clock() {
+  const from = Date.parse((L && L.startedAt) || ""), s = Math.max(0, Math.floor((Date.now() - from) / 1000));
+  const t = Number.isFinite(from) ? `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : "";
+  for (const e of app.querySelectorAll(".since b")) e.textContent = t;
+}
+setInterval(clock, 1000);
 tick();
 // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
 // until the next draw.
@@ -882,9 +1022,85 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];
   if (!a) return;
   lastInput = Date.now();
-  if (type === "input") DRAFT[a.key] = form.elements.t.value;
+  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); }
+});
+// A redraw makes every element anew, and a new element starts its animation from the first frame: an icon that loops
+// would jump back with each reading. Each animation starts at the page's own zero instead, so it goes on where it was.
+function inPhase() { if (app.getAnimations) for (const a of app.getAnimations({ subtree: true })) if (a.animationName) a.startTime = 0; }
+// The answer field is as tall as its text, up to the height its style allows.
+function fitSay() { for (const e of app.querySelectorAll("form.say textarea")) { e.style.height = "auto"; e.style.height = e.scrollHeight + 3 + "px"; } }
+// Cmd+Enter (Ctrl+Enter elsewhere) sends; Enter alone starts a new line, and Enter that ends a composition (Korean) sends nothing.
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.matches || !e.target.matches("form.say textarea")) return;
+  e.preventDefault();
+  e.target.form.requestSubmit();
 });
 setInterval(tick, POLL_MS);
+</script>
+<script>
+// The page's own scrollbars (the native ones are hidden): one floating thumb per direction, outside #app so that a redraw
+// never removes it. It follows whatever scrolled last or is under the pointer, shows while that moves, and fades once it rests.
+(() => {
+  const root = document.scrollingElement, REST = 900;
+  const bar = axis => { const el = document.createElement("div"); el.className = `sb sb-${axis}`; el.setAttribute("aria-hidden", "true"); document.body.appendChild(el); return { axis, el, of: null, timer: 0, hold: false }; };
+  const X = bar("x"), Y = bar("y"), last = new WeakMap();
+  const geo = b => {
+    const e = b.of;
+    if (!e || !e.isConnected) return null;
+    const [size, client, pos] = b.axis === "x" ? [e.scrollWidth, e.clientWidth, e.scrollLeft] : [e.scrollHeight, e.clientHeight, e.scrollTop];
+    if (size <= client + 1) return null;
+    const r = e === root ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : e.getBoundingClientRect();
+    const track = (b.axis === "x" ? r.right - r.left : r.bottom - r.top) - 4, len = Math.max(28, track * client / size);
+    return { r, size, client, pos, track, len };
+  };
+  const place = b => {
+    const g = geo(b);
+    if (!g) { b.el.classList.remove("on"); return false; }
+    const off = (g.track - g.len) * g.pos / (g.size - g.client);
+    Object.assign(b.el.style, b.axis === "x" ? { left: g.r.left + 2 + off + "px", top: g.r.bottom - 5 + "px", width: g.len + "px" } : { top: g.r.top + 2 + off + "px", left: g.r.right - 5 + "px", height: g.len + "px" });
+    return true;
+  };
+  const show = (b, e) => {
+    if (e) b.of = e;
+    if (!place(b)) return;
+    b.el.classList.add("on");
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => { if (!b.hold) b.el.classList.remove("on"); }, REST);
+  };
+  document.addEventListener("scroll", ev => {
+    const e = ev.target === document ? root : ev.target;
+    if (!(e instanceof Element)) return;
+    const was = last.get(e) || [0, 0];
+    last.set(e, [e.scrollLeft, e.scrollTop]);
+    if (e.scrollLeft !== was[0]) show(X, e);
+    if (e.scrollTop !== was[1]) show(Y, e);
+    place(X); place(Y); // the thumb of a box inside the page moves with the page
+  }, { capture: true, passive: true });
+  // The pointer over something that scrolls sideways shows that it does.
+  let over = null;
+  document.addEventListener("mouseover", ev => {
+    let e = ev.target instanceof Element ? ev.target : null;
+    for (; e && e !== document.body; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) break;
+    if (e === document.body) e = null;
+    if (e && e !== over) show(X, e);
+    over = e;
+  }, { passive: true });
+  for (const b of [X, Y]) {
+    b.el.addEventListener("pointerenter", () => { b.hold = true; clearTimeout(b.timer); });
+    b.el.addEventListener("pointerleave", () => { if (!b.el.classList.contains("drag")) { b.hold = false; show(b); } });
+    b.el.addEventListener("pointerdown", ev => {
+      const g = geo(b);
+      if (!g) return;
+      ev.preventDefault(); b.el.setPointerCapture(ev.pointerId); b.el.classList.add("drag"); b.hold = true;
+      const from = b.axis === "x" ? ev.clientX : ev.clientY, per = (g.size - g.client) / (g.track - g.len);
+      const move = m => { const to = g.pos + ((b.axis === "x" ? m.clientX : m.clientY) - from) * per; if (b.axis === "x") b.of.scrollLeft = to; else b.of.scrollTop = to; };
+      const up = () => { b.el.classList.remove("drag"); b.hold = false; b.el.removeEventListener("pointermove", move); show(b); };
+      b.el.addEventListener("pointermove", move);
+      b.el.addEventListener("pointerup", up, { once: true }); b.el.addEventListener("pointercancel", up, { once: true });
+    });
+  }
+  addEventListener("resize", () => { place(X); place(Y); });
+})();
 </script>
 </body>
 </html>

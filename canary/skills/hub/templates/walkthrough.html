@@ -15,7 +15,7 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --display: "DIN Condensed", "Arial Narrow", var(--sans);
-  --r-xs: 2px; --r-sm: 3px; --r-md: 3px; --r-lg: 4px; --r-full: 999rem;
+  --r-ctl: 2px; --r-full: 999rem; --perf: #64665d;
 }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 .identity { display: flex; gap: 8px; align-items: baseline; padding: 16px 0 6px; font-weight: 750; }
@@ -23,12 +23,12 @@
 .identity b::before { content: ""; display: inline-block; width: 4px; height: .75em; background: currentColor; box-shadow: 6px 0 currentColor; transform: skew(-21deg); margin: 0 14px 0 3px; }
 .identity span { color: var(--text-3); }
 main .band { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; background: var(--band); color: var(--bg); font: 800 17px/1.3 var(--sans); padding-right: 12px; }
-.band svg { flex: none; width: 54px; height: 42px; padding: 11px 15px; border-right: 1px dashed #62645c; }
+.band svg { flex: none; width: 54px; height: 42px; padding: 11px 15px; border-right: 1px dashed var(--perf); }
 .band { position: relative; }
 .band::before, .band::after { content: ""; position: absolute; left: 48px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); }
 .band::before { top: -6px; }
 .band::after { bottom: -6px; }
-main .pill { border-radius: 2px; padding: 2px 6px; font-size: 12px; white-space: normal; }
+main .pill { border-radius: var(--r-ctl); padding: 2px 6px; font-size: 12px; white-space: normal; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 main { max-width: 1200px; margin: 0 auto; padding: 0 20px 72px; }
@@ -36,12 +36,12 @@ h1, h2 { margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(28px, 2vw + 16px, 42px); font-weight: 800; letter-spacing: -.035em; line-height: 1.15; margin-top: 24px; }
 h2 { font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.3; margin-bottom: 14px; }
 .meta { font-size: 14px; color: var(--text-2); border-bottom: 2px solid var(--text); padding: 12px 0; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.card { background: var(--card); border: 2px solid var(--text); border-radius: var(--r-lg); padding: 24px; min-width: 0; }
+.card { background: var(--card); border: 2px solid var(--text); border-radius: 0; padding: 24px; min-width: 0; }
 .num { font-size: 40px; font-weight: 800; letter-spacing: -.04em; line-height: 1; white-space: nowrap; }
-.pill { display: inline-block; border-radius: var(--r-full); padding: 2px 10px; font-size: 13px; font-weight: 700; }
+.pill { display: inline-block; border-radius: var(--r-ctl); padding: 2px 10px; font-size: 13px; font-weight: 700; }
 .good { color: var(--on-solid); background: var(--good); } .bad { color: var(--on-solid); background: var(--bad); } .watch { color: var(--on-amber); background: var(--amber); }
 .clay { color: var(--on-solid); background: var(--clay-strong); } .idle { color: var(--text); background: var(--idle-bg); }
-.ask { margin-top: 14px; padding: 14px 18px; border: 2px solid var(--clay-strong); background: var(--clay-bg); border-radius: var(--r-lg); }
+.ask { margin-top: 14px; padding: 14px 18px; border: 2px solid var(--clay-strong); background: var(--clay-bg); border-radius: 0; }
 .ask b { color: var(--clay-strong); }
 .warnbar { border-color: var(--bad); background: var(--bad-bg); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 18px; }
@@ -50,14 +50,14 @@ h2 { font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.3
 /* step path */
 .path { display: flex; flex-wrap: wrap; gap: 6px; margin: 22px 0 18px; padding: 0; list-style: none; }
 .path .step { flex: 1 1 120px; min-width: 0; }
-.path a { display: flex; gap: 8px; align-items: center; text-decoration: none; color: var(--text-2); border: 2px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; font-size: 14px; font-weight: 600; background: var(--card); }
+.path a { display: flex; gap: 8px; align-items: center; text-decoration: none; color: var(--text-2); border: 2px solid var(--line); border-radius: 0; padding: 8px 10px; font-size: 14px; font-weight: 600; background: var(--card); }
 .path a .n { flex: 0 0 22px; height: 22px; border-radius: var(--r-full); background: var(--idle-bg); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
 /* the step being read is filled */
 .path .on a { border-color: var(--clay-strong); background: var(--clay-strong); color: var(--on-solid); }
 .path .on a .n { background: var(--on-solid); color: var(--clay-strong); }
 .path .count { margin-left: auto; font-size: 12px; color: var(--text-3); } .path .on .count { color: inherit; }
 .nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; }
-button { font: 700 16px var(--sans); border-radius: var(--r-md); padding: 10px 16px; cursor: pointer; background: var(--card); color: var(--text); border: 2px solid var(--line); }
+button { font: 700 16px var(--sans); border-radius: 0; padding: 10px 16px; cursor: pointer; background: var(--card); color: var(--text); border: 2px solid var(--line); }
 button.main { background: var(--clay-strong); color: var(--on-solid); border-color: var(--clay-strong); }
 button:disabled { opacity: .4; cursor: default; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px,100%), 1fr)); gap: 12px; }
@@ -72,13 +72,13 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
 .flowwrap { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 760px) { .flowwrap { grid-template-columns: minmax(0, 1fr); } }
 .fnodes { list-style: none; padding: 0; margin: 0; position: relative; }
-.fnode { display: flex; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border-radius: var(--r-md); font: 15px/1.4 var(--sans); }
+.fnode { display: flex; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border-radius: 0; font: 15px/1.4 var(--sans); }
 .fnode .n { flex: 0 0 24px; height: 24px; border-radius: var(--r-full); background: var(--idle-bg); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
 .where { display: block; font-family: var(--mono); font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .fnode.on { border-color: var(--clay); background: var(--clay-bg); }
 .fnode.on .n { background: var(--clay-strong); color: var(--on-solid); }
 .codehead { font-family: var(--mono); font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
-.code { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 0; overflow-x: auto; font: 13px/1.6 var(--mono); }
+.code { background: var(--code-bg); border: 1px solid var(--line); border-radius: 0; padding: 12px 0; overflow-x: auto; font: 13px/1.6 var(--mono); }
 .code .row { display: flex; white-space: pre; }
 .code .ln { flex: 0 0 48px; text-align: right; padding-right: 12px; color: var(--text-3); user-select: none; }
 .code .src { padding-right: 16px; }
@@ -102,7 +102,7 @@ th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
 .lanes { display: grid; gap: 10px; }
 .lane-h { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.chip { border: 2px solid var(--line); border-radius: var(--r-md); padding: 6px 10px; font-size: 13px; line-height: 1.35; max-width: 240px; text-decoration: none; color: var(--text); background: var(--card); }
+.chip { border: 2px solid var(--line); border-radius: 0; padding: 6px 10px; font-size: 13px; line-height: 1.35; max-width: 240px; text-decoration: none; color: var(--text); background: var(--card); }
 .chip.here { border-color: var(--clay); background: var(--clay-bg); }
 .chip.done { border-color: var(--good); }
 .chip .cid { font-weight: 600; margin-right: 4px; }
@@ -116,25 +116,25 @@ th { font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--text); }
 .layer:last-of-type { border-bottom: 0; }
 .layer .lname { font-size: 13px; color: var(--text-2); font-weight: 600; }
 .layer .lnodes { display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-around; }
-.mnode { position: relative; z-index: 1; text-align: left; padding: 8px 12px; border-radius: var(--r-md); font: 14px/1.35 var(--sans); max-width: 240px; }
+.mnode { position: relative; z-index: 1; text-align: left; padding: 8px 12px; border-radius: 0; font: 14px/1.35 var(--sans); max-width: 240px; }
 .mnode.new { border: 2px solid var(--good); } .mnode.changed { border: 2px solid var(--clay); } .mnode.existing { border: 1.5px dashed var(--line); color: var(--text-2); }
 .mnode.on { background: var(--clay-bg); }
 .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 /* per-file diff */
-.frow { width: 100%; text-align: left; padding: 8px 10px; border-radius: var(--r-md); font: 14px/1.4 var(--sans); display: block; }
+.frow { width: 100%; text-align: left; padding: 8px 10px; border-radius: 0; font: 14px/1.4 var(--sans); display: block; }
 .frow.on { border-color: var(--clay); background: var(--clay-bg); }
 .code .row.add { background: var(--good-bg); } .code .row.del { background: var(--bad-bg); }
 .code .row.hunk { color: var(--text-3); background: var(--idle-bg); }
 .code .ln2 { flex: 0 0 44px; text-align: right; padding-right: 8px; color: var(--text-3); user-select: none; }
 @media (max-width: 600px) { main { padding: 0 12px 48px; } .card { padding: 16px; } }
 
-#reviewDock, #composer { background:#131512; color:#f4f4ee; padding:16px; border:0; border-top:3px solid #ffdc00; overflow-wrap:anywhere }
+#reviewDock, #composer { background:var(--card); color:var(--text); padding:16px; border:0; border-top:3px solid var(--clay); overflow-wrap:anywhere }
 /* The live review surface uses one accent for the current step and its actions. */
 main :is(.card,.meta) { border-width:1px; border-color:var(--line) }
 main .codehead button { border:0; padding:6px 0; font:inherit; color:var(--clay-strong); text-align:left; overflow-wrap:anywhere }
 #reviewDock { margin:20px auto 0 }
 #reviewDock .commands { margin-top:6px }
-#reviewDock button, #composer button { border-radius:3px }
+#reviewDock button, #composer button { border-radius: var(--r-ctl) }
 @media(max-width:460px) {
   #reviewDock { padding:12px }
   #reviewDock button { font-size:14px; padding-inline:6px }
@@ -142,18 +142,18 @@ main .codehead button { border:0; padding:6px 0; font:inherit; color:var(--clay-
 }
 #composer { width:min(92vw,480px) }
 #composer::backdrop { background:#000b }
-#composer textarea { width:100%; background:#20231e; color:inherit; padding:10px; font:inherit; margin-bottom:12px }
+#composer textarea { width:100%; background:var(--soft); color:inherit; padding:10px; font:inherit; margin-bottom:12px }
 .context,.commands { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
 .context code { flex:1; min-width:90px; font-size:13px }
-#reviewDock button,#composer button { background:transparent; border:0; color:#f4f4ee; min-height:44px; padding:4px 10px; font:inherit; cursor:pointer }
-#reviewDock .commands button,#composer button { background:#30332d; flex:1; font-weight:650 }
-#reviewDock button[data-review=ask],#composer button:last-child { background:#ffdc00; color:#101110 }
-#reviewDock :is(a,b),#reviewDock .context button,#composer b { color:#ffdc00 }
-#reviewDock button:hover,#composer button:hover { outline:1px solid #ffdc00 }
+#reviewDock button,#composer button { background:transparent; border:0; color:var(--text); min-height:44px; padding:4px 10px; font:inherit; cursor:pointer }
+#reviewDock .commands button,#composer button { background:var(--idle-bg); flex:1; font-weight:650 }
+#reviewDock button[data-review=ask],#composer button:last-child { background:var(--clay); color:#101110 }
+#reviewDock :is(a,b),#reviewDock .context button,#composer b { color:var(--clay) }
+#reviewDock button:hover,#composer button:hover { outline:1px solid var(--clay) }
 #reviewDock p { margin:12px 0 0; font-size:14px; white-space:pre-wrap }
 #reviewDock [role=status]:not(:empty),#composer [role=alert]:not(:empty) { margin:10px 0 }
 .code button.ln { border:0; font:inherit; background:none; cursor:pointer; min-height:28px;padding-block:0 }
-.code .row.cited, .code .row:has([aria-pressed=true]) { background:#ffdc002b; border-left:3px solid var(--clay); }
+.code .row.cited, .code .row:has([aria-pressed=true]) { background:var(--clay)2b; border-left:3px solid var(--clay); }
 .code .row.cited .ln, .code button.ln[aria-pressed=true] { color:var(--clay); font-weight:700; flex-basis:45px; }
 .code .row:has(button) { align-items:center }
 main .card { padding: 16px; border: 0; }
@@ -183,10 +183,20 @@ main .tiles { gap: 4px; grid-template-columns: repeat(4,minmax(0,1fr)); }
   .evidence td { border: 0; padding: 4px 0; }
   .evidence tr + tr { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 }
+/* Scrollbars: the native ones are hidden, so none takes room. A thin thumb floats over whatever scrolls, shows while that
+   moves or is under the pointer, and fades once it rests (the script at the end of the page). */
+:root, :root * { scrollbar-width: none; } :root::-webkit-scrollbar, :root *::-webkit-scrollbar { display: none; }
+.sb { position: fixed; z-index: 9; border-radius: var(--r-full); background: var(--text-3); opacity: 0; pointer-events: none; transition: opacity .45s ease, height .15s ease, width .15s ease, margin .15s ease; touch-action: none; }
+.sb::before { content: ""; position: absolute; inset: -7px; } /* a larger target than the thumb that shows */
+.sb-x { height: 3px; } .sb-y { width: 3px; }
+.sb.on { opacity: .5; pointer-events: auto; transition-duration: .12s, .15s, .15s, .15s; }
+.sb.on:hover, .sb.drag { opacity: .85; }
+.sb-x.on:hover, .sb-x.drag { height: 6px; margin-top: -3px; } .sb-y.on:hover, .sb-y.drag { width: 6px; margin-left: -3px; }
 </style>
 </head>
 <body>
-<div style="color:#ffdc00;background:#101110;padding:6px 16px;font:700 11px monospace;letter-spacing:.12em;text-align:center">VERA CANARY</div>
+<style>#vc{display:flex;align-items:center;gap:8px;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}#vc a{display:inline-flex;align-items:center;gap:7px;height:100%;margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}#vc a:hover,#vc a:focus-visible{color:#ffdc00}#vc svg{width:15px;height:15px;fill:currentColor}</style>
+<div id="vc"><i></i><span>VERA CANARY</span><a href="https://github.com/marpple/vera" target="_blank" rel="noopener" title="GitHub"><span>PREVIEW 0.1.5</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
 <main id="app"></main><aside id="reviewDock" hidden></aside><dialog id="composer"></dialog>
 <script>
 /* Fixed renderer for one PR walkthrough. Never edit this file: the worker writes walkthroughs/<id>-w<n>.js, the hub
@@ -721,6 +731,71 @@ document.addEventListener("keydown", e => {
 });
 tick();
 setInterval(tick, POLL_MS);
+</script>
+<script>
+// The page's own scrollbars (the native ones are hidden): one floating thumb per direction, outside #app so that a redraw
+// never removes it. It follows whatever scrolled last or is under the pointer, shows while that moves, and fades once it rests.
+(() => {
+  const root = document.scrollingElement, REST = 900;
+  const bar = axis => { const el = document.createElement("div"); el.className = `sb sb-${axis}`; el.setAttribute("aria-hidden", "true"); document.body.appendChild(el); return { axis, el, of: null, timer: 0, hold: false }; };
+  const X = bar("x"), Y = bar("y"), last = new WeakMap();
+  const geo = b => {
+    const e = b.of;
+    if (!e || !e.isConnected) return null;
+    const [size, client, pos] = b.axis === "x" ? [e.scrollWidth, e.clientWidth, e.scrollLeft] : [e.scrollHeight, e.clientHeight, e.scrollTop];
+    if (size <= client + 1) return null;
+    const r = e === root ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : e.getBoundingClientRect();
+    const track = (b.axis === "x" ? r.right - r.left : r.bottom - r.top) - 4, len = Math.max(28, track * client / size);
+    return { r, size, client, pos, track, len };
+  };
+  const place = b => {
+    const g = geo(b);
+    if (!g) { b.el.classList.remove("on"); return false; }
+    const off = (g.track - g.len) * g.pos / (g.size - g.client);
+    Object.assign(b.el.style, b.axis === "x" ? { left: g.r.left + 2 + off + "px", top: g.r.bottom - 5 + "px", width: g.len + "px" } : { top: g.r.top + 2 + off + "px", left: g.r.right - 5 + "px", height: g.len + "px" });
+    return true;
+  };
+  const show = (b, e) => {
+    if (e) b.of = e;
+    if (!place(b)) return;
+    b.el.classList.add("on");
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => { if (!b.hold) b.el.classList.remove("on"); }, REST);
+  };
+  document.addEventListener("scroll", ev => {
+    const e = ev.target === document ? root : ev.target;
+    if (!(e instanceof Element)) return;
+    const was = last.get(e) || [0, 0];
+    last.set(e, [e.scrollLeft, e.scrollTop]);
+    if (e.scrollLeft !== was[0]) show(X, e);
+    if (e.scrollTop !== was[1]) show(Y, e);
+    place(X); place(Y); // the thumb of a box inside the page moves with the page
+  }, { capture: true, passive: true });
+  // The pointer over something that scrolls sideways shows that it does.
+  let over = null;
+  document.addEventListener("mouseover", ev => {
+    let e = ev.target instanceof Element ? ev.target : null;
+    for (; e && e !== document.body; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) break;
+    if (e === document.body) e = null;
+    if (e && e !== over) show(X, e);
+    over = e;
+  }, { passive: true });
+  for (const b of [X, Y]) {
+    b.el.addEventListener("pointerenter", () => { b.hold = true; clearTimeout(b.timer); });
+    b.el.addEventListener("pointerleave", () => { if (!b.el.classList.contains("drag")) { b.hold = false; show(b); } });
+    b.el.addEventListener("pointerdown", ev => {
+      const g = geo(b);
+      if (!g) return;
+      ev.preventDefault(); b.el.setPointerCapture(ev.pointerId); b.el.classList.add("drag"); b.hold = true;
+      const from = b.axis === "x" ? ev.clientX : ev.clientY, per = (g.size - g.client) / (g.track - g.len);
+      const move = m => { const to = g.pos + ((b.axis === "x" ? m.clientX : m.clientY) - from) * per; if (b.axis === "x") b.of.scrollLeft = to; else b.of.scrollTop = to; };
+      const up = () => { b.el.classList.remove("drag"); b.hold = false; b.el.removeEventListener("pointermove", move); show(b); };
+      b.el.addEventListener("pointermove", move);
+      b.el.addEventListener("pointerup", up, { once: true }); b.el.addEventListener("pointercancel", up, { once: true });
+    });
+  }
+  addEventListener("resize", () => { place(X); place(Y); });
+})();
 </script>
 </body>
 </html>

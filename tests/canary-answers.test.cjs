@@ -332,7 +332,7 @@ test("a need is marked done and a blocked item takes the developer's words", asy
 
 test("the preview's dashboard has the answer controls in both locales, and Stable has none", () => {
   const canary = read("canary", "skills", "hub", "templates", "dashboard.html"), stable = read("skills", "hub", "templates", "dashboard.html");
-  const keys = ["ansOk", "onHold", "mergeChanged", "ansHow", "ansSay", "ansSayBlocked", "ansSayCode", "ansSend", "ansDone", "ansWalk", "ansMerge", "ansSent", "ansWait", "ansFail", "ansGone", "ansQuestions", "ansSaved", "ansLate", "decChat"];
+  const keys = ["ansOk", "onHold", "mergeChanged", "ansSay", "ansSayBlocked", "ansSayCode", "ansSend", "ansDone", "ansWalk", "ansMerge", "ansSent", "ansWait", "ansFail", "ansGone", "ansQuestions", "ansSaved", "ansLate", "decChat"];
   assert.match(canary, /list\(L && L\.walkReady\)\.includes\(i\.id\) \? answer\("walk"/);
   assert.match(canary, /optsOf\(d\)\.map\(o => `<span class="opt chat">/, "an option without a button never looks like one");
   for (const k of keys) assert.strictEqual(canary.split(`${k}:`).length - 1, 2, `${k} in ko and en`);
@@ -418,7 +418,7 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
     // N5's PR is open already, so its approval opens none.
     assert.match(app.innerHTML, lang === "en" ? /The PR is open already\./ : /PR 은 이미 열려 있습니다\./);
     if (sent.length) return app.innerHTML.match(/<div class="sent" role="status">([^<]*)</)[1];
-    return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>([^<]*)</g)].map(m => m[1]);
+    return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>(?:<span>)?([^<]*)</g)].map(m => m[1]);
   };
   assert.deepStrictEqual(await drawn("en"), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
   assert.deepStrictEqual(await drawn("ko"), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);

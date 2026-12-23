@@ -37,8 +37,8 @@ test("the preview dashboard's header is one ticket, and a bar of one line takes 
   const [ticket, bar] = [html.slice(0, html.indexOf('<div class="mini">')), html.slice(html.indexOf('<div class="mini">'), html.indexOf('id="requests"'))];
   // The run's three figures stand on the stub, and the project is not said twice.
   assert.match(ticket, /<div class="figs"><b class="pct" aria-hidden="true">62%<\/b><div><span>Steps <b>10<i>\/16<\/i><\/b><\/span><span>Merged <b>1<i>\/2<\/i><\/b><\/span><\/div><\/div>/);
-  assert.match(ticket, /<div class="identity"><b>Billing<\/b>Refunds<\/div><a class="next" href="#requests"><span>Q1 · /);
-  assert.match(bar, /<b class="pct">62%<\/b><span class="name" title="Billing · Refunds">Refunds<\/span><span class="sync">.*<a class="todo" href="#requests">To do 1 ↘<\/a>/);
+  assert.match(ticket, /<div class="identity"><b>Billing<\/b>Refunds<\/div><div class="facts"><span title="Autonomy"><svg [^>]*>.*?<\/svg>Autonomy <b>low<\/b><\/span><\/div><a class="next" href="#requests"><span>Q1 · /);
+  assert.match(bar, /<b class="pct">62%<\/b><span class="name" title="Billing · Refunds"><small>Billing<\/small><span>Refunds<\/span><\/span><span class="sync">.*<a class="todo" href="#requests">To do 1 ↘<\/a>/);
   // Only a separator after the project's name makes it a prefix.
   for (const [project, title, want] of [["Notify", "Notify me later", "<b>Notify</b>Notify me later"], ["Notify", "Notify", "Notify"], ["Notify", "Notify: quiet hours", "<b>Notify</b>quiet hours"], ["Notify", "Notify · ", "<b>Notify</b>Notify · "],
     ["Vera", "Vera-canary dashboard", "<b>Vera</b>Vera-canary dashboard"], ["auth", "auth/login flow", "<b>auth</b>auth/login flow"], ["Vera", "Vera - dashboard", "<b>Vera</b>dashboard"]])
@@ -47,7 +47,7 @@ test("the preview dashboard's header is one ticket, and a bar of one line takes 
   const bare = await drawPage(quiet({ lanes: [] }), { at, workers: {}, prs: {} });
   assert.doesNotMatch(bare, /class="figs"|class="pct"|class="next"|class="todo"|class="prog"/);
   // On the bar, merged work is yellow like the percentage, and work reached but not merged is the text colour.
-  assert.match(page, /\.prog-done \{ background: var\(--clay\); \}\n\.prog-move \{ background: var\(--text\); \}/);
+  assert.match(page, /\.prog-done \{ background: var\(--good\); \}\n\.prog-move \{ background: var\(--clay\); \}/);
   // The bar shows only while the ticket is out of the window, and a jump inside the page lands below it.
   assert.match(page, /mini\.classList\.toggle\("on", BAR = top\.getBoundingClientRect\(\)\.bottom <= 0\)/);
   // A redraw draws it where it was: a bar that slid in again every 30 seconds would pull the eye.
@@ -56,7 +56,7 @@ test("the preview dashboard's header is one ticket, and a bar of one line takes 
   assert.match(page, /\.mini \.sync \{ flex: 0 1 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; \}/);
   // The redraw gives the keyboard's focus back, to a button and to a link.
   // (the next test shows it)
-  assert.match(page, /html \{ scroll-padding-top: 58px; \}/);
+  assert.match(page, /html \{ scroll-padding-top: 72px; \}/);
   // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it.
   const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line)).join("\n");
   assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
@@ -107,7 +107,7 @@ test("the preview dashboard's signal moves with a new reading, and says how long
   assert.match(await drawPage(quiet({ closed: true }), { at: ago(0), workers: {}, prs: {} }), /<svg class="radar idle".*?<\/svg><b class="">Sync ended \(done\)<\/b>/);
   // Who asked for less motion gets none, and the rule stands last, so no rule for the same element comes after it.
   const css = hub("templates/dashboard.html").match(/<style>([\s\S]*?)<\/style>/)[1].trimEnd().split("\n").pop();
-  assert.match(css, /^@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.radar path \{ animation: none !important; \} \.mini, \.mini\.on, \.unfold, \.unfold\.open \{ transition: none !important; \} \}$/);
+  assert.match(css, /^@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.radar path[^{\n]*\{ animation: none !important; \} \.mini, \.mini\.on, \.unfold, \.unfold\.open, \.sb, ol\.todo button\.opt, ol\.todo form\.say textarea \{ transition: none !important; \} \}$/);
   // The same reading drawn twice (a click, a new state.js) is no new signal.
   assert.match(await drawPage(quiet(), { at: ago(0), workers: {}, prs: {} }, [], true), /<svg class="radar " /);
 });
@@ -121,7 +121,7 @@ test("the preview dashboard keeps the documents behind a button and folds the li
   assert.doesNotMatch(shut, /Documents this work follows/);
   // What is folded is drawn too, in a part that is closed, so a press has something to unfold.
   const folded = /<div class="unfold" id="[\w-]+"><div>.*?<\/div><\/div>(?=<button|<div class="prog"|<\/div>)/gs;
-  const ids = html => [...html.replace(folded, "").matchAll(/<b>(D\d)<\/b> Text/g)].map(m => m[1]).join(" "), events = html => [...html.replace(folded, "").matchAll(/<span>Event (\d+)\./g)].map(m => m[1]).join(" ");
+  const ids = html => [...html.replace(folded, "").matchAll(/<span class="did">(D\d)<\/span>/g)].map(m => m[1]).join(" "), events = html => [...html.replace(folded, "").matchAll(/<span>Event (\d+)\./g)].map(m => m[1]).join(" ");
   assert.deepEqual([...shut.matchAll(/class="unfold" id="([\w-]+)"/g)].map(m => m[1]), ["docs", "docs-mini", "dec", "log"]);
   assert.doesNotMatch(shut, /class="unfold open"/);
   // The hub adds a decision at the end and a log line at the start: both lists show their newest five, and what is still open first.
@@ -147,7 +147,7 @@ test("the preview dashboard's status block keeps one height per stage and says n
   // A narrow window gives every stage a row of the shared grid; a wide one gives every stage a column of one row.
   assert.match(page, /\.stage \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/);
   assert.match(page, /@media \(min-width: 860px\) \{\n  \.stages \{ grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax\(0, 1fr\);/);
-  // The to-do list says what there is to do, and its absence that there is nothing: no box or headline repeats either.
+  // The to-do list says what there is to do, and one line in its place that there is nothing: no box or headline repeats either.
   assert.doesNotMatch(page, /calm|headNone|headTodo|has nothing to do|할 일은 없/);
 });
 
@@ -166,17 +166,21 @@ test("the preview dashboard names the feature once and lines its reference lists
   assert.match(page, /const cut = String\(S\.title\) \+ ": ", bare = headline\.startsWith\(cut\) \? headline\.slice\(cut\.length\) : headline;/);
   assert.match(page, /const head = bare\.charAt\(0\)\.toUpperCase\(\) \+ bare\.slice\(1\);/);
   assert.match(page, /\$\{head \? `<h1>\$\{esc\(head\)\}<\/h1>` : ""\}/);
-  assert.match(page, /meta: \(t, o, sha\) => `허브 → \$\{o\}/);
-  assert.match(page, /meta: \(t, o, sha\) => `hub → \$\{o\}/);
-  // The matrix's title is a title, and how to use it is a line below.
-  assert.match(page, /checkH: "Steps per PR", checkHint: "Click a box to open the walkthrough or the PR"/);
-  assert.match(page, /\$\{sec\("check", T\.checkH, `<p class="hint">\$\{T\.checkHint\}<\/p>/);
+  // No line under the status title repeats the owner and the base: the project's stage stands beside the project, the level in the line of facts under the title.
+  assert.doesNotMatch(page, /meta: \(t, o, sha\)|class="meta"/);
+  assert.match(page, /<b>\$\{staged \? T\.projectStage\(S\.stage, S\.stages, esc\(identity\)\) : esc\(identity\)\}<\/b>/);
+  assert.match(page, /<span title="\$\{esc\(T\.levelTip\[SHOWN\] \|\| T\.levelL\)\}">\$\{GAUGE\}\$\{T\.levelL\} <b>\$\{T\.levelName\[SHOWN\]\}<\/b><\/span>/);
+  assert.doesNotMatch(page, /class="lvl"/);
+  // The checkpoint table has a row per PR and a column per checkpoint, and no line above it says how to use it.
+  assert.doesNotMatch(page, /checkHint|class="hint"/);
+  assert.match(page, /<thead><tr><th>\$\{T\.thPr\}<\/th>\$\{T\.phases\.map\(n => `<th scope="col"><span class="ph">\$\{n\}<\/span><\/th>`\)/);
+  assert.match(page, /<tr><th scope="row" title="[^"]*"><b class="pid">\$\{jump\(i\.id\)\}<\/b><\/th>\$\{T\.phases\.map\(\(_, k\) => cellOf\(i, k\)\)/);
   // Decisions and log: the answer on a line of its own, the time apart from the event.
-  for (const row of ['<li class="dec">', '<div class="ans">→ ', '<li class="logrow"><time>'])
+  for (const row of ['<li class="dec">', '<div class="da">', '<li class="logrow"><time>'])
     assert.ok(page.includes(row), row);
   assert.match(page, /li\.logrow \{ display: grid; grid-template-columns: 3\.4em minmax\(0, 1fr\);/);
   const stable = read("skills/hub/templates/dashboard.html");
-  assert.doesNotMatch(stable, /checkHint|class="logrow"/);
+  assert.doesNotMatch(stable, /class="logrow"/);
 });
 
 test("each compaction hook sees only its own open hubs in the same repository", t => {
@@ -329,14 +333,16 @@ test("the preview dashboard says each to-do once, in its ticket, and shows the h
   const asked = await page([own("A", "active")], { decisions: [q], ask: "Choose the default first." });
   assert.match(asked, /<section class="sec" id="requests" aria-label="What Dev needs to do now · 1"><div class="rail-h">.*?To do<b>1<\/b><\/h2><\/div><div class="sec-b"><ol class="todo">/);
   assert.doesNotMatch(asked, /<h1>|Choose the default first\./);
-  // Nothing to do: no headline, no list, no box.
-  assert.doesNotMatch(await page([own("A", "active")]), /<h1>|id="requests"/);
+  // Nothing to do: no headline and no list. The section stays, with a drawing and one line in place of the tickets.
+  const none = await page([own("A", "active")]);
+  assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><svg class="art".*?<\/svg><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
   // What a merge sets off stands in its ticket, beside the button.
   assert.match(await page([own("G", "ready", { pr: 5, ext: "Merging starts the production deploy; the stage check is not done." })], { ask: "Hidden." }),
-    /<ol class="todo">.*Title G · <span>#5<\/span><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
+    /<ol class="todo">.*Title G · <span>#5<\/span><\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
   assert.match(hub("references/dashboard.md"), /for a merge approval, what the merge sets off \(a deploy, a release, nothing\) and any required step not done or line `unknown`/);
   // So a to-do that no status shows needs a ticket of its own: a decision for a stop-list step, a `needs` row for a message only the chat takes.
   assert.match(hub("SKILL.md"), /it becomes a to-do for the developer \(an `open` decision with the reason in `text`, two `options`, and the step in `chat`: [^\n]*`ask` alone shows no ticket\)/);
@@ -372,7 +378,7 @@ test("each card of the preview dashboard names its state in a band, one kind per
   const live = { at, workers: { P: { state: "working", at, wait: "Allow push?" } }, discovered: { N: { path: "/w/n" } }, prs: {} };
   const state = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [],
     lanes: [{ name: "Lane", countsAsPr: true, items }, { name: "Theirs", countsAsPr: false, items: [own("X", "walk")] }], ...o });
-  const bands = html => Object.fromEntries([...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st"><svg [^>]*>.*?<\/svg>([^<]*)<span class="ln">(?:Lane|Theirs)<\/span><\/div>/g)].map(m => [m[2], `${m[1]}: ${m[3]}`]));
+  const bands = html => Object.fromEntries([...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st"><span class="ln">(?:Lane|Theirs)<\/span><span class="sk"><svg [^>]*>.*?<\/svg>([^<]*)<\/span><\/div>/g)].map(m => [m[2], `${m[1]}: ${m[3]}`]));
   const low = await drawPage(state(), live);
   assert.deepEqual(bands(low), { M: "done: Merged", T: "wait: Waiting", N: "work: Working", A: "work: Working", P: "you: Waiting for input", R: "check: In review", C: "check: PR open · CI",
     W: "you: Walkthrough waiting", G: "you: Waiting for merge OK", H: "work: Hub carries on", S: "ready: Ready to merge", O: "soon: Needs walkthrough", B: "stop: Blocked", K: "wait: On hold", L: "you: On hold", X: "soon: Walkthrough waiting" });
@@ -388,7 +394,7 @@ test("each card of the preview dashboard names its state in a band, one kind per
   }
   assert.doesNotMatch(page, /class="node s-/);
   // The lane's name stands in each card's band, so no heading of its own repeats it above them.
-  assert.match(low, /id="i-X"><div class="st"><svg [^>]*>.*?<\/svg>Walkthrough waiting<span class="ln">Theirs<\/span><\/div>/);
+  assert.match(low, /id="i-X"><div class="st"><span class="ln">Theirs<\/span><span class="sk"><svg [^>]*>.*?<\/svg>Walkthrough waiting<\/span><\/div>/);
   assert.doesNotMatch(low, /class="lane-h"/);
   assert.match(await drawPage(state({ flowSummary: "A then B" }), live), /<div class="lane-h">A then B<\/div>/);
 });
@@ -423,7 +429,7 @@ test("each section of the preview dashboard has its title on a stub at the left 
 test("the preview dashboard says that an approval sent from the walkthrough page is with the hub", async () => {
   const draw = (lang, item, live, autonomy = "low") => drawPage({ ...walkState(item), lang, autonomy }, live);
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
-  const said = [/<small>Approval sent<\/small>/, /<div class="st"><svg [^>]*>.*?<\/svg>Approval sent(?:<span class="ln">[^<]*<\/span>)?<\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
+  const said = [/<small>Approval sent<\/small>/, /<div class="st">(?:<span class="ln">[^<]*<\/span>)?<span class="sk"><svg [^>]*>.*?<\/svg>Approval sent<\/span><\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
   const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
   assert.match(plain, /approve or ask in the hub chat/);
   for (const re of said) assert.doesNotMatch(plain, re);
@@ -431,7 +437,7 @@ test("the preview dashboard says that an approval sent from the walkthrough page
   for (const re of said) assert.match(asked, re);
   assert.doesNotMatch(asked, /approve or ask in the hub chat/);
   assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
-  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<div class="st"><svg [^>]*>.*?<\/svg>승인 보냄(?:<span class="ln">[^<]*<\/span>)?<\/div>/);
+  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<div class="st">(?:<span class="ln">[^<]*<\/span>)?<span class="sk"><svg [^>]*>.*?<\/svg>승인 보냄<\/span><\/div>/);
   assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
   // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");
