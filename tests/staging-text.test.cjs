@@ -60,7 +60,7 @@ test("SKILL.md sends work over 12 PRs to staging.md, and a stage hub is not stag
   assert.match(sec, /"While a stage runs", when/);
   // the two bullets that were there stay (their opening words)
   assert.match(sec, /\*\*Use a hub\*\* when the work is two or more PRs by \[references\/splitting\.md\]/);
-  assert.match(sec, /\*\*Say so and stop\*\* when it is one PR within the size target/);
+  assert.match(sec, /\*\*Say so and ask\*\* when it is one PR within the size target/);
 });
 test("a stage is offered only when this conversation has not discussed a feature", () => {
   const step1 = read("SKILL.md").split("\n").find(l => l.startsWith("1. **Find the hub.**"));
