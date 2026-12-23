@@ -1199,7 +1199,9 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(arrives, /\*\*`reply` is set\*\*: that text may not have reached the worker\. Look before you send/);
   // An approval taken back, or given for lines that changed since, must not be merged by a session that no longer knows why.
   assert.match(arrives, /\*\*`mergeApproved` is set\*\* on a `ready` item\. It equals `reviewedDiff`: [^\n]*go on with that merge[^\n]*It does not: [^\n]*it approves nothing\. Remove it and ask again\./);
-  assert.match(arrives, /\| An answer taken back, or "hold it"[^\n]*its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk`[^\n]*and the item's `hold`: their words\. Then set the page's decision aside with the `void`/);
+  assert.match(arrives, /\| An answer taken back \|[^\n]*its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk`[^\n]*a change is the answer of its own row, sent back, with no `hold`; a wait is the row below\. Then set the page's decision aside with the `void`/);
+  // Their "rename it first" once left the item on hold: no button on any page, and nothing sent to the worker.
+  assert.match(arrives, /\| "Hold it", "wait until tomorrow" about an item, whether or not they had answered \| the item's `hold`: their words\. Only a wait sets it \|/);
   assert.match(arrives, /\*\*`hold` stops the item\*\* at every level, `high` included/);
   assert.match(arrives, /look at every item with no `hold` for these marks:/);
   // `start` opens a review of the work the worker has begun since, so it cannot tell whether the commit was made.
@@ -1215,7 +1217,7 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(ref("code-review.md"), /remove its item's `waiting`, and set its `reply` to `COMMIT`, and then reply `COMMIT` with no tree/);
   assert.match(ref("cleanup.md"), /First `state\.js` \([^\n]*remove its `waiting`, `mergeApproved`, and `hold`/);
   assert.match(ref("merging.md"), /Ask for approval only for an item that is `ready` [^\n]*and that has no `hold` and no `walkPending` or `reviewPending`/);
-  assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now/);
+  assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold` or a `reply` of `CODE-CHANGES`, you were cut off before `void`: run it now/);
   for (const say of [/clear `walkPending` [^\n]*and set the item's `reply`; then reply `APPROVED`/, /and the item's `reply`\. Then reply `CHANGES:/]) assert.match(ref("walkthrough.md"), say);
   const answer = section(read(path.join(refDir, "walkthrough.md")), "The answer");
   assert.match(answer, /Then `state\.js`, before the reply[^\n]*item `active`, phases 5[^\n]*; then reply `APPROVED: open the PR`/);
