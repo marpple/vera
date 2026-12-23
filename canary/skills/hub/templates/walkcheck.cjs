@@ -152,8 +152,8 @@ try {
   vm.runInNewContext(fs.readFileSync(path.join(path.dirname(path.resolve(file)), "..", "state.js"), "utf8"), ctx, { timeout: 1000, microtaskMode: "afterEvaluate" });
   for (const l of arr(ctx.window.HUB_STATE.lanes)) for (const i of arr(l.items)) known.add(String(i.id));
 } catch { /* no state.js beside the walkthroughs: only this file's own ids are known */ }
-const PAIR = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?:\/[A-Z]{1,2}\d{1,3})+(?![\w\/-])/g; // "C7/C8" is two codes, not a path
-const CODE = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-])/g;
+const PAIR = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?:\/[A-Z]{1,2}\d{1,3})+(?![\w\/-]|\.\w)/g; // "C7/C8" is two codes, not a path
+const CODE = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-]|\.\w)/g;
 const pick = (xs, ...ks) => arr(xs).filter(isObj).flatMap(x => ks.map(k => x[k]));
 const prose = {
   title: [D.title], purpose: [purpose.why, purpose.after, ...pick(spec, "title", "text"), ...pick(purpose.notHere, "what")], changes: pick(D.changes, "what", "why"),

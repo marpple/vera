@@ -82,7 +82,7 @@ for (const [name, change, says, lines = 1] of [
 ]) test(`walkcheck refuses ${name}`, () => { const r = check(change); assert.equal(r.code, 1, r.out); assert.match(r.out, says); assert.equal(r.out.trim().split("\n").length, lines, r.out); });
 
 test("walkcheck leaves alone the words the page explains by itself, and code in backticks", () => {
-  const r = check(d => { d.unverified = ["C1 on S9 waits for N2", "`X1` and v2.X3 and src/A1/B2.js and a UTF-8 file, ES2024"]; d.qa = [{ q: "Why Z9?", a: "Z9" }]; });
+  const r = check(d => { d.unverified = ["C1 on S9 waits for N2", "`X1` and v2.X3 and src/A1/B2.js, A1/B2.js, A1.js and a UTF-8 file, ES2024"]; d.qa = [{ q: "Why Z9?", a: "Z9" }]; });
   assert.equal(r.out, "ok\n");
 });
 
@@ -98,7 +98,7 @@ const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 async function open(walk, { diff, state, library, id = "S9-w1", hash = "" } = {}) {
   const parts = {}, heard = {}, scrolled = [], copied = [], app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const part = k => parts[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView: () => scrolled.push(k) };
-  const ctx = { console: { ...console, error() {} }, queueMicrotask, URLSearchParams, setInterval() {}, addEventListener() {}, CSS: { escape: x => x },
+  const ctx = { console: { ...console, error() {} }, queueMicrotask, URLSearchParams, setInterval() {}, addEventListener: (k, f) => { heard[k] = f; }, CSS: { escape: x => x },
     navigator: { platform: "", clipboard: { writeText: async t => { copied.push(t); } } }, location: { search: `?w=${id}`, pathname: "/hub/walkthrough.html", hash } };
   ctx.window = ctx;
   ctx.document = {
@@ -114,7 +114,7 @@ async function open(walk, { diff, state, library, id = "S9-w1", hash = "" } = {}
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
   const press = target => { scrolled.length = 0; heard.click({ target }); };
-  return { html: app.innerHTML, scrolled, copied, code: () => part("b4").innerHTML,
+  return { html: app.innerHTML, scrolled, copied, go: to => { scrolled.length = 0; ctx.location.hash = to; heard.hashchange(); }, code: () => part("b4").innerHTML,
     click: (data, near = {}) => press({ closest: q => q === "button" ? { dataset: data, closest: x => near[x] ?? null } : null }),
     follow: href => press({ closest: q => q.startsWith("a[") ? { getAttribute: () => href } : null }) };
 }
@@ -141,6 +141,11 @@ test("the page has six sections in both languages, and English holds no Hangul",
   }
 });
 
+test("codes with a slash between them are two words, and code in backticks stays as written", async () => {
+  const html = await render(walk(d => { d.purpose.why = "D4/D4 and `D4/D5`"; }), { diff: DIFF, state: EN });
+  assert.match(html, /<small>D4<\/small><\/span> \/ <span class="tm tip"/); assert.ok(html.includes('<code class="q">D4/D5</code>'));
+});
+
 test("a code is shown by the name its term gives, and a spec line by its title", async () => {
   const html = await render(walk(), { diff: DIFF, state: EN });
   assert.match(html, /It keeps <span class="tm tip"[^>]*data-tip="D4 · Sums are never rounded\."[^>]*>the rounding rule<small>D4<\/small><\/span>\./);
@@ -157,13 +162,15 @@ test("the guide draws its lines with the change marked, the note under its line,
 test("each section says what is its own", async () => {
   const html = await render(walk(d => {
     d.unverified = ["Not tried on Windows"]; d.injections = [{ broke: "returned zero", red: ["adds"] }];
-    d.edges = [{ name: "Nothing to add", steps: [{ title: "Returns early", file: "app.js", line: 1 }], step: 1 }, { name: "Elsewhere", steps: [{ title: "Refuses", file: "other.js", line: 9 }] }];
+    d.edges = [{ name: "Nothing to add", steps: [{ title: "Returns early", file: "app.js", line: 1 }], step: 1 }, { name: "Elsewhere", steps: [{ title: "Refuses", file: "other.js", line: 9 }] }]; d.edges[0].steps[0].file = "far.js";
     d.risks = [{ area: "money", guard: "A cap holds it" }]; d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [{ level: "note", file: "app.js", line: 1, what: "Name it better" }, { level: "blocking", what: "Off by one", fix: "Fixed it" }] }];
     d.qa = [{ q: "Why two?", a: "Because.", refs: ["app.js:1", "gone.js:4"] }];
   }), { diff: DIFF, state: EN }), has = (n, ...xs) => xs.forEach(x => assert.ok(sectionOf(html, n).includes(x), `section ${n}: ${x}`));
   has(1, "Name it better", 'href="#4:0:1"', "Not tried on Windows"); assert.ok(!sectionOf(html, 1).includes("Off by one"), "a handled finding is not open");
   has(2, "One is added", "1 !== 2", "returned zero");
   has(3, "adds one", "Nothing to add", "Returns early", "Other cases it handles", "Elsewhere");
+  assert.match(sectionOf(html, 3), /<div class="lhd"[^>]*><div><b>the sum<\/b>/, "the column is the part the step names");
+  assert.match(sectionOf(html, 3), /adds one[\s\S]*class="ifc"[\s\S]*Nothing to add[\s\S]*Other cases it handles[\s\S]*Elsewhere/, "a case stands under its step, the other below");
   has(4, "How it adds", "app.js");
   has(5, "Off by one", "Fixed it", "A cap holds it");
   has(6, "Why two?", "Because.", '<a class="mono" href="#4:0:1">app.js:1</a>', '<span class="mono dim" title="gone.js:4">');
@@ -190,7 +197,8 @@ test("a link leads to its lines, and the step numbers the dashboard links to lea
   assert.match(read("templates/dashboard.html"), /k === REVIEW \? walkHref\(i, 6\)/, "the dashboard's review box links to step 6");
   for (const hash of ["#4:0:4", "#3:0:1"]) assert.match((await open(walk(), { diff: DIFF, state: EN, hash })).html, new RegExp(`class="r [^"]*pick[^"]*lit"[\\s\\S]{0,60}data-line="${hash.at(-1)}"`), hash);
   const p = await open(walk(), { diff: DIFF, state: EN, hash: "#s2" });
-  p.follow("#s2"); assert.deepEqual(p.scrolled, ["s2"], "the same link works again after the reader scrolled away");
+  p.go("#s4"); assert.deepEqual(p.scrolled, ["s4"], "a link to another section");
+  p.go("#s2"); p.follow("#s2"); assert.deepEqual(p.scrolled, ["s2"], "the same link works again after the reader scrolled away");
 });
 
 test("a click opens a chapter, marks it read, shows the lines of a flow step, and picks a line", async () => {
