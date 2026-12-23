@@ -36,11 +36,11 @@ For one small PR all of it is overhead, which is why the hub offers to do that w
 ### Prerequisites
 
 - One place to run workers: the [Orca](https://orca.dev) app with its `orca` CLI and its `orchestration` skill, or the [Claude desktop app](https://claude.ai/download) (Code tab)
-- `git`
-- `gh`, logged in
+- `git` 2.38 or newer
+- `gh`, logged in to an account with access to your repo; its other accounts and hosts do not matter
 - `node` 18 or newer
 
-The skill installs nothing. It checks these itself before a hub starts, with one command you can also run:
+The skill installs nothing. It checks these itself before a hub starts, with one command you can also run in your repo's folder:
 
 ```sh
 node <skill folder>/scripts/preflight.cjs

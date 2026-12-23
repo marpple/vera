@@ -14,7 +14,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 Orca knows this hub by the `ORCA_TERMINAL_HANDLE` of its terminal. Some Codex settings keep it from the commands you run, and every `orca orchestration` command then fails with `no_active_sender_terminal`, though the session runs in an Orca terminal.
 
-- `preflight.cjs` finds this and says so in a `missing:` line. When the line gives an `export`, do not relay it: start every command of this hub with that export, the preflight's next run included. That holds for the scripts of this skill, `sync.cjs --start`, and the reviewer's Orca command below too. After a compaction or a resume, run the preflight again: it gives the line back, and it says so when the session now runs in another terminal than the export names.
+- `preflight.cjs` finds this and says so in a `missing:` line. When the line gives an `export`, do not relay it: start every command of this hub with that export, the preflight's next run included. That holds for the scripts of this skill, `sync.cjs --start`, and the reviewer's Orca command below too. After a compaction or a resume, run the preflight again in the repo's folder: it gives the line back, and it says so when the session now runs in another terminal than the export names.
 - Take the handle from that line alone, never from a terminal list or another process: with another terminal's handle you would take that terminal's mail.
 - When the line asks to start Codex again instead, stop and give the developer that command.
 

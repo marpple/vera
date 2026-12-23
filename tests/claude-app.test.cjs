@@ -27,7 +27,7 @@ test("preflight --runtime claude-app checks the app, not Orca", () => {
   try {
     fs.mkdirSync(path.join(home, ".claude", "projects"), { recursive: true });
     fs.writeFileSync(path.join(bin, "git"), '#!/bin/sh\necho "git version 2.40.0"\n', { mode: 0o755 });
-    fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\necho "  ✓ Logged in to github.com account octo (keyring)"\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\ncase "$1" in repo) echo "https://github.com/acme/app" ;; api) echo octo ;; *) echo "  ✓ Logged in to github.com account octo (keyring)" ;; esac\n', { mode: 0o755 });
     const r = spawnSync(process.execPath, [path.join(skillDir, "scripts", "preflight.cjs"), "--runtime", "claude-app"],
       { env: { PATH: bin, HOME: home }, encoding: "utf8", timeout: 20000 });
     assert.strictEqual(r.status, 0, r.stdout);
