@@ -68,8 +68,13 @@ function sideObjects(s, wt) {
   side = { GIT_OBJECT_DIRECTORY: own };
 }
 
-function git(wt, args, env) {
-  const r = spawnSync("git", ["-c", "core.quotePath=false", "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
+// The user's git config must not change an answer: what a command reads from it is pinned to git's default, by a flag or,
+// where git has none, by one of these. An `add` is the exception: it stages as the worker's own would.
+const DIFF_CONF = ["core.attributesFile=/dev/null", "core.bigFileThreshold=512m"];
+const MERGE_CONF = ["core.attributesFile=/dev/null", "merge.renames=true", "merge.renameLimit=7000", "merge.directoryRenames=conflict"];
+
+function git(wt, args, env, conf = []) {
+  const r = spawnSync("git", ["-c", "core.quotePath=false", ...conf.flatMap(c => ["-c", c]), "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
   if (r.error || r.status !== 0) throw new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
   return r.stdout.trim();
 }
@@ -158,7 +163,7 @@ function treeHash(wt, head, tree) {
 }
 
 function filesOf(wt, u) {
-  const rows = git(wt, ["diff", "--numstat", "--no-renames", "--no-ext-diff", u.head, u.tree]).split("\n").filter(Boolean).map(l => {
+  const rows = git(wt, ["diff", "--numstat", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--diff-algorithm=myers", "-O/dev/null", u.head, u.tree], {}, DIFF_CONF).split("\n").filter(Boolean).map(l => {
     const [add, del, ...name] = l.split("\t");
     return add === "-" ? `${name.join("\t")} (binary)` : `${name.join("\t")} +${add} -${del}`;
   });
@@ -343,8 +348,7 @@ async function approve(hub, item) {
 // Did the worker commit what the unit showed? After a rebase its tree is another, and its changed lines are the same.
 function committed(u) {
   try {
-    const rows = git(u.worktree, ["log", "--format=%T %H %P", `${u.head}..HEAD`]).split("\n").filter(Boolean).map(l => l.split(" "));
-    return rows.some(([tree, sha, parent, second]) => tree === u.tree || (!second && hashOf(u.worktree, parent, sha) === u.hash));
+    return commitsOf(u.worktree, u.head).some(c => c.tree === u.tree || (c.parents.length === 1 && hashOf(u.worktree, c.parent, c.sha) === u.hash));
   } catch { return false; }
 }
 
@@ -389,7 +393,7 @@ async function stop(hub, item) {
 function commitsOf(wt, base, head = "HEAD") {
   if ([base, head].some(r => String(r).startsWith("-"))) cannot(`${base} or ${head} is not a ref`);
   try {
-    const out = git(wt, ["log", "--reverse", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
+    const out = git(wt, ["log", "--reverse", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
     return out.split("\n").filter(Boolean).map(l => { const [sha, tree, parents, ...subject] = l.split("\t"); const ps = parents.split(" ").filter(Boolean); return { sha, tree, parent: ps[0], parents: ps, subject: subject.join(" ") }; });
   } catch (e) { return cannot(e.message); }
 }
@@ -411,7 +415,7 @@ function unapproved(s, wt, base, head = "HEAD") {
   // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
   const plainMerge = c => {
     if (c.parents.length !== 2) return false;
-    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]]).split("\n")[0] === c.tree; } catch { return false; }
+    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]], {}, MERGE_CONF).split("\n")[0] === c.tree; } catch { return false; }
   };
   const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
   return { commits, bad };

@@ -788,3 +788,134 @@ test("approve, leave, accept, and stop take the item's lock too", async () => {
     assert.deepStrictEqual(leftover(ctx), [], `${cmd} took the old lock over and released it`);
   }
 });
+
+// The user's git configuration changes what git prints, never what this script answers. The settings come from a global
+// config file of the test's own, as a user's would.
+const settings = pairs => {
+  const file = path.join(tmp("codereview-config-"), "config");
+  for (const [key, value] of pairs) execFileSync("git", ["config", "--file", file, key, value]);
+  return { GIT_CONFIG_GLOBAL: file };
+};
+// Stands in for ssh-keygen, which a machine may lack: it signs, and calls every signature good.
+const SIGNER = `#!/bin/sh
+case " $* " in
+*" sign "*) for f; do :; done; printf '%s\\n' '-----BEGIN SSH SIGNATURE-----' 'ZmFrZQ==' '-----END SSH SIGNATURE-----' > "$f.sig" ;;
+*" find-principals "*) echo t@example.com ;;
+*" verify "*) echo 'Good "git" signature for t@example.com with ED25519 key SHA256:fake' ;;
+esac
+`;
+// What git prints above a signed commit with log.showSignature: the signer it knows, or that it cannot tell.
+function signing() {
+  const dir = tmp("codereview-signer-"), signer = path.join(dir, "signer"), allowed = path.join(dir, "allowed");
+  fs.writeFileSync(signer, SIGNER, { mode: 0o755 });
+  fs.writeFileSync(allowed, "");
+  const show = [["log.showSignature", "true"], ["gpg.ssh.program", signer]];
+  return {
+    sign: ctx => git(ctx.wt, "-c", "gpg.format=ssh", "-c", `gpg.ssh.program=${signer}`, "-c", "user.signingKey=key::ssh-ed25519 AAAA", "commit", "-q", "--amend", "--no-edit", "-S"),
+    shown: [[/^Good "git" signature/, settings([...show, ["gpg.ssh.allowedSignersFile", allowed]])], [/^No signature/, settings(show)]],
+  };
+}
+const logOf = (ctx, conf) => execFileSync("git", ["-C", ctx.wt, "log", "--format=%H", "-1"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...conf } });
+
+test("check, leave, and accept answer the same with log.showSignature on a branch with a signed commit", async () => {
+  const ctx = setup(), { sign, shown } = signing();
+  // Each answer comes from a copy of the hub folder, so that no command sees what another one recorded.
+  const answers = async conf => {
+    const out = {};
+    for (const [cmd, item] of [["check", "N1"], ["leave", "N1"], ["accept", "NEW"]]) {
+      const hub = path.join(tmp("codereview-copy-"), "hub");
+      fs.cpSync(ctx.hub, hub, { recursive: true });
+      out[cmd] = await run(ctx, [cmd, hub, item, ctx.wt, "main"], conf);
+    }
+    return out;
+  };
+  await unit(ctx, "b.txt", "b\n");
+  sign(ctx);
+  const approved = await answers({}), head = git(ctx.wt, "rev-parse", "HEAD");
+  assert.deepStrictEqual(approved, { check: { code: 0, out: "ok: 1 commit, each approved" }, leave: { code: 0, out: `ok: N1 left very-low at ${head}` }, accept: { code: 0, out: "ok: 1 commit accepted as it is" } });
+  for (const [line, conf] of shown) {
+    assert.match(logOf(ctx, conf), line, "the fixture: git prints a line above the commit");
+    assert.deepStrictEqual(await answers(conf), approved);
+  }
+  write(ctx, "c.txt", "c\n"); commit(ctx, "Nobody saw this"); sign(ctx);
+  const bad = { code: 1, out: `unapproved: ${git(ctx.wt, "rev-parse", "HEAD")} Nobody saw this` };
+  for (const conf of [{}, ...shown.map(([, c]) => c)])
+    assert.deepStrictEqual(await answers(conf), { check: bad, leave: bad, accept: { code: 0, out: "ok: 2 commits accepted as they are" } });
+});
+
+test("void still finds the signed commit of an approved change with log.showSignature", async () => {
+  const ctx = setup(), { sign, shown } = signing();
+  await unit(ctx, "b.txt", "b\n");
+  sign(ctx);
+  for (const conf of [{}, ...shown.map(([, c]) => c)]) {
+    const r = await run(ctx, ["void", ctx.hub, "N1"], conf);
+    assert.deepStrictEqual([r.code, r.out.split(",")[0]], [2, "refused: unit 1 is committed already"]);
+  }
+});
+
+test("check names a commit in UTF-8 whatever i18n.logOutputEncoding says", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n"); commit(ctx, "Prüfung");
+  const r = await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"], settings([["i18n.logOutputEncoding", "ISO-8859-1"]]));
+  assert.deepStrictEqual(r, { code: 1, out: `unapproved: ${git(ctx.wt, "rev-parse", "HEAD")} Prüfung` });
+});
+
+// The list under `files:` is what the developer reads next to the change, and all they get of it in the chat.
+test("start lists the same files whatever git setting changes a diff", async t => {
+  const ctx = setup(), dir = tmp("codereview-lib-"), lib = path.join(dir, "lib"), mod = path.join(ctx.wt, "mod");
+  execFileSync("git", ["init", "-q", "-b", "main", lib]);
+  for (const n of ["one", "two"]) { fs.writeFileSync(path.join(lib, "f"), n); git(lib, "add", "."); git(lib, "commit", "-qm", n); }
+  git(ctx.wt, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "mod");
+  git(mod, "checkout", "-q", "HEAD~1");
+  write(ctx, "order.txt", "a\nb\nc\na\nb\nb\na\n"); commit(ctx, "a submodule");
+  git(mod, "checkout", "-q", "main");
+  write(ctx, "order.txt", "c\nb\na\nb\na\nc\n");
+  const order = path.join(dir, "order"), attributes = path.join(dir, "attributes");
+  fs.writeFileSync(order, "order.txt\nmod\n"); fs.writeFileSync(attributes, "*.txt -diff\n");
+  write(ctx, "z.txt", "z\n"); write(ctx, "b.txt", "b\n");
+  const list = async conf => { const hub = tmp("codereview-hub-"); return (await run(ctx, ["start", hub, "N1", ctx.wt, "--chat"], conf)).out.split("\n").slice(1); };
+  const plain = ["files:", "b.txt +1 -0", "mod +1 -1", "order.txt +2 -3", "z.txt +1 -0"];
+  assert.deepStrictEqual(await list({}), plain);
+  for (const [key, value] of [["diff.ignoreSubmodules", "all"], ["submodule.mod.ignore", "all"], ["diff.orderFile", order], ["diff.algorithm", "histogram"], ["core.attributesFile", attributes], ["core.bigFileThreshold", "1"]])
+    await t.test(key, async () => assert.deepStrictEqual(await list(settings([[key, value]])), plain));
+});
+
+// GitHub made the merge without the user's settings, so making it again must not use them either. The other way round, a
+// merge that only the user's settings make by itself is one that git by default would have asked about.
+test("check makes a merge of the base again without the user's merge settings", async t => {
+  const long = (name, ...changed) => Array.from({ length: 20 }, (_, i) => (changed.includes(i) ? "changed" : `${name} ${i}`)).join("\n") + "\n";
+  // A branch and a main that each changed the files of `base`, and a merge of the two by git with `conf`.
+  const merged = async (base, ours, theirs, conf = []) => {
+    const ctx = setup();
+    git(ctx.wt, "switch", "-q", "main"); base(ctx); commit(ctx, "base");
+    git(ctx.wt, "switch", "-q", "feat/x"); git(ctx.wt, "merge", "-q", "--ff-only", "main");
+    ours(ctx); commit(ctx, "ours");
+    assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
+    git(ctx.wt, "switch", "-q", "main"); theirs(ctx); commit(ctx, "theirs");
+    git(ctx.wt, "switch", "-q", "feat/x");
+    git(ctx.wt, ...conf.flatMap(c => ["-c", c]), "merge", "-q", "--no-ff", "-m", "Merge main", "main");
+    return pairs => run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"], pairs ? settings(pairs) : {});
+  };
+  const ok = { code: 0, out: "ok: 2 commits, each approved" };
+  const renamed = await merged(c => { write(c, "one.txt", long("one")); write(c, "two.txt", long("two")); },
+    c => { write(c, "one.txt", long("one", 3)); write(c, "two.txt", long("two", 3)); },
+    c => { for (const n of ["one", "two"]) { git(c.wt, "mv", `${n}.txt`, `${n}.md`); write(c, `${n}.md`, long(n, 15)); } });
+  assert.deepStrictEqual(await renamed(), ok);
+  for (const [key, value] of [["merge.renames", "false"], ["diff.renames", "false"], ["merge.renameLimit", "1"], ["diff.renameLimit", "1"]])
+    await t.test(key, async () => assert.deepStrictEqual(await renamed([[key, value]]), ok));
+  await t.test("merge.directoryRenames", async () => {
+    const moved = await merged(c => { write(c, "old/a.txt", long("a")); write(c, "old/b.txt", long("b")); }, c => write(c, "old/new.txt", "new\n"),
+      c => git(c.wt, "mv", "old", "lib"), ["merge.directoryRenames=true"]);
+    const plain = await moved();
+    assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
+    assert.deepStrictEqual(await moved([["merge.directoryRenames", "true"]]), plain);
+  });
+  await t.test("core.attributesFile", async () => {
+    const attributes = path.join(tmp("codereview-attributes-"), "attributes");
+    fs.writeFileSync(attributes, "*.lock merge=union\n");
+    const both = await merged(c => write(c, "x.lock", "1\n2\n3\n"), c => write(c, "x.lock", "1\nours\n3\n"), c => write(c, "x.lock", "1\ntheirs\n3\n"), [`core.attributesFile=${attributes}`]);
+    const plain = await both();
+    assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
+    assert.deepStrictEqual(await both([["core.attributesFile", attributes]]), plain);
+  });
+});

@@ -13,11 +13,18 @@ const [file, wt, base] = process.argv.slice(2);
 const cannot = why => { console.log(`cannot check: ${why}`); process.exit(2); };
 if (!file || !wt || !base) cannot("usage: walkcheck.cjs <data.js> <worktree> origin/<base>");
 const problems = [];
-const run = (...a) => execFileSync("git", ["-c", "core.quotePath=false", "-C", wt, ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+const runWith = (conf, ...a) => execFileSync("git", ["-c", "core.quotePath=false", ...conf.flatMap(c => ["-c", c]), "-C", wt, ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+const run = (...a) => runWith([], ...a);
 // A git command that fails here is not a problem in the walkthrough: the check cannot be made.
-const git = (...a) => {
-  try { return run(...a); } catch (e) { return cannot(`git ${a[0]} failed in ${wt}: ${String(e.stderr || e.message).trim().split("\n")[0]}`); }
+const gitWith = (conf, ...a) => {
+  try { return runWith(conf, ...a); } catch (e) { return cannot(`git ${a[0]} failed in ${wt}: ${String(e.stderr || e.message).trim().split("\n")[0]}`); }
 };
+const git = (...a) => gitWith([], ...a);
+// The user's git config must not change the answer. These pin what git does by default, as diffhash.cjs does; the settings
+// in DIFF_CONF have no flag. A diff setting that the repo's own .gitattributes makes still holds: it is everyone's.
+const DIFF_CONF = ["core.attributesFile=/dev/null", "core.bigFileThreshold=512m", "diff.suppressBlankEmpty=false"];
+const DIFF = ["diff", "--no-renames", "--submodule=short", "--ignore-submodules=none", "--diff-algorithm=myers", "--no-relative", "-O/dev/null"];
+const PATCH = ["--no-ext-diff", "--no-color", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--inter-hunk-context=0", "--indent-heuristic"];
 
 // 0. The check can run: the data file is readable, the path is a git worktree, and the base ref is a commit.
 let text = "";
@@ -52,7 +59,11 @@ objs(purpose.notHere, "purpose.notHere");
 objs(D.review, "review").forEach(r => objs(r.findings, `review[${arr(D.review).indexOf(r)}].findings`));
 
 // 3. The worktree is clean and at the walkthrough's head.
-if (git("status", "--porcelain").trim()) problems.push("the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again");
+// A submodule's `ignore` in the user's config is set aside, and the one in the repo's .gitmodules holds: a flag would set both aside.
+const config = (...a) => { try { return run("config", ...a); } catch { return ""; } }; // exit 1: not set
+const ignores = config("-z", "--name-only", "--get-regexp", "^submodule\\..*\\.ignore$").split("\0").filter(Boolean)
+  .map(key => `${key}=${config("--file", ".gitmodules", "--get", key).trim() || "none"}`);
+if (gitWith(["diff.ignoreSubmodules=none", ...ignores], "status", "--porcelain", "--untracked-files=all").trim()) problems.push("the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again");
 const head = git("rev-parse", "HEAD").trim();
 if (!/^[0-9a-f]{7,40}$/.test(String(D.head || "")) || !head.startsWith(String(D.head))) problems.push(`head ${D.head} is not the worktree's head ${head.slice(0, 7)}`);
 
@@ -103,7 +114,7 @@ for (const l of objs(map.links, "map.links")) for (const end of [l.from, l.to]) 
 
 // 6. files equals the diff against the base, path by path and count by count.
 const diff = new Map();
-for (const row of git("diff", "--numstat", "--no-renames", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
+for (const row of gitWith(DIFF_CONF, ...DIFF, "--numstat", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
   const [a, r, p] = row.split("\t");
   diff.set(p, { a: a === "-" ? 0 : Number(a), r: r === "-" ? 0 : Number(r) });
 }
@@ -119,7 +130,7 @@ if (problems.length) { console.log(problems.join("\n")); process.exit(1); }
 
 // 7. The per-file diff, from git and never by hand. A file with more than MAX_LINES diff lines is listed without its lines.
 const MAX_LINES = 800;
-const raw = git("diff", "--no-ext-diff", "--no-color", "--no-renames", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", `${base}...HEAD`);
+const raw = gitWith(DIFF_CONF, ...DIFF, ...PATCH, `${base}...HEAD`);
 const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
   const ls = chunk.replace(/\n$/, "").split("\n");
   // The path from "+++ b/<path>" (or "--- a/<path>" for a deleted file); a binary or mode-only change has neither, so the
