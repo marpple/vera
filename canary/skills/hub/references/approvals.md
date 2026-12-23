@@ -1,6 +1,6 @@
 # Approvals in Plannotator
 
-Read this before you first ask the developer to approve something, on a resume too, and again whenever you show an approval or an answer to one arrives while they chose Plannotator. An approval is the spec, the work plan, a change before its commit (`very-low`), a walkthrough, or a merge. The autonomy level decides which of them the developer is asked for ([SKILL.md](../SKILL.md), "Autonomy levels"); this file only decides where they are shown.
+Read this before you first ask the developer to approve something, on a resume too, and again whenever you show an approval or an answer to one arrives while they chose Plannotator. An approval is the scope and the stages of a project over 12 PRs, the spec, the work plan, a change before its commit (`very-low`), a walkthrough, or a merge. The autonomy level decides which of them the developer is asked for ([SKILL.md](../SKILL.md), "Autonomy levels"); this file only decides where they are shown.
 
 Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 
@@ -10,10 +10,10 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 When they have not been asked, run `node <this skill's folder>/scripts/codereview.cjs tool`:
 
-- `ok:`: Plannotator is on this machine. Ask, once for this hub: "Plannotator is installed here. Open everything that needs your approval in it?" Options: "Always in Plannotator" (recommended): "The spec, the work plan, each walkthrough, and each merge open as a page you approve or annotate." "In the chat": "You read and answer each of them here." In a new hub it is a question of its own, before the one about the spec, since its answer decides how the spec is shown ([start.md](start.md), step 3). A hub that was started before this question existed asks it right before the next approval.
+- `ok:`: Plannotator is on this machine. Ask, once for this hub: "Plannotator is installed here. Open everything that needs your approval in it?" Options: "Always in Plannotator" (recommended): "The spec, the work plan, each walkthrough, and each merge open as a page you approve or annotate." "In the chat": "You read and answer each of them here." In a new hub it is a question of its own, before the one about the spec, since its answer decides how the spec is shown ([start.md](start.md), step 3). For a project over 12 PRs it comes before the stages, with "The scope and the stages" in place of "The spec" ([staging.md](staging.md), "Showing the stages"). A hub that was started before this question existed asks it right before the next approval.
 - `missing:`: do not ask this question. Show every approval in the chat, leave the field `""`, and offer the install as below.
 
-Record the answer, in `spec.md` at the start and in `state.js` once it exists. A skipped or unclear answer is `"chat"`. The developer changes it at any time by saying so ("show approvals in the chat"): set the field, end an open page with `approval.cjs stop <hub>`, and show in the chat what waited there (a change before its commit: `codereview.cjs start` again, with `--chat`, which ends its page).
+Record the answer, in `spec.md` at the start (for the first stage of a project, in the project file, once the stages are confirmed) and in `state.js` once it exists. A skipped or unclear answer is `"chat"`. The developer changes it at any time by saying so ("show approvals in the chat"): set the field, end an open page with `approval.cjs stop <hub>`, and show in the chat what waited there (a change before its commit: `codereview.cjs start` again, with `--chat`, which ends its page).
 
 ## When it is not installed
 
@@ -28,6 +28,7 @@ Install only on an explicit yes to this question: a skipped or unclear answer is
 
 | Approval | With `"plannotator"` | With `"chat"` |
 |---|---|---|
+| Scope and stages of a project | `approval.cjs`, key `STAGES` ([staging.md](staging.md), "The stages in Plannotator") | the message of [staging.md](staging.md), "Showing the stages" |
 | Spec | `specreview.cjs` ([start.md](start.md), step 3) | the question about its summary; do not run `specreview.cjs` |
 | Change before its commit | `codereview.cjs start` ([code-review.md](code-review.md)) | the same command with `--chat` |
 | Work plan | `approval.cjs`, key `PLAN` | the message of [start.md](start.md), "The work plan" |
