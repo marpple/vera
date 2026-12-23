@@ -65,4 +65,46 @@ if (mode !== "silent") {
 }
 `;
 
-module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR };
+// The checks of one commit as `gh pr view --json statusCheckRollup` gives them: every run of a check, not only its newest.
+const T1 = "2026-12-21T06:54:18Z", T2 = "2026-12-21T06:59:33Z", NONE = "0001-01-01T00:00:00Z"; // gh's time for a run that never started
+const checkRun = (workflowName, name, conclusion, startedAt, more) => ({ __typename: "CheckRun", workflowName, name, status: "COMPLETED", conclusion, startedAt, completedAt: startedAt, ...more });
+const openRun = (workflowName, name, status, startedAt) => checkRun(workflowName, name, "", startedAt, { status, completedAt: NONE });
+// Each case with the names of the checks that count as passed, failed, and not finished.
+const ROLLUPS = {
+  "failed, then passed": { rollup: [checkRun("sandbox", "sandbox", "FAILURE", T1), checkRun("ci", "test (18)", "SUCCESS", T1), checkRun("sandbox", "sandbox", "SUCCESS", T2)], pass: ["ci / test (18)", "sandbox / sandbox"] },
+  "cancelled, then passed": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), checkRun("ci", "lint", "SUCCESS", T2)], pass: ["ci / lint"] },
+  "cancelled before it started, then passed": { rollup: [checkRun("ci", "lint", "CANCELLED", NONE, { completedAt: T1 }), checkRun("ci", "lint", "SUCCESS", T2)], pass: ["ci / lint"] },
+  "passed, then failed": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), checkRun("ci", "lint", "FAILURE", T2)], fail: ["ci / lint"] },
+  "passed, then cancelled": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), checkRun("ci", "lint", "CANCELLED", T2)], fail: ["ci / lint"] },
+  "failed, then running": { rollup: [checkRun("ci", "lint", "FAILURE", T1), openRun("ci", "lint", "IN_PROGRESS", T2)], open: ["ci / lint"] },
+  "passed, then queued with no start time": { rollup: [checkRun("ci", "lint", "SUCCESS", T2), openRun("ci", "lint", "QUEUED", NONE)], open: ["ci / lint"] },
+  "two checks": { rollup: [checkRun("ci", "test (18)", "FAILURE", T1), checkRun("ci", "test (26)", "SUCCESS", T2)], pass: ["ci / test (26)"], fail: ["ci / test (18)"] },
+  "two workflows with a job of one name": { rollup: [checkRun("release", "build", "FAILURE", T1), checkRun("ci", "build", "SUCCESS", T2)], pass: ["ci / build"], fail: ["release / build"] },
+  // A push run and a pull_request run of one workflow often start in the same second, and the rollup does not name the event.
+  "passed and failed, started together": { rollup: [checkRun("ci", "lint", "FAILURE", T1), checkRun("ci", "lint", "SUCCESS", T1)], fail: ["ci / lint"] },
+  "cancelled and running, started together": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), openRun("ci", "lint", "IN_PROGRESS", T1)], fail: ["ci / lint"] },
+  "passed and running, started together": { rollup: [openRun("ci", "lint", "IN_PROGRESS", T1), checkRun("ci", "lint", "SUCCESS", T1)], open: ["ci / lint"] },
+  "commit statuses": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), { __typename: "StatusContext", context: "deploy", state: "SUCCESS", startedAt: T1 }, { __typename: "StatusContext", context: "preview", state: "ERROR", startedAt: T1 }], pass: ["ci / lint", "deploy"], fail: ["preview"] },
+  "a commit status still pending": { rollup: [{ __typename: "StatusContext", context: "deploy", state: "PENDING", startedAt: T1 }], open: ["deploy"] }
+};
+
+// What one cycle of a sync.cjs writes into live.js for open pull requests with these rollups, in their order. `gh` is a script.
+function livePrs(sync, rollups) {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), ctx = { window: {} };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "live-prs-"));
+  try {
+    fs.copyFileSync(sync, path.join(dir, "sync.cjs"));
+    fs.writeFileSync(path.join(dir, "gh"), '#!/bin/sh\ncat "$GH_DIR/$3.json"\n', { mode: 0o755 });
+    rollups.forEach((statusCheckRollup, i) => fs.writeFileSync(path.join(dir, `${i + 1}.json`), JSON.stringify({ state: "OPEN", mergeStateStatus: "CLEAN", reviewDecision: "", headRefOid: "abc", statusCheckRollup })));
+    const items = rollups.map((_, i) => ({ id: `N${i + 1}`, status: "ready", pr: i + 1 }));
+    fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items }] })};\n`);
+    require("node:child_process").execFileSync(process.execPath, [path.join(dir, "sync.cjs"), "--once"], { timeout: 30000,
+      env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, GH_DIR: dir, VERA_TRANSCRIPTS: dir } });
+    require("node:vm").runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx);
+    const live = JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); // plain objects of this realm
+    if (live.errors.length) throw new Error(live.errors.join("; "));
+    return rollups.map((_, i) => live.prs[i + 1]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, ROLLUPS, livePrs };
