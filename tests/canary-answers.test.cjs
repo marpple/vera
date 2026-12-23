@@ -125,7 +125,7 @@ test("a click whose mark cannot be written wakes the hub once, not without end",
   const h = await hub(t, state({ decisions: [decision()] })), sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send")).length;
   h.refuseSends(true);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
-  await until("the first try", () => sends());
+  await until("the first try to fail", () => h.live()?.answers?.[0]?.late === true);
   fs.chmodSync(path.join(h.dir, "answers"), 0o500);
   try {
     h.refuseSends(false);
