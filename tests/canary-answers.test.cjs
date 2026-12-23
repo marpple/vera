@@ -65,13 +65,15 @@ test("an option clicked on an open decision is saved once, listed for the hub, a
   const r = await h.post({ kind: "decision", ref: "K1", option: "Twenty" }, { origin: "null" });
   assert.strictEqual(r.status, 201);
   assert.strictEqual(r.cors, "null"); // the file: page reads the status
+  // The hub is woken with a notice that carries no answer text. Wait for it before the first --feedback: an answer the hub
+  // has read needs no notice, and on a slow machine that read could come before the sync sent one.
+  await until("the wake", () => h.calls().includes("K1: page answer"));
+  assert.doesNotMatch(h.calls(), /Twenty/);
+  // The page has learned it too: the sync writes live.js before it wakes the hub.
+  assert.deepStrictEqual(h.live().answers.map(x => [x.kind, x.ref, x.option]), [["decision", "K1", "Twenty"]]);
   const [a] = h.feedback();
   assert.deepStrictEqual({ action: a.action, kind: a.kind, ref: a.ref, option: a.option, level: a.level, id: a.id }, { action: "answer", kind: "decision", ref: "K1", option: "Twenty", level: "low", id: r.body.id });
   assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(h.dir, "answers", `${a.id}.json`), "utf8"))).sort(), ["action", "at", "id", "kind", "level", "option", "ref"]);
-  // The page learns it at once, not a cycle later, and the hub is woken with a notice that carries no answer text.
-  assert.deepStrictEqual(h.live().answers.map(x => [x.kind, x.ref, x.option]), [["decision", "K1", "Twenty"]]);
-  await until("the wake", () => h.calls().includes("K1: page answer"));
-  assert.doesNotMatch(h.calls(), /Twenty/);
   // A second click on the same to-do is refused until the hub handled the first.
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K1", option: "Ten" }).then(x => [x.status, x.body.why]), [409, "sent"]);
   assert.match(h.run("--answered", a.id), /^answered /);
