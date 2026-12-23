@@ -43,8 +43,9 @@ const OUTSIDE = "this ran inside Codex's sandbox: run it again outside the sandb
 // terminal or serves several sessions: a shared Codex server holds the handle of the tab that started it, and a hub that
 // used it would take that tab's mail. A handle that is set already is compared too: a session resumed in another terminal
 // still has the export of the first one in its conversation.
-// A server is known by its own name or by codex's subcommand, after options and their values, never by a word of a path.
-const SERVER = /^\S*(app-server|exec-server|remote-control)(\s|$)|(^|[\s\/])codex(\s+-\S+(\s+[^-\s]\S*)?)*\s+(app-server|exec-server|remote-control)(\s|$)/;
+// A server is known by its own name, or by that word on its own after codex: an option's value may hold spaces, so nothing
+// says which word is the subcommand. A folder with that name is none; a prompt with that word counts, the safe mistake.
+const SERVER = /^\S*(app-server|exec-server|remote-control)(\s|$)|(^|[\s\/])codex\S*\s([^]*\s)?(app-server|exec-server|remote-control)(\s|$)/;
 function codexTerminal() {
   const ps = (...a) => { const r = run("ps", a); return r.ok ? r.out.trim() : ""; };
   let pid = process.ppid;
