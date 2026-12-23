@@ -151,3 +151,46 @@ test("--runtime=claude-app is the Claude app check, and an unknown argument is r
     assert.match(r.out, /^missing: usage: /);
   }
 });
+
+// The processes above the script: a shell, then Codex, as `ps` tells them. `ps eww` adds the environment.
+const above = codex => ({ ps: [
+  "for pid; do :; done",
+  'case "$1 $pid" in',
+  `  "ww ${process.pid}") echo "  4242 ??  /bin/zsh -c node preflight.cjs" ;;`,
+  `  "eww ${process.pid}") echo "/bin/zsh -c node preflight.cjs PATH=/bin SECRET=hush" ;;`,
+  `  "ww 4242") echo "  1 ${codex.tty}  ${codex.command}" ;;`,
+  `  "eww 4242") echo "${codex.command} SECRET=hush ${codex.env} HOME=/h" ;;`,
+  "  *) exit 1 ;;",
+  "esac",
+].join("\n") });
+const IN_CODEX = { CODEX_THREAD_ID: "t1" }, HANDLE = "ORCA_TERMINAL_HANDLE=term_ab12-cd";
+
+test("in Codex without the terminal's handle: gives the export, and nothing else of the process that holds it", () => {
+  const r = run(above({ tty: "ttys025", command: "codex --no-daemon", env: HANDLE }), IN_CODEX);
+  assert.strictEqual(r.code, 1);
+  assert.deepStrictEqual(r.lines, ["missing: ORCA_TERMINAL_HANDLE, which Codex's shell_environment_policy keeps from the commands it runs — start every command of this hub with: export ORCA_TERMINAL_HANDLE=term_ab12-cd;"]);
+});
+
+test("in Codex with the handle, and outside Codex without it: nothing is missing", () => {
+  assert.strictEqual(run({}, { ...IN_CODEX, ORCA_TERMINAL_HANDLE: "term_ab12-cd" }).code, 0);
+  assert.strictEqual(run().code, 0);
+});
+
+test("a handle that may be another terminal's is not given: the developer starts Codex again", () => {
+  const cases = {
+    "a shared Codex server": { tty: "ttys025", command: "codex app-server --listen unix://", env: HANDLE },
+    "a process without a terminal": { tty: "??", command: "codex", env: HANDLE },
+    "a prompt that names a handle": { tty: "ttys025", command: "codex use ORCA_TERMINAL_HANDLE=term_other now", env: "A=b" },
+    "no handle at all": { tty: "ttys025", command: "codex", env: "A=b" },
+  };
+  for (const [name, codex] of Object.entries(cases)) {
+    const r = run(above(codex), IN_CODEX);
+    assert.strictEqual(r.code, 1, name);
+    assert.ok(r.lines.length === 1 && r.lines[0].endsWith(`start Codex again in an Orca terminal, with: codex -c "shell_environment_policy.set.ORCA_TERMINAL_HANDLE='$ORCA_TERMINAL_HANDLE'"`), `${name}: ${r.lines}`);
+  }
+});
+
+test("inside Codex's sandbox the handle is looked for again outside it", () => {
+  const r = run({ ps: "exit 1" }, { ...IN_CODEX, CODEX_SANDBOX: "seatbelt" });
+  assert.ok(r.lines.some(l => /^missing: ORCA_TERMINAL_HANDLE.*outside the sandbox$/.test(l)), r.lines.join("\n"));
+});

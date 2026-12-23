@@ -41,6 +41,15 @@ test("in Codex every question is a prompt of its own that waits for the answer",
 });
 
 // Seen in the sandbox: Claude Code asked this in a prompt, and Codex only wrote it in the chat, as the step said "say so and stop".
+// Seen in the sandbox: with `inherit = "core"` one hub read the handle out of another process itself, and another one stopped.
+test("in Codex the terminal's handle comes from the preflight alone, and stands before every command", () => {
+  const s = section("The terminal's handle");
+  assert.match(s, /no_active_sender_terminal/);
+  assert.match(s, /start every command of this hub with that export/);
+  assert.match(s, /Take the handle from that line alone, never from a terminal list or another process/);
+  assert.match(read("skills/hub/references/codex.md"), /with the export of "The terminal's handle" in front of its command/);
+});
+
 test("whether a small feature needs a hub is a question in both agents", () => {
   assert.match(read("skills/hub/SKILL.md"), /\*\*Say so and ask\*\* when it is one PR[^\n]*ask with AskUserQuestion: do the work directly in this session[^\n]*or run a hub anyway\. Start a hub only on that answer\./);
   assert.match(section("Questions"), /At the start that means whether a small feature needs a hub at all,/);
