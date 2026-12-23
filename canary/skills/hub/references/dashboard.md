@@ -72,7 +72,8 @@ The developer answered and looks at the page: it must not ask them again while y
 | A change before its commit (`CODE-<item-id>`), approved or sent back | the decision `answered`, the item's `waiting` removed |
 | A walkthrough, approved or sent back | the item's fields as [walkthrough.md](walkthrough.md), "The answer", lists them |
 | A merge approval | the item's `mergeApproved`: its `reviewedDiff`. The page then shows that the hub carries on |
-| An answer taken back, or "hold it", "wait until tomorrow" about an item | what the answer had set, undone: its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk` with the `waiting`, `walkApproved`, and `walkDiff` it had before; and the item's `hold`: their words. Then set the page's decision aside with the `void` of [approvals.md](approvals.md) or [code-review.md](code-review.md) |
+| An answer taken back | what the answer had set, undone: its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk` with the `waiting`, `walkApproved`, and `walkDiff` it had before. In the same edit what they want instead: a change is the answer of its own row, sent back, with no `hold`; a wait is the row below. Then set the page's decision aside with the `void` of [approvals.md](approvals.md) or [code-review.md](code-review.md) |
+| "Hold it", "wait until tomorrow" about an item, whether or not they had answered | the item's `hold`: their words. Only a wait sets it |
 | They lift a hold | `hold` removed. What they approve with the same words is an answer of its own row |
 | A comment on a merge that asks for a change | item `pr`, phases 6, `mergeApproved` removed |
 | Park or drop | the item in the on-hold lane, `todo`, with its reason ([cleanup.md](cleanup.md), "Parking or dropping an item"); `waiting`, `mergeApproved`, and `hold` removed |
