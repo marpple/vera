@@ -3,7 +3,8 @@
 // starting, recognising, and ending the detached process that shows one of its pages, and waking the hub with a decision.
 // Required by the scripts, never run by the hub. Plannotator is optional, and this installs nothing.
 // A session is { pid, mark, url, shows }: the process start made; a path only this session's command line holds; the
-// page's address; and shows(), which asks the page whether it is this session's, for a machine where ps is refused.
+// page's address; and shows(), which asks the page whether it is this session's (null: it does not answer), for a machine
+// where ps is refused.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -77,7 +78,8 @@ const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.
 // Is the session's process still the one start made? "ours" when ps shows its command line naming plannotator and the
 // session's mark; "other" when ps shows something else (after a reboot the pid can belong to another program); "gone".
 // Without ps to ask (a sandbox can refuse it), "page" when the page still answers as this session's: it counts as open,
-// but it is only asked to end through its page, never signalled.
+// but it is only asked to end through its page, never signalled. "unsure" when the page does not answer either: the process
+// runs, and this command, in a sandbox for one, cannot see whose it is.
 async function whose(s) {
   if (!alive(s.pid)) return "gone";
   const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env: PS_ENV });
@@ -86,7 +88,8 @@ async function whose(s) {
     const cmd = r.stdout.normalize("NFC");
     return cmd.includes("plannotator") && cmd.includes(s.mark.normalize("NFC")) ? "ours" : "other";
   }
-  return (await s.shows()) ? "page" : "gone";
+  const own = await s.shows();
+  return own ? "page" : own === null ? "unsure" : "other";
 }
 const isOpen = async s => ["ours", "page"].includes(await whose(s));
 

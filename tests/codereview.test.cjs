@@ -534,6 +534,58 @@ test("a decision that arrives from a page taken for closed is taken, by read and
   }
 });
 
+// read could not see the page (a sandbox refuses ps), wrote it down as closed, and the hub then slept through the Approve.
+test("an approval in a page that read took for closed still wakes the hub, and its Close does not", async () => {
+  for (const [decision, messages] of [["approved", 1], ["dismissed", 0]]) {
+    const ctx = setup();
+    write(ctx, "b.txt", "b\n");
+    await start(ctx, ["--run", "run_1"]);
+    const file = path.join(ctx.hub, "code-review", "N1", "record.json"), rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    rec.units[0].state = "closed";
+    fs.writeFileSync(file, JSON.stringify(rec));
+    decide(ctx, { decision });
+    await until("u1.json", () => onDisk(ctx, 1));
+    if (messages) await until("the hub to be told", () => records(ctx).some(x => x.orca)); else await sleep(600);
+    assert.strictEqual(records(ctx).filter(x => x.orca).length, messages, decision);
+  }
+});
+
+// "Wait with that commit" after an Approve: read, start, and check still gave the approval.
+test("void takes an approval back, for read and check, until the chat approves or the change is shown again", async () => {
+  const ctx = setup(), held = "held: unit 1, the developer took it back or asked to wait in the chat, so nothing is approved";
+  assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).code, 2, "nothing was shown yet");
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "approved" });
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+  assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).out, held);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, held);
+  assert.match((await start(ctx)).out, /^open: .* \(unit 2\)/, "the same change is asked about again");
+  assert.match((await run(ctx, ["void", ctx.hub, "N1"])).out, /^held: unit 2/, "a page that is still open ends");
+  commit(ctx, "too early");
+  assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^unapproved: [0-9a-f]{40} too early$/);
+  git(ctx.wt, "reset", "-q", "HEAD~1");
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 2\n/, "their later yes in the chat counts");
+});
+
+test("void keeps the notes the developer wrote in the page", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "annotated", message: "b.txt: no." });
+  await until("u1.json", () => onDisk(ctx, 1));
+  assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).out, "annotated: unit 1\nmessage:\nb.txt: no.");
+});
+
+test("start --chat ends the page that shows the change", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const page = records(ctx).find(x => x.pn).pid;
+  assert.match((await start(ctx, ["--chat"])).out, /^chat: \(unit 2\) the developer approves in the chat/);
+  await until("the page to end", () => !alive(page));
+});
+
 // The developer closed the page without deciding and then said yes in the chat: that approval is recorded.
 test("after a page closed without a decision, the chat's approval is recorded", async () => {
   const ctx = setup();

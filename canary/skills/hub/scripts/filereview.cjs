@@ -49,9 +49,9 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
 
   // Does the page at url show this file? Plannotator's annotate page names its file at /api/plan.
   async function pageShowsFile(url) {
-    if (!url) return false;
-    const r = await pn.ask(url, "/api/plan", "GET");
-    if (!r || r.status !== 200) return false;
+    const r = url ? await pn.ask(url, "/api/plan", "GET") : null;
+    if (!r) return null; // it does not answer
+    if (r.status !== 200) return false;
     try { return real(JSON.parse(r.body).filePath) === real(file); } catch { return false; }
   }
 
@@ -59,6 +59,8 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
   const session = o => ({ pid: o.pid, mark: result(o.round), url: o.url, shows: () => pageShowsFile(o.url) });
   const isOpen = o => pn.isOpen(session(o));
   const end = o => pn.end(session(o));
+  const unsure = async o => await pn.whose(session(o)) === "unsure"; // still there, and not to be seen from here
+  const voided = n => { try { return sameText && fs.readFileSync(readOf(n), "utf8") === "void"; } catch { return false; } };
 
   function nextRound() {
     let n = 0;
@@ -118,6 +120,8 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     const open = readOpen();
     const n = open ? open.round : nextRound() - 1;
     if (n < 1) return { out: `decision: none: no ${what} was started in ${hub}`, code: 0 };
+    // Before anything else: a round set aside gives no decision, whether its page left one or not.
+    if (voided(n)) return { out: `decision: none (round ${n}): it was set aside for what the developer said in the chat: run start once they are ready for it`, code: 0 };
     let decided = decisionOf(n);
     // Plannotator writes the result file 1.5 s after the developer decides, and only just before it exits, so a page
     // that is still open, or one that has just ended, may hold a decision on its way: wait for it, a little past the
@@ -134,7 +138,6 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     }
     if (decided) {
       if (open) { await end(open); fs.rmSync(openFile, { force: true }); }
-      if (sameText && readHash(n) === "void") return { out: `decision: none (round ${n}): it was set aside for what the developer said in the chat: run start once they are ready for it`, code: 0 };
       if (sameText && readHash(n) !== String(fileHash())) {
         return { out: `decision: none (round ${n}): its decision was read before, and ${path.basename(file)} holds another text since: run start to show that one`, code: 0 };
       }
@@ -149,6 +152,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     }
     // A page still open is left open: the developer may be writing notes in it. stop ends it.
     if (open && await isOpen(open)) return { out: `decision: pending (round ${n}): the page is still open, with no decision yet`, code: 0 };
+    if (open && await unsure(open)) return { out: `decision: pending (round ${n}): the page's process still runs, but this command cannot reach it: run it again outside the sandbox`, code: 0 };
     fs.rmSync(openFile, { force: true });
     return { out: `decision: none (round ${n}): the session ended without a decision. Its log ends: ${pn.tail(logOf(n))}`, code: 0 };
   }
@@ -160,6 +164,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     if (decisionOf(open.round)) return decidedLine(open.round);
     const ended = await end(open);
     if (theirs(decisionOf(open.round))) return decidedLine(open.round);
+    if (!ended && await unsure(open)) return { out: `still open: round ${open.round}'s process runs, but this command cannot reach it: run it again outside the sandbox`, code: 0 };
     const still = !ended && await isOpen(open);
     fs.rmSync(openFile, { force: true });
     if (ended) return { out: `stopped: round ${open.round}`, code: 0 };
@@ -173,8 +178,9 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     const open = readOpen(), n = open ? open.round : nextRound() - 1;
     if (n < 1) return { out: `nothing to void: no ${what} was started in ${hub}`, code: 0 };
     fs.writeFileSync(readOf(n), "void");
-    if (open) { await end(open); fs.rmSync(openFile, { force: true }); }
-    return { out: `voided: round ${n}: read gives no decision until start shows the text again`, code: 0 };
+    const left = open && !await end(open) && (await isOpen(open) || await unsure(open));
+    fs.rmSync(openFile, { force: true });
+    return { out: `voided: round ${n}: read gives no decision until start shows the text again${left ? "; its page did not end: ask the developer to close that tab, since Approve in it does nothing now" : ""}`, code: 0 };
   }
 
   return { start, read, stop, drop, readOpen, decisionOf, theirs, logOf };

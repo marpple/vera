@@ -176,9 +176,20 @@ test("in Codex with the handle, and outside Codex without it: nothing is missing
   assert.strictEqual(run().code, 0);
 });
 
+// A session resumed in another terminal still has the first one's export in its conversation, and would take its mail.
+test("in Codex with another terminal's handle: gives this terminal's", () => {
+  const r = run(above({ tty: "ttys025", command: "codex resume --last", env: HANDLE }), { ...IN_CODEX, ORCA_TERMINAL_HANDLE: "term_old" });
+  assert.deepStrictEqual([r.code, r.lines], [1, ["missing: the ORCA_TERMINAL_HANDLE of this terminal: term_old is another terminal's — start every command of this hub with: export ORCA_TERMINAL_HANDLE=term_ab12-cd;"]]);
+  assert.strictEqual(run(above({ tty: "ttys025", command: "codex", env: HANDLE }), { ...IN_CODEX, ORCA_TERMINAL_HANDLE: "term_ab12-cd" }).code, 0);
+  assert.strictEqual(run(above({ tty: "??", command: "codex app-server", env: HANDLE }), { ...IN_CODEX, ORCA_TERMINAL_HANDLE: "term_set" }).code, 0, "one that cannot be compared stays");
+});
+
 test("a handle that may be another terminal's is not given: the developer starts Codex again", () => {
   const cases = {
     "a shared Codex server": { tty: "ttys025", command: "codex app-server --listen unix://", env: HANDLE },
+    "a server under a name of its own": { tty: "ttys025", command: "/opt/bin/codex-app-server --listen unix://", env: HANDLE },
+    "an exec server": { tty: "ttys025", command: "codex exec-server", env: HANDLE },
+    "a remote control server": { tty: "ttys025", command: "codex -c a=b remote-control", env: HANDLE },
     "a process without a terminal": { tty: "??", command: "codex", env: HANDLE },
     "a prompt that names a handle": { tty: "ttys025", command: "codex use ORCA_TERMINAL_HANDLE=term_other now", env: "A=b" },
     "no handle at all": { tty: "ttys025", command: "codex", env: "A=b" },
