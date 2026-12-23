@@ -107,7 +107,7 @@ index f03dd7a..9143a28 100644
  A step is done only when the developer says so ("it is checked", "the data team signed off"), or at `high` when you did it yourself as its document describes ("At High"). Green CI, a passed review, a worker's report, or your own reading of a deploy never makes one done. Record it as an `answered` decision with their words and the items it covers, each with the walkthrough round it was said at ("N1 at `N1-w2`"), and a choice to merge without the step the same way. The rounds go in `text` and the ids in `items`: `{ id: "K2", status: "answered", text: "Stage check before merging N1 at N1-w2, N2 at N2-w1", answer: "<their words>", items: ["N1", "N2"] }`. Their word covers the PR's own lines as they were: for an item whose `walkthrough` is now a later round than the one recorded, the step is open again, and the next message says so; a base update alone (`gh pr update-branch`) does not reopen it. Read it from that decision, never from memory, so it holds after a compaction or a resume.
  
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index 7d71109..0fb59b0 100644
+index 7d71109..39d1c7f 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -87,6 +87,39 @@ Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>`
@@ -134,7 +134,7 @@ index 7d71109..0fb59b0 100644
 +| `decision` with a `ref` of `CODE-<item-id>` (`very-low`) | `option`: they approve the change that waits for its commit. `text`: what to change | [code-review.md](code-review.md), "The decision": run `codereview.cjs read` first, and where it prints `pending:` or `held:` (a click made after the hold lifts it; an earlier one does not count), take `option` as their explicit chat approval of this change (`codereview.cjs approve`) and `text` as their chat answer asking for changes (`codereview.cjs stop`, then `CODE-CHANGES: <their words>`) |
 +| `decision` with the `ref` `PLAN` (`low` and `very-low`) | `option`: they approve the work plan as the dashboard showed it. `text`: what to change, or a question | [start.md](start.md), "The work plan": take `option` as **Approved**, and `text` as the same words in the chat |
 +| `walk` | They approve round `round` of item `ref`, whose head was `head` and whose changed-lines hash was `diff` | "The answer", Approved, with its checks |
-+| `merge` | "merge `ref`": PR `pr` at `head`, walkthrough round `round` | [merging.md](merging.md), "Approval": it names that one item and nothing else, never a bypass (`--admin`) and never a stop-list step. The button is there for as long as the item waits for the approval, also when the code changed after `walkApproved` (the page then says so), and it never depends on your notes. A click counts when `mergeAsked` is the `head` it names: your message told them what they approve. When it is not, the click counts if the item's `ext` said what the merge sets off, no required step is open, and nothing changed after `walkApproved`; otherwise send the approval message now, say that their click came before it, and ask once more |
++| `merge` | "merge `ref`": PR `pr` at `head`, walkthrough round `round` | [merging.md](merging.md), "Approval": it names that one item and nothing else, never a bypass (`--admin`) and never a stop-list step. The button is there for as long as the item waits for the approval, also when the code changed after `walkApproved` (the page then says so), and it never depends on your notes. An item with a `hold` has no button. A click counts when `mergeAsked` is the `head` it names: your message told them what they approve. When it is not, the click counts if the item's `ext` said what the merge sets off, no required step is open, and nothing changed after `walkApproved`; otherwise send the approval message now, say that their click came before it, and ask once more |
 +| `need` | They did what the `needs` row with the text `ref` asks | Remove the row and go on with what waited for it |
 +| `blocked` | `text`: how to unblock item `ref` | Act on it as on the same words in the chat |
 +
@@ -151,7 +151,7 @@ index 7d71109..0fb59b0 100644
  
  The developer may ask as many questions as they need, in any order, before the approval and after it (the page stays open to them until the merge). For each:
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
-index 48429b6..de70ac0 100644
+index 48429b6..f711489 100644
 --- a/skills/hub/scripts/statecheck.cjs
 +++ b/skills/hub/scripts/statecheck.cjs
 @@ -17,6 +17,9 @@
@@ -176,7 +176,7 @@ index 48429b6..de70ac0 100644
      for (const k of ["reviewedDiff", "walkDiff"]) {
        if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
      }
-+    if (own.has(item) && item.status === "ready" && item.base === "main" && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.mergeApproved && item.mergeApproved === item.reviewedDiff) && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: set it in the edit that goes with your approval message (merging.md), so that a click on the Merge button counts as the answer to it${item.head ? "" : ". It has no head either, and the page shows no button without one"}`);
++    if (own.has(item) && item.status === "ready" && !item.hold && item.base === "main" && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.mergeApproved && item.mergeApproved === item.reviewedDiff) && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: set it in the edit that goes with your approval message (merging.md), so that a click on the Merge button counts as the answer to it${item.head ? "" : ". It has no head either, and the page shows no button without one"}`);
 +    if (own.has(item) && item.status === "walk" && ["very-low", "low"].includes(S.autonomy || "low") && !item.pr && !item.walkApproved && !(item.reviewedDiff && item.reviewHead)) out.push(`warn: ${id}: it waits for the walkthrough approval without ${item.reviewedDiff ? "reviewHead" : "reviewedDiff"}: the page shows no Approve button until it is set`);
      if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
    }
@@ -211,7 +211,7 @@ index 47c3881..1a018f9 100644
      "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
      "14:05 · N2 saw its 6 tests fail and started the code",
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index a5a20bd..1c4900c 100644
+index a5a20bd..bd92a94 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -6,7 +6,7 @@
@@ -268,7 +268,7 @@ index a5a20bd..1c4900c 100644
  // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
  // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
  // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
-@@ -543,8 +549,302 @@ function focusWorker(req, res, id, token) {
+@@ -543,8 +549,303 @@ function focusWorker(req, res, id, token) {
    catch { focusing = false; end(502); }
  }
  
@@ -460,9 +460,10 @@ index a5a20bd..1c4900c 100644
 +  if (!i) return null;
 +  if (kind === "blocked") return i.status === "blocked" ? { i } : null;
 +  if (kind === "walk") return i.status === "walk" && ["low", "very-low"].includes(level) && typeof i.walkthrough === "string" ? { i } : null;
++  // hold: the developer stopped it, and lifts that in the chat.
 +  // Never by whether the hub noted that it asked (mergeAsked): a hub that forgot the note left the developer with no button at all.
 +  // mergeApproved: the reviewed lines whose merge the developer approved already: the hub is merging them.
-+  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head ? { i } : null;
++  if (kind === "merge") return !i.hold && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head ? { i } : null;
 +  return null;
 +}
 +// Why a saved answer no longer fits its to-do, "" when it still does.
@@ -572,7 +573,7 @@ index a5a20bd..1c4900c 100644
  // live.js stay off HTTP, where a page on another port of this machine could read them.
  function serve() {
    const http = require("http");
-@@ -558,6 +858,8 @@ function serve() {
+@@ -558,6 +859,8 @@ function serve() {
      let rel, url;
      try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
      catch { res.writeHead(400).end(); return; }
@@ -581,7 +582,7 @@ index a5a20bd..1c4900c 100644
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -604,6 +906,12 @@ async function syncPrs(S, errors) {
+@@ -604,6 +907,12 @@ async function syncPrs(S, errors) {
  }
  
  function writeLive(live) {
@@ -594,7 +595,7 @@ index a5a20bd..1c4900c 100644
    const tmp = `${LIVE}.${process.pid}.tmp`;
    fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -623,7 +931,7 @@ async function syncOnce(withGh) {
+@@ -623,7 +932,7 @@ async function syncOnce(withGh) {
    if (S.runtime === "claude-app") {
      const prs = await readPrs();
      const { workers, vera } = syncAppWorkers(S, errors);
@@ -603,7 +604,7 @@ index a5a20bd..1c4900c 100644
      writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
      return S;
    }
-@@ -640,7 +948,7 @@ async function syncOnce(withGh) {
+@@ -640,7 +949,7 @@ async function syncOnce(withGh) {
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
    const workers = await syncWorkers(S, ps, discovered, errors);
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
@@ -612,7 +613,7 @@ index a5a20bd..1c4900c 100644
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
    return S;
-@@ -713,6 +1021,10 @@ function unregister(S) {
+@@ -713,6 +1022,10 @@ function unregister(S) {
  
  if (require.main !== module) {
    module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
@@ -623,7 +624,7 @@ index a5a20bd..1c4900c 100644
  } else if (process.argv.includes("--wait")) {
    waitForWorkers(process.argv.includes("--now"));
  } else if (process.argv.includes("--once")) {
-@@ -782,6 +1094,7 @@ if (require.main !== module) {
+@@ -782,6 +1095,7 @@ if (require.main !== module) {
      if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
      if (S) register(S);
      if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
@@ -632,7 +633,7 @@ index a5a20bd..1c4900c 100644
    };
    loop();
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index e1bc6f5..fa40ff2 100644
+index e1bc6f5..32abcbc 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -6,35 +6,29 @@
@@ -784,7 +785,7 @@ index e1bc6f5..fa40ff2 100644
     Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
  const L10N = {
    ko: {
-+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", between:"승인했습니다. PR 의 CI 가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. 1단계에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
++    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", held:"보류 중입니다. 보류를 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR 의 CI 가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. 1단계에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
      lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
      steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
      st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
@@ -800,7 +801,7 @@ index e1bc6f5..fa40ff2 100644
      prev: "← 이전", next: s => `다음: ${s} →`, end: "끝"
    },
    en: {
-+    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", between:"Approved. Once the PR passes its CI and is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed in step 1, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
++    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR passes its CI and is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed in step 1, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
      lang: "en", pageTitle: "PR walkthrough", docTitle: (i, r) => `${i} walkthrough round ${r}`,
      steps: ["Purpose", "Structure", "Execution flow", "How it is built", "Tests", "Risks and review", "Q&A"],
      st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
@@ -918,7 +919,7 @@ index e1bc6f5..fa40ff2 100644
 +  const enabled = ["very-low","low","medium"].includes(inbox.level);
 +  // The merge approval of this item, when this page shows its latest round and the sync takes answers (as the dashboard's Merge button).
 +  const i = me();
-+  const canMerge = !!i && !!answers && i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending && inbox.level !== "high" &&
++  const canMerge = !!i && !!answers && !i.hold && i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending && inbox.level !== "high" &&
 +    i.walkthrough === id && !!i.head && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff);
 +  const late = inbox.mail.some(m => m.late) || !!i && arr(answers).some(a => a && a.kind === "merge" && a.ref === i.id && a.late);
 +  const merging = canMerge && (answers.some(a => a && a.kind === "merge" && a.ref === i.id) || Date.now() - mergeSent < 40000);
@@ -928,7 +929,7 @@ index e1bc6f5..fa40ff2 100644
 +  dock.innerHTML = '<div class="context"><code>'+esc(target.label)+'</code>'+
 +    (target.file != null || target.flow != null ? (!inbox.canOpen ? "" : btn("open")) + btn("copy") : "")+'</div>'+
 +    '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
-+    (inbox.ready ? btn("proceed") : "")+(canMerge && !merging ? btn("merge") : "")+'</div><div role="status">'+(late ? esc(t.late) : merging ? esc(t.mergeSent) : between ? esc(t.between) : canMerge && i.walkApproved && i.walkApproved !== id ? esc(t.mergeChanged) : "")+'</div>'+
++    (inbox.ready ? btn("proceed") : "")+(canMerge && !merging ? btn("merge") : "")+'</div><div role="status">'+(late ? esc(t.late) : merging ? esc(t.mergeSent) : i && i.hold ? esc(t.held + i.hold) : between ? esc(t.between) : canMerge && i.walkApproved && i.walkApproved !== id ? esc(t.mergeChanged) : "")+'</div>'+
 +    inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
 +    (last && step() !== 7 ? '<p><a href="#7">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
 +  dock.querySelectorAll("button").forEach(b => b.onclick = async () => {
