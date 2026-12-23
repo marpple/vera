@@ -19,8 +19,9 @@
 // A check passed when its conclusion is SUCCESS, NEUTRAL, or SKIPPED. An entry is a check run (status, conclusion), named
 // "<workflowName> / <name>" when it has a workflow, or a status context (state), named by its context. When one check has
 // several entries, the newest counts: the one with the latest startedAt, or completedAt for a completed one that never started;
-// a run not completed with no start time (gh gives year 1 for a run still queued) is newer than any that started; of two
-// alike, the later one in the rollup.
+// a run not completed with no start time (gh gives year 1 for a run still queued) is newer than any that started. Of two that
+// started together, one that did not pass counts over one with no conclusion, and that one over one that passed: the rollup does
+// not name the event, so a push run and a pull_request run of one workflow are two entries of one check. A rerun starts later.
 // The wait between two questions, the timeout, and the time one gh call may take are VERA_CHECKSWAIT_INTERVAL_MS,
 // VERA_CHECKSWAIT_TIMEOUT_MS (or --timeout-ms), and VERA_CHECKSWAIT_GH_TIMEOUT_MS in the environment.
 // It runs no merge and no update-branch, no gh command but pr view, and writes nothing.
@@ -55,7 +56,8 @@ function view() {
   return pr;
 }
 
-// The newest entry of each check, with its result (a conclusion, or "" while it has none) and its status.
+// The newest entry of each check, with its result (a conclusion, or "" while it has none) and its status. mergecheck.cjs and
+// templates/sync.cjs hold the same function; tests/mergecheck.test.cjs holds the three to the same answers.
 function checks(rollup) {
   const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
   const newest = new Map();
@@ -63,8 +65,10 @@ function checks(rollup) {
     const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
     const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
     const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
+    const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
     const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
-    if (!old || at >= old.at) newest.set(key, { name: key, result, status: String(context ? c.state || "PENDING" : c.status || "PENDING"), at });
+    const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
+    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
   });
   return [...newest.values()];
 }
