@@ -6,6 +6,7 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { ROLLUPS, livePrs } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const REL = "skills/hub/templates/dashboard.html";
@@ -638,6 +639,15 @@ test("a merge approval whose PR is merged, closed, in conflict, or red says so i
     const none = await render(current(), { states: [{ ...GH_STATE, lang }], live: undefined });
     assert.ok(todoLis(none.html).every(x => !x.includes(t.mergeHold(""))) && none.html.includes(t.mergeHow("G1")), lang + ": without live.js every row says how to approve");
   }
+});
+
+test("a check that failed or was cancelled and then passed on the same commit is no CI failure on the page", async () => {
+  const cases = ["failed, then passed", "cancelled, then passed", "passed, then failed"], names = ["G1", "G2", "G3"];
+  const prs = Object.fromEntries(livePrs(path.join(ROOT, "skills/hub/templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)).map((p, i) => [i + 1, { ...p, at: ago(0.2) }]));
+  const s = { ...GH_STATE, lang: "en", lanes: [{ name: "b", countsAsPr: true, items: names.map((id, i) => ready(id, i + 1)) }] };
+  const r = await render(current(), { states: [s], live: { at: ago(0.2), prs } }), t = r.table.en, row = id => todoLis(r.html).find(x => x.includes(`href="#i-${id}"`)) || "";
+  for (const id of ["G1", "G2"]) assert.ok(cardOf(r.html, id).includes(t.ciPass) && row(id).includes(t.mergeHow(id)) && !(cardOf(r.html, id) + row(id)).includes(t.ciFail(1)), `${id}: ${row(id)}`);
+  assert.ok(cardOf(r.html, "G3").includes(t.ciFail(1)) && row("G3").includes(t.mergeHold(t.ciFail(1))), row("G3"));
 });
 
 // The header says how long ago the hub wrote state.js, from the file's own time in live.js (stateAt).

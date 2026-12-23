@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
+const { ROLLUPS, livePrs } = require("./helpers.cjs");
 const root = path.resolve(__dirname, "..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 const hub = f => read("canary/skills/hub/" + f);
@@ -457,4 +458,17 @@ test("the preview dashboard says that an approval sent from the walkthrough page
   for (const [why, item, l] of [["an older round", walkItem({ walkthrough: "A4-w2" }), live("A4-w1")], ["approved", walkItem({ status: "pr", walkApproved: "A4-w1" }), live("A4-w1")],
     ["the hub carries walkthroughs", walkItem(), live("A4-w1")]])
     for (const re of said) assert.doesNotMatch(await draw("en", item, l, why === "the hub carries walkthroughs" ? "medium" : "low"), re, why);
+});
+
+// The merge button went away for a check that had failed once and then passed on the same commit.
+test("the preview's two pages offer the merge when the newest run of each check passed, and not when it failed", async () => {
+  const at = new Date().toISOString(), cases = ["failed, then passed", "cancelled, then passed", "passed, then failed"];
+  const list = livePrs(path.join(root, "canary/skills/hub/templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)), prs = Object.fromEntries(list.map((p, i) => [i + 1, { ...p, at }]));
+  const items = cases.map((c, i) => ({ id: `N${i + 1}`, title: c, status: "ready", phases: 7, base: "main", pr: i + 1, head: "d4e5f6a", walkthrough: `N${i + 1}-w1`, walkApproved: `N${i + 1}-w1` }));
+  const html = await drawPage(quiet({ lanes: [{ name: "Lane", countsAsPr: true, items }] }), { at, stateAt: at, workers: {}, prs, answers: [], walk: { port: 4321, token: "a".repeat(32) } });
+  assert.deepEqual([...html.matchAll(/data-ans="[^>]*>(?:<span>)?(Merge N\d)/g)].map(m => m[1]), ["Merge N1", "Merge N2"]);
+  const card = id => html.split('<div class="node ').find(c => c.includes(`id="i-${id}"`));
+  assert.deepEqual(items.map(i => (card(i.id).match(/CI passed|CI failed: \d/) || [])[0]), ["CI passed", "CI passed", "CI failed: 1"]);
+  const why = hub("templates/walkthrough.html").match(/ stop = ([\s\S]*?);\n/)[1];
+  assert.deepEqual(list.map(p => new Function("p", "t", `return ${why}`)(p, { stopCi: "CI failed" })), ["", "", "CI failed"]);
 });

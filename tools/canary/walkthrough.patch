@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 47367cc..382f942 100644
+index ba0298b..39ca698 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -72,7 +72,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
@@ -63,7 +63,7 @@ index e339097..5c49750 100644
  When the loop's `question` row has you ask the developer, start from the (a), (b), (c) options in the body, keeping their words, add impact and your recommendation as that row says, and never offer an option the body does not give; at `high`, or for a technical question, decide as that row says.
  
 diff --git a/skills/hub/references/code-review.md b/skills/hub/references/code-review.md
-index d668495..f0ea885 100644
+index a069ec2..aebcfa5 100644
 --- a/skills/hub/references/code-review.md
 +++ b/skills/hub/references/code-review.md
 @@ -12,7 +12,7 @@ Whether a change opens as a page in Plannotator is the developer's choice for ev
@@ -85,7 +85,7 @@ index d668495..f0ea885 100644
  After each reply, close that unit's tab when you opened one (`orca tab close --page <the page id that tab create printed>`; on the Claude app the pane shows the next page in its place), so a decided page does not stay beside the next one, and clear `askId` and `reply`. Every reply here is `orca orchestration reply --id <askId> --body "<reply>"`.
  
 diff --git a/skills/hub/references/merging.md b/skills/hub/references/merging.md
-index 2c4c568..fda7b7d 100644
+index 742550c..5ef6e34 100644
 --- a/skills/hub/references/merging.md
 +++ b/skills/hub/references/merging.md
 @@ -36,7 +36,7 @@ S is the one commit the whole preflight is about: the commit GitHub shows as the
@@ -129,7 +129,7 @@ index 3338f3b..da37905 100644
  **When the level changes before the first worker.** When the developer raises the level while `PLAN` is open, set it to `answered` with their words and its `items` to `[]`, end its page if one is open (`approval.cjs stop <hub>`: [approvals.md](approvals.md)), and start. When the developer lowers it to `low` before any worker started, add `PLAN` as above and show the plan.
  
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index f4ff88c..4a7f7cf 100644
+index acce95a..7e94b96 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -87,6 +87,39 @@ Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>`
@@ -233,7 +233,7 @@ index 47c3881..1a018f9 100644
      "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
      "14:05 · N2 saw its 6 tests fail and started the code",
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 32ddaa0..51e0e7f 100644
+index a5a20bd..e64f0f4 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -6,7 +6,7 @@
@@ -263,7 +263,7 @@ index 32ddaa0..51e0e7f 100644
     node <hub>/sync.cjs --once   one cycle, no lock
     node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
                                  something for the hub, printing one line each, after its time: a VERA message newer than state.js
-@@ -484,6 +486,8 @@ function waitForWorkers(now) {
+@@ -478,6 +480,8 @@ function waitForWorkers(now) {
      if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); process.exit(2); }
      const { workers, vera } = syncAppWorkers(S, []);
      const out = waitLines(S, workers, vera);
@@ -272,7 +272,7 @@ index 32ddaa0..51e0e7f 100644
      return process.stdout.write(out.length ? out.join("\n") + "\n" : "", () => process.exit(0)); // exit once a piped stdout has it all
    }
    // Replaced: wait.pid names the new wait, so exit 3. Ended from outside (it still owns wait.pid): exit 143, and the hub starts one again.
-@@ -515,6 +519,8 @@ function waitForWorkers(now) {
+@@ -509,6 +513,8 @@ function waitForWorkers(now) {
      if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); leave(2); }
      const { workers, vera } = syncAppWorkers(S, []);
      const out = waitLines(S, workers, vera);
@@ -281,7 +281,7 @@ index 32ddaa0..51e0e7f 100644
      if (out.length) return process.stdout.write(out.join("\n") + "\n", () => leave(0)); // exit once a piped stdout has it all
      setTimeout(tick, every);
    };
-@@ -523,7 +529,7 @@ function waitForWorkers(now) {
+@@ -517,7 +523,7 @@ function waitForWorkers(now) {
  
  // ---- end of the Claude app runtime ----
  
@@ -290,7 +290,7 @@ index 32ddaa0..51e0e7f 100644
  // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
  // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
  // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
-@@ -549,8 +555,332 @@ function focusWorker(req, res, id, token) {
+@@ -543,8 +549,332 @@ function focusWorker(req, res, id, token) {
    catch { focusing = false; end(502); }
  }
  
@@ -624,7 +624,7 @@ index 32ddaa0..51e0e7f 100644
  // live.js stay off HTTP, where a page on another port of this machine could read them.
  function serve() {
    const http = require("http");
-@@ -564,6 +894,8 @@ function serve() {
+@@ -558,6 +870,8 @@ function serve() {
      let rel, url;
      try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
      catch { res.writeHead(400).end(); return; }
@@ -633,7 +633,7 @@ index 32ddaa0..51e0e7f 100644
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -609,7 +941,16 @@ async function syncPrs(S, errors) {
+@@ -603,7 +917,16 @@ async function syncPrs(S, errors) {
    return out;
  }
  
@@ -650,7 +650,7 @@ index 32ddaa0..51e0e7f 100644
    const tmp = `${LIVE}.${process.pid}.tmp`;
    fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -629,7 +970,7 @@ async function syncOnce(withGh) {
+@@ -623,7 +946,7 @@ async function syncOnce(withGh) {
    if (S.runtime === "claude-app") {
      const prs = await readPrs();
      const { workers, vera } = syncAppWorkers(S, errors);
@@ -659,7 +659,7 @@ index 32ddaa0..51e0e7f 100644
      writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
      return S;
    }
-@@ -646,7 +987,7 @@ async function syncOnce(withGh) {
+@@ -640,7 +963,7 @@ async function syncOnce(withGh) {
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
    const workers = await syncWorkers(S, ps, discovered, errors);
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
@@ -668,7 +668,7 @@ index 32ddaa0..51e0e7f 100644
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
    return S;
-@@ -719,6 +1060,10 @@ function unregister(S) {
+@@ -713,6 +1036,10 @@ function unregister(S) {
  
  if (require.main !== module) {
    module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
@@ -679,7 +679,7 @@ index 32ddaa0..51e0e7f 100644
  } else if (process.argv.includes("--wait")) {
    waitForWorkers(process.argv.includes("--now"));
  } else if (process.argv.includes("--once")) {
-@@ -788,6 +1133,7 @@ if (require.main !== module) {
+@@ -782,6 +1109,7 @@ if (require.main !== module) {
      if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
      if (S) register(S);
      if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca

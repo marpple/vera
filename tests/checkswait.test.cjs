@@ -129,6 +129,15 @@ test("a check that concluded without passing is named, and only the newest entry
   answer(h.run(), 1, `failed: Release / build (FAILURE), lint (FAILURE); at ${HEAD}, CLEAN`);
 });
 
+// A push run and a pull_request run of one workflow share a name, and the rollup does not say which is which.
+test("of two entries that started together, the one that did not pass counts, whatever the order of the rollup", t => {
+  const h = setup(t), both = (a, b, code, line, env) => { for (const list of [[a, b], [b, a]]) { h.answers(pr("CLEAN", list)); answer(h.run([h.repo, "41"], env), code, line); } };
+  both(run("lint"), run("lint", "FAILURE"), 1, `failed: lint (FAILURE); at ${HEAD}, CLEAN`);
+  both(run("lint", "CANCELLED"), run("lint", "FAILURE"), 1, `failed: lint (FAILURE); at ${HEAD}, CLEAN`);
+  both(running("lint"), run("lint", "FAILURE", T2), 1, `failed: lint (FAILURE); at ${HEAD}, CLEAN`);
+  both(running("lint"), run("lint", "SUCCESS", T2), 3, `waiting: after 1 ms at ${HEAD}: not concluded: lint IN_PROGRESS`, { VERA_CHECKSWAIT_TIMEOUT_MS: "1" });
+});
+
 test("at the timeout it prints waiting with what had not concluded and its status, exit 3", t => {
   const h = setup(t);
   h.answers(pr("UNKNOWN", [run("test (18)"), running("test (26)"), running("e2e", "QUEUED"), status("sandbox", "PENDING")]));

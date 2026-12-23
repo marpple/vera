@@ -104,15 +104,27 @@ function lastAssistantText(read) {
   return texts.length ? flat(texts[texts.length - 1].text, 200) : null;
 }
 
+const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"];
+// The newest entry of each check: the same function as in scripts/checkswait.cjs, whose header says which entry that is. This
+// file is copied into the hub folder, so it cannot require the skill's scripts.
+function checks(rollup) {
+  const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
+  const newest = new Map();
+  rollup.filter(c => c && typeof c === "object").forEach(c => {
+    const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
+    const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
+    const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
+    const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
+    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
+    const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
+    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
+  });
+  return [...newest.values()];
+}
 function ciOf(rollup) {
-  let pass = 0, fail = 0, pending = 0;
-  for (const c of rollup || []) {
-    const st = c.__typename === "StatusContext" ? c.state : (c.status !== "COMPLETED" ? "PENDING" : c.conclusion);
-    if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(st)) pass++;
-    else if (!st || ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"].includes(st)) pending++;
-    else fail++; // FAILURE, ERROR, CANCELLED (blocks a required check), TIMED_OUT, ACTION_REQUIRED, STARTUP_FAILURE, STALE
-  }
-  return { ci: !(pass + fail + pending) ? "none" : fail ? "fail" : pending ? "pending" : "pass", pass, fail, pending };
+  const all = checks(rollup || []), pass = all.filter(c => PASSED.includes(c.result)).length, pending = all.filter(c => !c.result).length;
+  const fail = all.length - pass - pending; // FAILURE, ERROR, CANCELLED (blocks a required check), TIMED_OUT, ACTION_REQUIRED, STARTUP_FAILURE, STALE
+  return { ci: !all.length ? "none" : fail ? "fail" : pending ? "pending" : "pass", pass, fail, pending };
 }
 
 // Item ids in state.js; a task titled "<id>: <title>" (references/start.md, step 6) belongs to that item.
