@@ -33,6 +33,9 @@ test("in Codex every question is a prompt of its own that waits for the answer",
   assert.doesNotThrow(() => new (Object.getPrototypeOf(async function () {}).constructor)("tools", "text", js[2]));
   assert.match(js[2], /await tools\.message_user__request_user_input\(\{ questions: \[\{ id: "[a-z_]+", header: "[^"]{1,12}", question: /);
   assert.match(q, /An interrupted prompt \(`aborted by user`\) is no answer\./);
+  // A hub got {"answers":{}} after 120 s, wrote "no answer, so the default" into its spec, and asked the next question (2026-12-23).
+  assert.match(q, /closes by itself when the developer does not touch it for two minutes, and returns `\{"answers":\{\}\}`\. They were away: that is no answer, and no skipped one either, so no default of this skill applies to it/);
+  assert.match(q, /Do not: record nothing and take no step that needs the answer\.[^\n]*ask that question in the message that ends your turn/);
   assert.match(q, /"None of the above" without a note is an unclear answer\./);
   // The setting is the developer's: changed only on their yes, and never through Plan mode.
   assert.match(q, /Never switch the session to Plan mode for it\./);

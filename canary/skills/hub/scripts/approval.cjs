@@ -53,7 +53,7 @@ async function watch(hub, key, round, pid, run) {
   // A page that ends may still have its decision on the way, and one the hub ended is no longer the open round in a moment.
   if (!r.theirs(r.decisionOf(round))) await pn.sleep(1000);
   if (!ours()) return;
-  await pn.wake(run, `${itemOf(key)}: approval decided (${key})`, `The developer decided in the page, or closed it. Run approval.cjs read for ${key}. The hub's own script sent this, not a worker: it needs no reply.`, ours);
+  await pn.wake(run, `${itemOf(key)}: approval decided (${key})`, `The developer decided in the page, or closed it. Run approval.cjs read for ${key}, and write the decision into state.js before anything it sets off. The hub's own script sent this, not a worker: it needs no reply.`, ours);
 }
 
 async function start(hub, key, opt) {

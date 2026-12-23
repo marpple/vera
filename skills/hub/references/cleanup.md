@@ -17,9 +17,11 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 "later", "next time", or unclear which: **park** (it can be undone; say you parked it). "drop it", "not doing this": **drop**. The same intent in any language counts.
 
+First `state.js` ([dashboard.md](dashboard.md), "When an answer arrives"), so the page stops asking about the item: move it to an on-hold lane ("On hold") with `countsAsPr: false`, status `todo` and an `ext` giving the reason, remove its `waiting`, `mergeApproved`, and `hold`, and set an open `CODE-<item-id>` decision `answered`. Then:
+
 1. **No PR yet** (still coding, in `review`, or in `walk`): `reply --id <askId>` when the item's `askId` is set, and `send` when it is not, `PARKED`. The worker stops without pushing and answers with `worker_done` failed, "parked by the hub". Nothing was pushed, so the branch lives only in the worktree: save it before cleanup with `git -C <path> bundle create <hub>/handoff/<branch-slug>.bundle origin/<base>..HEAD` and name the bundle in the decision below.
 2. **PR open, parked**: `gh pr ready <n> --undo` (if the repo has no drafts, leave it open) and a PR comment with the reason. **PR open, dropped**: `gh pr close <n> --comment "<reason>"`.
-3. Either way: clean it up keeping both branches (above), move it to an on-hold lane ("On hold") with `countsAsPr: false`, status `todo`, an `ext` giving the reason and that the branches are kept ("On hold because <reason>. The branches are kept."), and record an `answered` decision with the PR or bundle and the kept branch. Decisions that only it needed become `answered`, deferred with it ("Deferred with the item on hold"). Items that build on it: ask the developer whether they wait or go too. At `high`, decide it yourself, record it as a decision taken alone ([SKILL.md](../SKILL.md), "Decisions you take alone"), and report it.
+3. Either way: clean it up keeping both branches (above), let the `ext` say that too ("On hold because <reason>. The branches are kept."), and record an `answered` decision with the PR or bundle and the kept branch. Decisions that only it needed become `answered`, deferred with it ("Deferred with the item on hold"). Items that build on it: ask the developer whether they wait or go too. At `high`, decide it yourself, record it as a decision taken alone ([SKILL.md](../SKILL.md), "Decisions you take alone"), and report it.
 
 ## Closing the hub
 

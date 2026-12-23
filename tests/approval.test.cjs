@@ -77,7 +77,7 @@ test("an approval in the page wakes the hub once and is read back, and each key 
   ctx.decide("WALK-N1-w1", { decision: "approved", feedback: "Nice." });
   await until("the hub to be told", () => ctx.sent().length);
   assert.deepStrictEqual(ctx.sent(), [["orchestration", "send", "--to", "run:run_1", "--type", "question", "--subject", "N1: approval decided (WALK-N1-w1)",
-    "--body", "The developer decided in the page, or closed it. Run approval.cjs read for WALK-N1-w1. The hub's own script sent this, not a worker: it needs no reply."]]);
+    "--body", "The developer decided in the page, or closed it. Run approval.cjs read for WALK-N1-w1, and write the decision into state.js before anything it sets off. The hub's own script sent this, not a worker: it needs no reply."]]);
   assert.deepStrictEqual(await ctx.run(["read", ctx.hub, "WALK-N1-w1"]), { code: 0, out: "decision: approved (round 1)\nfeedback:\nNice." });
   assert.strictEqual((await ctx.run(["read", ctx.hub, "MERGE-N2-a1b2c3d"], { VERA_APPROVAL_GRACE_MS: "300" })).out, "decision: pending (round 1): the page is still open, with no decision yet");
   assert.strictEqual((await ctx.run(["stop", ctx.hub])).out, "MERGE-N2-a1b2c3d: stopped: round 1");
@@ -194,7 +194,8 @@ test("the hub asks once whether approvals open in Plannotator, only where it is 
   const a = doc("references/approvals.md");
   assert.match(a, /- `ok:`: Plannotator is on this machine\. Ask, once for this hub:/);
   assert.match(a, /"Always in Plannotator" \(recommended\)/);
-  assert.match(a, /- `missing:`: ask nothing, show every approval in the chat, and leave the field `""`\./);
+  // Without Plannotator there is nothing to choose: the install offer is a question of its own (skill-text.test.cjs).
+  assert.match(a, /- `missing:`: do not ask this question\. Show every approval in the chat, leave the field `""`, and offer the install as below\./);
   assert.match(a, /A hub that was started before this question existed asks it right before the next approval\./);
   assert.match(a, /A skipped or unclear answer is `"chat"`\./);
   const start = doc("references/start.md");
@@ -213,8 +214,8 @@ test("each approval has its page and its chat form, and what Approve cannot answ
   assert.match(a, /\| `approved` \| An explicit approval of exactly what the page showed, and of nothing else\./);
   assert.match(a, /\| `dismissed` or `none` \| There is no answer to this text: [^|]*That is not an approval\./);
   assert.match(a, /\*\*A chat message beats Approve\.\*\*[^\n]*it is not approved, whatever the page says, before or after Approve: do what they wrote\. Only a message you had already acted on when they approved[^\n]*no longer counts\./);
-  assert.match(a, /Where it says "set aside", follow the hold in your log and open nothing\./);
-  assert.match(a, /When `read` printed a decision that the chat overrides, also run `approval\.cjs void <hub> <key>` at once/);
+  assert.match(a, /Where it says "set aside", follow the hold in your log and open nothing\. Where it still says `approved` but the item has a `hold` or a `reply` that sends the work back, or `PLAN` is `open` and the last log line about it says that they took it back, you were cut off before `void`: run it now, then the same\./);
+  assert.match(a, /When `read` printed a decision that the chat overrides, first undo in `state\.js` what the decision had set [^\n]*, then run `approval\.cjs void <hub> <key>`: it sets the decision aside/);
   assert.match(a, /A page with no decision yet stays open while they ask to wait: they may be writing notes in it\./);
   assert.match(a, /The key names the walkthrough round, or the first 7 characters of each head the message is about/);
   // The message is a question by type, and the loop stores a worker's question as the item's askId.

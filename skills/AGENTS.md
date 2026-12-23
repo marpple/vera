@@ -29,7 +29,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | File | The hub reads it when |
 |------|-----------------------|
 | `claude-app.md` | it runs in the Claude desktop app: replaces every Orca command with the app's tools |
-| `approvals.md` | before the first approval it asks the developer for, on a resume too, and for each approval while they chose Plannotator: whether approvals open there (asked once), how each is shown, and how its decision is read |
+| `approvals.md` | before the first approval it asks the developer for, on a resume too, and for each approval while they chose Plannotator: whether approvals open there and, when it is missing, whether to install it (each asked once), how each is shown, and how its decision is read |
 | `codex.md` | its session is a Codex session: which of Codex's tools asks the developer, starts the reviewer, and runs a long command, and what the sandbox and the hook's trust change |
 | `start.md` | a new hub has passed step 1 of "Start or resume": steps 2-6, from the spec to the first workers; again for step 6 whenever it starts a worker from the loop, and after a compaction during those steps |
 | `handover.md` | step 3 of a new hub is done (the session that discussed the feature prepares the hub, and a fresh one runs it); a hub folder has no `state.js`; a running hub moves to another session or workspace; it is not the hub any more |
