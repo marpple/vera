@@ -107,6 +107,7 @@ window.HUB_STATE = {
     // status: open (the developer must answer: shown in the to-do list on top) | watching (the hub is checking) | answered
     // id: the spec.md handle. text: the question as you would ask a colleague, then what depends on it.
     // options (2-4) and recommend (one of them): rendered under an open decision. items: ids waiting for the answer.
+    // unit: only on a CODE-<item id>, the number of the change it asks about (references/code-review.md); without it the row has no button.
     // answer: the developer's choice, once answered. by: "hub" marks one the hub decided alone (listed apart), e.g.
     // { id: "P3", by: "hub", status: "answered", text: "Should the notification text be short?", answer: "Keep it short" }
     { id: "Q1", status: "open", text: "Should notifications be off by default from 10 pm to 8 am? N2's default and N4's help text follow this answer.",
