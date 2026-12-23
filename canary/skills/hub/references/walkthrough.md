@@ -100,7 +100,7 @@ Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>` 
 
 ## Walkthrough inbox
 
-Use exact `path:line` entries in `qa[].refs`. If the cited line is in a flow excerpt, the page links to that line and highlights it even offline. Other references stay plain text. With sync running, the developer can copy the path or, for a connected Orca worktree, open the checked file. Do not promise an editor launch in the Claude app.
+Use exact `path:line` entries in `qa[].refs`. If the cited line is in a file the PR changed or in a flow excerpt, the page links to that line and highlights it even offline. Other references stay plain text. With sync running, the developer can copy the path or, for a connected Orca worktree, open the checked file. Do not promise an editor launch in the Claude app.
 
 At very low, low and medium the sync sends the Orca Run a "walkthrough feedback" question (a wake, not a worker question; no reply), or ends the Claude app's existing `--wait` with a walkthrough notice. Read the inbox on either notice. Without a Run or app wait, `node <hub>/sync.cjs --feedback --follow` waits for a request on runtimes that support background commands. A notice that fails is sent again every cycle, and the page says so meanwhile; a chat message wakes you too. Chat always works; keep the normal waiting line and choices. An offline page has no live controls. At very low the review before each commit stays ([code-review.md](code-review.md)); the walkthrough is asked and approved as at low.
 

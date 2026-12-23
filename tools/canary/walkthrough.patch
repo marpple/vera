@@ -172,6 +172,19 @@ index 2516da3..f166887 100644
  3. **PASS**: first check that the head still equals `reviewHead` (`git -C <path> rev-parse HEAD`); if it moved during the review, review again. Record `reviewedDiff` from the hash. The non-blocking findings stay in the saved verdict, `<hub>/reviews/<id>-r<n>.md`: the final report reads them there for its follow-ups. Then:
     - No `walkDiff` yet (the developer has not approved this item's code): clear `reviewPending`; phases 4 if they are lower; check the page and set the item `walk` right away, then walk the developer through it ([walkthrough.md](walkthrough.md), "Show it to the developer").
     - `walkDiff` set: clear `reviewPending`, send the item's held `pendingRebase` if any (merging.md; clear it once sent), and set status and phases from what has happened: no PR yet → `active`, phases 5 (send the held `APPROVED` if the developer approved meanwhile); PR open without a green `worker_done` since → `pr`, phases 6; a green `worker_done` at this head → `ready`, phases 7, and for base `main` run the preflight in [merging.md](merging.md) and ask for merge approval with the new round's `changes` in the message (stacked: it waits for its parent).
+diff --git a/skills/hub/references/reviewer.md b/skills/hub/references/reviewer.md
+index fe99a92..dc15b76 100644
+--- a/skills/hub/references/reviewer.md
++++ b/skills/hub/references/reviewer.md
+@@ -11,7 +11,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ 3. Tests (TDD): every behaviour in "Evidence required" has a test that fails without this code; no skipped, focused (.only), deleted, or weakened tests; the repo's coverage rule holds. The walkthrough's `tests` and `injections` list the red evidence.
+ 4. Risk: migrations safe for the code already deployed; money, permissions, personal data handled by the repo's rules; every risk listed in the walkthrough's `risks`.
+ 5. Shape: within the size budget in the spec; no mechanical change mixed into behaviour.
+-6. Walkthrough: its purpose, map, flow, and design say what the code really does. Anything that would give the developer a wrong picture of the code is a blocking finding.
++6. Walkthrough: its purpose, map, flow, guide, terms, and design say what the code really does, and each note of the guide stands at the line it speaks of. Anything that would give the developer a wrong picture of the code is a blocking finding.
+ 
+ ## What blocks
+ 
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
 index 3338f3b..f7dc9c9 100644
 --- a/skills/hub/references/start.md
@@ -186,7 +199,7 @@ index 3338f3b..f7dc9c9 100644
     2. Read that row's `displayName` and `displayNameMode` from `orca worktree list --repo id:<repoId> --json`.
     3. A parent whose name already has a hub's `<Hub> · <feature>` form belongs to another hub: ask the developer which name to give back, and use their answer as the name with mode `fixed`.
 diff --git a/skills/hub/references/upgrade.md b/skills/hub/references/upgrade.md
-index 1bdcabd..616d836 100644
+index 1bdcabd..024f7e7 100644
 --- a/skills/hub/references/upgrade.md
 +++ b/skills/hub/references/upgrade.md
 @@ -18,7 +18,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -194,12 +207,12 @@ index 1bdcabd..616d836 100644
  The older layout walked the developer through the code first and reviewed it after the PR opened. Now the review comes first, the walkthrough stays linked from the dashboard, and changes after the approval get a new walkthrough round.
  
 -1. **Templates.** Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, and `diffhash.cjs` from this skill's `templates/` over the old ones (they are never edited, so nothing is lost), then stop a running sync, which still runs the old copy: `node <hub>/sync.cjs --stop`. `mkdir -p <hub>/walkthroughs <hub>/reviews`. Older walkthrough files still open in the new page; a step whose data they lack says so.
-+1. **Templates.** Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, and `highlight.min.js` from this skill's `templates/` over the old ones (they are never edited, so nothing is lost), then stop a running sync, which still runs the old copy: `node <hub>/sync.cjs --stop`. `mkdir -p <hub>/walkthroughs <hub>/reviews`. Older walkthrough files still open in the new page; a step whose data they lack says so.
++1. **Templates.** Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, and `highlight.min.js` from this skill's `templates/` over the old ones (they are never edited, so nothing is lost), then stop a running sync, which still runs the old copy: `node <hub>/sync.cjs --stop`. `mkdir -p <hub>/walkthroughs <hub>/reviews`. Older walkthrough files still open in the new page; a section whose data they lack says so.
  2. **state.js.** Add `v: 2`. For each item:
     - `phases`, from the old order (… verified 3, walkthrough approved 4, pr-open 5, ci-green 6, reviewed 7, merged 8) to the new one (… verified 3, reviewed 4, walkthrough approved 5, pr-open 6, ci-green 7, merged 8): 0-3, 7, and 8 stay; old 4 becomes 5, old 5 becomes 6, old 6 becomes 7. An item moved this way (old 4, 5, or 6) passed the review's place without a review: set `reviewPending: true` (the dashboard marks the review box late and holds its merge approval).
     - An item whose walkthrough was approved: set `walkApproved` to its `walkthrough`.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index acce95a..9ee9d55 100644
+index acce95a..ae8bb80 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -8,7 +8,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -274,7 +287,7 @@ index acce95a..9ee9d55 100644
  
 +## Walkthrough inbox
 +
-+Use exact `path:line` entries in `qa[].refs`. If the cited line is in a flow excerpt, the page links to that line and highlights it even offline. Other references stay plain text. With sync running, the developer can copy the path or, for a connected Orca worktree, open the checked file. Do not promise an editor launch in the Claude app.
++Use exact `path:line` entries in `qa[].refs`. If the cited line is in a file the PR changed or in a flow excerpt, the page links to that line and highlights it even offline. Other references stay plain text. With sync running, the developer can copy the path or, for a connected Orca worktree, open the checked file. Do not promise an editor launch in the Claude app.
 +
 +At very low, low and medium the sync sends the Orca Run a "walkthrough feedback" question (a wake, not a worker question; no reply), or ends the Claude app's existing `--wait` with a walkthrough notice. Read the inbox on either notice. Without a Run or app wait, `node <hub>/sync.cjs --feedback --follow` waits for a request on runtimes that support background commands. A notice that fails is sent again every cycle, and the page says so meanwhile; a chat message wakes you too. Chat always works; keep the normal waiting line and choices. An offline page has no live controls. At very low the review before each commit stays ([code-review.md](code-review.md)); the walkthrough is asked and approved as at low.
 +
@@ -309,7 +322,7 @@ index acce95a..9ee9d55 100644
  
  The developer may ask as many questions as they need, in any order, before the approval and after it (the page stays open to them until the merge). For each:
 diff --git a/skills/hub/references/worker-spec.md b/skills/hub/references/worker-spec.md
-index 02bdaad..965185b 100644
+index 02bdaad..be59f7a 100644
 --- a/skills/hub/references/worker-spec.md
 +++ b/skills/hub/references/worker-spec.md
 @@ -19,7 +19,7 @@ After the block, append the walkthrough template (the `js` block in [walkthrough
@@ -321,6 +334,15 @@ index 02bdaad..965185b 100644
     b. `orca orchestration ask --question "<item-id>: ready for review: <path>. Head <sha>."`, and wait for the reply (rule 8). An independent reviewer reads your commits and the walkthrough; once it passes, the hub walks <the developer> through it (at medium and high the hub approves it itself: rule 13). The walkthrough file is outside your worktree; if writing it needs a permission prompt, send `--phase approval` (rule 7) first.
     c. The reply starts with one of:
        `REVIEW: <blocking findings>` (from the reviewer) → for each finding: write a test that fails because of it, then fix it (rules 4-5), or answer why the finding is wrong. Commit, write the walkthrough again at the new head (same round number: <the developer> has not seen it), and ask again as in b, adding "finding → commit" for each finding.
+@@ -40,7 +40,7 @@ After the block, append the walkthrough template (the `js` block in [walkthrough
+    `red` carries the red evidence; `verified` carries the verification summary; `pr-open` carries the PR URL.
+    <Keep this sentence only when the developer approves permission prompts in worker terminals (standing choice); otherwise delete it:> At low, right before `git push` and `gh pr create`, send `--phase approval` with the command you are about to run: <the developer> approves those prompts in your terminal and needs to know you are waiting.
+ 8. DECISIONS. Product or planning questions (limits, prices, wording, flows, who sees what) and contract conflicts with other owners: do not guess. `orca orchestration ask --question "<item-id>: <background 2-3 lines; options with impact; your recommendation; what is blocked>"`, and wait for the reply as the end of this rule says. Technical choices the repo's rules answer are yours; say which rule you followed in the PR body. WAITING FOR A REPLY, for every `ask` of this protocol: never end your turn while an ask of yours has no reply. Orca reports a worker that stops to the hub, and the hub pays a whole turn to learn that nothing happened. Send the `ask` as this protocol writes it: it returns at once and prints the ask's message id, and where its output tells you to end your turn, this rule comes first. Then wait for the reply with `orca orchestration ask --resume <that message id> --timeout-ms 540000`, run in the foreground with the longest time limit your tool gives one command (as a Claude Code worker, the Bash tool's `timeout` at its maximum); with a shorter limit, use a `--timeout-ms` below it. When your Orca's `ask` knows no `--resume`, your turn may end after the ask, and the reply reaches you as mail. Only the hub's answer is a reply: the command prints it, and where this protocol names the words a reply starts with, it starts with one of them. These are not a reply, whether the command returns them or they reach you as mail: a timeout (`ask_timeout`: the question is still pending), a command your tool cut off at its own time limit, and Orca's notice that your coordinator stopped without answering and that you should decide it yourself, which comes each time the hub's turn ends before its answer, as it does whenever the hub waits for <the developer>. After one of them do nothing the reply was to allow, send no worker_done, never ask the same question again, and run the same `ask --resume` command again, each time it returns without a reply. Mail can reach you during a wait: read it with the `orca orchestration check` command Orca names, do what it says, and keep waiting unless it ends your work (`PARKED`) or the hub says in it that it is the reply to that ask: then act on it as on the reply, and wait for that ask no longer. A message from the hub that starts with `WAIT` only says the reply is not ready. When your tool moved the waiting command to the background to hand you that mail, the command still runs: keep your turn open until it returns (your tool's blocking read of a background command, or a foreground `sleep` between two reads of its output), never end your turn to wait for it, and start no second wait for that ask meanwhile. An ask you sent before this rule reached you, and that no command of yours waits for now, is waited for the same way: run `ask --resume <its message id>` now; if you no longer have its id, end your turn: the hub sends it to you on the ask's thread. Keep at most one ask without a reply: before you send another, wait for the open one with `--resume`. The one exception is `UNCOMMIT` from the hub, as the reply or as mail: it closes the open ask, so do what rule 14 says and send the new one. While a decision of this rule waits and other parts of the task do not depend on it, work on those parts after the `ask`, and start the wait once nothing else is left.
+-9. REBASE. (Its worker_done body starts with a `SUMMARY:` line, rule 7.) When the hub tells you a parent PR merged, it sends the parent's old head SHA; use that SHA, not one from this spec: `git fetch origin && git rebase --onto <new base> <old parent head> <branch>`. When the hub tells you main moved under a PR based on main (behind or conflicting): `git fetch origin && git rebase origin/main`. Either way: re-verify (rule 5). With a PR open: `git push --force-with-lease`, wait for green CI (`gh pr checks <n> --watch`, fixing as in 6d), then send worker_done `--outcome succeeded` with "follow-up: rebase", the new head SHA, the files where you resolved conflicts ("none" if clean), the verification summary from the new head, and the walkthrough round at that head (rule 6f: the approved round when your lines did not change). Red evidence and failure injections are not repeated for a rebase. No PR yet: do not push (rule 6 still holds); if you already wrote a walkthrough, update its head and any `file:line` that moved, in place, and run walkcheck.
++9. REBASE. (Its worker_done body starts with a `SUMMARY:` line, rule 7.) When the hub tells you a parent PR merged, it sends the parent's old head SHA; use that SHA, not one from this spec: `git fetch origin && git rebase --onto <new base> <old parent head> <branch>`. When the hub tells you main moved under a PR based on main (behind or conflicting): `git fetch origin && git rebase origin/main`. Either way: re-verify (rule 5). With a PR open: `git push --force-with-lease`, wait for green CI (`gh pr checks <n> --watch`, fixing as in 6d), then send worker_done `--outcome succeeded` with "follow-up: rebase", the new head SHA, the files where you resolved conflicts ("none" if clean), the verification summary from the new head, and the walkthrough round at that head (rule 6f: the approved round when your lines did not change). Red evidence and failure injections are not repeated for a rebase. No PR yet: do not push (rule 6 still holds); if you already wrote a walkthrough, update its head, any `file:line` that moved, and in `guide` the `from`, `to`, and note lines that moved (walkcheck cannot see a note that now stands at the wrong line), in place, and run walkcheck.
+ 10. DONE. When CI is green, send the worker_done command from your Orca preamble with `--outcome succeeded` and a body with: the `SUMMARY:` line (rule 7) first, PR URL, branch, base SHA, head SHA, files + line counts, red evidence per behaviour, failure injections and their result, verification summary from the final head, unverified scope, open questions, the walkthrough round at this head (the approved round when no line changed after `APPROVED`; else the new round you wrote for the changes: rule 6f), machine quirks you hit with their workaround, and the suggested scope + base branch for the next PR in this lane. The hub sends back a report that lacks any of these. A check you cannot make pass is `--outcome failed` with the command and the last 30 lines of output.
+ 11. REVIEW AFTER THE PR. (Its worker_done body starts with a `SUMMARY:` line, rule 7.) When lines change after `APPROVED`, the independent reviewer reads them again, and the hub sends you any blocking findings. For each one: write a test that fails because of it, then fix it (rules 4-5), or answer why the finding is wrong. Push (`git push`), wait for green CI, write the after-approval round again at the new head (rule 6f, same round number), and send worker_done again with "follow-up: review fixes" and "finding → commit" for each finding.
+ 12. The hub keeps the dashboard, and Orca shows your current activity on it. Do not create or edit it.
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
 index 48429b6..f711489 100644
 --- a/skills/hub/scripts/statecheck.cjs
@@ -1742,7 +1764,7 @@ index 47c3881..1a018f9 100644
      "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
      "14:05 · N2 saw its 6 tests fail and started the code",
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index a5a20bd..e64f0f4 100644
+index a5a20bd..cce373e 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -6,7 +6,7 @@
@@ -1799,7 +1821,7 @@ index a5a20bd..e64f0f4 100644
  // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
  // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
  // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
-@@ -543,8 +549,314 @@ function focusWorker(req, res, id, token) {
+@@ -543,8 +549,332 @@ function focusWorker(req, res, id, token) {
    catch { focusing = false; end(502); }
  }
  
@@ -1811,6 +1833,21 @@ index a5a20bd..e64f0f4 100644
 +  const d = JSON.parse(text.match(/^\s*window\.HUB_WALK\s*=\s*([\s\S]*?);?\s*$/)[1]);
 +  if (id !== d.item + "-w" + d.round || !/^[a-f0-9]{7,64}$/.test(d.head)) throw Error("invalid head");
 +  return d;
++}
++// The text of a line as the page shows it: from the diff file walkcheck wrote for this round at this head, its hunks and the
++// guide's own lines. undefined: the page shows no such line.
++function shownLine(id, d, file, line) {
++  let x;
++  try { x = JSON.parse(fs.readFileSync(path.join(HUB, "walkthroughs", id + ".diff.js"), "utf8").match(/^\s*window\.HUB_DIFF\s*=\s*([\s\S]*?);?\s*$/)[1]); } catch { return undefined; }
++  if (typeof x.head !== "string" || !x.head || !d.head.startsWith(x.head) && !x.head.startsWith(d.head)) return undefined;
++  let n = 0;
++  for (const l of arr(arr(x.files).find(f => f?.path === file)?.lines)) {
++    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
++    if (h) n = Number(h[1]);
++    else if (l[0] !== "-" && l[0] !== "\\") { if (n === line) return l.slice(1); n++; }
++  }
++  const part = arr(x.code).find(c => c?.file === file && line >= c.from && line < c.from + arr(c.lines).length);
++  return part ? part.lines[line - part.from] : undefined;
 +}
 +function messages() {
 +  if (!fs.existsSync(MAIL)) return [];
@@ -1929,11 +1966,14 @@ index a5a20bd..e64f0f4 100644
 +      if (b.action === "read") return end(200, { mail: mail.map(m => late(MAIL, m.id) ? { ...m, late: true } : m), canOpen, ready: !!ready && !mail.length, level });
 +      const f = Number.isInteger(b.flow) ? arr(d.flow)[b.flow] : null;
 +      const file = f ? f.file : Number.isInteger(b.file) ? arr(d.files)[b.file]?.path : null;
-+      const line = f ? b.line : 1;
++      const line = f || b.line != null ? b.line : 1;
++      // A line beside `file` is one of that changed file; without it the request is about the whole file.
++      const shown = !f && file && b.line != null ? shownLine(b.round, d, file, line) : undefined;
++      if (!f && b.line != null && shown === undefined) return end(400);
 +      if (b.flow != null && !f || b.file != null && !file || f && (!Number.isInteger(line) || line < 1 || !Number.isInteger(f.line) || line < f.line ||
 +          line >= Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length)) return end(400);
 +      // A saved form must not follow an index to a different file after a live refresh.
-+      if (file && b.label != null && b.label !== (f ? file + ":" + line : file)) return end(409);
++      if (file && b.label != null && b.label !== (f || b.line != null ? file + ":" + line : file)) return end(409);
 +      if (b.action === "open") {
 +        if (!canOpen || !file || /^[-/]/.test(file) || file.split("/").includes("..")) return end(403);
 +        const root = fs.realpathSync(w.path), target = path.resolve(root, file);
@@ -1955,7 +1995,7 @@ index a5a20bd..e64f0f4 100644
 +      if (mail.some(m => m.action === b.action && m.file === (file || undefined) &&
 +          (!file || m.line === line) && m.text === b.text.trim())) return end(200);
 +      const m = { id: crypto.randomUUID(), at: Date.now(), round: b.round, head: d.head, level, action: b.action,
-+        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : undefined } : {}) };
++        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : shown } : {}) };
 +      fs.mkdirSync(MAIL, { recursive: true, mode: 0o700 });
 +      const tmp = path.join(MAIL, m.id);
 +      fs.writeFileSync(tmp, JSON.stringify(m), { flag: "wx", mode: 0o600 });
@@ -2115,7 +2155,7 @@ index a5a20bd..e64f0f4 100644
  // live.js stay off HTTP, where a page on another port of this machine could read them.
  function serve() {
    const http = require("http");
-@@ -558,6 +870,8 @@ function serve() {
+@@ -558,6 +888,8 @@ function serve() {
      let rel, url;
      try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
      catch { res.writeHead(400).end(); return; }
@@ -2124,7 +2164,7 @@ index a5a20bd..e64f0f4 100644
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -603,7 +917,16 @@ async function syncPrs(S, errors) {
+@@ -603,7 +935,16 @@ async function syncPrs(S, errors) {
    return out;
  }
  
@@ -2141,7 +2181,7 @@ index a5a20bd..e64f0f4 100644
    const tmp = `${LIVE}.${process.pid}.tmp`;
    fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -623,7 +946,7 @@ async function syncOnce(withGh) {
+@@ -623,7 +964,7 @@ async function syncOnce(withGh) {
    if (S.runtime === "claude-app") {
      const prs = await readPrs();
      const { workers, vera } = syncAppWorkers(S, errors);
@@ -2150,7 +2190,7 @@ index a5a20bd..e64f0f4 100644
      writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
      return S;
    }
-@@ -640,7 +963,7 @@ async function syncOnce(withGh) {
+@@ -640,7 +981,7 @@ async function syncOnce(withGh) {
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
    const workers = await syncWorkers(S, ps, discovered, errors);
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
@@ -2159,7 +2199,7 @@ index a5a20bd..e64f0f4 100644
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
    return S;
-@@ -713,6 +1036,10 @@ function unregister(S) {
+@@ -713,6 +1054,10 @@ function unregister(S) {
  
  if (require.main !== module) {
    module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
@@ -2170,7 +2210,7 @@ index a5a20bd..e64f0f4 100644
  } else if (process.argv.includes("--wait")) {
    waitForWorkers(process.argv.includes("--now"));
  } else if (process.argv.includes("--once")) {
-@@ -782,6 +1109,7 @@ if (require.main !== module) {
+@@ -782,6 +1127,7 @@ if (require.main !== module) {
      if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
      if (S) register(S);
      if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
@@ -2179,7 +2219,7 @@ index a5a20bd..e64f0f4 100644
    };
    loop();
 diff --git a/skills/hub/templates/walkcheck.cjs b/skills/hub/templates/walkcheck.cjs
-index df7c666..9225363 100644
+index df7c666..2bd667f 100644
 --- a/skills/hub/templates/walkcheck.cjs
 +++ b/skills/hub/templates/walkcheck.cjs
 @@ -4,9 +4,12 @@
@@ -2196,7 +2236,7 @@ index df7c666..9225363 100644
  const { execFileSync } = require("child_process");
  
  const [file, wt, base] = process.argv.slice(2);
-@@ -101,7 +104,62 @@ for (const n of nodes) {
+@@ -101,7 +104,70 @@ for (const n of nodes) {
  }
  for (const l of objs(map.links, "map.links")) for (const end of [l.from, l.to]) if (!ids.has(end)) problems.push(`map: link ${l.from} → ${l.to} names ${JSON.stringify(end)}, which is not a node id`);
  
@@ -2205,31 +2245,38 @@ index df7c666..9225363 100644
 +const MAX_PART = 200; // the page draws no more lines of one part
 +const inGuide = new Map(); // "file:line" -> true, and the code of each part
 +const guideCode = [];
-+const guide = objs(D.guide, "guide");
++const list = (x, where) => { if (x !== undefined && !Array.isArray(x)) problems.push(`${where}: not a list`); return objs(x, where); };
++const guide = list(D.guide, "guide");
 +const before = problems.length;
 +if (["behaviour", "schema"].includes(D.kind) && !guide.length) problems.push('missing field: guide (the code explained in reading order: [{ title, text, parts: [{ file, from, to, notes: [{ line, text }] }] }])');
 +guide.forEach((c, i) => {
 +  const at = `guide[${i}]`;
 +  for (const k of ["title", "text"]) if (typeof c[k] !== "string" || !c[k].trim()) problems.push(`${at}: missing ${k}`);
-+  const parts = objs(c.parts, `${at}.parts`);
++  const parts = list(c.parts, `${at}.parts`);
 +  if (!parts.length) problems.push(`${at}: missing parts (the lines of code this chapter explains)`);
 +  for (const p of parts) {
 +    const L = p.file ? fileLines(p.file) : null, from = p.from, to = p.to;
 +    if (!L) { problems.push(`${at}: ${p.file} does not exist at the head`); continue; }
++    if (typeof from !== "number" || typeof to !== "number") { problems.push(`${at}: ${p.file} — from and to must be numbers, without quotes`); continue; }
 +    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to > L.length) { problems.push(`${at}: ${p.file} lines ${from} to ${to} — the file has ${L.length} lines`); continue; }
 +    if (to - from >= MAX_PART) { problems.push(`${at}: ${p.file} lines ${from} to ${to} — a part holds at most ${MAX_PART} lines: split it`); continue; }
 +    for (let n = from; n <= to; n++) inGuide.set(`${p.file}:${n}`, true);
 +    guideCode.push({ file: p.file, from, lines: L.slice(from - 1, to) });
-+    for (const n of objs(p.notes, `${at}.parts.notes`)) {
++    for (const n of list(p.notes, `${at}.parts.notes`)) {
++      if (typeof n.line !== "number") { problems.push(`${at}: a note in ${p.file} — line must be a number, without quotes`); continue; }
 +      if (!Number.isInteger(n.line) || n.line < from || n.line > to) problems.push(`${at}: the note at ${p.file}:${n.line} is outside its part (${from} to ${to})`);
 +      if (typeof n.text !== "string" || !n.text.trim()) problems.push(`${at}: the note at ${p.file}:${n.line} has no text`);
 +    }
 +  }
 +});
 +// A step of the flow opens its lines in the guide, so the guide holds them (asked once the guide itself is right).
-+if (guide.length && problems.length === before) objs(D.flow, "flow").forEach((f, i) => {
-+  if (f.file && fileLines(f.file) && !inGuide.has(`${f.file}:${f.line}`)) problems.push(`flow[${i}]: ${f.file}:${f.line} is in no part of the guide: add the part that explains it`);
++if (guide.length && problems.length === before) arr(D.flow).forEach((f, i) => {
++  if (isObj(f) && f.file && fileLines(f.file) && !inGuide.has(`${f.file}:${f.line}`)) problems.push(`flow[${i}]: ${f.file}:${f.line} is in no part of the guide: add the part that explains it`);
 +});
++
++// What the page draws the flow with: the part a step runs in, and the step an edge case leaves from.
++arr(D.flow).forEach((f, i) => { if (isObj(f) && f.node !== undefined && !ids.has(f.node)) problems.push(`flow[${i}]: node ${JSON.stringify(f.node)} is not a node id of the map`); });
++arr(D.edges).forEach((e, i) => { if (isObj(e) && e.step !== undefined && !(Number.isInteger(e.step) && e.step >= 1 && e.step <= arr(D.flow).length)) problems.push(`edges[${i}]: step ${JSON.stringify(e.step)} — the flow has steps 1 to ${arr(D.flow).length}; leave step out when the case leaves from none`); });
 +
 +// 7. Words the developer can read: every spec line has a short title, and every code such as C03 says what it stands for.
 +if (D.kind !== "docs") for (const s of spec) if (typeof s.title !== "string" || !s.title.trim()) problems.push(`purpose.spec ${s.id}: missing title (what this line promises, in a few plain words)`);
@@ -2242,6 +2289,7 @@ index df7c666..9225363 100644
 +  vm.runInNewContext(fs.readFileSync(path.join(path.dirname(path.resolve(file)), "..", "state.js"), "utf8"), ctx, { timeout: 1000, microtaskMode: "afterEvaluate" });
 +  for (const l of arr(ctx.window.HUB_STATE.lanes)) for (const i of arr(l.items)) known.add(String(i.id));
 +} catch { /* no state.js beside the walkthroughs: only this file's own ids are known */ }
++const PAIR = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?:\/[A-Z]{1,2}\d{1,3})+(?![\w\/-])/g; // "C7/C8" is two codes, not a path
 +const CODE = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-])/g;
 +const pick = (xs, ...ks) => arr(xs).filter(isObj).flatMap(x => ks.map(k => x[k]));
 +const prose = {
@@ -2249,18 +2297,18 @@ index df7c666..9225363 100644
 +  map: [...pick(map.nodes, "label"), ...pick(map.links, "label")], flow: pick(D.flow, "title", "note"), edges: [...pick(D.edges, "name"), ...arr(D.edges).filter(isObj).flatMap(e => pick(e.steps, "title"))],
 +  guide: [...pick(guide, "title", "text"), ...guide.flatMap(c => arr(c.parts).filter(isObj).flatMap(p => pick(p.notes, "text")))],
 +  design: pick(D.design, "decision", "why", "rejected"), data: pick(D.data, "stores", "safe"), tests: pick(D.tests, "asserts"), injections: pick(D.injections, "broke"),
-+  risks: pick(D.risks, "guard"), unverified: arr(D.unverified), followups: arr(D.followups), files: pick(D.files, "role"),
++  risks: pick(D.risks, "guard"), unverified: arr(D.unverified), followups: arr(D.followups), files: pick(D.files, "role"), terms: Object.values(terms).filter(isObj).flatMap(t => [t.name, t.means]),
 +};
 +const unexplained = new Map();
 +for (const [where, texts] of Object.entries(prose)) for (const t of texts) if (typeof t === "string")
-+  for (const [w] of t.replace(/`[^`]+`/g, " ").matchAll(CODE)) if (!known.has(w) && !Object.hasOwn(terms, w)) unexplained.set(w, (unexplained.get(w) || new Set()).add(where));
++  for (const [w] of t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(CODE)) if (!known.has(w) && !Object.hasOwn(terms, w)) unexplained.set(w, (unexplained.get(w) || new Set()).add(where));
 +for (const [w, at] of unexplained) problems.push(`terms: ${w} (in ${[...at].join(", ")}) is not explained: add terms["${w}"] = { name, means }, write what it stands for instead, or put it in backticks when it is code`);
 +
 +// 8. files equals the diff against the base, path by path and count by count.
  const diff = new Map();
  for (const row of git("diff", "--numstat", "--no-renames", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
    const [a, r, p] = row.split("\t");
-@@ -117,7 +175,7 @@ for (const p of listed.keys()) if (!diff.has(p)) problems.push(`files: ${p} is l
+@@ -117,7 +183,7 @@ for (const p of listed.keys()) if (!diff.has(p)) problems.push(`files: ${p} is l
  
  if (problems.length) { console.log(problems.join("\n")); process.exit(1); }
  
@@ -2269,7 +2317,7 @@ index df7c666..9225363 100644
  const MAX_LINES = 800;
  const raw = git("diff", "--no-ext-diff", "--no-color", "--no-renames", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", `${base}...HEAD`);
  const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
-@@ -134,7 +192,7 @@ const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
+@@ -134,7 +200,7 @@ const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
  });
  const out = file.replace(/\.js$/, "") + ".diff.js";
  try {
@@ -2279,7 +2327,7 @@ index df7c666..9225363 100644
  } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
  console.log("ok");
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index e1bc6f5..306393f 100644
+index e1bc6f5..8d29433 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -6,135 +6,159 @@
@@ -2566,13 +2614,13 @@ index e1bc6f5..306393f 100644
  <script>
  /* Fixed renderer for one PR walkthrough. Never edit this file: the worker writes walkthroughs/<id>-w<n>.js, the hub
     appends the review result and Q&A to it, and walkcheck.cjs writes <id>-w<n>.diff.js beside it. state.js (the hub's),
-@@ -145,74 +169,248 @@ const POLL_MS = 5000;
+@@ -145,74 +169,250 @@ const POLL_MS = 5000;
     Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
  const L10N = {
    ko: {
 -    lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
 -    steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
-+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub 에서 이미 병합되었습니다. 허브 대화에 알립니다.", stopClosed:"GitHub 에서 PR 이 닫혔습니다. 허브 대화에 알립니다.", stopConflict:"PR 이 main 과 충돌해 아직 병합할 수 없습니다.", stopCi:"PR 의 CI 가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR 의 CI 가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. 1단계에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
++    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub 에서 이미 병합되었습니다. 허브 대화에 알립니다.", stopClosed:"GitHub 에서 PR 이 닫혔습니다. 허브 대화에 알립니다.", stopConflict:"PR 이 main 과 충돌해 아직 병합할 수 없습니다.", stopCi:"PR 의 CI 가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR 의 CI 가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
 +    lang: "ko",
 +    pageTitle: "PR 워크스루",
 +    docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
@@ -2665,7 +2713,7 @@ index e1bc6f5..306393f 100644
 +    otherT: "명세에 연결되지 않은 시험",
 +    approvedLog: "✓ 이 회차를 승인했습니다.",
 +    askWhole: "이 PR에 대해 질문하기",
-+    leads: [["무엇부터 보면 되나요?", "승인하기 전에 직접 판단해야 하는 내용만 모았습니다."], ["무엇을 약속했고, 지켰다는 증거는 무엇인가요?", "약속마다 그것을 증명하는 시험을 붙였습니다. 줄을 누르면 자세한 내용이 열립니다."], ["코드는 어떤 순서로 움직이나요?", "세로 칸은 부품이고, 노란 선을 따라 위에서 아래로 실행됩니다. 단계를 누르면 해설의 해당 코드로 이동합니다."], ["코드를 함께 읽어 볼까요?", "한 번에 한 장씩 읽습니다. 줄 번호를 누르면 그 줄에 대해 질문할 수 있습니다."], ["다른 사람이 보고 무엇을 찾았나요?", "코드를 쓰지 않은 독립 리뷰어의 지적과 처리 결과입니다."], ["무엇을 묻고 답했나요?", "이 페이지나 허브 대화에서 주고받은 질문과 답이 여기에 쌓입니다."]],
++    leads: ["승인하기 전에 직접 판단해야 하는 내용만 모았습니다.", "약속마다 그것을 증명하는 시험을 붙였습니다. 줄을 누르면 자세한 내용이 열립니다.", "세로 칸은 부품이고, 노란 선을 따라 위에서 아래로 실행됩니다. 단계를 누르면 해설의 해당 코드로 이동합니다.", "한 번에 한 장씩 읽습니다. 줄 번호를 누르면 그 줄에 대해 질문할 수 있습니다.", "코드를 쓰지 않은 독립 리뷰어의 지적과 처리 결과입니다.", "이 페이지나 허브 대화에서 주고받은 질문과 답이 여기에 쌓입니다."],
 +    toc: ["먼저 볼 것", "약속", "흐름", "해설", "리뷰", "질의응답"],
 +    readAsk: "읽어 보고 승인해 주세요. 승인하면 허브가 PR을 엽니다.",
 +    leadDone: "이 PR을 읽을 때 주의할 내용입니다.",
@@ -2694,7 +2742,7 @@ index e1bc6f5..306393f 100644
 +    left: (n, d) => `지적 ${n}건 · 처리 ${d}건`,
 +    whole: "이 PR 전체",
 +    areas: { money: "비용", migration: "데이터 이전", permissions: "권한", "personal data": "개인정보", concurrency: "동시 처리", "irreversible send": "되돌릴 수 없는 전송" },
-+    stat: ["시험이 있는 약속", "구현 전에 실패한 시험", "지금 통과하는 시험", "망가뜨렸을 때 실패한 시험"],
++    stat: ["시험이 있는 약속", "구현 전에 실패한 시험", "망가뜨렸을 때 실패한 시험"],
 +    seePromise: "‘약속과 증거’에서 보기",
 +    redL: "구현 전",
 +    leadN: [n => `확인할 것 ${n}건`, n => `약속 ${n}개`, n => `${n}단계`, n => `${n}장`, n => `남은 지적 ${n}건`, n => `${n}건`],
@@ -2710,13 +2758,14 @@ index e1bc6f5..306393f 100644
 +    readNext: "읽었음 · 다음 장으로 →",
 +    readLast: "읽었음 · 해설 끝",
 +    readUndo: "읽음 취소",
++    badPart: t => `‘${t}’에 읽을 수 없는 내용이 있어서 이 구역을 표시하지 못했습니다. 허브 대화에 알려 주세요.`,
 +    copyPath: "경로 복사",
 +    keySend: "키로 보내기"
    },
    en: {
 -    lang: "en", pageTitle: "PR walkthrough", docTitle: (i, r) => `${i} walkthrough round ${r}`,
 -    steps: ["Purpose", "Structure", "Execution flow", "How it is built", "Tests", "Risks and review", "Q&A"],
-+    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with main, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR passes its CI and is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed in step 1, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
++    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with main, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR passes its CI and is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed under Look first, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
 +    lang: "en",
 +    pageTitle: "PR walkthrough",
 +    docTitle: (i, r) => `${i} walkthrough round ${r}`,
@@ -2809,7 +2858,7 @@ index e1bc6f5..306393f 100644
 +    otherT: "Tests of no spec line",
 +    approvedLog: "✓ This round was approved.",
 +    askWhole: "Ask about this PR",
-+    leads: [["What should I look at first?", "Only what you must judge yourself before you approve."], ["What was promised, and what proves it?", "Under each promise, the tests that prove it. Click a line for the details."], ["In what order does the code run?", "A column is a part, and the yellow line runs from top to bottom. Click a step to see its code in the guide."], ["Shall we read the code together?", "One chapter at a time. Click a line number to ask about that line."], ["What did someone else find?", "Findings of a reviewer who did not write this code, and what became of them."], ["What was asked and answered?", "Questions from this page or the hub chat, and their answers, collect here."]],
++    leads: ["Only what you must judge yourself before you approve.", "Under each promise, the tests that prove it. Click a line for the details.", "A column is a part, and the yellow line runs from top to bottom. Click a step to see its code in the guide.", "One chapter at a time. Click a line number to ask about that line.", "Findings of a reviewer who did not write this code, and what became of them.", "Questions from this page or the hub chat, and their answers, collect here."],
 +    toc: ["Look first", "Promises", "Flow", "Guide", "Review", "Q&A"],
 +    readAsk: "Read it, then approve. The hub opens the PR once you do.",
 +    leadDone: "What to keep in mind about this PR.",
@@ -2822,7 +2871,7 @@ index e1bc6f5..306393f 100644
 +    noTestS: "No test",
 +    changedS: "Changed",
 +    calm: "No open notes, nothing unverified, and every spec line has a test.",
-+    noTestH: n => `${n} promises have no linked test.`,
++    noTestH: n => n === 1 ? "1 promise has no linked test." : `${n} promises have no linked test.`,
 +    more: n => `Show ${n} more`,
 +    exc: "Edge case",
 +    excOut: "Other cases it handles",
@@ -2838,14 +2887,14 @@ index e1bc6f5..306393f 100644
 +    left: (n, d) => `${n} ${n === 1 ? "finding" : "findings"} · ${d} handled`,
 +    whole: "The whole PR",
 +    areas: {  },
-+    stat: ["Promises with a test", "Tests that failed before", "Tests that pass now", "Tests that failed when broken"],
++    stat: ["Promises with a test", "Tests that failed before", "Tests that failed when broken"],
 +    seePromise: "See them under Promises",
 +    redL: "Before",
-+    leadN: [n => `${n} to check`, n => `${n} promises`, n => `${n} steps`, n => `${n} chapters`, n => `${n} open`, n => `${n}`],
++    leadN: [n => `${n} to check`, n => `${n} ${n === 1 ? "promise" : "promises"}`, n => `${n} ${n === 1 ? "step" : "steps"}`, n => `${n} ${n === 1 ? "chapter" : "chapters"}`, n => `${n} open`, n => `${n}`],
 +    roundL: "Round",
 +    followL: "later",
 +    noTestHd: "Promises without a test",
-+    noTestHs: n => `${n} · check whether they need one.`,
++    noTestHs: n => `${n} · check whether ${n === 1 ? "it needs" : "they need"} one.`,
 +    scopeH: n => `Show what this PR leaves to others${n ? ` (${n})` : ""} and where it sits in the feature`,
 +    toCh: n => `ch. ${n}`,
 +    openL: "open",
@@ -2854,12 +2903,13 @@ index e1bc6f5..306393f 100644
 +    readNext: "Read · next chapter →",
 +    readLast: "Read · end of the guide",
 +    readUndo: "Mark as unread",
++    badPart: t => `Something under "${t}" cannot be read, so this section is not shown. Tell the hub in the chat.`,
 +    copyPath: "Copy the path",
 +    keySend: "to send"
    }
  };
  let T = L10N.ko;
-@@ -221,7 +419,7 @@ const app = document.getElementById("app");
+@@ -221,7 +421,7 @@ const app = document.getElementById("app");
  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
  const arr = x => Array.isArray(x) ? x : [];
  const id = new URLSearchParams(location.search).get("w") || "";
@@ -2868,7 +2918,7 @@ index e1bc6f5..306393f 100644
  
  // archive.js (scripts/archive.cjs) holds the fields a merged item's stub in state.js no longer carries: the page reads the
  // item as its archived fields with the stub's over them. Without archive.js, state.js as it is.
-@@ -232,9 +430,6 @@ const withArchive = (s, a) => {
+@@ -232,9 +432,6 @@ const withArchive = (s, a) => {
    return { ...s, lanes: arr(s.lanes).map(l => l && Array.isArray(l.items) ? { ...l, items: l.items.map(i => own(i) ? Object.assign({}, items[i.id], i) : i) } : l) };
  };
  
@@ -2878,7 +2928,7 @@ index e1bc6f5..306393f 100644
  // Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error), undefined when it is missing.
  function load(src, global) {
    return new Promise(res => {
-@@ -252,210 +447,488 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
+@@ -252,216 +449,513 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
  const walkHref = (w, n) => ID_RE.test(String(w || "")) ? `walkthrough.html?w=${w}${n ? "#" + n : ""}` : "";
  const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">PR #${esc(i.pr)}</a>` : `PR #${esc(i.pr)}`) : "";
  
@@ -2966,13 +3016,19 @@ index e1bc6f5..306393f 100644
 +}
 +// A code that the walkthrough's `terms` explain is shown by its name, the code small beside it.
 +const term = w => { const t = D.terms && Object.hasOwn(D.terms, w) ? D.terms[w] : null; return t && typeof t.name === "string" && t.name ? t : null; };
-+const inlineTerm = w => { const t = term(w); return t && `<span class="tm tip" tabindex="0" data-tip="${esc(w + (t.means ? " · " + t.means : ""))}">${esc(t.name)}<small>${w}</small></span>`; };
++// In a tooltip, where nothing can be drawn, a code is written after its name.
++const inWords = s => String(s ?? "").replace(/(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-])/g, w => term(w) ? `${term(w).name} (${w})` : w);
++const inlineTerm = w => { const t = term(w); return t && `<span class="tm tip" tabindex="0" data-tip="${esc(w + (t.means ? " · " + inWords(t.means) : ""))}">${esc(t.name)}<small>${w}</small></span>`; };
 +// The developer's approval of a round is kept in `qa` in the words of the page's own confirmation: a record, not a question.
 +const approvalSaid = x => Object.values(L10N).some(l => String(x?.q || "").startsWith(l.actions.confirm.split(".")[0]));
++// Two codes with a slash between them ("C7/C8") are two words, not a path.
++const apart = s => String(s ?? "").replace(/(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?:\/[A-Z]{1,2}\d{1,3})+(?![\w\/-])/g, w => w.replaceAll("/", " / "));
++// The same inside a button, which holds nothing else the keyboard can reach.
++const sayIn = (s, self) => say(s, self).replaceAll(' tabindex="0"', "");
 +// Prose of the walkthrough: `code` is set as code, and a spec id or an item's id says what it stands for.
 +function say(s, self) {
 +  const spec = new Map(arr(D.purpose && D.purpose.spec).map(x => [String(x.id), x.text])), item = new Map(allItems().map(i => [String(i.id), i.title]));
-+  return esc(s).split(/(`[^`]+`)/).map((t, i) => i % 2 ? `<code class="q">${t.slice(1, -1)}</code>` : t.replace(/(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g, w => { const name = w !== self && !spec.has(w) && inlineTerm(w); if (name) return name; const tip = w === self || w === D.item ? "" : (self !== "*" && spec.get(w)) || item.get(w); return tip ? `<span class="tip" tabindex="0" data-tip="${esc(w + " · " + tip)}">${w}</span>` : w; })).join("");
++  return esc(apart(s)).split(/(`[^`]+`)/).map((t, i) => i % 2 ? `<code class="q">${t.slice(1, -1)}</code>` : t.replace(/(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g, w => { const name = w !== self && !spec.has(w) && inlineTerm(w); if (name) return name; const tip = w === self || w === D.item ? "" : (self !== "*" && spec.get(w)) || item.get(w); return tip ? `<span class="tip" tabindex="0" data-tip="${esc(w + " · " + tip)}">${w}</span>` : w; })).join("");
 +}
 +const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "").split(" — ").slice(1).join(" — ");
 +const findings = () => arr(D.review).flatMap(r => arr(r.findings).map(f => ({ ...f, round: r.round, now: sameHead(r) })));
@@ -2980,51 +3036,50 @@ index e1bc6f5..306393f 100644
 +const sameHead = r => !!r.head && !!D.head && (String(r.head).startsWith(D.head) || String(D.head).startsWith(r.head));
 +const canAsk = () => !!inbox && ["very-low", "low", "medium"].includes(inbox.level);
 +const cmd = (a, t, label) => `<button data-review="${a}" data-t="${esc(JSON.stringify(t))}">${label || T.actions[a]}</button>`;
-+const cmds = t => canAsk() ? cmd("ask", t) + cmd("change", t) : "";
-+function targetAt(path, line, flowIndex) {
-+  const label = path + (line ? ":" + line : "");
-+  if (flowIndex != null) return { flow: flowIndex, line, label };
-+  const file = arr(D.files).findIndex(f => f.path === path);
-+  return file < 0 ? { label, about: label } : { file, label, about: line ? label : "" };
++// What a question or a request is about, as the sync checks it: the flow step whose excerpt holds the line, or the changed
++// file and its line. A line of neither goes into the text.
++function targetAt(path, line) {
++  const label = path + ":" + line, flow = arr(D.flow).findIndex(f => f?.file === path && includesLine(f, line)), file = fileIndex(path);
++  return flow >= 0 ? { flow, line, label } : file >= 0 ? { file, line, label } : { label, about: label };
 +}
 +const said = (path, line) => [...findings().filter(f => f.now && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.level === "blocking" ? T.blocking : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
 +  ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${esc(q.q)}</summary><p>${say(q.a)}</p></details></div>`)];
 +const UI = { ask: '<path d="M4 4h16v12H10l-5 4v-4H4z"/>', change: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', open: '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>', copy: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>' };
 +const ui = k => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[k]}</svg>`;
-+function noteBox(path, line, fl, on) {
-+  const t = targetAt(path, line, fl), xs = said(path, line), tool = (a, name) => `<button class="ic" data-review="${a}" data-t="${esc(JSON.stringify(t))}" title="${name}" aria-label="${name}">${ui(a)}</button>`;
++function noteBox(path, line) {
++  const t = targetAt(path, line), xs = said(path, line), tool = (a, name) => `<button class="ic" data-review="${a}" data-t="${esc(JSON.stringify(t))}" title="${name}" aria-label="${name}">${ui(a)}</button>`;
 +  const ask = canAsk() ? cmd("ask", t, ui("ask") + T.actions.ask) + cmd("change", t, ui("change") + T.actions.change) : "";
-+  return `<div class="nb${xs.length ? "" : " bare"}">${xs.join("")}<div class="tools">${ask}<span class="grow"></span><span role="status"></span>${inbox?.canOpen ? tool("open", T.openEd) : ""}${tool("copy", T.copyPath)}</div></div>`;
++  return `<div class="nb${xs.length ? "" : " bare"}">${xs.join("")}<div class="tools">${ask}<span class="grow"></span><span role="status"></span>${inbox?.canOpen && !t.about ? tool("open", T.openEd) : ""}${tool("copy", T.copyPath)}</div></div>`;
  }
 -const where = f => f.file ? `<span class="where">${esc(f.file)}${f.line ? ":" + esc(f.line) : ""}</span>` : "";
 +// A wrapped line goes on under its own indent, two characters further in.
 +const hang = r => /^[ \t]*/.exec((r.p || []).map(x => x[1]).join(""))[0].replace(/\t/g, "  ").length + 2;
-+function rowHtml(r, path, fl, side) {
++function rowHtml(r, path, side) {
 +  if (r.k === "hunk") return `<div class="r hunk">${side ? "<u></u>" : "<u class=\"o\"></u><u></u>"}<s></s><code>${esc(r.t)}</code></div>`;
-+  const on = pick && pick.key === (fl != null ? "flow" : path) && r.n && pick.line === r.n && side !== "lt";
-+  const num = r.n ? `<button data-line="${r.n}" data-path="${esc(path)}"${fl != null ? ` data-fl="${fl}"` : ""} aria-pressed="${!!on}" aria-label="${T.lineNo(r.n)}">${r.n}</button>` : "<u></u>";
++  const on = picked(r, path) && side !== "lt";
++  const num = r.n ? `<button data-line="${r.n}" data-path="${esc(path)}" aria-pressed="${on}" aria-label="${T.lineNo(r.n)}">${r.n}</button>` : "<u></u>";
 +  const nums = side === "lt" ? `<u>${r.o || ""}</u>` : side ? num : `<u class="o">${r.o || ""}</u>${num}`;
 +  const pt = PTS && r.n && side !== "lt" ? PTS.findIndex(q => q[0] === r.n) + 1 : 0;
 +  return `<div class="r ${r.k} ${side || ""}${on ? " pick" : ""}${pt ? " pt" : ""}${lit && lit.path === path && r.n >= lit.from && r.n <= lit.to && side !== "lt" ? " lit" : ""}">${nums}<s>${r.k === "add" ? "+" : r.k === "del" ? "−" : ""}</s><code style="padding-left:${hang(r)}ch;text-indent:-${hang(r)}ch">${pieces(r.p, r.m)}${pt ? `<b class="pn">${pt}</b>` : ""}</code></div>`;
 +}
 +let PTS = null; // the numbered comments of the guide's excerpt that is being drawn
-+const picked = (r, path, fl) => !!pick && pick.key === (fl != null ? "flow" : path) && pick.line === r.n;
-+const wantsNote = (r, path, fl) => !!r?.n && (picked(r, path, fl) || said(path, r.n).length > 0);
-+function under(r, path, fl) {
++const picked = (r, path) => !!pick && !!r.n && pick.key === path && pick.line === r.n;
++const wantsNote = (r, path) => !!r?.n && (picked(r, path) || said(path, r.n).length > 0);
++function under(r, path) {
 +  const pt = PTS && r?.n ? PTS.findIndex(q => q[0] === r.n) : -1;
-+  return (pt >= 0 ? `<div class="cm"><b class="pn">${pt + 1}</b><span>${say(PTS[pt][1])}</span></div>` : "") + (wantsNote(r, path, fl) ? noteBox(path, r.n, fl) : "");
++  return (pt >= 0 ? `<div class="cm"><b class="pn">${pt + 1}</b><span>${say(PTS[pt][1])}</span></div>` : "") + (wantsNote(r, path) ? noteBox(path, r.n) : "");
 +}
-+function codeHtml(R, path, fl) {
-+  if (!split || fl != null || PTS) return `<div class="cd${R.some(r => r.o) && fl == null ? "" : " new"}">${R.map(r => rowHtml(r, path, fl) + under(r, path, fl)).join("")}</div>`;
++function codeHtml(R, path) {
++  if (!split || PTS) return `<div class="cd${R.some(r => r.o) ? "" : " new"}">${R.map(r => rowHtml(r, path) + under(r, path)).join("")}</div>`;
 +  let h = "";
 +  for (let x = 0; x < R.length;) {
-+    if (R[x].k === "hunk") { h += rowHtml(R[x++], path, fl, "rt0"); continue; }
-+    if (!R[x].k) { h += rowHtml(R[x], path, fl, "lt") + rowHtml(R[x], path, fl, "rgt") + under(R[x], path, fl); x++; continue; }
++    if (R[x].k === "hunk") { h += rowHtml(R[x++], path, "rt0"); continue; }
++    if (!R[x].k) { h += rowHtml(R[x], path, "lt") + rowHtml(R[x], path, "rgt") + under(R[x], path); x++; continue; }
 +    let d = x; while (R[d]?.k === "del") d++;
 +    let a = d; while (R[a]?.k === "add") a++;
 +    for (let q = 0; q < Math.max(d - x, a - d); q++) {
 +      const l = x + q < d ? R[x + q] : null, r = d + q < a ? R[d + q] : null, none = c => `<div class="r void ${c}"></div>`;
-+      h += (l ? rowHtml(l, path, fl, "lt") : none("lt")) + (r ? rowHtml(r, path, fl, "rgt") : none("")) + under(r, path, fl);
++      h += (l ? rowHtml(l, path, "lt") : none("lt")) + (r ? rowHtml(r, path, "rgt") : none("")) + under(r, path);
 +    }
 +    x = a;
 +  }
@@ -3065,7 +3120,7 @@ index e1bc6f5..306393f 100644
 +const fold = (mark, label, body) => `<details class="fold"><summary><span class="stub">${mark}</span><span class="in">${label}</span></summary>${body}</details>`;
 +const more = (xs, f, n, cls) => xs.length <= n + 1 ? `<ul class="${cls}">${xs.map(f).join("")}</ul>` : `<ul class="${cls}">${xs.slice(0, n).map(f).join("")}</ul>` + (cls === "rows" ? fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="${cls}">${xs.slice(n).map(f).join("")}</ul>`) : `<details><summary>${T.more(xs.length - n)}</summary><ul class="${cls}">${xs.slice(n).map(f).join("")}</ul></details>`);
 +const fileIndex = path => arr(D.files).findIndex(f => f.path === path);
-+const seeCode = (path, line) => fileIndex(path) >= 0 ? `<a href="#4:${fileIndex(path)}:${line || 0}">${T.inCode}</a>` : "";
++const seeCode = (path, line) => fileIndex(path) >= 0 ? `<a href="#4:${fileIndex(path)}:${Number(line) || 0}">${T.inCode}</a>` : "";
 +const place = (path, line) => path ? `<span class="mono dim" title="${esc(path)}">${esc(base(path))}${line ? ":" + esc(line) : ""}</span>` : "";
 +const first = s => String(s ?? "").split(/(?<=다\.|[a-z]\.) /)[0];
 +const specTitle = s => s.title || first(s.text);
@@ -3089,7 +3144,7 @@ index e1bc6f5..306393f 100644
 +  const list = li(D.afterApproval ? "hot" : "no", ch.length, T.changedS, `<ul class="pl">${ch.map(changeItem).join("")}</ul>`)
 +    + li(open.some(f => f.level === "blocking") ? "hot" : "no", open.length, T.openF, more(open, f => `<li class="tt">${f.level === "blocking" ? `<span class="pill bad">${T.blocking}</span> ` : ""}${say(claim(f.what))} ${f.now ? seeCode(f.file, f.line) : ""}</li>`, 5, "pl"))
 +    + li("", unv.length, T.unver, more(unv, u => `<li>${say(u)}</li>`, 5, "pl"))
-+    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#2">${T.seePromise}</a></p>`);
++    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`);
 +  return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${T.calm}</div>`;
 +}
 +// What was promised, and under each promise the tests that prove it.
@@ -3108,7 +3163,7 @@ index e1bc6f5..306393f 100644
      return href ? `<a class="${cls}" href="${href}">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
 -  }).join('<span class="sep">→</span>')}</div></div>`).join("")}</div></div>`;
 +  }).join("")}</div>`).join("");
-+  return `${spec.length || n ? `<div class="stats">${tile(spec.length - bare().length, spec.length, T.stat[0])}${tile(names.filter(red).length, n, T.stat[1])}${tile(names.filter(x => by(x).length).length, n, T.stat[3])}</div>` : ""}
++  return `${spec.length || n ? `<div class="stats">${tile(spec.length - bare().length, spec.length, T.stat[0])}${tile(names.filter(red).length, n, T.stat[1])}${tile(names.filter(x => by(x).length).length, n, T.stat[2])}</div>` : ""}
 +${rows.length ? list(rows, 10) : none.length ? "" : `<div class="calm">${T.none}</div>`}
 +${none.length ? `<p class="h">${T.noTestHd}<small>${T.noTestHs(none.length)}</small></p>${list(none, 4)}` : ""}
 +${v.summary ? `<p class="h">${T.verifyH}</p><ul class="rows"><li class="yes">${stub("✓", T.passed)}<div class="in"><p class="tt">${esc(v.summary)}</p>${v.command ? `<details><summary>${T.cmd}</summary><p class="mono" style="white-space:pre-wrap">${esc(v.command)}</p></details>` : ""}</div><span></span></li></ul>` : ""}
@@ -3133,8 +3188,8 @@ index e1bc6f5..306393f 100644
 +const hostOf = i => { const e = D.edges[i], k = Number(e.step) - 1; return Number.isInteger(k) && arr(D.flow)[k] ? k : edgeHost(e); };
 +const chapterOf = (path, line) => chapters().findIndex(c => c.parts.some(p => p.file === path && line >= p.from && line <= p.to));
 +const toCh = (path, line) => { const c = chapterOf(path, Number(line)); return c >= 0 ? `<small>${T.toCh(c + 1)}</small>` : ""; };
-+const edgeCard = i => { const e = D.edges[i], s = edgeAt(e); return `<button class="ifc${at?.e === i ? " on" : ""}" data-e="${i}"><small>${T.ifL}</small><b>${say(e.name)}</b><span>${arr(e.steps).map(x => say(x.title)).join("<br>")}</span></button>`; };
-+const edgeRow = i => { const e = D.edges[i], s = edgeAt(e); return `<li class="fi eg${at?.e === i ? " open" : ""}"><button class="chh" data-e="${i}"><span class="stub word">${T.exc}</span><span class="in"><span class="tt">${say(e.name)}</span><span class="d">${arr(e.steps).map(x => say(x.title)).join("<br>")}</span></span><span class="end">${toCh(s.file, s.line) || place(s.file, s.line)}</span></button></li>`; };
++const edgeCard = i => { const e = D.edges[i], s = edgeAt(e); return `<button class="ifc${at?.e === i ? " on" : ""}" data-e="${i}"><small>${T.ifL}</small><b>${sayIn(e.name)}</b><span>${arr(e.steps).map(x => sayIn(x.title)).join("<br>")}</span></button>`; };
++const edgeRow = i => { const e = D.edges[i], s = edgeAt(e); return `<li class="fi eg${at?.e === i ? " open" : ""}"><button class="chh" data-e="${i}"><span class="stub word">${T.exc}</span><span class="in"><span class="tt">${sayIn(e.name)}</span><span class="d">${arr(e.steps).map(x => sayIn(x.title)).join("<br>")}</span></span><span class="end">${toCh(s.file, s.line) || place(s.file, s.line)}</span></button></li>`; };
 +const mapKey = () => `<div class="key">${["new", "changed", "existing"].filter(s => arr(D.map?.nodes).some(n => n.state === s)).map(s => `<span><i class="${s[0]}"></i>${T.map[s]}</span>`).join("")}</div>`;
 +const relations = () => { const m = D.map || {}, by = Object.fromEntries(arr(m.nodes).map(n => [n.id, n])); return arr(m.links).length ? fold("＋", T.relH(arr(m.nodes).length), `<div class="calm"><ul class="rel">${arr(m.links).map(l => `<li><b class="${esc(by[l.from]?.state)}">${say(by[l.from]?.label ?? "")}</b><i><span>${say(l.label ?? "")}</span></i><b class="${esc(by[l.to]?.state)}">${say(by[l.to]?.label ?? "")}</b></li>`).join("")}</ul>${mapKey()}</div>`) : ""; };
 +function secFlow() {
@@ -3165,7 +3220,7 @@ index e1bc6f5..306393f 100644
 +  const stripes = cols.map((_, c) => `${c % 2 ? "#131513" : "#181a18"} ${left(c)}% ${left(c + 1)}%`).join(", ");
 +  const hop = k => { const a = x(k - 1), b = x(k); return a === b ? `<div class="hop same"><i style="left:${a}%;top:0;height:100%"></i></div>` : `<div class="hop"><i style="left:${a}%;top:0;height:50%"></i><i class="hz" style="left:${Math.min(a, b)}%;width:${Math.abs(a - b)}%"></i><i style="left:${b}%;top:50%;height:50%"></i><em style="left:${b}%"></em></div>`; };
 +  return `<div class="ln-s"><div class="lanes${cols.length === 1 ? " one" : ""}" style="--n:${cols.length};background:linear-gradient(90deg, ${stripes})"><div class="lhd" style="${tpl}">${cols.map(c => `<div><b>${say(nodes[c]?.label || base(c))}</b><span class="mono">${esc(nodes[c] ? base(nodes[c].file) : dir(c).split("/").pop())}</span></div>`).join("")}</div>${flow.map((f, k) =>
-+    `${k ? hop(k) : ""}<div class="lrow" style="${tpl}"><div style="grid-column:${cols.indexOf(key(k)) + 1}">${!k || key(k) !== key(k - 1) ? `<p class="where">${say(nodes[key(k)]?.label || base(key(k)))}</p>` : ""}<button class="fcs${at?.k === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span>${say(f.title)}</span>${toCh(f.file, f.line)}</button>${own(k).map(edgeCard).join("")}</div></div>`).join("")}</div></div>`;
++    `${k ? hop(k) : ""}<div class="lrow" style="${tpl}"><div style="grid-column:${cols.indexOf(key(k)) + 1}">${!k || key(k) !== key(k - 1) ? `<p class="where">${say(nodes[key(k)]?.label || base(key(k)))}</p>` : ""}<button class="fcs${at?.k === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span>${sayIn(f.title)}</span>${toCh(f.file, f.line)}</button>${own(k).map(edgeCard).join("")}</div></div>`).join("")}</div></div>`;
  }
 -
 -// Draws one arrow per link over the map, from the box positions the browser laid out.
@@ -3186,16 +3241,16 @@ index e1bc6f5..306393f 100644
 -  const head = (k, c) => `<marker id="${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`;
 -  svg.innerHTML = `<defs>${head("a", "var(--text-3)")}${head("ah", "var(--clay-strong)")}</defs>${lines}`;
 +// The guide: the change told as chapters, one open at a time. Without one of its own, the walkthrough's flow gives a chapter per step.
-+const fullPath = f => (arr(D.files).find(x => x.path === f) || arr(D.files).find(x => base(x.path) === f) || {}).path || f;
 +// The lines of a part as walkcheck read them at the head: a part may hold lines the diff does not show.
 +const guideCode = (f, n) => DIFF && sameHead(DIFF) ? arr(DIFF.code).find(c => c.file === f && c.from === n)?.lines.join("\n") : undefined;
-+const chapters = () => arr(D.guide).length ? arr(D.guide).map(c => ({ title: c.title, text: c.text, parts: arr(c.parts).filter(p => p && p.file && Number(p.from) > 0).map(p => ({ file: fullPath(p.file), code: guideCode(p.file, Number(p.from)), from: Number(p.from), to: Math.min(Math.max(Number(p.from), Number(p.to) || 0), Number(p.from) + 199), points: arr(p.notes).filter(n => n && Number(n.line) > 0 && n.text).map(n => [Number(n.line), n.text]) })) })) : arr(D.flow).filter(f => f.file && f.code).map(f => ({ title: f.title, text: f.note || "", parts: [{ file: f.file, from: f.line, to: f.line + String(f.code).replace(/\n$/, "").split("\n").length - 1, code: f.code, points: [] }] }));
-+let READ = new Set(); try { READ = new Set(JSON.parse(localStorage.getItem("vera-read-" + id) || "[]")); } catch {}
++const chapters = () => arr(D.guide).length ? arr(D.guide).map(c => ({ title: c.title, text: c.text, parts: arr(c.parts).filter(p => p && p.file && Number(p.from) > 0).map(p => ({ file: p.file, code: guideCode(p.file, Number(p.from)), from: Number(p.from), to: Math.min(Math.max(Number(p.from), Number(p.to) || 0), Number(p.from) + 199), points: arr(p.notes).filter(n => n && Number(n.line) > 0 && n.text).map(n => [Number(n.line), n.text]) })) })) : arr(D.flow).filter(f => f.file && f.code).map(f => ({ title: f.title, text: f.note || "", parts: [{ file: f.file, from: Number(f.line), to: Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length - 1, code: f.code, points: [] }] }));
++const READ_KEY = "vera-read-" + location.pathname + "#" + id; // two hubs on one machine may have an item of the same name
++let READ = new Set(); try { READ = new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch {}
 +const openCh = cs => cur === undefined ? cs.findIndex((_, k) => !READ.has(k)) : cur;
 +function chapter(c, k, cs, open) {
 +  const done = READ.has(k), names = [...new Set(c.parts.map(p => base(p.file)))].join(" · ");
-+  const part = p => { PTS = arr(p.points); const R = excerpt(p.file, p.from, p.to, p.code), h = `${fileHead(p.file, `<i class="pm">${p.from}–${p.to}</i>`)}${R.length ? codeHtml(R, p.file, null) : `<p class="nodiff">${T.noCode}</p>`}`; PTS = null; return h; };
-+  return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"><button class="chh" data-ch="${k}" aria-expanded="${open}">${stub(k + 1)}<span class="in"><span class="tt">${say(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${esc(names)}</span>`}</span></button>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div></div>` : ""}</li>`;
++  const part = p => { PTS = arr(p.points); const R = excerpt(p.file, p.from, p.to, p.code), h = `${fileHead(p.file, `<i class="pm">${p.from}–${p.to}</i>`)}${R.length ? codeHtml(R, p.file) : `<p class="nodiff">${T.noCode}</p>`}`; PTS = null; return h; };
++  return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"><button class="chh" data-ch="${k}" aria-expanded="${open}">${stub(k + 1)}<span class="in"><span class="tt">${sayIn(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${esc(names)}</span>`}</span></button>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div></div>` : ""}</li>`;
  }
 -
 -function stepFlow() {
@@ -3213,7 +3268,7 @@ index e1bc6f5..306393f 100644
 +function fileItem(f, told) {
 +  const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = findings().filter(x => x.now && x.file === f.path && !x.fix).length;
 +  const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : T.diffMode) : null;
-+  return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${say(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${codeHtml(rowsOf(f.path), f.path)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
++  return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${codeHtml(rowsOf(f.path), f.path)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
  }
 -
 -function diffBlock(path) {
@@ -3276,8 +3331,8 @@ index e1bc6f5..306393f 100644
 -  <div class="card"><div class="lbl2">${T.verifyH}</div><div class="mono">${esc(v.command)}</div><p style="margin:8px 0 0"><span class="pill good">${esc(v.summary)}</span></p></div>
 -</div>`;
 +function citation(ref) {
-+  const m = /^(.+):(\d+)$/.exec(String(ref)), file = m ? fileIndex(m[1]) : -1;
-+  return file >= 0 ? `<a class="mono" href="#4:${file}:${m[2]}">${esc(base(m[1]))}:${m[2]}</a>` : `<span class="mono dim" title="${esc(ref)}">${esc(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
++  const m = /^(.+):(\d+)$/.exec(String(ref)), file = m ? fileIndex(m[1]) : -1, flow = m ? arr(D.flow).findIndex(f => f?.file === m[1] && includesLine(f, Number(m[2]))) : -1;
++  return file >= 0 || flow >= 0 ? `<a class="mono" href="#${file >= 0 ? "4:" + file : "3:" + flow}:${m[2]}">${esc(base(m[1]))}:${m[2]}</a>` : `<span class="mono dim" title="${esc(ref)}">${esc(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
  }
 -
 -function stepRisks() {
@@ -3297,15 +3352,20 @@ index e1bc6f5..306393f 100644
 +function includesLine(f, line) {
 +  return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
 +}
-+const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount(), arr(D.purpose?.spec).length, arr(D.flow).length, chapters().length, findings().filter(f => !f.fix).length, arr(D.qa).filter(x => !approvalSaid(x)).length][k]; return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k][1]}</span></div>`; };
++const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount(), arr(D.purpose?.spec).length, arr(D.flow).length, chapters().length, findings().filter(f => !f.fix).length, arr(D.qa).filter(x => !approvalSaid(x)).length][k]; return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
 +const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
 +const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
 +  mark("M6 3v18") + mark("M6 15Q18 15 18 3", "i-draw") + mark("M14 7l4-4 4 4"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
 +  mark("M17 11a6 6 0 1 1-12 0 6 6 0 1 1 12 0M15.5 15.5L21 21") + mark("M8.5 11l2 2 3-4", "i-draw"), mark("M3 4h18v13H9l-5 4v-4H3z") + mark("M8 9h8", "i-draw") + mark("M8 13h5", "i-draw")];
++// One entry the page cannot read costs its section, not the page.
++function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.error(e); return `<div class="warn">${T.badPart(T.steps[k])}</div>`; } }
++// What was open stays open when a part is drawn again: each fold is known by its section, its label and its place among equals.
++function folds(box) { const n = {}; return [...box.querySelectorAll("details")].map(d => { const t = (d.closest(".sec")?.id || "") + d.querySelector("summary")?.textContent; return [t + "#" + (n[t] = (n[t] || 0) + 1), d]; }); }
++function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = html; for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k); }
 +const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
 +function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
 +  const el = document.getElementById("b" + n); if (!el) return;
-+  el.innerHTML = lead(n - 1) + SECS[n - 1]();
++  draw(el, section(n - 1));
 +  peek();
  }
  
@@ -3345,11 +3405,11 @@ index e1bc6f5..306393f 100644
 +  dock.innerHTML =     '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
 +    (inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "")+'</div><div role="status">'+(late ? esc(t.late) : merging ? esc(t.mergeSent) : stop ? esc(stop) : i && i.hold ? esc(t.held + i.hold) : between ? esc(t.between) : canMerge && i.walkApproved && i.walkApproved !== id ? esc(t.mergeChanged) : "")+'</div>'+
 +    inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
-+    (last ? '<p><a href="#7">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
++    (last ? '<p><a href="#s6">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
 +}
 +async function act(b, a, target) {
 +    if (!inbox && a !== "copy") return;
-+    const t = T.actions, status = b.closest(".here")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { label, about, ...to } = target;
++    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, ...to } = target, label = to.label;
 +    if (a === "open" || a === "copy") {
 +      b.disabled = true;
 +      try {
@@ -3470,14 +3530,14 @@ index e1bc6f5..306393f 100644
 +  const rounds = `<span class="rounds">${T.roundL}<b>${latest > 1 ? Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<u>${k + 1}</u>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("") : esc(D.round)}</b></span>`;
 +  const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length))}px` : "";
 +  if (dock && app.contains(dock)) app.after(dock);
-+  app.innerHTML = `${broken ? `<div class="warn">${T.broken}</div>` : ""}
++  draw(app, `${broken ? `<div class="warn">${T.broken}</div>` : ""}
 +<header class="ticket"><div class="figs"><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b style="${size}">${esc(D.item)}</b>${rounds}<span>${T.figs[0]}<b>${files.length}</b></span><span>${T.figs[1]}<b>+${sum("added")}${sum("removed") ? ` −${sum("removed")}` : ""}</b></span><span>${T.figs[3]}<b>${last ? (last.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</b></span></div>
 +<div class="about"><h1>${say(D.title)}</h1>
 +<dl class="whys"><dt>${T.why}</dt><dd>${say(p.why)}</dd><dt>${T.then}</dt><dd>${say(p.after)}</dd></dl>
 +${facts(i, rounds)}
 +<div class="act">${banner()}<div id="slot"></div></div></div></header>
-+<div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#${k + 1}">${t}</a>`).join("")}</nav>${prChip(i, true)}</div></div>
-+${SECS.map((f, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${lead(k)}${f()}</div></section>`).join("")}`;
++<div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}</nav>${prChip(i, true)}</div></div>
++${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}`);
 +  updateDock(); peek();
 +}
 +function peek() { const t = app.querySelector?.(".ticket"), m = document.getElementById("mini"); if (t && m) m.classList.toggle("on", t.getBoundingClientRect().bottom < 0);
@@ -3493,8 +3553,8 @@ index e1bc6f5..306393f 100644
 +  box.textContent = w.dataset.tip; box.hidden = false;
 +  const r = w.getBoundingClientRect(), b = box.getBoundingClientRect();
 +  box.style.left = Math.max(8, Math.min(innerWidth - b.width - 8, r.left)) + "px"; box.style.top = (r.bottom + b.height + 12 > innerHeight ? r.top - b.height - 8 : r.bottom + 8) + "px";
-+}
-+
+ }
+ 
 +let navigate = true;
 +// The lines to show: in the chapter of the guide that holds them, or else in the file's whole diff.
 +function showCode(path, from, to, pickLine) {
@@ -3508,21 +3568,24 @@ index e1bc6f5..306393f 100644
 +  box?.scrollIntoView({ block: row ? "center" : "start" });
 +  row?.querySelector("button")?.focus({ preventScroll: true });
 +}
-+// #<section>, #4:<file>:<line>, and the older #3:<flow step>:<line>
++// #s<section> of this page. #<n> is a step of the seven-step page, which the dashboard and older messages link to: it leads to the section
++// that holds the step now. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
++const STEP = [0, 1, 3, 3, 4, 2, 5, 6];
 +function navigateToStep() {
-+  const m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]);
++  const s = /^#s([1-6])$/.exec(location.hash), m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]), sec = s ? Number(s[1]) : STEP[n] || 0;
 +  navigate = !D;
 +  let path = "";
 +  if (m?.[2] && n === 3 && arr(D?.flow)[k]) { const f = D.flow[k]; at = { k }; path = f.file; showCode(path, line || f.line, line || f.line, line); }
 +  if (m?.[2] && n === 4 && arr(D?.files)[k]) { path = D.files[k].path; if (line) showCode(path, line, line, line); else openFiles.add(path); }
 +  render();
-+  if (!app.querySelector || !n) return;
++  if (!app.querySelector || !sec) return;
 +  if (path && line) return toCode(path);
-+  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : document.getElementById("s" + n))?.scrollIntoView({ block: "start" });
++  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
 +}
 +function clicked(e) {
++  if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
 +  const b = e.target.closest?.("button"); if (!b || !D) return;
-+  const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem("vera-read-" + id, JSON.stringify([...READ])); } catch {} };
++  const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
 +  if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole });
 +  if (d.read != null) { // read: this chapter closes and the next unread one opens
 +    const k = Number(d.read), n = chapters().length;
@@ -3540,10 +3603,23 @@ index e1bc6f5..306393f 100644
 +  else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
 +  else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) openFiles.add(D.files[0].path); repaint(4); focus("[data-split]"); }
 +  else if (d.line) { const line = Number(d.line); pick = pick && pick.key === d.path && pick.line === line ? null : { key: d.path, line }; const box = b.closest(".ch, .fi"); repaint(4); (box?.id ? document.getElementById(box.id) : [...app.querySelectorAll(".fi")].find(x => x.dataset.file === box?.dataset.file))?.querySelector(`[data-line="${line}"]`)?.focus({ preventScroll: true }); }
- }
- 
++}
++// The hub adds to `review` and `qa` after walkcheck ran: an entry that is no record is left out.
++function tidy(d) {
++  const records = x => arr(x).filter(e => e && typeof e === "object" && !Array.isArray(e));
++  return { ...d, qa: records(d.qa), review: records(d.review).map(r => ({ ...r, findings: records(r.findings) })) };
++}
++
++
  async function tick() {
-@@ -472,18 +945,93 @@ async function tick() {
+   if (ID_RE.test(id)) {
+     const d = await load(`walkthroughs/${id}.js`, "HUB_WALK");
+-    if (d) { D = d; broken = false; } else if (d === null && D) broken = true;
++    if (d) { D = tidy(d); broken = false; } else if (d === null && D) broken = true;
+     const x = await load(`walkthroughs/${id}.diff.js`, "HUB_DIFF");
+     if (x) DIFF = x;
+   }
+@@ -472,18 +966,93 @@ async function tick() {
    const a = await load("archive.js", "HUB_ARCHIVE");
    if (a === undefined) A = null; else if (a) A = a;
    S = withArchive(raw, A);
