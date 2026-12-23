@@ -75,7 +75,7 @@ The developer answered and looks at the page: it must not ask them again while y
 | An answer taken back, or "hold it", "wait until tomorrow" about an item | what the answer had set, undone: its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk` with the `waiting`, `walkApproved`, and `walkDiff` it had before; and the item's `hold`: their words. Then set the page's decision aside with the `void` of [approvals.md](approvals.md) or [code-review.md](code-review.md) |
 | They lift a hold | `hold` removed. What they approve with the same words is an answer of its own row |
 | A comment on a merge that asks for a change | item `pr`, phases 6, `mergeApproved` removed |
-| Park or drop | the item in the on-hold lane, `todo`, with its reason ([cleanup.md](cleanup.md), "Parking or dropping an item"); `waiting` and `mergeApproved` removed |
+| Park or drop | the item in the on-hold lane, `todo`, with its reason ([cleanup.md](cleanup.md), "Parking or dropping an item"); `waiting`, `mergeApproved`, and `hold` removed |
 | A `needs` row they did | the row removed |
 | How to unblock an item | the item in the status it goes on in (`active`, `pr`), and an `ext` that says what you do now; `blocked` again when that did not work |
 
@@ -85,7 +85,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
 
 **Cut off between 2 and 3.** After a resume or a compaction, look at every item with no `hold` for these marks:
 
-- **`reply` is set**: that text may not have reached the worker. Look before you send, since a worker that gets it twice does the work twice: its last output (`orca orchestration worker-read --dispatch <id>`; on the Claude app, `list_events`) and the messages after it, and for a `COMMIT: <tree>` whether that tree is in `git -C <worktree path> log --format=%T origin/<base>..HEAD`, which means that it committed. Never look with `codereview.cjs start`: it would open a review of what the worker does now. It has the text: remove `reply` and `askId`. It does not: send it now, then remove them.
+- **`reply` is set**: that text may not have reached the worker. Look before you send, since a worker that gets it twice does the work twice: its last output (`orca orchestration worker-read --dispatch <id>`; on the Claude app, `list_events`) and the messages after it, and for a `COMMIT: <tree>` whether that tree is in `git -C <worktree path> log --format=%T origin/<base>..HEAD`, which means that it committed. Never look with `codereview.cjs start`: it would open a review of what the worker does now. It has the text: remove `reply` and `askId`, and the `pendingRebase` that the text carried. It does not: send it now, then remove them.
 - **`askId` is set, with no `reply`**, and nothing of the item waits for the developer (no `waiting`, no open decision that names it, not in `walk`): an answer may be missing. Read the ask and your last log lines about the item, and answer it as they say.
 - **`mergeApproved` is set** on a `ready` item. It equals `reviewedDiff`: first `gh pr view <n> --json state,mergeCommit`, whose `MERGED` means that the merge ran: record it and clean up. Otherwise go on with that merge as [merging.md](merging.md) says, the preflight first, with no new question. It does not: the lines changed after the approval, so it approves nothing. Remove it and ask again.
 - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".

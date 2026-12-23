@@ -198,7 +198,7 @@ const POLL_MS = 5000;
    Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
 const L10N = {
   ko: {
-    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", held:"보류 중입니다. 보류를 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR 의 CI 가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. 1단계에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub 에서 이미 병합되었습니다. 허브 대화에 알립니다.", stopClosed:"GitHub 에서 PR 이 닫혔습니다. 허브 대화에 알립니다.", stopConflict:"PR 이 main 과 충돌해 아직 병합할 수 없습니다.", stopCi:"PR 의 CI 가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR 의 CI 가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. 1단계에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요." },
     lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
     steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
     st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
@@ -235,7 +235,7 @@ const L10N = {
     prev: "← 이전", next: s => `다음: ${s} →`, end: "끝"
   },
   en: {
-    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR passes its CI and is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed in step 1, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
+    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with main, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR passes its CI and is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed in step 1, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round." },
     lang: "en", pageTitle: "PR walkthrough", docTitle: (i, r) => `${i} walkthrough round ${r}`,
     steps: ["Purpose", "Structure", "Execution flow", "How it is built", "Tests", "Risks and review", "Q&A"],
     st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
@@ -495,7 +495,7 @@ function stepQa() {
   return `<div class="card">${qa.map(x => `<div class="qa"><div class="q">${esc(x.q)}</div><div>${esc(x.a)}</div>${arr(x.refs).length ? `<div class="refs">${arr(x.refs).map(citation).join("")}</div>` : ""}</div>`).join("")}</div>`;
 }
 
-let bridge, inbox, selectedLine, sending = false, answers = null, mergeSent = 0; // answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
+let bridge, inbox, selectedLine, sending = false, answers = null, prs = {}, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
 const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
 function anchor() {
   const f = step() === 3 && arr(D.flow)[sel];
@@ -523,15 +523,17 @@ function updateDock() {
   const i = me();
   const canMerge = !!i && !!answers && !i.hold && i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending && inbox.level !== "high" &&
     i.walkthrough === id && !!i.head && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff);
+  // What stops the merge on GitHub, as on the dashboard; the sync refuses the click for the same reasons.
+  const p = canMerge && i.pr && prs[i.pr], stop = !p ? "" : p.state === "MERGED" ? t.stopMerged : p.state === "CLOSED" ? t.stopClosed : p.merge === "DIRTY" ? t.stopConflict : p.ci === "fail" ? t.stopCi : "";
   const late = inbox.mail.some(m => m.late) || !!i && arr(answers).some(a => a && a.kind === "merge" && a.ref === i.id && a.late);
   const merging = canMerge && (answers.some(a => a && a.kind === "merge" && a.ref === i.id) || Date.now() - mergeSent < 40000);
   // Between the approval of the round and the merge there is nothing to press: the page says so, and that the button comes back.
-  const between = !!i && i.walkthrough === id && i.walkApproved === id && ["walk","pr"].includes(i.status) && i.base === "main" && inbox.level !== "high" && !inbox.ready;
+  const between = !!i && i.walkthrough === id && i.walkApproved === id && ["walk","active","review","pr"].includes(i.status) && i.base === "main" && inbox.level !== "high" && !inbox.ready;
   const last = arr(D.qa).filter(q => q.feedbackId).at(-1);
   dock.innerHTML = '<div class="context"><code>'+esc(target.label)+'</code>'+
     (target.file != null || target.flow != null ? (!inbox.canOpen ? "" : btn("open")) + btn("copy") : "")+'</div>'+
     '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
-    (inbox.ready ? btn("proceed") : "")+(canMerge && !merging ? btn("merge") : "")+'</div><div role="status">'+(late ? esc(t.late) : merging ? esc(t.mergeSent) : i && i.hold ? esc(t.held + i.hold) : between ? esc(t.between) : canMerge && i.walkApproved && i.walkApproved !== id ? esc(t.mergeChanged) : "")+'</div>'+
+    (inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "")+'</div><div role="status">'+(late ? esc(t.late) : merging ? esc(t.mergeSent) : stop ? esc(stop) : i && i.hold ? esc(t.held + i.hold) : between ? esc(t.between) : canMerge && i.walkApproved && i.walkApproved !== id ? esc(t.mergeChanged) : "")+'</div>'+
     inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
     (last && step() !== 7 ? '<p><a href="#7">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
   dock.querySelectorAll("button").forEach(b => b.onclick = async () => {
@@ -547,7 +549,7 @@ function updateDock() {
     }
     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
     composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : target.label)+'</p>'+
-      (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>' : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
+      (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>'+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : '') : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
       '<div role="alert"></div><div class="commands"><button type="button">'+t.cancel+'</button><button>'+t.send+'</button></div></form>';
     composer.querySelector("button").onclick = () => composer.close();
     composer.querySelector("form").onsubmit = async e => {
@@ -699,6 +701,7 @@ async function tick() {
   if (dock && ID_RE.test(id)) {
     const live = await load("live.js", "HUB_LIVE");
     bridge = live?.walk;
+    prs = live?.prs || {};
     const next = Array.isArray(live?.answers) ? live.answers : null;
     if (JSON.stringify(next) !== JSON.stringify(answers)) { answers = next; updateDock(); }
     await refreshMail();
