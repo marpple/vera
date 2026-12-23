@@ -15,6 +15,7 @@
 // so only the Resume step passes it. It warns about:
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
+//     a mergeApproved that is not the item's reviewedDiff;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
 //   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
 //     stop-list steps, and a merge approval whose mergeAsked is not the item's head;
@@ -137,10 +138,11 @@ function standing(S, src) {
     const id = item.id;
     if (item.status === "ready" && !item.reviewedDiff && !item.reviewPending) out.push(`warn: ${id}: it is ready with no reviewedDiff, and reviewPending is not set`);
     if (item.walkApproved && !item.walkDiff) out.push(`warn: ${id}: walkApproved is set, and walkDiff is empty`);
+    if (item.mergeApproved && item.status !== "merged" && item.mergeApproved !== item.reviewedDiff) out.push(`warn: ${id}: mergeApproved is not its reviewedDiff, so it approves nothing and the page asks for the merge: remove it and ask again, and never copy the new hash into it`);
     for (const k of ["reviewedDiff", "walkDiff"]) {
       if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
     }
-    if (own.has(item) && item.status === "ready" && item.base === "main" && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: the page shows no Merge button until the edit that goes with your approval message sets it`);
+    if (own.has(item) && item.status === "ready" && item.base === "main" && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.mergeApproved && item.mergeApproved === item.reviewedDiff) && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: the page shows no Merge button until the edit that goes with your approval message sets it`);
     if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
   }
   if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");

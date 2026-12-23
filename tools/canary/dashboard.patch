@@ -1,5 +1,5 @@
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index 9de1644..fab2027 100644
+index e148a6e..7897612 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -10,16 +10,16 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -26,7 +26,7 @@ index 9de1644..fab2027 100644
  
  When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
  
-@@ -93,7 +93,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
+@@ -126,7 +126,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
  
  - **The first screen stands alone**: a header line saying what this is, for whom, and when; a headline that states the point; what the reader must do, once, with how to answer; then one visual of the whole.
  - **Show it, then label it**: counts, a stage strip, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
@@ -37,7 +37,7 @@ index 9de1644..fab2027 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 006f329..2a772ad 100644
+index 57fedd8..9880337 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,29 @@
@@ -386,7 +386,7 @@ index 006f329..2a772ad 100644
  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
  const app = document.getElementById("app");
  const onMain = i => i.base === "main";
-@@ -278,7 +358,11 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
+@@ -280,7 +360,11 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
  const walkLink = i => walkHref(i) ? `<a href="${walkHref(i)}" target="_blank" rel="noopener">${T.walkLink}</a>` : "";
  // The developer approved round walkApproved; a later round means the code changed after that approval.
  const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i.walkApproved && !["walk", "merged"].includes(i.status);
@@ -399,7 +399,7 @@ index 006f329..2a772ad 100644
    : ST[i.status] ? [T.st[i.status], ST[i.status]] : [T.st.todo, ST.todo];
  const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `#${esc(i.pr)}`) : "";
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
-@@ -296,6 +380,20 @@ const openSession = (id, sw) => {
+@@ -298,6 +382,20 @@ const openSession = (id, sw) => {
    return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
  };
  let CARDS = new Set(); // ids that have a card on the page
@@ -420,7 +420,7 @@ index 006f329..2a772ad 100644
  const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
  const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
  const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 60000)); };
-@@ -337,6 +435,8 @@ function load(file, global) {
+@@ -339,6 +437,8 @@ function load(file, global) {
    });
  }
  
@@ -429,7 +429,7 @@ index 006f329..2a772ad 100644
  async function tick() {
    const s = await load("state.js", "HUB_STATE");
    if (s) { raw = s; stateBroken = false; } else stateBroken = true;
-@@ -347,7 +447,7 @@ async function tick() {
+@@ -349,7 +449,7 @@ async function tick() {
    const l = await load("live.js", "HUB_LIVE");
    if (l === undefined) { L = null; liveMissing = true; } else if (l) { L = l; liveMissing = false; }
    const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
@@ -438,7 +438,7 @@ index 006f329..2a772ad 100644
  }
  
  function render() {
-@@ -404,22 +504,42 @@ function render() {
+@@ -406,22 +506,42 @@ function render() {
      const read = why && oldPr(p) ? ago(p.at) : "";
      return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
    };
@@ -489,7 +489,7 @@ index 006f329..2a772ad 100644
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
    const signal = (w, item) => {
-@@ -457,9 +577,9 @@ function render() {
+@@ -459,9 +579,9 @@ function render() {
      const tone = sig ? sig[0] : inReview ? "watch" : "clay";
      const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
@@ -501,7 +501,7 @@ index 006f329..2a772ad 100644
    }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
    // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
    const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
-@@ -491,21 +611,22 @@ function render() {
+@@ -493,21 +613,22 @@ function render() {
      const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
      const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
      const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
@@ -537,7 +537,7 @@ index 006f329..2a772ad 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -514,14 +635,16 @@ function render() {
+@@ -516,14 +637,16 @@ function render() {
      return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
    }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
    const know = list(S.summary).slice(0, 3);
@@ -556,7 +556,7 @@ index 006f329..2a772ad 100644
    const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).slice(0, 6).map(r => refLink(r.href, r.label))];
    const sync = S.closed ? `<span class="pill idle">${T.syncDone}</span>`
      : liveMissing ? `<span class="pill idle">${T.syncOff}</span>`
-@@ -540,40 +663,74 @@ function render() {
+@@ -542,40 +665,74 @@ function render() {
    const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
    const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
    // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
@@ -645,7 +645,7 @@ index 006f329..2a772ad 100644
  
  tick();
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
-@@ -586,6 +743,46 @@ document.addEventListener("click", e => {
+@@ -588,6 +745,46 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
      .catch(() => { b.textContent = T.openFail; });
  });

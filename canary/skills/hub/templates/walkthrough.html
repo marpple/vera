@@ -522,7 +522,7 @@ function updateDock() {
   // The merge approval of this item, when this page shows its latest round and the sync takes answers (as the dashboard's Merge button).
   const i = me();
   const canMerge = !!i && !!answers && i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending && inbox.level !== "high" &&
-    i.walkthrough === id && !(i.walkApproved && i.walkApproved !== i.walkthrough) && !!i.head && i.mergeAsked === i.head;
+    i.walkthrough === id && !(i.walkApproved && i.walkApproved !== i.walkthrough) && !!i.head && i.mergeAsked === i.head && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff);
   const late = inbox.mail.some(m => m.late) || !!i && arr(answers).some(a => a && a.kind === "merge" && a.ref === i.id && a.late);
   const merging = canMerge && (answers.some(a => a && a.kind === "merge" && a.ref === i.id) || Date.now() - mergeSent < 40000);
   const last = arr(D.qa).filter(q => q.feedbackId).at(-1);

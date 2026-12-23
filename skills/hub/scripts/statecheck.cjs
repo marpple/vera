@@ -15,6 +15,7 @@
 // so only the Resume step passes it. It warns about:
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
+//     a mergeApproved that is not the item's reviewedDiff;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
 //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
@@ -134,6 +135,7 @@ function standing(S, src) {
     const id = item.id;
     if (item.status === "ready" && !item.reviewedDiff && !item.reviewPending) out.push(`warn: ${id}: it is ready with no reviewedDiff, and reviewPending is not set`);
     if (item.walkApproved && !item.walkDiff) out.push(`warn: ${id}: walkApproved is set, and walkDiff is empty`);
+    if (item.mergeApproved && item.status !== "merged" && item.mergeApproved !== item.reviewedDiff) out.push(`warn: ${id}: mergeApproved is not its reviewedDiff, so it approves nothing and the page asks for the merge: remove it and ask again, and never copy the new hash into it`);
     for (const k of ["reviewedDiff", "walkDiff"]) {
       if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
     }

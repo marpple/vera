@@ -217,6 +217,19 @@ test("C11 the to-do list holds exactly what each level leaves to the developer",
   }
 });
 
+test("a merge the developer approved leaves the to-do list while the hub merges it, until the reviewed lines change", async () => {
+  const diff = "a".repeat(40);
+  const at = async (lang, x) => renderAuto("low", lang, { ...AUTO, lanes: [{ name: "b", countsAsPr: true, items: [item("R1", "ready", { base: "main", pr: 9, phases: 7, reviewedDiff: diff, ...x })] }] });
+  for (const lang of ["ko", "en"]) {
+    const given = await at(lang, { mergeApproved: diff }), t = given.table[lang];
+    assert.ok(!todoRows(given.html).includes(`${t.kMerge} R1`), `${lang}: approved, so no to-do`);
+    assert.deepStrictEqual(card(given.html, "R1"), ["node s-hub", "clay", t.hubGoes]);
+    assert.ok(!/\byou\b/.test(stageCls(given.html, t.stage.ready)), `${lang}: its stage does not ask either`);
+    for (const x of [{}, { mergeApproved: "" }, { mergeApproved: "b".repeat(40) }, { mergeApproved: undefined, reviewedDiff: undefined }])
+      assert.ok(todoRows((await at(lang, x)).html).includes(`${t.kMerge} R1`), `${lang}: ${JSON.stringify(x)}`);
+  }
+});
+
 // very-low changes what workers do before a commit, not which to-dos the page lists: the wait is an open decision.
 test("very-low draws as low, with its level named in the header and the code review wait as a decision", async () => {
   for (const lang of ["ko", "en"]) {
