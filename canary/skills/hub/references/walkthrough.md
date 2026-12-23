@@ -34,8 +34,10 @@ window.HUB_WALK = {
     spec: [ { id: "C3", title: "<what this line promises, at most 8 words>", text: "<the spec line, word for word>" } ], // every spec line it implements
     notHere: [ { item: "<item-id>", what: "<what that PR does instead>" } ]
   },
-  terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision
-    "C03": { name: "<what it is, the words the page shows in its place>", means: "<one sentence that explains it>" } },
+  terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision.
+    // The page writes the name where the text has the code, so the name fits into the sentence and the text does not say its kind as well:
+    // write "C03 opens first" with the name "the first-login screen", never "the screen C03 opens first" or the name "Screen: first login"
+    "C03": { name: "<a noun phrase that stands in the sentence in place of the code>", means: "<one sentence that explains it>" } },
   map: { // the modules this PR touches and their direct neighbours, top layer first; the page draws it
     layers: [ "<layer names in the repo's own words, e.g. UI, API, service, repository>" ],
     nodes: [ { id: "<short ascii id>", label: "<what it is, a few words>", layer: "<one of layers>",
@@ -90,7 +92,7 @@ Clean: start the independent review ([review.md](review.md)), unless its "When" 
 
 ## Show it to the developer
 
-As soon as the review passes ([review.md](review.md), "After the verdict"), open the page (`orca tab create --url "file://<hub>/walkthrough.html?w=<id>-w<n>#1" --json`) and read it as the developer would: the first screen says what this is and what to do; every heading and label is a plain sentence a colleague would say; no text runs past 2 lines; every flow step says what happens, not which function is called; the map shows each changed module once; nothing spills out of its box. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
+As soon as the review passes ([review.md](review.md), "After the verdict"), open the page (`orca tab create --url "file://<hub>/walkthrough.html?w=<id>-w<n>#1" --json`) and read it as the developer would: the first screen says what this is and what to do; every heading and label is a plain sentence a colleague would say; no text runs past 2 lines; every flow step says what happens, not which function is called; every sentence still reads well with the names of `terms` in it; the map shows each changed module once; nothing spills out of its box. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
 
 Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>` (the dashboard links it from now on, in every status), the item `walk` (the dashboard shows "Walkthrough waiting" in red), and its `workers` row state to the same label in the developer's language. At `medium` and `high` ([SKILL.md](../SKILL.md), "Autonomy levels") the developer is not waited for: right after this check, do "The answer", "Approved" yourself (the hash check, `walkDiff`, `walkApproved`, the reply) and log it; the walkthrough stays linked for the merge approval (`medium`) or the final report (`high`), and questions about it are answered as below. At `low` the conversation follows, one item per message, oldest first when several wait. With `approvals: "plannotator"`, what steps 1-2 say goes into the page, not into the chat, and Approve there is **Open the PR**: [approvals.md](approvals.md), "Showing one".
 

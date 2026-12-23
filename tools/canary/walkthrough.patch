@@ -212,7 +212,7 @@ index 1bdcabd..024f7e7 100644
     - `phases`, from the old order (… verified 3, walkthrough approved 4, pr-open 5, ci-green 6, reviewed 7, merged 8) to the new one (… verified 3, reviewed 4, walkthrough approved 5, pr-open 6, ci-green 7, merged 8): 0-3, 7, and 8 stay; old 4 becomes 5, old 5 becomes 6, old 6 becomes 7. An item moved this way (old 4, 5, or 6) passed the review's place without a review: set `reviewPending: true` (the dashboard marks the review box late and holds its merge approval).
     - An item whose walkthrough was approved: set `walkApproved` to its `walkthrough`.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index acce95a..ae8bb80 100644
+index acce95a..461711a 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -8,7 +8,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -224,7 +224,7 @@ index acce95a..ae8bb80 100644
  
  ```js
  /* <hub>/walkthroughs/<item-id>-w<n>.js. The page runs this file as a script, so it must be plain data: exactly
-@@ -31,9 +31,11 @@ window.HUB_WALK = {
+@@ -31,9 +31,13 @@ window.HUB_WALK = {
    purpose: {
      why: "<why this PR exists, one sentence>",
      after: "<what users or operators can do after it that they could not before>",
@@ -232,12 +232,14 @@ index acce95a..ae8bb80 100644
 +    spec: [ { id: "C3", title: "<what this line promises, at most 8 words>", text: "<the spec line, word for word>" } ], // every spec line it implements
      notHere: [ { item: "<item-id>", what: "<what that PR does instead>" } ]
    },
-+  terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision
-+    "C03": { name: "<what it is, the words the page shows in its place>", means: "<one sentence that explains it>" } },
++  terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision.
++    // The page writes the name where the text has the code, so the name fits into the sentence and the text does not say its kind as well:
++    // write "C03 opens first" with the name "the first-login screen", never "the screen C03 opens first" or the name "Screen: first login"
++    "C03": { name: "<a noun phrase that stands in the sentence in place of the code>", means: "<one sentence that explains it>" } },
    map: { // the modules this PR touches and their direct neighbours, top layer first; the page draws it
      layers: [ "<layer names in the repo's own words, e.g. UI, API, service, repository>" ],
      nodes: [ { id: "<short ascii id>", label: "<what it is, a few words>", layer: "<one of layers>",
-@@ -42,11 +44,17 @@ window.HUB_WALK = {
+@@ -42,11 +46,17 @@ window.HUB_WALK = {
    },
    flow: [ // the path one real request or event takes, entry point to stored result or response
      { title: "<what happens, one sentence>", file: "<repo path>", line: <first line>,
@@ -257,7 +259,7 @@ index acce95a..ae8bb80 100644
    design: [ { decision: "<what was chosen>", why: "<why>", rejected: "<the alternative and why not>", rule: "<repo doc path, optional>" } ],
    data: [ { table: "<table>", column: "<optional>", stores: "<what it now stores, in words>", safe: "<why safe for the code already deployed>" } ],
    tests: [ { spec: "C3", test: "<test name>", file: "<path>", line: <n>, asserts: "<what it asserts>", red: "<the failing assertion before the code>" } ],
-@@ -63,14 +71,17 @@ window.HUB_WALK = {
+@@ -63,14 +73,17 @@ window.HUB_WALK = {
  };
  /* Kind mechanical: flow is [] (the page says "No change in behaviour") and map may be {}; design says what moved where and how to check nothing
     else changed (`git diff -M --stat`); tests is the suite before and after. Kind schema: flow is what each new table or
@@ -277,7 +279,13 @@ index acce95a..ae8bb80 100644
  - `purpose.spec` cites only spec lines from this item's task spec, word for word; `flow` is the path the `tests` exercise.
  
  Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`. Every reply in this file is `orca orchestration reply --id <askId> --body "<reply>"`; clear `askId` after each one (the worker's next ask brings a new id).
-@@ -84,9 +95,42 @@ As soon as the review passes ([review.md](review.md), "After the verdict"), open
+@@ -79,14 +92,47 @@ Clean: start the independent review ([review.md](review.md)), unless its "When"
+ 
+ ## Show it to the developer
+ 
+-As soon as the review passes ([review.md](review.md), "After the verdict"), open the page (`orca tab create --url "file://<hub>/walkthrough.html?w=<id>-w<n>#1" --json`) and read it as the developer would: the first screen says what this is and what to do; every heading and label is a plain sentence a colleague would say; no text runs past 2 lines; every flow step says what happens, not which function is called; the map shows each changed module once; nothing spills out of its box. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
++As soon as the review passes ([review.md](review.md), "After the verdict"), open the page (`orca tab create --url "file://<hub>/walkthrough.html?w=<id>-w<n>#1" --json`) and read it as the developer would: the first screen says what this is and what to do; every heading and label is a plain sentence a colleague would say; no text runs past 2 lines; every flow step says what happens, not which function is called; every sentence still reads well with the names of `terms` in it; the map shows each changed module once; nothing spills out of its box. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
+ 
  Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>` (the dashboard links it from now on, in every status), the item `walk` (the dashboard shows "Walkthrough waiting" in red), and its `workers` row state to the same label in the developer's language. At `medium` and `high` ([SKILL.md](../SKILL.md), "Autonomy levels") the developer is not waited for: right after this check, do "The answer", "Approved" yourself (the hash check, `walkDiff`, `walkApproved`, the reply) and log it; the walkthrough stays linked for the merge approval (`medium`) or the final report (`high`), and questions about it are answered as below. At `low` the conversation follows, one item per message, oldest first when several wait. With `approvals: "plannotator"`, what steps 1-2 say goes into the page, not into the chat, and Approve there is **Open the PR**: [approvals.md](approvals.md), "Showing one".
  
  1. Start your message with the waiting line ([SKILL.md](../SKILL.md), "The waiting line"), then lead with the item id, the outcome sentence, and the page URL.
