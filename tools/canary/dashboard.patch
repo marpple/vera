@@ -58,7 +58,7 @@ index 5e644f4..eaa14c6 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 7e81014..e71d2d0 100644
+index 7e81014..2754c61 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,60 +6,54 @@
@@ -699,7 +699,7 @@ index 7e81014..e71d2d0 100644
 +const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 +// The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 +const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-+let ACTS = [], sending = false, lastInput = 0; // ACTS: this draw's answerable rows, by the number its controls carry
++let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows; ACTS: this draw's answerable rows, by the number its controls carry
 +const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 +const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
  const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
@@ -771,7 +771,7 @@ index 7e81014..e71d2d0 100644
 +      opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
 +      how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
 +      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })) }) : null })),
-+    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough }) }) : null })),
++    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough, diff: i.reviewedDiff }) }) : null })),
 +    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
 +    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
    ];
@@ -1100,13 +1100,13 @@ index 7e81014..e71d2d0 100644
 +  sending = false;
 +  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 +  // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
-+  if (why === "changed") { lastKey = ""; await tick(); }
++  if (why === "changed") { lastKey = ""; await tick(); movedAt = Date.now(); }
 +  else if (S) render();
 +}
 +document.addEventListener("click", e => {
 +  const b = e.target && e.target.closest ? e.target.closest("button[data-ans][data-opt]") : null;
 +  const a = b && ACTS[b.dataset.ans], o = a && a.buttons[b.dataset.opt];
-+  if (!o || sending) return;
++  if (!o || sending || Date.now() - movedAt < 1000) return; // the second click of a double click would answer a row nobody has read yet
 +  b.disabled = true;
 +  sendAnswer(Number(b.dataset.ans), o.body, o.label);
 +});

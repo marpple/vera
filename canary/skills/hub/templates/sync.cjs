@@ -842,19 +842,20 @@ const retire = (id, how) => { try { fs.renameSync(path.join(ANSWERS, id + ".json
 // under it carries `stale`, so the hub tells the developer and does not act on it. One whose to-do closed is retired
 // (<id>.gone.json), so a to-do that opens again under the same name never brings an old answer back.
 // The hub writes state.js before it marks an answer, so every handled answer closes this way. <id>.read beside the file marks
-// one --feedback listed; one that closes without it gets <id>.closed, and unhandled() lists it, with `closed`, until it is read.
+// one --feedback listed; one set aside without it gets <id>.closed, and unhandled() lists it, with `closed`, until it is read.
+const setAside = id => { if (!marked(id, "read")) mark(id, "closed"); retire(id, "gone"); };
 function openAnswers(s) {
   try { s = s || readState(); } catch { return []; }
   if (s.closed) return [];
   return answerMail().flatMap(a => {
     const t = todoFor(s, a.kind, a.ref);
-    if (!t) { if (!marked(a.id, "read")) mark(a.id, "closed"); retire(a.id, "gone"); return []; }
+    if (!t) { setAside(a.id); return []; }
     const stale = staleWhy(s, a, t);
     return [stale ? { ...a, stale } : a];
   });
 }
 const unhandled = s => [...openAnswers(s), ...answerMail(".gone.json", id => marked(id, "closed") && !marked(id, "read"))
-  .map(a => ({ ...a, closed: "its to-do closed before you read this answer" }))];
+  .map(a => ({ ...a, closed: "its to-do closed, or they answered it again, before you read this answer" }))];
 function markAnswered(ids) {
   let rc = 0;
   for (const id of ids) {
@@ -896,6 +897,7 @@ function answerRequest(req, res) {
       if (text.length > 2000) return end(400);
       const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
       if (b.kind === "decision") {
+        if (isCode(t.d) && b.unit == null) return end(400, { why: "old" }); // a tab from before the update has no way to show the new number: it sends them to the chat
         if (!sameChange(b, t.d)) return end(409, { why: "changed" });
         if (isCode(t.d)) a.unit = b.unit;
         if (b.option != null) { if (!optionsOf(t.d).includes(b.option)) return end(409, { why: "changed" }); a.option = b.option; }
@@ -909,6 +911,8 @@ function answerRequest(req, res) {
         const d = roundData(t.i.walkthrough);
         // The round and the code the page showed must be the ones state.js holds now, reviewed and not approved yet.
         if (b.round !== t.i.walkthrough || d.item !== t.i.id || !walkReady(s, t.i, d)) return end(409, { why: "changed" });
+        if (b.diff == null) return end(400, { why: "old" }); // as above
+        if (b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" });
         if (walkAsked(s)[t.i.id]) return end(409, { why: "approved" });
         if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
         Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
@@ -921,7 +925,7 @@ function answerRequest(req, res) {
       const tmp = path.join(ANSWERS, a.id);
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });
       fs.renameSync(tmp, tmp + ".json");
-      for (const old of open) if (old.stale && old.kind === a.kind && old.ref === a.ref) retire(old.id, "gone"); // the new answer replaces the one the to-do changed under
+      for (const old of open) if (old.stale && old.kind === a.kind && old.ref === a.ref) setAside(old.id); // the new answer replaces the one the to-do changed under
       end(201, { id: a.id });
       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
       wakeHub();

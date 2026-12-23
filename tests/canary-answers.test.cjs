@@ -65,7 +65,7 @@ const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", 
 
 // A packaged page's own script on a stand-in document, over the files and the sync of a hub of these tests. It holds what an
 // answer needs: a click on a button, a text typed in a field, which holds the dashboard's redraw, and the page's next cycle.
-async function openPage(h, file, search = "") {
+async function openPage(h, file, search = "", edit = x => x) {
   let busy = 0;
   const track = p => { const done = () => { busy--; }; busy++; p.then(done, done); return p; }, settle = async () => { for (let calm = 0; calm < 3; calm = busy ? 0 : calm + 1) await sleep(20); };
   const on = {}, ticks = [], el = () => { const kids = {}; return { innerHTML: "", textContent: "", querySelector: q => q === "textarea" || q[0] === "." ? null : kids[q] ||= el(), querySelectorAll: () => [], contains: () => false, append() {}, after() {}, close() {}, showModal() {} }; };
@@ -76,7 +76,7 @@ async function openPage(h, file, search = "") {
     head: { appendChild: s => track(new Promise(setImmediate)).then(() => { try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
   Object.assign(ctx, { window: ctx, document });
   vm.createContext(ctx);
-  vm.runInContext(read("canary", "skills", "hub", "templates", file).match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
+  vm.runInContext(edit(read("canary", "skills", "hub", "templates", file).match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
   await settle();
   const fire = (type, sel, target) => { for (const fn of on[type]) fn({ type, preventDefault() {}, target: { closest: q => q === sel ? target : null } }); };
   const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<b>${id}</b><small>`)) || "";
@@ -85,7 +85,7 @@ async function openPage(h, file, search = "") {
     click: id => { const [, ans, opt] = row(id).match(/data-ans="(\d+)" data-opt="(\d+)"/); fire("click", "button[data-ans][data-opt]", { dataset: { ans, opt } }); return settle(); },
     approve: async () => { fire("click", "button", { dataset: { review: "proceed" }, closest: () => null }); await parts.composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); return parts.composer.querySelector("[role=alert]").textContent; } };
 }
-const CLOSED = "its to-do closed before you read this answer";
+const CLOSED = "its to-do closed, or they answered it again, before you read this answer";
 const change = (n, unit, o) => decision({ id: `CODE-N${n}`, text: `N${n}: adds the rule.`, options: ["Approve", "Ask for changes"], recommend: undefined, items: [`N${n}`], unit, ...o });
 const changes = (...decisions) => state({ items: [item("N2", { status: "active" }), item("N3", { status: "active" })], decisions, top: { autonomy: "very-low", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } });
 
@@ -101,6 +101,9 @@ test("a click on a row that shows an earlier change approves nothing, and the ro
   assert.match(page.row("CODE-N2"), /N2: deletes the old table\.[^\n]*Change 2<[^\n]*data-opt="0"[^\n]*This to-do just changed/);
   assert.match(page.row("CODE-N3"), />Rename the helper<\/textarea>/);
   await page.click("CODE-N2");
+  assert.deepStrictEqual(h.feedback(), [], "the second click of a double click lands on a change that was on the page for a moment");
+  await sleep(1000);
+  await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.unit]), [["CODE-N2", "Approve", 2]]);
   assert.match(page.row("CODE-N2"), /Sent to the hub: Approve/);
   // What was sent for one change is not shown as sent for the next.
@@ -114,7 +117,8 @@ test("a click on a row that shows an earlier change approves nothing, and the ro
 
 test("a change before its commit takes only an answer that carries its number", async t => {
   const h = await hub(t, changes(change(2, 4), change(3, 1))), post = (ref, body) => h.post({ kind: "decision", ref, ...body }).then(x => [x.status, x.body.why]);
-  for (const body of [{ option: "Approve" }, { option: "Approve", unit: 3 }, { option: "Approve", unit: "4" }, { text: "Rename it.", unit: 3 }])
+  for (const body of [{ option: "Approve" }, { text: "Rename it." }]) assert.deepStrictEqual(await post("CODE-N2", body), [400, "old"], "a page from before the numbers");
+  for (const body of [{ option: "Approve", unit: 3 }, { option: "Approve", unit: "4" }, { text: "Rename it.", unit: 3 }])
     assert.deepStrictEqual(await post("CODE-N2", body), [409, "changed"], JSON.stringify(body));
   assert.deepStrictEqual([await post("CODE-N2", { option: "Approve", unit: 4 }), await post("CODE-N3", { text: "Rename it.", unit: 1 })], [[201, undefined], [201, undefined]]);
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.unit, a.stale]), [["CODE-N2", 4, undefined], ["CODE-N3", 1, undefined]]);
@@ -122,7 +126,26 @@ test("a change before its commit takes only an answer that carries its number", 
   h.write(changes(change(2, 5), change(3, 1)));
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.stale]), [["CODE-N2", "the change that waits for its commit is another one"], ["CODE-N3", undefined]]);
   h.write(changes(change(2), change(3, 1)));
-  for (const unit of [undefined, 5]) assert.deepStrictEqual(await post("CODE-N2", { option: "Approve", unit }), [409, "changed"], "the hub has not written the number");
+  assert.deepStrictEqual(await post("CODE-N2", { option: "Approve", unit: 5 }), [409, "changed"], "the hub has not written the number");
+});
+
+// A tab that was open during the update keeps its old script: it draws a button for every change and sends no number.
+test("a page from before the numbers sends the developer to the chat", async t => {
+  const h = await hub(t, changes(change(2, 1))), cut = { " && (!isCode(d) || !!d.unit)": "", "isCode(d) ? { unit: d.unit } : {}": "{}" };
+  const page = await openPage(h, "dashboard.html", "", src => Object.entries(cut).reduce((x, [a, b]) => { assert.ok(x.includes(a), a); return x.replace(a, b); }, src));
+  await page.click("CODE-N2");
+  assert.match(page.row("CODE-N2"), /Could not send it\. Answer in the hub chat\./);
+  assert.deepStrictEqual(h.feedback(), []);
+});
+
+// They wrote what to change, the change got a new number before the hub read it, and they approved the row that stood there.
+test("an answer they replaced before the hub read it is listed once beside the new one", async t => {
+  const h = await hub(t, changes(change(2, 1))), post = b => h.post({ kind: "decision", ref: "CODE-N2", ...b }).then(x => x.status);
+  assert.strictEqual(await post({ text: "Do not drop the table!", unit: 1 }), 201);
+  h.write(changes(change(2, 2)));
+  assert.strictEqual(await post({ option: "Approve", unit: 2 }), 201);
+  assert.deepStrictEqual(h.feedback().map(a => [a.option || a.text, a.unit, a.closed]), [["Approve", 2, undefined], ["Do not drop the table!", 1, CLOSED]]);
+  assert.deepStrictEqual(h.feedback().map(a => a.option), ["Approve"], "once");
 });
 
 // The page said "sent", and --feedback printed an empty list.
@@ -423,14 +446,15 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
   assert.deepStrictEqual(h.live().walkReady, ["N1"]);
   assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w0" })).status, 409, "another round than the one the page showed");
   assert.strictEqual((await h.post({ kind: "walk", ref: "N2", round: "N2-w1" })).status, 409, "not passed by the reviewer");
-  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
+  for (const [diff, ...no] of [[undefined, 400, "old"], ["ffff", 409, "changed"]]) assert.deepStrictEqual(await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff }).then(x => [x.status, x.body.why]), no, "the code the page showed");
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c" })).status, 201);
   const [a] = h.feedback();
   assert.deepStrictEqual([a.kind, a.ref, a.round, a.head, a.diff], ["walk", "N1", "N1-w1", "d4e5f6a", "0f1e2d3c"]);
   h.write(state({ items: [{ ...walk, reviewedDiff: "ffff" }] }));
   assert.match(h.feedback()[0].stale, /reviewed code/);
   await until("the page to stop showing a stale answer as sent", () => h.live()?.answers?.length === 0);
   // A stale answer does not hold the to-do: the new click replaces it.
-  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff: "ffff" })).status, 201);
   assert.deepStrictEqual(h.feedback().map(x => [x.diff, x.stale]), [["ffff", undefined]]);
   h.write(state({ items: [{ ...walk, hold: "until Friday" }] }));
   assert.deepStrictEqual(h.feedback(), [], "on hold: an earlier click opens no PR");
@@ -448,7 +472,7 @@ test("at very-low the change that waits for its commit is approved by its first 
   fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "CODE-N2", option: "Ask for changes", unit: 1 }).then(x => [x.status, x.body.why]), [409, "changed"], "changes need words");
   assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", option: "Approve", unit: 1 })).status, 201);
-  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c" })).status, 201);
   assert.deepStrictEqual(h.feedback().map(a => [a.kind, a.ref, a.option || a.round, a.level]), [["decision", "CODE-N2", "Approve", "very-low"], ["walk", "N1", "N1-w1", "very-low"]]);
   h.run("--answered", h.feedback()[0].id);
   assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N2", text: "Rename the helper.", unit: 1 })).status, 201);
@@ -533,10 +557,11 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
   assert.match(walk, /carries `chat` with the step's name, `"data"`, `"money"`, or `"secrets"`[^\n]*No other decision carries it/);
   assert.match(walk, /`decision` with the `ref` `PLAN`/);
   assert.match(walk, /`decision` with a `ref` of `CODE-<item-id>` \(`very-low`\)/);
-  assert.match(walk, /where it prints `pending:` or `held:` \(the page has no button while the item has a `hold`, so the click came after they lifted it\) with the answer's own `unit`, take `option` as their explicit chat approval/);
-  assert.match(walk, /^- \*\*Its to-do had closed\.\*\* [^\n]*`closed`[^\n]*lists it once[^\n]*tell the developer which of the two you followed[^\n]*never take it as the approval of anything else/m);
+  assert.match(walk, /where it prints `pending:`, `closed:` or `held:` \(the page has no button while the item has a `hold`, so the click came after they lifted it\) with the answer's own `unit`, take `option` as their explicit chat approval/);
+  assert.match(walk, /^- \*\*Its to-do had closed\.\*\* [^\n]*`closed`[^\n]*answered the same row again[^\n]*lists it once[^\n]*tell the developer which of the two you followed[^\n]*never take it as the approval of anything else/m);
   const code = read("canary", "skills", "hub", "references", "code-review.md");
   assert.match(code, /\*\*The number of the change\.\*\* Each time `start` prints `\(unit <n>\)`, here or below, write `unit: <n>` into the `CODE-<item-id>` decision before you show the change/);
+  assert.match(code, /run `node <hub>\/sync\.cjs --feedback` first: an answer to this decision whose `unit` is the one `read` printed is about this same change[^\n]*Otherwise run `start` again/);
   assert.match(read("canary", "skills", "hub", "references", "claude-app.md"), /^\| Exit 0 with `Walkthrough feedback: run sync\.cjs --feedback` or `Page answers: run sync\.cjs --feedback` \| Run it, handle what it lists [^\n]*then start the wait again\. \|$/m);
   // The step that asks for the merge says to note it, since a click counts as the answer to that message.
   assert.match(read("canary", "skills", "hub", "references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
