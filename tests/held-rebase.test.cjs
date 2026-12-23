@@ -1,0 +1,154 @@
+"use strict";
+// Keeps true: a stacked child that waits in review or walk while its parent is rebased, merged, or both reaches its merge
+// approval with the approvals it has, when its own lines did not change (references/merging.md, "A held rebase"). The
+// commands are taken out of the instruction text of each channel and run on real branches: a command whose section does
+// not say that a held rebase changes its base runs against `origin/<base>`, as a hub that reads it would run it.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const vm = require("node:vm");
+const { execFileSync, spawnSync } = require("node:child_process");
+
+const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1", GIT_EDITOR: "true",
+  GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", "-A"); git(dir, "commit", "-qm", file); };
+
+for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]]) {
+  const skill = path.join(__dirname, "..", folder);
+  const part = (file, heading) => (fs.readFileSync(path.join(skill, "references", file), "utf8").split(`\n## ${heading}\n`)[1] || "").split("\n## ")[0];
+  const stack = part("merging.md", "Merging the bottom of a stack"), held = part("merging.md", "A held rebase");
+  const COMMANDS = {
+    hash: ["review.md", "Changed-lines hash", /^(node <this skill's folder>\/templates\/diffhash\.cjs .+)$/m],
+    brief: ["review.md", "Brief", /`(git -C <path> diff origin\/<base>\.\.\.HEAD)`/],
+    walkcheck: ["walkthrough.md", "Check it, then have it reviewed", /`(node <this skill's folder>\/templates\/walkcheck\.cjs [^`]+)`/],
+    check: ["code-review.md", "Every commit approved", /`(node <this skill's folder>\/scripts\/codereview\.cjs check [^`]+)`/],
+  };
+
+  // `main <- A <- B`: B (the item, in walk, without a pull request) changes `file`; its review passed and its commit was approved.
+  function setup(t, file = "b.txt", text = "b\n") {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "held-rebase-")));
+    t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+    const [origin, main, a, b, hub] = ["origin", "main", "a", "b", "hub"].map(d => path.join(top, d));
+    git(top, "init", "-q", "--bare", "-b", "main", origin);
+    fs.mkdirSync(path.join(hub, "walkthroughs"), { recursive: true });
+    const clone = (dir, branch, from) => { git(top, "clone", "-q", origin, dir); git(dir, "checkout", "-qB", branch, ...from ? [from] : []); };
+    clone(main, "main");
+    commit(main, "app.txt", "1\n2\n3\n4\n5\n");
+    git(main, "push", "-q", "origin", "main");
+    clone(a, "feat/a");
+    commit(a, "app.txt", "1\n2 of A\n3\n4\n5\n");
+    git(a, "push", "-q", "origin", "feat/a");
+    clone(b, "feat/b", "origin/feat/a");
+    commit(b, file, text);
+    const item = { id: "B", title: "Title B", status: "walk", phases: 4, base: "feat/a", branch: "feat/b" };
+    const run = name => {
+      const [doc, heading, re] = COMMANDS[name], says = part(doc, heading);
+      const sha = item.pendingRebase && /holds a `pendingRebase`[^\n]* SHA\b/.test(says) && item.pendingRebase.match(/ ([0-9a-f]{40}) /)[1];
+      const slots = { "<this skill's folder>": skill, "<hub>": hub, "<id>-w<n>": "B-w1", "<item-id>": "B", "<dir>": b, "<path>": b, "<worktree path>": b, "<head>": "HEAD", "origin/<base>": sha || `origin/${item.base}` };
+      const [cmd, ...args] = Object.entries(slots).reduce((s, [slot, v]) => s.replaceAll(slot, v.replaceAll(" ", "\0")), says.match(re)[1]).split(" ").map(s => s.replaceAll("\0", " "));
+      return spawnSync(cmd === "node" ? process.execPath : cmd, args, { env, encoding: "utf8" }).stdout.trim();
+    };
+    const files = () => [...run("brief").matchAll(/^diff --git a\/(\S+)/gm)].map(m => m[1]).join();
+    fs.writeFileSync(path.join(hub, "walkthroughs", "B-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "B", round: 1, title: "t", kind: "docs", base: item.base, head: git(b, "rev-parse", "HEAD"),
+      files: git(b, "diff", "--numstat", "origin/feat/a...HEAD").split("\n").map(l => l.split("\t")).map(([added, removed, p]) => ({ path: p, added: +added, removed: +removed })) })};\n`);
+    execFileSync(process.execPath, [path.join(skill, "scripts", "codereview.cjs"), "accept", hub, "B", b, "origin/feat/a"], { env });
+    item.reviewedDiff = run("hash");
+    assert.match(item.reviewedDiff, /^[0-9a-f]{40}$/);
+
+    // The hub writes the command into pendingRebase, or into the one it holds already: only its target when the text says so.
+    let head = git(a, "rev-parse", "HEAD");
+    const hold = re => {
+      const command = stack.match(re)[1].replace("<parent-branch>", "feat/a").replace(/<old-A>|<parent's previous head>/, head).replace(/<B-branch>|<child-branch>/, "feat/b");
+      const keep = item.pendingRebase && /keep that SHA and change only the `--onto` target/.test(held);
+      item.pendingRebase = keep ? item.pendingRebase.replace(/--onto \S+/, command.match(/--onto \S+/)[0]) : command;
+      head = git(a, "rev-parse", "HEAD");
+      git(b, "fetch", "-q", "origin");
+    };
+    const moves = {
+      // main changed the line above A's, so A's rebase stopped on a conflict; `fix` is a review fix in the same push.
+      rebased(fix = "3") {
+        commit(main, "app.txt", "1 of main\n2\n3\n4\n5\n");
+        git(main, "push", "-q", "origin", "main");
+        git(a, "fetch", "-q", "origin");
+        assert.throws(() => git(a, "rebase", "-q", "origin/main"));
+        fs.writeFileSync(path.join(a, "app.txt"), `1 of main\n2 of A\n${fix}\n4\n5\n`);
+        git(a, "add", "-A");
+        git(a, "rebase", "--continue");
+        git(a, "push", "-qf", "origin", "feat/a");
+        hold(/`(git rebase --onto origin\/<parent-branch> <parent's previous head> <child-branch>)`/);
+      },
+      merged() {
+        git(main, "fetch", "-q", "origin");
+        git(main, "merge", "-q", "--squash", "origin/feat/a");
+        git(main, "commit", "-qm", "A (#1)");
+        commit(main, "later.txt", "x\n");
+        git(main, "push", "-q", "origin", "main");
+        hold(/`git fetch origin && (git rebase --onto origin\/main <old-A> <B-branch>)`/);
+      },
+    };
+    // The answer sends the held command; `base` changes with it only when the text says so for a child without a pull request.
+    const send = () => {
+      const [cmd, ...args] = item.pendingRebase.split(" ");
+      const clean = spawnSync(cmd, args, { cwd: b, env }).status === 0;
+      if (/ origin\/main /.test(item.pendingRebase) && /with or without a PR: set its `base` to `main` in `state\.js` together with the message that sends its rebase/.test(stack)) item.base = "main";
+      delete item.pendingRebase;
+      return clean;
+    };
+    return { b, item, run, files, moves, send };
+  }
+
+  for (const order of [["rebased"], ["merged"], ["rebased", "merged"]])
+    test(`${channel}: a child that waits while its parent is ${order.join(", then ")} keeps its review and its approvals`, t => {
+      const { item, run, files, moves, send } = setup(t);
+      for (const move of order) moves[move]();
+      // The reviewed hash, a reviewer's diff with the child's file alone, and no commit of the parent called unapproved.
+      const passed = { hash: item.reviewedDiff, diff: "b.txt", check: "ok: 1 commit, each approved" };
+      assert.deepStrictEqual({ hash: run("hash"), diff: files(), check: run("check"), walkcheck: run("walkcheck") }, { ...passed, walkcheck: "ok" }, "at the answer");
+      assert.ok(send(), "the held rebase applies without a conflict");
+      assert.deepStrictEqual({ hash: run("hash"), diff: files(), check: run("check") }, passed, "after the held rebase, against the new base");
+    });
+
+  test(`${channel}: a child whose own lines changed in the held rebase has another hash`, t => {
+    const { b, item, run, files, moves, send } = setup(t, "app.txt", "1\n2 of A\n3 of B\n4\n5\n");
+    moves.rebased("3 fixed");
+    moves.merged();
+    assert.strictEqual(run("hash"), item.reviewedDiff, "at the answer nothing of the child changed yet");
+    assert.ok(!send(), "the rebase stops on a conflict");
+    fs.writeFileSync(path.join(b, "app.txt"), "1 of main\n2 of A\n3 fixed, of B\n4\n5\n");
+    git(b, "add", "-A");
+    git(b, "rebase", "--continue");
+    assert.strictEqual(files(), "app.txt", "compared with its new base, the diff is the child's own");
+    assert.match(run("hash"), /^[0-9a-f]{40}$/);
+    assert.notStrictEqual(run("hash"), item.reviewedDiff, "so it gets a new round and a review");
+    assert.match(run("check"), /^unapproved: [0-9a-f]{40} app\.txt$/, "and at very-low the resolved commit is read");
+  });
+
+  test(`${channel}: the dashboard asks for the merge of a child without a pull request once its parent merged and it is ready`, async t => {
+    const { item, moves, send } = setup(t);
+    moves.merged();
+    assert.strictEqual(item.base, "feat/a", "the base stays while the rebase is held");
+    send();
+    const html = await page(fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8"), { ...item, status: "ready", phases: 7, pr: 2, prUrl: "https://github.com/o/r/pull/2", walkthrough: "B-w1", walkApproved: "B-w1" });
+    assert.match(html, /merge B\b/i, `a ready item whose base is ${item.base} is a to-do`);
+  });
+}
+
+// What dashboard.html draws for a hub at low with this one item: its script in node:vm, with no browser.
+async function page(html, item) {
+  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  const ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {}, matchMedia: () => ({ matches: true }) };
+  const files = { "state.js": ["HUB_STATE", { v: 2, lang: "en", title: "Notify", owner: "Dev", autonomy: "low", updatedAt: "2026-12-24 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
+    lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "A", title: "Title A", status: "merged", phases: 8, pr: 1, base: "main", branch: "feat/a" }, item] }] }],
+  "live.js": ["HUB_LIVE", { at: new Date().toISOString(), workers: {}, prs: {} }] };
+  ctx.window = ctx;
+  ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener() {},
+    getElementById: id => id === "app" ? app : null,
+    head: { appendChild(el) { const f = files[el.src.split("?")[0]]; queueMicrotask(() => { if (!f) return el.onerror(); ctx[f[0]] = structuredClone(f[1]); el.onload(); }); } } };
+  vm.createContext(ctx);
+  vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
+  for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
+  return app.innerHTML;
+}

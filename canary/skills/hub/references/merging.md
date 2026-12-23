@@ -102,15 +102,26 @@ For a stack `main ← A ← B ← C`, plus `A ← D` where D's worker has not op
 1. Record the head SHA of every branch built on A, directly or not, with or without a PR: `old-A`, `old-B`, `old-C`, `old-D`.
 2. `gh pr merge A --<method> --match-head-commit <old-A>`, where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A ("Approval") or, at `high`, "At High" allows it for A.
 3. A squash or rebase merge gives A's commits new hashes, so a plain rebase would replay them as duplicates. Each child rebases only its own commits. Send each worker its command, with the SHA you recorded:
-   - Direct child with a PR (B): `git fetch origin && git rebase --onto origin/main <old-A> <B-branch>`, re-verify, `git push --force-with-lease`; then you run `gh pr edit <B> --base main` and set B's `base` to `main` in `state.js`.
+   - Direct child with a PR (B): `git fetch origin && git rebase --onto origin/main <old-A> <B-branch>`, re-verify, `git push --force-with-lease`; then you run `gh pr edit <B> --base main`.
    - Grandchild (C), after B's force-push lands: `git rebase --onto origin/<B-branch> <old-B> <C-branch>`, `git push --force-with-lease`. Its PR base stays `<B-branch>`.
-   - Direct child without a PR yet (D): the same rebase as B, re-verify, and no push (protocol rule 9); its task's PR base becomes `main`, and it opens the PR only after its walkthrough is approved (protocol rule 6).
-   - Any child in `review` or `walk`, with or without a PR: hold its command, because a rebase would move the head under the reviewer or the developer. Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and send it with your `APPROVED` reply, or with the PASS verdict of a review after the approval ([review.md](review.md), "After the verdict").
+   - Direct child without a PR yet (D): the same rebase as B, re-verify, and no push (protocol rule 9); say that its PR's base is now `main`, and that it opens the PR only after its walkthrough is approved (protocol rule 6).
+   - Each direct child, with or without a PR: set its `base` to `main` in `state.js` together with the message that sends its rebase. Not earlier: until then it sits on A's old commits. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `main`.
+   - Any child in `review` or `walk`, with or without a PR: hold its command ("A held rebase" below).
    A worker that already closed reopens when you `send` to it.
 4. Clean up A once its children have their instructions ([cleanup.md](cleanup.md); its step 5 deletes A's remote branch once no open PR is based on it).
 5. Set each rebased child that has a PR to phases 6 and status `pr` until its follow-up `worker_done`. A rebase that resolved conflicts may have changed the child's own lines: its hash (against its new base) then differs from `reviewedDiff`, and it gets a new walkthrough round and a review ([walkthrough.md](walkthrough.md), "Changes after the approval"). Then run the preflight for B before asking to merge it.
 
-When a parent gains commits before it merges (review fixes, `update-branch`), its children rebase the same way onto the parent's new head: `git rebase --onto origin/<parent-branch> <parent's previous head> <child-branch>`. A child without a PR does not push (protocol rule 9).
+When a parent moves before it merges (review fixes, `update-branch`, a rebase), its children rebase the same way onto the parent's new head: `git rebase --onto origin/<parent-branch> <parent's previous head> <child-branch>`, and their `base` stays. A child without a PR does not push (protocol rule 9), and one in `review` or `walk` holds its command.
+
+## A held rebase
+
+A child in `review` or `walk` does not get its rebase yet, because the rebase would move the head under the reviewer or the developer.
+
+1. **Hold it.** Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is.
+2. **Until it goes out**, the child still sits on the commit that the command names, its parent's old head, so every check of the child takes that SHA as its base ([review.md](review.md), "Changed-lines hash").
+3. **The parent moves again** (rebased, then merged) while the child holds a command, whatever the child's status is now: keep that SHA and change only the `--onto` target. The child never sat on the parent's second head.
+4. **Send it** with your next `APPROVED`, `REVIEW:`, or `CHANGES:`, after what that reply says, or with the PASS verdict of a review after the approval ([review.md](review.md), "After the verdict"). Every other reply (`FIX-DOC`, `QUESTION:`, `UNCOMMIT:`) leaves it held. The message says to do the rebase first, and what the steps above tell this child. With `APPROVED` it also says to take the hash of protocol rule 6f after the rebase; a conflict resolved there still changes the PR's lines, and gets the next walkthrough round.
+5. **`state.js`.** The edit before the send puts the whole message, the rebase included, into the item's `reply`, sets `base` as above, and clears `pendingRebase`. `REVIEW:` has no `reply`: for it this is the edit after the send.
 
 ## CI did not start after a force-push
 

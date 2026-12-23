@@ -1236,6 +1236,43 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(read(path.join(refDir, "approvals.md")), /What it decides goes into `state\.js` first, and only then to a worker or into a merge/);
 });
 
+test("a stacked child's base becomes main together with the message that sends its rebase, also for a child without a PR", () => {
+  const stack = section(read(path.join(refDir, "merging.md")), "Merging the bottom of a stack");
+  // A child without a PR was left out once: its base stayed the merged parent's branch, and no merge approval ever showed.
+  assert.match(stack, /\n   - Each direct child, with or without a PR: set its `base` to `main` in `state\.js` together with the message that sends its rebase\. Not earlier: until then it sits on A's old commits\. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `main`\.\n/);
+  assert.strictEqual(stack.match(/`base` to `main`/g).length, 1, "one sentence sets it, for every direct child");
+  assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `main`/);
+});
+
+test("a held rebase keeps the SHA the child sits on, every check compares with it, and it goes out with the next answer", () => {
+  const ref = (name, heading) => section(read(path.join(refDir, name)), heading);
+  const stack = ref("merging.md", "Merging the bottom of a stack"), held = ref("merging.md", "A held rebase"), hash = ref("review.md", "Changed-lines hash");
+  assert.match(stack, /- Any child in `review` or `walk`, with or without a PR: hold its command \("A held rebase" below\)\./);
+  assert.match(stack, /When a parent moves before it merges \(review fixes, `update-branch`, a rebase\), its children rebase the same way[^\n]*one in `review` or `walk` holds its command/);
+  assert.match(held, /Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is\./);
+  assert.match(held, /\*\*The parent moves again\*\* \(rebased, then merged\)[^\n]*whatever the child's status is now: keep that SHA and change only the `--onto` target\./);
+  assert.match(held, /with your next `APPROVED`, `REVIEW:`, or `CHANGES:`[^\n]*or with the PASS verdict of a review after the approval[^\n]*Every other reply \(`FIX-DOC`, `QUESTION:`, `UNCOMMIT:`\) leaves it held\./);
+  // Taken before the rebase, against the moved branch, the worker's kept hash would hold the parent's lines.
+  assert.match(held, /With `APPROVED` it also says to take the hash of protocol rule 6f after the rebase; a conflict resolved there still changes the PR's lines, and gets the next walkthrough round\./);
+  assert.match(held, /The edit before the send puts the whole message, the rebase included, into the item's `reply`, sets `base` as above, and clears `pendingRebase`\. `REVIEW:` has no `reply`: for it this is the edit after the send\./);
+  // The base while it is held: one home, and a pointer beside each command that takes a base.
+  assert.match(hash, /- \*\*While the item holds a `pendingRebase`\*\* \(\[merging\.md\]\(merging\.md\), "A held rebase"\), the SHA in that command, its parent's old head, takes the place of `origin\/<base>`: in this hash, in the reviewer's brief, in `walkcheck\.cjs`, and in `codereview\.cjs`\./);
+  assert.match(hash, /A `FIX-DOC` names the SHA for the worker's own `walkcheck\.cjs` run\./);
+  assert.match(ref("review.md", "Brief"), /While the item holds a `pendingRebase`, write its SHA for each `origin\/<base>` \("Changed-lines hash"\), and say in the brief that it stands for `origin\/<base>` in reviewer\.md too\./);
+  const verdict = ref("review.md", "After the verdict");
+  assert.match(verdict, /- `walkDiff` set: clear `reviewPending`, send the item's held rebase if any \(\[merging\.md\]\(merging\.md\), "A held rebase"\)[^\n]*PR open without a green `worker_done` since, or a held rebase just sent → `pr`, phases 6;/);
+  assert.match(verdict, /\n4\. \*\*CHANGES\*\*[^\n]*\n   - A held rebase goes out in the same message, after `\$body` \(\[merging\.md\]\(merging\.md\), "A held rebase"\)\.\n5\. /);
+  // Without the SHA the worker's own walkcheck lists the parent's files, and it adds them to the page until it prints ok.
+  assert.match(verdict, /\n7\. \*\*Only the walkthrough\.\*\*[^\n]*\n   - A held rebase stays held, and the `FIX-DOC` names its SHA \("Changed-lines hash"\)\.\n/);
+  const check = ref("walkthrough.md", "Check it, then have it reviewed"), answer = ref("walkthrough.md", "The answer");
+  assert.match(check, /`origin\/<base>`, never a local branch that may be behind; while the item holds a `pendingRebase`, the SHA in it: \[review\.md\]\(review\.md\), "Changed-lines hash"/);
+  assert.match(check, /Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`, with the SHA when you ran walkcheck with one\./);
+  assert.match(answer, /- \*\*Approved\*\*: Compute the changed-lines hash \(\[review\.md\]\(review\.md\), "Changed-lines hash", which names another base while a rebase is held\)/);
+  assert.match(answer, /The reply also carries the item's held rebase, if a parent moved meanwhile, and the edit before it changes `base` and `pendingRebase` \(\[merging\.md\]\(merging\.md\), "A held rebase"\)\./);
+  assert.match(answer, /- \*\*Changes\*\*:[^\n]*Then reply `CHANGES: [^\n]*`, with a held rebase as for \*\*Approved\*\*\./);
+  assert.match(ref("code-review.md", "Every commit approved"), /\nWhile the item holds a `pendingRebase`, the SHA in it takes the place of `origin\/<base>` in `check`, `accept`, and `leave` \(\[review\.md\]\(review\.md\), "Changed-lines hash"\): against the parent's moved branch, `check` calls the parent's commits unapproved\.\n/);
+});
+
 test("Plannotator is offered at every level but high when it is missing, and installed only on an explicit yes", () => {
   const offer = section(read(path.join(refDir, "approvals.md")), "When it is not installed");
   assert.match(offer, /Offer the install once for each hub, at every level but `high`/);
