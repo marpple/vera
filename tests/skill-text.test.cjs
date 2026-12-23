@@ -1239,7 +1239,10 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
 test("a stacked child's base becomes main together with the message that sends its rebase, also for a child without a PR", () => {
   const stack = section(read(path.join(refDir, "merging.md")), "Merging the bottom of a stack");
   // A child without a PR was left out once: its base stayed the merged parent's branch, and no merge approval ever showed.
-  assert.match(stack, /\n   - Each direct child, with or without a PR: set its `base` to `main` in `state\.js` together with the message that sends its rebase\. Not earlier: until then it sits on A's old commits\. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `main`\. A report at a head from before the rebase is not checked against the new base: the next one, such as "follow-up: rebase", is\.\n/);
+  assert.match(stack, /\n   - Each direct child, with or without a PR: set its `base` to `main` in `state\.js` together with the message that sends its rebase\. Not earlier: until then it sits on A's old commits\. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `main`\.\n/);
+  // A child without a PR reports no rebase and may not ask twice, so its crossing "ready for review" is the only one there is.
+  // Only once the rebase has gone out: a held one goes out with the answer to that ask, so neither may wait for the other.
+  assert.match(stack, /\n   - Once a rebase has gone out, what the child sent before running it \(a report, a "ready for review" ask\) is about its old commits: check it, and answer the ask, once the child's head sits on its new base\.\n/);
   assert.strictEqual(stack.match(/`base` to `main`/g).length, 1, "one sentence sets it, for every direct child");
   assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `main`/);
 });
@@ -1250,7 +1253,8 @@ test("a held rebase keeps the SHA the child sits on, every check compares with i
   assert.match(stack, /- Any child in `review` or `walk`, with or without a PR: hold its command \("A held rebase" below\)\./);
   assert.match(stack, /When a parent moves before it merges \(review fixes, `update-branch`, a rebase\), its children rebase the same way[^\n]*one in `review` or `walk` holds its command/);
   assert.match(held, /Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is\./);
-  assert.match(held, /\*\*The parent moves again\*\* \(rebased, then merged\)[^\n]*whatever the child's status is now: keep that SHA and change only the `--onto` target\.[^\n]*A command in a `reply` that has not gone out is still held: change its target there\./);
+  assert.match(held, /\*\*The parent moves again\*\* \(rebased, then merged\)[^\n]*whatever the child's status is now\. First see where the command is: it is held while it stands in `pendingRebase` or in a `reply` that has not gone out, and after a resume or a compaction the marks of \[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3", tell\./);
+  assert.match(held, /\n   - Held: keep that SHA and change only the `--onto` target\. [^\n]*In a `reply`, the same edit sets `base` as above and corrects what the text says of it\.\n   - Gone out: the move is a new command, from the head the child was rebased onto\.\n/);
   assert.match(held, /with your next `APPROVED`, `REVIEW:`, or `CHANGES:`[^\n]*or with the PASS verdict of a review after the approval[^\n]*Every other reply \(`FIX-DOC`, `QUESTION:`, `UNCOMMIT:`\) leaves it held\./);
   // Taken before the rebase, against the moved branch, the worker's kept hash would hold the parent's lines.
   assert.match(held, /With `APPROVED` it also says to take the hash of protocol rule 6f after the rebase; a conflict resolved there still changes the PR's lines, and gets the next walkthrough round\./);
