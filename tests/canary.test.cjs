@@ -28,21 +28,86 @@ test("Canary is a separate opt-in marketplace package and updates only itself", 
   for (const file of ["dashboard.html", "walkthrough.html"]) assert.match(hub("templates/" + file), /VERA CANARY/);
 });
 
-test("the preview dashboard keeps its header in view and the stable one stays as it is", () => {
-  const page = hub("templates/dashboard.html");
-  assert.match(page, /<header class="top"><div class="identity">/);
-  assert.match(page, /\.top \{ position: sticky; top: 0;/);
-  // The three figures of the run sit in the header: progress, reached steps, merged pull requests.
-  assert.match(page, /<b class="pct" aria-hidden="true">\$\{esc\(pct\)\}%<\/b>\$\{figs\}/);
+const quiet = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
+  lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "A", title: "Title A", status: "merged", phases: 8, pr: 1 }, { id: "B", title: "Title B", status: "active", phases: 2 }] }], ...o });
+
+test("the preview dashboard's header is one ticket, and a bar of one line takes over once it scrolled away", async () => {
+  const page = hub("templates/dashboard.html"), at = new Date().toISOString();
+  const html = await drawPage(quiet({ project: "Billing", title: "Billing · Refunds", decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, stateAt: at, workers: {}, prs: {} });
+  const [ticket, bar] = [html.slice(0, html.indexOf('<div class="mini">')), html.slice(html.indexOf('<div class="mini">'), html.indexOf('id="requests"'))];
+  // The run's three figures stand on the stub, and the project is not said twice.
+  assert.match(ticket, /<div class="figs"><b class="pct" aria-hidden="true">62%<\/b><div><span>Steps <b>10<i>\/16<\/i><\/b><\/span><span>Merged <b>1<i>\/2<\/i><\/b><\/span><\/div><\/div>/);
+  assert.match(ticket, /<div class="identity"><b>Billing<\/b>Refunds<\/div><a class="next" href="#requests"><span>Q1 · /);
+  assert.match(bar, /<b class="pct">62%<\/b><span class="name" title="Billing · Refunds">Refunds<\/span><span class="sync">.*<a class="todo" href="#requests">To do 1 ↘<\/a>/);
+  // Only a separator after the project's name makes it a prefix.
+  for (const [project, title, want] of [["Notify", "Notify me later", "<b>Notify</b>Notify me later"], ["Notify", "Notify", "Notify"], ["Notify", "Notify: quiet hours", "<b>Notify</b>quiet hours"], ["Notify", "Notify · ", "<b>Notify</b>Notify · "],
+    ["Vera", "Vera-canary dashboard", "<b>Vera</b>Vera-canary dashboard"], ["auth", "auth/login flow", "<b>auth</b>auth/login flow"], ["Vera", "Vera - dashboard", "<b>Vera</b>dashboard"]])
+    assert.ok((await drawPage(quiet({ project, title }), { at, workers: {}, prs: {} })).includes(`<div class="identity">${want}</div>`), title);
+  // With no pull request yet there are no figures, and with nothing to do no link.
+  const bare = await drawPage(quiet({ lanes: [] }), { at, workers: {}, prs: {} });
+  assert.doesNotMatch(bare, /class="figs"|class="pct"|class="next"|class="todo"|class="prog"/);
   // On the bar, merged work is yellow like the percentage, and work reached but not merged is the text colour.
   assert.match(page, /\.prog-done \{ background: var\(--clay\); \}\n\.prog-move \{ background: var\(--text\); \}/);
-  // A short window gives the header up, and a jump inside the page lands below it.
-  assert.match(page, /@media \(max-height: 560px\) \{ \.top \{ position: static; \} \}/);
-  assert.match(page, /scrollPaddingTop/);
-  // Nothing in the header is cut with an ellipsis: a narrow side panel wraps it.
-  const css = page.split("\n").filter(line => /^\.(top|identity|pulse|hero|pct|figs|next|prog)\b/.test(line)).join("\n");
+  // The bar shows only while the ticket is out of the window, and a jump inside the page lands below it.
+  assert.match(page, /mini\.classList\.toggle\("on", BAR = top\.getBoundingClientRect\(\)\.bottom <= 0\)/);
+  // A redraw draws it where it was: a bar that slid in again every 30 seconds would pull the eye.
+  assert.match(page, /<div class="mini\$\{BAR \? " on" : ""\}">/);
+  // A long sync error gives way in the bar, never the to-do link and the documents after it.
+  assert.match(page, /\.mini \.sync \{ flex: 0 1 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; \}/);
+  // The redraw gives the keyboard's focus back, to a button and to a link.
+  assert.match(page, /had\.dataset\.open \? `\[data-open="\$\{had\.dataset\.open\}"\]` : had\.matches\("a\[href\]"\) \? `a\[href=/);
+  assert.match(page, /html \{ scroll-padding-top: 58px; \}/);
+  // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it.
+  const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line)).join("\n");
   assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
-  assert.doesNotMatch(read("skills/hub/templates/dashboard.html"), /class="top"|position: sticky/);
+  assert.doesNotMatch(read("skills/hub/templates/dashboard.html"), /class="top"|position: sticky|class="mini"/);
+});
+
+// "Live · just now" could never say anything else while the sync ran (2026-12-23).
+test("the preview dashboard's signal moves with a new reading, and says how long the readings have stopped", async () => {
+  const ago = min => new Date(Date.now() - min * 60000).toISOString(), draw = live => drawPage(quiet(), live);
+  const on = await draw({ at: ago(0), stateAt: ago(4), workers: {}, prs: {} });
+  assert.match(on, /<span class="sync"><svg class="radar beat"[^>]*aria-label="Live sync on\./);
+  assert.match(on, /<\/svg><span>Hub updated 4 min ago<\/span><\/span>/);
+  assert.doesNotMatch(on, /Live · /);
+  assert.match(await draw({ at: ago(12), stateAt: ago(14), workers: {}, prs: {} }), /<svg class="radar lost".*?<\/svg><b class="lost">Lost for 12 min<\/b>/);
+  assert.match(await draw(undefined), /<svg class="radar idle".*?<\/svg><b class="">Live sync off<\/b><span>Hub updated 2026-12-23 10:00<\/span>/);
+  assert.match(await drawPage(quiet({ closed: true }), { at: ago(0), workers: {}, prs: {} }), /<svg class="radar idle".*?<\/svg><b class="">Sync ended \(done\)<\/b>/);
+  // Who asked for less motion gets none, and the rule stands last, so no rule for the same element comes after it.
+  const css = hub("templates/dashboard.html").match(/<style>([\s\S]*?)<\/style>/)[1].trimEnd().split("\n").pop();
+  assert.match(css, /^@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.radar path \{ animation: none !important; \} \.mini, \.mini\.on, \.unfold, \.unfold\.open \{ transition: none !important; \} \}$/);
+  // The same reading drawn twice (a click, a new state.js) is no new signal.
+  assert.match(await drawPage(quiet(), { at: ago(0), workers: {}, prs: {} }, [], true), /<svg class="radar " /);
+});
+
+test("the preview dashboard keeps the documents behind a button and folds the lists that grow", async () => {
+  const at = new Date().toISOString(), live = { at, workers: {}, prs: {} }, many = n => Array.from({ length: n }, (_, k) => k + 1);
+  const dec = (k, o = {}) => ({ id: `D${k}`, status: "answered", text: `Text ${k}?`, answer: `Answer ${k}`, ...o });
+  const state = quiet({ refs: many(9).map(k => ({ label: `Doc ${k}`, href: `docs/${k}.md` })), log: many(12).map(k => `10:${String(60 - k)} · Event ${k}.`), decisions: [dec(0, { status: "watching" }), ...many(8).map(k => dec(k))] });
+  const shut = await drawPage(state, live);
+  assert.match(shut, /<button type="button" class="docs" data-open="docs" aria-expanded="false"[^>]*>.*?Docs 11<\/button>/);
+  assert.doesNotMatch(shut, /Documents this work follows/);
+  // What is folded is drawn too, in a part that is closed, so a press has something to unfold.
+  const folded = /<div class="unfold" id="[\w-]+"><div>.*?<\/div><\/div>(?=<button|<div class="prog"|<\/div>)/gs;
+  const ids = html => [...html.replace(folded, "").matchAll(/<b>(D\d)<\/b> Text/g)].map(m => m[1]).join(" "), events = html => [...html.replace(folded, "").matchAll(/<span>Event (\d+)\./g)].map(m => m[1]).join(" ");
+  assert.deepEqual([...shut.matchAll(/class="unfold" id="([\w-]+)"/g)].map(m => m[1]), ["docs", "docs-mini", "dec", "log"]);
+  assert.doesNotMatch(shut, /class="unfold open"/);
+  // The hub adds a decision at the end and a log line at the start: both lists show their newest five, and what is still open first.
+  assert.equal(ids(shut), "D0 D8 D7 D6 D5 D4");
+  assert.equal(events(shut), "1 2 3 4 5");
+  assert.match(shut, /data-open="dec" data-more="Show 3 earlier" aria-expanded="false" aria-controls="dec">Show 3 earlier<\/button>/);
+  assert.match(shut, /data-open="log" data-more="Show 7 earlier" aria-expanded="false" aria-controls="log">Show 7 earlier<\/button>/);
+  const open = await drawPage(state, live, ["docs", "dec", "log"]);
+  assert.deepEqual([...open.matchAll(/class="unfold open" id="([\w-]+)"/g)].map(m => m[1]), ["docs", "dec", "log"]);
+  assert.equal([...open.slice(0, open.indexOf('<div class="mini">')).matchAll(/<a href="[^"]+"[^>]*>Doc \d<\/a>/g)].length, 9);
+  assert.equal(ids(open), "D0 D8 D7 D6 D5 D4 D3 D2 D1");
+  assert.equal(events(open), many(12).join(" "));
+  assert.match(open, /data-open="log" data-more="Show 7 earlier" aria-expanded="true" aria-controls="log">Show fewer<\/button>/);
+  // Five or fewer need no button, and what the hub decided alone folds under its own heading.
+  assert.doesNotMatch(await drawPage(quiet({ log: ["10:00 · One."], decisions: many(5).map(k => dec(k)) }), live), /class="fold"/);
+  const high = await drawPage(quiet({ autonomy: "high", decisions: [...many(7).map(k => dec(k, { by: "hub" })), dec(8)] }), live);
+  assert.match(high, /data-open="dec-hub" data-more="Show 2 earlier" aria-expanded="false" aria-controls="dec-hub">Show 2 earlier<\/button>/);
+  assert.equal(ids(high), "D7 D6 D5 D4 D3 D8");
 });
 
 test("the preview dashboard's status block keeps one height per stage and says nothing when nothing is asked", () => {
@@ -50,9 +115,8 @@ test("the preview dashboard's status block keeps one height per stage and says n
   // A narrow window gives every stage a row of the shared grid; a wide one gives every stage a column of one row.
   assert.match(page, /\.stage \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/);
   assert.match(page, /@media \(min-width: 860px\) \{\n  \.stages \{ grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax\(0, 1fr\);/);
-  // The headline already says the developer has nothing to do, so no box repeats it.
-  assert.doesNotMatch(page, /calm/);
-  assert.match(page, /\.refs a \{ border: 1px solid var\(--line\);/);
+  // The to-do list says what there is to do, and its absence that there is nothing: no box or headline repeats either.
+  assert.doesNotMatch(page, /calm|headNone|headTodo|has nothing to do|할 일은 없/);
 });
 
 test("the preview walkthrough keeps its header in view and offers the way back as a tab, not a text link", () => {
@@ -68,20 +132,19 @@ test("the preview dashboard names the feature once and lines its reference lists
   const page = hub("templates/dashboard.html");
   // The header's first line names the feature, so the headline and the meta line do not repeat it.
   assert.match(page, /const cut = String\(S\.title\) \+ ": ", bare = headline\.startsWith\(cut\) \? headline\.slice\(cut\.length\) : headline;/);
-  // A headline that starts with the owner's name keeps it as written: only the all-merged sentence gets a capital.
-  assert.match(page, /const head = bare !== headline && merged === prs\.length && prs\.length \? bare\.charAt\(0\)\.toUpperCase\(\) \+ bare\.slice\(1\) : bare;/);
-  assert.match(page, /<h1>\$\{esc\(head\)\}<\/h1>/);
+  assert.match(page, /const head = bare\.charAt\(0\)\.toUpperCase\(\) \+ bare\.slice\(1\);/);
+  assert.match(page, /\$\{head \? `<h1>\$\{esc\(head\)\}<\/h1>` : ""\}/);
   assert.match(page, /meta: \(t, o, sha\) => `허브 → \$\{o\}/);
   assert.match(page, /meta: \(t, o, sha\) => `hub → \$\{o\}/);
   // The matrix's title is a title, and how to use it is a line below.
-  assert.match(page, /checkH: "Checkpoints per PR", checkHint: "Click a box to open the walkthrough or the PR"/);
-  assert.match(page, /\$\{band\("check", T\.checkH\)\}<p class="hint">\$\{T\.checkHint\}<\/p>/);
-  // Roster, decisions and log: a fixed first column, the answer on a line of its own, the time apart from the event.
-  for (const row of ['<li class="who">', '<li class="dec">', '<div class="ans">→ ', '<li class="logrow"><time>'])
+  assert.match(page, /checkH: "Steps per PR", checkHint: "Click a box to open the walkthrough or the PR"/);
+  assert.match(page, /\$\{sec\("check", T\.checkH, `<p class="hint">\$\{T\.checkHint\}<\/p>/);
+  // Decisions and log: the answer on a line of its own, the time apart from the event.
+  for (const row of ['<li class="dec">', '<div class="ans">→ ', '<li class="logrow"><time>'])
     assert.ok(page.includes(row), row);
   assert.match(page, /li\.logrow \{ display: grid; grid-template-columns: 3\.4em minmax\(0, 1fr\);/);
   const stable = read("skills/hub/templates/dashboard.html");
-  assert.doesNotMatch(stable, /checkHint|class="logrow"|class="who"/);
+  assert.doesNotMatch(stable, /checkHint|class="logrow"/);
 });
 
 test("each compaction hook sees only its own open hubs in the same repository", t => {
@@ -187,24 +250,124 @@ test("the preview sync lists an unanswered page request for a PR and drops it on
   assert.deepEqual(asked(walkItem()), {}, "a question is the hub's to answer");
 });
 
+// Runs the packaged dashboard's script once over a state and a live file; resolves what it drew. With `press`, it then presses
+// the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
+// `again`, it draws once more over the same two files.
+async function drawPage(state, live, press = [], again = false) {
+  const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
+  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener() {}, matchMedia: () => ({ matches: true }) };
+  ctx.window = ctx;
+  ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); },
+    getElementById: id => id === "app" ? app : panels[id] ||= { classList: { toggle(name, on) { panels[id][name] = on; } } },
+    head: { appendChild(el) {
+      const file = el.src.split("?")[0], v = file === "state.js" ? state : file === "live.js" ? live : undefined;
+      queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[file === "state.js" ? "HUB_STATE" : "HUB_LIVE"] = structuredClone(v); el.onload(); });
+    } } };
+  const vm = require("node:vm"), settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
+  vm.createContext(ctx);
+  vm.runInContext(hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
+  await settle();
+  if (again) ctx.render();
+  if (!press.length) return app.innerHTML;
+  const before = app.draws;
+  for (const open of press) {
+    const button = { dataset: { open, more: open.startsWith("docs") ? undefined : "more" }, setAttribute(k, v) { this[k] = v; }, closest: () => ({ scrollIntoView() {} }) };
+    for (const fn of clicks) fn({ target: { closest: sel => sel === "button[data-open]" ? button : null } });
+    assert.deepEqual([panels[open].open, button["aria-expanded"], button.textContent], [true, true, open.startsWith("docs") ? undefined : "Show fewer"], open);
+  }
+  assert.equal(app.draws, before, "a press draws nothing again");
+  live = { ...live, at: new Date(Date.parse(live.at) + 1000).toISOString() };
+  for (const fn of ticks) fn();
+  await settle();
+  assert.ok(app.draws > before, "the page drew again by itself");
+  return app.innerHTML;
+}
+
+// A headline counted the to-dos and a sentence named the first one, above a list whose tickets said both (2026-12-23).
+test("the preview dashboard says each to-do once, in its ticket, and shows the hub's sentence only when no ticket holds it", async () => {
+  const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: `Title ${id}`, status, phases: 3, base: "main", ...o });
+  const q = { id: "Q1", status: "open", text: "Default off?", options: ["off", "on"], recommend: "off" };
+  const page = (items, o = {}) => drawPage({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
+    lanes: [{ name: "Lane", countsAsPr: true, items }], ...o }, { at, workers: {}, prs: {} });
+  const asked = await page([own("A", "active")], { decisions: [q], ask: "Choose the default first." });
+  assert.match(asked, /<section class="sec" id="requests" aria-label="What Dev needs to do now · 1"><div class="rail-h">.*?To do<b>1<\/b><\/h2><\/div><div class="sec-b"><ol class="todo">/);
+  assert.doesNotMatch(asked, /<h1>|Choose the default first\./);
+  // Nothing to do: no headline, no list, no box.
+  assert.doesNotMatch(await page([own("A", "active")]), /<h1>|id="requests"/);
+  // A request that has no ticket is still shown, or the count would point at nothing.
+  assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
+  assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
+  // What a merge sets off stands in its ticket, beside the button.
+  assert.match(await page([own("G", "ready", { pr: 5, ext: "Merging starts the production deploy; the stage check is not done." })], { ask: "Hidden." }),
+    /<ol class="todo">.*Title G · <span>#5<\/span><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
+  assert.match(hub("references/dashboard.md"), /for a merge approval, what the merge sets off \(a deploy, a release, nothing\) and any required step not done or line `unknown`/);
+  // So a to-do that no status shows needs a ticket of its own: a decision for a stop-list step, a `needs` row for a message only the chat takes.
+  assert.match(hub("SKILL.md"), /it becomes a to-do for the developer \(an `open` decision with the reason in `text`, two `options`, and the step in `chat`: [^\n]*`ask` alone shows no ticket\)/);
+  assert.match(hub("references/claude-app.md"), /add one row to `needs` saying that any reply to the hub starts it \(`text` "Reply anything to the hub and N3 starts", `chat: true`\)/);
+  assert.match(hub("references/merging.md"), /in the message, in `ask`, and in the item's `ext`, which its ticket shows; never "merge\?" alone/);
+  const need = o => drawPage(quiet({ needs: [{ text: "Reply anything", ...o }] }), { at, workers: {}, prs: {}, answers: [], walk: { port: 4321, token: "a".repeat(32) } });
+  assert.match(await need({}), /Reply anything[^\n]*data-ans=/);
+  assert.match(await need({ chat: true }), /Reply anything/);
+  assert.doesNotMatch(await need({ chat: true }), /data-ans=/);
+});
+
+// Merged and waiting cards had the same grey stub, and working, reviewed, and waiting-for-you ones the same yellow
+// (2026-12-23): only a small word told them apart.
+test("each card of the preview dashboard names its state in a band, one kind per thing to know", async () => {
+  const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: id, status, phases: 3, base: "main", ...o }), diff = "a".repeat(40);
+  const items = [own("M", "merged"), own("T", "todo"), own("N", "todo"), own("A", "active"), own("P", "active"), own("R", "review"), own("C", "pr", { pr: 4 }),
+    own("W", "walk", { walkthrough: "W-w1" }), own("G", "ready", { pr: 5 }), own("H", "ready", { pr: 6, reviewedDiff: diff, mergeApproved: diff }),
+    own("S", "ready", { pr: 7, base: "feat/x" }), own("O", "pr", { pr: 8, walkPending: true }), own("B", "blocked")];
+  const live = { at, workers: { P: { state: "working", at, wait: "Allow push?" } }, discovered: { N: { path: "/w/n" } }, prs: {} };
+  const state = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [],
+    lanes: [{ name: "Lane", countsAsPr: true, items }, { name: "Theirs", countsAsPr: false, items: [own("X", "walk")] }], ...o });
+  const bands = html => Object.fromEntries([...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st"><svg [^>]*>.*?<\/svg>([^<]*)<span class="ln">(?:Lane|Theirs)<\/span><\/div>/g)].map(m => [m[2], `${m[1]}: ${m[3]}`]));
+  const low = await drawPage(state(), live);
+  assert.deepEqual(bands(low), { M: "done: Merged", T: "wait: Waiting", N: "work: Working", A: "work: Working", P: "you: Waiting for input", R: "check: In review", C: "check: PR open · CI",
+    W: "you: Walkthrough waiting", G: "you: Waiting for merge OK", H: "work: Hub carries on", S: "ready: Ready to merge", O: "soon: Needs walkthrough", B: "stop: Blocked", X: "soon: Walkthrough waiting" });
+  // At high the hub approves both: neither card asks the developer.
+  const high = bands(await drawPage(state({ autonomy: "high" }), live));
+  assert.deepEqual([high.W, high.G], ["work: Hub carries on", "work: Hub carries on"]);
+  // The bands say what they mean, so no legend repeats them, and every kind has an icon and a colour.
+  const page = hub("templates/dashboard.html");
+  assert.doesNotMatch(page, /legend/);
+  for (const kind of new Set([...Object.values(bands(low)).map(v => v.split(":")[0])])) {
+    assert.match(page, new RegExp(`\\.k-${kind}\\b[^{}]*\\{[^}]*--s: var\\(--`), `${kind} has a colour`);
+    assert.doesNotMatch(low, /<svg [^>]*>undefined/);
+  }
+  assert.doesNotMatch(page, /class="node s-/);
+  // The lane's name stands in each card's band, so no heading of its own repeats it above them.
+  assert.match(low, /id="i-X"><div class="st"><svg [^>]*>.*?<\/svg>Walkthrough waiting<span class="ln">Theirs<\/span><\/div>/);
+  assert.doesNotMatch(low, /class="lane-h"/);
+  assert.match(await drawPage(state({ flowSummary: "A then B" }), live), /<div class="lane-h">A then B<\/div>/);
+});
+
+// "Working now" and a list below it named the same four agents twice (2026-12-23).
+test("the preview dashboard lists each agent that still exists once", async () => {
+  const at = new Date().toISOString(), row = (item, tone, state) => ({ item, lane: "Lane", worktree: `wt-${item}`, tone, state });
+  const draw = (workers, live = {}) => drawPage(quiet({ workers }), { at, workers: {}, prs: {}, ...live });
+  const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot[^"]*"><\/span><(?:a|span) class="wn-id"[^>]*>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
+  // At work first, then one that rests, in the same list. One that is cleaned up is gone.
+  assert.deepEqual(rows(await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests"), row("A", "done", "Cleaned up")])), ["clay B Writing the tests", "idle C Waiting for the merge"]);
+  assert.doesNotMatch(await draw([row("C", "support", "Waiting for the merge")]), /Working now/);
+  // Nobody left: no empty list and no heading over nothing. One that just started counts.
+  for (const workers of [[], [row("A", "done", "Cleaned up")]]) assert.doesNotMatch(await draw(workers), /id="agents"/);
+  assert.deepEqual(rows(await draw([], { discovered: { N: { path: "/w/n" } } })), ["clay N Started · hub not updated"]);
+});
+
+// The section titles stand at the left and stay in view while their section scrolls (2026-12-23).
+test("each section of the preview dashboard has its title on a stub at the left that stays in view", async () => {
+  const at = new Date().toISOString(), page = hub("templates/dashboard.html");
+  const html = await drawPage(quiet({ workers: [{ item: "B", tone: "active", state: "Writing" }], decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, workers: {}, prs: {} });
+  assert.deepEqual([...html.matchAll(/<section class="sec"[^>]*><div class="rail-h"><i><\/i><i><\/i><h2><svg [^>]*>.*?<\/svg>(.*?)<\/h2><\/div><div class="sec-b">/g)].map(m => m[1].replace(/<[^>]*>/g, " ").trim()),
+    ["To do 1", "Work status", "Agents", "Work flow", "Steps per PR", "Decided so far", "Log"]);
+  assert.match(page, /\.rail-h h2 \{[^}]*position: sticky;/);
+});
+
 test("the preview dashboard says that an approval sent from the walkthrough page is with the hub", async () => {
-  const vm = require("node:vm");
-  const script = hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1];
-  const draw = async (lang, item, live, autonomy = "low") => {
-    const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {} };
-    ctx.window = ctx;
-    ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener() {},
-      head: { appendChild(el) {
-        const file = el.src.split("?")[0], v = file === "state.js" ? { ...walkState(item), lang, autonomy } : file === "live.js" ? live : undefined;
-        queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[file === "state.js" ? "HUB_STATE" : "HUB_LIVE"] = structuredClone(v); el.onload(); });
-      } } };
-    vm.createContext(ctx);
-    vm.runInContext(script, ctx);
-    for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
-    return app.innerHTML;
-  };
+  const draw = (lang, item, live, autonomy = "low") => drawPage({ ...walkState(item), lang, autonomy }, live);
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
-  const said = [/<small>Approval sent<\/small>/, /<span class="st">Approval sent<\/span>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
+  const said = [/<small>Approval sent<\/small>/, /<div class="st"><svg [^>]*>.*?<\/svg>Approval sent(?:<span class="ln">[^<]*<\/span>)?<\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
   const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
   assert.match(plain, /approve or ask in the hub chat/);
   for (const re of said) assert.doesNotMatch(plain, re);
@@ -212,7 +375,7 @@ test("the preview dashboard says that an approval sent from the walkthrough page
   for (const re of said) assert.match(asked, re);
   assert.doesNotMatch(asked, /approve or ask in the hub chat/);
   assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
-  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<span class="st">승인 보냄<\/span>/);
+  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<div class="st"><svg [^>]*>.*?<\/svg>승인 보냄(?:<span class="ln">[^<]*<\/span>)?<\/div>/);
   assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
   // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");

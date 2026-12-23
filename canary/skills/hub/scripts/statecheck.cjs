@@ -18,7 +18,8 @@
 //     a mergeApproved that is not the item's reviewedDiff;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
 //   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
-//     stop-list steps, and a merge approval whose mergeAsked is not the item's head;
+//     stop-list steps, a walkthrough without reviewedDiff or reviewHead, a merge approval without head;
+//   - a merge approval whose mergeAsked is not the item's head: a click cannot be told from one before your message;
 //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
 //     that does not start with window.HUB_STATE = {;
@@ -142,7 +143,8 @@ function standing(S, src) {
     for (const k of ["reviewedDiff", "walkDiff"]) {
       if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
     }
-    if (own.has(item) && item.status === "ready" && item.base === "main" && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.mergeApproved && item.mergeApproved === item.reviewedDiff) && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: the page shows no Merge button until the edit that goes with your approval message sets it`);
+    if (own.has(item) && item.status === "ready" && item.base === "main" && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.mergeApproved && item.mergeApproved === item.reviewedDiff) && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: set it in the edit that goes with your approval message (merging.md), so that a click on the Merge button counts as the answer to it${item.head ? "" : ". It has no head either, and the page shows no button without one"}`);
+    if (own.has(item) && item.status === "walk" && ["very-low", "low"].includes(S.autonomy || "low") && !item.pr && !item.walkApproved && !(item.reviewedDiff && item.reviewHead)) out.push(`warn: ${id}: it waits for the walkthrough approval without ${item.reviewedDiff ? "reviewHead" : "reviewedDiff"}: the page shows no Approve button until it is set`);
     if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
   }
   if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
