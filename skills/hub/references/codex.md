@@ -10,6 +10,14 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 - Never run a command that waits for the developer, such as a loop that watches for their decision in a page. A wait for the developer is the end of your turn: only that notifies them, and their decision, their click, or their message starts your next turn.
 - A process that a command leaves behind with `&` or `nohup` ends with that command. Start nothing that way. `sync.cjs --start` and the scripts that open a page put their process in a session of its own, so those live on.
 
+## The terminal's handle
+
+Orca knows this hub by the `ORCA_TERMINAL_HANDLE` of its terminal. Some Codex settings keep it from the commands you run, and every `orca orchestration` command then fails with `no_active_sender_terminal`, though the session runs in an Orca terminal.
+
+- `preflight.cjs` finds this and says so in a `missing:` line. When the line gives an `export`, do not relay it: start every command of this hub with that export, the preflight's next run included. That holds for the scripts of this skill, `sync.cjs --start`, and the reviewer's Orca command below too. After a compaction, run the preflight again to have the line back.
+- Take the handle from that line alone, never from a terminal list or another process: with another terminal's handle you would take that terminal's mail.
+- When the line asks to start Codex again instead, stop and give the developer that command.
+
 ## The sandbox
 
 Codex runs a command in its sandbox unless the session's settings or the developer let it run outside, and in there neither Orca nor GitHub answers, and the hub folder may be read-only.
@@ -56,7 +64,7 @@ The default reviewer ([review.md](review.md), "Who") is a subagent you start wit
 | `fork_turns` | `"none"`, always. The default, `all`, gives the reviewer this whole conversation, and one that has read your plan and your view of the code is not a fresh reviewer. With `all` the tool also refuses the next two fields |
 | `model`, `reasoning_effort` | your choice by [worker-model.md](worker-model.md), "The reviewer", among the models `codex debug models` lists. The tool says to set a model only when the user asks for one: this skill, which the developer invoked, asks for both |
 | `task_name` | `review_<id>_r<n>` in lowercase, such as `review_n1_r2` |
-| `message` | the brief of [review.md](review.md), its slots filled, with the line below added at its end |
+| `message` | the brief of [review.md](review.md), its slots filled, with the line below added at its end (with the export of "The terminal's handle" in front of its command, when this hub needs it) |
 
 ```text
 Right before you give that answer, whether or not you could write the file, run this one Orca command and no other: `orca orchestration send --to run:<runId> --type question --subject "<id>: review done" --body "The hub's own reviewer sent this, not a worker: it needs no reply. Its answer follows."`
