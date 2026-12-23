@@ -22,7 +22,7 @@ const COPILOT = { event: "dynamic", workflowName: "Copilot", status: "completed"
 const HOLDS = [
   [/^A command failed, other than `merge-tree` with exit 1 or the rules call$/, f => f.failed],
   [/^`gh run list` shows a run whose conclusion is `action_required`$/, f => f.runs.some(r => r.conclusion === "action_required")],
-  [/^`statusCheckRollup` has an entry that is not `EXPECTED`, or `gh run list` shows another run that is not completed, that failed, or whose event is not `dynamic`$/,
+  [/^`statusCheckRollup` has an entry that is not `EXPECTED`, or `gh run list` shows another run, Copilot's aside, that is not completed, that failed, or whose event is not `dynamic`$/,
     f => f.pr.statusCheckRollup.some(c => c.state !== "EXPECTED") || f.runs.some(r => r.status !== "completed" || r.conclusion === "failure" || r.event !== "dynamic")],
   [/^`merge-tree` exits 1$/, f => f.conflict],
   [/^A workflow runs for this PR, or the base is `main` and an app reported on earlier PRs$/, f => f.runsFor(f.pr.baseRefName) || (f.pr.baseRefName === "main" && f.apps)],
@@ -41,8 +41,11 @@ const CASES = {
   "a workflow run that waits for an approval": { workflow: FOR_ALL, runs: [{ event: "pull_request", status: "completed", conclusion: "action_required" }], is: "Waits for an approval" },
   "a run with no check yet": { workflow: FOR_ALL, runs: [{ event: "pull_request", status: "queued", conclusion: "" }], is: "CI started" },
   "Copilot's finished review in a repo with no workflow": { runs: [COPILOT], is: "No CI runs here" },
-  "Copilot's review while it still runs": { runs: [{ ...COPILOT, status: "in_progress", conclusion: "" }], is: "CI started" },
-  "a run of GitHub's own that failed and left no check": { runs: [{ ...COPILOT, conclusion: "failure" }], is: "CI started" },
+  "Copilot's review while it still runs": { runs: [{ ...COPILOT, workflowName: "Copilot code review", status: "in_progress", conclusion: "" }], is: "No CI runs here" },
+  "Copilot's review that failed": { runs: [{ ...COPILOT, conclusion: "failure" }], is: "No CI runs here" },
+  "a run of CodeQL's default setup that failed and left no check": { runs: [{ ...COPILOT, workflowName: "CodeQL", conclusion: "failure" }], is: "CI started" },
+  "a workflow that never starts, once the developer answered that no CI runs": { workflow: FOR_ALL, answered: true, is: "No CI runs here" },
+  "a run that waits for an approval in spite of that answer": { workflow: FOR_ALL, answered: true, runs: [{ event: "pull_request", status: "completed", conclusion: "action_required" }], is: "Waits for an approval" },
   "a workflow that is disabled": { workflow: FOR_ALL, disabled: true, is: "No CI runs here" },
   "a workflow with no file, CodeQL's default setup, on earlier pull requests": { apps: "workflow CodeQL\n", is: "Not started yet" },
   "the config of another CI service, before any pull request merged": { files: { ".circleci/config.yml": "version: 2.1\n" }, is: "Not started yet" },
@@ -79,7 +82,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, "gh"), GH, { mode: 0o755 });
     answer("pr-view", JSON.stringify({ baseRefName: base, headRefOid: S, mergeStateStatus: c.removes ? "BLOCKED" : "CLEAN", reviewDecision: "", statusCheckRollup: c.removes ? [{ __typename: "StatusContext", context: "test", state: "EXPECTED" }] : [] }));
     answer("run-list", JSON.stringify(c.runs || []));
-    answer("workflow-list", JSON.stringify([{ name: "CI", path: ".github/workflows/ci.yml", state: c.disabled ? "disabled_manually" : "active" }, { name: "CodeQL", path: "dynamic/github-code-scanning/codeql", state: "active" }]));
+    answer("workflow-list", JSON.stringify([{ name: "CI", path: ".github/workflows/ci.yml", state: c.disabled ? "disabled_manually" : "active" }, ...[["CodeQL", "github-code-scanning/codeql"], ["Copilot", "agents/copilot-pull-request-reviewer"], ["Copilot code review", "copilot-pull-request-reviewer/copilot-pull-request-reviewer"]].map(([name, p]) => ({ name, path: `dynamic/${p}`, state: "active" }))]));
     if (c.rules !== null) answer("api---paginate", JSON.stringify(c.rules || []));
     answer("pr-list", c.apps || "");
     const out = { failed: false }, slots = { "<repo path>": repo, "<n>": "2", "<base>": base, "<S>": S, "<owner>/<repo>": "acme/app" };
@@ -96,20 +99,25 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       const on = `${git(repo, "show", `${tree}:${f}`)}\n`.split(`  ${event}:\n`)[1], only = /^    branches: \[(.*)\]/.exec(on || "");
       return on !== undefined && (!only || only[1] === branch);
     });
-    return { ...out, pr: JSON.parse(out["gh pr view"] || "null"), runs: JSON.parse(out["gh run list"] || "[]"), doubt: names("<T>").some(f => !f.startsWith(".github/")) || JSON.parse(out["gh api --paginate"] || "[]").some(r => r.type === "workflows"),
+    return { ...out, pr: JSON.parse(out["gh pr view"] || "null"), runs: JSON.parse(out["gh run list"] || "[]").filter(r => !list.some(w => w.name === r.workflowName && /^dynamic\/(agents\/)?copilot-pull-request-reviewer/.test(w.path))),
+      doubt: names("<T>").some(f => !f.startsWith(".github/")) || JSON.parse(out["gh api --paginate"] || "[]").some(r => r.type === "workflows"),
       apps: (out["gh pr list"] || "").split("\n").some(l => l && (!l.startsWith("workflow ") || list.some(w => l === `workflow ${w.name}` && w.path.startsWith("dynamic/")))),
       runsFor: b => runsOn("pull_request", T, "<T>", b) || runsOn("pull_request_target", "origin/main", "origin/main", b) || runsOn("push", S, "<S>", "feat/b") };
   }
 
   for (const [name, c] of Object.entries(CASES))
     test(`${channel}: ${name}: ${c.is}`, t => {
-      assert.ok(commands.length >= 10 && rows.length === HOLDS.length, "no-ci.md has the commands and the table that tell the cases apart");
+      assert.ok(commands.length >= 10 && rows.length === HOLDS.length && rows.every(([says]) => HOLDS.some(([re]) => re.test(says))), "no-ci.md has the commands and the table that tell the cases apart");
       const f = facts(t, c), row = rows.find(([says]) => HOLDS.find(([re]) => re.test(says))[1](f));
-      assert.strictEqual(f.doubt && row[1] === "No CI runs here" ? "Not started yet" : row[1], c.is);
+      const read = f.doubt && row[1] === "No CI runs here" ? "Not started yet" : row[1];
+      assert.strictEqual(c.answered && ["Not started yet", "Runs after its parent"].includes(read) ? "No CI runs here" : read, c.is);
+      assert.match(which, /Copilot's code review is no CI, and its run never counts[^\n]*`dynamic\/agents\/copilot-pull-request-reviewer`[^\n]*`dynamic\/copilot-pull-request-reviewer\/`/);
       assert.match(which, /`pull_request` workflow from it, a `pull_request_target` workflow from `origin\/main`, and a `push` workflow from S/);
       assert.match(which, /`workflow <name>` that `gh workflow list` shows under a path that starts with `dynamic\/`/);
       assert.match(which, /In doubt[^\n]*`workflows`[^\n]*another CI service[^\n]*the case is \*\*Not started yet\*\*, never \*\*No CI runs here\*\*/);
     });
+
+  test(`${channel}: the statuses in state.js say that a ready item may have no CI`, () => assert.match(read("templates/state.js"), /ready \(CI green, or none runs, on the reviewed and approved code/));
 
   test(`${channel}: a worker whose pull request shows no check reports it, and never as green CI`, () => {
     const rule = line("references/worker-spec.md", "   NO CHECKS. ");
@@ -130,15 +138,16 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(none, /\*\*After `gh pr update-branch`\*\*[^\n]*`--timeout-ms 60000`[^\n]*run the checks on it yourself, at every level/);
     assert.match(none, /\*\*At `high`\*\*[^\n]*run protocol rule 5's commands yourself, once for each S[^\n]*One fails: send the worker/);
     assert.match(none, /\*\*A required check that never reports\*\*, also when other checks passed\.[^\n]*Below `high` the item is `ready` all the same, and the merge question names the check[^\n]*At `high` the item is `blocked`[^\n]*never `--admin` for a check/);
-    assert.match(none, /\*\*A required check that never reports\*\*[^\n]*merge queue[^\n]*in place of `--admin`/);
+    assert.match(none, /\*\*A required check that never reports\*\*[^\n]*One whose workflow or app does run for this PR is only late[^\n]*\*\*CI started\*\* or \*\*Not started yet\*\*[^\n]*merge queue[^\n]*in place of `--admin`/);
     assert.match(line("references/merging.md", "- No check in `statusCheckRollup`"), /`mergeStateStatus: BLOCKED`[^\n]*"A required check that never reports"/);
   });
 
   test(`${channel}: a check that has not started is waited for, and one that runs only after the parent merged comes before the merge question`, () => {
     assert.match(part("Not started yet"), /`gh pr close <n> && gh pr reopen <n>`[^\n]*checkswait\.cjs[^\n]*60 minutes after the reopening[^\n]*`blocked`/);
     assert.match(part("Runs after its parent"), /item `ready`[^\n]*Never ask for its merge[^\n]*decide again[^\n]*\*\*Not started yet\*\*[^\n]*needs green CI/);
-    // A developer's answer holds for the whole repo, or every later head waits the hour again.
-    assert.match(which, /^First look for an `answered` decision[^\n]*every PR and every head[^\n]*\*\*No CI runs here\*\*/m);
+    // A developer's answer holds for the whole repo, or every later head waits the hour again. A run that does show still counts.
+    assert.match(which, /`answered` decision says that no CI runs in this repo[^\n]*\*\*Not started yet\*\* and \*\*Runs after its parent\*\* are \*\*No CI runs here\*\*[^\n]*every other row holds/);
+    assert.match(part("Not started yet"), /`answered` decision[^\n]*with no `items`/);
     const others = part("The other cases");
     assert.match(others, /\*\*CI started\*\*: log the time[^\n]*still runs[^\n]*start the script again[^\n]*decide again[^\n]*60 minutes after that line[^\n]*`blocked`[^\n]*url/);
     assert.match(others, /\*\*Waits for an approval\*\*[^\n]*never approve it yourself, at any level[^\n]*`needs`/);

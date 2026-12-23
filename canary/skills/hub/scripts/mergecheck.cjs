@@ -170,7 +170,7 @@ if (forMerge) {
 const notes = [], note = (text, hold) => notes.push({ text, hold });
 if (!all.length) note(flag["--no-ci"] ? `no CI ran on #${it.pr} at ${S}: the merge question says so (no-ci.md, "No CI runs here")`
   : `no check has reported on #${it.pr} at ${S}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`, !flag["--no-ci"]);
-if (pr.mergeStateStatus === "BEHIND") note(`#${it.pr} is behind ${it.base}: ${forMerge ? `run gh pr update-branch ${it.pr} --repo ${name}, wait for green CI, and run this again for its new head` : "it needs a base update before the merge"}`, true);
+if (pr.mergeStateStatus === "BEHIND") note(`#${it.pr} is behind ${it.base}: ${forMerge ? `run gh pr update-branch ${it.pr} --repo ${name}, ${flag["--no-ci"] ? 'go on by no-ci.md, "No CI runs here"' : "wait for green CI"}, and run this again for its new head` : "it needs a base update before the merge"}`, true);
 else if (!["CLEAN", "HAS_HOOKS"].includes(pr.mergeStateStatus)) note(`GitHub cannot merge #${it.pr} as it is: mergeStateStatus is ${pr.mergeStateStatus}`, !(admin && pr.mergeStateStatus === "BLOCKED"));
 if (!["APPROVED", ""].includes(pr.reviewDecision)) note(`#${it.pr} has no approving review on GitHub: reviewDecision is ${pr.reviewDecision}`, !admin);
 // Built on its branch, directly or not, as merging.md's stack recipe records them: for each branch in turn, the items of

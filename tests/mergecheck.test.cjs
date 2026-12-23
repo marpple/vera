@@ -371,6 +371,9 @@ test("a pull request with no check gets a merge line only when the hub says that
   h.gh({ statusCheckRollup: [{ __typename: "StatusContext", context: "test", state: "EXPECTED" }] });
   refused(merge(), /still runs: test$/);
   okWith(merge("--no-ci"), none, line);
+  // An updated branch waits for no CI where none runs.
+  h.gh({ statusCheckRollup: [], mergeStateStatus: "BEHIND" });
+  okWith(merge("--no-ci"), none, "note: #41 is behind main: run gh pr update-branch 41 --repo acme/app, go on by no-ci.md, \"No CI runs here\", and run this again for its new head");
   // A required check that never reports: GitHub holds the merge, and --no-ci is no bypass.
   h.gh({ statusCheckRollup: [], mergeStateStatus: "BLOCKED" });
   okWith(merge("--no-ci"), none, "note: GitHub cannot merge #41 as it is: mergeStateStatus is BLOCKED");
