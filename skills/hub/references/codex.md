@@ -46,6 +46,7 @@ text(r);
 
 - Keep the first line: it holds the call open until the answer. Without it `exec` returns after 30 s with a cell id while the prompt still stands: `wait` on that cell, and never ask again beside it.
 - `question` may hold several lines, so what the developer needs for the answer goes there. `header` is at most 12 characters, and every option has a description. Four options work, although the tool asks for two or three, and the options keep the order this skill gives them, the level question's too. Add no "Other": the prompt adds "None of the above" with room for a note.
+- `r` is a string that holds JSON, not an object. Print it whole: `r.answers` is `undefined`, and an answer read that way is lost, so the developer would be asked twice.
 - The answer is the option's label. A `user_note:` beside it holds the developer's own words, and they decide. "None of the above" without a note is an unclear answer.
 - An interrupted prompt (`aborted by user`) is no answer. The question is still open: ask it again in the next turn the developer starts, not in one that worker mail starts.
 - Codex tells you to assume rather than ask, and to ask for a required answer in plain text. The developer invoked this skill to be asked these questions, so ask them in the prompt.
