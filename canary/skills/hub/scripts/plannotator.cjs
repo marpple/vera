@@ -79,7 +79,8 @@ const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.
 // session's mark; "other" when ps shows something else (after a reboot the pid can belong to another program); "gone".
 // Without ps to ask (a sandbox can refuse it), "page" when the page still answers as this session's: it counts as open,
 // but it is only asked to end through its page, never signalled. "unsure" when the page does not answer either: the process
-// runs, and this command, in a sandbox for one, cannot see whose it is.
+// runs, and this command, in a sandbox for one, cannot see whose it is. A machine that has no ps at all is never unsure,
+// or a page that is gone would stay there for good.
 async function whose(s) {
   if (!alive(s.pid)) return "gone";
   const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env: PS_ENV });
@@ -89,7 +90,7 @@ async function whose(s) {
     return cmd.includes("plannotator") && cmd.includes(s.mark.normalize("NFC")) ? "ours" : "other";
   }
   const own = await s.shows();
-  return own ? "page" : own === null ? "unsure" : "other";
+  return own ? "page" : own === null && !(r.error && r.error.code === "ENOENT") ? "unsure" : "other";
 }
 const isOpen = async s => ["ours", "page"].includes(await whose(s));
 

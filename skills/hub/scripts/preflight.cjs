@@ -43,12 +43,14 @@ const OUTSIDE = "this ran inside Codex's sandbox: run it again outside the sandb
 // terminal or serves several sessions: a shared Codex server holds the handle of the tab that started it, and a hub that
 // used it would take that tab's mail. A handle that is set already is compared too: a session resumed in another terminal
 // still has the export of the first one in its conversation.
+// A server is known by its own name or by codex's subcommand, after options and their values, never by a word of a path.
+const SERVER = /^\S*(app-server|exec-server|remote-control)(\s|$)|(^|[\s\/])codex(\s+-\S+(\s+[^-\s]\S*)?)*\s+(app-server|exec-server|remote-control)(\s|$)/;
 function codexTerminal() {
   const ps = (...a) => { const r = run("ps", a); return r.ok ? r.out.trim() : ""; };
   let pid = process.ppid;
   for (let i = 0; i < 12 && pid > 1; i++) {
     const [, parent, tty, command] = ps("ww", "-o", "ppid=,tty=,command=", "-p", String(pid)).match(/^(\d+)\s+(\S+)\s+([^]*)$/) || [];
-    if (!parent || /[\s\/-](app-server|exec-server|remote-control)(\s|$)/.test(command)) return null;
+    if (!parent || SERVER.test(command)) return null;
     const all = ps("eww", "-o", "command=", "-p", String(pid)); // the command, then its environment
     const handle = all.startsWith(command) && all.slice(command.length).match(/\sORCA_TERMINAL_HANDLE=(term_[\w-]+)(?=\s|$)/);
     if (handle) return /^\?+$/.test(tty) ? null : handle[1];
@@ -87,7 +89,9 @@ if (RUNTIME === "claude-app") {
     }
     const skill = run("orca", ["skills", "get", "orchestration"]);
     if (!skill.ok) missing.push(`the Orca orchestration skill is not available — run: orca skills install --skill orchestration`);
-    if (process.env.CODEX_THREAD_ID) {
+    // An Orca chat has no terminal: Orca knows it by its session, or by a token when several chats share one process.
+    const chat = process.env.ORCA_AGENT_SESSION_ID || process.env.ORCA_AGENT_SESSION_TOOL_TOKEN;
+    if (process.env.CODEX_THREAD_ID && !chat) {
       const set = process.env.ORCA_TERMINAL_HANDLE, handle = codexTerminal();
       const what = set ? `the ORCA_TERMINAL_HANDLE of this terminal: ${set} is another terminal's` : "ORCA_TERMINAL_HANDLE, which Codex's shell_environment_policy keeps from the commands it runs";
       if (handle && handle !== set) missing.push(`${what} — start every command of this hub with: export ORCA_TERMINAL_HANDLE=${handle};`);

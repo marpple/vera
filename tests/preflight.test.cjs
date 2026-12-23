@@ -174,6 +174,7 @@ test("in Codex without the terminal's handle: gives the export, and nothing else
 test("in Codex with the handle, and outside Codex without it: nothing is missing", () => {
   assert.strictEqual(run({}, { ...IN_CODEX, ORCA_TERMINAL_HANDLE: "term_ab12-cd" }).code, 0);
   assert.strictEqual(run().code, 0);
+  for (const k of ["ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_TOOL_TOKEN"]) assert.strictEqual(run({}, { ...IN_CODEX, [k]: "s1" }).code, 0, "an Orca chat has no terminal handle");
 });
 
 // A session resumed in another terminal still has the first one's export in its conversation, and would take its mail.
@@ -184,12 +185,20 @@ test("in Codex with another terminal's handle: gives this terminal's", () => {
   assert.strictEqual(run(above({ tty: "??", command: "codex app-server", env: HANDLE }), { ...IN_CODEX, ORCA_TERMINAL_HANDLE: "term_set" }).code, 0, "one that cannot be compared stays");
 });
 
+test("a folder or a prompt that names a server is not one", () => {
+  for (const command of ["codex --cd /w/remote-control", "codex -C /w/app-server resume", "codex fix the app-server please"]) {
+    const r = run(above({ tty: "ttys025", command, env: HANDLE }), IN_CODEX);
+    assert.ok(r.lines.length === 1 && r.lines[0].endsWith("export ORCA_TERMINAL_HANDLE=term_ab12-cd;"), `${command}: ${r.lines}`);
+  }
+});
+
 test("a handle that may be another terminal's is not given: the developer starts Codex again", () => {
   const cases = {
     "a shared Codex server": { tty: "ttys025", command: "codex app-server --listen unix://", env: HANDLE },
     "a server under a name of its own": { tty: "ttys025", command: "/opt/bin/codex-app-server --listen unix://", env: HANDLE },
     "an exec server": { tty: "ttys025", command: "codex exec-server", env: HANDLE },
     "a remote control server": { tty: "ttys025", command: "codex -c a=b remote-control", env: HANDLE },
+    "a server started by node": { tty: "ttys025", command: "node /opt/bin/codex --search app-server", env: HANDLE },
     "a process without a terminal": { tty: "??", command: "codex", env: HANDLE },
     "a prompt that names a handle": { tty: "ttys025", command: "codex use ORCA_TERMINAL_HANDLE=term_other now", env: "A=b" },
     "no handle at all": { tty: "ttys025", command: "codex", env: "A=b" },

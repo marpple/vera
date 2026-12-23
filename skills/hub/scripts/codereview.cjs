@@ -25,9 +25,9 @@
 //   "annotated: unit <n>"                    they want changes
 //   "pending: unit <n>, ..."                 no decision yet; an open page stays open
 //   "closed: unit <n>, ..."                  the page ended without a decision, which is not an approval
-//   "changed: unit <n>, ..."                 the worktree changed after it was shown: not approved, run start again
+//   "changed: unit <n>, ..."                 the worktree changed after it was shown or held: not approved, run start again
 //   "held: unit <n>, ..."                    void set it aside: the developer took it back, or asked to wait, in the chat
-// with "message:" and the page's text after approved and annotated when there is one. stop ends an open page.
+// with "message:" and what they wrote in the page after it, when there is something. stop ends an open page.
 // check prints "ok: <n> commits, each approved", or one "unapproved: <sha> <subject>" per commit of the branch that the
 // developer did not approve and exits 1. A commit counts as approved when its tree was approved, or when its
 // changed-lines hash was (templates/diffhash.cjs), which a rebase without a conflict keeps. accept records the commits
@@ -181,6 +181,8 @@ async function sessionId(url) {
 // The mark is a token of plain letters on the page process's command line: ps may escape the other characters of a path.
 const session = (s, u) => ({ pid: u.pid, mark: u.token || s.result(u.n), url: u.url, shows: async () => { const id = u.session ? await sessionId(u.url) : null; return id && id === u.session; } });
 const isOpen = async (s, u) => !!u.pid && pn.isOpen(session(s, u));
+const unsure = async (s, u) => !!u.pid && await pn.whose(session(s, u)) === "unsure"; // still there, and not to be seen from here
+const OUTSIDE = "page may still be open, but this command cannot reach it: run it again outside the sandbox";
 
 // Ends a unit's page. The .ended file tells the process behind the page that the hub did it and needs no message.
 async function endPage(s, u) {
@@ -199,9 +201,9 @@ const same = (a, b) => a.head === b.head && a.tree === b.tree;
 function said(u) {
   if (u.state === "approved") return [`approved: unit ${u.n}`, `commit: ${u.tree}`, ...words(u)];
   if (u.state === "annotated") return [`annotated: unit ${u.n}`, ...words(u)];
-  if (u.state === "changed") return [`changed: unit ${u.n}, the worktree changed after it was shown, so nothing is approved: run start again`];
+  if (u.state === "changed") return [`changed: unit ${u.n}, the worktree changed after it was shown, so nothing is approved: run start again`, ...words(u)];
   if (u.state === "closed") return [`closed: unit ${u.n}, the page ended without a decision, which is not an approval`];
-  if (u.state === "held") return [`held: unit ${u.n}, the developer took it back or asked to wait in the chat, so nothing is approved`];
+  if (u.state === "held") return [`held: unit ${u.n}, the developer took it back or asked to wait in the chat, so nothing is approved`, ...words(u)];
   return [`pending: unit ${u.n}, ${u.url ? "the page is still open with no decision yet" : "shown in the chat with no answer recorded yet"}`];
 }
 
@@ -209,7 +211,7 @@ function said(u) {
 function approveUnit(s, u, message) {
   let now = null;
   try { now = snapshot(s, u.worktree); } catch (e) { refuse(e.message); }
-  Object.assign(u, same(now, u) ? { state: "approved", message } : { state: "changed" });
+  Object.assign(u, same(now, u) ? { state: "approved", message } : { state: "changed", message });
   s.save();
 }
 
@@ -232,6 +234,7 @@ async function start(hub, item, wtArg, opt) {
     settle(s, last);
     if (last.state === "shown" && last.url && !opt.chat && same(last, now) && await isOpen(s, last)) return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
     if (last.state === "shown") {
+      if (await unsure(s, last)) refuse(`unit ${last.n}'s ${OUTSIDE}`);
       if (!await endPage(s, last)) refuse(`unit ${last.n}'s page did not end when asked: ask the developer to close it, then run start again`);
       if (!settle(s, last)) { last.state = "closed"; s.save(); }
     }
@@ -290,16 +293,25 @@ function page(bin, result, wt, title, item, run) {
   });
 }
 
+// The decision of a unit recorded as closed whose page gave one since; a dismissal is what closed already says.
+function late(s, u) {
+  const d = u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n)) ? decisionOf(s, u.n) : null;
+  return !!d && d.decision !== "dismissed";
+}
+
 async function read(hub, item) {
   const s = store(hub, item), u = s.last;
   if (!u) return [`nothing: no change of ${item} was shown yet`];
   // A page this script took for closed (it could not see the process) may still have given a decision since.
-  if (u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n))) settle(s, u);
+  if (late(s, u)) settle(s, u);
+  // Held, and the worker changed it since: what the developer took back is gone, and nobody has seen the new change.
+  if (u.state === "held") { try { if (!same(snapshot(s, u.worktree), u)) { u.state = "changed"; s.save(); } } catch { /* its worktree is gone */ } }
   if (u.state !== "shown" || !u.url) return said(u);
   const until = Date.now() + GRACE_MS;
   let open = true;
   while (!settle(s, u)) {
     if (!open || Date.now() >= until) {
+      if (!open && await unsure(s, u)) return [`pending: unit ${u.n}, its ${OUTSIDE}`];
       if (!open) { u.state = "closed"; s.save(); }
       break;
     }
@@ -313,17 +325,22 @@ async function approve(hub, item) {
   const s = store(hub, item), u = s.last;
   if (!u) refuse(`no change of ${item} was shown yet`);
   if (u.state === "shown") {
+    if (await unsure(s, u)) refuse(`unit ${u.n}'s ${OUTSIDE}`);
     const ended = await endPage(s, u);
     const d = decisionOf(s, u.n);
     if (d && d.decision !== "dismissed") { settle(s, u); return said(u); }
     if (!ended) refuse(`unit ${u.n}'s page did not end when asked: ask the developer to close it`);
   }
   // A page this script took for closed may have given a decision since: that one counts, as in read.
-  const late = u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n)) ? decisionOf(s, u.n) : null;
-  if (late && late.decision !== "dismissed") { settle(s, u); return said(u); }
+  if (late(s, u)) { settle(s, u); return said(u); }
   if (u.state === "annotated") refuse(`unit ${u.n} was annotated: its change is shown again first`);
-  if (["shown", "closed", "held"].includes(u.state)) approveUnit(s, u, "");
+  if (["shown", "closed", "held"].includes(u.state)) approveUnit(s, u, u.message || "");
   return said(u);
+}
+
+// Did the worker commit what the unit showed?
+function committed(u) {
+  try { return git(u.worktree, ["log", "--format=%T", `${u.head}..HEAD`]).split("\n").includes(u.tree); } catch { return false; }
 }
 
 // The developer's chat message beats Approve in the page (approvals.md): the last unit stops counting as approved, for read
@@ -331,8 +348,9 @@ async function approve(hub, item) {
 async function setAside(hub, item) {
   const s = store(hub, item), u = s.last;
   if (!u) refuse(`no change of ${item} was shown yet`);
-  const ended = u.state !== "shown" || await endPage(s, u);
-  if (u.state === "shown") settle(s, u);
+  if (u.state === "approved" && committed(u)) refuse(`unit ${u.n} is committed already, so there is nothing to take back: what they want changed is a change to the item`);
+  const ended = u.state !== "shown" || (!await unsure(s, u) && await endPage(s, u));
+  if (u.state === "shown" || late(s, u)) settle(s, u);
   if (u.state === "annotated") return said(u);
   u.state = "held";
   s.save();
@@ -346,7 +364,9 @@ async function stop(hub, item) {
   for (const id of items) {
     const line = await locked(hub, id, async () => {
       const s = store(hub, id), u = s.last;
-      if (!u || u.state !== "shown" || !u.url || !await isOpen(s, u)) return null;
+      if (!u || u.state !== "shown" || !u.url) return null;
+      if (await unsure(s, u)) return `still open: ${id} unit ${u.n}'s ${OUTSIDE}`;
+      if (!await isOpen(s, u)) return null;
       const ended = await endPage(s, u);
       const d = decisionOf(s, u.n);
       if (d && d.decision !== "dismissed") return `decided: ${id} unit ${u.n} has a decision; run read`;
