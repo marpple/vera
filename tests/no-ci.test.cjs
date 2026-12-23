@@ -1,0 +1,154 @@
+"use strict";
+// Keeps true: where no check runs on a pull request, its item still goes from the worker's report to the merge, and "no
+// checks" is never read as "CI passed". references/no-ci.md alone says what no checks means. Each case is played by its text,
+// in both channels: its commands run in a real repo with a fake `gh`, and the first row of its table that holds is the case.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
+
+const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+// `gh <a> <b> ...` answers with the file <a>-<b> beside it, and fails as gh does when there is none.
+const GH = '#!/bin/sh\nf="$(dirname "$0")/$1-$2"\n[ -f "$f" ] || { echo "error connecting to api.github.com" >&2; exit 1; }\ncat "$f"\n';
+const FOR_MAIN = "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\n", FOR_ALL = "on:\n  pull_request:\n";
+
+// What each condition of the table asks of the facts, by words of its text: a row that no entry reads fails the case.
+const HOLDS = [
+  [/^A command failed, other than `merge-tree` with exit 1$/, f => f.failed],
+  [/^`gh run list` shows a run whose conclusion is `action_required`$/, f => f.runs.some(r => r.conclusion === "action_required")],
+  [/^`statusCheckRollup` has an entry that is not `EXPECTED`, or `gh run list` shows any other run$/, f => f.pr.statusCheckRollup.some(c => c.state !== "EXPECTED") || f.runs.length],
+  [/^`merge-tree` exits 1$/, f => f.conflict],
+  [/^A workflow runs for this PR, or the base is `main` and an app reported on earlier PRs$/, f => f.runsFor(f.pr.baseRefName) || (f.pr.baseRefName === "main" && f.apps)],
+  [/^The base is another PR's branch, and a workflow would run if it were `main`, or an app reported on earlier PRs$/, f => f.pr.baseRefName !== "main" && (f.runsFor("main") || f.apps)],
+  [/^None of these$/, () => true],
+];
+
+const CASES = {
+  "a repo with no workflow": { is: "No CI runs here" },
+  "a stacked pull request in a repo with no workflow": { base: "feat/a", is: "No CI runs here" },
+  "a stacked pull request whose workflow runs only for main": { workflow: FOR_MAIN, base: "feat/a", is: "Runs after its parent" },
+  "the same pull request once its base is main": { workflow: FOR_MAIN, is: "Not started yet" },
+  "a workflow for this pull request that has not started": { workflow: FOR_ALL, base: "feat/a", is: "Not started yet" },
+  "a check that an app reports on pull requests into main": { apps: "vercel\n", is: "Not started yet" },
+  "a pull request that removes the only workflow, whose check main requires": { workflow: FOR_ALL, removes: true, is: "No CI runs here" },
+  "a workflow run that waits for an approval": { workflow: FOR_ALL, runs: [{ status: "completed", conclusion: "action_required" }], is: "Waits for an approval" },
+  "a run with no check yet": { workflow: FOR_ALL, runs: [{ status: "queued", conclusion: "" }], is: "CI started" },
+  "a conflict with the base": { workflow: FOR_ALL, conflict: true, is: "Conflict" },
+  "a gh that fails": { down: true, is: "Not known" },
+};
+
+for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]]) {
+  const read = file => { try { return fs.readFileSync(path.join(__dirname, "..", folder, file), "utf8"); } catch { return ""; } };
+  const doc = read("references/no-ci.md"), part = title => (doc.split(`\n## ${title}\n`)[1] || "").split("\n## ")[0];
+  const which = part("Which case it is"), commands = (which.match(/```bash\n([\s\S]*?)```/) || ["", ""])[1].trim().split("\n").filter(Boolean);
+  const rows = [...which.matchAll(/^\| (.+) \| \*\*(.+)\*\* \|$/gm)].map(m => [m[1], m[2]]);
+  const line = (file, start) => read(file).split("\n").find(l => l.includes(start)) || "";
+
+  // The facts of one case, from the commands of the text alone.
+  function facts(t, c) {
+    const top = fs.mkdtempSync(path.join(os.tmpdir(), "no-ci-")), repo = path.join(top, "repo"), bin = path.join(top, "bin"), base = c.base || "main";
+    t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+    const commit = (name, files) => { for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), text); } git(repo, "add", "-A"); git(repo, "commit", "-qm", name); };
+    git(top, "init", "-q", "--bare", "-b", "main", "origin");
+    git(top, "clone", "-q", "origin", repo); git(repo, "checkout", "-qB", "main");
+    commit("main", { "app.txt": "1\n", ...c.workflow && { ".github/workflows/ci.yml": c.workflow } });
+    git(repo, "push", "-q", "origin", "main", "main:feat/a"); git(repo, "checkout", "-qb", "feat/b");
+    if (c.removes) fs.rmSync(path.join(repo, ".github"), { recursive: true });
+    commit("b", { "app.txt": "1 of b\n" });
+    const S = git(repo, "rev-parse", "HEAD");
+    if (c.conflict) { git(repo, "checkout", "-q", "main"); commit("main moved", { "app.txt": "1 of main\n" }); }
+    git(repo, "push", "-q", "origin", "main", "feat/b");
+    const answer = (name, text) => c.down || fs.writeFileSync(path.join(bin, name), text);
+    fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, "gh"), GH, { mode: 0o755 });
+    answer("pr-view", JSON.stringify({ baseRefName: base, headRefOid: S, mergeStateStatus: c.removes ? "BLOCKED" : "CLEAN", reviewDecision: "", statusCheckRollup: c.removes ? [{ __typename: "StatusContext", context: "test", state: "EXPECTED" }] : [] }));
+    answer("run-list", JSON.stringify(c.runs || []));
+    answer("pr-list", c.apps || "");
+    const out = { failed: false }, slots = { "<repo path>": repo, "<n>": "2", "<base>": base, "<S>": S };
+    for (const command of commands) {
+      const name = command.match(/gh \w+ \w+|git -C <repo path> [\w-]+/)[0].replace("git -C <repo path> ", "");
+      const r = spawnSync("sh", ["-c", Object.entries({ ...slots, "<T>": (out["merge-tree"] || "").split("\n")[0] }).reduce((s, [slot, v]) => s.replaceAll(slot, v), command)],
+        { cwd: repo, env: { ...env, PATH: `${bin}${path.delimiter}${env.PATH}` }, encoding: "utf8" });
+      out[name] = r.stdout;
+      if (name === "merge-tree" && r.status === 1) out.conflict = true; else if (r.status !== 0) out.failed = true;
+    }
+    const files = (out["ls-tree"] || "").split("\n").filter(Boolean).map(f => git(repo, "show", `${out["merge-tree"].split("\n")[0]}:${f}`));
+    return { ...out, pr: JSON.parse(out["gh pr view"] || "null"), runs: JSON.parse(out["gh run list"] || "[]"), apps: (out["gh pr list"] || "").trim(),
+      runsFor: b => files.some(text => { const on = text.split("pull_request:")[1]; return on !== undefined && (!/branches:/.test(on) || on.includes(`[${b}]`)); }) };
+  }
+
+  for (const [name, c] of Object.entries(CASES))
+    test(`${channel}: ${name}: ${c.is}`, t => {
+      assert.ok(commands.length >= 6 && rows.length === HOLDS.length, "no-ci.md has the commands and the table that tell the cases apart");
+      const f = facts(t, c), row = rows.find(([says]) => HOLDS.find(([re]) => re.test(says))[1](f));
+      assert.strictEqual(row[1], c.is);
+      assert.match(which, /`pull_request_target` workflow comes from the base/);
+      assert.match(which, /In doubt[^\n]*the case is \*\*Not started yet\*\*, never \*\*No CI runs here\*\*/);
+    });
+
+  test(`${channel}: a worker whose pull request shows no check reports it, and never as green CI`, () => {
+    const rule = line("references/worker-spec.md", "   NO CHECKS. ");
+    assert.match(rule, /still says "no checks reported" 5 minutes after the push/);
+    assert.match(rule, /In every rule that waits for green CI, push nothing for it and send that rule's worker_done, `--outcome succeeded`, with "CI: no checks reported at <head SHA>"/);
+    assert.match(rule, /never write that CI passed, and send no `ci-green`/);
+    assert.match(rule, /fails for another reason[^\n]*"CI: not known" with the error/);
+  });
+
+  test(`${channel}: where no CI runs, the worker's verification or the hub's own run takes its place, and everyone reads that none ran`, () => {
+    const none = part("No CI runs here");
+    assert.match(none, /done by its worker's verification[^\n]*protocol rule 5's commands[^\n]*at S[^\n]*"After a green worker_done"/);
+    assert.match(none, /Only in this case do you pass `--no-ci` to `mergecheck\.cjs`/);
+    assert.match(none, /never "CI passed"[^\n]*every message, log line, and card[^\n]*the final report/);
+    assert.match(none, /`phases` stay 6/);
+    assert.match(none, /\*\*Below `high`\*\*[^\n]*the merge question[^\n]*"No CI ran on N1 \(#41\)/);
+    // An update made by GitHub gives a head that no worker verified.
+    assert.match(none, /\*\*After `gh pr update-branch`\*\*[^\n]*`--timeout-ms 60000`[^\n]*run the checks on it yourself, at every level/);
+    assert.match(none, /\*\*At `high`\*\*[^\n]*run protocol rule 5's commands yourself, once for each S[^\n]*One fails: send the worker/);
+    assert.match(none, /\*\*A required check that never reports\.\*\*[^\n]*Below `high` the item is `ready` all the same, and the merge question names the check[^\n]*At `high` the item is `blocked`[^\n]*never `--admin` for a check/);
+  });
+
+  test(`${channel}: a check that has not started is waited for, and one that runs only after the parent merged comes before the merge question`, () => {
+    assert.match(part("Not started yet"), /`gh pr close <n> && gh pr reopen <n>`[^\n]*checkswait\.cjs[^\n]*60 minutes after the reopening[^\n]*`blocked`/);
+    assert.match(part("Runs after its parent"), /item `ready`[^\n]*Never ask for its merge[^\n]*decide again[^\n]*\*\*Not started yet\*\*[^\n]*needs green CI/);
+    const others = part("The other cases");
+    assert.match(others, /\*\*Waits for an approval\*\*[^\n]*never approve it yourself, at any level[^\n]*`needs`/);
+    assert.match(others, /\*\*Conflict\*\*[^\n]*rebase/);
+    assert.match(others, /\*\*Not known\*\*[^\n]*says nothing about CI[^\n]*second failure in a row[^\n]*`blocked`/);
+  });
+
+  // Every line of the instructions that waits for green CI, or for a green worker_done, names no-ci.md, except these.
+  const ELSEWHERE = [
+    ["SKILL.md", "| Merge | the developer approves each", "the summary of merging.md, \"At High\""],
+    ["SKILL.md", "**After a green worker_done**", "the heading: its step 2 names it"],
+    ["SKILL.md", "| Asking \"merge?\"", "CI is not a step the repo requires"],
+    ["references/merging.md", "A PR that passed its review on green CI", "CI is not a step the repo requires"],
+    ["references/merging.md", "A step is done only when the developer says so", "CI is not a step the repo requires"],
+    ["references/splitting.md", "- **The cap**", "it names the rule on what can start above it"],
+    ["references/splitting.md", "| Base | W2 |", "an example"],
+    ["references/upgrade.md", "   - When it prints anything else", "it names SKILL.md, \"After a green worker_done\""],
+    ["references/walkthrough.md", "- **Approved**", "it names SKILL.md, \"After a green worker_done\""],
+  ];
+  test(`${channel}: every place that waits for green CI sends the hub to no-ci.md`, () => {
+    const files = ["SKILL.md", ...fs.readdirSync(path.join(__dirname, "..", folder, "references")).map(f => `references/${f}`)].filter(f => !/\/(no-ci|worker-spec)\.md$/.test(f));
+    const waits = files.flatMap(f => read(f).split("\n").filter(l => /green CI|CI is green|green `?worker_done|green parent/.test(l) && !l.includes("no-ci.md")).map(l => [f, l]));
+    assert.deepStrictEqual(waits.filter(([f, l]) => !ELSEWHERE.some(([file, start]) => file === f && l.startsWith(start))).map(([f, l]) => `${f}: ${l.slice(0, 80)}`), []);
+    const PLACES = [["SKILL.md", "| `worker_done` succeeded, first report"], ["SKILL.md", "| `worker_done` succeeded, follow-up"], ["SKILL.md", "2. Compute the changed-lines hash at the pushed head"],
+      ["references/splitting.md", "- An item **can start**"], ["references/review.md", "a green `worker_done` at this head"], ["references/cleanup.md", "Final report per item"],
+      ["references/merging.md", "Ask for approval only for an item"], ["references/merging.md", "- No check in `statusCheckRollup`, or only `EXPECTED` ones"], ["references/merging.md", "says no check has reported yet"], ["references/merging.md", "the preflight passing on green CI"]];
+    assert.deepStrictEqual(PLACES.filter(([f, words]) => !/no-ci\.md/.test(line(f, words))), []);
+  });
+
+  // #215 and #230 of this repo merged with a cancelled run of a required check beside a newer one that passed.
+  test(`${channel}: a cancelled run holds the merge only while it is the newest of its check`, () => {
+    const rule = line("references/merging.md", "`gh run rerun <run-id>`");
+    assert.match(rule, /The newest run of a check counts\. A required check whose newest run is `CANCELLED` blocks the merge[^\n]*An older cancelled run beside a newer one that passed blocks nothing: leave it\./);
+  });
+
+  test(`${channel}: walkthrough.md gives the hub the count command that it gives the worker`, () => {
+    const counts = [...read("references/walkthrough.md").matchAll(/`(git diff --numstat [^`]+)`/g)].map(m => m[1]);
+    assert.deepStrictEqual(counts, [counts[0], counts[0]]);
+  });
+}

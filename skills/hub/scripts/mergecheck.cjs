@@ -2,7 +2,7 @@
 "use strict";
 // The merge preflight of one item as one command: is the commit about to be merged the one that was reviewed?
 //   node <this skill's folder>/scripts/mergecheck.cjs <hub folder> <item-id> <repo path>
-//     [--for-merge --method squash|merge|rebase [--admin] [--child <branch>=<head>]...]
+//     [--no-ci] [--for-merge --method squash|merge|rebase [--admin] [--child <branch>=<head>]...]
 // Exit 0: "ok: <id> (#<n>) at <S>: the changed lines hash to <hash>, the hash the reviewer passed", and on the same line, when
 //   the code changed after the walkthrough approval and a later round records it, "; the code changed after the walkthrough
 //   approval <round>: ...". S is the commit it checked: `git rev-parse origin/<branch>` after a fetch, never the item's `head`.
@@ -14,6 +14,8 @@
 //   A note holds it back for BEHIND (in a run for the merge it names the `gh pr update-branch` step), for a state or a review
 //   that blocks (with --admin, BLOCKED and reviewDecision do not: they are what the bypass passes over), and for a child whose
 //   head the hub did not pass with --child.
+//   A PR with no check gets a note that holds it back too: CI may not have started, and only the hub can tell, by
+//   references/no-ci.md. Where none runs it passes --no-ci: the note then says that no CI ran, and holds nothing back.
 // Exit 1: one "refused: <reason>" per reason. The item must not be merged as it is. A method the repo does not allow is one.
 // Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, or did not within MERGECHECK_TIMEOUT_MS
 //   (120000 by default), or GitHub has not worked out whether the PR can merge (UNKNOWN); it says nothing about the item.
@@ -42,11 +44,11 @@ const print = (code, lines) => { console.log(lines.map(([word, l]) => `${word}: 
 const say = (code, word, lines) => print(code, lines.map(l => [word, l]));
 const cannot = why => say(2, "cannot check", [why]);
 
-const USAGE = "usage: node mergecheck.cjs <hub folder> <item-id> <repo path> [--for-merge --method squash|merge|rebase [--admin] [--child <branch>=<head>]...]";
+const USAGE = "usage: node mergecheck.cjs <hub folder> <item-id> <repo path> [--no-ci] [--for-merge --method squash|merge|rebase [--admin] [--child <branch>=<head>]...]";
 const args = process.argv.slice(2), pos = [], heads = new Map(), flag = {};
 while (args.length) {
   const a = args.shift();
-  if (a === "--for-merge" || a === "--admin") flag[a] = true;
+  if (["--for-merge", "--admin", "--no-ci"].includes(a)) flag[a] = true;
   else if (a === "--method" && /^(squash|merge|rebase)$/.test(args[0])) flag.method = args.shift();
   else if (a === "--child" && /^.+=[0-9a-f]{40}$/.test(args[0] || "")) { const v = args.shift(), at = v.lastIndexOf("="); heads.set(v.slice(0, at), v.slice(at + 1)); }
   else if (a.startsWith("--")) cannot(USAGE);
@@ -165,6 +167,8 @@ if (forMerge) {
 
 // 8. What comes first: each note says it, and one that holds the merge back leaves out the merge line.
 const notes = [], note = (text, hold) => notes.push({ text, hold });
+if (!pr.statusCheckRollup.length) note(flag["--no-ci"] ? `no CI ran on #${it.pr} at ${S}: the merge question says so (no-ci.md, "No CI runs here")`
+  : `no check has reported on #${it.pr} at ${S}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`, !flag["--no-ci"]);
 if (pr.mergeStateStatus === "BEHIND") note(`#${it.pr} is behind ${it.base}: ${forMerge ? `run gh pr update-branch ${it.pr} --repo ${name}, wait for green CI, and run this again for its new head` : "it needs a base update before the merge"}`, true);
 else if (!["CLEAN", "HAS_HOOKS"].includes(pr.mergeStateStatus)) note(`GitHub cannot merge #${it.pr} as it is: mergeStateStatus is ${pr.mergeStateStatus}`, !(admin && pr.mergeStateStatus === "BLOCKED"));
 if (!["APPROVED", ""].includes(pr.reviewDecision)) note(`#${it.pr} has no approving review on GitHub: reviewDecision is ${pr.reviewDecision}`, !admin);
