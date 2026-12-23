@@ -74,7 +74,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 
 **Never changes.** TDD with red evidence, full verification on the final head, and the independent review (top rules 2-3), and the changed-lines hash comparison before every merge.
 
-**Stop list at High.** Check it before each merge, each deploy step, and each step the repo requires before a merge that you run yourself ([references/merging.md](references/merging.md), "At High"); a worker asks you before one (protocol rule 13). A hit is not done: it becomes a to-do for the developer (`ask`, with the reason) and waits for an answer that names the stopped step ([references/merging.md](references/merging.md), "Approval"). These three cannot be undone by reverting a merge:
+**Stop list at High.** Check it before each merge, each deploy step, and each step the repo requires before a merge that you run yourself ([references/merging.md](references/merging.md), "At High"); a worker asks you before one (protocol rule 13). A hit is not done: it becomes a to-do for the developer (an `open` decision with the reason in `text`, two `options`, and the step in `chat`: [references/walkthrough.md](references/walkthrough.md), "Kept for the chat"; `ask` alone shows no ticket) and waits for an answer that names the stopped step ([references/merging.md](references/merging.md), "Approval"). These three cannot be undone by reverting a merge:
 
 1. An irreversible data change: a migration that drops a column or table, or deleting production data.
 2. A step that means spending money.

@@ -1,7 +1,16 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 39cc664..0784c47 100644
+index 39cc664..fd0a98b 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
+@@ -72,7 +72,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
+ 
+ **Never changes.** TDD with red evidence, full verification on the final head, and the independent review (top rules 2-3), and the changed-lines hash comparison before every merge.
+ 
+-**Stop list at High.** Check it before each merge, each deploy step, and each step the repo requires before a merge that you run yourself ([references/merging.md](references/merging.md), "At High"); a worker asks you before one (protocol rule 13). A hit is not done: it becomes a to-do for the developer (`ask`, with the reason) and waits for an answer that names the stopped step ([references/merging.md](references/merging.md), "Approval"). These three cannot be undone by reverting a merge:
++**Stop list at High.** Check it before each merge, each deploy step, and each step the repo requires before a merge that you run yourself ([references/merging.md](references/merging.md), "At High"); a worker asks you before one (protocol rule 13). A hit is not done: it becomes a to-do for the developer (an `open` decision with the reason in `text`, two `options`, and the step in `chat`: [references/walkthrough.md](references/walkthrough.md), "Kept for the chat"; `ask` alone shows no ticket) and waits for an answer that names the stopped step ([references/merging.md](references/merging.md), "Approval"). These three cannot be undone by reverting a merge:
+ 
+ 1. An irreversible data change: a migration that drops a column or table, or deleting production data.
+ 2. A step that means spending money.
 @@ -145,6 +145,8 @@ A new hub goes on after step 1 with steps 2-6 in [references/start.md](reference
  
  ## Loop: each time Orca or the developer wakes you
@@ -32,9 +41,18 @@ index 39cc664..0784c47 100644
  **Where approvals are shown.** Read [references/approvals.md](references/approvals.md) before the first approval you ask the developer for, on a resume too: the chat or Plannotator is their choice, asked once.
  
 diff --git a/skills/hub/references/claude-app.md b/skills/hub/references/claude-app.md
-index e339097..7f3016b 100644
+index e339097..5c49750 100644
 --- a/skills/hub/references/claude-app.md
 +++ b/skills/hub/references/claude-app.md
+@@ -65,7 +65,7 @@ In [start.md](start.md) step 6, in place of `orca orchestration worker-start` an
+ | `effort` | the level you choose for this item ([worker-model.md](worker-model.md)), capped at your own: the app takes only a level at or below the hub session's own effort, which `get_session` with `self` gives. That file, "Starting and recording", says what to do when the cap lowers your choice. Omit it with `model` when the lookup failed, and omit it when the tool has no `effort` field (an older app) or `get_session` gives no effort |
+ | `permission_mode` | omit it: the worker inherits the hub's mode. A worker in another mode may never run the hub's messages, with no prompt in either session (measured on 2026-12-15, from auto to bypass permissions) |
+ 
+-**Which turns can start a worker.** The app refuses `start_session` in a turn that another session's message or an automated event started (the exit of `sync.cjs --wait`, a message from a worker, or a `<side-sessions-event>` that does not follow the developer's own turn) and offers a proposal card instead. So start workers only in a turn the developer started: start.md step 6 on a new hub, a resume, or any turn where the developer answered or asked something. When a worker's message frees a slot (a `worker_done`, a merge approval you handled in that turn), do not call `start_session` and do not propose a card: set each item that can now start to `ext` "Starts at your next message", add one to-do to `ask` saying that any reply to the hub starts it ("Reply anything to the hub and N3 starts"), and start it in the developer's next turn. A refusal in a turn you thought was the developer's means the same: leave the item waiting as above, never retry in a loop.
++**Which turns can start a worker.** The app refuses `start_session` in a turn that another session's message or an automated event started (the exit of `sync.cjs --wait`, a message from a worker, or a `<side-sessions-event>` that does not follow the developer's own turn) and offers a proposal card instead. So start workers only in a turn the developer started: start.md step 6 on a new hub, a resume, or any turn where the developer answered or asked something. When a worker's message frees a slot (a `worker_done`, a merge approval you handled in that turn), do not call `start_session` and do not propose a card: set each item that can now start to `ext` "Starts at your next message", add one row to `needs` saying that any reply to the hub starts it (`text` "Reply anything to the hub and N3 starts", `chat: true`), and start it in the developer's next turn. A refusal in a turn you thought was the developer's means the same: leave the item waiting as above, never retry in a loop.
+ 
+ The result gives the worker's session id. `mcp__ccd_session_mgmt__get_session` on that id gives its worktree path. Write `session`, `path`, and the item's `branch` into its `workers` row before you start the next worker. At `medium` or `high`, run `allow.cjs write <its path> <level>` ([allow-list.md](allow-list.md)) right after the receipt: the app creates the worktree as the session starts, so the list cannot exist before it, and a worker that still prompts is answered by the developer as at `low`.
+ 
 @@ -83,7 +83,7 @@ The body follows on the next lines. `sync.cjs` reads it from the worker's transc
  
  The rule against ending a `sync.cjs` process yourself (SKILL.md, "Common mistakes") holds for the wait too: never end it, by any means (`pkill`, `killall`, `kill`, stopping its background task). A pattern such as `sync.cjs --wait` ends the wait of every hub on this machine, and each spends a turn starting its wait again. A wait that seems quiet is replaced by starting one again, and `--wait --now` reads the lines without touching the running one.
@@ -67,7 +85,7 @@ index 3af11d8..0b55cf1 100644
  After each reply, close that unit's tab when you opened one (`orca tab close --page <the page id that tab create printed>`; on the Claude app the pane shows the next page in its place), so a decided page does not stay beside the next one, and clear `askId` and `reply`. Every reply here is `orca orchestration reply --id <askId> --body "<reply>"`.
  
 diff --git a/skills/hub/references/merging.md b/skills/hub/references/merging.md
-index 742550c..5816f30 100644
+index 742550c..5ef6e34 100644
 --- a/skills/hub/references/merging.md
 +++ b/skills/hub/references/merging.md
 @@ -36,7 +36,7 @@ S is the one commit the whole preflight is about: the commit GitHub shows as the
@@ -78,6 +96,15 @@ index 742550c..5816f30 100644
 +The approval message opens with what the merge sets off and the required steps not yet done ("What a merge sets off" below), then gives the PR link and the walkthrough link (`file://<hub>/walkthrough.html?w=<item's walkthrough>`), then lists under a heading for code changed after the walkthrough approval ("Code changed after the walkthrough approval") the `changes` of every walkthrough round after `walkApproved` (CI fixes, conflict resolutions, review fixes, each with its `file:line`: [walkthrough.md](walkthrough.md), "Changes after the approval"; "None" when `walkthrough` equals `walkApproved`), any `sinceWalk` entries an upgraded item still carries, and every `overruled` finding with your reason. Above all of this, on its own first line, comes the waiting line ([SKILL.md](../SKILL.md), "The waiting line"). The dashboard lists the item under "Merge" by itself once it is `ready` on `main`, with its Merge button, and the walkthrough page offers the same approval. In the `state.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off and what is not done: the ticket shows it above the button.
  
  ## What a merge sets off
+ 
+@@ -47,7 +47,7 @@ A PR that passed its review on green CI is ready for the question, not for the m
+ 
+ A line still `unknown`, either of the two, is said as unknown and asked, never left out: a missing line reads as "nothing", which is not what the developer was told.
+ 
+-While a required step is not done, or either line is `unknown`, the question is about that step or that line first and the merge second ("Do that first, or merge as it is?"), in the message and in `ask`; never "merge?" alone. Merging without the step is the developer's choice, and only theirs below `high` (at `high` you decide it: "At High"): when they choose it after reading both lines, it is an approval like any other ("Approval").
++While a required step is not done, or either line is `unknown`, the question is about that step or that line first and the merge second ("Do that first, or merge as it is?"), in the message, in `ask`, and in the item's `ext`, which its ticket shows; never "merge?" alone. Merging without the step is the developer's choice, and only theirs below `high` (at `high` you decide it: "At High"): when they choose it after reading both lines, it is an approval like any other ("Approval").
+ 
+ A step is done only when the developer says so ("it is checked", "the data team signed off"), or at `high` when you did it yourself as its document describes ("At High"). Green CI, a passed review, a worker's report, or your own reading of a deploy never makes one done. Record it as an `answered` decision with their words and the items it covers, each with the walkthrough round it was said at ("N1 at `N1-w2`"), and a choice to merge without the step the same way. The rounds go in `text` and the ids in `items`: `{ id: "K2", status: "answered", text: "Stage check before merging N1 at N1-w2, N2 at N2-w1", answer: "<their words>", items: ["N1", "N2"] }`. Their word covers the PR's own lines as they were: for an item whose `walkthrough` is now a later round than the one recorded, the step is open again, and the next message says so; a base update alone (`gh pr update-branch`) does not reopen it. Read it from that decision, never from memory, so it holds after a compaction or a resume.
  
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
 index acce95a..7e94b96 100644
@@ -162,7 +189,7 @@ index 48429b6..f711489 100644
    list(S.workers).forEach((w, n) => { if (isObj(w) && !("tone" in w)) out.push(`warn: workers[${n}]: it has no tone`); });
    return out;
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
-index 47c3881..cccd005 100644
+index 47c3881..1a018f9 100644
 --- a/skills/hub/templates/state.js
 +++ b/skills/hub/templates/state.js
 @@ -86,6 +86,8 @@ window.HUB_STATE = {
@@ -174,6 +201,15 @@ index 47c3881..cccd005 100644
        // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reply (the text of an answer you are about to send there, until it went out), reviewRound, reviewHead (head sent
        //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
        //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.
+@@ -111,7 +113,7 @@ window.HUB_STATE = {
+       options: ["Off by default", "On by default"], recommend: "Off by default", items: ["N2", "N4"] },
+     { id: "P2", status: "answered", text: "Who merges?", answer: "The hub merges once the developer approves" }
+   ],
+-  // Newest first. The page shows the first 8. On a resume and after a compaction, scripts/trimlog.cjs moves the lines after the 30th to log.md.
++  // Newest first. The page shows the first 5 and folds the rest. On a resume and after a compaction, scripts/trimlog.cjs moves the lines after the 30th to log.md.
+   log: [
+     "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
+     "14:05 · N2 saw its 6 tests fail and started the code",
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
 index a5a20bd..bfcb75e 100644
 --- a/skills/hub/templates/sync.cjs
