@@ -223,7 +223,7 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   assert.ok(readme.includes("and overrules a review finding that blocked twice unless it is severe (lost data, a security hole, a risk), which stops that PR. A worker asks the hub before a step that drops data, spends money, or changes secrets, and the hub asks you."));
   // The High refusals in the README hold for Claude Code workers; Codex workers differ, and the table says so.
   const high = readme.split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
-  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its prompts except a PR in another repo, which runs, and follow their own approval settings for the rest"),
+  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its push and merge prompts; a PR in another repo runs, and they follow their own approval settings for the rest"),
     "the README's High cell does not say Codex workers differ");
   assert.ok(readme.includes("When you choose High, the hub tells you once what it and its workers will do without asking, and what still stops."));
 });
