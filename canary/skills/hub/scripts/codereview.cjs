@@ -304,6 +304,8 @@ async function read(hub, item) {
   if (!u) return [`nothing: no change of ${item} was shown yet`];
   // A page this script took for closed (it could not see the process) may still have given a decision since.
   if (late(s, u)) settle(s, u);
+  // Notes left in a tab that void could not end count too.
+  if (u.state === "held" && !u.message) { const d = decisionOf(s, u.n); if (d && typeof d.message === "string" && d.message.trim()) { u.message = d.message.trim(); s.save(); } }
   // Held, and the worker changed it since: what the developer took back is gone, and nobody has seen the new change.
   if (u.state === "held") { try { if (!same(snapshot(s, u.worktree), u)) { u.state = "changed"; s.save(); } } catch { /* its worktree is gone */ } }
   if (u.state !== "shown" || !u.url) return said(u);
@@ -338,9 +340,12 @@ async function approve(hub, item) {
   return said(u);
 }
 
-// Did the worker commit what the unit showed?
+// Did the worker commit what the unit showed? After a rebase its tree is another, and its changed lines are the same.
 function committed(u) {
-  try { return git(u.worktree, ["log", "--format=%T", `${u.head}..HEAD`]).split("\n").includes(u.tree); } catch { return false; }
+  try {
+    const rows = git(u.worktree, ["log", "--format=%T %H %P", `${u.head}..HEAD`]).split("\n").filter(Boolean).map(l => l.split(" "));
+    return rows.some(([tree, sha, parent, second]) => tree === u.tree || (!second && hashOf(u.worktree, parent, sha) === u.hash));
+  } catch { return false; }
 }
 
 // The developer's chat message beats Approve in the page (approvals.md): the last unit stops counting as approved, for read

@@ -43,7 +43,7 @@ index e339097..7f3016b 100644
  When the loop's `question` row has you ask the developer, start from the (a), (b), (c) options in the body, keeping their words, add impact and your recommendation as that row says, and never offer an option the body does not give; at `high`, or for a technical question, decide as that row says.
  
 diff --git a/skills/hub/references/code-review.md b/skills/hub/references/code-review.md
-index 96d7048..dfc6715 100644
+index 817ada4..c592c85 100644
 --- a/skills/hub/references/code-review.md
 +++ b/skills/hub/references/code-review.md
 @@ -19,7 +19,7 @@ Install only on an explicit yes to this question: a skipped or unclear answer is
@@ -55,7 +55,7 @@ index 96d7048..dfc6715 100644
  2. Run `node <this skill's folder>/scripts/codereview.cjs start <hub> <item-id> <worktree path> --title "<item-id>: <what the change does>" --run <runId>` (on the Claude app, without `--run`; with `approvals: "chat"`, add `--chat`, which opens no page). It changes nothing in the worktree. Act on its first word:
     - `open: <url> (unit <n>)`: Plannotator shows the change. Open the URL as you open a hub page (`orca tab create --url "<url>" --split right --json`, keeping the page id it prints; on the Claude app, `mcp__Claude_Browser__preview_start` with that `url`).
     - `chat: (unit <n>) <why>`: there is no page. When the page did not open, say why in one line. Read the change yourself (`git -C <worktree path> status --short`, `git -C <worktree path> diff HEAD`, and each new file) to show it in the message below.
-@@ -42,7 +42,7 @@ It comes in one of two ways. On Orca, a decision in the page sends the run a mes
+@@ -43,7 +43,7 @@ It comes in one of two ways. On Orca, a decision in the page sends the run a mes
  
  **Taken back in the chat.** When `read` printed `approved:`, you have not replied `COMMIT` yet, and a chat message of theirs objects to the change, asks for another, or asks to wait ([approvals.md](approvals.md), "The decision"), run `codereview.cjs void <hub> <item-id>` at once, and act on what it prints, as the table says. Where it prints `annotated:`, their chat words go with the notes, and a wait they asked for still holds.
  
