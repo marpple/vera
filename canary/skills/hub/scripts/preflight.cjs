@@ -20,8 +20,8 @@ const TIMEOUT_MS = Number(process.env.PREFLIGHT_TIMEOUT_MS) || 10000;
 
 // Runs a tool; ok is false when it is absent, fails, or outlives the timeout.
 // The timeout kills only the direct child: a hung tool's own children may keep running.
-function run(cmd, args) {
-  const r = spawnSync(cmd, args, { encoding: "utf8", timeout: TIMEOUT_MS, killSignal: "SIGKILL" });
+function run(cmd, args, env = process.env) {
+  const r = spawnSync(cmd, args, { env, encoding: "utf8", timeout: TIMEOUT_MS, killSignal: "SIGKILL" });
   const stdout = r.stdout || "", stderr = r.stderr || "", out = `${stdout}${stderr}`;
   return { ok: !r.error && r.status === 0, status: r.status, stdout, stderr, absent: r.error && r.error.code === "ENOENT", hung: r.error && r.error.code === "ETIMEDOUT", out };
 }
@@ -110,35 +110,53 @@ if (RUNTIME === "claude-app") {
   }
 }
 
+// The variable whose token gh uses for `host` in place of its login, or undefined.
+function tokenVariable(host) {
+  const names = host === "github.com" || host.endsWith(".ghe.com") ? ["GH_TOKEN", "GITHUB_TOKEN"] : ["GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
+  return names.find((name) => process.env[name]);
+}
+
 // Why gh did not answer `asked`, from its exit code and its words: 4 is its code for no login. Of those words the line
-// shows the first line only, without a token.
-function ghProblem(r, asked) {
+// shows the first line only, without a token. The host is undefined until gh named the repo; a 401 names it in its URL.
+function ghProblem(r, asked, host) {
   if (r.absent) return "gh is not installed — install the GitHub CLI: https://cli.github.com";
   if (SANDBOXED) return `gh cannot check its login — ${OUTSIDE}`;
   if (r.hung) return `gh did not answer within ${TIMEOUT_MS} ms — check the connection to GitHub, then run: ${asked}`;
-  if (r.status === 4 || /HTTP 401/.test(r.out)) return "gh is not logged in — run: gh auth login";
+  if (r.status === 4) return "gh is not logged in — run: gh auth login";
+  if (/HTTP 401/.test(r.out)) {
+    const [, api, own] = r.out.match(/\(https:\/\/(?:api\.([^\/\s]+)\/graphql|([^\/\s]+)\/api\/)/) || [];
+    const at = host || api || own || "github.com", token = tokenVariable(at);
+    if (token) return `${at} refused the token in ${token}, which gh uses in place of its login — replace that token, or unset ${token}`;
+    return `gh is not logged in to ${at} — run: gh auth login --hostname ${at}`;
+  }
+  if (/Resource not accessible by integration/.test(r.out)) {
+    const token = tokenVariable(host || "github.com");
+    return `the token gh uses belongs to an app, not to a person — ${token ? `unset ${token}, then ` : ""}log in as yourself: gh auth login`;
+  }
   const said = (r.stderr.trim() || r.stdout.trim() || "it gave no reason").split("\n")[0]
-    .replace(/\b(gh[a-z]_|github_pat_)\w+|(?<=:\/\/)[^\s\/@]+(?=@)/g, "***");
+    .replace(/\b(gh[a-z]_|github_pat_)[\w.-]+|(?<=:\/\/)[^\s\/@]+(?=@)/g, "***");
   if (/no git remotes|git remotes configured|not a git repository|failed to run git/.test(r.out)) {
     return `this folder has no GitHub remote that gh can use (${said}) — run this in the folder of your repo, and check: git remote -v`;
   }
   if (/Could not resolve to a Repository|SAML|Resource not accessible by personal/.test(r.out)) {
-    return `the gh account has no access to this repo (${said}) — give it access, or choose the account that has it: gh auth switch`;
+    return `the gh account has no access to this repo (${said}) — give it access, or log in to an account that has it: gh auth login`;
   }
   return `gh could not ask GitHub (${said}) — run: ${asked}`;
 }
 
 // Asks gh what the hub will ask it: this folder's repo, then who gh is on that repo's host. `gh auth status` also tests
 // the accounts and hosts the hub never uses, and an older gh does not know the `--active` that would leave them out.
-let asked = "gh repo view";
-let gh = run("gh", ["repo", "view", "--json", "url", "--jq", ".url"]);
+// GH_DEBUG and DEBUG would put gh's own trace before its reason.
+const { GH_DEBUG, DEBUG, ...ghEnv } = process.env;
+let asked = "gh repo view", host;
+let gh = run("gh", ["repo", "view", "--json", "url", "--jq", ".url"], ghEnv);
 if (gh.ok) {
-  const host = gh.stdout.split("/")[2];
+  host = gh.stdout.split("/")[2];
   asked = `gh api user --hostname ${host}`;
-  gh = run("gh", ["api", "user", "--hostname", host, "--jq", ".login"]);
+  gh = run("gh", ["api", "user", "--hostname", host, "--jq", ".login"], ghEnv);
 }
 if (gh.ok) found.gh = gh.stdout.trim();
-else missing.push(ghProblem(gh, asked));
+else missing.push(ghProblem(gh, asked, host));
 
 if (missing.length) {
   for (const line of missing) console.log(`missing: ${line}`);

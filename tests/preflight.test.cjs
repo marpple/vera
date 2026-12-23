@@ -141,15 +141,20 @@ test("a repo on another host: the ok line names the account of that host", () =>
   assert.match(r.lines.join("\n"), /^ok: .*, gh octo-work, /);
 });
 
+// A stub's failing answer: these lines on stderr, and the exit code.
+const fail = (code, ...lines) => `printf '%s\\n' ${lines.map((l) => `'${l}'`).join(" ")} >&2; exit ${code}`;
+
 // The words are gh's own, from gh 2.4.0 and 2.106.1.
 test("the hub's own account cannot do the work: one missing line that names the cause", () => {
-  const fail = (code, ...lines) => `printf '%s\\n' ${lines.map((l) => `'${l}'`).join(" ")} >&2; exit ${code}`;
-  const login = /^missing: gh is not logged in — run: gh auth login$/;
+  const login = /^missing: gh is not logged in to github\.com — run: gh auth login --hostname github\.com$/;
   const remote = /^missing: this folder has no GitHub remote that gh can use \(.+\) — /;
-  const access = /^missing: the gh account has no access to this repo \(.+\) — /;
+  // `gh auth switch` is only in gh 2.40 and newer, so no line sends the developer to it.
+  const access = /^missing: the gh account has no access to this repo \(.+\) — give it access, or log in to an account that has it: gh auth login$/;
+  const app = /^missing: the token gh uses belongs to an app, not to a person — log in as yourself: gh auth login$/;
   const cases = [
-    ["no login", { repo: fail(4, "Welcome to GitHub CLI!", "", "To authenticate, please run gh auth login.") }, login],
+    ["no login", { repo: fail(4, "Welcome to GitHub CLI!", "", "To authenticate, please run gh auth login.") }, /^missing: gh is not logged in — run: gh auth login$/],
     ["a revoked login", { repo: fail(1, "HTTP 401: Bad credentials (https://api.github.com/graphql)", "Try authenticating with:  gh auth login") }, login],
+    ["a revoked login on another host", { repo: fail(1, "HTTP 401: Bad credentials (https://ghe.example.test/api/graphql)") }, /^missing: gh is not logged in to ghe\.example\.test — run: gh auth login --hostname ghe\.example\.test$/],
     ["a login refused at the second question", { user: fail(1, "gh: Bad credentials (HTTP 401)") }, login],
     ["no remote", { repo: fail(1, "no git remotes found") }, remote],
     ["a remote on another host", { repo: fail(1, "none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use gh auth login") }, remote],
@@ -160,7 +165,9 @@ test("the hub's own account cannot do the work: one missing line that names the 
     ["single sign-on", { repo: fail(1, "GraphQL: Resource protected by organization SAML enforcement. You must grant your token access. (repository)") }, access],
     ["a token for other repos", { repo: fail(1, "GraphQL: Resource not accessible by personal access token (repository)") }, access],
     ["GitHub is down", { repo: fail(1, "HTTP 502: Server Error (https://api.github.com/graphql)") }, /^missing: gh could not ask GitHub \(HTTP 502: Server Error .+\) — run: gh repo view$/],
-    ["a token without a user", { user: fail(1, "gh: Resource not accessible by integration (HTTP 403)") }, /^missing: gh could not ask GitHub \(gh: Resource not .+\) — run: gh api user --hostname github\.com$/],
+    ["a token without a user", { user: fail(1, "gh: Resource not accessible by integration (HTTP 403)") }, app],
+    ["an app's token that cannot see the repo", { repo: fail(1, "GraphQL: Resource not accessible by integration (repository)") }, app],
+    ["GitHub is down at the second question", { user: fail(1, "gh: Server Error (HTTP 502)") }, /^missing: gh could not ask GitHub \(gh: Server Error .+\) — run: gh api user --hostname github\.com$/],
     ["no words at all", { repo: "exit 1" }, /^missing: gh could not ask GitHub \(it gave no reason\) — run: gh repo view$/],
     ["no answer to the first question", { repo: "exec /bin/sleep 30" }, /^missing: gh did not answer within 1500 ms — .*gh repo view$/],
     ["no answer to the second question", { user: "exec /bin/sleep 30" }, /^missing: gh did not answer within 1500 ms — .*gh api user --hostname github\.com$/],
@@ -173,9 +180,33 @@ test("the hub's own account cannot do the work: one missing line that names the 
   }
 });
 
+// gh uses a token in the environment in place of its login, and then refuses `gh auth login`.
+test("a refused token from the environment: names the variable, never its value", () => {
+  const github = { repo: fail(1, "HTTP 401: Bad credentials (https://api.github.com/graphql)") };
+  const other = { repo: fail(1, "HTTP 401: Bad credentials (https://ghe.example.test/api/graphql)") };
+  const refused = (host, name) => `missing: ${host} refused the token in ${name}, which gh uses in place of its login — replace that token, or unset ${name}`;
+  const cases = [
+    [github, { GH_TOKEN: "hush1", GITHUB_TOKEN: "hush2" }, refused("github.com", "GH_TOKEN")],
+    [github, { GH_TOKEN: "", GITHUB_TOKEN: "hush2" }, refused("github.com", "GITHUB_TOKEN")],
+    [{ user: fail(1, "gh: Bad credentials (HTTP 401)") }, { GH_TOKEN: "hush1" }, refused("github.com", "GH_TOKEN")],
+    [other, { GH_TOKEN: "hush1", GH_ENTERPRISE_TOKEN: "hush3" }, refused("ghe.example.test", "GH_ENTERPRISE_TOKEN")],
+    [other, { GH_TOKEN: "hush1" }, "missing: gh is not logged in to ghe.example.test — run: gh auth login --hostname ghe.example.test"],
+    [{ user: fail(1, "gh: Resource not accessible by integration (HTTP 403)") }, { GITHUB_TOKEN: "hush2" }, "missing: the token gh uses belongs to an app, not to a person — unset GITHUB_TOKEN, then log in as yourself: gh auth login"],
+  ];
+  for (const [parts, env, line] of cases) assert.deepStrictEqual(run({ gh: gh(parts) }, env).lines, [line]);
+});
+
 test("what gh said is cut to its first line and holds no token", () => {
-  const r = run({ gh: gh({ repo: `printf '%s\\n' 'cannot use gho_abc123 or github_pat_11A_b2 at https://me:hush@github.com/acme/app' 'second line' >&2; exit 1` }) });
-  assert.deepStrictEqual(r.lines, ["missing: gh could not ask GitHub (cannot use *** or *** at https://***@github.com/acme/app) — run: gh repo view"]);
+  const r = run({ gh: gh({ repo: fail(1, "cannot use gho_abc123, ghs_123_aaa.bbb-c.ddd or github_pat_11A_b2 at https://me:hush@github.com/acme/app", "second line") }) });
+  assert.deepStrictEqual(r.lines, ["missing: gh could not ask GitHub (cannot use ***, *** or *** at https://***@github.com/acme/app) — run: gh repo view"]);
+});
+
+test("gh's own trace does not take the place of its reason", () => {
+  const trace = 'if [ -n "$GH_DEBUG$DEBUG" ]; then echo "[git remote -v]" >&2; fi; ';
+  for (const env of [{ GH_DEBUG: "api" }, { DEBUG: "1" }]) {
+    const r = run({ gh: gh({ repo: trace + fail(1, "HTTP 502: Server Error (https://api.github.com/graphql)") }) }, env);
+    assert.match(r.lines.join("\n"), /^missing: gh could not ask GitHub \(HTTP 502: /);
+  }
 });
 
 test("git absent: names git", () => {

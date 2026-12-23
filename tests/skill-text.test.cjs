@@ -572,12 +572,23 @@ test("the allow list says each half is written on its own", () => {
   assert.match(autonomy, /settings file that is not valid JSON/, "the per-half skip does not name broken JSON");
 });
 
+// gh picks its account by the folder it runs in, and a hub's session can be elsewhere: a floating terminal, or another
+// repo's workspace on a resume.
+test("a new hub and a resume run the preflight in the repo's folder", () => {
+  const lines = read(path.join(skillDir, "SKILL.md")).split("\n").filter((l) => l.includes("scripts/preflight.cjs"));
+  assert.strictEqual(lines.length, 2, "a new hub and a resume run it");
+  for (const l of lines) assert.match(l, /in the repo's folder, run `node <this skill's folder>\/scripts\/preflight\.cjs`/i);
+});
+
 test("the page owner is the gh login of whoever runs the hub, never the repo owner", () => {
   const step5 = startText().match(/\n5\. \*\*Build the folder\.\*\*[^\n]*/);
   assert.ok(step5, "start.md has no step 5");
-  assert.match(step5[0], /`owner` from `gh api user -q \.login`/);
+  // `gh api user` without a host asks gh's default host, which may not be the repo's: the preflight asked the right one.
+  assert.match(step5[0], /`owner` from the account the preflight's `ok:` line names/);
+  assert.match(startText(), /\n- PR assignee: the account the preflight's `ok:` line names\.\n/);
   assert.match(step5[0], /never the repo's owner/);
-  assert.match(read(path.join(refDir, "dashboard.md")), /`owner`: the `gh api user -q \.login` of whoever runs the hub/);
+  assert.match(read(path.join(refDir, "dashboard.md")), /`owner`: the account the preflight's `ok:` line names, of whoever runs the hub/);
+  for (const f of docs()) assert.doesNotMatch(read(f), /gh api user/, `${path.basename(f)} asks gh for the account a second time`);
   assert.match(read(path.join(refDir, "walkthrough.md")), /owner: "<state\.js owner>"/);
 });
 
@@ -758,7 +769,7 @@ test("the Loop has a row for a permission wait that checks the worker before an 
 test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs them", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const step1 = skill.split("\n").find((l) => l.startsWith("1. **Find the hub.**"));
-  assert.match(step1, /When it prints one `ok:` line, run `node <this skill's folder>\/scripts\/latest\.cjs` and handle what it prints \("A newer Vera" below\), then go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
+  assert.match(step1, /On its `ok:` line, run `node <this skill's folder>\/scripts\/latest\.cjs` and handle what it prints \("A newer Vera" below\), then go to step 2 in \[references\/start\.md\]\(references\/start\.md\)\./);
   const para = skill.match(/\*\*After a compaction\.\*\*[^\n]*/)[0];
   assert.match(para, /So read this whole file again from this skill's folder before you handle the next event, and references\/start\.md or staging\.md too if you were following it;/);
   // start.md is not reread after a compaction, so the loop tells the hub to read step 6 before each worker it starts.
