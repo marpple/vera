@@ -568,13 +568,68 @@ test("void takes an approval back, for read and check, until the chat approves o
   assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 2\n/, "their later yes in the chat counts");
 });
 
-test("void keeps the notes the developer wrote in the page", async () => {
+test("void keeps what the developer wrote in the page, whatever read saw of it before", async () => {
+  for (const seen of ["shown", "closed"]) {
+    const ctx = setup();
+    write(ctx, "b.txt", "b\n");
+    await start(ctx);
+    const file = path.join(ctx.hub, "code-review", "N1", "record.json"), rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    rec.units[0].state = seen;
+    fs.writeFileSync(file, JSON.stringify(rec));
+    decide(ctx, { decision: "annotated", message: "b.txt: no." });
+    await until("u1.json", () => onDisk(ctx, 1));
+    assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).out, "annotated: unit 1\nmessage:\nb.txt: no.", seen);
+  }
   const ctx = setup();
   write(ctx, "b.txt", "b\n");
   await start(ctx);
-  decide(ctx, { decision: "annotated", message: "b.txt: no." });
+  decide(ctx, { decision: "approved", message: "Rename it later." });
   await until("u1.json", () => onDisk(ctx, 1));
-  assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).out, "annotated: unit 1\nmessage:\nb.txt: no.");
+  assert.match((await run(ctx, ["void", ctx.hub, "N1"])).out, /^held: unit 1.*\nmessage:\nRename it later\.$/);
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 1\ncommit: [0-9a-f]{40}\nmessage:\nRename it later\.$/);
+});
+
+test("a held change that the worker changed since is new, and a committed one cannot be taken back", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  await run(ctx, ["void", ctx.hub, "N1"]);
+  write(ctx, "b.txt", "c\n");
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^changed: unit 1/);
+  assert.match((await start(ctx)).out, /\(unit 2\)/);
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 2\n/);
+  commit(ctx, "b");
+  const r = await run(ctx, ["void", ctx.hub, "N1"]);
+  assert.deepStrictEqual([r.code, r.out.split(",")[0]], [2, "refused: unit 2 is committed already"]);
+  assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^ok: 1 commit/);
+});
+
+// In a sandbox neither ps nor the page answers: the page may be open, and its decision still counts.
+test("a page this command cannot reach is not taken for closed", async () => {
+  const ctx = setup(), refused = path.join(ctx.hub, "refused"), again = /this command cannot reach it: run it again outside the sandbox$/;
+  fs.mkdirSync(refused);
+  fs.writeFileSync(path.join(refused, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const file = path.join(ctx.hub, "code-review", "N1", "record.json"), was = JSON.parse(fs.readFileSync(file, "utf8"));
+  const away = JSON.parse(JSON.stringify(was));
+  away.units[0].url = "http://localhost:1";
+  fs.writeFileSync(file, JSON.stringify(away));
+  const blind = { PATH: `${refused}:${ctx.PATH}`, ...PENDING };
+  for (const [args, first] of [[["read", ctx.hub, "N1"], /^pending: unit 1/], [["approve", ctx.hub, "N1"], /^refused: unit 1/], [["start", ctx.hub, "N1", ctx.wt], /^refused: unit 1/], [["stop", ctx.hub, "N1"], /^still open: N1 unit 1/]]) {
+    const { out } = await run(ctx, args, blind);
+    assert.match(out, first); assert.match(out, again);
+  }
+  assert.match((await run(ctx, ["void", ctx.hub, "N1"], blind)).out, /^held: unit 1.*\nits page did not end: ask the developer to close that tab/);
+  fs.writeFileSync(file, JSON.stringify(was));
+  decide(ctx, { decision: "approved" });
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+});
+
+test("the hold rules: a change they ask for goes to the worker, and only a wait waits", () => {
+  const md = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "code-review.md"), "utf8");
+  assert.match(md, /\| `held:` \|[^\n]*They asked for a change: reply `CODE-CHANGES: <their words>`[^\n]*They asked to wait: open nothing and reply nothing until they lift it/);
+  assert.match(md, /\*\*Taken back in the chat\.\*\* When `read` printed `approved:`, you have not replied `COMMIT` yet/);
 });
 
 test("start --chat ends the page that shows the change", async () => {

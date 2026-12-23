@@ -110,11 +110,11 @@ test("void takes an approval back for good, and the next start asks again about 
   ctx.write(key, "# Merge N1\n");
   assert.strictEqual((await ctx.run(["void", ctx.hub, key])).out, `nothing to void: no approval was started in ${ctx.hub}`);
   await ctx.run(["start", ctx.hub, key]);
-  ctx.decide(key, { decision: "approved" });
+  ctx.decide(key, { decision: "approved", feedback: "Watch the log." });
   await until("the decision", () => fs.existsSync(path.join(ctx.hub, "approvals", key, "r1.json")));
-  assert.strictEqual((await ctx.run(["read", ctx.hub, key])).out, "decision: approved (round 1)");
-  assert.match((await ctx.run(["void", ctx.hub, key])).out, /^voided: round 1/);
-  for (let n = 0; n < 2; n++) assert.match((await ctx.run(["read", ctx.hub, key])).out, /^decision: none \(round 1\): it was set aside/);
+  assert.strictEqual((await ctx.run(["read", ctx.hub, key])).out, "decision: approved (round 1)\nfeedback:\nWatch the log.");
+  assert.match((await ctx.run(["void", ctx.hub, key])).out, /^voided: round 1.*\nfeedback:\nWatch the log\.$/);
+  for (let n = 0; n < 2; n++) assert.match((await ctx.run(["read", ctx.hub, key])).out, /^decision: none \(round 1\): it was set aside.*\nfeedback:\nWatch the log\.$/);
   assert.match((await ctx.run(["start", ctx.hub, key])).out, /\(round 2\)$/);
   // A page that is still open ends with it, and sends the hub nothing.
   assert.match((await ctx.run(["void", ctx.hub, key])).out, /^voided: round 2/);
@@ -136,10 +136,14 @@ test("a page this command cannot reach stays open, and its approval still wakes 
   const ctx = setup(), open = path.join(ctx.hub, "approvals", "PLAN", "open.json");
   ctx.write("PLAN", "# Plan\n");
   await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"]);
-  const was = fs.readFileSync(open, "utf8"), blind = { PATH: path.join(ctx.hub, "none"), VERA_APPROVAL_GRACE_MS: "300" };
+  const was = fs.readFileSync(open, "utf8"), refused = path.join(ctx.hub, "refused"), blind = { PATH: `${refused}${path.delimiter}${path.dirname(ctx.record)}`, VERA_APPROVAL_GRACE_MS: "300" };
+  fs.mkdirSync(refused);
+  fs.writeFileSync(path.join(refused, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   fs.writeFileSync(open, JSON.stringify({ ...JSON.parse(was), url: "http://localhost:1" }));
   assert.match((await ctx.run(["read", ctx.hub, "PLAN"], blind)).out, /^decision: pending \(round 1\): .*run it again outside the sandbox$/);
   assert.match((await ctx.run(["stop", ctx.hub, "PLAN"], blind)).out, /^still open: round 1's process runs/);
+  assert.match((await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"], blind)).out, /^failed: round 1's page may still be open, .*run it again outside the sandbox$/);
+  // A machine that has no ps at all says the same every time: there the page counts as gone, and start goes on.
   fs.writeFileSync(open, was);
   ctx.decide("PLAN", { decision: "approved" });
   await until("the hub to be told", () => ctx.sent().length);
@@ -211,7 +215,8 @@ test("each approval has its page and its chat form, and what Approve cannot answ
   assert.match(a, /\| `dismissed` or `none` \| There is no answer to this text: [^|]*That is not an approval\./);
   assert.match(a, /\*\*A chat message beats Approve\.\*\*[^\n]*it is not approved, whatever the page says, before or after Approve: do what they wrote\. Only a message you had already acted on when they approved[^\n]*no longer counts\./);
   assert.match(a, /Where it says "set aside", follow the hold in your log and open nothing\./);
-  assert.match(a, /When the chat overrides the page, also run `approval\.cjs void <hub> <key>` at once/);
+  assert.match(a, /When `read` printed a decision that the chat overrides, also run `approval\.cjs void <hub> <key>` at once/);
+  assert.match(a, /A page with no decision yet stays open while they ask to wait: they may be writing notes in it\./);
   assert.match(a, /The key names the walkthrough round, or the first 7 characters of each head the message is about/);
   // The message is a question by type, and the loop stores a worker's question as the item's askId.
   assert.match(doc("SKILL.md"), /\| "<item-id>: approval decided \(<key>\)", or in Codex "<item-id>: review done" \|[^\n]*never an `askId`, no reply\./);

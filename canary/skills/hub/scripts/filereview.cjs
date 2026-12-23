@@ -73,6 +73,12 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     return n + 1;
   }
 
+  // What the developer wrote in the page, whatever became of the decision.
+  function feedbackOf(n) {
+    const d = decisionOf(n), words = d && typeof d.feedback === "string" ? d.feedback.trim() : "";
+    return words ? ["feedback:", words] : [];
+  }
+
   const decidedLine = n => ({ out: `decided: round ${n} has a decision; run read`, code: 0 });
 
   async function start(title) {
@@ -89,6 +95,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
         if (theirs(decisionOf(open.round))) return decidedLine(open.round);
         if (!ended) return { out: `failed: round ${open.round}'s page shows an older ${path.basename(file)} and did not end when asked; it ends 30 s after its tab is closed`, code: 1 };
       }
+      if (await unsure(open)) return { out: `failed: round ${open.round}'s page may still be open, but this command cannot reach it: run it again outside the sandbox`, code: 1 };
       fs.rmSync(openFile, { force: true }); // its session ended without a decision, a reboot for one
     }
 
@@ -121,7 +128,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     const n = open ? open.round : nextRound() - 1;
     if (n < 1) return { out: `decision: none: no ${what} was started in ${hub}`, code: 0 };
     // Before anything else: a round set aside gives no decision, whether its page left one or not.
-    if (voided(n)) return { out: `decision: none (round ${n}): it was set aside for what the developer said in the chat: run start once they are ready for it`, code: 0 };
+    if (voided(n)) return { out: [`decision: none (round ${n}): it was set aside for what the developer said in the chat: run start once they are ready for it`, ...feedbackOf(n)].join("\n"), code: 0 };
     let decided = decisionOf(n);
     // Plannotator writes the result file 1.5 s after the developer decides, and only just before it exits, so a page
     // that is still open, or one that has just ended, may hold a decision on its way: wait for it, a little past the
@@ -146,9 +153,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
       const lines = [sameText && decided.decision === "approved" && !(shown && shown === fileHash())
         ? `decision: changed (round ${n}): ${path.basename(file)} is not the text the page opened with (${shownOf(n)}), so nothing is approved`
         : `decision: ${decided.decision} (round ${n}${how})`];
-      const words = typeof decided.feedback === "string" ? decided.feedback.trim() : "";
-      if (words) lines.push("feedback:", words);
-      return { out: lines.join("\n"), code: 0 };
+      return { out: [...lines, ...feedbackOf(n)].join("\n"), code: 0 };
     }
     // A page still open is left open: the developer may be writing notes in it. stop ends it.
     if (open && await isOpen(open)) return { out: `decision: pending (round ${n}): the page is still open, with no decision yet`, code: 0 };
@@ -180,7 +185,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     fs.writeFileSync(readOf(n), "void");
     const left = open && !await end(open) && (await isOpen(open) || await unsure(open));
     fs.rmSync(openFile, { force: true });
-    return { out: `voided: round ${n}: read gives no decision until start shows the text again${left ? "; its page did not end: ask the developer to close that tab, since Approve in it does nothing now" : ""}`, code: 0 };
+    return { out: [`voided: round ${n}: read gives no decision until start shows the text again${left ? "; its page did not end: ask the developer to close that tab, since Approve in it does nothing now" : ""}`, ...feedbackOf(n)].join("\n"), code: 0 };
   }
 
   return { start, read, stop, drop, readOpen, decisionOf, theirs, logOf };
