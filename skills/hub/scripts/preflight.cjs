@@ -37,6 +37,25 @@ function why(r, tool) {
 const SANDBOXED = !!process.env.CODEX_SANDBOX || process.env.CODEX_SANDBOX_NETWORK_DISABLED === "1";
 const OUTSIDE = "this ran inside Codex's sandbox: run it again outside the sandbox";
 
+// Orca knows a hub by the ORCA_TERMINAL_HANDLE of its terminal, and Codex's `shell_environment_policy` can keep that from
+// the commands it runs, where every `orca orchestration` command then fails. Codex itself still has it, so this reads it
+// from the nearest process above that does, and prints nothing else of that process. Null when that process has no
+// terminal or serves several sessions: a shared Codex server holds the handle of the tab that started it, and a hub that
+// used it would take that tab's mail.
+function codexTerminal() {
+  const ps = (...a) => { const r = run("ps", a); return r.ok ? r.out.trim() : ""; };
+  let pid = process.ppid;
+  for (let i = 0; i < 12 && pid > 1; i++) {
+    const [, parent, tty, command] = ps("ww", "-o", "ppid=,tty=,command=", "-p", String(pid)).match(/^(\d+)\s+(\S+)\s+([^]*)$/) || [];
+    if (!parent || /\sapp-server(\s|$)/.test(command)) return null;
+    const all = ps("eww", "-o", "command=", "-p", String(pid)); // the command, then its environment
+    const handle = all.startsWith(command) && all.slice(command.length).match(/\sORCA_TERMINAL_HANDLE=(term_[\w-]+)(?=\s|$)/);
+    if (handle) return /^\?+$/.test(tty) ? null : handle[1];
+    pid = Number(parent);
+  }
+  return null;
+}
+
 const missing = [];
 const found = {};
 
@@ -67,6 +86,11 @@ if (RUNTIME === "claude-app") {
     }
     const skill = run("orca", ["skills", "get", "orchestration"]);
     if (!skill.ok) missing.push(`the Orca orchestration skill is not available — run: orca skills install --skill orchestration`);
+    if (process.env.CODEX_THREAD_ID && !process.env.ORCA_TERMINAL_HANDLE) {
+      const handle = codexTerminal();
+      missing.push(`ORCA_TERMINAL_HANDLE, which Codex's shell_environment_policy keeps from the commands it runs — ${handle ? `start every command of this hub with: export ORCA_TERMINAL_HANDLE=${handle};`
+        : SANDBOXED ? OUTSIDE : `start Codex again in an Orca terminal, with: codex -c "shell_environment_policy.set.ORCA_TERMINAL_HANDLE='$ORCA_TERMINAL_HANDLE'"`}`);
+    }
   }
 }
 
