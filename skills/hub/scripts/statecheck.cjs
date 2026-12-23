@@ -21,7 +21,8 @@
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
 //     that does not start with window.HUB_STATE = {;
 //   - against state.good.js of the same run: a reviewedDiff, walkDiff, walkApproved, walkthrough, pr, or branch of an
-//     unmerged item that held a value there and is now empty, and a todo item that left (the last rule below).
+//     unmerged item that held a value there and is now empty, and a todo item that left (the last rule below). A new
+//     worker's edit empties all of them but the branch: with a worker row of the item that the copy lacks, only that warns.
 // What it refuses:
 //   - a state.js that cannot be read, does not run within statefile.cjs's timeout, sets no HUB_STATE object, or holds a
 //     value JSON does not keep as it is: that is the one problem, since nothing else can be checked;
@@ -147,14 +148,18 @@ function standing(S, src) {
   return out;
 }
 
-// Each field of an unmerged item of state.js that held a value in the saved copy G and is now empty.
+// Each field of an unmerged item of state.js that held a value in the saved copy G and is now empty. The edit that adds a
+// row for the item's new worker takes the old worker's review and approvals away (worker-model.md, "A replacement
+// worker"). A row only added counts: a reopened worker keeps its row and gets another dispatch.
 function emptied(S, G) {
+  const rows = (state, id) => list(state.workers).filter(w => isObj(w) && String(w.item) === id).length;
   let before;
   try { before = new Map(G.lanes.flatMap(lane => lane.items).map(item => [item.id, item])); } catch { return []; }
   const out = [];
   for (const item of list(S.lanes).filter(isObj).flatMap(lane => list(lane.items))) {
     const old = isObj(item) && named(item.id) && item.status !== "merged" && before.get(item.id);
-    for (const k of isObj(old) ? ["reviewedDiff", "walkDiff", "walkApproved", "walkthrough", "pr", "branch"] : []) {
+    const taken = isObj(old) && rows(S, item.id) > rows(G, item.id);
+    for (const k of isObj(old) ? [...(taken ? [] : ["reviewedDiff", "walkDiff", "walkApproved", "walkthrough", "pr"]), "branch"] : []) {
       if (filled(old[k]) && !filled(item[k])) out.push(`warn: ${item.id}: ${k} was ${show(old[k])} in state.good.js and is now empty`);
     }
   }

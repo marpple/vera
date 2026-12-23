@@ -350,6 +350,55 @@ test("a field of an unmerged item that held a value in state.good.js of the same
   assert.deepStrictEqual(check(dir), [0, PLAN]);
 });
 
+// worker-model.md, "A replacement worker": the edit that writes the new worker's row takes the old one's approvals away.
+const APPROVED = { reviewedDiff: HASH, walkDiff: HASH, walkApproved: "A2-w1", walkthrough: "A2-w1", pr: 12 };
+const approved = () => {
+  const S = plan();
+  Object.assign(item(S, "A2"), { status: "pr", phases: 6, branch: "feat/a2", ...APPROVED });
+  S.workers = [{ item: "A2", tone: "support", dispatch: "ctx_1", path: "/w/a2" }];
+  return S;
+};
+const replace = S => {
+  for (const w of S.workers) if (w.item === "A2") w.tone = "done";
+  const n = S.workers.push({ item: "A2", tone: "active", dispatch: "ctx_2", path: "/w/a2-2" });
+  Object.assign(item(S, "A2"), { status: "active", phases: 0, branch: `feat/a2-${n}` });
+};
+const drop = (S, ...fields) => { for (const k of fields) delete item(S, "A2")[k]; };
+const gone = (...fields) => fields.map(k => `warn: A2: ${k} was ${JSON.stringify(k === "branch" ? "feat/a2" : APPROVED[k])} in state.good.js and is now empty`);
+// Runs one channel's script on a copy of `from`, then on what `change` makes of it, and gives the second run's warnings.
+const warnsAfter = (channel, from, change) => {
+  const dir = hub(state(from)), script = path.join(HUB, "..", "..", channel, "skills", "hub", "scripts", "statecheck.cjs");
+  const lines = () => { const r = node(script, dir); return [r.status, ...r.stdout.split("\n").filter(Boolean)]; };
+  assert.strictEqual(lines()[0], 0);
+  change(from);
+  put(dir, state(from));
+  const [code, first, ...warns] = lines();
+  assert.strictEqual(code, 0);
+  assert.match(first, /^ok: 4 items in 1 lane, /);
+  return warns;
+};
+
+for (const [name, channel] of [["Stable", "."], ["Canary", "canary"]]) {
+  test(`${name}: the approvals that went in the edit that added the item's new worker do not warn, and its branch still does`, () => {
+    const fields = Object.keys(APPROVED);
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { replace(S); drop(S, ...fields); }), []);
+    // The same edit writes the new worker's branch, so an empty one is a slip.
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { replace(S); drop(S, ...fields, "branch"); }), gone("branch"));
+  });
+
+  test(`${name}: a review or an approval lost with no new worker of the item still warns, also after an earlier replacement`, () => {
+    const fields = Object.keys(APPROVED);
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => drop(S, ...fields)), gone(...fields));
+    // The same worker reopened under a new dispatch, and another item's first worker, are no new worker of this item.
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { S.workers[0].dispatch = "ctx_9"; drop(S, "reviewedDiff"); }), gone("reviewedDiff"));
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { S.workers.push({ item: "A3", tone: "active" }); drop(S, "walkDiff", "walkApproved"); }), gone("walkDiff", "walkApproved"));
+    // The replacement's own review and approval, lost later: its row is in the copy already.
+    const again = approved();
+    replace(again);
+    assert.deepStrictEqual(warnsAfter(channel, again, S => drop(S, "reviewedDiff", "walkDiff", "walkApproved")), gone("reviewedDiff", "walkDiff", "walkApproved"));
+  });
+}
+
 test("a warning that state.good.js of the same run already had is printed again only with --resume", () => {
   const S = plan(), tone = "warn: workers[0]: it has no tone", ready = "warn: A1: it is ready with no reviewedDiff, and reviewPending is not set";
   delete S.workers[0].tone;
