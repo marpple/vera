@@ -36,7 +36,7 @@ Your tool list may not show the prompt. Look for it once in each session, in `ex
 text(ALL_TOOLS.filter(t => t.name.endsWith("request_user_input")).map(t => t.name + ": " + t.description.slice(0, 200)));
 ```
 
-**Its description names Default mode**: use it wherever the skill asks with AskUserQuestion, one question in each call, and the next one only after the answer. At the start that means whether a small feature needs a hub at all, the spec, each open question, what a merge sets off, the level, and the other defaults each in a prompt of their own ([start.md](start.md), step 3).
+**Its description names Default mode**: use it wherever the skill asks with AskUserQuestion, one question in each call, and the next one only after the answer. At the start that means whether a small feature needs a hub at all, where approvals are shown ([approvals.md](approvals.md)), the spec, each open question, what a merge sets off, the level, and the other defaults each in a prompt of their own ([start.md](start.md), step 3).
 
 ```js
 // @exec: {"yield_time_ms": 3600000}

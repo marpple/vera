@@ -1,9 +1,10 @@
 "use strict";
-// What specreview.cjs and codereview.cjs share: finding Plannotator, and starting, recognising, and ending the detached
-// process that shows one of its pages. Required by those two, never run by the hub. Plannotator is optional, and this
-// installs nothing.
+// What filereview.cjs (the spec and every approval text), approval.cjs, and codereview.cjs share: finding Plannotator,
+// starting, recognising, and ending the detached process that shows one of its pages, and waking the hub with a decision.
+// Required by the scripts, never run by the hub. Plannotator is optional, and this installs nothing.
 // A session is { pid, mark, url, shows }: the process start made; a path only this session's command line holds; the
-// page's address; and shows(), which asks the page whether it is this session's, for a machine where ps is refused.
+// page's address; and shows(), which asks the page whether it is this session's (null: it does not answer), for a machine
+// where ps is refused.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -25,6 +26,19 @@ function find() {
 function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Wakes the hub: sends its Orca run a question, because a status wakes no one (Orca). Tried again for about a minute while
+// wanted() holds, since a decision nobody hears leaves the hub asleep. VERA_WAKE_RETRY_MS: the first wait between tries (tests).
+async function wake(run, subject, body, wanted = () => true) {
+  for (let n = 0, ms = Number(process.env.VERA_WAKE_RETRY_MS) || 4000; wanted(); n++, ms *= 2) {
+    const r = spawnSync("orca", ["orchestration", "send", "--to", `run:${run}`, "--type", "question", "--subject", subject, "--body", body], { encoding: "utf8", timeout: 30000 });
+    if (!r.error && r.status === 0) return true;
+    console.error(`orca send failed: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
+    if (n === 4) return false;
+    await sleep(ms);
+  }
+  return false;
+}
 
 // One request to the page; resolves { status, body } once it answers, or null on an error or after 2 s. Plannotator
 // prints a localhost address but may listen on 127.0.0.1 alone, and Node 18 can resolve localhost to ::1 first, so both
@@ -64,7 +78,9 @@ const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.
 // Is the session's process still the one start made? "ours" when ps shows its command line naming plannotator and the
 // session's mark; "other" when ps shows something else (after a reboot the pid can belong to another program); "gone".
 // Without ps to ask (a sandbox can refuse it), "page" when the page still answers as this session's: it counts as open,
-// but it is only asked to end through its page, never signalled.
+// but it is only asked to end through its page, never signalled. "unsure" when the page does not answer either: the process
+// runs, and this command, in a sandbox for one, cannot see whose it is. A machine that has no ps at all is never unsure,
+// or a page that is gone would stay there for good.
 async function whose(s) {
   if (!alive(s.pid)) return "gone";
   const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env: PS_ENV });
@@ -73,7 +89,8 @@ async function whose(s) {
     const cmd = r.stdout.normalize("NFC");
     return cmd.includes("plannotator") && cmd.includes(s.mark.normalize("NFC")) ? "ours" : "other";
   }
-  return (await s.shows()) ? "page" : "gone";
+  const own = await s.shows();
+  return own ? "page" : own === null && !(r.error && r.error.code === "ENOENT") ? "unsure" : "other";
 }
 const isOpen = async s => ["ours", "page"].includes(await whose(s));
 
@@ -142,4 +159,4 @@ async function opened(child, readyFile, logFile, ms) {
   return { why: `plannotator gave no page address: ${why}. Its log ends: ${tail(logFile)}` };
 }
 
-module.exports = { find, alive, sleep, ask, whose, isOpen, end, tail, opened };
+module.exports = { find, alive, sleep, ask, whose, isOpen, end, tail, opened, wake };

@@ -84,6 +84,7 @@ test("no step of the skill starts a process with nohup or &, which Codex ends wi
 // turn never ended and nothing told the developer that the hub waited.
 test("in Codex the hub waits for the developer by ending its turn, not with a command", () => {
   assert.match(section("Commands"), /Never run a command that waits for the developer, such as a loop that watches for their decision in a page\./);
+  assert.match(read("skills/hub/references/approvals.md"), /3\. End your turn at once, with nothing running that watches for the decision/);
 });
 
 test("the README sets Codex up for the prompt and the hook", () => {
