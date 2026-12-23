@@ -297,7 +297,7 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
   assert.match(walk, /carries `chat` with the step's name, `"data"`, `"money"`, or `"secrets"`[^\n]*No other decision carries it/);
   assert.match(walk, /`decision` with the `ref` `PLAN`/);
   assert.match(walk, /`decision` with a `ref` of `CODE-<item-id>` \(`very-low`\)/);
-  assert.match(walk, /where it prints `pending:` or `held:` \(a click lifts the hold\), take `option` as their explicit chat approval/);
+  assert.match(walk, /where it prints `pending:` or `held:` \(a click made after the hold lifts it; an earlier one does not count\), take `option` as their explicit chat approval/);
   const page = read("canary", "skills", "hub", "templates", "walkthrough.html");
   for (const k of [' merge:"', ' late:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
   assert.match(page, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);

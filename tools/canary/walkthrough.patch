@@ -67,7 +67,7 @@ index 817ada4..c592c85 100644
  After each reply, close that unit's tab when you opened one (`orca tab close --page <the page id that tab create printed>`; on the Claude app the pane shows the next page in its place), so a decided page does not stay beside the next one, set the `CODE-<item-id>` decision `answered` with the developer's words (or "approved in the page"), and clear `waiting` and `askId`. Every reply here is `orca orchestration reply --id <askId> --body "<reply>"`.
  
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index 8e5a62e..252cfd8 100644
+index 8e5a62e..2dba396 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -87,6 +87,38 @@ Then, still right after the review, set the item's `walkthrough` to `<id>-w<n>`
@@ -91,7 +91,7 @@ index 8e5a62e..252cfd8 100644
 +| `kind` | What they answered | Do |
 +| --- | --- | --- |
 +| `decision` | `option`, one of the options of the open decision `ref`, or `text`, their own words | Take it as their answer to that question in the chat, and set the decision `answered` with it. A `text` that asks something back: answer it in the chat and leave the decision open |
-+| `decision` with a `ref` of `CODE-<item-id>` (`very-low`) | `option`: they approve the change that waits for its commit. `text`: what to change | [code-review.md](code-review.md), "The decision": run `codereview.cjs read` first, and where it prints `pending:` or `held:` (a click lifts the hold), take `option` as their explicit chat approval of this change (`codereview.cjs approve`) and `text` as their chat answer asking for changes (`codereview.cjs stop`, then `CODE-CHANGES: <their words>`) |
++| `decision` with a `ref` of `CODE-<item-id>` (`very-low`) | `option`: they approve the change that waits for its commit. `text`: what to change | [code-review.md](code-review.md), "The decision": run `codereview.cjs read` first, and where it prints `pending:` or `held:` (a click made after the hold lifts it; an earlier one does not count), take `option` as their explicit chat approval of this change (`codereview.cjs approve`) and `text` as their chat answer asking for changes (`codereview.cjs stop`, then `CODE-CHANGES: <their words>`) |
 +| `decision` with the `ref` `PLAN` (`low` and `very-low`) | `option`: they approve the work plan as the dashboard showed it. `text`: what to change, or a question | [start.md](start.md), "The work plan": take `option` as **Approved**, and `text` as the same words in the chat |
 +| `walk` | They approve round `round` of item `ref`, whose head was `head` and whose changed-lines hash was `diff` | "The answer", Approved, with its checks |
 +| `merge` | "merge `ref`": PR `pr` at `head`, walkthrough round `round` | [merging.md](merging.md), "Approval": it names that one item and nothing else, never a bypass (`--admin`) and never a stop-list step. The button exists only while the item's `mergeAsked` equals its `head`: in the `state.js` edit that goes with your approval message for an item (the preflight facts, what the merge sets off), set `mergeAsked` to the head that message is about, and keep the item's `head` current. A head that moved needs a new message, and the old button is gone with it |
