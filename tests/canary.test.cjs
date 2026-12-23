@@ -351,14 +351,14 @@ test("each card of the preview dashboard names its state in a band, one kind per
   const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: id, status, phases: 3, base: "main", ...o }), diff = "a".repeat(40);
   const items = [own("M", "merged"), own("T", "todo"), own("N", "todo"), own("A", "active"), own("P", "active"), own("R", "review"), own("C", "pr", { pr: 4 }),
     own("W", "walk", { walkthrough: "W-w1" }), own("G", "ready", { pr: 5 }), own("H", "ready", { pr: 6, reviewedDiff: diff, mergeApproved: diff }),
-    own("S", "ready", { pr: 7, base: "feat/x" }), own("O", "pr", { pr: 8, walkPending: true }), own("B", "blocked")];
+    own("S", "ready", { pr: 7, base: "feat/x" }), own("O", "pr", { pr: 8, walkPending: true }), own("B", "blocked"), own("K", "active", { hold: "until Friday" }), own("L", "ready", { pr: 9, reviewedDiff: diff, mergeApproved: diff, hold: "until Friday" })];
   const live = { at, workers: { P: { state: "working", at, wait: "Allow push?" } }, discovered: { N: { path: "/w/n" } }, prs: {} };
   const state = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [],
     lanes: [{ name: "Lane", countsAsPr: true, items }, { name: "Theirs", countsAsPr: false, items: [own("X", "walk")] }], ...o });
   const bands = html => Object.fromEntries([...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st"><svg [^>]*>.*?<\/svg>([^<]*)<span class="ln">(?:Lane|Theirs)<\/span><\/div>/g)].map(m => [m[2], `${m[1]}: ${m[3]}`]));
   const low = await drawPage(state(), live);
   assert.deepEqual(bands(low), { M: "done: Merged", T: "wait: Waiting", N: "work: Working", A: "work: Working", P: "you: Waiting for input", R: "check: In review", C: "check: PR open · CI",
-    W: "you: Walkthrough waiting", G: "you: Waiting for merge OK", H: "work: Hub carries on", S: "ready: Ready to merge", O: "soon: Needs walkthrough", B: "stop: Blocked", X: "soon: Walkthrough waiting" });
+    W: "you: Walkthrough waiting", G: "you: Waiting for merge OK", H: "work: Hub carries on", S: "ready: Ready to merge", O: "soon: Needs walkthrough", B: "stop: Blocked", K: "wait: On hold", L: "you: On hold", X: "soon: Walkthrough waiting" });
   // At high the hub approves both: neither card asks the developer.
   const high = bands(await drawPage(state({ autonomy: "high" }), live));
   assert.deepEqual([high.W, high.G], ["work: Hub carries on", "work: Hub carries on"]);

@@ -288,6 +288,7 @@ const L10N = {
     stage: { todo: "대기", active: "작업 중", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
     msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
+    onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
     waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
     walkLink: "워크스루 보기", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
     justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
@@ -332,6 +333,7 @@ const L10N = {
     stage: { todo: "Waiting", active: "Working", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
     msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
     dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
+    onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
     waitsInput: "Waiting for input", waitsMerge: "Waiting for merge OK", needWalk: "Needs walkthrough", needReview: "Needs review",
     walkLink: "Walkthrough", openPr: "Open PR", specLink: "Task spec", specDoc: "Feature spec", protocolDoc: "Worker protocol",
     justNow: "just now", minAgo: m => `${m} min ago`, hAgo: (h, m) => `${h} h ${m} min ago`,
@@ -416,7 +418,7 @@ const openSession = (id, sw) => {
 let CARDS = new Set(); // ids that have a card on the page
 // The kind of state a card's band shows. mine: the item is an approval on the developer's to-do list. soon: a walkthrough or
 // a review that is still to come. ready: ready, and it waits for another item (a stacked PR).
-const kindOf = (i, mine) => i.status === "merged" ? "done" : i.status === "blocked" ? "stop" : hubLed(i) ? "work" : mine ? "you"
+const kindOf = (i, mine) => i.status === "merged" ? "done" : i.status === "blocked" ? "stop" : hubLed(i) ? "work" : mine ? "you" : i.hold ? "wait"
   : i.status === "walk" || i.walkPending || (i.reviewPending && i.status !== "review") || waitsApproval(i) ? "soon"
   : { active: "work", review: "check", pr: "check", ready: "ready" }[i.status] || "wait";
 const doneMark = '<path d="M3 13l6 6L21 5"/>', solid = 'fill="currentColor" stroke="none"';

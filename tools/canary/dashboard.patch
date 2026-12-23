@@ -57,7 +57,7 @@ index e60d1f0..2f7796e 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 298ce6b..842039f 100644
+index 298ce6b..679fd46 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,34 +6,35 @@
@@ -394,11 +394,10 @@ index 298ce6b..842039f 100644
  const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
  /* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
     Arguments arrive already escaped. A new language is one more table with the same keys. */
-@@ -179,34 +287,35 @@ const L10N = {
-     stage: { todo: "대기", active: "작업 중", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
+@@ -180,33 +288,35 @@ const L10N = {
      msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
      dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
--    onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
+     onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
 -    waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
 +    waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
      walkLink: "워크스루 보기", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
@@ -444,11 +443,10 @@ index 298ce6b..842039f 100644
      hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
      levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
      hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
-@@ -222,35 +331,35 @@ const L10N = {
-     stage: { todo: "Waiting", active: "Working", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
+@@ -223,34 +333,35 @@ const L10N = {
      msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
      dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
--    onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
+     onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
 -    waitsMerge: "Waiting for merge OK", needWalk: "Needs walkthrough", needReview: "Needs review",
 +    waitsInput: "Waiting for input", waitsMerge: "Waiting for merge OK", needWalk: "Needs walkthrough", needReview: "Needs review",
      walkLink: "Walkthrough", openPr: "Open PR", specLink: "Task spec", specDoc: "Feature spec", protocolDoc: "Worker protocol",
@@ -493,7 +491,7 @@ index 298ce6b..842039f 100644
      hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
      levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
      hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
-@@ -267,7 +376,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
+@@ -267,7 +378,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
  const DEC = { open: "bad", watching: "watch", answered: "good" };
  const TONE = { active: "clay", support: "watch", done: "good" };
  const check = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
@@ -501,7 +499,7 @@ index 298ce6b..842039f 100644
  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
  const app = document.getElementById("app");
  const onMain = i => i.base === "main";
-@@ -283,9 +391,13 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
+@@ -283,9 +393,13 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
  const walkLink = i => walkHref(i) ? `<a href="${walkHref(i)}" target="_blank" rel="noopener">${T.walkLink}</a>` : "";
  // The developer approved round walkApproved; a later round means the code changed after that approval.
  const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i.walkApproved && !["walk", "merged"].includes(i.status);
@@ -517,13 +515,13 @@ index 298ce6b..842039f 100644
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
  const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
  const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
-@@ -301,6 +413,33 @@ const openSession = (id, sw) => {
+@@ -301,6 +415,33 @@ const openSession = (id, sw) => {
    return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
  };
  let CARDS = new Set(); // ids that have a card on the page
 +// The kind of state a card's band shows. mine: the item is an approval on the developer's to-do list. soon: a walkthrough or
 +// a review that is still to come. ready: ready, and it waits for another item (a stacked PR).
-+const kindOf = (i, mine) => i.status === "merged" ? "done" : i.status === "blocked" ? "stop" : hubLed(i) ? "work" : mine ? "you"
++const kindOf = (i, mine) => i.status === "merged" ? "done" : i.status === "blocked" ? "stop" : hubLed(i) ? "work" : mine ? "you" : i.hold ? "wait"
 +  : i.status === "walk" || i.walkPending || (i.reviewPending && i.status !== "review") || waitsApproval(i) ? "soon"
 +  : { active: "work", review: "check", pr: "check", ready: "ready" }[i.status] || "wait";
 +const doneMark = '<path d="M3 13l6 6L21 5"/>', solid = 'fill="currentColor" stroke="none"';
@@ -551,7 +549,7 @@ index 298ce6b..842039f 100644
  const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
  const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
  const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 60000)); };
-@@ -342,6 +481,8 @@ function load(file, global) {
+@@ -342,6 +483,8 @@ function load(file, global) {
    });
  }
  
@@ -560,7 +558,7 @@ index 298ce6b..842039f 100644
  async function tick() {
    const s = await load("state.js", "HUB_STATE");
    if (s) { raw = s; stateBroken = false; } else stateBroken = true;
-@@ -352,7 +493,7 @@ async function tick() {
+@@ -352,7 +495,7 @@ async function tick() {
    const l = await load("live.js", "HUB_LIVE");
    if (l === undefined) { L = null; liveMissing = true; } else if (l) { L = l; liveMissing = false; }
    const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
@@ -569,7 +567,7 @@ index 298ce6b..842039f 100644
  }
  
  function render() {
-@@ -383,7 +524,7 @@ function render() {
+@@ -383,7 +526,7 @@ function render() {
    CARDS = new Set(S.lanes.flatMap(l => l.items).map(i => String(i.id)));
    const blockedItems = prs.filter(i => i.status === "blocked");
    const blockedAll = S.lanes.flatMap(l => l.items).filter(i => i.status === "blocked"); // another owner's blocked item still needs the developer
@@ -578,7 +576,7 @@ index 298ce6b..842039f 100644
    const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
    const active = S.workers.filter(w => w.tone === "active").length;
    const openDecisions = S.decisions.filter(d => d.status === "open");
-@@ -409,22 +550,39 @@ function render() {
+@@ -409,22 +552,39 @@ function render() {
      const read = why && oldPr(p) ? ago(p.at) : "";
      return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
    };
@@ -630,7 +628,7 @@ index 298ce6b..842039f 100644
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
    const signal = (w, item) => {
-@@ -451,9 +609,10 @@ function render() {
+@@ -451,9 +611,10 @@ function render() {
    };
    const atWork = id => {
      const { i, sw, w, inReview } = agentOf(id);
@@ -642,7 +640,7 @@ index 298ce6b..842039f 100644
    const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
    const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
      const { i, sw, w, inReview } = agentOf(id);
-@@ -462,13 +621,18 @@ function render() {
+@@ -462,13 +623,18 @@ function render() {
      const tone = sig ? sig[0] : inReview ? "watch" : "clay";
      const say = sig && sig[0] === "bad" ? sig[1] : inReview ? statusOf(i)[0] : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
@@ -665,7 +663,7 @@ index 298ce6b..842039f 100644
    const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
    const ciPill = i => {
      const p = i.pr && P[i.pr];
-@@ -490,27 +654,33 @@ function render() {
+@@ -490,27 +656,33 @@ function render() {
    // What the PR does so far: the hub's `done`, except while a newer worker SUMMARY line waits for the hub (sync.cjs marks it fresh).
    const NOTES = H.notes || {};
    const sofar = i => { const n = i.status !== "merged" && NOTES[i.id]; return n && n.text && (n.fresh || !i.done) ? n.text : (i.done || ""); };
@@ -714,7 +712,7 @@ index 298ce6b..842039f 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -519,19 +689,15 @@ function render() {
+@@ -519,19 +691,15 @@ function render() {
      return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
    }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
    const know = list(S.summary).slice(0, 3);
@@ -739,7 +737,7 @@ index 298ce6b..842039f 100644
    const errs = L && Array.isArray(L.errors) ? L.errors : [];
    const syncErr = errs.length ? ` <span class="pill watch" title="${esc(errs.join("\n"))}">${errs.length > 1 ? T.syncErrN(errs.length, esc(errs[0])) : T.syncErr(esc(errs[0]))}</span>` : "";
    // When the hub last wrote state.js, from the file's own time (sync.cjs): the typed updatedAt only without a live sync.
-@@ -540,45 +706,120 @@ function render() {
+@@ -540,45 +708,120 @@ function render() {
    const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
    const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
    const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
@@ -884,7 +882,7 @@ index 298ce6b..842039f 100644
  
  tick();
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
-@@ -591,6 +832,46 @@ document.addEventListener("click", e => {
+@@ -591,6 +834,46 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
      .catch(() => { b.textContent = T.openFail; });
  });
