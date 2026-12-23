@@ -1213,7 +1213,10 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   // One order for both kinds of page: a cut after the void must not leave the recorded answer standing.
   for (const [f, cmd] of [["approvals.md", "approval"], ["code-review.md", "codereview"]]) assert.match(ref(f), new RegExp(`first undo in \`state\\.js\` what the (?:decision|approval) had set \\([^\\n]*\\), then run \`${cmd}\\.cjs void`), f);
   assert.match(ref("code-review.md"), /remove its item's `waiting`, and set its `reply` to `COMMIT`, and then reply `COMMIT` with no tree/);
-  assert.match(ref("cleanup.md"), /First `state\.js` \([^\n]*remove its `waiting` and `mergeApproved`/);
+  assert.match(ref("cleanup.md"), /First `state\.js` \([^\n]*remove its `waiting`, `mergeApproved`, and `hold`/);
+  assert.match(ref("merging.md"), /Ask for approval only for an item that is `ready` [^\n]*and that has no `hold` and no `walkPending` or `reviewPending`/);
+  assert.match(ref("code-review.md"), /when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now/);
+  for (const say of [/clear `walkPending` [^\n]*and set the item's `reply`; then reply `APPROVED`/, /and the item's `reply`\. Then reply `CHANGES:/]) assert.match(ref("walkthrough.md"), say);
   const answer = section(read(path.join(refDir, "walkthrough.md")), "The answer");
   assert.match(answer, /Then `state\.js`, before the reply[^\n]*item `active`, phases 5[^\n]*; then reply `APPROVED: open the PR`/);
   assert.match(answer, /- \*\*Changes\*\*: first item `active`[^\n]*Then reply `CHANGES: /);

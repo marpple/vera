@@ -230,6 +230,19 @@ test("a merge the developer approved leaves the to-do list while the hub merges 
   }
 });
 
+// Only the developer lifts a hold, so the item stays on their list with their own words, at the levels that carry it on by themselves too.
+test("an item on hold says so in place of its next step, at every level", async () => {
+  const diff = "a".repeat(40), hold = "until <Friday>";
+  for (const lang of ["ko", "en"]) for (const level of ["very-low", "low", "medium", "high"]) for (const [status, kind] of [["ready", "kMerge"], ["walk", "kWalk"]]) {
+    const at = (x) => renderAuto(level, lang, { ...AUTO, needs: [], decisions: [], lanes: [{ name: "b", countsAsPr: true, items: [item("R1", status, { base: "main", pr: 9, phases: 7, reviewedDiff: diff, mergeApproved: diff, ...x })] }] });
+    const r = await at({ hold }), t = r.table[lang], held = t.heldHow("until &lt;Friday&gt;");
+    assert.deepStrictEqual(todoRows(r.html).filter(x => x.endsWith(" R1")), [`${t[kind]} R1`], `${lang} ${level} ${status}`);
+    assert.strictEqual(card(r.html, "R1")[2], t.onHold, `${lang} ${level} ${status}`);
+    assert.ok(r.html.includes(held), `${lang} ${level} ${status}: their words`);
+    assert.ok(!(await at({})).html.includes(t.onHold), `${lang} ${level} ${status}: no hold`);
+  }
+});
+
 // very-low changes what workers do before a commit, not which to-dos the page lists: the wait is an open decision.
 test("very-low draws as low, with its level named in the header and the code review wait as a decision", async () => {
   for (const lang of ["ko", "en"]) {

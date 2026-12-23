@@ -211,6 +211,9 @@ test("a merge click names the head it saw, goes stale when the head moves, and l
   assert.strictEqual((await h.post({ kind: "merge", ref: "N1", head: "9999999" })).status, 409, "approved already");
   h.write(state({ items: [{ ...asked, mergeApproved: "d".repeat(40) }] }));
   assert.strictEqual((await h.post({ kind: "merge", ref: "N1", head: "9999999" })).status, 201, "the lines changed after the approval");
+  h.write(state({ items: [{ ...asked, hold: "until Friday" }] }));
+  assert.deepStrictEqual(h.feedback(), [], "on hold: an earlier click does not merge it");
+  assert.strictEqual((await h.post({ kind: "merge", ref: "N1", head: "9999999" })).status, 409, "on hold: only the chat lifts it");
   h.write(state({ items: [{ ...ready, status: "merged", phases: 8 }] }));
   assert.deepStrictEqual(h.feedback(), []);
   h.write(state({ items: [ready], top: { autonomy: "high" } }));
@@ -238,6 +241,10 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
   // A stale answer does not hold the to-do: the new click replaces it.
   assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 201);
   assert.deepStrictEqual(h.feedback().map(x => [x.diff, x.stale]), [["ffff", undefined]]);
+  h.write(state({ items: [{ ...walk, hold: "until Friday" }] }));
+  assert.deepStrictEqual(h.feedback(), [], "on hold: an earlier click opens no PR");
+  await until("the held round to lose its button", () => h.live()?.walkReady?.length === 0);
+  assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 409, "on hold: only the chat lifts it");
   h.write(state({ items: [walk], top: { autonomy: "medium" } }));
   assert.deepStrictEqual(h.feedback(), [], "at medium the hub carries the walkthrough on");
 });
@@ -306,7 +313,7 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
   assert.match(walk, /`decision` with a `ref` of `CODE-<item-id>` \(`very-low`\)/);
   assert.match(walk, /where it prints `pending:` or `held:` \(a click made after the hold lifts it; an earlier one does not count\), take `option` as their explicit chat approval/);
   const page = read("canary", "skills", "hub", "templates", "walkthrough.html");
-  for (const k of [' merge:"', ' late:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
+  for (const k of [' merge:"', ' late:"', ' held:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
   assert.match(page, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);
   assert.match(read("canary", "skills", "hub", "SKILL.md"), /Do not use AskUserQuestion for them: its open menu holds your turn/);
 });
@@ -319,6 +326,7 @@ test("the walkthrough page offers the merge only while it still waits for the de
   assert.strictEqual(can({ mergeApproved: "a".repeat(40) }), false, "approved: the hub is merging");
   assert.strictEqual(can({ mergeApproved: "b".repeat(40) }), true, "approved before the lines changed");
   assert.strictEqual(can({ mergeAsked: "0000000" }), false, "asked about another head");
+  assert.strictEqual(can({ hold: "until Friday" }), false, "on hold");
   assert.strictEqual(can({}, "high"), false);
 });
 
