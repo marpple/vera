@@ -21,9 +21,16 @@
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
    since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> } }. It comes from the
    same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. null: Orca lists no such
-   session, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last or the
-   tool it runs. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late, stalled, and
-   wakes are for a hub that is overdue: nothing writes them yet (wakes is { count: 0, at: null }).
+   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last or the
+   tool it runs. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late: something is
+   overdue, and the session is idle, is gone, or says working with no tool and no sign for 3 minutes; since is when that thing
+   became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
+   it and when last. stalled: nothing writes it yet. state.js has a hubSession of its own: the hub's session id on the Claude app.
+   The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
+   page, or a state.js lookAgain ({ at: <local time>, why }) whose time came. One message to its Run names all of it, 3 minutes
+   after the oldest became the hub's, 5 minutes later, then after 10, 20, 40 and every 60 minutes, and also at the time of a
+   lookAgain. A lookAgain and a walkthrough request are over once the hub took a turn after their wake. wakes.json holds the
+   wakes sent, so a sync that starts again repeats none.
    In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
    newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
    installs nothing: the dashboard's button is an answer of the kind `update`, and the hub runs the update.
@@ -67,7 +74,7 @@ const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }
 const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escalation"]);
 // The notices that wake the hub for the developer's click or decision, and its own reviewer's, are questions too, since Orca
 // wakes no one for a status. A worker may use the same words, so all three count: subject, body, and a sender that is no worker.
-const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done)$/, OWN_BODY = /, not a worker( question\.|:) /;
+const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done|overdue)$/, OWN_BODY = /, not a worker( question\.|:) /;
 
 const oneLine = (s, n) => String(s ?? "").split("\n")[0].replace(/\s+/g, " ").trim().slice(0, n);
 const flat = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -215,7 +222,7 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
   }
   return {
     count: fresh.length, more: !last && !!S.lastMsgId && all.length >= INBOX_LIMIT,
-    oldestAt: fresh.length ? fresh[0].created_at : null, items, notes: notes(inbox, itemOf, after)
+    oldestAt: fresh.length ? fresh[0].created_at : null, oldest: fresh.length ? { id: fresh[0].id, subject: oneLine(fresh[0].subject, 200) } : null, items, notes: notes(inbox, itemOf, after)
   };
 }
 
@@ -250,16 +257,73 @@ async function syncWorkers(S, ps, discovered, errors) {
   return out;
 }
 
+// What is the hub's to do and it has not done, oldest first: { key, at: since when it is the hub's, due: when its first wake
+// goes out, what: how a wake names it, say: how the page does }. No text of a worker or a page goes into `what`.
+const LATE_MS = 3 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk "; // the last gap repeats
+function undone(S, hub) {
+  if (S.closed) return [];
+  const out = [], add = (key, at, what, say, wait = LATE_MS) => { if (Number.isFinite(at)) out.push({ key, at, due: at + wait, what, say }); };
+  if (hub && hub.oldest) add("message " + hub.oldest.id, Date.parse(hub.oldestAt), `${hub.count} worker message${hub.count > 1 ? "s" : ""}, the oldest`, hub.oldest.subject);
+  try { // unhandled() reads state.js again: it sets aside an answer whose to-do it does not find, and the hub may have written that one since
+    for (const a of unhandled()) add("answer " + a.id, a.at, "a page answer", oneLine(a.ref, 200) + ": page answer");
+    for (const m of outstanding()) add(WALK + m.id, m.at, "a walkthrough request", m.round + ": walkthrough feedback");
+  } catch {} // one that cannot be read, now or ever, must not hide what is listed already
+  const look = S.lookAgain || {}; // at: a local time, as updatedAt is written
+  if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(look.at)) add(LOOK + look.at, Date.parse(look.at.replace(" ", "T")), "lookAgain in state.js", oneLine(look.why, 200) || "lookAgain", 0);
+  return out.sort((a, b) => a.at - b.at);
+}
+// The wakes sent, by the key of what they named: { count, at: ms of the last, looked }. In a file too, so a sync that starts
+// again goes on from there. looked: the hub took a turn after the wake for this lookAgain or request.
+const WAKES = path.join(HUB, "wakes.json");
+let wakes = {};
+try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
+const keepWakes = () => { const tmp = `${WAKES}.${process.pid}.tmp`; try { fs.writeFileSync(tmp, JSON.stringify(wakes)); fs.renameSync(tmp, WAKES); } catch {} };
+
 // The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
 // workspace. null when Orca lists none there (the session is closed) or names no coordinator: some agents have no address either.
-function hubState(ps, handle) {
-  const a = handle && rows(result(ps).worktrees).flatMap(r => rows(r.agents)).find(x => x.address === handle);
-  if (!a) return null;
+// Beside it, what a wake has to name now: nothing unless the hub's turn is over and the oldest overdue thing, or a new lookAgain, is due one.
+function hubState(ps, handle, open) {
+  const a = handle && rows(result(ps).worktrees).flatMap(r => rows(r.agents)).find(x => x.address === handle), now = Date.now();
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
-  const main = a.mainAgent || {}, works = !a.agentWait && (main.state || a.state) === "working";
-  const said = String(a.lastAssistantMessage || "").trim();
-  return { state: works ? "working" : "waiting", since: iso(main.stateStartedAt || a.stateStartedAt),
-    say: (works ? flat(said, 200) || toolOf(a) : oneLine(said, 200)) || null, wakes: { count: 0, at: null } };
+  const { mainAgent, agentWait, updatedAt, toolName, programStatus, lastAssistantMessage, stateStartedAt, state } = a || {}, main = mainAgent || {};
+  const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
+  const said = String(lastAssistantMessage || "").trim(), turn = main.stateStartedAt || stateStartedAt, failed = (programStatus || {}).state === "error"; // how its last turn ended
+  // A lookAgain, also when the field still stands, and a walkthrough request, which can wait for a worker's answer, are over with
+  // the first turn that ended well after a wake for them. Noted, since a later turn can fail.
+  const looked = t => { const w = (t.key.startsWith(LOOK) || t.key.startsWith(WALK)) && wakes[t.key]; if (w && !w.looked && idle && !failed && turn > w.at) { w.looked = true; keepWakes(); } return w && w.looked; };
+  const overdue = open.filter(t => now >= t.due && !looked(t)), oldest = overdue[0], sent = oldest && wakes[oldest.key];
+  const woken = { count: sent ? sent.count : 0, at: sent ? iso(sent.at) : null };
+  // Claude Code says working too while it tries an API again that it cannot reach: with no tool, and an updatedAt that stands still.
+  if (oldest && (idle || now - oldest.at >= LATE_MS && (!a || works && !toolName && now - updatedAt >= LATE_MS))) {
+    const due = idle && (overdue.some(t => t.key.startsWith(LOOK) && !wakes[t.key]) || now >= (sent ? sent.at + WAKE_GAPS[Math.min(sent.count, WAKE_GAPS.length) - 1] : oldest.due));
+    return [{ state: "late", since: iso(oldest.at), say: oldest.say + (failed && said ? " · " + oneLine(said, 200) : ""), wakes: woken }, due ? overdue : []]; // "stalled" is decided here too, once something says it
+  }
+  return [a ? { state: works ? "working" : "waiting", since: iso(turn),
+    say: (works ? flat(said, 200) || toolOf(a) : oneLine(said, 200)) || null, wakes: woken } : null, []];
+}
+
+// Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due
+// again in the next cycle and does not count. Its request id is the same at every try, also by a sync that started again, so
+// Orca answers a wake it stored, whose answer was lost, from its receipt; the other cases are as wakeHub has them.
+let toWake = [], nudging = false, renewed = 0; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one
+function wakeOverdue(S) {
+  if (!toWake.length || nudging) return;
+  nudging = true;
+  const named = toWake, at = Date.now(), count = t => (wakes[t.key] || { count: 0 }).count;
+  const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
+  const send = retry => execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
+    `Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed. ` +
+    `Handle it now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, and what lookAgain in state.js says to look at; then remove lookAgain or write the next time, and update state.js.`,
+    ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, (err, stdout, stderr) => {
+    const [, code, unknown] = err && /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(stderr) || [];
+    if (unknown && retry.length) return send([]);
+    if (code === "operation_unknown") renewed++;
+    nudging = false;
+    if (err && code !== "request_mismatch") return console.error(new Date().toISOString(), "hub: overdue: the hub could not be woken, trying again:", oneLine(err.message, 120));
+    for (const t of named) wakes[t.key] = { count: count(t) + 1, at };
+    keepWakes();
+  });
+  send(["--retry-request", id]);
 }
 
 // ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
@@ -1104,7 +1168,7 @@ function writeLive(live) {
   fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
 }
 
-let hubSession = null, hubHandle = null; // what the hub's own session does (hubState), and its handle: the last answer of each
+let hubSession = null, hubHandle = null; // what the hub's own session does (hubState), and its handle ("": the Run has none; null: Orca was not asked yet): the last answer of each
 let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
 let ghErrors = []; // what the last gh run could not read: shown until the next one, not only in the cycle that ran it
 // When state.js was last written: the page shows it as how long ago the hub wrote its state, without a field the hub must keep.
@@ -1112,9 +1176,12 @@ let ghErrors = []; // what the last gh run could not read: shown until the next 
 const stateAt = () => { try { return iso(fs.statSync(STATE).mtimeMs); } catch { return null; } };
 async function syncOnce(withGh) {
   const started = Date.now(), errors = [];
+  const readAt = stateAt(); // before the read: a hub that writes meanwhile is never missed
   let S;
   try { S = readHub(); }
   catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
+  let psAt = 0; // when Orca answered ps: the calls beside it can take much longer
+  toWake = [];
   if (S.runtime === "claude-app" || !S.runId) hubSession = null; // no Orca session to read: the page has only what state.js holds
   const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
   if (S.runtime === "claude-app") {
@@ -1128,20 +1195,22 @@ async function syncOnce(withGh) {
   const soft = (what, p) => p.catch(e => { errors.push(errLine(what, e)); return null; });
   const runArgs = S.runId ? ["--run", S.runId, "--json"] : null;
   const [ps, workerList, taskList, inbox, prs, runShow] = await Promise.all([
-    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"])),
+    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]).then(r => { psAt = Date.now(); return r; })),
     runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
     runArgs ? soft("orca task-list", run("orca", ["orchestration", "task-list", ...runArgs])) : null,
     S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,
     readPrs(),
     S.runId ? soft("orca run-show", run("orca", ["orchestration", "run-show", "--id", S.runId, "--full", "--json"])) : null // every cycle: a hub resumed in another session has another handle
   ]);
-  if (runShow) hubHandle = (result(runShow).run || {}).coordinator_handle;
-  if (ps && S.runId) hubSession = hubState(ps, hubHandle);
+  if (runShow) hubHandle = (result(runShow).run || {}).coordinator_handle || "";
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
   prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
+  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub));
+  // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
+  if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
   return S;
 }
@@ -1285,6 +1354,7 @@ if (require.main !== module) {
     try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
     if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
     if (S) register(S);
+    if (S) wakeOverdue(S);
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     if (serving) wakeHub(); // again for each click whose notice failed
     if (S) lookForUpdate();

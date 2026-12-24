@@ -168,7 +168,7 @@ index 9e5189c..db0a37c 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -26,2 +26,5 @@
-    wakes are for a hub that is overdue: nothing writes them yet (wakes is { count: 0, at: null }).
+    wakes sent, so a sync that starts again repeats none.
 +   In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
 +   newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
 +   installs nothing: the dashboard's button is an answer of the kind `update`, and the hub runs the update.
