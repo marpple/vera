@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 3b87d1b..5e04520 100644
+index 3b87d1b..0b2776c 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -110,2 +110,3 @@ The developer picks a level when the hub starts (default `low`) and may change i
@@ -14,15 +14,131 @@ index 3b87d1b..5e04520 100644
  - Mirror the hub on its own card (`hubWorktree` set): `orca worktree set --worktree path:<hubWorktree> --comment "<ask, or how many of the PRs are merged when ask is empty>" --unread` when `ask` is not empty, `--read` when it is. Only the hub's card carries the unread dot, so the developer has one place to look.
 +- When you end your turn to wait for something that sends you no message (a CI run with no `checkswait.cjs` behind it, another hub, a time the developer named), write `lookAgain: { at, why }` into `state.js`: `at` the local time to look again, as `updatedAt` is written, and `why` what to look at, in one line in the developer's language. On Orca the sync wakes you then, once. Remove the field when you have looked or no longer wait.
  - Clear `askId`, and the item's `reply` with it, in the `state.js` edit right after every `reply --id <askId>`, whichever reference sends the reply and whatever it says (`REVIEW:`, `FIX-DOC:`, `PARKED`, a split, a `COMMIT`): an `askId` that is set means an ask you have not replied to.
+@@ -195,3 +198,3 @@ After every event:
+ 
+-**Asking without stalling.** An open AskUserQuestion holds your turn, and worker mail waits until it closes. The dashboard stays live meanwhile: `sync.cjs` reads the Run's inbox too, and marks what workers reported after `lastMsgId` as "hub not updated" with a banner once it is 3 minutes old. But `state.js` does not move, so update it for every event you have handled before you ask, explain a walkthrough, or start a review. Handle every pending event first, then ask. Once the hub folder exists, product decisions are asked as the last message of your turn, after the open decision is in `state.js` with its `options`: the question, its options numbered, and your recommendation. Do not use AskUserQuestion for them: its open menu holds your turn, so the option the developer clicks on the dashboard could not reach you ([references/walkthrough.md](references/walkthrough.md), "Answers from the pages"). Where AskUserQuestion is still used, what the developer must read to answer goes in the question itself (its text and its options), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them (on Claude Code, often only a one-line summary of it arrived). A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat ([references/walkthrough.md](references/walkthrough.md), "Show it to the developer"), after handling pending events; worker mail then does not wait while the developer reads. Merge approvals go as a plain message plus `ask` so the developer can answer ("merge W1", or the item's Merge button on the dashboard) at any time.
++**Asking without stalling.** An open AskUserQuestion holds your turn, and worker mail waits until it closes. The dashboard stays live meanwhile: `sync.cjs` reads the Run's inbox too, and marks what workers reported after `lastMsgId` as "hub not updated", and once it is 3 minutes old the HUB card names it (a banner does where the page does not know what your session does). But `state.js` does not move, so update it for every event you have handled before you ask, explain a walkthrough, or start a review. Handle every pending event first, then ask. Once the hub folder exists, product decisions are asked as the last message of your turn, after the open decision is in `state.js` with its `options`: the question, its options numbered, and your recommendation. Do not use AskUserQuestion for them: its open menu holds your turn, so the option the developer clicks on the dashboard could not reach you ([references/walkthrough.md](references/walkthrough.md), "Answers from the pages"). Where AskUserQuestion is still used, what the developer must read to answer goes in the question itself (its text and its options), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them (on Claude Code, often only a one-line summary of it arrived). A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat ([references/walkthrough.md](references/walkthrough.md), "Show it to the developer"), after handling pending events; worker mail then does not wait while the developer reads. Merge approvals go as a plain message plus `ask` so the developer can answer ("merge W1", or the item's Merge button on the dashboard) at any time.
+ 
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index b5e8e1c..e213dd3 100644
+index b5e8e1c..c2cc9e7 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -23,2 +23,4 @@ Quoted strings in this file are examples, in English: write the same meaning in
+@@ -18,2 +18,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ | Governing documents, behind the header's button that counts them | `spec.md`, `protocol.md`, `refs` | `refs` |
++| **HUB card**, the first thing in Agents: whether your session works, waits, is late, or does not answer, with its last line or the worker messages it has not handled, for how long, and how often the sync woke it; around the HUB on its stub, and in its foot, a place for each worker `workerCap` allows, filled for each one at work; then the newest `log` line and who works now. The stub opens your session on Orca, through the running `sync.cjs`. The header says the same state. With no session to read (the Claude app, one that Orca does not list, a stopped sync) it says what `state.js` holds: that you wait for the developer, with `ask` while no to-do stands, else when you last wrote it. Absent once the hub is closed | `hubSession` in `live.js`, `workerCap`, `workers`, `log`, `ask`, `hubWorktree` | nothing: the sync and the page make it |
+ | **Working now**, in Agents after work status, headed by how many agents are at work and how much of `workerCap` is in use: one line per agent at work: a worker doing item work or waiting at a prompt, with its last sentence, the command it runs, and how long ago, and an item in review, with its status; a prompt wait comes first in red, and each line jumps to its card. Below them a worker that rests, waiting for an approval or for the PR under it, with its `state`; one that is cleaned up (tone `done`) is not listed. A worker's line ends in **Open session**, which brings that worker's session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent when the row's tone is `done`, when it has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no agent is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
+@@ -23,2 +24,4 @@ Quoted strings in this file are examples, in English: write the same meaning in
  
 +**Your own session.** The sync writes what your session does into `live.js`, as `hubSession`; you write nothing for it. `working`: in your turn. `waiting`: your turn ended, or you are at a prompt. `late`: something of yours is overdue (a worker message after `lastMsgId`, an answer or a request from a page that is 3 minutes old, or a `lookAgain` whose time came) while your session is idle, closed, or gives no sign. An idle one gets a "hub: overdue" message then, again 5 minutes later, and after that with growing gaps until it is done; a `lookAgain` gets its first one at its time, and it and a walkthrough request get no more once you took a turn after one ([SKILL.md](../SKILL.md), "Loop"). `stalled`: nothing writes it yet. On the Claude app, or with no `runId`, there is no `hubSession` and no wake, and only `state.js` says how the run stands.
 +
  When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 40fe2fd..7bacd7f 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -72,2 +72,21 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
+ @media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .wn-tool { display: none; } }
++/* The HUB card, first in the agents section: a stub that opens the hub's session, what the hub does, and a dashed foot. The
++   tone is its state's, and what does not fit beside something wraps under it. */
++.tk { --tone: var(--band); --stub: clamp(84px, 15vw, 150px); display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
++.tk-stub { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 6px; background: var(--tone); color: var(--on-solid); }
++.tk-body { min-width: 0; padding: 18px clamp(14px, 2.4vw, 22px) 16px; } .tk-foot { min-width: 0; margin-right: 2px; padding: 12px clamp(14px, 2.4vw, 22px) 14px; border-top: 1px dashed var(--perf); font-size: 13px; color: var(--text-2); }
++/* a stub that opens a session shows a corner mark at its bottom left under the pointer and with the focus; what failed stands there until the next draw */
++.opens { position: relative; border: 0; font: inherit; cursor: pointer; } .opens:disabled { cursor: default; } .opens:is(:hover, :focus-visible) { filter: brightness(1.08); } .opens:focus-visible { outline-color: var(--text); }
++.opens::after { content: ""; position: absolute; bottom: 7px; left: 7px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; opacity: 0; transform: translate(3px, -3px); } .opens:is(:hover, :focus-visible, [data-fail])::after { opacity: 1; transform: none; }
++.opens[data-fail]::after { content: attr(data-fail); right: 7px; width: auto; height: auto; border: 0; font: 700 11px/1.2 var(--sans); }
++.hb .tk-stub b { max-width: 100%; white-space: nowrap; font: bold clamp(46px, 7.4vw, 76px)/1 var(--display); letter-spacing: .01em; } .hb .tk-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
++.hb-text { flex: 1 1 26ch; min-width: 0; } .hb-state { font: 800 clamp(20px, 2.6vw, 24px)/1.2 var(--sans); letter-spacing: -.02em; } .hb:is(.s-late, .s-stalled) :is(.hb-state, .hb-time b) { color: var(--tone); }
++.hb-say { margin-top: 5px; font-size: 15px; color: var(--text-2); text-wrap: pretty; } .hb-woke { margin-top: 3px; font-size: 13px; color: var(--text-3); }
++.hb-time { flex: none; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 13px; color: var(--text-2); } .hb-time b { font: bold clamp(38px, 5vw, 50px)/1 var(--display); color: var(--text); } @supports (text-box: trim-both cap alphabetic) { .hb .tk-stub b, .hb-time b { text-box: trim-both cap alphabetic; } }
++.foot-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 10px; font-weight: 800; color: var(--text-3); } .load { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 6px; } .load i { width: 14px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--text-3); } .load i.on { background: var(--clay); box-shadow: none; }
++.plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(15ch, 1fr)); gap: 10px 0; margin: 0; } .plan > div { min-width: 0; padding: 0 14px; border-left: 2px solid var(--line); } .plan dt { font-weight: 800; color: var(--text-3); } .plan dd { margin: 2px 0 0; color: var(--text); font-weight: 600; }
++.plan dd b { margin-right: 4px; font: bold 20px/1.1 var(--display); letter-spacing: .02em; } .plan .cur { border-color: var(--clay); } .plan .cur dt { color: var(--clay); } .plan .past { border-left-style: dashed; } .plan .past dd { font-weight: 400; color: var(--text-2); } .plan time { margin-right: 6px; font: 12px var(--mono); color: var(--text-3); }
++/* its mark: the HUB, and a place around it for each worker the cap allows, filled for each one at work */
++.mk { width: 60px; height: 60px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
++.mk .sg { stroke-width: 3; stroke-dasharray: 5 45; opacity: 0; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
+ .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
+@@ -412,2 +431,5 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+   .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
++  /* the HUB's mark: a signal runs to the workers at work without a pause between rounds, breathes while the hub waits, and blinks once it is late */
++  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .sg { opacity: 1; animation: mk-send 1.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; }
++  @keyframes mk-send { to { stroke-dashoffset: -50; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
+   /* a quantity grows from what it was */
+@@ -500,2 +522,5 @@ const L10N = {
+     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
++    hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
++      lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
++      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `동시 작업 ${n}/${cap}`, just: "방금", now: "지금", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다" },
+     nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
+@@ -546,2 +571,5 @@ const L10N = {
+     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
++    hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
++      lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
++      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Workers ${n}/${cap}`, just: "Just now", now: "Now", none: "None", tip: "Shows the hub's worktree in Orca" },
+     nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
+@@ -906,3 +934,4 @@ function render() {
+   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
+-  const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
++  const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
++  const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
+   const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
+@@ -921,2 +950,25 @@ function render() {
+   const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
++  // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
++  // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.
++  const HK = T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
++  const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
++  const hubIs = HS && HK.head[HS.state] + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
++  const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" ? `<span class="pill watch">${hubIs}</span>` : hubIs;
++  // Late or stalled over a worker message, whose time is then `since` (hubState in sync.cjs), it counts what waits: the subject in `say` is a worker's own
++  // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
++  // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
++  const late = !!HS && HS.state === "late", stalled = !!HS && HS.state === "stalled", wakes = (late || stalled) && HS.wakes || {}, woken = Number(wakes.count) || 0;
++  const lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
++  const counts = (late || stalled && !apiErr) && H.count && Date.parse(HS.since) === Date.parse(H.oldestAt), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && esc(HS.say);
++  const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
++  const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : S.ask ? [HK.state.you, todo.length ? "" : esc(S.ask)] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
++  const atSlots = [...S.workers.filter(w => w.tone === "active").map(w => w.item), ...Object.keys(NEW)], used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
++  const mark = (n, k) => { // n places around the HUB from the top on, the first k filled
++    const at = Array.from({ length: n }, (_, j) => [Math.cos, Math.sin].map(f => (30 + 22 * f((j * 4 / n - 1) * Math.PI / 2)).toFixed(1)));
++    return `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${at.map(p => `<path class="sp" d="M30 30L${p.join(" ")}"/>`).join("")}${at.slice(0, k).map(p => `<path class="sg" pathLength="100" d="M30 30L${p.join(" ")}"/>`).join("")}${at.map(([x, y], j) => `<circle class="nd${j < k ? " on" : ""}" cx="${x}" cy="${y}" r="${n <= 4 ? 4.2 : n <= 6 ? 3.6 : 3}"/>`).join("")}<circle class="cr" cx="30" cy="30" r="6.5"/></svg>`;
++  };
++  const hubOpens = !stale && focusAt() && S.runtime !== "claude-app" && String(S.hubWorktree || "").startsWith("/"), just = S.log.length ? timed(S.log[0]) || ["", "", S.log[0]] : null;
++  const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}`;
++  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${lasts && `<span class="hb-time">${lasts}</span>`}</div>`
++    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span>${HK.load(used, slots)}<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span></span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}${esc(just[2])}</dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<b>${esc(id)}</b>`).join(" ") : HK.none}</dd></div></dl></div></div>`;
+   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
+@@ -926,3 +978,3 @@ function render() {
+   const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
+-  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubAt}</span>${syncErr}</span>`;
++  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
+   const allMerged = merged === prs.length && prs.length;
+@@ -987,3 +1039,3 @@ function render() {
+ <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
+-${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
++${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
+ ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
+@@ -994,3 +1046,3 @@ ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="sum"><b clas
+ <div class="stages">${stages}</div>`)}
+-${now ? sec("agents", T.rosterH, now, "agents") : ""}
++${hubCard || now ? sec("agents", T.rosterH, hubCard + now, "agents") : ""}
+ ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
+@@ -1026,3 +1078,3 @@ function fitIds() {
+   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
+-  for (const b of app.querySelectorAll(".figs .pct")) {
++  for (const b of app.querySelectorAll(".figs .pct, .hb .tk-stub b")) {
+     b.style.fontSize = "";
+@@ -1082,2 +1134,10 @@ document.addEventListener("click", e => {
+ });
++// The HUB's stub asks for the hub's own session, with a request of its own: an item can be named HUB.
++document.addEventListener("click", e => {
++  const b = e.target && e.target.closest ? e.target.closest("button[data-hub]") : null, f = focusAt();
++  if (!b || !f) return; b.disabled = true;
++  fetch(`http://127.0.0.1:${f.port}/focus-hub?t=${f.token}`, { method: "POST" })
++    .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
++    .catch(() => { b.dataset.fail = T.openFail; b.setAttribute("aria-label", `HUB, ${T.openFail}`); });
++});
+ // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
 index e4ca323..ed4da4d 100644
 --- a/skills/hub/templates/state.js
@@ -32,10 +148,13 @@ index e4ca323..ed4da4d 100644
 +  // lookAgain: { at: "2026-11-09 17:40", why: "CI of N1's PR" }: only while you wait for something that sends you no message. On Orca sync.cjs wakes you at that local time, once (SKILL.md, "Loop"); remove it when you have looked.
    closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index d875032..7e63b10 100644
+index d875032..c657245 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
-@@ -20,2 +20,15 @@
+@@ -18,4 +18,17 @@
+    POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
+-   state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
++   state.js holds for that item's live worker; POST /focus-hub?t=<token>, from the HUB card, does so for hubWorktree. live.js carries the port and the token (focus), which only a page that
     reads the hub folder from disk can see.
 +   live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
 +   since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> } }. It comes from the
@@ -142,33 +261,47 @@ index d875032..7e63b10 100644
 +}
 +
  // ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
-@@ -1012,3 +1095,3 @@ function writeLive(live) {
+@@ -549,3 +632,3 @@ const TOKEN = crypto.randomBytes(16).toString("hex");
+ let focusing = false;
+-function focusWorker(req, res, id, token) {
++function focusWorker(req, res, id, token) { // id: an item, or null for the hub itself
+   // Only the success is readable from another origin, which the file:// page is: a refusal reaches the page as a failed
+@@ -559,3 +642,3 @@ function focusWorker(req, res, id, token) {
+     const S = readState();
+-    if (S.runtime !== "claude-app" && !S.closed) w = rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
++    if (S.runtime !== "claude-app" && !S.closed) w = id === null ? { path: S.hubWorktree } : rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
+   } catch {}
+@@ -954,2 +1037,3 @@ function serve() {
+     if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
++    if (rel === "focus-hub") return focusWorker(req, res, null, url.searchParams.get("t")); // no id: an item can be named HUB
+     if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
+@@ -1012,3 +1096,3 @@ function writeLive(live) {
    const tmp = `${LIVE}.${process.pid}.tmp`;
 -  fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
 +  fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify({ ...live, hubSession }, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -1016,2 +1099,3 @@ function writeLive(live) {
+@@ -1016,2 +1100,3 @@ function writeLive(live) {
  
 +let hubSession = null, hubHandle = null; // what the hub's own session does (hubState), and its handle ("": the Run has none; null: Orca was not asked yet): the last answer of each
  let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
-@@ -1023,2 +1107,3 @@ async function syncOnce(withGh) {
+@@ -1023,2 +1108,3 @@ async function syncOnce(withGh) {
    const started = Date.now(), errors = [];
 +  const readAt = stateAt(); // before the read: a hub that writes meanwhile is never missed
    let S;
-@@ -1026,2 +1111,5 @@ async function syncOnce(withGh) {
+@@ -1026,2 +1112,5 @@ async function syncOnce(withGh) {
    catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
 +  let psAt = 0; // when Orca answered ps: the calls beside it can take much longer
 +  toWake = [];
 +  if (S.runtime === "claude-app" || !S.runId) hubSession = null; // no Orca session to read: the page has only what state.js holds
    const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
-@@ -1037,4 +1125,4 @@ async function syncOnce(withGh) {
+@@ -1037,4 +1126,4 @@ async function syncOnce(withGh) {
    const runArgs = S.runId ? ["--run", S.runId, "--json"] : null;
 -  const [ps, workerList, taskList, inbox, prs] = await Promise.all([
 -    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"])),
 +  const [ps, workerList, taskList, inbox, prs, runShow] = await Promise.all([
 +    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]).then(r => { psAt = Date.now(); return r; })),
      runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
-@@ -1042,4 +1130,6 @@ async function syncOnce(withGh) {
+@@ -1042,4 +1131,6 @@ async function syncOnce(withGh) {
      S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,
 -    readPrs()
 +    readPrs(),
@@ -176,13 +309,13 @@ index d875032..7e63b10 100644
    ]);
 +  if (runShow) hubHandle = (result(runShow).run || {}).coordinator_handle || "";
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
-@@ -1049,2 +1139,5 @@ async function syncOnce(withGh) {
+@@ -1049,2 +1140,5 @@ async function syncOnce(withGh) {
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
 +  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub));
 +  // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
 +  if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
-@@ -1192,2 +1285,3 @@ if (require.main !== module) {
+@@ -1192,2 +1286,3 @@ if (require.main !== module) {
      if (S) register(S);
 +    if (S) wakeOverdue(S);
      if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca

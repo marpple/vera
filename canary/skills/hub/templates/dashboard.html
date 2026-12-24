@@ -70,6 +70,25 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
 .wn-row.t-bad { background: var(--bad); color: var(--on-solid); } .wn-row.t-bad:has(a.wn-id):hover { background: var(--bad); }
 .wn-row.t-bad .wn-dot { background: currentColor; } .wn-row.t-bad .wn-say, .wn-row.t-bad .wn-age { color: inherit; font-weight: 600; } .wn-row.t-bad .wn-open { border-color: var(--card); color: var(--text); }
 @media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .wn-tool { display: none; } }
+/* The HUB card, first in the agents section: a stub that opens the hub's session, what the hub does, and a dashed foot. The
+   tone is its state's, and what does not fit beside something wraps under it. */
+.tk { --tone: var(--band); --stub: clamp(84px, 15vw, 150px); display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
+.tk-stub { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 6px; background: var(--tone); color: var(--on-solid); }
+.tk-body { min-width: 0; padding: 18px clamp(14px, 2.4vw, 22px) 16px; } .tk-foot { min-width: 0; margin-right: 2px; padding: 12px clamp(14px, 2.4vw, 22px) 14px; border-top: 1px dashed var(--perf); font-size: 13px; color: var(--text-2); }
+/* a stub that opens a session shows a corner mark at its bottom left under the pointer and with the focus; what failed stands there until the next draw */
+.opens { position: relative; border: 0; font: inherit; cursor: pointer; } .opens:disabled { cursor: default; } .opens:is(:hover, :focus-visible) { filter: brightness(1.08); } .opens:focus-visible { outline-color: var(--text); }
+.opens::after { content: ""; position: absolute; bottom: 7px; left: 7px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; opacity: 0; transform: translate(3px, -3px); } .opens:is(:hover, :focus-visible, [data-fail])::after { opacity: 1; transform: none; }
+.opens[data-fail]::after { content: attr(data-fail); right: 7px; width: auto; height: auto; border: 0; font: 700 11px/1.2 var(--sans); }
+.hb .tk-stub b { max-width: 100%; white-space: nowrap; font: bold clamp(46px, 7.4vw, 76px)/1 var(--display); letter-spacing: .01em; } .hb .tk-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
+.hb-text { flex: 1 1 26ch; min-width: 0; } .hb-state { font: 800 clamp(20px, 2.6vw, 24px)/1.2 var(--sans); letter-spacing: -.02em; } .hb:is(.s-late, .s-stalled) :is(.hb-state, .hb-time b) { color: var(--tone); }
+.hb-say { margin-top: 5px; font-size: 15px; color: var(--text-2); text-wrap: pretty; } .hb-woke { margin-top: 3px; font-size: 13px; color: var(--text-3); }
+.hb-time { flex: none; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 13px; color: var(--text-2); } .hb-time b { font: bold clamp(38px, 5vw, 50px)/1 var(--display); color: var(--text); } @supports (text-box: trim-both cap alphabetic) { .hb .tk-stub b, .hb-time b { text-box: trim-both cap alphabetic; } }
+.foot-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 10px; font-weight: 800; color: var(--text-3); } .load { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 6px; } .load i { width: 14px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--text-3); } .load i.on { background: var(--clay); box-shadow: none; }
+.plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(15ch, 1fr)); gap: 10px 0; margin: 0; } .plan > div { min-width: 0; padding: 0 14px; border-left: 2px solid var(--line); } .plan dt { font-weight: 800; color: var(--text-3); } .plan dd { margin: 2px 0 0; color: var(--text); font-weight: 600; }
+.plan dd b { margin-right: 4px; font: bold 20px/1.1 var(--display); letter-spacing: .02em; } .plan .cur { border-color: var(--clay); } .plan .cur dt { color: var(--clay); } .plan .past { border-left-style: dashed; } .plan .past dd { font-weight: 400; color: var(--text-2); } .plan time { margin-right: 6px; font: 12px var(--mono); color: var(--text-3); }
+/* its mark: the HUB, and a place around it for each worker the cap allows, filled for each one at work */
+.mk { width: 60px; height: 60px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
+.mk .sg { stroke-width: 3; stroke-dasharray: 5 45; opacity: 0; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
 .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .pill { display: inline-block; border-radius: var(--r-ctl); padding: 2px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .good { color: var(--on-solid); background: var(--good); } .bad { color: var(--on-solid); background: var(--bad); } .watch { color: var(--on-amber); background: var(--amber); }
@@ -425,6 +444,9 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
   .node .id .sess::after { transition: opacity var(--t1) var(--ease); }
   .fold::after { transition: transform var(--t2) var(--ease); }
   .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
+  /* the HUB's mark: a signal runs to the workers at work without a pause between rounds, breathes while the hub waits, and blinks once it is late */
+  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .sg { opacity: 1; animation: mk-send 1.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; }
+  @keyframes mk-send { to { stroke-dashoffset: -50; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
   /* a quantity grows from what it was */
   .prog > span, .mprog > span { transition: width var(--t4) var(--ease); }
   /* a card whose state changed: its band comes from the colour it had, a light passes over it once, and the checkpoints it passed fill in turn */
@@ -520,6 +542,9 @@ const L10N = {
     levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
+    hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
+      lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
+      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `동시 작업 ${n}/${cap}`, just: "방금", now: "지금", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다" },
     nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
     toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
     pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
@@ -568,6 +593,9 @@ const L10N = {
     levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
+    hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
+      lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
+      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Workers ${n}/${cap}`, just: "Just now", now: "Now", none: "None", tip: "Shows the hub's worktree in Orca" },
     nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
     toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
     pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
@@ -929,7 +957,8 @@ function render() {
   const know = list(S.summary).slice(0, 3);
   const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="did">${d.id ? esc(d.id) : ""}</span><div class="db">${st === "answered" ? "" : `<span class="pill ${DEC[st]}">${T.dec[st]}</span>`}<div class="dq">${esc(d.text)}</div>${d.answer ? `<div class="da">${esc(d.answer)}</div>` : ""}</div></li>`; };
   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
-  const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
+  const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
+  const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
   const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
   const rest = S.decisions.filter(d => d.status !== "open" && !hubDec.includes(d)).reverse(); // the hub appends: the newest is last
   // Beside the hub's list, the developer's heading holds only what they answered; other rows (watching) get their own heading.
@@ -944,12 +973,35 @@ function render() {
   const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
   const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
   const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
+  // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
+  // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.
+  const HK = T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
+  const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
+  const hubIs = HS && HK.head[HS.state] + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
+  const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" ? `<span class="pill watch">${hubIs}</span>` : hubIs;
+  // Late or stalled over a worker message, whose time is then `since` (hubState in sync.cjs), it counts what waits: the subject in `say` is a worker's own
+  // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
+  // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
+  const late = !!HS && HS.state === "late", stalled = !!HS && HS.state === "stalled", wakes = (late || stalled) && HS.wakes || {}, woken = Number(wakes.count) || 0;
+  const lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
+  const counts = (late || stalled && !apiErr) && H.count && Date.parse(HS.since) === Date.parse(H.oldestAt), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && esc(HS.say);
+  const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
+  const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : S.ask ? [HK.state.you, todo.length ? "" : esc(S.ask)] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
+  const atSlots = [...S.workers.filter(w => w.tone === "active").map(w => w.item), ...Object.keys(NEW)], used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
+  const mark = (n, k) => { // n places around the HUB from the top on, the first k filled
+    const at = Array.from({ length: n }, (_, j) => [Math.cos, Math.sin].map(f => (30 + 22 * f((j * 4 / n - 1) * Math.PI / 2)).toFixed(1)));
+    return `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${at.map(p => `<path class="sp" d="M30 30L${p.join(" ")}"/>`).join("")}${at.slice(0, k).map(p => `<path class="sg" pathLength="100" d="M30 30L${p.join(" ")}"/>`).join("")}${at.map(([x, y], j) => `<circle class="nd${j < k ? " on" : ""}" cx="${x}" cy="${y}" r="${n <= 4 ? 4.2 : n <= 6 ? 3.6 : 3}"/>`).join("")}<circle class="cr" cx="30" cy="30" r="6.5"/></svg>`;
+  };
+  const hubOpens = !stale && focusAt() && S.runtime !== "claude-app" && String(S.hubWorktree || "").startsWith("/"), just = S.log.length ? timed(S.log[0]) || ["", "", S.log[0]] : null;
+  const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}`;
+  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${lasts && `<span class="hb-time">${lasts}</span>`}</div>`
+    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span>${HK.load(used, slots)}<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span></span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}${esc(just[2])}</dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<b>${esc(id)}</b>`).join(" ") : HK.none}</dd></div></dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
   const on = !S.closed && !liveMissing && !stale, word = S.closed ? T.syncDone : liveMissing ? T.syncOff : stale ? T.syncLost(syncM) : "";
   const beat = on && L && L.at !== lastBeat; if (on && L) lastBeat = L.at;
   const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
-  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubAt}</span>${syncErr}</span>`;
+  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
   const allMerged = merged === prs.length && prs.length;
   // Overall progress: a merged PR counts all 8 checkpoints; floor, so 100 only when every PR is merged.
   const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
@@ -1010,14 +1062,14 @@ function render() {
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
-${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
+${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
 ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
 ${head ? `<h1>${esc(head)}</h1>` : ""}
 ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="sum"><b class="sum-h">${T.summaryH}</b><ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul></div>` : ""}
 <div class="stages">${stages}</div>`)}
-${now ? sec("agents", T.rosterH, now, "agents") : ""}
+${hubCard || now ? sec("agents", T.rosterH, hubCard + now, "agents") : ""}
 ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
   ${S.lanes.map(l => `<div class="lane"><div class="flow">${l.items.map(i => node(i, l.name)).join("")}</div></div>`).join("")}`)}
 ${sec("check", T.checkH, `<div class="tablewrap"><table>
@@ -1049,7 +1101,7 @@ function spotOf(e) {
 // that would shrink below 12 px wraps instead.
 function fitIds() {
   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
-  for (const b of app.querySelectorAll(".figs .pct")) {
+  for (const b of app.querySelectorAll(".figs .pct, .hb .tk-stub b")) {
     b.style.fontSize = "";
     if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
   }
@@ -1171,6 +1223,14 @@ document.addEventListener("click", e => {
   fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}`, { method: "POST" })
     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
     .catch(() => { if (b.matches && b.matches(".sess")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
+});
+// The HUB's stub asks for the hub's own session, with a request of its own: an item can be named HUB.
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("button[data-hub]") : null, f = focusAt();
+  if (!b || !f) return; b.disabled = true;
+  fetch(`http://127.0.0.1:${f.port}/focus-hub?t=${f.token}`, { method: "POST" })
+    .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
+    .catch(() => { b.dataset.fail = T.openFail; b.setAttribute("aria-label", `HUB, ${T.openFail}`); });
 });
 // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 // was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").

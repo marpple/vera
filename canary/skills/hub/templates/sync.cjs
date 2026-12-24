@@ -16,7 +16,7 @@
    In loop mode a claude-app hub's sync serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port).
    An Orca hub's sync serves no file there: its dashboard is a file:// page. It takes authenticated walkthrough requests at POST /walk, the developer's answers to the dashboard's to-dos at POST /answer, and
    POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
-   state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
+   state.js holds for that item's live worker; POST /focus-hub?t=<token>, from the HUB card, does so for hubWorktree. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
    since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> } }. It comes from the
@@ -633,7 +633,7 @@ function waitForWorkers(now) {
 // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
 const TOKEN = crypto.randomBytes(16).toString("hex");
 let focusing = false;
-function focusWorker(req, res, id, token) {
+function focusWorker(req, res, id, token) { // id: an item, or null for the hub itself
   // Only the success is readable from another origin, which the file:// page is: a refusal reaches the page as a failed
   // request, and tells a page that probes ports nothing.
   const end = code => res.writeHead(code, { ...(code === 204 ? { "access-control-allow-origin": "*" } : {}), "cache-control": "no-store" }).end();
@@ -643,7 +643,7 @@ function focusWorker(req, res, id, token) {
   let w = null;
   try {
     const S = readState();
-    if (S.runtime !== "claude-app" && !S.closed) w = rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
+    if (S.runtime !== "claude-app" && !S.closed) w = id === null ? { path: S.hubWorktree } : rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
   } catch {}
   if (!w || typeof w.path !== "string" || !path.isAbsolute(w.path)) return end(404);
   if (focusing) return end(429); // one at a time: clicks cannot pile commands up
@@ -1105,6 +1105,7 @@ function serve() {
     if (rel === "answer") return answerRequest(req, res);
     const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
     if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
+    if (rel === "focus-hub") return focusWorker(req, res, null, url.searchParams.get("t")); // no id: an item can be named HUB
     if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
     let app = false;
     try { app = readState().runtime === "claude-app"; } catch {}
