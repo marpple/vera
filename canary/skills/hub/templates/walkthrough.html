@@ -171,7 +171,7 @@ const POLL_MS = 5000;
    Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
 const L10N = {
   ko: {
-    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub 에서 이미 병합되었습니다. 허브 대화에 알립니다.", stopClosed:"GitHub 에서 PR 이 닫혔습니다. 허브 대화에 알립니다.", stopConflict:"PR 이 main 과 충돌해 아직 병합할 수 없습니다.", stopCi:"PR 의 CI 가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR 의 CI 가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub에서 이미 병합되었습니다. 허브 대화에 알립니다.", stopClosed:"GitHub에서 PR이 닫혔습니다. 허브 대화에 알립니다.", stopConflict:"PR이 main과 충돌해 아직 병합할 수 없습니다.", stopCi:"PR의 CI가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR의 CI가 통과해 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
     lang: "ko",
     pageTitle: "PR 워크스루",
     docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
@@ -188,15 +188,15 @@ const L10N = {
     afterMerged: "워크스루 승인 뒤 바뀐 코드를 보여 주는 회차입니다.",
     afterOpen: "워크스루를 승인한 뒤 코드가 바뀌었습니다. ‘먼저 볼 것’의 바뀐 것을 보고 병합 승인 때 함께 판단해 주세요.",
     hubReview: "독립 리뷰를 통과하면 허브가 PR 생성을 진행합니다. 이 단계에서는 별도 승인이 필요하지 않습니다.",
-    walkAsk: "여섯 구역을 읽고 허브 대화에서 질문하거나, 이해했으면 <b>\"PR 올려\"</b> 로 승인해 주세요.",
-    prOpen: pr => `${pr} 은 이미 열려 있고, 승인 전에는 병합하지 않습니다.`,
+    walkAsk: "여섯 구역을 읽고 허브 대화에서 질문하거나, 이해했으면 <b>\"PR 올려\"</b>로 승인해 주세요.",
+    prOpen: pr => `이미 열려 있는 ${pr}도 승인 전에는 병합하지 않습니다.`,
     noPrYet: "승인 전에는 PR이 만들어지지 않습니다.",
     pending: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 PR 생성 승인을 요청합니다.",
     removed: "삭제",
     walkLink: "워크스루 보기",
     noFlow: "동작 변화 없음",
     diffOld: "이전 형식의 회차라 변경 내용이 없습니다. PR 화면에서 보세요.",
-    diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck 를 돌리면 나타납니다.",
+    diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck를 돌리면 나타납니다.",
     diffOmitted: n => `변경이 ${n}줄이라 여기서는 생략합니다. PR 화면에서 보세요.`,
     diffBinary: "글자가 아닌 파일이라 내용을 보여 줄 수 없습니다.",
     diffMode: "내용은 그대로이고 파일 속성만 바뀌었습니다.",
@@ -213,8 +213,8 @@ const L10N = {
     noFindings: "지적 없음",
     noReview: "아직 리뷰 결과가 없습니다.",
     noQa: "아직 질문이 없습니다. 허브 대화에서 무엇이든 물어보세요.",
-    badAddress: "주소가 올바르지 않습니다. walkthrough.html?w=&lt;작업 id&gt;-w&lt;회차&gt; 로 여세요.",
-    noWalk: id => `walkthroughs/${id}.js 를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
+    badAddress: "주소가 올바르지 않습니다. walkthrough.html?w=&lt;작업 id&gt;-w&lt;회차&gt;로 여세요.",
+    noWalk: id => `walkthroughs/${id}.js를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
     broken: "데이터 파일을 읽지 못했습니다(문법 오류). 마지막으로 읽은 내용을 보여 줍니다.",
     passed: "통과",
     fixing: "수정 중",
@@ -529,7 +529,8 @@ function excerpt(path, from, to, code) {
   return out;
 }
 // A code that the walkthrough's `terms` explain is shown by its name, the code small beside it.
-const term = w => { const t = D.terms && Object.hasOwn(D.terms, w) ? D.terms[w] : null; return t && typeof t.name === "string" && t.name ? t : null; };
+// A name that ends with its own code in brackets ("the unknown option rule (E2)") loses it: the page writes the code itself.
+const term = w => { const t = D.terms && Object.hasOwn(D.terms, w) ? D.terms[w] : null, name = t && typeof t.name === "string" ? (t.name.replace(/\s*[(（[]\s*([A-Za-z0-9_-]+)\s*[)）\]]\s*$/, (m, c) => c === w ? "" : m).trim() || t.name) : ""; return name ? { ...t, name } : null; };
 // In a tooltip, where nothing can be drawn, a code is written after its name.
 const inWords = s => apart(s).replace(/(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-])/g, w => term(w) ? `${term(w).name} (${w})` : w);
 const inlineTerm = w => { const t = term(w); return t && `<span class="tm tip" tabindex="0" data-tip="${esc(w + (t.means ? " · " + inWords(t.means) : ""))}">${esc(t.name)}<small>${w}</small></span>`; };
@@ -615,7 +616,9 @@ function banner() {
 
 // ---- the six sections. Everything that is listed has one anatomy: a stub of 80px, what it says, what stands at its end.
 let lit = null, at = null, cur; // the lines a flow step points at, that step or edge case, and the chapter that is open
-const specTests = s => { const ids = new Set(String(s.id).split(/[^A-Za-z0-9_.-]+/)); return arr(D.tests).filter(t => t.spec === s.id || ids.has(t.spec)); };
+// A test proves the spec lines its `spec` names: one id, or a list of them when one test covers several lines.
+const idsOf = x => (Array.isArray(x) ? x : [x]).flatMap(v => String(v ?? "").split(/[^A-Za-z0-9_.-]+/)).filter(Boolean);
+const specTests = s => { const ids = new Set(idsOf(s.id)); return arr(D.tests).filter(t => t.spec === s.id || idsOf(t.spec).some(x => ids.has(x))); };
 const bare = () => arr(D.purpose && D.purpose.spec).filter(s => !specTests(s).length);
 const stub = (big, small) => `<span class="stub${String(big).length > 4 ? " long" : ""}">${esc(big)}${small ? `<small>${small}</small>` : ""}</span>`;
 const fold = (mark, label, body) => `<details class="fold"><summary><span class="stub">${mark}</span><span class="in">${label}</span></summary>${body}</details>`;

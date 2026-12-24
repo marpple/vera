@@ -103,6 +103,12 @@ for (const s of refs) {
   }
 }
 
+// A test names the spec lines it proves: one id, or a list of ids. The page counts a spec line that no test names as untested.
+const isId = x => (typeof x === "string" && !!x.trim()) || typeof x === "number";
+arr(D.tests).forEach((t, i) => { if (isObj(t) && t.spec !== undefined && t.spec !== null && !isId(t.spec) && !(Array.isArray(t.spec) && t.spec.length && t.spec.every(isId))) problems.push(`tests[${i}]: spec ${JSON.stringify(t.spec)} — write one spec id ("C3") or a list of ids (["C3", "P1"])`); });
+// Two steps of the flow with one name at one line are one step written twice.
+arr(D.flow).forEach((f, i) => { const j = arr(D.flow).findIndex(g => isObj(f) && isObj(g) && f.title && g.title === f.title && g.file === f.file && g.line === f.line); if (j >= 0 && j < i) problems.push(`flow[${i}]: the same title at the same line as flow[${j}] (${f.file}:${f.line}): leave one out, or say what differs`); });
+
 // 5. The structure map names real files, known layers, and nodes that exist.
 const map = D.map && typeof D.map === "object" ? D.map : {};
 const nodes = objs(map.nodes, "map.nodes");
