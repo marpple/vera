@@ -361,6 +361,21 @@ test("a hub that reached high without being told what it allows tells the develo
   assert.strictEqual(allow - told, resume.slice(told).indexOf("\n") + 1, "the telling is not the bullet right before the allow list's rewrite");
 });
 
+// Version 0.20.0 and older kept a stop-list hit as an open decision without `chat`, or in `ask` or `needs`
+// alone: the pages a resume copies gave the first and the last live buttons and did not show the other. The upgrade's own copy comes after this step too.
+test("a resume marks an older version's stop-list steps for the chat before it copies the new pages", () => {
+  for (const hub of [skillDir, path.join(root, "canary", "skills", "hub")]) {
+    const bullets = read(path.join(hub, "SKILL.md")).match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1].split("\n");
+    const at = bullets.findIndex((l) => l.startsWith("   - Stop-list steps")), copy = bullets.findIndex((l) => l.includes("Otherwise copy `dashboard.html`"));
+    assert.ok(at > bullets.findIndex((l) => l.includes("statecheck.cjs <hub> --resume")), `${hub}: no step after the check of state.js`);
+    assert.ok(at < copy && bullets[copy].includes("upgrade it first"), `${hub}: the new pages come before the step`);
+    assert.match(bullets[at], /each `open` decision that asks for one of the three stop-list steps and has no `chat`/);
+    assert.match(bullets[at], /a hit in `ask` or `needs` that waits for their yes, and that no `open` decision asks about, as such a decision [^\n]*; that hit keeps no `needs` row\. A row for what only they can do \(a login, a secret to type in\) is no hit and stays\./);
+    assert.match(bullets[at], /"Stop list at High"/, "the form of the decision has one home");
+    assert.match(bullets[at], /Change nothing else, and give no other decision `chat`\./);
+  }
+});
+
 // Review of #142: the level outranks a rule to ask and never a rule that forbids. The hub must tell the two apart in a
 // repo's own words: "never merge without approval" asks for a confirmation, "do not use --admin" forbids.
 test("Precedence tells a rule that forbids from a rule to ask by what an answer would change", () => {
