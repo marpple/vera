@@ -24,6 +24,9 @@
    session, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last or the
    tool it runs. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late, stalled, and
    wakes are for a hub that is overdue: nothing writes them yet (wakes is { count: 0, at: null }).
+   In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
+   newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
+   installs nothing: the dashboard's button is an answer of the kind `update`, and the hub runs the update.
    It shows no desktop notification of its own: macOS shows one under the name of the program that posts it, so one posted
    from here comes from Script Editor, and a click on it opens no app. The app the hub runs in tells the developer instead.
 
@@ -797,7 +800,7 @@ function walkRequest(req, res) {
 // in answers/, and wakes the hub, which acts on it and marks it with --answered. It never edits state.js and runs nothing
 // the answer names: what an answer may say is one of the to-do's own options, or the developer's words as text.
 const ANSWERS = path.join(HUB, "answers");
-const KINDS = ["decision", "walk", "merge", "need", "blocked"];
+const KINDS = ["decision", "walk", "merge", "need", "blocked", "update"];
 const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
 const needsOf = s => (Array.isArray(s.needs) ? s.needs : typeof s.needs === "string" && s.needs ? [s.needs] : [])
   .map(n => typeof n === "string" ? n : n && n.text).filter(n => typeof n === "string" && n);
@@ -827,6 +830,9 @@ function todoFor(s, kind, ref) {
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
+  // An update they asked for stays open until the hub runs a copy that is not older than it: by this copy's own version, never
+  // by the last lookup, so a sync that starts again, or --feedback, which looks nothing up, does not set it aside.
+  if (kind === "update") return newerThanOwn(ref) ? {} : null;
   // A blocked item of any lane is the developer's to-do; a walkthrough and a merge approval only in the owner's lanes, as on the page.
   const i = (kind === "blocked" ? itemsOf(s) : rows(s.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items))).find(x => x.id === ref);
   if (!i) return null;
@@ -890,6 +896,64 @@ const NOTICED = path.join(ANSWERS, "noticed");
 const freshAnswers = s => { const told = toldIn(NOTICED, ""); return unhandled(s).filter(a => !told.includes(a.id)); };
 const notice = list => tellIn(NOTICED, "", list);
 let lastLive = null;
+
+// A newer version of this skill (references/update.md). The loop asks the repository for the version on its main branch when
+// it starts and once an hour after that, as scripts/latest.cjs does when a hub starts or resumes, and writeLive puts a newer
+// one into live.js as `update`, which the dashboard shows beside its own version. Nothing is installed from here.
+// OWN_VERSION is this copy's version, which the packaging writes into the line below: a copy without one never asks.
+// No request either with VERA_UPDATE_CHECK=0. A lookup that fails or outlives its timeout keeps what the last one found, and
+// is made again after five minutes, not an hour: a computer that woke without its network would say nothing for that long.
+// One that finds no newer version clears it. VERA_CANARY_LATEST_URL and VERA_UPDATE_TIMEOUT_MS are those of latest.cjs;
+// VERA_UPDATE_EVERY_MS is for the tests.
+const OWN_VERSION = "0.1.13";
+const LATEST_URL = process.env.VERA_CANARY_LATEST_URL || "https://raw.githubusercontent.com/marpple/vera/main/canary/.claude-plugin/plugin.json";
+const UPDATE_EVERY_MS = Number(process.env.VERA_UPDATE_EVERY_MS) || 3600000, UPDATE_RETRY_MS = Math.min(UPDATE_EVERY_MS, 300000), UPDATE_MAX_BYTES = 64 * 1024;
+const semver = v => { const m = typeof v === "string" && v.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/); return m ? m.slice(1, 4).map(Number) : null; };
+const newerThanOwn = v => {
+  const a = semver(v), b = semver(OWN_VERSION);
+  if (!a || !b) return false;
+  for (let k = 0; k < 3; k++) if (a[k] !== b[k]) return a[k] > b[k];
+  return false;
+};
+let latest = "", lookedAt = 0, looking = false;
+// What --feedback says beside an `update` answer. The hub may meet the answer after another session's update took this
+// skill's folder away, and the file that says what to do with it: this copy, in the hub folder, is still there.
+const UPDATE_HOW = 'Follow references/update.md, "An update asked for on the dashboard". When this skill\'s folder is gone, another session updated this install: read that file in the folder of the new version, beside where yours was, and run this skill\'s scripts from there.';
+function lookForUpdate() {
+  if (process.env.VERA_UPDATE_CHECK === "0" || !semver(OWN_VERSION) || looking || (lookedAt && Date.now() - lookedAt < UPDATE_EVERY_MS)) return;
+  looking = true;
+  lookedAt = Date.now();
+  let req, done = false;
+  // found: the version the file names, or undefined when it could not be read.
+  const finish = found => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    looking = false;
+    const v = semver(found);
+    if (v) latest = newerThanOwn(found) ? v.join(".") : "";
+    else lookedAt = Date.now() - UPDATE_EVERY_MS + UPDATE_RETRY_MS;
+  };
+  const ms = Math.min(Math.max(Number(process.env.VERA_UPDATE_TIMEOUT_MS) || 2000, 1), 60000);
+  const timer = setTimeout(() => { finish(); if (req) req.destroy(); }, ms);
+  try {
+    req = require(LATEST_URL.startsWith("http://") ? "http" : "https").get(LATEST_URL, { headers: { "user-agent": "vera-hub" } }, res => {
+      if (res.statusCode !== 200) { res.resume(); return finish(); } // a redirect too: a raw file on main does not redirect
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", chunk => { body += chunk; if (body.length > UPDATE_MAX_BYTES) { req.destroy(); finish(); } });
+      res.on("end", () => { try { finish(JSON.parse(body).version); } catch { finish(); } });
+      res.on("error", () => finish());
+    });
+    req.on("error", () => finish());
+  } catch { finish(); }
+}
+// The hub's own workspace, brought to the front once the developer asked for the update on the page: the hub's session is
+// where the update's commands run, and where a prompt for them waits. Only on Orca, and a failure changes nothing.
+function showHub(s) {
+  if (s.runtime === "claude-app" || typeof s.hubWorktree !== "string" || !path.isAbsolute(s.hubWorktree)) return;
+  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${s.hubWorktree}`, "--json"], { timeout: 15000 }, () => {}); } catch {}
+}
 function answerRequest(req, res) {
   const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",
     ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end(JSON.stringify(result));
@@ -926,6 +990,11 @@ function answerRequest(req, res) {
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
         a.text = text;
+      } else if (b.kind === "update") {
+        // Only the version this sync read from the repository itself: the page names it, and never a command to run.
+        if (b.ref !== latest) return end(409, { why: "gone" });
+        a.from = OWN_VERSION;
+        a.how = UPDATE_HOW;
       } else if (b.kind === "walk") {
         const d = roundData(t.i.walkthrough);
         // The round and the code the page showed must be the ones state.js holds now, reviewed and not approved yet.
@@ -948,6 +1017,7 @@ function answerRequest(req, res) {
       end(201, { id: a.id });
       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
       wakeHub();
+      if (a.kind === "update") showHub(s);
     } catch { if (!res.headersSent) end(409); }
   });
 }
@@ -1022,6 +1092,7 @@ async function syncPrs(S, errors) {
 const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch { return null; } })();
 function writeLive(live) {
   if (STARTED) live.startedAt = STARTED;
+  if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
@@ -1216,6 +1287,7 @@ if (require.main !== module) {
     if (S) register(S);
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     if (serving) wakeHub(); // again for each click whose notice failed
+    if (S) lookForUpdate();
     setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
   };
   loop();

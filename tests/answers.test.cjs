@@ -33,7 +33,8 @@ async function hub(t, s, mode, fill) {
   if (fill) fill(dir); else fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const write = next => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(next)};\n`);
   if (s) write(s);
-  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", ...(mode === "hang" ? { VERA_WAKE_TIMEOUT_MS: "1000" } : {}) };
+  // VERA_UPDATE_CHECK: the loop asks the repository for a newer version, and no test here asks the network (canary-update.test.cjs has its own server).
+  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", ...(mode === "hang" ? { VERA_WAKE_TIMEOUT_MS: "1000" } : {}) };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
   t.after(async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");

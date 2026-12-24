@@ -1,0 +1,267 @@
+diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
+index b5e8e1c..9af92c7 100644
+--- a/skills/hub/references/dashboard.md
++++ b/skills/hub/references/dashboard.md
+@@ -13,2 +13,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ | The header, a ticket: overall progress, reached steps and merged pull requests on its stub; beside them the project (repository fallback, with its stage in a project's run), the feature without a leading project name, and a link to the first request. Once everything is merged, a headline says so. With nothing to do the to-do section holds one ticket, a drawing on its stub, that says so. When the ticket has scrolled away, a bar of one line keeps the progress, the feature, the signal, the to-do count and the documents in view. The signal moves once with each new reading of the sync and is struck through, with how long, when they stop. Beside it stands how long ago you last wrote `state.js`, from the file's own time, amber when it is over 30 minutes old while a worker works and the developer has no to-do; without a live sync it shows `updatedAt` as you typed it. Then how many errors the sync has | `title`, `owner`, counts, `updatedAt`, `live.js`, and in a stage hub `project`, `stage`, `stages` | `title`: the feature's name in the developer's words; `owner`: the account the `ok:` line of `preflight.cjs` names, of whoever runs the hub (not the owner in `repo`, not the template's example name); `project`, `stage`, `stages`: only in a stage hub, and Work status then adds "stage 2 of 3 · name" |
++| A newer version of this skill, as a mark beside the page's own version in the strip above the header, where a packaged copy shows it; a press opens a note that says what an update does, with one button | `update` in `live.js`: the sync asks the repository when it starts and once an hour after that | nothing: the button is an `update` answer ([update.md](update.md), "An update asked for on the dashboard") |
+ | **Progress bar**, below the project and feature: the share of all checkpoints the owner's PRs reached (8 per PR, a merged PR counts 8; 100% only when every PR is merged) and the merged count | item `phases` and `status` | nothing more |
+diff --git a/skills/hub/references/update.md b/skills/hub/references/update.md
+index 2f67315..cb4f4fd 100644
+--- a/skills/hub/references/update.md
++++ b/skills/hub/references/update.md
+@@ -2,3 +2,3 @@
+ 
+-Read this when `latest.cjs` prints an `update:` line, at a new hub's start or at a resume ([SKILL.md](../SKILL.md), "A newer Vera"). The line names a newer version of this skill and the commands that update this install. It never blocks the hub.
++Read this when `latest.cjs` prints an `update:` line, at a new hub's start or at a resume ([SKILL.md](../SKILL.md), "A newer Vera"), and when `sync.cjs --feedback` lists an answer of the kind `update` ("An update asked for on the dashboard" below). The line names a newer version of this skill and the commands that update this install. It never blocks the hub.
+ 
+@@ -19 +19,22 @@ An invocation after an update keeps this session's place in [handover.md](handov
+ On a no, or when the commands fail (relay what they printed), go on, and record the line in `needs` (`text` the `update:` line, `how` its commands; a new hub adds it when it builds `state.js`), so you do not ask again.
++
++## An update asked for on the dashboard
++
++A hub that runs for days hears of no release at its start. So the sync asks the repository once an hour, and the dashboard shows a newer version beside its own, with one button. The click reaches you as an answer of the kind `update` ([walkthrough.md](walkthrough.md), "Answers from the pages"), whose `ref` is that version. It is the developer's yes to the question of "Asking", and their request to move this hub to a new session: ask neither again. When they ask for the update in the chat of a running hub, do the same.
++
++An update can take this skill's folder away while you still run from it: Codex removes the old copy at once. So read this part to its end before step 1, and do the steps in order. What needs the folder comes before the commands, and nothing after them does.
++
++1. **Before the commands.**
++   - Read [handover.md](handover.md), "Moving a running hub" and "Launching the session" (on the Claude app, "Handing the hub over" in [claude-app.md](claude-app.md)): step 4 follows them, and you may not be able to read them then.
++   - Finish what you are in the middle of: handle the events that wait, let a review that runs in this session return, and end a merge or a deploy step you began. Start no new worker and no new merge.
++   - Bring `state.js` and `spec.md` up to date as "Moving a running hub" says, with a log line that says the update was asked for on the page, and check `state.js`. It is your last edit of it before the move.
++   - Run `node <this skill's folder>/scripts/findhub.cjs <root>/_hub/` and keep its `open:` lines other than this hub's for step 4.
++   - Run `latest.cjs` and keep its `update:` line.
++2. **Update.** Run the commands of that line, with the `--scope` repeat of "Asking". When `latest.cjs` printed nothing, the lookup failed or this copy is not behind: mark the answers as step 4 does, say so, and go on as the hub.
++3. **When the commands fail.** Mark the answers as step 4 does, relay what they printed, and go on as the hub with the copy you have. Record nothing in `needs`: the button stays on the page.
++4. **Move.** Mark every `update` answer that `node <hub>/sync.cjs --feedback` lists (`node <hub>/sync.cjs --answered <id>...`): a second press for a still newer version leaves a second one, and both commands run from the hub folder. Then launch the new session and check that it took the hub, as "Moving a running hub" says, in every agent. It loads the new copy as it starts, so nobody runs `/reload-plugins`, and its resume copies the templates, starts the new sync, and reloads the page. Tell the developer in two or three sentences where the hub runs now. In Codex, tell them that the new session asks them to trust Vera's compaction hook again (`/hooks`). For each open hub that step 1 listed, tell them that it still runs the old copy and has the same button on its own dashboard.
++5. **When the launch fails.** You are still the hub. Give the developer the line to type, as "Launching the session" says. When this skill's folder is gone by then, say that too, and handle no event until a new session took the hub: the scripts you would run are gone with it.
++
++**When this skill's folder is gone before step 1.** Another session updated this install while you ran: the new copy is in a folder beside where yours was, named by its version. Read [handover.md](handover.md) there and run the scripts of step 1 from there, leave out `latest.cjs` and step 2, and go to step 4. When you find no such folder, do step 1 from what you know, and say so.
++
++**On the Claude app** a click starts no turn of the developer's, and the app starts a session only in one ([claude-app.md](claude-app.md), "Which turns can start a worker"). So the move waits for them. After step 2, mark the answers as step 4 does, record in `needs` that version `<ref>` is installed and that the hub moves once they say "move the hub" in its chat, and tell them so. That turn takes the entry out and does the rest of step 4. Until then go on as the hub while this skill's folder is there, and as step 5 says once it is gone. An `update` answer that comes while `needs` holds the entry runs no command: mark it and say the same again. When they asked for the update in the chat, that turn is theirs: do step 4 in it.
+diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
+index b21cefc..47d87a3 100644
+--- a/skills/hub/references/walkthrough.md
++++ b/skills/hub/references/walkthrough.md
+@@ -128,2 +128,3 @@ While the sync runs, each to-do row of the dashboard carries its answer: a butto
+ | `need` | They did what the `needs` row with the text `ref` asks | Remove the row and go on with what waited for it |
++| `update` | They ask for the update to version `ref`: the button behind the newer version in the dashboard's header | [update.md](update.md), "An update asked for on the dashboard", which also says when to mark it |
+ | `blocked` | `text`: how to unblock item `ref` | Act on it as on the same words in the chat |
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 95a44b5..1d1c59c 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -401,2 +401,17 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+ .k-wait > .st { background: var(--idle-bg); box-shadow: none; } .k-wait > .st .sk { color: var(--text-2); }
++/* A newer version of this skill, in the page's header beside its own (live.js update): a mark that asks to be pressed, and behind it what an update does, with its one button. */
++#vera-update { position: relative; }
++.up-b { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--clay); border-radius: var(--r-ctl); background: none; color: var(--clay); font: inherit; letter-spacing: inherit; text-transform: uppercase; white-space: nowrap; padding: 5px 8px; cursor: pointer; }
++.up-b:hover, .up-b:focus-visible, .up-b[aria-expanded="true"] { background: var(--clay); color: var(--on-solid); }
++#vera-update .up-b i { position: relative; flex: none; width: 7px; height: 7px; background: currentColor; } /* by the place's id: the header has a rule of its own for its mark */
++.up-b i::after { content: ""; position: absolute; inset: 0; background: currentColor; pointer-events: none; animation: wn-ping 2.4s var(--ease) infinite; }
++.up-b.asked { border-color: var(--line); color: var(--text-2); } .up-b.asked i::after { content: none; }
++.up-b.asked:hover, .up-b.asked:focus-visible, .up-b.asked[aria-expanded="true"] { background: var(--soft); color: var(--text); }
++.up-note { position: absolute; z-index: 8; top: calc(100% + 8px); right: 0; width: min(340px, calc(100vw - 40px)); padding: 14px 16px 16px; background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--clay); box-shadow: 0 12px 32px rgb(0 0 0 / .45); color: var(--text-2); font: 14px/1.5 var(--sans); letter-spacing: 0; text-transform: none; }
++.up-note b { display: block; margin-bottom: 4px; color: var(--text); font-size: 15px; } .up-note p { margin: 0; }
++.up-go { margin-top: 12px; border: 0; border-radius: var(--r-ctl); background: var(--clay); color: var(--on-solid); font: 700 13px/1.4 var(--sans); padding: 8px 14px; cursor: pointer; } .up-go:disabled { cursor: default; opacity: .55; }
++.up-note .said { margin-top: 10px; padding: 4px 10px; border: 1.5px solid var(--clay-strong); border-radius: var(--r-ctl); background: var(--clay-bg); color: var(--text); font-size: 13px; font-weight: 600; } .up-note .said.fail { border-color: var(--line); background: var(--card); }
++/* a narrow page: the note spans the page under the header's strip, since the mark does not stand at its right edge, and the mark keeps only the version */
++@media (max-width: 560px) { #vera-update { position: static; } .up-note { top: 44px; left: 20px; right: 20px; width: auto; } }
++@media (max-width: 460px) { .up-b .w { display: none; } }
+ /* Motion. One curve and four lengths for whatever moves once: a press, an unfolding, a mark, a quantity. A redraw makes the page
+@@ -434,2 +449,5 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+   ol.todo .sent.in { animation: m-rise var(--t3) var(--ease); }
++  /* the mark of a newer version comes down once, and its note rises */
++  .up-b, .up-go { transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease), border-color var(--t1) var(--ease), transform var(--t1) var(--ease); } .up-go:active { transform: translateY(1px); }
++  .up-b.in { animation: m-drop var(--t3) var(--ease) backwards; } .up-note { animation: m-rise var(--t2) var(--ease); }
+   @keyframes m-busy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+@@ -443,3 +461,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+ /* last, so that it holds against every rule above */
+-@media (prefers-reduced-motion: reduce) { .wn-dot::after, .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art * { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
++@media (prefers-reduced-motion: reduce) { .wn-dot::after, .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
+ </style>
+@@ -474,2 +492,4 @@ const L10N = {
+     ansOk: "승인", mergeChanged: "워크스루를 승인한 뒤에 코드가 바뀌었습니다. 바뀐 내용은 워크스루에서 확인합니다.",
++    upNew: "업데이트", upAsked: "업데이트 요청됨", upHead: v => `${v} 버전이 나왔습니다`, upBody: "허브가 진행 중인 단계를 마친 뒤 업데이트하고, 새 세션에서 이어 갑니다. 작업자는 그대로 실행됩니다.", upGo: "지금 업데이트",
++    upAskedNote: "허브에 업데이트를 요청했습니다. 허브가 진행 중인 단계를 먼저 마친 뒤 새 세션을 엽니다.", upChat: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요.", upGone: "보내지 못했습니다. 동기화가 최신 버전을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.",
+     startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
+@@ -520,2 +540,4 @@ const L10N = {
+     ansOk: "Approve", mergeChanged: "The code changed after you approved the walkthrough: the walkthrough lists what changed.",
++    upNew: "Update", upAsked: "Update requested", upHead: v => `Version ${v} is out`, upBody: "The hub finishes the step it is on, updates, and goes on in a new session. The workers keep running.", upGo: "Update now",
++    upAskedNote: "The hub was asked to update. It finishes the step it is on first, then opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
+     startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
+@@ -688,2 +710,3 @@ async function tick() {
+   if (key !== lastKey && !typing()) { lastKey = key; S = withArchive(raw, A); render(); }
++  drawUpdate();
+ }
+@@ -1058,2 +1081,69 @@ document.addEventListener("click", e => {
+ 
++// A newer version of this skill than the page's own (live.js update: sync.cjs asks the repository once an hour). Its mark
++// stands in the page's header, where the packaging left a place for it beside the version: a page without that place shows
++// nothing. A press on the mark opens a note that says what an update does. The button there is the developer's yes, sent
++// as an answer of the kind "update" for that version (references/update.md, "An update asked for on the dashboard"): the hub
++// runs the update at a point it chooses, and this page runs nothing.
++const UP = document.getElementById("vera-update"), UP_KEEP_MS = 120000;
++// upSeen is the version live.js named last, and when; upAsked is the version an answer was out for, and when it last was.
++// upFail is why the last send was not taken, and for which version: it leaves with that version, and when the note is closed.
++let upOpen = false, upHtml = "", upBusy = false, upFail = null, upSeen = null, upAsked = null;
++function drawUpdate() {
++  if (!UP || !T) return;
++  const now = Date.now(), named = L && L.update && typeof L.update.version === "string" && /^\d+\.\d+\.\d+$/.test(L.update.version) ? L.update.version : "";
++  if (named) upSeen = { v: named, at: now };
++  // A reading without it, such as the one cycle another run of the sync wrote, does not take the mark away at once.
++  const v = S && !S.closed && !liveMissing && upSeen && now - upSeen.at < UP_KEEP_MS ? upSeen.v : "";
++  if (!v) upOpen = false;
++  if (upFail && upFail.v !== v) upFail = null;
++  const out = v && L && Array.isArray(L.answers) ? L.answers.find(a => a && a.kind === "update" && a.ref === v) : null;
++  if (out) upAsked = { v, at: now };
++  // The hub marks the answer once the update's commands succeeded, just before it moves to a new session: the mark goes on
++  // saying "requested" for the time that takes, until the page of the new copy replaces this one.
++  const asked = !!v && !!upAsked && upAsked.v === v && now - upAsked.at < UP_KEEP_MS;
++  const said = asked ? `<div class="said">${out && out.late ? T.ansLate : T.upAskedNote}</div>`
++    : answerAt() ? `<button type="button" class="up-go" data-up="go"${upBusy ? " disabled" : ""}>${T.upGo}</button>` : `<div class="said fail">${T.upChat}</div>`;
++  const note = upOpen ? `<div class="up-note" id="up-note" role="group" aria-label="${esc(T.upHead(v))}"><b>${esc(T.upHead(v))}</b><p>${T.upBody}</p>${said}${upFail && !asked ? `<div class="said fail" role="alert">${upFail.text}</div>` : ""}</div>` : "";
++  const html = v ? `<button type="button" class="up-b${asked ? " asked" : ""}" data-up="open" aria-expanded="${upOpen}" aria-controls="up-note"><i aria-hidden="true"></i><span class="w">${asked ? T.upAsked : T.upNew}</span><span>${esc(v)}</span></button>${note}` : "";
++  if (html === upHtml) return;
++  const first = !upHtml; // the mark comes down once, when it first shows
++  upHtml = html;
++  UP.innerHTML = first ? html.replace('class="up-b', 'class="up-b in') : html;
++}
++async function sendUpdate(v) {
++  const f = answerAt();
++  if (!f || upBusy) return;
++  upBusy = true; upFail = null;
++  redrawUpdate();
++  let fail = "";
++  try {
++    const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000), body: JSON.stringify({ token: f.token, kind: "update", ref: v }) });
++    let why = "";
++    if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
++    // "sent": the hub already holds this answer, from another tab.
++    if (r.status === 201 || why === "sent") upAsked = { v, at: Date.now() };
++    else fail = why === "gone" ? T.upGone : T.ansFail; // "gone": the sync does not hold this version as the newest now
++  } catch { fail = T.ansFail; }
++  upBusy = false; upFail = fail ? { v, text: fail } : null;
++  redrawUpdate();
++}
++// A draw after the developer's own press. It makes the mark anew, and with it the button they stood on: the keyboard goes back
++// to the mark, unless they went elsewhere on the page meanwhile.
++function redrawUpdate() {
++  const at = document.activeElement, was = !at || at === document.body || !!(UP.contains && UP.contains(at));
++  drawUpdate();
++  const mark = was && UP.querySelector ? UP.querySelector("[data-up=open]") : null;
++  if (mark && mark.focus) mark.focus({ preventScroll: true }); // a send can end seconds later, with the page scrolled elsewhere
++}
++document.addEventListener("click", e => {
++  if (!UP) return;
++  const b = e.target && e.target.closest ? e.target.closest("[data-up]") : null;
++  if (!b) { if (upOpen && !(UP.contains && UP.contains(e.target))) { upOpen = false; upFail = null; drawUpdate(); } return; } // a press elsewhere closes the note
++  if (b.dataset.up === "go") { if (upSeen) sendUpdate(upSeen.v); return; }
++  upOpen = !upOpen;
++  if (!upOpen) upFail = null; // one that came while the note was closed is still to be read
++  redrawUpdate();
++});
++document.addEventListener("keydown", e => { if (UP && upOpen && e.key === "Escape") { upOpen = false; upFail = null; redrawUpdate(); } });
++
+ // How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.
+diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
+index 9e5189c..db0a37c 100644
+--- a/skills/hub/templates/sync.cjs
++++ b/skills/hub/templates/sync.cjs
+@@ -26,2 +26,5 @@
+    wakes are for a hub that is overdue: nothing writes them yet (wakes is { count: 0, at: null }).
++   In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
++   newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
++   installs nothing: the dashboard's button is an answer of the kind `update`, and the hub runs the update.
+    It shows no desktop notification of its own: macOS shows one under the name of the program that posts it, so one posted
+@@ -799,3 +802,3 @@ function walkRequest(req, res) {
+ const ANSWERS = path.join(HUB, "answers");
+-const KINDS = ["decision", "walk", "merge", "need", "blocked"];
++const KINDS = ["decision", "walk", "merge", "need", "blocked", "update"];
+ const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
+@@ -829,2 +832,5 @@ function todoFor(s, kind, ref) {
+   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
++  // An update they asked for stays open until the hub runs a copy that is not older than it: by this copy's own version, never
++  // by the last lookup, so a sync that starts again, or --feedback, which looks nothing up, does not set it aside.
++  if (kind === "update") return newerThanOwn(ref) ? {} : null;
+   // A blocked item of any lane is the developer's to-do; a walkthrough and a merge approval only in the owner's lanes, as on the page.
+@@ -892,2 +898,60 @@ const notice = list => tellIn(NOTICED, "", list);
+ let lastLive = null;
++
++// A newer version of this skill (references/update.md). The loop asks the repository for the version on its main branch when
++// it starts and once an hour after that, as scripts/latest.cjs does when a hub starts or resumes, and writeLive puts a newer
++// one into live.js as `update`, which the dashboard shows beside its own version. Nothing is installed from here.
++// OWN_VERSION is this copy's version, which the packaging writes into the line below: a copy without one never asks.
++// No request either with VERA_UPDATE_CHECK=0. A lookup that fails or outlives its timeout keeps what the last one found, and
++// is made again after five minutes, not an hour: a computer that woke without its network would say nothing for that long.
++// One that finds no newer version clears it. VERA_LATEST_URL and VERA_UPDATE_TIMEOUT_MS are those of latest.cjs;
++// VERA_UPDATE_EVERY_MS is for the tests.
++const OWN_VERSION = "";
++const LATEST_URL = process.env.VERA_LATEST_URL || "https://raw.githubusercontent.com/marpple/vera/main/.claude-plugin/plugin.json";
++const UPDATE_EVERY_MS = Number(process.env.VERA_UPDATE_EVERY_MS) || 3600000, UPDATE_RETRY_MS = Math.min(UPDATE_EVERY_MS, 300000), UPDATE_MAX_BYTES = 64 * 1024;
++const semver = v => { const m = typeof v === "string" && v.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/); return m ? m.slice(1, 4).map(Number) : null; };
++const newerThanOwn = v => {
++  const a = semver(v), b = semver(OWN_VERSION);
++  if (!a || !b) return false;
++  for (let k = 0; k < 3; k++) if (a[k] !== b[k]) return a[k] > b[k];
++  return false;
++};
++let latest = "", lookedAt = 0, looking = false;
++// What --feedback says beside an `update` answer. The hub may meet the answer after another session's update took this
++// skill's folder away, and the file that says what to do with it: this copy, in the hub folder, is still there.
++const UPDATE_HOW = 'Follow references/update.md, "An update asked for on the dashboard". When this skill\'s folder is gone, another session updated this install: read that file in the folder of the new version, beside where yours was, and run this skill\'s scripts from there.';
++function lookForUpdate() {
++  if (process.env.VERA_UPDATE_CHECK === "0" || !semver(OWN_VERSION) || looking || (lookedAt && Date.now() - lookedAt < UPDATE_EVERY_MS)) return;
++  looking = true;
++  lookedAt = Date.now();
++  let req, done = false;
++  // found: the version the file names, or undefined when it could not be read.
++  const finish = found => {
++    if (done) return;
++    done = true;
++    clearTimeout(timer);
++    looking = false;
++    const v = semver(found);
++    if (v) latest = newerThanOwn(found) ? v.join(".") : "";
++    else lookedAt = Date.now() - UPDATE_EVERY_MS + UPDATE_RETRY_MS;
++  };
++  const ms = Math.min(Math.max(Number(process.env.VERA_UPDATE_TIMEOUT_MS) || 2000, 1), 60000);
++  const timer = setTimeout(() => { finish(); if (req) req.destroy(); }, ms);
++  try {
++    req = require(LATEST_URL.startsWith("http://") ? "http" : "https").get(LATEST_URL, { headers: { "user-agent": "vera-hub" } }, res => {
++      if (res.statusCode !== 200) { res.resume(); return finish(); } // a redirect too: a raw file on main does not redirect
++      let body = "";
++      res.setEncoding("utf8");
++      res.on("data", chunk => { body += chunk; if (body.length > UPDATE_MAX_BYTES) { req.destroy(); finish(); } });
++      res.on("end", () => { try { finish(JSON.parse(body).version); } catch { finish(); } });
++      res.on("error", () => finish());
++    });
++    req.on("error", () => finish());
++  } catch { finish(); }
++}
++// The hub's own workspace, brought to the front once the developer asked for the update on the page: the hub's session is
++// where the update's commands run, and where a prompt for them waits. Only on Orca, and a failure changes nothing.
++function showHub(s) {
++  if (s.runtime === "claude-app" || typeof s.hubWorktree !== "string" || !path.isAbsolute(s.hubWorktree)) return;
++  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${s.hubWorktree}`, "--json"], { timeout: 15000 }, () => {}); } catch {}
++}
+ function answerRequest(req, res) {
+@@ -928,2 +992,7 @@ function answerRequest(req, res) {
+         a.text = text;
++      } else if (b.kind === "update") {
++        // Only the version this sync read from the repository itself: the page names it, and never a command to run.
++        if (b.ref !== latest) return end(409, { why: "gone" });
++        a.from = OWN_VERSION;
++        a.how = UPDATE_HOW;
+       } else if (b.kind === "walk") {
+@@ -950,2 +1019,3 @@ function answerRequest(req, res) {
+       wakeHub();
++      if (a.kind === "update") showHub(s);
+     } catch { if (!res.headersSent) end(409); }
+@@ -1024,2 +1094,3 @@ function writeLive(live) {
+   if (STARTED) live.startedAt = STARTED;
++  if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
+   if (myPort) {
+@@ -1218,2 +1289,3 @@ if (require.main !== module) {
+     if (serving) wakeHub(); // again for each click whose notice failed
++    if (S) lookForUpdate();
+     setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
