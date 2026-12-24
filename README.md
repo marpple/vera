@@ -151,7 +151,7 @@ You choose the level when you confirm the spec, and Low is the recommended one. 
 | Product decisions | you answer | you answer | you answer | the hub decides by its recommendation and records it |
 | Walkthrough | you approve it before the PR opens | you approve it before the PR opens | the hub approves it once the review passes; you read it with the merge approval | the hub approves it once the review passes; the final report links it |
 | PR opens | after your walkthrough approval | after your walkthrough approval | once the review passes | once the review passes |
-| Merge | you approve each | you approve each | you approve each | the hub merges on green CI |
+| Merge | you approve each | you approve each | you approve each | the hub merges on green CI, or where no CI runs, once it ran the checks itself |
 | Deploy steps | you run them | you run them | you run them | the hub runs the steps the repo documents |
 | Worker permission prompts | as Low | you answer each | workers push, open PRs, and delete files in their worktree without a prompt | Claude Code workers run every command and edit without a prompt; a merge, a push to `main` or `master`, and a plain force push are refused; Codex workers get Medium's list, with refusals in place of its push and merge prompts; a PR in another repo runs, and they follow their own approval settings for the rest |
 | You hear from the hub | at every checkpoint, and for each change before its commit | at every checkpoint | at every checkpoint | once when you choose it, then at a step that drops data, spends money, or changes secrets, a blocked PR, and the end |

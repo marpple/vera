@@ -69,7 +69,7 @@ window.HUB_STATE = {
       // id: ASCII letters, digits, - and _ only. title: the one-sentence outcome from the plan.
       // status: todo (waiting, normal) | active (worker coding, fixing review findings, or opening the PR)
       //         | review (independent review running) | walk (walkthrough waiting for the developer)
-      //         | pr (PR open, CI running) | ready (CI green on the reviewed and approved code: on main it waits for merge approval)
+      //         | pr (PR open, CI running) | ready (CI green, or none runs, on the reviewed and approved code: on main it waits for merge approval)
       //         | merged | blocked (something stops the work)
       // phases: checkpoints reached, 0-8 (red, green, verified, reviewed, walkthrough approved, pr-open, ci-green, merged)
       // done: what this PR does so far, one sentence (from the worker's SUMMARY line; at the merge, what the PR delivered).

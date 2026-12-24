@@ -44,7 +44,7 @@ Walk the user's flow end to end (data → logic → API → screen → operation
 
 ## Stacking and running in parallel
 
-- An item **can start** when everything it needs is merged, or when it has exactly one unmerged dependency whose PR has green CI; it then stacks on that PR's branch. (Status `ready` on the dashboard means something else: reviewed, approved, and green, waiting for the merge.)
+- An item **can start** when everything it needs is merged, or when it has exactly one unmerged dependency whose PR has green CI, or for which no CI runs ([no-ci.md](no-ci.md)); it then stacks on that PR's branch. (Status `ready` on the dashboard means something else: reviewed, approved, and green, waiting for the merge.)
 - Keep stacks at most two deep (`main ← A ← B`). A third level waits until A merges, because each level multiplies rebases.
 - An item with two unmerged dependencies waits.
 - Two items that change the same file (a schema file, a shared transaction, a generated client, a route table) do not run at the same time unless one stacks on the other. Append-only registries (an error-code list, an index export) are fine in parallel; the second PR rebases.

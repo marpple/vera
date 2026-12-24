@@ -201,8 +201,8 @@ test("merging.md waits for the checks with checkswait.cjs after an update, and r
   assert.match(behind, /\*\*The bound\.\*\* A `waiting:` line, or a wait cut off with no line, 60 minutes or more after the first logged update from that S sets the item `blocked`, with the line \(or "the wait was cut off with no line"\) as its reason\. Otherwise go on by the line:/);
   assert.match(behind, /3\. `ok:`: run the preflight again for its new S, with all its bullets \(a `CANCELLED` required check included\): the state the line names is a hint, and the preflight's own `gh pr view` decides\./);
   assert.match(behind, /`failed:` names every check that did not pass[^\n]*whether a named check is a required one/);
-  // Only a check that never reported goes to the close and reopen, which restarts a running CI.
-  assert.match(behind, /6\. `waiting:` that says no check has reported yet, or whose every named check is `EXPECTED`: do what "CI did not start after a force-push" says, then start the script again\./);
+  // Only a check that never reported goes to no-ci.md, which says whether CI has not started yet (close and reopen) or none runs.
+  assert.match(behind, /6\. `waiting:` that says no check has reported yet, or whose every named check is `EXPECTED`: decide by \[no-ci\.md\]\(no-ci\.md\)\. Where no CI runs, go on as for `ok:`; otherwise do what its case says, then start the script again\./);
   assert.match(behind, /A `waiting:` that says the head is still the one from before the update: the update did not land\. Read what `gh pr update-branch` printed, run it once more, and start the script again; when the next wait says the same, set the item `blocked`, with the line as its reason\. For any other `waiting:` line, start the script again\./);
   assert.match(behind, /7\. A wait cut off with no line: start it again\./);
   assert.match(behind, /8\. `cannot check:`: run it again once; a second `cannot check:` in a row, whatever its reason, sets the item `blocked`, with the line as its reason\./);
