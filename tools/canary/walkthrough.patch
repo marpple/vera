@@ -248,7 +248,7 @@ index 1bdcabd..024f7e7 100644
     - `phases`, from the old order (… verified 3, walkthrough approved 4, pr-open 5, ci-green 6, reviewed 7, merged 8) to the new one (… verified 3, reviewed 4, walkthrough approved 5, pr-open 6, ci-green 7, merged 8): 0-3, 7, and 8 stay; old 4 becomes 5, old 5 becomes 6, old 6 becomes 7. An item moved this way (old 4, 5, or 6) passed the review's place without a review: set `reviewPending: true` (the dashboard marks the review box late and holds its merge approval).
     - An item whose walkthrough was approved: set `walkApproved` to its `walkthrough`.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index e37e9fb..2cdb4b9 100644
+index e37e9fb..b21cefc 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -8,7 +8,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -260,7 +260,7 @@ index e37e9fb..2cdb4b9 100644
  
  ```js
  /* <hub>/walkthroughs/<item-id>-w<n>.js. The page runs this file as a script, so it must be plain data: exactly
-@@ -31,9 +31,13 @@ window.HUB_WALK = {
+@@ -31,9 +31,14 @@ window.HUB_WALK = {
    purpose: {
      why: "<why this PR exists, one sentence>",
      after: "<what users or operators can do after it that they could not before>",
@@ -271,11 +271,12 @@ index e37e9fb..2cdb4b9 100644
 +  terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision.
 +    // The page writes the name where the text has the code, so the name fits into the sentence and the text does not say its kind as well:
 +    // write "C03 opens first" with the name "the first-login screen", never "the screen C03 opens first" or the name "Screen: first login"
++    // The page writes the code beside the name by itself, so the name does not hold it: "the first-login screen", never "the first-login screen (C03)".
 +    "C03": { name: "<a noun phrase that stands in the sentence in place of the code>", means: "<one sentence that explains it>" } },
    map: { // the modules this PR touches and their direct neighbours, top layer first; the page draws it
      layers: [ "<layer names in the repo's own words, e.g. UI, API, service, repository>" ],
      nodes: [ { id: "<short ascii id>", label: "<what it is, a few words>", layer: "<one of layers>",
-@@ -42,11 +46,17 @@ window.HUB_WALK = {
+@@ -42,15 +47,23 @@ window.HUB_WALK = {
    },
    flow: [ // the path one real request or event takes, entry point to stored result or response
      { title: "<what happens, one sentence>", file: "<repo path>", line: <first line>,
@@ -295,7 +296,14 @@ index e37e9fb..2cdb4b9 100644
    design: [ { decision: "<what was chosen>", why: "<why>", rejected: "<the alternative and why not>", rule: "<repo doc path, optional>" } ],
    data: [ { table: "<table>", column: "<optional>", stores: "<what it now stores, in words>", safe: "<why safe for the code already deployed>" } ],
    tests: [ { spec: "C3", test: "<test name>", file: "<path>", line: <n>, asserts: "<what it asserts>", red: "<the failing assertion before the code>" } ],
-@@ -63,7 +73,10 @@ window.HUB_WALK = {
+-  injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red>"] } ],
++  // spec: the id of the spec line the test proves, or a list of ids when it proves several: ["C3", "P1"]. The page counts a spec line that no
++  // test names as one without a test, so name every line a test really proves, a policy line beside its criterion included, and no other. Leave spec out when a test proves no spec line.
++  injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red, each written as in tests>"] } ],
+   verify: { command: "<exact commands>", summary: "<summary line from the final head>" },
+   risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
+   unverified: [ "<what is not verified, and why>" ],
+@@ -63,7 +76,10 @@ window.HUB_WALK = {
  };
  /* Kind mechanical: flow is [] (the page says "No change in behaviour") and map may be {}; design says what moved where and how to check nothing
     else changed (`git diff -M --stat`); tests is the suite before and after. Kind schema: flow is what each new table or
@@ -307,15 +315,15 @@ index e37e9fb..2cdb4b9 100644
  ```
  
  ## Check it, then have it reviewed
-@@ -71,6 +84,7 @@ window.HUB_WALK = {
+@@ -71,6 +87,7 @@ window.HUB_WALK = {
  Store the ask's message id as `askId`; the worker waits for the answer and needs no message from you until then ([SKILL.md](../SKILL.md), "After every event"). At `very-low`, then run `codereview.cjs check` ([code-review.md](code-review.md), "Every commit approved"). Then, read-only, in the worker's worktree:
  
  - `git -C <path> fetch origin`, then `node <this skill's folder>/templates/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>` prints `ok` (this skill's copy, as for the hash: review.md). It checks that the file is plain JSON data in which every list of records holds only objects, the worktree is clean and at the walkthrough's `head`, every `file:line` exists at that head, every `code` excerpt equals the file line by line, the `map` names real files, layers, and nodes, and `files` equals `git diff --numstat --no-renames --diff-algorithm=myers --ignore-submodules=none origin/<base>...HEAD` path by path (`origin/<base>`, never a local branch that may be behind; while the item holds a `pendingRebase`, the SHA in it: [review.md](review.md), "Changed-lines hash"). Each problem it prints names the field and the `file:line`. On `ok` it writes the diff file the page shows. A line `cannot check: <reason>` (exit 2) is about the run, not the walkthrough: never send it as `FIX-DOC`. Fix how you ran it (`git fetch origin`, the path, the base) and run it again.
-+  It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, and every code in the texts is explained in `terms`.
++  It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, every code in the texts is explained in `terms`, a test's `spec` is one id or a list of ids, and no flow step is written twice.
  - `purpose.spec` cites only spec lines from this item's task spec, word for word; `flow` is the path the `tests` exercise.
  
  Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`, with the SHA when you ran walkcheck with one. Every reply in this file is `orca orchestration reply --id <askId> --body "<reply>"`; clear `askId` after each one (the worker's next ask brings a new id).
-@@ -79,14 +93,48 @@ Clean: start the independent review ([review.md](review.md)), unless its "When"
+@@ -79,14 +96,48 @@ Clean: start the independent review ([review.md](review.md)), unless its "When"
  
  ## Show it to the developer
  
@@ -2305,7 +2313,7 @@ index dc0c0b5..d875032 100644
    };
    loop();
 diff --git a/skills/hub/templates/walkcheck.cjs b/skills/hub/templates/walkcheck.cjs
-index da7b4f9..5cbbd00 100644
+index da7b4f9..c74be8a 100644
 --- a/skills/hub/templates/walkcheck.cjs
 +++ b/skills/hub/templates/walkcheck.cjs
 @@ -4,9 +4,12 @@
@@ -2322,7 +2330,20 @@ index da7b4f9..5cbbd00 100644
  const { execFileSync } = require("child_process");
  
  const [file, wt, base] = process.argv.slice(2);
-@@ -113,7 +116,70 @@ for (const n of nodes) {
+@@ -100,6 +103,12 @@ for (const s of refs) {
+   }
+ }
+ 
++// A test names the spec lines it proves: one id, or a list of ids. The page counts a spec line that no test names as untested.
++const isId = x => typeof x === "string" || typeof x === "number";
++arr(D.tests).forEach((t, i) => { if (isObj(t) && t.spec !== undefined && t.spec !== null && !isId(t.spec) && !(Array.isArray(t.spec) && t.spec.every(isId))) problems.push(`tests[${i}]: spec ${JSON.stringify(t.spec)} — write one spec id ("C3") or a list of ids (["C3", "P1"]), and leave spec out when the test proves no spec line`); });
++// Two steps of the flow with one name at one line are one step written twice.
++arr(D.flow).forEach((f, i) => { const j = arr(D.flow).findIndex(g => isObj(f) && isObj(g) && f.title && f.file && g.title === f.title && g.file === f.file && Number(g.line) === Number(f.line)); if (j >= 0 && j < i) problems.push(`flow[${i}]: the same title at the same line as flow[${j}] (${f.file}:${f.line}): leave one out, or say what differs`); });
++
+ // 5. The structure map names real files, known layers, and nodes that exist.
+ const map = D.map && typeof D.map === "object" ? D.map : {};
+ const nodes = objs(map.nodes, "map.nodes");
+@@ -113,7 +122,70 @@ for (const n of nodes) {
  }
  for (const l of objs(map.links, "map.links")) for (const end of [l.from, l.to]) if (!ids.has(end)) problems.push(`map: link ${l.from} → ${l.to} names ${JSON.stringify(end)}, which is not a node id`);
  
@@ -2394,7 +2415,7 @@ index da7b4f9..5cbbd00 100644
  const diff = new Map();
  for (const row of gitWith(DIFF_CONF, ...DIFF, "--numstat", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
    const [a, r, p] = row.split("\t");
-@@ -129,7 +195,7 @@ for (const p of listed.keys()) if (!diff.has(p)) problems.push(`files: ${p} is l
+@@ -129,7 +201,7 @@ for (const p of listed.keys()) if (!diff.has(p)) problems.push(`files: ${p} is l
  
  if (problems.length) { console.log(problems.join("\n")); process.exit(1); }
  
@@ -2403,7 +2424,7 @@ index da7b4f9..5cbbd00 100644
  const MAX_LINES = 800;
  const raw = gitWith(DIFF_CONF, ...DIFF, ...PATCH, `${base}...HEAD`);
  const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
-@@ -146,7 +212,7 @@ const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
+@@ -146,7 +218,7 @@ const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
  });
  const out = file.replace(/\.js$/, "") + ".diff.js";
  try {
@@ -2413,7 +2434,7 @@ index da7b4f9..5cbbd00 100644
  } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
  console.log("ok");
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index e1bc6f5..9a58454 100644
+index e1bc6f5..b9bf0eb 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -6,135 +6,180 @@
@@ -2727,7 +2748,7 @@ index e1bc6f5..9a58454 100644
    ko: {
 -    lang: "ko", pageTitle: "PR 워크스루", docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
 -    steps: ["목적과 의도", "구조", "실행 흐름", "구현 방식", "시험", "위험과 리뷰", "질의응답"],
-+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub 에서 이미 병합되었습니다. 허브 대화에 알립니다.", stopClosed:"GitHub 에서 PR 이 닫혔습니다. 허브 대화에 알립니다.", stopConflict:"PR 이 기준 브랜치와 충돌해 아직 병합할 수 없습니다.", stopCi:"PR 의 CI 가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말합니다: ", between:"승인했습니다. PR 이 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인합니다.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
++    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub에서 이미 병합되었습니다. 허브 대화에 알려 주세요.", stopClosed:"GitHub에서 PR이 닫혔습니다. 허브 대화에 알려 주세요.", stopConflict:"PR이 기준 브랜치와 충돌해 아직 병합할 수 없습니다.", stopCi:"PR의 CI가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말해 주세요: ", between:"승인했습니다. PR이 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인해 주세요.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
 +    lang: "ko",
 +    pageTitle: "PR 워크스루",
 +    docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
@@ -2749,8 +2770,8 @@ index e1bc6f5..9a58454 100644
 -    prOpen: pr => `${pr} 은 이미 열려 있고, 승인 전에는 병합하지 않습니다.`, noPrYet: "승인 전에는 PR 이 만들어지지 않습니다.",
 +    afterOpen: "워크스루를 승인한 뒤 코드가 바뀌었습니다. ‘먼저 볼 것’의 바뀐 것을 보고 병합 승인 때 함께 판단해 주세요.",
 +    hubReview: "독립 리뷰를 통과하면 허브가 PR 생성을 진행합니다. 이 단계에서는 별도 승인이 필요하지 않습니다.",
-+    walkAsk: "여섯 구역을 읽고 허브 대화에서 질문하거나, 이해했으면 <b>\"PR 올려\"</b> 로 승인해 주세요.",
-+    prOpen: pr => `${pr} 은 이미 열려 있고, 승인 전에는 병합하지 않습니다.`,
++    walkAsk: "여섯 구역을 읽고 허브 대화에서 질문하거나, 이해했으면 <b>\"PR 올려\"</b>로 승인해 주세요.",
++    prOpen: pr => `이미 열려 있는 ${pr}도 승인 전에는 병합하지 않습니다.`,
 +    noPrYet: "승인 전에는 PR이 만들어지지 않습니다.",
      pending: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 PR 생성 승인을 요청합니다.",
 -    removed: "삭제", positionH: "전체 기능에서 이 PR 의 자리", walkLink: "워크스루 보기",
@@ -2761,7 +2782,8 @@ index e1bc6f5..9a58454 100644
 +    walkLink: "워크스루 보기",
 +    noFlow: "동작 변화 없음",
      diffOld: "이전 형식의 회차라 변경 내용이 없습니다. PR 화면에서 보세요.",
-     diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck 를 돌리면 나타납니다.",
+-    diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck 를 돌리면 나타납니다.",
++    diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck를 돌리면 나타납니다.",
      diffOmitted: n => `변경이 ${n}줄이라 여기서는 생략합니다. PR 화면에서 보세요.`,
 -    diffBinary: "글자가 아닌 파일이라 내용을 보여 줄 수 없습니다.", diffMode: "내용은 그대로이고 파일 속성만 바뀌었습니다.",
 -    designH: "이렇게 만든 이유", rejected: "택하지 않은 안: ", none: "없음", dataH: "새로 저장하는 것", safe: "배포된 코드와 함께 안전한 이유: ",
@@ -2785,9 +2807,11 @@ index e1bc6f5..9a58454 100644
 +    noFindings: "지적 없음",
 +    noReview: "아직 리뷰 결과가 없습니다.",
      noQa: "아직 질문이 없습니다. 허브 대화에서 무엇이든 물어보세요.",
-     badAddress: "주소가 올바르지 않습니다. walkthrough.html?w=&lt;작업 id&gt;-w&lt;회차&gt; 로 여세요.",
-     noWalk: id => `walkthroughs/${id}.js 를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
+-    badAddress: "주소가 올바르지 않습니다. walkthrough.html?w=&lt;작업 id&gt;-w&lt;회차&gt; 로 여세요.",
+-    noWalk: id => `walkthroughs/${id}.js 를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
 -    back: "← 진행 현황", metaTitle: (i, r) => `PR 워크스루 · ${i} ${r}회차`, rounds: "회차",
++    badAddress: "주소가 올바르지 않습니다. walkthrough.html?w=&lt;작업 id&gt;-w&lt;회차&gt;로 여세요.",
++    noWalk: id => `walkthroughs/${id}.js를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
      broken: "데이터 파일을 읽지 못했습니다(문법 오류). 마지막으로 읽은 내용을 보여 줍니다.",
 -    tFiles: "바뀐 파일", count: n => `${n}개`, tAdded: "추가한 줄", tRemoved: n => `삭제 ${n}줄`, tTests: "명세를 증명하는 시험",
 -    tReview: "독립 리뷰", passed: "통과", fixing: "수정 중", waiting: "대기", round: r => `${r}회차`,
@@ -2817,7 +2841,7 @@ index e1bc6f5..9a58454 100644
 +    untriedL: "망가뜨려 보지 않음",
 +    thTest: "시험",
 +    brokenOk: "망가뜨려 확인함",
-+    otherT: "명세에 연결되지 않은 시험",
++    otherT: "약속에 연결되지 않은 시험",
 +    approvedLog: "✓ 이 회차를 승인했습니다.",
 +    askWhole: "이 PR에 대해 질문하기",
 +    leads: ["승인하기 전에 직접 판단해야 하는 내용만 모았습니다.", "약속마다 그것을 증명하는 시험을 붙였습니다. 줄을 누르면 자세한 내용이 열립니다.", "세로 칸은 부품이고, 노란 선을 따라 위에서 아래로 실행됩니다. 단계를 누르면 해설의 해당 코드로 이동합니다.", "한 번에 한 장씩 읽습니다. 줄 번호를 누르면 그 줄에 대해 질문할 수 있습니다.", "코드를 쓰지 않은 독립 리뷰어의 지적과 처리 결과입니다.", "이 페이지나 허브 대화에서 주고받은 질문과 답이 여기에 쌓입니다."],
@@ -2832,7 +2856,7 @@ index e1bc6f5..9a58454 100644
 +    unver: "미확인",
 +    noTestS: "시험 없음",
 +    changedS: "바뀐 것",
-+    calm: "남은 지적, 확인하지 못한 것, 시험이 없는 명세가 없습니다.",
++    calm: "남은 지적, 확인하지 못한 것, 시험이 없는 약속이 없습니다.",
 +    noTestH: n => `약속 ${n}개에 연결된 시험이 없습니다.`,
 +    more: n => `나머지 ${n}개 보기`,
 +    exc: "예외",
@@ -3035,7 +3059,7 @@ index e1bc6f5..9a58454 100644
  // Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error), undefined when it is missing.
  function load(src, global) {
    return new Promise(res => {
-@@ -252,216 +470,562 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
+@@ -252,216 +470,568 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
  const walkHref = (w, n) => ID_RE.test(String(w || "")) ? `walkthrough.html?w=${w}${n ? "#" + n : ""}` : "";
  const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">PR #${esc(i.pr)}</a>` : `PR #${esc(i.pr)}`) : "";
  
@@ -3122,7 +3146,8 @@ index e1bc6f5..9a58454 100644
 +  return out;
 +}
 +// A code that the walkthrough's `terms` explain is shown by its name, the code small beside it.
-+const term = w => { const t = D.terms && Object.hasOwn(D.terms, w) ? D.terms[w] : null; return t && typeof t.name === "string" && t.name ? t : null; };
++// A name that ends with its own code in brackets ("the unknown option rule (E2)") loses it: the page writes the code itself.
++const term = w => { const t = D.terms && Object.hasOwn(D.terms, w) ? D.terms[w] : null, name = t && typeof t.name === "string" ? (t.name.replace(/\s*[(（]\s*([A-Za-z0-9_-]+)\s*[)）]\s*$/, (m, c) => c === w ? "" : m).trim() || t.name) : ""; return name ? { ...t, name } : null; };
 +// In a tooltip, where nothing can be drawn, a code is written after its name.
 +const inWords = s => apart(s).replace(/(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-])/g, w => term(w) ? `${term(w).name} (${w})` : w);
 +const inlineTerm = w => { const t = term(w); return t && `<span class="tm tip" tabindex="0" data-tip="${esc(w + (t.means ? " · " + inWords(t.means) : ""))}">${esc(t.name)}<small>${w}</small></span>`; };
@@ -3221,7 +3246,11 @@ index e1bc6f5..9a58454 100644
  
 +// ---- the six sections. Everything that is listed has one anatomy: a stub of 80px, what it says, what stands at its end.
 +let lit = null, at = null, cur; // the lines a flow step points at, that step or edge case, and the chapter that is open
-+const specTests = s => { const ids = new Set(String(s.id).split(/[^A-Za-z0-9_.-]+/)); return arr(D.tests).filter(t => t.spec === s.id || ids.has(t.spec)); };
++// A test proves the spec lines its `spec` names: one id, or a list of them when one test covers several lines. What it
++// names is taken whole when a line has that id ("AC 1" is not "AC 2"), and word by word only otherwise ("C3, P1").
++const idsOf = x => String(x ?? "").split(/[^A-Za-z0-9_.-]+/).filter(Boolean);
++const named = x => { const all = new Set(arr(D.purpose && D.purpose.spec).map(s => String(s.id))); return (Array.isArray(x) ? x : [x]).flatMap(v => all.has(String(v ?? "")) ? [String(v)] : idsOf(v)); };
++const specTests = s => { const ids = new Set([String(s.id), ...idsOf(s.id)]); return arr(D.tests).filter(t => t.spec === s.id || named(t.spec).some(x => ids.has(x))); };
 +const bare = () => arr(D.purpose && D.purpose.spec).filter(s => !specTests(s).length);
 +const stub = (big, small) => `<span class="stub${String(big).length > 4 ? " long" : ""}">${esc(big)}${small ? `<small>${small}</small>` : ""}</span>`;
 +const fold = (mark, label, body) => `<details class="fold"><summary><span class="stub">${mark}</span><span class="in">${label}</span></summary>${body}</details>`;
@@ -3257,7 +3286,8 @@ index e1bc6f5..9a58454 100644
 +// What was promised, and under each promise the tests that prove it.
 +function secPromise() {
 +  const v = D.verify || {}, p = D.purpose || {}, spec = arr(p.spec), tests = arr(D.tests), names = [...new Set(tests.map(t => t.test))], inj = arr(D.injections), lanes = arr(S && S.lanes).filter(l => arr(l.items).length);
-+  const by = n => inj.filter(i => arr(i.red).includes(n)), red = n => tests.some(t => t.test === n && t.red);
++  // An injection names the tests that went red. A worker often writes the start of a long test name: that counts when the name goes on after a space.
++  const cut = (r, n) => typeof r === "string" && !!r.trim() && typeof n === "string" && n.startsWith(r) && /^\s/.test(n.slice(r.length)), by = n => inj.filter(i => arr(i.red).some(r => r === n || cut(r, n))), red = n => tests.some(t => t.test === n && t.red);
 +  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(i => say(i.broke)).join("<br>") || T.untriedS}</dd></dl></details></li>`; };
 +  const row = (cls, n, title, id, text, ts) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}</div><span></span></li>`;
 +  const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
@@ -3775,7 +3805,7 @@ index e1bc6f5..9a58454 100644
      const x = await load(`walkthroughs/${id}.diff.js`, "HUB_DIFF");
      if (x) DIFF = x;
    }
-@@ -472,18 +1036,93 @@ async function tick() {
+@@ -472,18 +1042,93 @@ async function tick() {
    const a = await load("archive.js", "HUB_ARCHIVE");
    if (a === undefined) A = null; else if (a) A = a;
    S = withArchive(raw, A);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Check each changed channel separately. A run proves nothing about the other installed package.
+// Check each changed channel separately. A run proves nothing about the other installed package. In place of a run, a
+// part may put it off to the next release with a reason, unless the change is a release, a promotion or always risky.
 // The check compares commits; a reader still checks what the hub did (tests/AGENTS.md).
 //
 // It only reads commits with git. Its inputs: BASE_SHA (the base branch's tip, the first parent of GitHub's test
@@ -11,9 +12,17 @@ const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 
 // Case-insensitive, as a checkout on macOS or Windows puts Skills/ and skills/ in one folder.
-const STABLE = { heading: "Sandbox run", paths: ["skills", "hooks"] };
-const CANARY = { heading: "Canary sandbox run", paths: ["canary/skills", "canary/hooks", "canary/.claude-plugin/plugin.json"] };
-const watched = (channel) => channel.paths.map((path) => `:(icase)${path}`);
+const STABLE = { heading: "Sandbox run", root: "", paths: ["skills", "hooks"] };
+const CANARY = { heading: "Canary sandbox run", root: "canary/", paths: ["canary/skills", "canary/hooks", "canary/.claude-plugin/plugin.json"] };
+const icase = (paths) => paths.map((path) => `:(icase)${path}`);
+const watched = (channel) => icase(channel.paths);
+// The files of each channel whose change always runs before the merge. It is a floor: the five points in AGENTS.md,
+// "Check", are the whole rule, and the reviewer reads the rest.
+const RISKY = ["hooks",
+  ...["allow", "approval", "archive", "codereview", "compacted", "findhub", "mergecheck", "statecheck", "trimlog"].map((name) => `skills/hub/scripts/${name}.cjs`),
+  ...["allow-list", "approvals", "cleanup", "code-review", "handover", "merging", "upgrade"].map((name) => `skills/hub/references/${name}.md`)];
+// The preview's experiments and version: it changes in a promotion and in a Canary release.
+const PROFILE = "tools/canary/profile.json";
 const inWatched = (channel, file) => channel.paths.some((path) => {
   const lower = file.toLowerCase();
   return lower === path || lower.startsWith(path + "/");
@@ -29,6 +38,8 @@ const fetched = (sha) => {
   return has(sha);
 };
 const forkPoint = (base, commit) => { try { return git(["merge-base", base, commit]).trim(); } catch { return ""; } };
+// Without renames, so a file renamed away counts under its old name.
+const changedFiles = (from, to, pathspecs) => git(["diff", "--name-only", "--no-renames", from, to, "--", ...pathspecs]).split("\n").filter(Boolean);
 // True when the two commits or trees hold the same files under the watched folders.
 const sameWatched = (a, b, channel) => {
   try { git(["diff", "--quiet", "--no-ext-diff", "--no-textconv", a, b, "--", ...watched(channel)]); return true; }
@@ -107,10 +118,18 @@ function bodyOf(env) {
 }
 
 const RAN = /^\s*Ran on:\s*`?([0-9a-f]+)`?\s*$/i;
+const LATER = /^Run at release:(.*)$/;
+const TEMPLATE_REASON = "why none of the five applies, and what the release's run has to reach";
+// The reason on a "Run at release:" line, or "" when it holds no word of its own that a reader sees.
+const reasonOf = (text) => {
+  const own = text.replace(/<[^>]*>|&#?\w+;|\p{Default_Ignorable_Code_Point}/gu, "").replace(/\u2019/g, "'").toLowerCase().replace(TEMPLATE_REASON, "");
+  return /[\p{L}\p{N}]/u.test(own) ? text.trim() : "";
+};
 const how = (section) => `Under "## Verification", add a "${section}" part: a line Ran on: <full 40-character hash> naming the commit of ` +
   "this pull request that the sandbox hub ran, then what the hub did and which cases the run did not reach. " +
   "See \"Trying a change in a real hub\" in tests/AGENTS.md. Without access to the sandbox repo, say so in that part: " +
-  "a maintainer runs the hub and fills it in.";
+  "a maintainer runs the hub and fills it in. Where this is no release and no promotion and none of the five points in AGENTS.md, \"Check\", applies, one line at the start of a line, " +
+  "outside a comment and a code block, puts the run off instead: \"Run at release: <reason>\".";
 
 function main(env, say) {
   const { BASE_SHA = "", HEAD_SHA = "" } = env;
@@ -120,7 +139,7 @@ function main(env, say) {
   if (!from) return fail(say, "The pull request's head shares no history with its base.");
   const changes = [STABLE, CANARY].map((channel) => ({
     channel,
-    files: git(["diff", "--name-only", "--no-renames", from, HEAD_SHA, "--", ...watched(channel)]).split("\n").filter(Boolean),
+    files: changedFiles(from, HEAD_SHA, watched(channel)),
   })).filter(({ files }) => files.length);
   if (!changes.length) {
     say("Neither installed runtime changed: no sandbox run is needed.");
@@ -130,23 +149,41 @@ function main(env, say) {
   try { body = bodyOf(env); } catch (e) { return fail(say, `The body cannot be read: ${e.message}`); }
   let result = 0;
   for (const { channel, files } of changes) {
-    if (checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say)) result = 1;
+    if (checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from)) result = 1;
   }
   return result;
 }
 
-function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say) {
+// Why this pull request may not put its run in this channel off to the release, or "" when it may.
+function mustRun(channel, release, from, head) {
+  if (release) return "a release always runs its own files";
+  if (changedFiles(from, head, icase([PROFILE])).length) return `a change to ${PROFILE} is a promotion or a release`;
+  const risky = changedFiles(from, head, icase(RISKY.map((path) => channel.root + path)));
+  return risky.length ? `it changes what is always risky (${risky.join(", ")})` : "";
+}
+
+function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const section = `### ${channel.heading}`;
   const changed = `This pull request changes ${files.length} file(s): ${files.join(", ")}.`;
   const release = files.some((file) => file.toLowerCase() === channel.paths[0] + "/hub/version");
   const lines = part(body, channel);
   if (!lines) return fail(say, `${changed} Its body has no "${section}" part. ${how(section)}`);
   const said = lines.filter((l) => !l.code);
+  const later = said.map((l) => l.text.match(LATER)).filter(Boolean).map((m) => m[1]);
+  const both = later.length ? " With a \"Ran on:\" line the run decides, not the \"Run at release:\" line." : "";
+  if (later.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
+    const why = mustRun(channel, release, from, HEAD_SHA);
+    if (why) return fail(say, `${changed} It may not put its run off to the release: ${why}. Run a real hub on it before the merge, and name the run in that part with a line Ran on: <full 40-character hash> (tests/AGENTS.md, "Trying a change in a real hub").`);
+    const reason = later.map(reasonOf).find(Boolean);
+    if (!reason) return fail(say, `${changed} The "Run at release:" line of its "${section}" part gives no reason. Say on that line, without angle brackets, why none of the five points in AGENTS.md, "Check", applies, and what the release's run has to reach.`);
+    say(`${changed} Its "${section}" is put off to the next release: ${reason}`);
+    return 0;
+  }
   const named = said.map((l) => l.text.match(RAN)).filter(Boolean).map((m) => m[1].toLowerCase());
   const unique = [...new Set(named.filter((s) => /^[0-9a-f]{40}$/.test(s)))];
   const full = unique.slice(0, MAX_NAMED);
-  if (!full.length) return fail(say, `${changed} Its "${section}" part names no commit by its full 40-character hash. ${how(section)}`);
-  if (!lines.some((l) => l.text.trim() && (l.code || !RAN.test(l.text)))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
+  if (!full.length) return fail(say, `${changed} Its "${section}" part names no commit by its full 40-character hash.${both} ${how(section)}`);
+  if (!lines.some((l) => l.text.trim() && (l.code || !(RAN.test(l.text) || LATER.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
   const notes = [];
   for (const sha of full) {
     if (!fetched(sha)) { notes.push(`${sha}: not found. Push the commit the hub ran before you name it.`); continue; }
@@ -165,7 +202,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say) {
     notes.push(`${sha}: ${why} A change made after the run needs a new run: run the hub again on the current head and name that commit.`);
   }
   if (unique.length > MAX_NAMED) notes.push(`Only the first ${MAX_NAMED} of the ${unique.length} commits named were judged.`);
-  return fail(say, `${changed} No commit named under "${section}" holds this pull request's changes there.\n${notes.join("\n")}`);
+  return fail(say, `${changed} No commit named under "${section}" holds this pull request's changes there.${both}\n${notes.join("\n")}`);
 }
 
 function fail(say, text) {
@@ -178,4 +215,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.env, say); }
   catch (e) { process.exitCode = fail(say, `The check could not judge this pull request: ${e.message}`); }
 }
-module.exports = { main, part, replays };
+module.exports = { main, part, replays, RISKY };
