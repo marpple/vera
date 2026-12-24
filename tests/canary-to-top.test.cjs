@@ -6,6 +6,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
@@ -128,9 +129,18 @@ each("the button stands in the free margin or at the corner, under what floats, 
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ #toTop, #toTop \* \{ transform: none !important; transition: none !important; \} \}/);
 });
 
-test("the experiment applies to the clean root alone and beside every other one, in either order", () => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), git = (...names) => execFileSync("git", ["apply", "--check", "--whitespace=error", ...names.map(n => `tools/canary/${n}.patch`)], { cwd: ROOT, stdio: "pipe" });
-  assert.ok(features.includes("to-top"), "the profile lists it");
-  for (const other of features) for (const names of other === "to-top" ? [["to-top"]] : [[other], ["to-top", other], [other, "to-top"]]) git(...names);
+// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
+test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
+  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== "to-top");
+  assert.ok(others.length < features.length, "the profile lists it");
+  const apply = names => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "to-top-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
+    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
+  };
+  apply(["to-top"]);
+  // The first other one, the first two, and so on: a later one may need those before it.
+  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, ["to-top", ...some], [...some, "to-top"]]) apply(names); });
   assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", "to-top"], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/dashboard\.html /);
 });
