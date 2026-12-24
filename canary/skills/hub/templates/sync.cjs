@@ -18,6 +18,12 @@
    POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
    state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
+   live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
+   since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> } }. It comes from the
+   same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. null: Orca lists no such
+   session, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last or the
+   tool it runs. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late, stalled, and
+   wakes are for a hub that is overdue: nothing writes them yet (wakes is { count: 0, at: null }).
    It shows no desktop notification of its own: macOS shows one under the name of the program that posts it, so one posted
    from here comes from Script Editor, and a click on it opens no app. The app the hub runs in tells the developer instead.
 
@@ -210,6 +216,7 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
   };
 }
 
+const toolOf = a => a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null;
 async function syncWorkers(S, ps, discovered, errors) {
   const watched = [
     ...arr(S.workers).filter(w => w.tone !== "done" && w.path),
@@ -228,7 +235,7 @@ async function syncWorkers(S, ps, discovered, errors) {
       at: iso(Math.max(a.updatedAt || 0, row.lastActivityAt || 0)),
       state: a.state || row.status || null,
       say: a.lastAssistantMessage ? flat(a.lastAssistantMessage, 200) : null,
-      tool: a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null,
+      tool: toolOf(a),
       wait: a.agentWait || null
     };
     if (!["done", "idle"].includes(entry.state) && w.dispatch) { // working or waiting on a prompt: show its latest sentence
@@ -238,6 +245,18 @@ async function syncWorkers(S, ps, discovered, errors) {
     out[w.item] = entry;
   }));
   return out;
+}
+
+// The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
+// workspace. null when Orca lists none there (the session is closed) or names no coordinator: some agents have no address either.
+function hubState(ps, handle) {
+  const a = handle && rows(result(ps).worktrees).flatMap(r => rows(r.agents)).find(x => x.address === handle);
+  if (!a) return null;
+  // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
+  const main = a.mainAgent || {}, works = !a.agentWait && (main.state || a.state) === "working";
+  const said = String(a.lastAssistantMessage || "").trim();
+  return { state: works ? "working" : "waiting", since: iso(main.stateStartedAt || a.stateStartedAt),
+    say: (works ? flat(said, 200) || toolOf(a) : oneLine(said, 200)) || null, wakes: { count: 0, at: null } };
 }
 
 // ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
@@ -1010,10 +1029,11 @@ function writeLive(live) {
     lastLive = live;
   }
   const tmp = `${LIVE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
+  fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify({ ...live, hubSession }, null, 1)};\n`);
   fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
 }
 
+let hubSession = null, hubHandle = null; // what the hub's own session does (hubState), and its handle: the last answer of each
 let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
 let ghErrors = []; // what the last gh run could not read: shown until the next one, not only in the cycle that ran it
 // When state.js was last written: the page shows it as how long ago the hub wrote its state, without a field the hub must keep.
@@ -1024,6 +1044,7 @@ async function syncOnce(withGh) {
   let S;
   try { S = readHub(); }
   catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
+  if (S.runtime === "claude-app" || !S.runId) hubSession = null; // no Orca session to read: the page has only what state.js holds
   const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
   if (S.runtime === "claude-app") {
     const prs = await readPrs();
@@ -1035,13 +1056,16 @@ async function syncOnce(withGh) {
   const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
   const soft = (what, p) => p.catch(e => { errors.push(errLine(what, e)); return null; });
   const runArgs = S.runId ? ["--run", S.runId, "--json"] : null;
-  const [ps, workerList, taskList, inbox, prs] = await Promise.all([
+  const [ps, workerList, taskList, inbox, prs, runShow] = await Promise.all([
     soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"])),
     runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
     runArgs ? soft("orca task-list", run("orca", ["orchestration", "task-list", ...runArgs])) : null,
     S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,
-    readPrs()
+    readPrs(),
+    S.runId ? soft("orca run-show", run("orca", ["orchestration", "run-show", "--id", S.runId, "--full", "--json"])) : null // every cycle: a hub resumed in another session has another handle
   ]);
+  if (runShow) hubHandle = (result(runShow).run || {}).coordinator_handle;
+  if (ps && S.runId) hubSession = hubState(ps, hubHandle);
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
