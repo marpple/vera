@@ -14,7 +14,7 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 // `gh <a> <b> ...` answers with the file <a>-<b> beside it, and fails as gh does when there is none.
 const GH = '#!/bin/sh\nf="$(dirname "$0")/$1-$2"\n[ -f "$f" ] || { echo "error connecting to api.github.com" >&2; exit 1; }\ncat "$f"\n';
-const FOR_MAIN = "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\n", FOR_ALL = "on:\n  pull_request:\n";
+const FOR_TARGET = "on:\n  pull_request_target:\n", FOR_MAIN = "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\n", FOR_ALL = "on:\n  pull_request:\n";
 // Copilot's code review as GitHub lists it on a public repo with no CI: it leaves no check on the pull request.
 const COPILOT = { event: "dynamic", workflowName: "Copilot", status: "completed", conclusion: "success" };
 
@@ -25,11 +25,12 @@ const HOLDS = [
   [/^`statusCheckRollup` has an entry that is not `EXPECTED`, or `gh run list` shows another run, Copilot's aside, that is not completed, that failed, or whose event is not `dynamic`$/,
     f => f.pr.statusCheckRollup.some(c => c.state !== "EXPECTED") || f.runs.some(r => r.status !== "completed" || r.conclusion === "failure" || r.event !== "dynamic")],
   [/^`merge-tree` exits 1$/, f => f.conflict],
-  [/^A workflow runs for this PR, or the base is `main` and an app reported on earlier PRs$/, f => f.runsFor(f.pr.baseRefName) || (f.pr.baseRefName === "main" && f.apps)],
-  [/^The base is another PR's branch, and a workflow would run if it were `main`, or an app reported on earlier PRs$/, f => f.pr.baseRefName !== "main" && (f.runsFor("main") || f.apps)],
+  [/^A workflow runs for this PR, or the base is `\S+` and an app reported on earlier PRs$/, f => f.runsFor(f.pr.baseRefName) || (f.pr.baseRefName === f.trunk && f.apps)],
+  [/^The base is another PR's branch, and a workflow would run if it were `\S+`, or an app reported on earlier PRs$/, f => f.pr.baseRefName !== f.trunk && (f.runsFor(f.trunk) || f.apps)],
   [/^None of these$/, () => true],
 ];
 
+// trunk: the branch the hub's pull requests merge into, `main` when absent. defaultBranch: the repo's own, when it is another.
 const CASES = {
   "a repo with no workflow": { is: "No CI runs here" },
   "a stacked pull request in a repo with no workflow": { base: "feat/a", is: "No CI runs here" },
@@ -52,6 +53,11 @@ const CASES = {
   "a branch rule that runs a workflow of another repo": { rules: [{ type: "workflows" }], is: "Not started yet" },
   "a plan with no branch rules, whose rules call fails": { rules: null, is: "No CI runs here" },
   "a pull_request_target workflow that only the parent branch adds": { base: "feat/a", parent: "on:\n  pull_request_target:\n", is: "No CI runs here" },
+  "a repo with no main and no workflow": { trunk: "develop", is: "No CI runs here" },
+  "a stacked pull request whose workflow runs only for develop, where the hub merges": { trunk: "develop", workflow: FOR_MAIN.replaceAll("main", "develop"), base: "feat/a", is: "Runs after its parent" },
+  "a check that an app reports on pull requests into develop": { trunk: "develop", apps: "vercel\n", is: "Not started yet" },
+  "a pull_request_target workflow on the default branch, for a hub that merges into another": { trunk: "develop", defaultBranch: "main", target: "main", is: "Not started yet" },
+  "a pull_request_target workflow only on the branch the hub merges into, not the default one": { trunk: "develop", defaultBranch: "main", target: "develop", is: "No CI runs here" },
   "a conflict with the base": { workflow: FOR_ALL, conflict: true, is: "Conflict" },
   "a gh that fails": { down: true, is: "Not known" },
 };
@@ -65,19 +71,21 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
 
   // The facts of one case, from the commands of the text alone.
   function facts(t, c) {
-    const top = fs.mkdtempSync(path.join(os.tmpdir(), "no-ci-")), repo = path.join(top, "repo"), bin = path.join(top, "bin"), base = c.base || "main";
+    const top = fs.mkdtempSync(path.join(os.tmpdir(), "no-ci-")), repo = path.join(top, "repo"), bin = path.join(top, "bin"), trunk = c.trunk || "main", dflt = c.defaultBranch || trunk, base = c.base || trunk;
     t.after(() => fs.rmSync(top, { recursive: true, force: true }));
     const commit = (name, files) => { for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), text); } git(repo, "add", "-A"); git(repo, "commit", "-qm", name); };
-    git(top, "init", "-q", "--bare", "-b", "main", "origin");
-    git(top, "clone", "-q", "origin", repo); git(repo, "checkout", "-qB", "main");
-    commit("main", { "app.txt": "1\n", ...c.files, ...c.workflow && { ".github/workflows/ci.yml": c.workflow } });
+    git(top, "init", "-q", "--bare", "-b", dflt, "origin");
+    git(top, "clone", "-q", "origin", repo); git(repo, "checkout", "-qB", trunk);
+    commit("trunk", { "app.txt": "1\n", ...c.files, ...c.workflow && { ".github/workflows/ci.yml": c.workflow } });
+    if (dflt !== trunk) git(repo, "branch", dflt);
+    if (c.target) { git(repo, "checkout", "-q", c.target); commit("target", { ".github/workflows/target.yml": FOR_TARGET }); git(repo, "checkout", "-q", trunk); }
     git(repo, "checkout", "-qb", "feat/a"); if (c.parent) commit("a", { ".github/workflows/parent.yml": c.parent });
-    git(repo, "push", "-q", "origin", "main", "feat/a"); git(repo, "checkout", "-qb", "feat/b", "main");
+    git(repo, "push", "-q", "origin", ...new Set([trunk, dflt]), "feat/a"); git(repo, "checkout", "-qb", "feat/b", trunk);
     if (c.removes) fs.rmSync(path.join(repo, ".github"), { recursive: true });
     commit("b", { "app.txt": "1 of b\n" });
     const S = git(repo, "rev-parse", "HEAD");
-    if (c.conflict) { git(repo, "checkout", "-q", "main"); commit("main moved", { "app.txt": "1 of main\n" }); }
-    git(repo, "push", "-q", "origin", "main", "feat/b");
+    if (c.conflict) { git(repo, "checkout", "-q", trunk); commit("trunk moved", { "app.txt": "1 of the trunk\n" }); }
+    git(repo, "push", "-q", "origin", trunk, "feat/b");
     const answer = (name, text) => c.down || fs.writeFileSync(path.join(bin, name), text);
     fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, "gh"), GH, { mode: 0o755 });
     answer("pr-view", JSON.stringify({ baseRefName: base, headRefOid: S, mergeStateStatus: c.removes ? "BLOCKED" : "CLEAN", reviewDecision: "", statusCheckRollup: c.removes ? [{ __typename: "StatusContext", context: "test", state: "EXPECTED" }] : [] }));
@@ -85,10 +93,11 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     answer("workflow-list", JSON.stringify([{ name: "CI", path: ".github/workflows/ci.yml", state: c.disabled ? "disabled_manually" : "active" }, ...[["CodeQL", "github-code-scanning/codeql"], ["Copilot", "agents/copilot-pull-request-reviewer"], ["Copilot code review", "copilot-pull-request-reviewer/copilot-pull-request-reviewer"]].map(([name, p]) => ({ name, path: `dynamic/${p}`, state: "active" }))]));
     if (c.rules !== null) answer("api---paginate", JSON.stringify(c.rules || []));
     answer("pr-list", c.apps || "");
-    const out = { failed: false }, slots = { "<repo path>": repo, "<n>": "2", "<base>": base, "<S>": S, "<owner>/<repo>": "acme/app" };
+    answer("repo-view", `${dflt}\n`);
+    const out = { failed: false }, slots = { "<repo path>": repo, "<n>": "2", "<base>": base, "<S>": S, "<owner>/<repo>": "acme/app", "<baseBranch>": trunk };
     for (const command of commands) {
       const name = command.match(/gh \w+ [\w-]+|git -C <repo path> [\w-]+( -r --name-only \S+)?/)[0].replace(/git -C <repo path> | -r --name-only/g, "");
-      const r = spawnSync("sh", ["-c", Object.entries({ ...slots, "<T>": (out["merge-tree"] || "").split("\n")[0] }).reduce((s, [slot, v]) => s.replaceAll(slot, v), command)],
+      const r = spawnSync("sh", ["-c", Object.entries({ ...slots, "<T>": (out["merge-tree"] || "").split("\n")[0], "<default-branch>": (out["gh repo view"] || "").trim() }).reduce((s, [slot, v]) => s.replaceAll(slot, v), command)],
         { cwd: repo, env: { ...env, PATH: `${bin}${path.delimiter}${env.PATH}` }, encoding: "utf8" });
       out[name] = r.stdout;
       if (name === "merge-tree" && r.status === 1) out.conflict = true; else if (r.status !== 0 && name !== "gh api --paginate") out.failed = true;
@@ -99,10 +108,10 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       const on = `${git(repo, "show", `${tree}:${f}`)}\n`.split(`  ${event}:\n`)[1], only = /^    branches: \[(.*)\]/.exec(on || "");
       return on !== undefined && (!only || only[1] === branch);
     });
-    return { ...out, pr: JSON.parse(out["gh pr view"] || "null"), runs: JSON.parse(out["gh run list"] || "[]").filter(r => !list.some(w => w.name === r.workflowName && /^dynamic\/(agents\/)?copilot-pull-request-reviewer/.test(w.path))),
+    return { ...out, trunk, pr: JSON.parse(out["gh pr view"] || "null"), runs: JSON.parse(out["gh run list"] || "[]").filter(r => !list.some(w => w.name === r.workflowName && /^dynamic\/(agents\/)?copilot-pull-request-reviewer/.test(w.path))),
       doubt: names("<T>").some(f => !f.startsWith(".github/")) || JSON.parse(out["gh api --paginate"] || "[]").some(r => r.type === "workflows"),
       apps: (out["gh pr list"] || "").split("\n").some(l => l && (!l.startsWith("workflow ") || list.some(w => l === `workflow ${w.name}` && w.path.startsWith("dynamic/")))),
-      runsFor: b => runsOn("pull_request", T, "<T>", b) || runsOn("pull_request_target", "origin/main", "origin/main", b) || runsOn("push", S, "<S>", "feat/b") };
+      runsFor: b => runsOn("pull_request", T, "<T>", b) || runsOn("pull_request_target", `origin/${dflt}`, "origin/<default-branch>", b) || runsOn("push", S, "<S>", "feat/b") };
   }
 
   for (const [name, c] of Object.entries(CASES))
@@ -112,7 +121,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       const read = f.doubt && row[1] === "No CI runs here" ? "Not started yet" : row[1];
       assert.strictEqual(c.answered && ["Not started yet", "Runs after its parent"].includes(read) ? "No CI runs here" : read, c.is);
       assert.match(which, /Copilot's code review is no CI, and its run never counts[^\n]*`dynamic\/agents\/copilot-pull-request-reviewer`[^\n]*`dynamic\/copilot-pull-request-reviewer\/`/);
-      assert.match(which, /`pull_request` workflow from it, a `pull_request_target` workflow from `origin\/main`, and a `push` workflow from S/);
+      assert.match(which, /`pull_request` workflow from it, a `pull_request_target` workflow from the repo's default branch, which is not always `<baseBranch>`, and a `push` workflow from S/);
       assert.match(which, /`workflow <name>` that `gh workflow list` shows under a path that starts with `dynamic\/`/);
       assert.match(which, /In doubt[^\n]*`workflows`[^\n]*another CI service[^\n]*the case is \*\*Not started yet\*\*, never \*\*No CI runs here\*\*/);
     });
@@ -121,7 +130,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
 
   test(`${channel}: a worker whose pull request shows no check reports it, and never as green CI`, () => {
     const rule = line("references/worker-spec.md", "   NO CHECKS. ");
-    assert.match(rule, /still says "no checks reported" 5 minutes after the push/);
+    assert.match(rule, /When `gh pr checks <n>`, run again until then, still says "no checks reported" 5 minutes after the push/);
     assert.match(rule, /In every rule that waits for green CI, push nothing for it and send that rule's worker_done, `--outcome succeeded`, with "CI: no checks reported at <head SHA>"/);
     assert.match(rule, /never write that CI passed, and send no `ci-green`/);
     assert.match(rule, /fails for another reason[^\n]*"CI: not known" with the error/);
@@ -139,6 +148,8 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(none, /\*\*At `high`\*\*[^\n]*run protocol rule 5's commands yourself, once for each S[^\n]*One fails: send the worker/);
     assert.match(none, /\*\*A required check that never reports\*\*, also when other checks passed\.[^\n]*Below `high` the item is `ready` all the same, and the merge question names the check[^\n]*At `high` the item is `blocked`[^\n]*never `--admin` for a check/);
     assert.match(none, /\*\*A required check that never reports\*\*[^\n]*One whose workflow or app does run for this PR is only late[^\n]*\*\*CI started\*\* or \*\*Not started yet\*\*[^\n]*merge queue[^\n]*in place of `--admin`/);
+    // checkswait.cjs sees no check that has not reported, so its `ok:` came at once, again and again.
+    assert.match(none, /\*\*A late required check\*\*[^\n]*`checkswait\.cjs` prints `ok: <S>, BLOCKED` at once[^\n]*does not end the wait[^\n]*start it again behind a `sleep 300`, within the same 60 minutes[^\n]*`answered` decision that no CI runs in this repo, and no check reported since, such a check never reports either/);
     assert.match(line("references/merging.md", "- No check in `statusCheckRollup`"), /`mergeStateStatus: BLOCKED`[^\n]*"A required check that never reports"/);
   });
 
@@ -148,6 +159,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     // A developer's answer holds for the whole repo, or every later head waits the hour again. A run that does show still counts.
     assert.match(which, /`answered` decision says that no CI runs in this repo[^\n]*\*\*Not started yet\*\* and \*\*Runs after its parent\*\* are \*\*No CI runs here\*\*[^\n]*every other row holds/);
     assert.match(part("Not started yet"), /`answered` decision[^\n]*with no `items`/);
+    assert.match(part("Which case it is"), /When a check reports again, add to that decision's `answer` that CI runs again, with the PR/);
     const others = part("The other cases");
     assert.match(others, /\*\*CI started\*\*: log the time[^\n]*still runs[^\n]*start the script again[^\n]*decide again[^\n]*60 minutes after that line[^\n]*`blocked`[^\n]*url/);
     assert.match(others, /\*\*Waits for an approval\*\*[^\n]*never approve it yourself, at any level[^\n]*`needs`/);

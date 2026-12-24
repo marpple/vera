@@ -694,12 +694,12 @@ test("SKILL.md sends the PR language to the line of the reviewer brief that take
 test("the start reads and confirms what a merge sets off and what the repo requires before one", () => {
   const skill = read(path.join(skillDir, "SKILL.md")), start = startText();
   const step2 = start.split("\n").find((l) => l.startsWith("2. **Read the repo, then capture the spec.**"));
-  assert.match(step2, /From those documents and the documents and skills they point to, also read what a merge into `main` sets off[^\n]*what the repo requires before a merge/);
+  assert.match(step2, /From those documents and the documents and skills they point to, also read what a merge into `<baseBranch>` \(step 5\) sets off[^\n]*what the repo requires before a merge/);
   assert.match(step2, /always one line for what a merge sets off and one for what the repo requires before a merge/);
   assert.match(step2, /write `unknown`, never a guess/);
   const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
   assert.match(step3, /show the two constraint lines with the document each came from/);
-  assert.match(step3, /does a merge into `main` deploy by itself, and what must be done before one/);
+  assert.match(step3, /does a merge into `<baseBranch>` deploy by itself, and what must be done before one/);
   assert.match(step3, /When the developer says nothing is required, write `none`, and never ask about a step again in that hub/);
   assert.match(step3, /A skipped question or "I don't know" leaves the line `unknown`, and every merge question says so and asks it again/);
   assert.match(step3, /Every merge question you ask later opens with the answer/);
@@ -785,6 +785,16 @@ test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs the
   assert.match(startText(), /^Read this when a new hub has passed step 1 of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Start or resume"/m);
   assert.match(allowText(), /^Read this before you run `allow\.cjs write` for a worker/m);
   assert.match(section(skill, "Autonomy levels"), /\*\*Allow list\.\*\*[^\n]*read \[references\/allow-list\.md\]\(references\/allow-list\.md\) before every `allow\.cjs write`/);
+  // A page left open keeps its old script, which found no pull request in the new live.js and offered merges that could not go.
+  for (const hub of ["skills/hub", "canary/skills/hub"].map((d) => path.join(root, d))) {
+    const last = read(path.join(hub, "SKILL.md")).match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1].split("\n").at(-1);
+    assert.match(last, /Start the sync .* if the developer does not have it open, reload an open page when its file changed \(dashboard\.md, "A page left open"\), and go to the loop\.$/);
+    const open = read(path.join(hub, "references", "dashboard.md")).match(/\n\*\*A page left open\.\*\*([\s\S]*?)\n\n##/)[1];
+    assert.match(open, /\`dashboard\.html\` or \`walkthrough\.html\`/);
+    assert.match(open, /\`orca tab list --worktree all --json\`, then \`orca reload --page <browserPageId>\` for each tab whose \`url\`/);
+    assert.match(open, /On the Claude app: open the page again in the browser pane \(\[claude-app\.md\]\(claude-app\.md\), "Pages"\)/);
+    assert.match(open, /own browser[^\n]*tell them[^\n]*to reload/);
+  }
   // Every other place that runs allow.cjs write leads to allow-list.md.
   const unled = docs().filter((f) => path.basename(f) !== "allow-list.md").flatMap((f) => read(f).split("\n")
     .filter((l) => l.includes("allow.cjs write") && !l.includes("allow-list.md")).map((l) => `${path.relative(root, f)}: ${l.slice(0, 80)}`));
@@ -1266,16 +1276,60 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(read(path.join(refDir, "approvals.md")), /What it decides goes into `state\.js` first, and only then to a worker or into a merge/);
 });
 
-test("a stacked child's base becomes main together with the message that sends its rebase, also for a child without a PR", () => {
+test("a stacked child's base becomes the hub's base branch together with the message that sends its rebase, also for a child without a PR", () => {
   const stack = section(read(path.join(refDir, "merging.md")), "Merging the bottom of a stack");
   // A child without a PR was left out once: its base stayed the merged parent's branch, and no merge approval ever showed.
-  assert.match(stack, /\n   - Each direct child, with or without a PR: set its `base` to `main` in `state\.js` together with the message that sends its rebase\. Not earlier: until then it sits on A's old commits\. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `main`\.\n/);
+  assert.match(stack, /\n   - Each direct child, with or without a PR: set its `base` to `<baseBranch>` in `state\.js` together with the message that sends its rebase\. Not earlier: until then it sits on A's old commits\. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `<baseBranch>`\.\n/);
   // A child without a PR reports no rebase and may not ask twice, so its crossing "ready for review" is the only one there is.
   // Only once the rebase has gone out: a held one goes out with the answer to that ask, so neither may wait for the other.
-  assert.match(stack, /\n   - Once a rebase has gone out, what the child sent before running it \(a report, a "ready for review" ask\) is about its old commits: check it, and answer the ask, once the child's head sits on its new base\.\n/);
-  assert.strictEqual(stack.match(/`base` to `main`/g).length, 1, "one sentence sets it, for every direct child");
-  assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `main`/);
+  assert.match(stack, /\n   - Once a rebase has gone out, what the child sent before running it \(a report, a "ready for review" ask\) is about its old commits: check it, and answer the ask, once the child's head holds the merge \(`git -C <worktree path> merge-base --is-ancestor <A's mergeSha> HEAD` exits 0\)\.\n/);
+  assert.strictEqual(stack.match(/`base` to `<baseBranch>`/g).length, 1, "one sentence sets it, for every direct child");
+  assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `<baseBranch>`/);
 });
+
+// In a repo whose pull requests merge into `develop`, a command that named main failed, or answered about the wrong branch,
+// and a `ready` item was never asked about, since its base had to be `main`.
+for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
+  const doc = (name) => read(path.join(dir, name)), names = ["SKILL.md", ...fs.readdirSync(path.join(dir, "references")).map((n) => `references/${n}`)];
+  // The lines that name the branch main itself, by the reason.
+  const MEANT = Object.entries({
+    "the push refused to a worker": [["SKILL.md", "| Worker permission prompts |"], ["SKILL.md", "**Telling the developer what High allows.**"], ["references/allow-list.md", "- For a Claude Code worker, an allow rule"], ["references/worker-spec.md", "13. AUTONOMY"]],
+    "an example sentence": [["SKILL.md", "**Precedence.**"], ["references/approvals.md", "1. Write `<hub>/approvals/<key>.md`"], ["references/merging.md", "- What the merge sets off, in one sentence"], ["references/merging.md", "An approval answers your question"], ["references/no-ci.md", "- **A required check that never reports**"]],
+    "the default, or a repo with both branches": [["SKILL.md", "`<baseBranch>` is"], ["references/start.md", "   **The base branch.**"], ["references/start.md", "   **A running hub whose"], ["references/start.md", "The developer sees how the work is split"]],
+  }).flatMap(([, places]) => places);
+  test(`${channel}: the instructions name the branch the pull requests merge into, and main only where main is meant`, () => {
+    const lines = names.flatMap((n) => doc(n).split("\n").map((l) => [n, l])), short = ([n, l]) => `${n}: ${l.trim().slice(0, 70)}`;
+    assert.deepStrictEqual(lines.filter(([, l]) => /origin\/main\b|--base main\b|\/blob\/main\//.test(l)).map(short), [], "no command and no link names main");
+    const named = lines.filter(([, l]) => /`main\b|\bmain(?:'s| ←| stays| moved| green| is deployable)|to main after|based on main/.test(l)), meant = ([n, l]) => MEANT.some(([file, start]) => file === n && l.startsWith(start));
+    assert.deepStrictEqual(named.filter((l) => !meant(l)).map(short), []);
+    assert.deepStrictEqual(MEANT.filter(([file, start]) => !named.some(([n, l]) => n === file && l.startsWith(start))), [], "a line of the list is gone");
+  });
+
+  test(`${channel}: one place says what <baseBranch> is, the start records it without a question, and the plan names it`, () => {
+    assert.match(section(doc("SKILL.md"), "Hub folder"), /\n`<baseBranch>` is `baseBranch` in `state\.js`, the branch this hub's PRs merge into: `main` when absent\.\n/);
+    const start = doc("references/start.md"), step5 = start.slice(start.indexOf("\n5. **Build the folder.**"), start.indexOf("\n6. **Start items that can start**"));
+    assert.match(step5, /`baseBranch` \("The base branch" below\), `baseSha` from [^\n]* rev-parse --short origin\/<baseBranch>`/);
+    assert.match(step5, /\n   \*\*The base branch\.\*\* `baseBranch` is the repo's default branch \(`gh repo view --json defaultBranchRef -q \.defaultBranchRef\.name`\), unless the repo's rule documents send pull requests to another branch[^\n]*: then that one\. Do not ask the developer about it/);
+    // A hub that runs already keeps the branch its items have: the repo's default can be another one.
+    assert.match(step5, /\n   \*\*A running hub whose `state\.js` has no `baseBranch`\*\* takes the `base` that its items which are not stacked already have \(`main` when none has one\)[^\n]*writes it into `state\.js`, and fills `<hub base branch>` in the protocol with the same value/);
+    assert.match(section(start, "The work plan"), /When `<baseBranch>` is not `main`, say which branch the pull requests merge into\./);
+    const S = {};
+    require("node:vm").runInNewContext(doc("templates/state.js"), { window: S });
+    assert.strictEqual(S.HUB_STATE.baseBranch, "main");
+  });
+
+  // A worker that started under the old text works on main: the new text, filled with it, tells that worker the same.
+  test(`${channel}: the worker protocol names the hub's base branch, and filled with main it says what it said`, () => {
+    const spec = doc("references/worker-spec.md"), [protocol, task] = spec.split("\n## protocol.md")[1].split("\n## Task part");
+    assert.match(protocol, /`<hub base branch>` is `<baseBranch>`\. [^\n]*What differs per item \(its own base, parent SHA, size budget\) goes in the task part, never here\./);
+    for (const said of ["applies cleanly on a database at main's schema.", "the hub retargets it to main after #<n> merges",
+      "When the hub tells you main moved under a PR based on main (behind or conflicting): `git fetch origin && git rebase origin/main`."]) {
+      assert.ok(!protocol.includes(said), `main is written into the protocol: ${said}`);
+      assert.ok(protocol.replaceAll("<hub base branch>", "main").includes(said), said);
+    }
+    assert.match(task, /PR base: `<hub base branch \| parent branch>`\. Record origin\/<hub base branch> SHA\./);
+  });
+}
 
 test("a held rebase keeps the SHA the child sits on, every check compares with it, and it goes out with the next answer", () => {
   const ref = (name, heading) => section(read(path.join(refDir, name)), heading);

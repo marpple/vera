@@ -103,8 +103,23 @@ function livePrs(sync, rollups) {
     require("node:vm").runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx);
     const live = JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); // plain objects of this realm
     if (live.errors.length) throw new Error(live.errors.join("; "));
-    return rollups.map((_, i) => live.prs[i + 1]);
+    return rollups.map((_, i) => live.prs[`N${i + 1}`]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// A `gh` for the folder bin that answers `gh pr view <n> --repo <repo>` with what gh(repo, n, answer) set: an open, clean
+// pull request whose CI passed, with the fields of answer over it, or an error for null. late: this answer comes after the others.
+function fakeGh(bin) {
+  const fs = require("node:fs"), path = require("node:path");
+  const put = (name, text, mode = 0o644) => { fs.writeFileSync(path.join(bin, name + ".tmp"), text, { mode }); fs.renameSync(path.join(bin, name + ".tmp"), path.join(bin, name)); };
+  put("gh", `#!/bin/sh\nf="${bin}/$(echo "$5-$3" | tr / -)"\n[ -f "$f.late" ] && sleep 0.3\ncat "$f.json" 2>/dev/null || { echo "HTTP 502" >&2; exit 1; }\n`, 0o755);
+  return (repo, n, answer, late) => {
+    const name = `${repo.replace("/", "-")}-${n}`;
+    fs.rmSync(path.join(bin, name + ".late"), { force: true });
+    if (late) put(name + ".late", "");
+    if (answer) put(name + ".json", JSON.stringify({ state: "OPEN", mergeStateStatus: "CLEAN", reviewDecision: "", headRefOid: "abc", statusCheckRollup: [checkRun("ci", "test", "SUCCESS", T1)], ...answer }));
+    else fs.rmSync(path.join(bin, name + ".json"), { force: true });
+  };
 }
 
 // Git settings that change what git prints, lists, or applies, as the text of a gitconfig: each alone, then all of them
@@ -211,4 +226,4 @@ function fakeOrca(bin) {
   return { mode: m => fs.writeFileSync(file("mode"), JSON.stringify(m)), tries: () => rows("tries"), stored: () => rows("stored") };
 }
 
-module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, GIT_SETTINGS, gitLab };
+module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, fakeGh, GIT_SETTINGS, gitLab };

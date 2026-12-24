@@ -463,7 +463,7 @@ test("the preview dashboard says that an approval sent from the walkthrough page
 // The merge button went away for a check that had failed once and then passed on the same commit.
 test("the preview's two pages offer the merge when the newest run of each check passed, and not when it failed", async () => {
   const at = new Date().toISOString(), cases = ["failed, then passed", "cancelled, then passed", "passed, then failed"];
-  const list = livePrs(path.join(root, "canary/skills/hub/templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)), prs = Object.fromEntries(list.map((p, i) => [i + 1, { ...p, at }]));
+  const list = livePrs(path.join(root, "canary/skills/hub/templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)), prs = Object.fromEntries(list.map((p, i) => [`N${i + 1}`, { ...p, at }]));
   const items = cases.map((c, i) => ({ id: `N${i + 1}`, title: c, status: "ready", phases: 7, base: "main", pr: i + 1, head: "d4e5f6a", walkthrough: `N${i + 1}-w1`, walkApproved: `N${i + 1}-w1` }));
   const html = await drawPage(quiet({ lanes: [{ name: "Lane", countsAsPr: true, items }] }), { at, stateAt: at, workers: {}, prs, answers: [], walk: { port: 4321, token: "a".repeat(32) } });
   assert.deepEqual([...html.matchAll(/data-ans="[^>]*>(?:<span>)?(Merge N\d)/g)].map(m => m[1]), ["Merge N1", "Merge N2"]);
@@ -475,7 +475,7 @@ test("the preview's two pages offer the merge when the newest run of each check 
 
 // The motion of a send must not stand for a send: a mark on an answer that is not posted, or a form that can post twice while it leaves.
 test("the preview pages mark as sent only what is sent, and send it once", () => {
-  assert.match(hub("templates/dashboard.html"), /\n  if \(text && !sending\) \{ onItsWay\(form\); sendAnswer\(/, "a text submitted while another answer is sent gets no mark");
+  assert.match(hub("templates/dashboard.html"), /\n  if \(text && !sending && !shut\(\)\) \{ onItsWay\(form\); sendAnswer\(/, "a text submitted while another answer is sent, or while the page is shut, gets no mark");
   const walk = hub("templates/walkthrough.html");
   assert.match(walk, /\n      if \(sending \|\| shutT\) return;\n/, "the form sends nothing while it leaves");
   assert.match(walk, /setTimeout\(\(\) => \{ shutT = 0; composer\.classList\.remove\("out"\); composer\.close\(\); \}, 120\)/, "and is free again once it is closed");

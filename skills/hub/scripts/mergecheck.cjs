@@ -74,7 +74,7 @@ const lanes = state && Array.isArray(state.lanes) ? state.lanes : [];
 const items = lanes.flatMap(l => (l && l.items) || []).filter(i => i && typeof i === "object");
 const found = items.filter(i => i.id === id);
 if (found.length !== 1) cannot(`state.js holds ${found.length} items with the id ${id}, not one`);
-const it = found[0], main = state.baseBranch || "main", no = [];
+const it = found[0], main = typeof state.baseBranch === "string" && state.baseBranch || "main", no = [];
 if (state.hashForm !== 2) no.push("the hashes are in the old form: resume first");
 if (it.status !== "ready") no.push(`${id} is ${it.status}, not ready`);
 for (const k of ["reviewPending", "walkPending"]) if (it[k]) no.push(`${id} has ${k}: that checkpoint comes first`);

@@ -16,7 +16,7 @@ A stage is a run of PRs in dependency order that ends at a point where the produ
 
 Check every stage. Move PRs between neighbouring stages until every answer is yes. When two rules pull apart, the checks come first, then the thin path in stage 1, then a boundary at a deploy wait:
 
-1. **Whole at the end.** After its last PR merges, main is deployable and nothing half-built is in front of users: an entry point is complete, or hidden until a later stage. Something built in this stage that nothing uses yet (a table, a guard, a tool) is fine when it is invisible to users.
+1. **Whole at the end.** After its last PR merges, the base branch is deployable and nothing half-built is in front of users: an entry point is complete, or hidden until a later stage. Something built in this stage that nothing uses yet (a table, a guard, a tool) is fine when it is invisible to users.
 2. **Size.** It is 6 to 12 PRs. The last stage may be smaller, but not under 2: a single PR left over joins the stage before it. A stage may hold up to 15 only when 12 would leave it with nothing a user or an operator can do or see at its end. Over 15: split it.
 3. **Merged code only.** It needs nothing from a later stage, and nothing from a PR that is still open when it starts, in this project or outside it. Work that waits on an open PR, in this project or outside it, goes into the latest stage that can hold it, and that stage's row names what it waits for.
 4. **Questions.** The product questions that shape it are answered, or the developer can answer them when it starts. A question for someone else (infrastructure, security) is named with who answers it, in the row of the first stage it blocks.
