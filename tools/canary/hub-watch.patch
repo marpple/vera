@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 3b87d1b..81583b2 100644
+index 3b87d1b..3a06104 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -110,2 +110,3 @@ The developer picks a level when the hub starts (default `low`) and may change i
@@ -8,7 +8,7 @@ index 3b87d1b..81583b2 100644
  | `protocol.md` | you, from [references/worker-spec.md](references/worker-spec.md): at step 5 of [references/start.md](references/start.md), and again on a resume after the protocol changed |
 @@ -171,2 +172,3 @@ At every level, also check `node <hub>/sync.cjs --feedback` on wake and resume,
  | Developer parks or drops an item | [cleanup.md](references/cleanup.md), "Parking or dropping an item". |
-+| "hub: overdue" | Sent by `sync.cjs`, not by a worker, when something of yours stayed undone while your session was idle: never an `askId`, no reply. Do it now, before `lastMsgId` moves past it: the inbox messages after `lastMsgId`, what `sync.cjs --feedback` lists, and what `lookAgain` in `state.js` names; then remove `lookAgain`, or write the next time. |
++| "hub: overdue" | Sent by `sync.cjs`, not by a worker, when something of yours stayed undone while your session was idle: never an `askId`, no reply. Do it now, before `lastMsgId` moves past it: the inbox messages after `lastMsgId`, what `sync.cjs --feedback` lists, and what `lookAgain` in `state.js` names; then remove `lookAgain`, or write the next time. When it names a free place, start what can start by step 6 of [references/start.md](references/start.md) and write the `ext` of each of the others again. |
  | A worker reports a machine quirk (hook, tool version, flaky step) | Add it with its workaround to the Environment slot of every later spec, and `send` it to running workers it affects. |
 @@ -185,2 +187,4 @@ After every event:
  - Mirror the hub on its own card (`hubWorktree` set): `orca worktree set --worktree path:<hubWorktree> --comment "<ask, or how many of the PRs are merged when ask is empty>" --unread` when `ask` is not empty, `--read` when it is. Only the hub's card carries the unread dot, so the developer has one place to look.
@@ -24,7 +24,7 @@ index 3b87d1b..81583b2 100644
 +**Asking without stalling.** An open AskUserQuestion holds your turn, and worker mail waits until it closes. The dashboard stays live meanwhile: `sync.cjs` reads the Run's inbox too, and marks what workers reported after `lastMsgId` as "hub not updated", and once it is 3 minutes old the HUB card names it (a banner does where the page does not know what your session does). But `state.js` does not move, so update it for every event you have handled before you ask, explain a walkthrough, or start a review. Handle every pending event first, then ask. Once the hub folder exists, product decisions are asked as the last message of your turn, after the open decision is in `state.js` with its `options`: the question, its options numbered, and your recommendation. Do not use AskUserQuestion for them: its open menu holds your turn, so the option the developer clicks on the dashboard could not reach you ([references/walkthrough.md](references/walkthrough.md), "Answers from the pages"). Where AskUserQuestion is still used, what the developer must read to answer goes in the question itself (its text and its options), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them (on Claude Code, often only a one-line summary of it arrived). A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat ([references/walkthrough.md](references/walkthrough.md), "Show it to the developer"), after handling pending events; worker mail then does not wait while the developer reads. Merge approvals go as a plain message plus `ask` so the developer can answer ("merge W1", or the item's Merge button on the dashboard) at any time.
  
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index b5e8e1c..4ce5caa 100644
+index b5e8e1c..91748e3 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -15,9 +15,13 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -44,7 +44,7 @@ index b5e8e1c..4ce5caa 100644
 +| Checkpoint table: a row per PR with one column per checkpoint, linked to the walkthrough and the PR; its head row stays in view while the rows scroll by | `phases` | nothing more |
 +| What was decided, each list under a heading that stays in view while the list scrolls by, and the log under its own heading: the newest 5 of each, the rest behind a button. What you are still checking (`watching`) always shows. The page takes the last decision in the array as the newest, so add each new one at the end | answered `decisions`, `log` | `answer`, `log` |
 +
-+**Your own session.** The sync writes what your session does into `live.js`, as `hubSession`; you write nothing for it. `working`: in your turn. `waiting`: your turn ended, or you are at a prompt. `late`: something of yours is overdue (a worker message after `lastMsgId`, an answer or a request from a page that is 3 minutes old, or a `lookAgain` whose time came) while your session is idle, closed, or says it works and gave no sign for 3 minutes (15 while a tool is named). An idle one gets a "hub: overdue" message then, again 5 minutes later, and after that with growing gaps until it is done; a `lookAgain` gets its first one at its time, and it and a walkthrough request get no more once you took a turn after one ([SKILL.md](../SKILL.md), "Loop"). `stalled`: you do not answer. No turn of yours ended well within 5 minutes of the second of these wakes or a later one, or no wake could reach you for as long: 13 minutes after the thing became yours and your session closed or fell silent. It ends with a turn that ends well, or once nothing is overdue. On the Claude app, or with no `runId`, there is no `hubSession` and no wake, and only `state.js` says how the run stands.
++**Your own session.** The sync writes what your session does into `live.js`, as `hubSession`; you write nothing for it. `working`: in your turn. `waiting`: your turn ended, or you are at a prompt. `late`: something of yours is overdue (a worker message after `lastMsgId`, an answer or a request from a page that is 3 minutes old, a `lookAgain` whose time came, or a place under `workerCap` that stayed free for 10 minutes while an item waits) while your session is idle, closed, or says it works and gave no sign for 3 minutes (15 while a tool is named). An idle one gets a "hub: overdue" message then, again 5 minutes later, and after that with growing gaps until it is done; a `lookAgain` gets its first one at its time, and it, a walkthrough request and a free place get no more once you took a turn after one ([SKILL.md](../SKILL.md), "Loop"). `stalled`: you do not answer. No turn of yours ended well within 5 minutes of the second of these wakes or a later one, or no wake could reach you for as long: 13 minutes after the thing became yours (10 after a free place was due) and your session closed or fell silent. It ends with a turn that ends well, or once nothing is overdue. On the Claude app, or with no `runId`, there is no `hubSession` and no wake, and only `state.js` says how the run stands.
  
 @@ -31,3 +35,3 @@ When the sync stops, the page says so in a banner, keeps what `live.js` last sai
  
@@ -67,15 +67,43 @@ index b5e8e1c..4ce5caa 100644
 +- **Show it, then label it**: counts, a stage track, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
  - **Colour means one thing each.** Red: the developer must act, or something is wrong. Amber: watch. Green: done or passed. Yellow: progress, navigation and the next request, never proof of approval. Blue: being checked, by the independent reviewer or CI. A card says its state in a band across its top, with an icon and a fill of its own beside the colour. Both pages use a near-black background, muted perforated section bands and the same focus outline.
 diff --git a/skills/hub/references/splitting.md b/skills/hub/references/splitting.md
-index a6adbb4..7c7c8ac 100644
+index a6adbb4..dcd89f0 100644
 --- a/skills/hub/references/splitting.md
 +++ b/skills/hub/references/splitting.md
-@@ -61,2 +61,3 @@ Speed comes first: run as many workers as there are items that can go in paralle
+@@ -61,2 +61,4 @@ Speed comes first: run as many workers as there are items that can go in paralle
    - Never go over the ceiling or change it by yourself, at any level. The plan message names it and says that naming another number changes it (start.md, "The work plan"). When an independent item is held only by the ceiling while checks pass at their usual time, log it once, and say it in the next checkpoint message you send, or in the final report when none came before it.
 +- **A free place.** While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check ("Starts once N6 is merged"): write it again when that changes.
++  - When a place stays free for 10 minutes while an item waits, the sync asks you once, with "hub: overdue" ([SKILL.md](../SKILL.md), "Loop"), and again only when the items that come next change, also because one of them started, or when one they wait for is merged or ready.
  - **Backpressure.** Count the items waiting for the developer: status `walk`, plus `ready` items on `<baseBranch>` whose merge they have not approved yet (the Walkthrough and Merge rows of the dashboard's to-do list), plus, at `very-low`, items with an open `CODE-<item-id>` decision ([code-review.md](code-review.md)). When that count reaches the cap, start no new worker; log once that new workers wait for n items the developer must check ("New workers held: <n> items wait for the developer"). Workers already running carry on. Start the next item when the count drops below the cap. Below that, waiting items never hold back an independent item.
+diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
+index 3ceb301..ed24653 100644
+--- a/skills/hub/references/start.md
++++ b/skills/hub/references/start.md
+@@ -64,2 +64,4 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ 
++   The `ext` of each item you do not start says what it waits for: [splitting.md](splitting.md), "A free place".
++
+    While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions in the message that ends your turn, with no question tool ([SKILL.md](../SKILL.md), "Asking without stalling"; at `high` decide them: "Autonomy levels" there).
+diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
+index 5d828cb..c36a0a6 100644
+--- a/skills/hub/scripts/statecheck.cjs
++++ b/skills/hub/scripts/statecheck.cjs
+@@ -19,2 +19,3 @@
+ //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
++//   - an item in todo with an empty ext that a free place could take (capacity in templates/sync.cjs, by state.js alone);
+ //   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
+@@ -59,2 +60,3 @@ const path = require("node:path");
+ const { run, topFields, writeTemp, rename } = require("./statefile.cjs");
++const { capacity } = require("../templates/sync.cjs"); // loaded, it starts nothing
+ 
+@@ -161,2 +163,5 @@ function standing(S, src) {
+   }
++  const { free, next } = capacity(S);
++  const held = id => objs(S.decisions).some(d => d.status === "open" && (d.id === "PLAN" || [].concat(d.items ?? []).map(String).includes(id))); // it cannot start yet
++  for (const { id } of free ? next.filter(i => named(i.id) && !String(i.ext || "").trim()) : []) out.push(`warn: ${id}: it is in todo with an empty ext while a place under workerCap is free: ${held(id) ? "" : "start it, or "}write what it waits for`);
+   if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 40fe2fd..7336770 100644
+index 40fe2fd..24981c8 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -23,11 +23,11 @@
@@ -157,9 +185,9 @@ index 40fe2fd..7336770 100644
 +.hb-time { flex: none; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 13px; color: var(--text-2); } .hb-time b { font: bold clamp(38px, 5vw, 50px)/1 var(--display); color: var(--text); } @supports (text-box: trim-both cap alphabetic) { .hb .tk-stub > b, .hb-time b { text-box: trim-both cap alphabetic; } }
 +.foot-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 10px; font-weight: 800; color: var(--text-3); } .load { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 6px; } .load i { width: 14px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--text-3); } .load i.on { background: var(--clay); box-shadow: none; }
 +.plan { display: flex; flex-wrap: wrap; gap: 10px 0; margin: 0; } .plan > div { flex: 1 1 11ch; min-width: 0; padding: 0 14px; border-left: 2px solid var(--line); } .plan dt { font-weight: 800; color: var(--text-3); } .plan dd { margin: 2px 0 0; color: var(--text); font-weight: 600; }
-+.plan dd b { margin-right: 4px; font: bold 20px/1.1 var(--display); letter-spacing: .02em; } .plan .cur { border-color: var(--clay); } .plan .cur dt { color: var(--clay); } .plan .past { border-left-style: dashed; } .plan .past dd { font-weight: 400; color: var(--text-2); } .plan time { margin-right: 6px; font: 12px var(--mono); color: var(--text-3); }
++.plan dd b { display: inline-block; white-space: nowrap; margin-right: 4px; font: bold 20px/1.1 var(--display); letter-spacing: .02em; } .plan .cur { border-color: var(--clay); } .plan .cur dt { color: var(--clay); } .plan .past { border-left-style: dashed; } .plan .past dd { font-weight: 400; color: var(--text-2); } .plan time { margin-right: 6px; font: 12px var(--mono); color: var(--text-3); }
 +ol.todo button.stub { display: flex; flex-direction: column; align-items: center; } /* the ticket of a hub that does not answer: its words stay at the top, as on the others */
-+.plan .past { flex: 4 1 23ch; } .plan .soon { flex: 2 1 32ch; } .plan .soon div + div { margin-top: 5px; } .plan small { font-size: 13px; font-weight: 400; color: var(--text-2); } .plan .gap { color: var(--text-3); }
++.plan .past { flex: 4 1 23ch; } .plan .soon { flex: 2 1 32ch; } .plan .cur, .plan .later { min-width: min-content; } .plan .cur dd, .plan .later dd { max-width: calc(100cqi - 30px); } .plan .soon div + div { margin-top: 5px; } .plan small { font-size: 13px; font-weight: 400; color: var(--text-2); } .plan .gap { color: var(--text-3); } /* now and later: as wide as their longest id, and no wider than the foot */
 +/* a narrow card: each part of the foot is a row, its label in a column of its own and a thin rule over it */
 +.hb .tk-foot { container-type: inline-size; }
 +@container (max-width: 470px) {
@@ -572,7 +600,7 @@ index 40fe2fd..7336770 100644
 @@ -1030,6 +1106,6 @@ function fitIds() {
    }
 -  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b")) {
-+  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b, .tablewrap .pid")) {
++  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b, .tablewrap .pid, .plan dd b")) {
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
 -    const size = Math.floor(36 * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
 -    if (size < 36) b.style.fontSize = Math.max(12, size) + "px";
@@ -640,10 +668,10 @@ index ab19fdd..307a910 100644
 +    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage track and the checkpoint table count only these).
      { name: "Earlier (another owner, merged)", countsAsPr: false, items: [
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 7c7cf7e..d2acdfe 100644
+index 7c7cf7e..2124c11 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
-@@ -18,6 +18,27 @@
+@@ -18,6 +18,28 @@
     POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
 -   state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
 +   state.js holds for that item's live worker; POST /focus-hub?t=<token>, from the HUB card, does so for hubWorktree. live.js carries the port and the token (focus), which only a page that
@@ -657,54 +685,76 @@ index 7c7cf7e..d2acdfe 100644
 +   also does after the tool ended (never one that asks the developer); since is when that thing became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
 +   it and when last. stalled: as late, once the hub does not answer: 5 minutes passed since its second wake or a later one with no
 +   turn that ended well since (an API error ends none well), 10 with every wake refused, or, where no wake can reach it, 13 since the
-+   thing became its own and the silence began. It stays so until such a turn or until nothing is overdue; since is
++   thing became its own (10 since a free place was due) and the silence began. It stays so until such a turn or until nothing is overdue; since is
 +   when the last such turn ended, if that is later.
 +   cause, in late and stalled, says why no wake can reach it: "gone", Orca does not list the session, or "silent", it says working
 +   and gives no sign. state.js has a hubSession of its own: the hub's session id on the Claude app.
 +   The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
-+   page, or a state.js lookAgain ({ at: <local time>, why }) whose time came. One message to its Run names all of it, 3 minutes
-+   after the oldest became the hub's, 5 minutes later, then after 10, 20, 40 and every 60 minutes, and also at the time of a
-+   lookAgain. A lookAgain and a walkthrough request are over once the hub took a turn after their wake. wakes.json holds the
-+   end of the hub's last turn that ended well, since when it does not answer, when the developer was last told so, and the
++   page, a state.js lookAgain ({ at: <local time>, why }) whose time came, or a place under workerCap that an item in todo could
++   take. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place), 5 minutes
++   later, then after 10, 20, 40 and every 60 minutes, and also at the time of a lookAgain. A lookAgain, a walkthrough request and
++   a free place are over once the hub took a turn after their wake. wakes.json holds the end of the hub's last turn that ended
++   well, since when it does not answer, when the developer was last told so, the items a free place waits for, and the
 +   wakes sent, so a sync that starts again repeats none.
     It shows no desktop notification of its own: macOS shows one under the name of the program that posts it, so one posted
     from here comes from Script Editor, and a click on it opens no app. The app the hub runs in tells the developer instead.
 +   The one exception, on macOS, is a hub that turns "stalled", whose app then has nothing to show: tellDeveloper sends one, and
 +   one more only for a new stall, after a turn that ended well or once nothing was overdue.
  
-@@ -60,3 +81,3 @@ const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escal
+@@ -60,3 +82,3 @@ const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escal
  // wakes no one for a status. A worker may use the same words, so all three count: subject, body, and a sender that is no worker.
 -const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done)$/, OWN_BODY = /, not a worker( question\.|:) /;
 +const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done|overdue)$/, OWN_BODY = /, not a worker( question\.|:) /;
  
-@@ -208,3 +229,3 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
+@@ -208,3 +230,3 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
      count: fresh.length, more: !last && !!S.lastMsgId && all.length >= INBOX_LIMIT,
 -    oldestAt: fresh.length ? fresh[0].created_at : null, items, notes: notes(inbox, itemOf, after)
 +    oldestAt: fresh.length ? fresh[0].created_at : null, oldest: fresh.length ? { id: fresh[0].id, subject: oneLine(fresh[0].subject, 200) } : null, items, notes: notes(inbox, itemOf, after)
    };
-@@ -212,2 +233,3 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
+@@ -212,2 +234,3 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
  
 +const toolOf = a => a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null;
  async function syncWorkers(S, ps, discovered, errors) {
-@@ -230,3 +252,3 @@ async function syncWorkers(S, ps, discovered, errors) {
+@@ -230,3 +253,3 @@ async function syncWorkers(S, ps, discovered, errors) {
        say: a.lastAssistantMessage ? flat(a.lastAssistantMessage, 200) : null,
 -      tool: a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null,
 +      tool: toolOf(a),
        wait: a.agentWait || null
-@@ -242,2 +264,116 @@ async function syncWorkers(S, ps, discovered, errors) {
+@@ -242,2 +265,147 @@ async function syncWorkers(S, ps, discovered, errors) {
  
-+// What is the hub's to do and it has not done, oldest first: { key, at: since when it is the hub's, due: when its first wake
-+// goes out, what: how a wake names it, say: how the page does }. No text of a worker or a page goes into `what`.
-+const LATE_MS = 3 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk "; // the last gap repeats
++// What is the hub's to do and it has not done, by `from`: { key, at: since when it is the hub's, due: when its first wake
++// goes out, from: where its clock starts, 3 minutes before that and never before `at`, what: how a wake names it, say: how the page
++// does }. The first by `from` sets the wakes, so a free place that is older than a message, and due after it, changes none of its times.
++// No text of a worker or a page goes into `what`.
++const LATE_MS = 3 * 60000, FREE_MS = 10 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk ", FREE = "free "; // the last gap repeats
 +const REFUSED_MS = 2 * WAKE_GAPS[0], STALLED_MS = LATE_MS + REFUSED_MS; // when a hub that no wake reaches is stalled: as long as an idle one that answers neither of its first two
 +const TOOL_MS = 15 * 60000, ASKS = ["AskUserQuestion", "ExitPlanMode"]; // a command in the foreground ends after 10 minutes at most; these two wait for the developer
 +const NAP_MS = Number(process.env.VERA_NAP_MS) || 2 * 60000;
 +// awake: when this sync went on after a gap between two cycles, as of a computer that slept: the hub slept too. It ends no stall found before.
 +let ticked = 0, awake = 0;
 +const tick = () => { const now = Date.now(); if (ticked && now - ticked > NAP_MS && !(hubSession && hubSession.state === "stalled")) awake = now; return ticked = now; };
-+function undone(S, hub) {
++// How many places under workerCap are free, and the items a free one could take next. found: the ids of the workers the sync found that
++// state.js does not name yet. A place is taken by a worker at work, by one of those, and by an item that is active with no live worker
++// row: its worker is being started. Next: in todo, neither on hold nor parked, and all it follows (`after`, and the item before it in its
++// lane) past todo; `done` names those of them that are merged or ready. The dashboard works out the same items ("What waits"), and
++// tests/canary-hub-card.test.cjs compares the two.
++const ownLanes = S => rows(S.lanes).filter(l => l.countsAsPr).map(l => rows(l.items));
++function capacity(S, found = {}) {
++  const status = new Map(itemsOf(S).map(i => [String(i.id), i.status])), live = rows(S.workers).filter(w => w.tone !== "done");
++  const taken = new Set([...live.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(found).filter(id => status.get(id) !== "merged"),
++    ...ownLanes(S).flat().filter(i => i.status === "active" && !live.some(w => String(w.item) === String(i.id))).map(i => String(i.id))]);
++  const waits = id => status.get(id) === "todo" && !taken.has(id);
++  const next = ownLanes(S).flatMap(l => l.map((i, k) => ({ id: String(i.id), ext: i.ext, hold: i.hold, behind: [].concat(i.after || [], k ? l[k - 1].id : []).map(String) }))).filter(i => waits(i.id) && !i.hold && !i.behind.some(waits));
++  for (const i of next) i.done = i.behind.filter(id => ["merged", "ready"].includes(status.get(id))).map(id => id + " " + status.get(id));
++  return { free: S.closed ? 0 : Math.max((Number(S.workerCap) || 0) - taken.size, 0), next };
++}
++const ROOM = { // 이 after a digit or letter that is read with a final consonant, else 가
++  ko: (n, ids) => `동시 작업에 여유가 ${n}자리 있고 ${ids}${/[013678lmnr]$/i.test(ids) ? "이" : "가"} 기다립니다`,
++  en: (n, ids) => `There is room for ${n} more worker${n > 1 ? "s" : ""}, and ${ids} wait${ids.includes(",") ? "" : "s"}`
++};
++function undone(S, hub, found) {
 +  if (S.closed) return [];
-+  const out = [], add = (key, at, what, say, wait = LATE_MS) => { if (Number.isFinite(at)) out.push({ key, at, due: at + wait, what, say }); };
++  const out = [], add = (key, at, what, say, wait = LATE_MS) => { if (Number.isFinite(at)) out.push({ key, at, due: at + wait, from: at + Math.max(wait - LATE_MS, 0), what, say }); };
 +  if (hub && hub.oldest) add("message " + hub.oldest.id, Date.parse(hub.oldestAt), `${hub.count} worker message${hub.count > 1 ? "s" : ""}, the oldest`, hub.oldest.subject);
 +  try { // unhandled() reads state.js again: it sets aside an answer whose to-do it does not find, and the hub may have written that one since
 +    for (const a of unhandled()) add("answer " + a.id, a.at, "a page answer", oneLine(a.ref, 200) + ": page answer");
@@ -712,12 +762,22 @@ index 7c7cf7e..d2acdfe 100644
 +  } catch {} // one that cannot be read, now or ever, must not hide what is listed already
 +  const look = S.lookAgain || {}; // at: a local time, as updatedAt is written
 +  if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(look.at)) add(LOOK + look.at, Date.parse(look.at.replace(" ", "T")), "lookAgain in state.js", oneLine(look.why, 200) || "lookAgain", 0);
-+  return out.sort((a, b) => a.at - b.at);
++  // A free place that an item could take: not while the plan is open, an open decision names the item, or as many items as places wait for the developer
++  // (references/splitting.md, "Backpressure"). It lasts for as long as the same items are next behind the same merged and ready ones, whatever a decision
++  // names. The time is forgotten once there is none, but not after a wake for these items: the hub answered that one (hubState).
++  const open = rows(S.decisions).filter(d => d.status === "open"), is = id => open.some(d => d.id === id), named = open.flatMap(d => d.items || []).map(String), { free, next } = capacity(S, found);
++  const theirs = ownLanes(S).flat().filter(i => is("CODE-" + i.id) || (i.hold ? ["walk", "ready"].includes(i.status) : todoFor(S, "walk", i.id) || todoFor(S, "merge", i.id))).length;
++  const ids = free && !is("PLAN") && theirs < Number(S.workerCap) ? next.map(i => i.id).filter(id => !named.includes(id)).join(", ") : "";
++  const of = next.map(i => [i.id, ...i.done].join(" ")).sort().join(", "), same = wakes.free && wakes.free.of === of;
++  if (ids ? !same : wakes.free && !(same && wakes[FREE + wakes.free.at])) keep("free", ids ? { of, at: Date.now() } : undefined);
++  if (ids) add(FREE + wakes.free.at, wakes.free.at, `${free} free place${free > 1 ? "s" : ""} for ${ids}`, (ROOM[S.lang] || ROOM.ko)(free, ids), FREE_MS);
++  return out.sort((a, b) => a.from - b.from || a.at - b.at);
 +}
 +// The wakes sent, by the key of what they named: { count, at: ms of the last, open: ms of the first from the second on that no
 +// good turn followed }. Beside them, each a time: `turn` and `failed`, the hub's last turn that ended well and that did not; `gone`,
 +// the first cycle that did not list its session; `refused`, the first wake that did not go out since one did; `stalled`, since when
-+// it does not answer; `told`, when the developer was last told so. In a file too, so a sync that starts again goes on from there.
++// it does not answer; `told`, when the developer was last told so. And `free`: which items
++// wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
 +const WAKES = path.join(HUB, "wakes.json");
 +let wakes = {};
 +try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
@@ -740,9 +800,9 @@ index 7c7cf7e..d2acdfe 100644
 +  if (idle && failed) keep("failed", turn);
 +  else if (idle && unanswered(turn) && turn !== wakes.failed) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
 +  keep("gone", a ? undefined : wakes.gone || now);
-+  // A lookAgain, also when the field still stands, and a walkthrough request, which can wait for a worker's answer, are over with
-+  // the first turn that ended well after a wake for them.
-+  const looked = t => (t.key.startsWith(LOOK) || t.key.startsWith(WALK)) && wakes[t.key] && wakes.turn > wakes[t.key].at;
++  // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, and a free place, whose
++  // items can wait for a merge, are over with the first turn that ended well after a wake for them.
++  const looked = t => [LOOK, WALK, FREE].some(kind => t.key.startsWith(kind)) && wakes[t.key] && wakes.turn > wakes[t.key].at;
 +  const overdue = open.filter(t => now >= t.due && !looked(t)), oldest = overdue[0], sent = oldest && wakes[oldest.key];
 +  const woken = { count: sent ? sent.count : 0, at: sent ? iso(sent.at) : null };
 +  // Claude Code says working too while it tries an API again that it cannot reach, with an updatedAt that stands still.
@@ -751,7 +811,7 @@ index 7c7cf7e..d2acdfe 100644
 +  if (oldest && (idle || cause && now - oldest.at >= LATE_MS)) {
 +    const due = idle && (overdue.some(t => t.key.startsWith(LOOK) && !wakes[t.key]) || now >= (sent ? sent.at + WAKE_GAPS[Math.min(sent.count, WAKE_GAPS.length) - 1] : oldest.due));
 +    const over = (from, ms) => now - Math.max(from, awake) >= ms, since = Math.max(oldest.at, wakes.turn || 0);
-+    const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.at, wakes.gone || updatedAt), STALLED_MS)
++    const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.from, wakes.gone || updatedAt), STALLED_MS)
 +      : sent && unanswered(sent.open) && over(sent.open, WAKE_GAPS[0]) || unanswered(wakes.refused) && over(wakes.refused, REFUSED_MS));
 +    if (stalled && cause !== "gone" && !unanswered(wakes.stalled)) keep("stalled", now); // a session that is listed again starts anew
 +    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : oldest.at), say: oldest.say + (failed && said ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
@@ -771,7 +831,7 @@ index 7c7cf7e..d2acdfe 100644
 +  const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
 +  const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
 +    `Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed. ` +
-+    `Handle it now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, and what lookAgain in state.js says to look at; then remove lookAgain or write the next time, and update state.js.`,
++    `Handle it now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`,
 +    ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, (...said) => done(retry, ...said)); } catch (e) { done(retry, e); } }; // one that cannot be started is a refused one
 +  const done = (retry, err, stdout, stderr) => {
 +    const [, code, unknown] = err && /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(stderr) || [];
@@ -808,47 +868,47 @@ index 7c7cf7e..d2acdfe 100644
 +}
 +
  // ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
-@@ -549,3 +685,3 @@ const TOKEN = crypto.randomBytes(16).toString("hex");
+@@ -549,3 +717,3 @@ const TOKEN = crypto.randomBytes(16).toString("hex");
  let focusing = false;
 -function focusWorker(req, res, id, token) {
 +function focusWorker(req, res, id, token) { // id: an item, or null for the hub itself
    // Only the success is readable from another origin, which the file:// page is: a refusal reaches the page as a failed
-@@ -559,3 +695,3 @@ function focusWorker(req, res, id, token) {
+@@ -559,3 +727,3 @@ function focusWorker(req, res, id, token) {
      const S = readState();
 -    if (S.runtime !== "claude-app" && !S.closed) w = rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
 +    if (S.runtime !== "claude-app" && !S.closed) w = id === null ? { path: S.hubWorktree } : rows(S.workers).find(x => String(x.item) === id && x.tone !== "done");
    } catch {}
-@@ -954,2 +1090,3 @@ function serve() {
+@@ -954,2 +1122,3 @@ function serve() {
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
 +    if (rel === "focus-hub") return focusWorker(req, res, null, url.searchParams.get("t")); // no id: an item can be named HUB
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -1012,3 +1149,3 @@ function writeLive(live) {
+@@ -1012,3 +1181,3 @@ function writeLive(live) {
    const tmp = `${LIVE}.${process.pid}.tmp`;
 -  fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
 +  fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify({ ...live, hubSession }, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -1016,2 +1153,3 @@ function writeLive(live) {
+@@ -1016,2 +1185,3 @@ function writeLive(live) {
  
 +let hubSession = null, hubHandle = null; // what the hub's own session does (hubState), and its handle ("": the Run has none; null: Orca was not asked yet): the last answer of each
  let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
-@@ -1023,2 +1161,3 @@ async function syncOnce(withGh) {
+@@ -1023,2 +1193,3 @@ async function syncOnce(withGh) {
    const started = Date.now(), errors = [];
 +  const readAt = stateAt(); // before the read: a hub that writes meanwhile is never missed
    let S;
-@@ -1026,2 +1165,5 @@ async function syncOnce(withGh) {
+@@ -1026,2 +1197,5 @@ async function syncOnce(withGh) {
    catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
 +  let psAt = 0; // when Orca answered ps: the calls beside it can take much longer
 +  toWake = [], toTell = false;
 +  if (S.runtime === "claude-app" || !S.runId) hubSession = null; // no Orca session to read: the page has only what state.js holds
    const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
-@@ -1037,4 +1179,4 @@ async function syncOnce(withGh) {
+@@ -1037,4 +1211,4 @@ async function syncOnce(withGh) {
    const runArgs = S.runId ? ["--run", S.runId, "--json"] : null;
 -  const [ps, workerList, taskList, inbox, prs] = await Promise.all([
 -    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"])),
 +  const [ps, workerList, taskList, inbox, prs, runShow] = await Promise.all([
 +    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]).then(r => { psAt = Date.now(); return r; })),
      runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
-@@ -1042,4 +1184,6 @@ async function syncOnce(withGh) {
+@@ -1042,4 +1216,6 @@ async function syncOnce(withGh) {
      S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,
 -    readPrs()
 +    readPrs(),
@@ -856,14 +916,19 @@ index 7c7cf7e..d2acdfe 100644
    ]);
 +  if (runShow) hubHandle = (result(runShow).run || {}).coordinator_handle || "";
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
-@@ -1049,2 +1193,6 @@ async function syncOnce(withGh) {
+@@ -1049,2 +1225,6 @@ async function syncOnce(withGh) {
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
-+  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub), !!runShow && !!hubHandle, !!inbox);
++  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox);
 +  // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
 +  if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
 +  else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
-@@ -1249,2 +1397,3 @@ if (require.main !== module) {
+@@ -1176,3 +1356,3 @@ function unregister(S) {
+ if (require.main !== module) {
+-  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
++  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, capacity }; // loaded by tests and scripts/statecheck.cjs: export the pure functions, start nothing
+ } else if (process.argv.includes("--answered")) {
+@@ -1249,2 +1429,3 @@ if (require.main !== module) {
      if (S) register(S);
 +    if (S) { wakeOverdue(S); tellDeveloper(S); }
      if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
