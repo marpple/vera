@@ -16,6 +16,8 @@ const ROOT = path.join(__dirname, "..");
 const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
 const SYNC = path.join(HUB, "templates", "sync.cjs");
 const read = (...p) => fs.readFileSync(path.join(HUB, ...p), "utf8");
+// The preview's experiment explain-option: each row of a decision that has buttons ends with one more, which chooses nothing (canary-explain-option.test.cjs).
+const EXPLAIN = read("templates", "dashboard.html").includes("ansExplain") ? 1 : 0;
 
 const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "todo", phases: 0, base: "main", ...o });
 const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lanes: [{ name: "Lane", countsAsPr: true, items: o.items || [] }],
@@ -82,7 +84,7 @@ async function openPage(h, file, search = "", edit = x => x) {
   vm.runInContext(edit(html.match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
   await settle();
   const fire = (type, sel, target) => { for (const fn of on[type]) fn({ type, preventDefault() {}, target: { closest: q => q === sel ? target : null } }); };
-  const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<b>${id}</b><small>`)) || "";
+  const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
     click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
@@ -123,14 +125,14 @@ test("a click on a row that shows an earlier change approves nothing, and the ro
 test("for a second after a refusal every answer control is shut and looks it, also when the computer's clock is set back", async t => {
   const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html", "", src => "{ const now = Date.now; Date.now = () => now() + (window.skew || 0); }\n" + src);
   const controls = () => [...page.parts.app.innerHTML.matchAll(/<button (?:type="button" )?class="opt[^>]*>/g)].map(m => / disabled/.test(m[0]));
-  assert.deepStrictEqual(controls(), [false, false, false, false], "an option and a send button for each change");
+  assert.deepStrictEqual(controls(), Array(4 + 2 * EXPLAIN).fill(false), "an option and a send button for each change");
   page.type("CODE-N2", "Do not drop the table");
   await page.cycle(changes(change(2, 2), change(3, 1)));
   const drawn = [{ disabled: true }, { disabled: true }];
   page.parts.app.querySelectorAll = q => q === "button.opt:disabled" ? drawn : [];
   await page.send("CODE-N2", "Do not drop the table");
   assert.match(page.row("CODE-N2"), /Change 2<[^\n]*>Do not drop the table<\/textarea>/, "the new change, with the text still there");
-  assert.deepStrictEqual(controls(), [true, true, true, true]);
+  assert.deepStrictEqual(controls(), Array(4 + 2 * EXPLAIN).fill(true));
   page.ctx.skew = -300000;
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
@@ -163,7 +165,7 @@ test("the controls stay shut while a refusal's redraw is read, and open again wh
   page.ctx.slow = 450; // each of the three files
   await page.click("CODE-N2");
   assert.match(page.row("CODE-N2"), /Change 2</);
-  assert.deepStrictEqual([old[0].disabled, ...shown(page.parts)], [true, true, true, true, true], "the row it was clicked on, then the new ones");
+  assert.deepStrictEqual([old[0].disabled, ...shown(page.parts)], Array(5 + 2 * EXPLAIN).fill(true), "the row it was clicked on, then the new ones");
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback(), [], "nobody has read change 2 yet");
   page.ctx.slow = 0;
@@ -177,7 +179,7 @@ test("the controls stay shut while a refusal's redraw is read, and open again wh
     await sleep(1900);
     Object.assign(page.ctx, { tick, setTimeout: timer });
     await page.cycle();
-    assert.deepStrictEqual(shown(page.parts), [false, false, false, false], `change ${n}: open again`);
+    assert.deepStrictEqual(shown(page.parts), Array(4 + 2 * EXPLAIN).fill(false), `change ${n}: open again`);
   }
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.unit]), [["CODE-N2", 4]]);
@@ -854,7 +856,7 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
     // N5's PR is open already, so its approval opens none.
     assert.match(app.innerHTML, lang === "en" ? /The PR is open already\./ : /PR 은 이미 열려 있습니다\./);
     if (sent.length) return app.innerHTML.match(/<div class="sent" role="status">([^<]*)</)[1];
-    return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>(?:<span>)?([^<]*)</g)].map(m => m[1]);
+    return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>(?:<span>)?([^<]*)</g)].filter(m => !m[0].includes('class="opt unsure"')).map(m => m[1]); // the buttons that answer
   };
   assert.deepStrictEqual(await drawn("en"), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
   assert.deepStrictEqual(await drawn("ko"), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);

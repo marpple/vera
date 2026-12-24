@@ -19,6 +19,7 @@
 // Exit 1: one "refused: <reason>" per reason. The item must not be merged as it is. A method the repo does not allow is one.
 // Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, or did not within MERGECHECK_TIMEOUT_MS
 //   (120000 by default), or GitHub has not worked out whether the PR can merge (UNKNOWN); it says nothing about the item.
+// Its gh calls ask as the account state.js names in `ghUser`, where it names one, and as gh's active account otherwise.
 // It runs no merge, and writes no file in the hub folder: state.js and every file of the hub but the object store of
 //   codereview.cjs (code-review/<id>/objects) stay as they were. That store is the cache of git objects that codereview.cjs
 //   check, which this runs at very-low, creates and adds to, as at every check the hub runs. In the repo path it runs
@@ -57,11 +58,37 @@ while (args.length) {
 if (pos.length !== 3 || pos.some(a => !a) || (flag["--for-merge"] && !flag.method)) cannot(USAGE);
 const [hub, id, repoPath] = pos, forMerge = Boolean(flag["--for-merge"]), admin = Boolean(flag["--admin"]);
 
+// The gh account of this hub, as templates/sync.cjs takes it: `ghUser` in state.js names a login other than gh's active one, for a
+// repo that one cannot see. Its token goes into the environment of this script's gh and git calls and nowhere else, and no line
+// this prints holds it: `git fetch` too, because over HTTPS it takes its password from gh and so asks as the same account. No other
+// command this runs gets it. Nothing switches the active account, which every other session of the machine uses.
+const GH_TOKENS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
+const account = { env: null, token: "" };
+function useAccount(user, repo) {
+  if (user === undefined || user === null || user === "") return;
+  if (typeof user !== "string" || !/^[A-Za-z0-9](?:[-_]?[A-Za-z0-9]){0,38}$/.test(user)) cannot("ghUser in state.js is not a GitHub login: name an account that gh auth status lists");
+  const p = String(repo || "").split("/"), host = p.length === 3 && /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(p[0]) ? p[0].toLowerCase() : /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(process.env.GH_HOST || "") ? process.env.GH_HOST.toLowerCase() : "github.com";
+  const bare = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+  for (const k of GH_TOKENS) delete bare[k]; // with one set, gh answers with it for every account
+  const r = spawnSync("gh", ["auth", "token", "--hostname", host, "--user", user], { encoding: "utf8", timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: bare });
+  const token = !r.error && r.status === 0 ? r.stdout.trim() : "";
+  if (!token) cannot(r.error && r.error.code === "ENOENT" ? "gh is not installed" : r.error && r.error.code === "ETIMEDOUT" ? `gh auth token failed: no answer within ${TIMEOUT_MS} ms`
+    : /unknown flag: --user/.test(r.stderr || "") ? "this gh cannot name an account (gh auth token --user came with gh 2.40): update gh"
+    : `the gh account ${user} (ghUser in state.js) is not logged in on ${host}: gh auth login, or name one that gh auth status lists`);
+  account.token = token;
+  account.env = { ...bare, [host === "github.com" || host.endsWith(".ghe.com") ? "GH_TOKEN" : "GH_ENTERPRISE_TOKEN"]: token };
+}
 // Runs a command and gives its exit code and what it printed. An exit code the caller did not name is `cannot check:`.
 function ask(what, cmd, a, codes = [0], cwd) {
-  const r = spawnSync(cmd, a, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  const r = spawnSync(cmd, a, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: (account.env && (cmd === "gh" || (cmd === "git" && a.includes("fetch")))) ? account.env : { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   const why = () => r.error.code === "ETIMEDOUT" ? `no answer within ${TIMEOUT_MS} ms` : r.error.message;
-  if (r.error || !codes.includes(r.status)) cannot(`${what} failed: ${r.error ? why() : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`}`);
+  if (r.error || !codes.includes(r.status)) {
+    let said = r.error ? why() : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`;
+    if (account.token) said = said.split(account.token).join("***");
+    // The account in use may not read the repo: say how to see the accounts, and where this hub names its own.
+    const denied = cmd === "gh" && !r.error && !/rate limit/i.test(r.stderr || "") && /Could not resolve to a Repository|HTTP 40[13]|Bad credentials|SAML|Resource not accessible|Resource protected by organization/.test(r.stderr || "");
+    cannot(`${what} failed: ${said}${denied ? ` (the gh account in use cannot see the repo: gh auth status lists the accounts, and ghUser in state.js names the one this hub uses)` : ""}`);
+  }
   return { code: r.status, out: r.stdout.trim() };
 }
 const git = (what, a, codes) => ask(what, "git", ["-c", "core.quotePath=false", "-C", repoPath, ...a], codes);
@@ -92,12 +119,13 @@ if (!Number.isInteger(it.pr) || it.pr < 1) no.push(`${id} has no pr number`);
 if (typeof it.branch !== "string" || !it.branch) no.push(`${id} has no branch`);
 if (no.length) say(1, "refused", no);
 
-// 2. git: S is what origin holds now.
+// 2. git: S is what origin holds now. The hub's gh account first: the fetch asks as it too.
+const repo = it.repo || state.repo, on = repo ? ["--repo", String(repo)] : [];
+useAccount(state.ghUser, repo);
 git("git fetch origin", ["fetch", "--quiet", "origin"]);
 const S = git(`git rev-parse origin/${it.branch}`, ["rev-parse", "--verify", "--quiet", `origin/${it.branch}^{commit}`]).out;
 
 // 3. GitHub: the same pull request, at the same commit, with no check that failed or still runs.
-const repo = it.repo || state.repo, on = repo ? ["--repo", String(repo)] : [];
 const fields = ["state", "baseRefName", "headRefName", "headRefOid", "mergeStateStatus", "reviewDecision"];
 const view = ask(`gh pr view ${it.pr}`, "gh", ["pr", "view", String(it.pr), ...on, "--json", [...fields, "statusCheckRollup"].join(",")], [0], repoPath);
 let pr = null;

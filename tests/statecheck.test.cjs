@@ -641,3 +641,15 @@ test("a hash warning is answered only by putting back a value the hub dropped: n
   // Until then a resume prints it again (the Resume bullet that runs the check), and a merged item leaves state.js for archive.js.
   assert.ok(resumeBullets().some(l => l.includes("it ends the copies' generation and prints every warning again.")));
 });
+
+test("a ghUser is a warning a resume prints again: the hub's own commands do not read state.js", () => {
+  const line = "warn: ghUser: this hub asks GitHub as joy_corp, not as gh's active account: run preflight.cjs with --gh-user joy_corp, and start each gh command of yours with its token (references/start.md, \"Another gh account\")";
+  const ok = "ok: 1 item in 1 lane, 1 worker row, 0 decisions", dir = hub(state({ ...small(), ghUser: "joy_corp" }));
+  assert.deepStrictEqual(check(dir), [0, ok, line], "when it is new");
+  assert.deepStrictEqual(check(dir), [0, ok], "not at every check");
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, ok, line], "and again on a resume");
+  for (const bad of ["--web", "joy smith", 42]) {
+    assert.deepStrictEqual(checks(state({ ...small(), ghUser: bad })), [0, ok, `warn: ghUser: it is ${JSON.stringify(bad)}, not a GitHub login: name an account that gh auth status lists`], JSON.stringify(bad));
+  }
+  assert.deepStrictEqual(checks(state({ ...small(), ghUser: "" })), [0, ok]);
+});

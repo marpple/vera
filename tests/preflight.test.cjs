@@ -151,7 +151,7 @@ test("the hub's own account cannot do the work: one missing line that names the 
   const login = /^missing: gh is not logged in to github\.com — run: gh auth login --hostname github\.com$/;
   const remote = /^missing: this folder has no GitHub remote that gh can use \(.+\) — /;
   // `gh auth switch` is only in gh 2.40 and newer, so no line sends the developer to it.
-  const access = /^missing: the gh account has no access to this repo \(.+\) — give it access, or log in to an account that has it: gh auth login$/;
+  const access = /^missing: the gh account has no access to this repo \(.+\) — give it access, or see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and the hub uses that account without switching gh; or log in to an account that has it: gh auth login$/;
   const app = /^missing: the token gh uses belongs to an app, not to a person — log in as yourself: gh auth login$/;
   const cases = [
     ["no login", { repo: fail(4, "Welcome to GitHub CLI!", "", "To authenticate, please run gh auth login.") }, /^missing: gh is not logged in — run: gh auth login$/],
@@ -199,7 +199,7 @@ test("gh's token comes from the environment: names the variable, never its value
     [{ user: fail(1, app) }, { GITHUB_TOKEN: "hush2", GH_ENTERPRISE_TOKEN: "hush3" }, `missing: the token gh uses belongs to an app, not to a person — ${again("GITHUB_TOKEN")}log in as yourself: gh auth login`],
     // The first question fails before the host is known: every variable that is set is named, and none is guessed.
     [{ repo: fail(1, app) }, { GH_TOKEN: "hush1", GH_ENTERPRISE_TOKEN: "hush3" }, `missing: the token gh uses belongs to an app, not to a person — ${again("GH_TOKEN and GH_ENTERPRISE_TOKEN")}log in as yourself: gh auth login`],
-    [{ repo: fail(1, "GraphQL: Could not resolve to a Repository with the name acme/app. (repository)") }, { GITHUB_ENTERPRISE_TOKEN: "hush4" }, `missing: the gh account has no access to this repo (GraphQL: Could not resolve to a Repository with the name acme/app. (repository)) — give it access, or ${again("GITHUB_ENTERPRISE_TOKEN")}log in to an account that has it: gh auth login`],
+    [{ repo: fail(1, "GraphQL: Could not resolve to a Repository with the name acme/app. (repository)") }, { GITHUB_ENTERPRISE_TOKEN: "hush4" }, `missing: the gh account has no access to this repo (GraphQL: Could not resolve to a Repository with the name acme/app. (repository)) — give it access, or see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and the hub uses that account without switching gh; or ${again("GITHUB_ENTERPRISE_TOKEN")}log in to an account that has it: gh auth login`],
   ];
   for (const [parts, env, line] of cases) assert.deepStrictEqual(run({ gh: gh(parts) }, env).lines, [line]);
 });

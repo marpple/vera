@@ -20,6 +20,8 @@
 //   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
 //     stop-list steps, a walkthrough without reviewedDiff or reviewHead, a merge approval without head;
 //   - a merge approval whose mergeAsked is not the item's head: a click cannot be told from one before your message;
+//   - a ghUser: the gh account this hub asks GitHub as, which a resumed hub has to use again (references/start.md,
+//     "Another gh account"), or a value that is no login;
 //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
 //     that does not start with window.HUB_STATE = {;
@@ -136,6 +138,12 @@ function standing(S, src) {
   const out = [], objs = v => list(v).filter(isObj), T = topFields(src, ["closed", "hubWorktree"]);
   for (const k of ["closed", "hubWorktree"]) {
     if (T[k] !== S[k]) out.push(`warn: ${k}: the compaction hook reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
+  }
+  // The hub's own commands do not read state.js: a hub that resumes is told again which account they ask as.
+  if (S.ghUser !== undefined && S.ghUser !== null && S.ghUser !== "") {
+    out.push(typeof S.ghUser === "string" && /^[A-Za-z0-9](?:[-_]?[A-Za-z0-9]){0,38}$/.test(S.ghUser)
+      ? `warn: ghUser: this hub asks GitHub as ${S.ghUser}, not as gh's active account: run preflight.cjs with --gh-user ${S.ghUser}, and start each gh command of yours with its token (references/start.md, "Another gh account")`
+      : `warn: ghUser: it is ${show(S.ghUser)}, not a GitHub login: name an account that gh auth status lists`);
   }
   const live = new Set(objs(S.workers).filter(w => w.tone !== "done").map(w => String(w.item)));
   const own = new Set(objs(S.lanes).filter(lane => lane.countsAsPr).flatMap(lane => objs(lane.items))); // another owner's item has no merge row

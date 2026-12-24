@@ -16,6 +16,7 @@ window.HUB_STATE = {
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
   // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.
   repo: "acme/app",          // GitHub owner/name: sync.cjs runs `gh pr view --repo` with it
+  // ghUser: only when the repo belongs to another account than gh's active one: that account's login, never a token. sync.cjs and mergecheck.cjs ask GitHub as it (references/start.md, "Another gh account").
   baseBranch: "main",        // the branch this hub's pull requests merge into (references/start.md, "The base branch"); absent or no text = "main"
   runId: "run_xxxxxxxx",     // bookkeeping for resume
   hubWorktree: "",           // the parent workspace in Orca's sidebar, the hub's own or the repo's main one ("" until references/start.md step 5): workers are its children

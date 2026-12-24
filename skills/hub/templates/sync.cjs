@@ -66,9 +66,9 @@ const iso = ms => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : 
 const arr = x => Array.isArray(x) ? x : [];
 const rows = x => arr(x).filter(e => e && typeof e === "object"); // a list from a CLI: one bad entry must not stop the cycle
 
-function run(cmd, args) {
+function run(cmd, args, env) {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { encoding: "utf8", timeout: 25000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { encoding: "utf8", timeout: 25000, maxBuffer: 64 * 1024 * 1024, ...(env ? { env } : {}) }, (err, stdout, stderr) => {
       if (err) { err.stderr = stderr; return reject(err); }
       try { resolve(JSON.parse(stdout)); } catch (e) { reject(e); }
     });
@@ -987,10 +987,10 @@ async function syncPrs(S, errors) {
       const repo = i.repo || S.repo; // an item may live in another repo than the hub's
       if (repo) args.push("--repo", repo);
       args.push("--json", "state,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid");
-      const p = await run("gh", args);
+      const p = await gh(args, S, repo);
       out[i.id] = { at, pr: i.pr, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
     } catch (e) {
-      errors.push(errLine(`gh pr view ${i.pr} (${i.id})`, e));
+      errors.push(e.ghSaid ? `gh pr view ${i.pr} (${i.id}): ${flat(e.message, 200)}` : errLine(`gh pr view ${i.pr} (${i.id})`, e));
       // The last answer, marked: the page shows it muted with the time it was read, where a missing entry would only drop the CI pill.
       const last = lastPr(i);
       if (last) out[i.id] = { ...last, stale: true };
@@ -1049,6 +1049,63 @@ async function syncOnce(withGh) {
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
   return S;
+}
+
+// The gh account of this hub. gh asks GitHub as its active account, which cannot see every repo: a hub whose repo belongs to
+// another account names that login as `ghUser` in state.js. This sync was started once, detached, with the environment of
+// that moment, so it reads the name from state.js in every cycle: a start, a resume and a restart all use the same account.
+// It asks gh for that account's token and passes it to its own gh calls in their environment, and nowhere else: not in an
+// argument, a file, or a line of `errors`. It never switches the active account, which every other session of the machine uses.
+const GH_LOGIN = /^[A-Za-z0-9](?:[-_]?[A-Za-z0-9]){0,38}$/, GH_HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;
+const GH_TOKENS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"], GH_TOKEN_MS = 5 * 60000;
+const ghTokens = new Map(); // "<host> <login>" → { token, at }, in memory only
+// The host of a repo written as [HOST/]OWNER/NAME: without one, the host gh itself asks (GH_HOST where it is set, else github.com).
+// And the variable whose token gh uses for that host (preflight.cjs, tokenVariables).
+const ghHost = repo => { const p = String(repo || "").split("/"), named = p.length === 3 ? p[0] : process.env.GH_HOST || ""; return GH_HOST.test(named) ? named.toLowerCase() : "github.com"; };
+const ghTokenVar = host => host === "github.com" || host.endsWith(".ghe.com") ? "GH_TOKEN" : "GH_ENTERPRISE_TOKEN";
+const ghBare = () => { const env = { ...process.env }; for (const k of GH_TOKENS) delete env[k]; return env; };
+// What gh says when the account in use may not read the repo, or is not who it says: the cases another login answers. A rate
+// limit is none of them, though GitHub answers it with 403 too: gh's own line stands then.
+const ghDenied = e => { const said = String(e && e.stderr || ""); return !/rate limit/i.test(said) && /Could not resolve to a Repository|HTTP 40[13]|Bad credentials|SAML|Resource not accessible|Resource protected by organization/.test(said); };
+// An error of this sync's own words: errLine prints `stderr` first, so nothing gh said stands beside them.
+const ghSays = why => Object.assign(new Error(why), { stderr: why, ghSaid: true });
+function ghToken(user, host, fresh) {
+  const key = `${host} ${user}`, had = ghTokens.get(key);
+  if (had && !fresh && Date.now() - had.at < GH_TOKEN_MS) return Promise.resolve(had.token);
+  ghTokens.delete(key);
+  return new Promise((resolve, reject) => {
+    // Without the token variables: with one set, gh answers with it for every account.
+    execFile("gh", ["auth", "token", "--hostname", host, "--user", user], { encoding: "utf8", timeout: 25000, env: ghBare() }, (err, stdout, stderr) => {
+      const token = err ? "" : String(stdout).trim();
+      if (token) { ghTokens.set(key, { token, at: Date.now() }); return resolve(token); }
+      if (err && err.code === "ENOENT") return reject(ghSays("gh is not installed"));
+      if (err && err.killed) return reject(ghSays("gh auth token gave no answer within 25 s"));
+      if (/unknown flag: --user/.test(String(stderr))) return reject(ghSays("this gh cannot name an account (gh auth token --user came with gh 2.40): update gh"));
+      reject(ghSays(`the gh account ${user} (ghUser in state.js) is not logged in on ${host}: gh auth login, or name one that gh auth status lists`));
+    });
+  });
+}
+// One gh call of this hub, as the account state.js names, or as gh's active one when it names none.
+async function gh(args, S, repo) {
+  const user = S.ghUser, where = repo ? String(repo) : "this repo";
+  if (user === undefined || user === null || user === "") {
+    try { return await run("gh", args); }
+    catch (e) { throw ghDenied(e) ? ghSays(`the active gh account cannot see ${where}: gh auth status lists the accounts; name one that can as ghUser in state.js`) : e; }
+  }
+  if (typeof user !== "string" || !GH_LOGIN.test(user)) throw ghSays("ghUser in state.js is not a GitHub login: name an account that gh auth status lists");
+  const host = ghHost(repo);
+  for (const fresh of [false, true]) {
+    const token = await ghToken(user, host, fresh);
+    try { return await run("gh", args, { ...ghBare(), [ghTokenVar(host)]: token }); }
+    catch (e) {
+      // A token that GitHub no longer takes may be one gh has renewed since: ask once more, then say it.
+      if (!fresh && /HTTP 401|Bad credentials/.test(String(e.stderr || ""))) continue;
+      if (ghDenied(e)) throw ghSays(`the gh account ${user} (ghUser in state.js) cannot see ${where}: check it with gh auth status, or name another`);
+      if (e.stderr) e.stderr = String(e.stderr).split(token).join("***");
+      if (e.message) e.message = String(e.message).split(token).join("***");
+      throw e;
+    }
+  }
 }
 
 function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } }

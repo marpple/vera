@@ -150,6 +150,16 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .identity b { display: block; color: var(--clay); font-size: 13px; font-weight: 800; letter-spacing: 0; line-height: 1.4; margin-bottom: 2px; }
 .next { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 800; text-decoration: none; color: var(--bad); }
 .next b, .mini .todo { flex: none; background: var(--bad); color: var(--on-solid); font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: var(--r-ctl); text-decoration: none; }
+/* With no to-do that place would stand empty: it then says what the run is at and what comes after, on a line as high as .next, so a to-do that comes or goes does not move the header. */
+.hnow { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 11px; min-height: calc(15px * 1.55 + 12px); display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 23px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.hnow .k { flex: none; font-size: 11px; font-weight: 800; color: var(--text-3); } .hnow .k.on { color: var(--clay); }
+.hnow .id { flex: none; padding-top: 3px; font: bold 20px/20px var(--display); letter-spacing: .02em; color: var(--text); } .hnow .id a { color: inherit; text-decoration: none; } .hnow .id a:hover, .hnow .id a:focus-visible { color: var(--clay); }
+.hnow .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .hnow .w.on { flex: none; color: var(--text); font-weight: 600; } .hnow .w.on small { margin-left: 5px; font-size: 12px; font-weight: 600; line-height: 1; color: var(--text-3); }
+.hnow .arr { flex: none; width: 16px; height: 10px; fill: none; stroke: var(--perf); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hnow .dot { flex: none; position: relative; width: 8px; height: 8px; margin: 0 2px; border-radius: 50%; background: var(--good); } .hnow .dot.rest { background: none; box-shadow: inset 0 0 0 2px var(--text-3); }
+.hnow .end { flex: none; margin-left: auto; padding-left: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); } .hnow .end b { color: var(--text-2); font-weight: 600; }
+.hnow .load { display: inline-flex; gap: 2px; } .hnow .load i { width: 6px; height: 10px; box-shadow: inset 0 0 0 1px var(--perf); } .hnow .load i.on { background: var(--clay); box-shadow: none; }
+@media (max-width: 600px) { .hnow .load { display: none; } } @media (max-width: 460px) { .hnow .end, .hnow .w:not(.on) { display: none; } }
 /* the signal moves once for each new reading of the sync, stands still between them, and is struck through when they stop */
 .radar { flex: none; width: 22px; height: 19px; fill: none; stroke: var(--good); stroke-width: 2.2; stroke-linecap: round; }
 .radar circle { fill: var(--good); stroke: none; } .radar .w1, .radar .w2 { opacity: .3; } .radar .cut { display: none; }
@@ -197,6 +207,8 @@ ol.todo .stub { width: var(--col); padding: 16px 2px; background: var(--idle-bg)
 ol.todo .request-body { padding: 14px 12px; }
 ol.todo .stub b { display: inline-block; vertical-align: top; font: inherit; line-height: 36px; white-space: nowrap; } /* every id in one size; fitIds shrinks one that is wider than its column */
 ol.todo .stub small { display: block; font: 600 11px/1.4 var(--sans); margin-top: 6px; }
+/* A question says what it is by its id and its text: the word under the id is left out, by the mark its text carries. */
+ol.todo li:has(.q > .ask-q) .stub small { display: none; }
 ol.todo li:first-child { background: var(--text); color: var(--bg); }
 ol.todo li:first-child .stub { background: var(--bad); }
 ol.todo li:first-child :is(a,.how) { color: inherit; }
@@ -338,6 +350,9 @@ ol.todo .opts:has(button) { display: grid; gap: 0; border: 1.5px solid var(--edg
 ol.todo .opts > button.opt { border: 0; border-radius: 0; padding: 9px 12px; counter-increment: o; }
 ol.todo .opts > button.opt + button.opt { border-top: 1px solid var(--edge); }
 ol.todo .opts > button.opt::before { content: counter(o, upper-alpha); flex: none; width: 20px; height: 20px; display: grid; place-items: center; border: 1.5px solid currentColor; border-radius: var(--r-ctl); font: 800 11px/1 var(--sans); }
+/* the last button chooses nothing: it asks the hub to explain the question. So it has a mark in place of a letter, and the tone of what is being looked at, set apart from the options */
+ol.todo .opts > button.opt.unsure { --ask: color-mix(in srgb, var(--check) 62%, var(--ink)); background: color-mix(in srgb, var(--check) 20%, transparent); } ol.todo .opts > button.opt.unsure::before { content: "?"; border-color: var(--ask); background: var(--ask); color: var(--field); }
+ol.todo .opts > button.opt.unsure:hover, ol.todo .opts > button.opt.unsure:focus-visible { background: color-mix(in srgb, var(--check) 32%, transparent); }
 ol.todo form.say { position: relative; }
 ol.todo form.say textarea { flex: 1; min-width: 0; display: block; min-height: 62px; max-height: 220px; resize: none; overflow-y: auto; line-height: 1.5; padding: 9px 52px 9px 12px; }
 /* Send stands in the field's own corner, so the field and its button read as one control. */
@@ -349,6 +364,17 @@ ol.todo form.say button.opt, ol.todo form.say button.opt:hover { background: var
 ol.todo form.say button.opt:hover { opacity: .85; }
 ol.todo .how { font-size: 12px; line-height: 1.5; color: var(--mute); }
 ol.todo .how .tail { display: block; margin-top: 2px; font-weight: 600; color: var(--ink); }
+/* An answer that is out: the card is a ticket that was punched. Its stub leaves the tone of what waits for the developer for the one of the hub at work, with a mark
+   (sent; a question to explain it again; saved, but the hub not told yet) and a notch on its edge. The question steps back, and the answer stands in its place over a tear line. */
+ol.todo li:has(.sent:not(.fail)) { --mark: var(--on-solid); --mark-bg: var(--clay); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12.5l5.5 5.5L20 6.5'/%3E%3C/svg%3E"); }
+ol.todo li:has(.sent[data-as=late]) { --mark: var(--on-amber); --mark-bg: var(--amber); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
+ol.todo li:has(.sent[data-as=ask]) { --mark: var(--on-solid); --mark-bg: var(--check); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 9a3.5 3.5 0 1 1 5.3 3c-1.1.7-1.8 1.4-1.8 2.8M12 19.5h.01'/%3E%3C/svg%3E"); }
+ol.todo li:has(.sent:not(.fail)) .stub { position: relative; background: var(--mark-bg); color: var(--mark); }
+ol.todo li:has(.sent:not(.fail)) .stub::before { content: ""; position: absolute; left: -7px; top: calc(50% - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
+ol.todo li:has(.sent:not(.fail)) .stub::after { content: ""; display: block; width: 26px; height: 26px; margin: 8px auto 0; background: currentColor; -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
+ol.todo li:has(.sent:not(.fail)) .q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; font-weight: 400; line-height: 1.5; letter-spacing: 0; color: var(--mute); }
+ol.todo .sent:not(.fail) { border: 0; border-radius: 0; background: none; padding: 0; font-size: 16px; font-weight: 800; line-height: 1.4; letter-spacing: -.01em; color: var(--ink); }
+ol.todo li:has(.sent:not(.fail)) .how { margin-inline: calc(-1 * var(--pad)); padding: 10px var(--pad) 0; border-top: 1px dashed var(--edge); }
 /* An answer on its way, until its row says that it was sent: the option that was pressed is filled, the others step back, and the card
    has a line at its foot. The recommended option has the colour of the fill already, so it turns dark, with that colour as its edge. The first card is light: its
    line is dark, and stands off the edge, where the dark page would swallow it. */
@@ -450,6 +476,8 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
   .node.chg > .st { animation: m-band var(--t4) var(--ease); }
   .node.chg > .st::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--s) 40%, transparent), transparent); transform: translateX(-100%); animation: m-sweep 700ms var(--ease); }
   .node.chg .sk { animation: m-rise var(--t3) var(--ease); }
+  /* the header's line: the mark of the item in progress beats, as that of an agent at work does */
+  .hnow .dot:not(.rest)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--good); animation: wn-ping 1.6s var(--ease) infinite; }
   .rail i.new { animation: m-pop var(--t3) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 90ms); }
   @keyframes m-band { from { background: color-mix(in srgb, var(--from) 16%, var(--card)); box-shadow: inset 0 2px 0 var(--from); } }
   @keyframes m-sweep { to { transform: translateX(100%); } } @keyframes m-rise { from { opacity: 0; transform: translateY(6px); } }
@@ -463,6 +491,9 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
   /* an answer on its way: the fill runs over the option, and the line under the card */
   ol.todo button.opt { transition: background var(--t1), border-color var(--t1), color var(--t1), opacity var(--t2), transform var(--t1); }
   ol.todo .opts > button.opt::after { transition: transform var(--t3) var(--ease); }
+  /* an answer just sent: the stub turns over, its notch is punched and its mark is drawn */
+  ol.todo li:has(.sent.in) .stub { animation: m-flip 380ms var(--ease); } ol.todo li:has(.sent.in) .stub::before { animation: m-punch var(--t3) var(--ease) 220ms backwards; } ol.todo li:has(.sent.in) .stub::after { animation: m-mark 520ms var(--ease) 200ms backwards; }
+  @keyframes m-flip { 50% { transform: rotateY(90deg); } } @keyframes m-punch { from { transform: scale(0); } } @keyframes m-mark { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
   ol.todo li.busy::after { background: linear-gradient(90deg, transparent, currentColor, transparent) 0 0 / 40% 100% no-repeat; animation: m-busy 900ms linear infinite; }
   ol.todo .sent.in { animation: m-rise var(--t3) var(--ease); }
   /* the mark of a newer version comes down once, and its note rises */
@@ -502,12 +533,14 @@ const L10N = {
     st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
     stage: { todo: "대기", active: "작업 중", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
     msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
+    hnNow: "지금", hnNext: "다음", hnAfter: id => `${id} 다음에 시작`, hnNone: "대기 중인 항목 없음", hnLoad: "동시 작업",
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
     onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
     waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
     walkLink: "워크스루", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
     justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
     waitReason: r => `입력 대기: ${r}`, wait: "입력 대기", waitMin: m => `입력 대기 ${m}분`,
+    ansExplain: "잘 모르겠음. 더 자세히 쉽게 설명해줘",
     kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", nextDec: "결정해야 할 것", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
     waitText: (id, w) => `작업자 ${id} 가 터미널에서 답을 기다립니다 (${w}).`, waitHow: "Orca 사이드바에서 그 작업자를 열어 답합니다.", waitHowApp: "앱 사이드바에서 그 작업자 세션을 열어 답합니다.",
     ansOk: "승인", mergeChanged: "워크스루를 승인한 뒤에 코드가 바뀌었습니다. 바뀐 내용은 워크스루에서 확인합니다.",
@@ -556,12 +589,14 @@ const L10N = {
     st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
     stage: { todo: "Waiting", active: "Working", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
     msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
+    hnNow: "Now", hnNext: "Next", hnAfter: id => `after ${id}`, hnNone: "Nothing else waits", hnLoad: "Workers",
     dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
     onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
     waitsInput: "Waiting for input", waitsMerge: "Waiting for merge OK", needWalk: "Needs walkthrough", needReview: "Needs review",
     walkLink: "Walkthrough", openPr: "Open PR", specLink: "Task spec", specDoc: "Feature spec", protocolDoc: "Worker protocol",
     justNow: "just now", minAgo: m => `${m} min ago`, hAgo: (h, m) => `${h} h ${m} min ago`,
     waitReason: r => `Waiting for input: ${r}`, wait: "Waiting for input", waitMin: m => `Waiting for input ${m} min`,
+    ansExplain: "Not sure. Explain it more simply",
     kWait: "Input", kNeed: "Your task", kDec: "Decision", nextDec: "Decision to make", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
     waitText: (id, w) => `Worker ${id} waits for an answer in its terminal (${w}).`, waitHow: "Open that worker in the Orca sidebar and answer.", waitHowApp: "Open that worker's session in the app sidebar and answer.",
     ansOk: "Approve", mergeChanged: "The code changed after you approved the walkthrough: the walkthrough lists what changed.",
@@ -801,17 +836,20 @@ function render() {
   // The answer controls of one row, null without a live sync. buttons: [{ html, rec, label, body }]; say: the text field's label.
   const canAnswer = !!answerAt() && !stale && !liveMissing && !stateBroken && !S.closed;
   ACTS = [];
-  const answer = (kind, ref, { buttons = [], say = "", extra = {} }) => {
+  const answerOf = (kind, ref, { buttons = [], say = "", extra = {} }) => {
     if (!canAnswer) return null;
     const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === JSON.stringify(extra) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
     const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit);
     const sent = live || mine;
-    if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
+    if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
-    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
+    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : b.unsure ? "unsure" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
       more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
         + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? failLine(key) : ""), how: "" };
   };
+  // What the card of an answer that is out shows on its stub: a clock when the hub was not told yet, a question mark when the answer asks it to explain, where the page has that button.
+  const answer = (...a) => { const r = answerOf(...a), head = '<div class="sent" role="status">', as = r && r.opts.startsWith(head) && (r.how === T.ansLate ? "late" : T.ansExplain && [" · ", "</div>"].some(end => r.opts.startsWith(head + T.ansSent(T.ansExplain, "") + end)) ? "ask" : "");
+    return as ? { ...r, opts: r.opts.replace('role="status">', `role="status" data-as="${as}">`) } : r; };
   const one = (label, body = {}) => [{ html: esc(label), label, body }];
   // The held item whose change waits for its commit (CODE-<item>): as for a walkthrough and a merge, only the chat lifts the hold.
   const heldCode = d => S.lanes.flatMap(l => l.items).find(i => i.hold && d.id === "CODE-" + i.id);
@@ -819,10 +857,10 @@ function render() {
   const todo = [
     ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: S.runtime === "claude-app" ? T.waitHowApp : T.waitHow })),
     ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => n.text).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
-    ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
+    ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
-      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })) }) : null })),
+      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough, diff: i.reviewedDiff }) }) : null })),
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
@@ -1064,7 +1102,18 @@ function render() {
   const facts = `<div class="facts">${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener">${GH}${esc(S.repo)}</a>` : ""}${ran ? `<span title="${T.startedL}">${WATCH}<b>${two(began.getMonth() + 1)}/${two(began.getDate())} ${two(began.getHours())}:${two(began.getMinutes())}</b></span>` : ""}<span title="${esc(T.levelTip[SHOWN] || T.levelL)}">${GAUGE}${T.levelL} <b>${T.levelName[SHOWN]}</b></span>${branch ? `<span title="${T.branchL}">${BRANCH}<b>${esc(branch)}</b></span>` : ""}</div>`;
   const sinceFig = ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "";
   const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
-  const next = todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 9 ? esc(first.id) + " · " : ""}${first?.kind === T.kDec ? T.nextDec : first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : "";
+  // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
+  // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
+  // At its end, the items with a worker at work against the limit, one mark each.
+  const hnAt = prs.filter(i => i.status !== "blocked" && !i.hold && !["todo", "merged"].includes(stageOf(i))), hnIdle = new Set(prs.filter(i => i.status !== "blocked" && stageOf(i) === "todo").map(i => String(i.id)));
+  const hnQueue = own.flatMap(l => l.items.map((i, k) => ({ i, before: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].map(String) }))).filter(q => hnIdle.has(String(q.i.id)) && !q.i.hold);
+  const hnNext = hnQueue.find(q => !q.before.some(id => hnIdle.has(id))), hnWhy = hnNext && (String(hnNext.i.ext || "").trim() || (b => b ? T.hnAfter(b) : "")(hnNext.before.filter(id => hnAt.some(i => String(i.id) === id)).pop()));
+  const hnUsed = new Set([...S.workers.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(NEW).filter(atWork)]).size, hnCap = Number(S.workerCap) > 0 ? Math.floor(Number(S.workerCap)) : 0;
+  const hnow = S.closed || allMerged || !(hnAt.length || hnNext) ? "" : `<div class="hnow"><i class="dot${hnAt.length ? "" : " rest"}" aria-hidden="true"></i>`
+    + (hnAt.length ? `<span class="k on">${T.hnNow}</span><b class="id">${jump(hnAt[0].id)}</b><span class="w on">${T.stage[stageOf(hnAt[0])]}${hnAt.length > 1 ? `<small title="${esc(hnAt.slice(1).map(i => i.id).join(", "))}">+${hnAt.length - 1}</small>` : ""}</span>` : "")
+    + (hnNext ? `${hnAt.length ? '<svg class="arr" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h13M10 1l4 4-4 4"/></svg>' : ""}<span class="k">${T.hnNext}</span><b class="id">${jump(hnNext.i.id)}</b><span class="w" title="${esc(hnWhy)}">${esc(hnWhy)}</span>` : hnIdle.size ? "" : `<span class="w">${T.hnNone}</span>`)
+    + (hnCap ? `<span class="end">${T.hnLoad} <b>${esc(hnUsed)}/${esc(hnCap)}</b>${hnCap <= 8 ? `<span class="load" aria-hidden="true">${Array.from({ length: hnCap }, (_, k) => `<i${k < hnUsed ? ' class="on"' : ""}></i>`).join("")}</span>` : ""}</span>` : "") + "</div>";
+  const next = todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 9 ? esc(first.id) + " · " : ""}${first?.kind === T.kDec ? T.nextDec : first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : hnow;
   // What a button opens is always drawn, closed or open, so a press only has to let it grow.
   const unfold = (key, html) => `<div class="unfold${OPEN[key] ? " open" : ""}" id="${key}"><div>${html}</div></div>`;
   const docs = key => [`<button type="button" class="docs" data-open="${key}" aria-expanded="${!!OPEN[key]}" aria-controls="${key}" aria-label="${esc(T.docsH(refs.length))}: ${esc(T.docsTip)}" title="${esc(T.docsTip)}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 2h10l5 5v15H5zM14 2v6h6M8 13h8M8 17h6"/></svg>${T.docsH(refs.length)}</button>`,

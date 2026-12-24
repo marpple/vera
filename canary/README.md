@@ -2,6 +2,11 @@
 
 A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests today; the dashboard tickets and the interactive walkthroughs it tested before are in Stable.
 `to-top` puts a button at the bottom right of a long dashboard or walkthrough that leads back to the top, its edge filled as far as the page was scrolled.
+`close-on-approve` counts three seconds down after you approve a round or a merge in the walkthrough page, then closes that tab, as Plannotator's page does; the hub has the approval before the count starts, and Escape or **Keep it open** keeps the tab.
+`question-card` shows the id of a question once on its to-do card, on the stub, and starts the card's text with the question itself.
+`explain-option` ends the answer buttons of a decision with **Not sure. Explain it more simply**: it chooses nothing, and the hub explains in the chat what is asked, what each option costs and why it recommends one, then the row takes your choice again.
+`sent-ticket` shows an answer that is out as a punched ticket: the stub changes its tone and takes a mark (sent, a question to explain it, or saved but not told yet), and the answer stands in place of the options.
+`header-now` fills the foot of the dashboard's header while there is no to-do: the item in progress, the next one to start and why it waits, and the workers at work.
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
