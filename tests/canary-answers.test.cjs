@@ -82,7 +82,7 @@ async function openPage(h, file, search = "", edit = x => x) {
   const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<b>${id}</b><small>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
-    click: (id, button) => { const [, ans, opt] = row(id).match(/data-ans="(\d+)" data-opt="(\d+)"/); fire("click", "button[data-ans][data-opt]", { ...button, dataset: { ans, opt } }); return settle(); },
+    click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
     send: (id, value, form) => { fire("submit", "form.say[data-ans]", { ...form, dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); return settle(); },
     approve: async () => { fire("click", "button", { dataset: { review: "proceed" }, closest: () => null }); await parts.composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); return parts.composer.querySelector("[role=alert]").textContent; } };
 }
@@ -139,7 +139,7 @@ test("for a second after a refusal every answer control is shut and looks it, al
   assert.doesNotMatch(page.parts.app.innerHTML, /<button[^>]* class="opt[^>]* disabled/, "drawn open again");
 });
 
-// The second ran from the refusal: a read that took longer drew the new change with live buttons, and the next click approved it.
+// Both controls had the class that marks an answer on its way, and a refusal took it from them: they lost their look until the next draw.
 test("a refused answer takes no class from the id and the title of a card, which open the worker's session", async t => {
   const at = unit => { const s = changes(change(2, unit)); s.workers = [{ item: "N2", tone: "active", state: "At it", path: "/w/n2" }]; return s; }, h = await hub(t, at(1)), page = await openPage(h, "dashboard.html"), stripped = [];
   let asked = 0;
@@ -151,6 +151,7 @@ test("a refused answer takes no class from the id and the title of a card, which
   assert.deepStrictEqual([asked, stripped], [1, []]);
 });
 
+// The second ran from the refusal: a read that took longer drew the new change with live buttons, and the next click approved it.
 test("the controls stay shut while a refusal's redraw is read, and open again when that read fails or never ends", { timeout: 30000 }, async t => {
   const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html"), old = [{ disabled: false }];
   const shown = parts => [...parts.app.innerHTML.matchAll(/<button (?:type="button" )?class="opt[^>]*>/g)].map(m => / disabled/.test(m[0]));
@@ -179,11 +180,30 @@ test("the controls stay shut while a refusal's redraw is read, and open again wh
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.unit]), [["CODE-N2", 4]]);
 });
 
+// An element that keeps its classes, and a to-do's row as it was drawn, which takes what the page puts above its last line.
+const marked = more => { const has = new Set(); return { has, classList: { add: c => has.add(c), remove: (...c) => c.forEach(x => has.delete(x)) }, ...more }; };
+const drawnRow = html => marked({ html, querySelector(q) {
+  const at = this.html.lastIndexOf('<div class="how">'), fail = /<div class="sent fail"[^>]*>[^<]*<\/div>/;
+  return q === ".request-body" ? { lastElementChild: { insertAdjacentHTML: (_, x) => { this.html = this.html.slice(0, at) + x + this.html.slice(at); } } } : q === ".sent.fail" && fail.test(this.html) ? { remove: () => { this.html = this.html.replace(fail, ""); } } : null;
+} });
+const reasons = html => [...html.matchAll(/<div class="sent fail" role="alert">([^<]*)</g)].map(m => m[1]);
+
+// The mark was set before the page knew whether it had anywhere to post to.
+test("an answer that is not posted leaves no mark, and its button stays free", async t => {
+  const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html");
+  const li = drawnRow(page.row("CODE-N2")), button = marked({ closest: () => li }), form = marked({ closest: () => li }), marks = () => [...button.has, ...form.has, ...li.has];
+  let posts = 0;
+  Object.assign(page.ctx, { matchMedia: () => ({ matches: false }), fetch: async () => { posts++; throw Error("refused"); } });
+  vm.runInContext("L = null", page.ctx); // the sync went while a text in use held the redraw, so the controls still stand there
+  await page.click("CODE-N2", button);
+  await page.send("CODE-N3", "Rename the helper", form);
+  assert.deepStrictEqual([marks(), posts, !!button.disabled], [[], 0, false]);
+});
+
 // The page marks an answer as on its way until its row is drawn again. A refused one kept the mark when no redraw came, beside controls that were open again.
-test("a refused answer is not shown as on its way once its row could have been drawn again", async t => {
+test("a refused answer is not shown as on its way once its row could have been drawn again, and its row says why, once", async t => {
   const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html"), old = [{ disabled: false }];
-  const marked = more => { const has = new Set(); return { has, classList: { add: c => has.add(c), remove: (...c) => c.forEach(x => has.delete(x)) }, ...more }; };
-  const li = marked(), button = marked({ closest: () => li }), marks = () => [...button.has, ...li.has];
+  const li = drawnRow(page.row("CODE-N2").replace('<div class="how">', x => '<div class="sent fail" role="alert">An older reason</div>' + x)), button = marked({ closest: () => li }), marks = () => [...button.has, ...li.has];
   page.parts.app.querySelectorAll = q => q === "button.opt" ? old : q === ".go, .busy" ? [button, li] : [];
   page.ctx.matchMedia = () => ({ matches: false }); // no wish for less motion
   h.write(changes(change(2, 2), change(3, 1)));
@@ -199,6 +219,58 @@ test("a refused answer is not shown as on its way once its row could have been d
   assert.match(page.row("CODE-N2"), /Change 1</, "the text they began holds the redraw");
   assert.deepStrictEqual(h.feedback(), [], "refused");
   assert.deepStrictEqual(marks(), []);
+  assert.match(reasons(li.html).join("|"), /^This to-do just changed[^|]*$/, "in place of the older one");
+  page.ctx.document.activeElement = null;
+  await page.cycle();
+  assert.match(page.row("CODE-N2"), /Change 2</);
+  assert.deepStrictEqual(reasons(page.row("CODE-N2")), reasons(li.html), "and so does the row drawn after it");
+});
+
+// The page reads its files every five seconds: a redraw while an answer was out drew its row as if nothing had been pressed. The table:
+// what stands in the row when the reply comes, by the reply. The mark is for the control that sends what was sent, the reason for the row.
+test("an answer that is out keeps its mark through a redraw, on what was sent only, and its row says why it was refused", async t => {
+  let answer, lis = {}, el = null, n = 0; // lis: the rows of this drawing that the page asked for; el: the control
+  const at = (unit, head = "d4e5f6a", round = 1, options = ["Ten", "Twenty"]) => {
+    const s = changes(...(unit ? [change(2, unit), decision({ options })] : []), change(3, 1));
+    if (unit) s.lanes[0].items.push(item("N4", { status: "ready", pr: 41, head }), item("N5", { status: "walk", walkthrough: `N5-w${round}`, reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" }));
+    return { ...s, summary: [String(++n)] };
+  };
+  const h = await hub(t, at(1)), press = () => marked({ closest: () => drawnRow("") });
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  for (const round of [1, 2]) fs.writeFileSync(path.join(h.dir, "walkthroughs", `N5-w${round}.js`), `window.HUB_WALK = ${JSON.stringify({ item: "N5", round, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  await until("live.js to name the round", () => h.live()?.walkReady?.length);
+  const page = await openPage(h, "dashboard.html"), run = code => vm.runInContext(code, page.ctx);
+  page.ctx.fetch = () => new Promise(r => { answer = r; });
+  page.parts.app.querySelector = q => {
+    const [, kind, control] = /^(button|form\.say|)\[(data-ans=.*)\]$/.exec(q) || [], id = control && ["CODE-N2", "CODE-N3", "K1", "N4", "N5"].find(x => page.row(x).includes(control.replace("][", " ")));
+    if (!id) return null;
+    const li = lis[id] ||= drawnRow(page.row(id));
+    return el = marked({ said: [id, kind, (/opt="(\d)/.exec(q) || [])[1]], closest: () => li });
+  };
+  const drawn = () => [el, ...Object.values(lis)].filter(Boolean), marks = () => drawn().flatMap(x => [...x.has]);
+  page.parts.app.querySelectorAll = q => q === ".go, .busy" ? drawn() : [];
+  const redraw = async (...o) => { lis = {}; el = null; await page.cycle(at(...o)); return marks().length ? [...el.said, ...marks(), !!el.disabled] : null; };
+  const changed = { status: 409, json: async () => ({ why: "changed" }) }, held = ["refused, no redraw", changed, 1];
+  const replies = [["taken", { status: 201 }, 0], ["refused, drawn again", changed, 1], held, ["no answer in time", { then: (_, no) => no(Error("timeout")) }, 1]];
+  for (const [id, opt, ...newer] of [["N5", 0, 1, "d4e5f6a", 2], ["CODE-N2", 0, 2], ["K1", 1, 1, "d4e5f6a", 1, ["Ten", "Thirty"]], ["N4", 0, 1, "aaa1111"]]) // N4 last: without N5 in state.js the sync takes its round from live.js
+    for (const [row, ...o] of [["the same", 1], ["a newer one", ...newer], ...(id === "N4" ? [["none", 0]] : [])])
+      for (const [reply, r, said] of id === "N4" ? replies : [held]) {
+        const why = `${id}, ${row}, ${reply}`, hold = reply === held[0];
+        run("movedAt = 0; for (const o of [SENT, FAIL]) for (const k in o) delete o[k];");
+        await redraw(1);
+        await page.click(id, press(), opt);
+        assert.deepStrictEqual(await redraw(...o), row === "the same" ? [id, "button", String(opt), "go", "busy", true] : null, why);
+        if (hold) { page.type("CODE-N3", "Rename the helper"); page.ctx.document.activeElement.blur = () => {}; } else lis = {}, el = null; // they type on after the refusal took the focus
+        answer(r);
+        await until("the end of the send", () => run("!sending && movedAt < Infinity"));
+        assert.strictEqual(reasons(hold ? Object.values(lis).map(x => x.html).join("") : page.parts.app.innerHTML).length, row === "none" ? 0 : said, why);
+        assert.deepStrictEqual(marks(), [], why);
+        page.ctx.document.activeElement = null;
+        assert.strictEqual(await redraw(1), null, `${why}: over`);
+      }
+  run("movedAt = 0");
+  await page.send("CODE-N3", "Rename the helper", press());
+  assert.deepStrictEqual(await redraw(1), ["CODE-N3", "form.say", undefined, "go", "busy", false]);
 });
 
 test("a change before its commit takes only an answer that carries its number", async t => {

@@ -478,11 +478,28 @@ test("the preview's two pages offer the merge when the newest run of each check 
 
 // The motion of a send must not stand for a send: a mark on an answer that is not posted, or a form that can post twice while it leaves.
 test("the preview pages mark as sent only what is sent, and send it once", () => {
-  assert.match(hub("templates/dashboard.html"), /\n  if \(text && !sending && !shut\(\)\) \{ onItsWay\(form\); sendAnswer\(/, "a text submitted while another answer is sent, or while the page is shut, gets no mark");
+  const page = hub("templates/dashboard.html");
+  assert.match(page, /\n  if \(text && !sending && !shut\(\)\) sendAnswer\(/, "a text submitted while another answer is sent, or while the page is shut, goes nowhere");
+  assert.match(page, /\n  if \(!f \|\| !a \|\| sending\) return;\n  sending = \{[^\n]*\};\n  onItsWay\(el\);\n/, "one check decides whether it is posted and whether it is marked");
+  assert.equal(page.match(/\bonItsWay\(/g).length, 3, "the function, that one call, and a redraw while the answer is out");
   const walk = hub("templates/walkthrough.html");
   assert.match(walk, /\n      if \(sending \|\| shutT\) return;\n/, "the form sends nothing while it leaves");
   assert.match(walk, /setTimeout\(\(\) => \{ shutT = 0; composer\.classList\.remove\("out"\); composer\.close\(\); \}, 120\)/, "and is free again once it is closed");
   assert.match(walk, /if \(shutT\) clearTimeout\(shutT\);\n    shutT = 0; composer\.classList\?\.remove\("out"\);\n    composer\.close\(\); composer\.innerHTML = /, "a form opened while the last one leaves does not leave with it");
+});
+
+// The recommended option was filled with its own colour, the line of the light card got lost at its edge, and with less motion there was no mark.
+test("an answer on its way shows on every card of the preview dashboard, also with less motion", () => {
+  const css = hub("templates/dashboard.html").match(/<style>([\s\S]*?)<\/style>/)[1], [still, moving] = css.split("@media (prefers-reduced-motion: no-preference) {");
+  const of = (sel, prop) => { const body = still.split(sel + " {")[1]; assert.ok(body, `${sel} stands for everyone`); return (body.split("}")[0].match(new RegExp(`(?:^|[ ;])${prop}: ([^;]+);`)) || [])[1]; };
+  const lum = v => { const c = css.match(new RegExp(v.replace(/var\((.*)\)/, "$1") + ": #(\\w{6})"))[1].match(/../g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+  const opt = "ol.todo .opts > button.opt", clay = "var(--clay)", rec = of(opt + ".rec::after", "background"), line = of("ol.todo li:first-child.busy::after", "color");
+  assert.ok(ratio(rec, clay) >= 3, "the fill of the recommended option shows on the option");
+  assert.ok(ratio(of(opt + ".rec.go", "color"), rec) >= 4.5 && ratio(of(opt + ".go", "color"), of(opt + "::after", "background")) >= 4.5, "the words stay readable on the fill");
+  assert.ok(line !== clay && ratio(line, "var(--text)") >= 3 && parseInt(of("ol.todo li:first-child.busy::after", "bottom"), 10) > 0, "the line shows on the light card, apart from the dark page under it");
+  assert.deepEqual([of(opt + ".go::after", "transform"), of("ol.todo li.busy::after", "background"), of("ol.todo li.busy::after", "color")], ["none", "currentColor", clay]);
+  assert.doesNotMatch(moving, /\.go\b|busy::after \{[^}]*(--clay|filter)/, "the block for motion only moves them");
 });
 
 // The dot of a row and the dots of a card looked the same whether the worker ran, waited for a result, or stood still (2026-12-24).
@@ -515,6 +532,7 @@ test("the dot of a worker's row on the preview dashboard says whether it runs, w
   const page = hub("templates/dashboard.html");
   assert.match(page, /\.wn-dot\.run \{ --d: var\(--good\); \} \.wn-dot\.wait \{ --d: var\(--clay\); \}/);
   assert.match(page, /\.wn-dot\.rest \{ background: none; box-shadow: inset 0 0 0 2px var\(--text-3\); \}/, "still: another shape, not only another colour");
+  assert.match(page, /\n\.wn-dot:has\(\+ a\.wn-id\) \{ cursor: pointer; \}/, "the pointer says so too");
   // The dot stands over the row's link, for its tooltip: a click on it follows that link, and does nothing where the row has none.
   let jumps = 0;
   for (const link of [true, false]) await drawPage(quiet({}), { at: before(0), workers: {}, prs: {} }, [], false, { click: { closest: q => q === ".wn-dot" ? { nextElementSibling: { matches: q => q === "a" && link, click: () => { jumps++; } } } : null } });
