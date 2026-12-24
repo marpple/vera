@@ -58,7 +58,7 @@ index 5e644f4..eaa14c6 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 7e81014..b169ace 100644
+index 7e81014..f6dca78 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,60 +6,54 @@
@@ -1162,7 +1162,7 @@ index 7e81014..b169ace 100644
 +  if (!form) return;
 +  e.preventDefault();
 +  const text = form.elements.t.value.trim();
-+  if (text) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); }
++  if (text && !sending) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); } // while another answer is sent this one is not: it must not look as if it were
 +});
 +for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
 +  const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];

@@ -1066,7 +1066,7 @@ document.addEventListener("submit", e => {
   if (!form) return;
   e.preventDefault();
   const text = form.elements.t.value.trim();
-  if (text) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); }
+  if (text && !sending) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); } // while another answer is sent this one is not: it must not look as if it were
 });
 for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];
