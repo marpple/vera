@@ -71,9 +71,9 @@ async function openPage(h, file, search = "", edit = x => x) {
   const on = {}, ticks = [], el = () => { const kids = {}; return { innerHTML: "", textContent: "", querySelector: q => q === "textarea" || q[0] === "." ? null : kids[q] ||= el(), querySelectorAll: () => [], contains: () => false, append() {}, after() {}, close() {}, showModal() {} }; };
   const parts = { app: el(), reviewDock: el(), composer: el() }, listen = (type, fn) => (on[type] ||= []).push(fn);
   parts.app.querySelector = () => null;
-  const ctx = { console, performance, setTimeout, fetch: (...a) => track(fetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
+  const ctx = { console, performance, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), fetch: (...a) => track(fetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
   const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => parts[k] || null, addEventListener: listen,
-    head: { appendChild: s => track(new Promise(setImmediate)).then(() => { try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
+    head: { appendChild: s => track(sleep(ctx.slow || 0)).then(() => { try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
   Object.assign(ctx, { window: ctx, document });
   vm.createContext(ctx);
   vm.runInContext(edit(read("canary", "skills", "hub", "templates", file).match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
@@ -137,6 +137,35 @@ test("for a second after a refusal every answer control is shut and looks it, al
   await page.click("CODE-N3");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option || a.text, a.unit]), [["CODE-N2", "Do not drop the table", 2], ["CODE-N3", "Approve", 1]]);
   assert.doesNotMatch(page.parts.app.innerHTML, /<button[^>]* class="opt[^>]* disabled/, "drawn open again");
+});
+
+// The second ran from the refusal: a read that took longer drew the new change with live buttons, and the next click approved it.
+test("the controls stay shut while a refusal's redraw is read, and open again when that read fails or never ends", { timeout: 30000 }, async t => {
+  const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html"), old = [{ disabled: false }];
+  const shown = parts => [...parts.app.innerHTML.matchAll(/<button (?:type="button" )?class="opt[^>]*>/g)].map(m => / disabled/.test(m[0]));
+  page.parts.app.querySelectorAll = q => q === "button.opt" ? old : [];
+  h.write(changes(change(2, 2), change(3, 1)));
+  page.ctx.slow = 450; // each of the three files
+  await page.click("CODE-N2");
+  assert.match(page.row("CODE-N2"), /Change 2</);
+  assert.deepStrictEqual([old[0].disabled, ...shown(page.parts)], [true, true, true, true, true], "the row it was clicked on, then the new ones");
+  await page.click("CODE-N2");
+  assert.deepStrictEqual(h.feedback(), [], "nobody has read change 2 yet");
+  page.ctx.slow = 0;
+  const { tick, setTimeout: timer } = page.ctx;
+  for (const [n, broken] of [[3, async () => { throw Error("a draw that fails"); }], [4, () => new Promise(() => {})]]) {
+    await sleep(1100);
+    h.write(changes(change(2, n), change(3, 1)));
+    Object.assign(page.ctx, { tick: broken, setTimeout: (fn, ms) => timer(fn, ms > 5000 ? 300 : ms), console: { ...console, error() {} } });
+    await page.click("CODE-N2");
+    assert.deepStrictEqual(h.feedback(), [], "refused");
+    await sleep(1900);
+    Object.assign(page.ctx, { tick, setTimeout: timer });
+    await page.cycle();
+    assert.deepStrictEqual(shown(page.parts), [false, false, false, false], `change ${n}: open again`);
+  }
+  await page.click("CODE-N2");
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.unit]), [["CODE-N2", 4]]);
 });
 
 test("a change before its commit takes only an answer that carries its number", async t => {

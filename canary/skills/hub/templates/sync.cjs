@@ -990,7 +990,7 @@ async function syncPrs(S, errors) {
       const p = await run("gh", args);
       out[i.id] = { at, pr: i.pr, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
     } catch (e) {
-      errors.push(errLine(`gh pr view ${i.pr}`, e));
+      errors.push(errLine(`gh pr view ${i.pr} (${i.id})`, e));
       // The last answer, marked: the page shows it muted with the time it was read, where a missing entry would only drop the CI pill.
       const last = lastPr(i);
       if (last) out[i.id] = { ...last, stale: true };

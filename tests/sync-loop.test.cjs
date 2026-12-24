@@ -460,7 +460,7 @@ test("live.js says when state.js was written, and a PR that gh cannot read keeps
   for (const l of seen.values()) {
     assert.deepStrictEqual([l.prs.N1.ci, l.prs.N1.state, l.prs.N1.stale], ["pass", "OPEN", true], "the last answer, marked stale");
     assert.ok(Date.parse(l.prs.N1.at) <= failedAt, "with the time it was read, not the time of the failure");
-    assert.deepStrictEqual(l.errors.filter(e => e.startsWith("gh pr view 7: ")).length, 1, `the error stays between gh runs, once: ${JSON.stringify(l.errors)}`);
+    assert.deepStrictEqual(l.errors.filter(e => e.startsWith("gh pr view 7 (N1): ")).length, 1, `the error stays between gh runs, once: ${JSON.stringify(l.errors)}`);
   }
 
   fs.writeFileSync(ok, ""); // and gh answers again
@@ -484,7 +484,8 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     assert.deepStrictEqual(says(await until("both answers", () => at(() => true))), [["CLEAN", undefined], ["DIRTY", undefined]]);
     gh("acme/infra", 7, null);
     assert.deepStrictEqual(says(await until("one failed call", () => at(l => l.errors.length))), [["CLEAN", undefined], ["DIRTY", true]], "only the pull request gh could not read is stale");
+    assert.match(readLive(h.dir).errors.join(), /^gh pr view 7 \(N2\): /, "the error says whose");
     // A new worker opened a pull request of its own for N1, and gh cannot read it yet.
     write(8);
-    assert.deepStrictEqual(says(await until("the new number", () => at(l => l.errors.some(e => e.startsWith("gh pr view 8: "))))), [undefined, ["DIRTY", true]], "nothing of the old pull request");
+    assert.deepStrictEqual(says(await until("the new number", () => at(l => l.errors.some(e => e.startsWith("gh pr view 8 (N1): "))))), [undefined, ["DIRTY", true]], "nothing of the old pull request");
   });

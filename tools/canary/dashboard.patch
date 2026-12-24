@@ -1,5 +1,5 @@
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index c9f2e72..5f7b0aa 100644
+index 7759464..593a5bf 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -10,16 +10,16 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -28,7 +28,7 @@ index c9f2e72..5f7b0aa 100644
  
  When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
  
-@@ -39,15 +39,15 @@ Write every field the way you would say it to a colleague who was not here.
+@@ -45,15 +45,15 @@ Write every field the way you would say it to a colleague who was not here.
  |---|---|---|---|
  | item `title` | the outcome, as a sentence someone can check | "Add the notification settings table" | "DB work" |
  | item `done` | what this PR does so far, one sentence in terms of the outcome; taken from the worker's `SUMMARY:` line at each status and rewritten when it breaks these rules; at the merge, what the PR delivered | "The function that decides night hours is written and 6 tests pass" | "green", "implemented" |
@@ -47,7 +47,7 @@ index c9f2e72..5f7b0aa 100644
  
  ## Links: everything can be followed
  
-@@ -130,7 +130,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
+@@ -136,7 +136,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
  
  - **The first screen stands alone**: a header line saying what this is, for whom, and when; a headline that states the point; what the reader must do, once, with how to answer; then one visual of the whole.
  - **Show it, then label it**: counts, a stage strip, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
@@ -58,7 +58,7 @@ index c9f2e72..5f7b0aa 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 20e290a..ac510ec 100644
+index 20e290a..37302fa 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,60 +6,54 @@
@@ -743,8 +743,8 @@ index 20e290a..ac510ec 100644
 +const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 +// The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 +const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-+let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves; ACTS: this draw's answerable rows, by the number its controls carry
-+// For a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
++let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
++// Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
 +const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 +const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 +const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
@@ -1125,7 +1125,7 @@ index 20e290a..ac510ec 100644
  tick();
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
  // until the next draw.
-@@ -597,7 +1033,202 @@ document.addEventListener("click", e => {
+@@ -597,7 +1033,208 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
      .catch(() => { b.textContent = T.openFail; });
  });
@@ -1148,7 +1148,13 @@ index 20e290a..ac510ec 100644
 +  sending = false;
 +  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 +  // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
-+  if (why === "changed") { lastKey = ""; movedAt = performance.now(); setTimeout(reopen, 1050); await tick(); }
++  if (why === "changed") {
++    lastKey = ""; movedAt = Infinity;
++    for (const b of app.querySelectorAll("button.opt")) b.disabled = true;
++    // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
++    await Promise.race([tick().catch(e => console.error(e)), new Promise(r => setTimeout(r, 10000))]);
++    movedAt = performance.now(); setTimeout(reopen, 1050);
++  }
 +  else if (S) render();
 +}
 +// Not by a redraw, which would cut a text they began meanwhile.

@@ -601,8 +601,8 @@ const optName = (d, o) => o === "Approve" && !(Array.isArray(d.options) ? d.opti
 const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 // The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves; ACTS: this draw's answerable rows, by the number its controls carry
-// For a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
+let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
+// Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
 const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
@@ -1054,7 +1054,13 @@ async function sendAnswer(n, body, label) {
   sending = false;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
-  if (why === "changed") { lastKey = ""; movedAt = performance.now(); setTimeout(reopen, 1050); await tick(); }
+  if (why === "changed") {
+    lastKey = ""; movedAt = Infinity;
+    for (const b of app.querySelectorAll("button.opt")) b.disabled = true;
+    // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
+    await Promise.race([tick().catch(e => console.error(e)), new Promise(r => setTimeout(r, 10000))]);
+    movedAt = performance.now(); setTimeout(reopen, 1050);
+  }
   else if (S) render();
 }
 // Not by a redraw, which would cut a text they began meanwhile.

@@ -23,6 +23,12 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
 
+**A page left open.** A page that was open while you copied the templates (a resume, an upgrade) keeps the script it loaded, which may not read what the new `sync.cjs` writes: it can leave out what GitHub says about a PR and offer a merge that cannot go. So when the copy changed `dashboard.html` or `walkthrough.html`, or you cannot tell (a resume cut short), load that page again once the sync runs, and say so in one line:
+
+- On Orca: `orca tab list --worktree all --json`, then `orca reload --page <browserPageId>` for each tab whose `url` is that page in this hub's folder.
+- On the Claude app: open the page again in the browser pane ([claude-app.md](claude-app.md), "Pages").
+- In the developer's own browser you cannot do it: tell them to reload the pages of this hub there.
+
 ## Sentences
 
 Write every field the way you would say it to a colleague who was not here.
