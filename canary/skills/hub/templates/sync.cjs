@@ -816,7 +816,7 @@ function todoFor(s, kind, ref) {
   if (kind === "walk") return i.status === "walk" && ["low", "very-low"].includes(level) && typeof i.walkthrough === "string" ? { i } : null;
   // Never by whether the hub noted that it asked (mergeAsked): a hub that forgot the note left the developer with no button at all.
   // mergeApproved: the reviewed lines whose merge the developer approved already: the hub is merging them.
-  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === "main" && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head ? { i } : null;
+  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === (typeof s.baseBranch === "string" && s.baseBranch || "main") && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head ? { i } : null;
   return null;
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.

@@ -6,12 +6,12 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## One PR is one unit
 
-A unit has **one outcome a reviewer can verify in one sentence** ("after this PR, an admin can adjust a user's points with a reason") and **merges alone**: main stays green and deployable, and the code already deployed keeps working on the new schema. Write that sentence as the item's `title`.
+A unit has **one outcome a reviewer can verify in one sentence** ("after this PR, an admin can adjust a user's points with a reason") and **merges alone**: the base branch stays green and deployable, and the code already deployed keeps working on the new schema. Write that sentence as the item's `title`.
 
 Check every candidate item. Split it when any answer is no:
 
 1. Is its outcome one sentence without "and" joining two behaviours?
-2. Can it merge alone, with main green and deployable?
+2. Can it merge alone, with the base branch green and deployable?
 3. Is its estimate within the size target (≤ 15 files / 300 changed lines, counting hand-written code and tests, not lockfiles, generated files, or snapshots)?
 4. Does it touch at most one risky area: a migration, a money or stock write, permissions, personal data, an irreversible send to users or outside systems (push, email, webhook)? A risky change goes in its own small PR so the review can focus on it. A guard that belongs to the same write (the lock or idempotency key on a balance update) is the same area and stays with it.
 5. Is it all behaviour or all mechanical? Moves, renames, and formatting go in their own PR with no behaviour change, so the reviewer can check "nothing else changed". Regenerated files (an API client, a schema client) go with the change that causes them and do not count toward the size.
@@ -45,7 +45,7 @@ Walk the user's flow end to end (data → logic → API → screen → operation
 ## Stacking and running in parallel
 
 - An item **can start** when everything it needs is merged, or when it has exactly one unmerged dependency whose PR has green CI, or for which no CI runs ([no-ci.md](no-ci.md)); it then stacks on that PR's branch. (Status `ready` on the dashboard means something else: reviewed, approved, and green, waiting for the merge.)
-- Keep stacks at most two deep (`main ← A ← B`). A third level waits until A merges, because each level multiplies rebases.
+- Keep stacks at most two deep (`<baseBranch> ← A ← B`). A third level waits until A merges, because each level multiplies rebases.
 - An item with two unmerged dependencies waits.
 - Two items that change the same file (a schema file, a shared transaction, a generated client, a route table) do not run at the same time unless one stacks on the other. Append-only registries (an error-code list, an index export) are fine in parallel; the second PR rebases.
 - Among items that can start, start first the one that most other items wait for, then the riskiest (it needs the most review), then the smallest.
@@ -59,7 +59,7 @@ Speed comes first: run as many workers as there are items that can go in paralle
   - A number the developer names, before the start (an S line in `spec.md`), in their answer to the plan, or at any time later, is the ceiling from then on: write it as `workerCap` and say so. They know what you cannot see: what else runs on this machine, and how fast they want the account's usage spent.
   - A `workerCap` that `state.js` already holds when you resume, and the one a stage hub takes from the closed stage ([staging.md](staging.md), "Starting a stage", step 3), is the ceiling in force: keep it, and do not work it out again.
   - Never go over the ceiling or change it by yourself, at any level. The plan message names it and says that naming another number changes it (start.md, "The work plan"). When an independent item is held only by the ceiling while checks pass at their usual time, log it once, and say it in the next checkpoint message you send, or in the final report when none came before it.
-- **Backpressure.** Count the items waiting for the developer: status `walk`, plus `ready` items on `main` whose merge they have not approved yet (the Walkthrough and Merge rows of the dashboard's to-do list), plus, at `very-low`, items with an open `CODE-<item-id>` decision ([code-review.md](code-review.md)). When that count reaches the cap, start no new worker; log once that new workers wait for n items the developer must check ("New workers held: <n> items wait for the developer"). Workers already running carry on. Start the next item when the count drops below the cap. Below that, waiting items never hold back an independent item.
+- **Backpressure.** Count the items waiting for the developer: status `walk`, plus `ready` items on `<baseBranch>` whose merge they have not approved yet (the Walkthrough and Merge rows of the dashboard's to-do list), plus, at `very-low`, items with an open `CODE-<item-id>` decision ([code-review.md](code-review.md)). When that count reaches the cap, start no new worker; log once that new workers wait for n items the developer must check ("New workers held: <n> items wait for the developer"). Workers already running carry on. Start the next item when the count drops below the cap. Below that, waiting items never hold back an independent item.
 - **Holding back under the ceiling.** At every level, without asking, start no new worker in these two cases; workers already running carry on:
   - while a check times out under load, in a running worker's own run or in CI: log it once ("New workers held: checks time out"), and start again once the checks pass at their usual time;
   - after running items conflicted twice (two rebases in a row that resolved conflicts between them): they were not independent. Log it once ("New workers held: <ids> conflicted"), and start again once you re-cut them or one of them merged.

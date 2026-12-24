@@ -241,12 +241,12 @@ test("a resume sends nothing for a worker that is cleaned up: no old answer, no 
   for (const k of ["reply", "pendingRebase", "askId"]) assert.ok(removed().includes(k), k);
 });
 
-test("a replaced item whose parent merged while its rebase was held starts from main, and its merge is asked for", async () => {
+test("a replaced item whose parent merged while its rebase was held starts from the hub's base branch, and its merge is asked for", async () => {
   // merging.md, "A held rebase": base stays the parent's branch until the rebase goes out, and here it never does.
   assert.match(read("references/merging.md"), /Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is\./);
   assert.match(start, /--base-branch origin\/<base>/);
   const item = { ...old, status: "review", base: "feat/a", pendingRebase: "git fetch origin && git rebase --onto origin/main " + "a".repeat(40) + " feat/n1" };
-  if (/When the item's parent has merged, set its `base` to `main` in that edit too, and in the spec: a rebase that was held had left the parent's branch there\./.test(replacement)) item.base = "main";
+  if (/When the item's parent has merged, set its `base` to `<baseBranch>` in that edit too, and in the spec: a rebase that was held had left the parent's branch there\./.test(replacement)) item.base = "main";
   for (const k of removed()) delete item[k];
   assert.deepStrictEqual([item.base, item.pendingRebase], ["main", undefined]);
   const ready = { ...item, status: "ready", phases: 7, pr: 42, prUrl: "https://github.com/o/r/pull/42", walkthrough: "N1-w2", walkApproved: "N1-w2", walkDiff: "2".repeat(40), reviewedDiff: "2".repeat(40) };

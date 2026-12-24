@@ -2,7 +2,8 @@
 // Keeps true: a stacked child that waits in review or walk while its parent is rebased, merged, or both reaches its merge
 // approval with the approvals it has, when its own lines did not change (references/merging.md, "A held rebase"). The
 // commands are taken out of the instruction text of each channel and run on real branches: a command whose section does
-// not say that a held rebase changes its base runs against `origin/<base>`, as a hub that reads it would run it.
+// not say that a held rebase changes its base runs against `origin/<base>`, as a hub that reads it would run it. Each runs in
+// a repo whose trunk is `main`, for a hub without `baseBranch`, and in one that has no `main` at all, whose trunk is `develop`.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -16,7 +17,8 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", "-A"); git(dir, "commit", "-qm", file); };
 
-for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]]) {
+for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]].flatMap(c => [[...c, "main"], [...c, "develop"]])) {
+  const channel = trunk === "main" ? where : `${where}, in a repo with no main`, ofHub = s => s.replaceAll("<baseBranch>", trunk);
   const skill = path.join(__dirname, "..", folder);
   const part = (file, heading) => (fs.readFileSync(path.join(skill, "references", file), "utf8").split(`\n## ${heading}\n`)[1] || "").split("\n## ")[0];
   const stack = part("merging.md", "Merging the bottom of a stack"), held = part("merging.md", "A held rebase");
@@ -32,12 +34,12 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "held-rebase-")));
     t.after(() => fs.rmSync(top, { recursive: true, force: true }));
     const [origin, main, a, b, hub] = ["origin", "main", "a", "b", "hub"].map(d => path.join(top, d));
-    git(top, "init", "-q", "--bare", "-b", "main", origin);
+    git(top, "init", "-q", "--bare", "-b", trunk, origin);
     fs.mkdirSync(path.join(hub, "walkthroughs"), { recursive: true });
     const clone = (dir, branch, from) => { git(top, "clone", "-q", origin, dir); git(dir, "checkout", "-qB", branch, ...from ? [from] : []); };
-    clone(main, "main");
+    clone(main, trunk);
     commit(main, "app.txt", "1\n2\n3\n4\n5\n");
-    git(main, "push", "-q", "origin", "main");
+    git(main, "push", "-q", "origin", trunk);
     clone(a, "feat/a");
     commit(a, "app.txt", "1\n2 of A\n3\n4\n5\n");
     git(a, "push", "-q", "origin", "feat/a");
@@ -61,7 +63,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     // The hub writes the command into pendingRebase, or into the one it holds already: only its target when the text says so.
     let head = git(a, "rev-parse", "HEAD");
     const hold = re => {
-      const command = stack.match(re)[1].replace("<parent-branch>", "feat/a").replace(/<old-A>|<parent's previous head>/, head).replace(/<B-branch>|<child-branch>/, "feat/b");
+      const command = ofHub(stack.match(re)[1]).replace("<parent-branch>", "feat/a").replace(/<old-A>|<parent's previous head>/, head).replace(/<B-branch>|<child-branch>/, "feat/b");
       const keep = item.pendingRebase && /keep that SHA and change only the `--onto` target/.test(held);
       item.pendingRebase = keep ? item.pendingRebase.replace(/--onto \S+/, command.match(/--onto \S+/)[0]) : command;
       head = git(a, "rev-parse", "HEAD");
@@ -71,9 +73,9 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       // main changed the line above A's, so A's rebase stopped on a conflict; `fix` is a review fix in the same push.
       rebased(fix = "3") {
         commit(main, "app.txt", "1 of main\n2\n3\n4\n5\n");
-        git(main, "push", "-q", "origin", "main");
+        git(main, "push", "-q", "origin", trunk);
         git(a, "fetch", "-q", "origin");
-        assert.throws(() => git(a, "rebase", "-q", "origin/main"));
+        assert.throws(() => git(a, "rebase", "-q", `origin/${trunk}`));
         fs.writeFileSync(path.join(a, "app.txt"), `1 of main\n2 of A\n${fix}\n4\n5\n`);
         git(a, "add", "-A");
         git(a, "rebase", "--continue");
@@ -85,19 +87,20 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
         git(main, "merge", "-q", "--squash", "origin/feat/a");
         git(main, "commit", "-qm", "A (#1)");
         commit(main, "later.txt", "x\n");
-        git(main, "push", "-q", "origin", "main");
-        hold(/`git fetch origin && (git rebase --onto origin\/main <old-A> <B-branch>)`/);
+        git(main, "push", "-q", "origin", trunk);
+        hold(/`git fetch origin && (git rebase --onto origin\/\S+ <old-A> <B-branch>)`/);
       },
     };
     // The answer sends the held command; `base` changes with it only when the text says so for a child without a pull request.
     const send = () => {
       const [cmd, ...args] = item.pendingRebase.split(" ");
       const clean = spawnSync(cmd, args, { cwd: b, env }).status === 0;
-      if (/ origin\/main /.test(item.pendingRebase) && /with or without a PR: set its `base` to `main` in `state\.js` together with the message that sends its rebase/.test(stack)) item.base = "main";
+      const base = stack.match(/with or without a PR: set its `base` to `(\S+)` in `state\.js` together with the message that sends its rebase/);
+      if (base && item.pendingRebase.includes(` origin/${ofHub(base[1])} `)) item.base = ofHub(base[1]);
       delete item.pendingRebase;
       return clean;
     };
-    return { b, item, run, files, moves, send };
+    return { main, b, item, run, files, moves, send };
   }
 
   for (const order of [["rebased"], ["merged"], ["rebased", "merged"]])
@@ -110,6 +113,25 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       assert.ok(send(), "the held rebase applies without a conflict");
       assert.deepStrictEqual({ hash: run("hash"), diff: files(), check: run("check") }, passed, "after the held rebase, against the new base");
     });
+
+  test(`${channel}: the merge preview and the check that a child ran its rebase answer about the base branch`, t => {
+    const { main, b, item, moves, send } = setup(t), doc = part("merging.md", "Preflight before asking for approval") + stack;
+    const status = (re, slots) => {
+      const found = doc.match(re);
+      assert.ok(found, `the text has no command like ${re}`);
+      const args = Object.entries(slots).reduce((s, [slot, v]) => s.replaceAll(slot, v), ofHub(found[1])).split(" ");
+      return spawnSync("git", args, { env, encoding: "utf8" }).status;
+    };
+    const preview = () => { git(b, "push", "-qf", "origin", "feat/b"); git(main, "fetch", "-q", "origin"); return status(/^git (-C <repo path> merge-tree --write-tree origin\/\S+ S) /m, { "<repo path>": main, " S": ` ${git(b, "rev-parse", "HEAD")}` }); };
+    const ran = () => status(/`git (-C <worktree path> merge-base --is-ancestor origin\/<base> HEAD)`/, { "<worktree path>": b, "<base>": trunk });
+    assert.strictEqual(preview(), 0, "the item merges without a conflict");
+    moves.merged();
+    assert.strictEqual(ran(), 1, "the parent merged, and the child has not run its rebase");
+    assert.ok(send(), "the rebase applies without a conflict");
+    assert.strictEqual(ran(), 0, "the child ran its rebase");
+    assert.strictEqual(item.base, trunk);
+    assert.strictEqual(preview(), 0, "the rebased item merges without a conflict");
+  });
 
   test(`${channel}: a child whose own lines changed in the held rebase has another hash`, t => {
     const { b, item, run, files, moves, send } = setup(t, "app.txt", "1\n2 of A\n3 of B\n4\n5\n");
@@ -131,17 +153,20 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     moves.merged();
     assert.strictEqual(item.base, "feat/a", "the base stays while the rebase is held");
     send();
-    const html = await page(fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8"), { ...item, status: "ready", phases: 7, pr: 2, prUrl: "https://github.com/o/r/pull/2", walkthrough: "B-w1", walkApproved: "B-w1" });
-    assert.match(html, /merge B\b/i, `a ready item whose base is ${item.base} is a to-do`);
+    assert.strictEqual(item.base, trunk, "the base after the rebase");
+    const asks = async (base, baseBranch) => /merge B\b/i.test(await page(fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8"), { ...item, base, status: "ready", phases: 7, pr: 2, prUrl: "https://github.com/o/r/pull/2", walkthrough: "B-w1", walkApproved: "B-w1" }, baseBranch));
+    // A hub that started before the field has none, and a value that is no text is none: both merge into main.
+    for (const field of trunk === "main" ? [undefined, null, "", 7, ["develop"], { name: "develop" }] : [trunk])
+      for (const base of ["main", "develop", "feat/a"]) assert.strictEqual(await asks(base, field), base === trunk, `a ready item on ${base}, with baseBranch ${JSON.stringify(field)}`);
   });
 }
 
-// What dashboard.html draws for a hub at low with this one item: its script in node:vm, with no browser.
-async function page(html, item) {
+// What dashboard.html draws for a hub at low with this one item, with baseBranch in its state.js unless that is undefined: its script in node:vm, with no browser.
+async function page(html, item, baseBranch) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {}, matchMedia: () => ({ matches: true }) };
-  const files = { "state.js": ["HUB_STATE", { v: 2, lang: "en", title: "Notify", owner: "Dev", autonomy: "low", updatedAt: "2026-12-24 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
-    lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "A", title: "Title A", status: "merged", phases: 8, pr: 1, base: "main", branch: "feat/a" }, item] }] }],
+  const files = { "state.js": ["HUB_STATE", { v: 2, lang: "en", title: "Notify", owner: "Dev", autonomy: "low", updatedAt: "2026-12-24 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "", ...baseBranch === undefined ? {} : { baseBranch },
+    lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "A", title: "Title A", status: "merged", phases: 8, pr: 1, branch: "feat/a" }, item] }] }],
   "live.js": ["HUB_LIVE", { at: new Date().toISOString(), workers: {}, prs: {} }] };
   ctx.window = ctx;
   ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener() {},

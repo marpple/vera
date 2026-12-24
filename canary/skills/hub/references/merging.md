@@ -6,7 +6,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## Preflight before asking for approval
 
-Ask for approval only for an item that is `ready` (green CI, or none where [no-ci.md](no-ci.md) says that none runs, on code the reviewer passed; `walkApproved` is set, by the developer at `low` and by you at `medium` and `high`, and anything changed since is listed in this message), whose PR's base is `main`, and that has no `hold` and no `walkPending` or `reviewPending` (those two come first: [walkthrough.md](walkthrough.md)), and, at `very-low`, for which `codereview.cjs check` with `origin/<branch>` as its head prints `ok:` ([code-review.md](code-review.md), "Every commit approved"), and only with these facts in the same message:
+Ask for approval only for an item that is `ready` (green CI, or none where [no-ci.md](no-ci.md) says that none runs, on code the reviewer passed; `walkApproved` is set, by the developer at `low` and by you at `medium` and `high`, and anything changed since is listed in this message), whose PR's base is `<baseBranch>`, and that has no `hold` and no `walkPending` or `reviewPending` (those two come first: [walkthrough.md](walkthrough.md)), and, at `very-low`, for which `codereview.cjs check` with `origin/<branch>` as its head prints `ok:` ([code-review.md](code-review.md), "Every commit approved"), and only with these facts in the same message:
 
 ```bash
 gh pr view <n> --json url,baseRefName,headRefOid,mergeStateStatus,reviewDecision,statusCheckRollup
@@ -14,7 +14,7 @@ gh repo view --json deleteBranchOnMerge,squashMergeAllowed,mergeCommitAllowed,re
 git -C <repo path> fetch origin
 git -C <repo path> rev-parse origin/<head-branch>                    # S: must equal headRefOid above
 <the changed-lines hash at S, review.md>                             # must equal the item's reviewedDiff
-git -C <repo path> merge-tree --write-tree origin/main S             # exit 0 = no conflict
+git -C <repo path> merge-tree --write-tree origin/<baseBranch> S     # exit 0 = no conflict
 ```
 
 S is the one commit the whole preflight is about: the commit GitHub shows as the PR's head, the commit you hash, and the commit you merge (`--match-head-commit S` below). Take it from `git rev-parse` here, never from a worker's message. If `headRefOid` is not S, fetch and start the preflight again; `--match-head-commit` then refuses a head pushed after it.
@@ -33,11 +33,11 @@ S is the one commit the whole preflight is about: the commit GitHub shows as the
 - `merge-tree` exits non-zero: name the conflicting files and send the rebase to the PR's worker.
 - `reviewDecision` is not `APPROVED` while the repo requires review: name the reviewer to ask. When you cannot name one, say so and ask the developer who can review it, or whether to merge with `--admin`, which only an answer that names it approves ("Approval"). At `high` you ask neither: "At High" below decides. A force-push after an approval dismisses it; say it needs approval again ("Needs approval again").
 - The newest run of a check counts. A required check whose newest run is `CANCELLED` blocks the merge: re-run it with `gh run rerun <run-id>`. An older cancelled run beside a newer one that passed blocks nothing: leave it.
-- `deleteBranchOnMerge: true`: GitHub deletes the head branch at merge time no matter which flags you pass, so the stack steps below cannot keep it. Tell the developer before the first stacked merge and offer to have the setting turned off while the stack exists; at `high`, offer nothing and say it in the final report. If it stays on, check every child right after the merge with `gh pr view <child> --json state,baseRefName`; a child that closed is rebased as in step 3 and reopened as a new PR from the same branch (`gh pr create --base main`), with the new number in `state.js` and on its sidebar card.
+- `deleteBranchOnMerge: true`: GitHub deletes the head branch at merge time no matter which flags you pass, so the stack steps below cannot keep it. Tell the developer before the first stacked merge and offer to have the setting turned off while the stack exists; at `high`, offer nothing and say it in the final report. If it stays on, check every child right after the merge with `gh pr view <child> --json state,baseRefName`; a child that closed is rebased as in step 3 and reopened as a new PR from the same branch (`gh pr create --base <baseBranch>`), with the new number in `state.js` and on its sidebar card.
 
 With `approvals: "plannotator"`, the message described here opens as a page: [approvals.md](approvals.md), "Showing one".
 
-The approval message opens with what the merge sets off and the required steps not yet done ("What a merge sets off" below), then gives the PR link and the walkthrough link (`file://<hub>/walkthrough.html?w=<item's walkthrough>`), then lists under a heading for code changed after the walkthrough approval ("Code changed after the walkthrough approval") the `changes` of every walkthrough round after `walkApproved` (CI fixes, conflict resolutions, review fixes, each with its `file:line`: [walkthrough.md](walkthrough.md), "Changes after the approval"; "None" when `walkthrough` equals `walkApproved`), any `sinceWalk` entries an upgraded item still carries, and every `overruled` finding with your reason. Above all of this, on its own first line, comes the waiting line ([SKILL.md](../SKILL.md), "The waiting line"). The dashboard lists the item under "Merge" by itself once it is `ready` on `main`, with its Merge button, and the walkthrough page offers the same approval. In the `state.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off and what is not done: the ticket shows it above the button.
+The approval message opens with what the merge sets off and the required steps not yet done ("What a merge sets off" below), then gives the PR link and the walkthrough link (`file://<hub>/walkthrough.html?w=<item's walkthrough>`), then lists under a heading for code changed after the walkthrough approval ("Code changed after the walkthrough approval") the `changes` of every walkthrough round after `walkApproved` (CI fixes, conflict resolutions, review fixes, each with its `file:line`: [walkthrough.md](walkthrough.md), "Changes after the approval"; "None" when `walkthrough` equals `walkApproved`), any `sinceWalk` entries an upgraded item still carries, and every `overruled` finding with your reason. Above all of this, on its own first line, comes the waiting line ([SKILL.md](../SKILL.md), "The waiting line"). The dashboard lists the item under "Merge" by itself once it is `ready` on `<baseBranch>`, with its Merge button, and the walkthrough page offers the same approval. In the `state.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off and what is not done: the ticket shows it above the button.
 
 ## What a merge sets off
 
@@ -98,16 +98,16 @@ Use the method the repo's PR rules name. Otherwise `--squash` when `squashMergeA
 
 A PR whose base is another PR's branch is **stacked**. If the parent's branch is deleted at merge time, GitHub closes every PR based on it, and a closed PR cannot change its base: it can only be replaced by a new PR from the same branch. So the parent's branch stays until its children are retargeted.
 
-For a stack `main ← A ← B ← C`, plus `A ← D` where D's worker has not opened a PR yet:
+For a stack `<baseBranch> ← A ← B ← C`, plus `A ← D` where D's worker has not opened a PR yet:
 
 1. Record the head SHA of every branch built on A, directly or not, with or without a PR: `old-A`, `old-B`, `old-C`, `old-D`.
 2. `gh pr merge A --<method> --match-head-commit <old-A>`, where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A ("Approval") or, at `high`, "At High" allows it for A.
 3. A squash or rebase merge gives A's commits new hashes, so a plain rebase would replay them as duplicates. Each child rebases only its own commits. Send each worker its command, with the SHA you recorded:
-   - Direct child with a PR (B): `git fetch origin && git rebase --onto origin/main <old-A> <B-branch>`, re-verify, `git push --force-with-lease`; then you run `gh pr edit <B> --base main`.
+   - Direct child with a PR (B): `git fetch origin && git rebase --onto origin/<baseBranch> <old-A> <B-branch>`, re-verify, `git push --force-with-lease`; then you run `gh pr edit <B> --base <baseBranch>`.
    - Grandchild (C), after B's force-push lands: `git rebase --onto origin/<B-branch> <old-B> <C-branch>`, `git push --force-with-lease`. Its PR base stays `<B-branch>`.
-   - Direct child without a PR yet (D): the same rebase as B, re-verify, and no push (protocol rule 9); say that its PR's base is now `main`, and that it opens the PR only after its walkthrough is approved (protocol rule 6).
-   - Each direct child, with or without a PR: set its `base` to `main` in `state.js` together with the message that sends its rebase. Not earlier: until then it sits on A's old commits. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `main`.
-   - Once a rebase has gone out, what the child sent before running it (a report, a "ready for review" ask) is about its old commits: check it, and answer the ask, once the child's head sits on its new base.
+   - Direct child without a PR yet (D): the same rebase as B, re-verify, and no push (protocol rule 9); say that its PR's base is now `<baseBranch>`, and that it opens the PR only after its walkthrough is approved (protocol rule 6).
+   - Each direct child, with or without a PR: set its `base` to `<baseBranch>` in `state.js` together with the message that sends its rebase. Not earlier: until then it sits on A's old commits. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `<baseBranch>`.
+   - Once a rebase has gone out, what the child sent before running it (a report, a "ready for review" ask) is about its old commits: check it, and answer the ask, once the child's head sits on its new base (`git -C <worktree path> merge-base --is-ancestor origin/<base> HEAD` exits 0).
    - Any child in `review` or `walk`, with or without a PR: hold its command ("A held rebase" below).
    A worker that already closed reopens when you `send` to it.
 4. Clean up A once its children have their instructions ([cleanup.md](cleanup.md); its step 5 deletes A's remote branch once no open PR is based on it).

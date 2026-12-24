@@ -525,8 +525,29 @@ for (const late of ["acme/app", "acme/infra"]) test(`two pull requests with one 
     assert.strictEqual(card(id).includes("Has conflicts"), !clean, `${id}: its card`);
     assert.strictEqual(dash.row(id).includes(`Merge ${id}</button>`), clean, `${id}: its button on the dashboard`);
     const d = await dock(id);
-    assert.deepStrictEqual([d.includes('data-review="merge"'), d.includes("The PR conflicts with main")], [clean, !clean], `${id}: its walkthrough page`);
+    assert.deepStrictEqual([d.includes('data-review="merge"'), d.includes("The PR conflicts with its base branch")], [clean, !clean], `${id}: its walkthrough page`);
     assert.strictEqual((await h.post({ kind: "merge", ref: id, head: "d4e5f6a" })).status, clean ? 201 : 409, `${id}: its answer`);
+  }
+});
+
+// In a repo whose pull requests merge into develop, a ready item had no button, and the sync refused its approval. A state.js
+// without baseBranch, or whose value is no text, is a hub that merges into main.
+test("the merge is offered and taken only on the branch the hub merges into", async t => {
+  const own = (id, base, o) => item(id, { status: "ready", phases: 7, pr: 7, base, head: "d4e5f6a", walkthrough: `${id}-w1`, walkApproved: `${id}-w1`, ...o });
+  const at = baseBranch => state({ items: [own("N1", "develop"), own("N2", "main"), own("N3", "feat/n1"), own("N4", "develop", { status: "pr" }), own("N5", "main", { status: "pr" })],
+    top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00", ...baseBranch === undefined ? {} : { baseBranch } } });
+  const h = await hub(t, at("develop"));
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  for (const id of ["N1", "N2", "N3", "N4", "N5"]) fs.writeFileSync(path.join(h.dir, "walkthroughs", `${id}-w1.js`), `window.HUB_WALK = ${JSON.stringify({ item: id, round: 1, head: "d4e5f6a", qa: [], review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  for (const [field, takes, waits] of [["develop", "N1", "N4"], [undefined, "N2", "N5"], [["develop"], "N2", "N5"]]) {
+    h.write(at(field));
+    const says = `baseBranch ${JSON.stringify(field)}`, dash = await openPage(h, "dashboard.html");
+    for (const id of ["N1", "N2", "N3"]) {
+      const page = await openPage(h, "walkthrough.html", `?w=${id}-w1`);
+      assert.deepStrictEqual([dash.row(id).includes(`Merge ${id}</button>`), page.parts.reviewDock.innerHTML.includes('data-review="merge"'), (await h.post({ kind: "merge", ref: id, head: "d4e5f6a" })).status], id === takes ? [true, true, 201] : [false, false, 409], `${id}, ${says}`);
+    }
+    h.run("--answered", h.feedback()[0].id);
+    for (const id of ["N4", "N5"]) assert.strictEqual((await openPage(h, "walkthrough.html", `?w=${id}-w1`)).parts.reviewDock.innerHTML.includes("Approved. Once the PR is ready to merge, the button"), id === waits, `${id}, ${says}`);
   }
 });
 
@@ -689,7 +710,7 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
 
 test("the walkthrough page offers the merge only while it still waits for the developer", () => {
   const cond = read("canary", "skills", "hub", "templates", "walkthrough.html").match(/const canMerge = ([\s\S]*?);\n/)[1];
-  const can = (o = {}, level = "low") => new Function("i", "answers", "inbox", "id", `return ${cond}`)(
+  const can = (o = {}, level = "low") => new Function("i", "answers", "inbox", "id", `return ${cond}`.replace("onBase(i)", 'i.base === "main"'))(
     { status: "ready", base: "main", walkthrough: "N1-w1", walkApproved: "N1-w1", head: "d4e5f6a", mergeAsked: "d4e5f6a", reviewedDiff: "a".repeat(40), ...o }, [], { level }, "N1-w1");
   assert.strictEqual(can(), true);
   assert.strictEqual(can({ mergeApproved: "a".repeat(40) }), false, "approved: the hub is merging");
@@ -705,7 +726,7 @@ test("the walkthrough page offers the merge only while it still waits for the de
   assert.strictEqual(can({}, "high"), false);
   // Between the two approvals the page has nothing to press, so it says what comes next and where.
   const page = read("canary", "skills", "hub", "templates", "walkthrough.html"), next = page.match(/const between = ([\s\S]*?);\n/)[1];
-  const between = (o, ready = false) => new Function("i", "inbox", "id", `return ${next}`)({ base: "main", walkthrough: "N1-w1", walkApproved: "N1-w1", ...o }, { level: "low", ready }, "N1-w1");
+  const between = (o, ready = false) => new Function("i", "inbox", "id", `return ${next}`.replace("onBase(i)", 'i.base === "main"'))({ base: "main", walkthrough: "N1-w1", walkApproved: "N1-w1", ...o }, { level: "low", ready }, "N1-w1");
   assert.deepStrictEqual(["walk", "active", "review", "pr", "ready", "merged"].map(status => between({ status })), [true, true, true, true, false, false]);
   assert.strictEqual(between({ status: "walk", walkApproved: undefined }, true), false);
   // What GitHub reports stops the button here as on the dashboard, with the reason in its place; the sync refuses the click for the same.
@@ -766,6 +787,9 @@ test("the preview's statecheck.cjs names a to-do the page would show without its
     fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ updatedAt: "2026-12-23 10:00", ...s })};\n`);
     return execFileSync(process.execPath, [path.join(ROOT, channel, "skills", "hub", "scripts", "statecheck.cjs"), dir, "--resume"], { encoding: "utf8" }).split("\n").filter(l => l.startsWith("warn:")).map(l => l.split(": ").slice(1, 3).join(": "));
   };
+  const waits = ["N1: it waits for the merge approval, and mergeAsked is not its head"];
+  for (const [base, baseBranch, says] of [["develop", "develop", waits], ["main", "develop", []], ["main", undefined, waits], ["develop", undefined, []], ["main", ["develop"], waits]])
+    assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, base }], top: { baseBranch } })), says, `base ${base}, baseBranch ${JSON.stringify(baseBranch)}`);
   const s = state({ items: [ready], decisions: [decision({ chat: true }), decision({ id: "K2", chat: "money" }), decision({ id: "K3", chat: true, status: "answered" })] });
   assert.deepStrictEqual(warns("canary", s), ["N1: it waits for the merge approval, and mergeAsked is not its head", "K1: chat is true, which names no stop-list step (\"data\", \"money\", \"secrets\")"]);
   assert.deepStrictEqual(warns(".", s), []);

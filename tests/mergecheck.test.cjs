@@ -134,7 +134,7 @@ test("an item that is not ready, has reviewPending or walkPending, has no walkAp
   for (const [item, top, re] of [
     [{ status: "pr" }, {}, /N1 is pr, not ready/], [{ reviewPending: true }, {}, /reviewPending/], [{ walkPending: true }, {}, /walkPending/],
     [{ walkApproved: undefined }, {}, /no walkApproved/], [{ base: "feature-0" }, {}, /stacked on N0: its base is feature-0, not main/],
-    [{ base: "develop" }, {}, /its base is develop, not main/], [{}, { baseBranch: "develop" }, /its base is main, not develop/],
+    [{ base: "develop" }, {}, /its base is develop, not main/], [{}, { baseBranch: "develop" }, /its base is main, not develop/], [{ base: "develop" }, { baseBranch: ["develop"] }, /its base is develop, not main/],
     [{ reviewedDiff: "0f1e2d3" }, {}, /reviewedDiff/], [{ pr: undefined }, {}, /no pr number/], [{ branch: "" }, {}, /no branch/],
     [{}, { hashForm: undefined }, /the hashes are in the old form: resume first/],
   ]) {
