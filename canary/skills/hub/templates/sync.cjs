@@ -969,7 +969,7 @@ let lastLive = null;
 // is made again after five minutes, not an hour: a computer that woke without its network would say nothing for that long.
 // One that finds no newer version clears it. VERA_CANARY_LATEST_URL and VERA_UPDATE_TIMEOUT_MS are those of latest.cjs;
 // VERA_UPDATE_EVERY_MS is for the tests.
-const OWN_VERSION = "0.1.13";
+const OWN_VERSION = "0.1.14";
 const LATEST_URL = process.env.VERA_CANARY_LATEST_URL || "https://raw.githubusercontent.com/marpple/vera/main/canary/.claude-plugin/plugin.json";
 const UPDATE_EVERY_MS = Number(process.env.VERA_UPDATE_EVERY_MS) || 3600000, UPDATE_RETRY_MS = Math.min(UPDATE_EVERY_MS, 300000), UPDATE_MAX_BYTES = 64 * 1024;
 const semver = v => { const m = typeof v === "string" && v.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/); return m ? m.slice(1, 4).map(Number) : null; };
