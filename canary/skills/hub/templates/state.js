@@ -16,6 +16,7 @@ window.HUB_STATE = {
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
   // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.
   repo: "acme/app",          // GitHub owner/name: sync.cjs runs `gh pr view --repo` with it
+  baseBranch: "main",        // the branch this hub's pull requests merge into (references/start.md, "The base branch"); absent or no text = "main"
   runId: "run_xxxxxxxx",     // bookkeeping for resume
   hubWorktree: "",           // the parent workspace in Orca's sidebar, the hub's own or the repo's main one ("" until references/start.md step 5): workers are its children
   hubWorktreeOldName: "",    // the parent's display name before the hub renamed it ("" when the hub renamed nothing): restored at close
@@ -69,11 +70,11 @@ window.HUB_STATE = {
       // id: ASCII letters, digits, - and _ only. title: the one-sentence outcome from the plan.
       // status: todo (waiting, normal) | active (worker coding, fixing review findings, or opening the PR)
       //         | review (independent review running) | walk (walkthrough waiting for the developer)
-      //         | pr (PR open, CI running) | ready (CI green, or none runs, on the reviewed and approved code: on main it waits for merge approval)
+      //         | pr (PR open, CI running) | ready (CI green, or none runs, on the reviewed and approved code: on baseBranch it waits for merge approval)
       //         | merged | blocked (something stops the work)
       // phases: checkpoints reached, 0-8 (red, green, verified, reviewed, walkthrough approved, pr-open, ci-green, merged)
       // done: what this PR does so far, one sentence (from the worker's SUMMARY line; at the merge, what the PR delivered).
-      // pr, prUrl (https only, rendered as a link), risk, mergeSha (on a merged card): rendered. base: not shown; an item on "main" waits for merge approval. ext: one short sentence on why the item is where it is.
+      // pr, prUrl (https only, rendered as a link), risk, mergeSha (on a merged card): rendered. base: not shown; an item on baseBranch waits for merge approval. ext: one short sentence on why the item is where it is.
       // after: ids of items in other lanes that must finish first (rendered as links to their cards).
       // waiting: set while the item's worker waits on the hub or the developer ("Decision: <short question>");
       //   rendered as a pill, and the page then does not mark the worker as stopped. Remove it when answered.

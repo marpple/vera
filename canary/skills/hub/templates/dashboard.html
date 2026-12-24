@@ -539,9 +539,10 @@ const TONE = { active: "clay", support: "watch", done: "good" };
 const check = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const app = document.getElementById("app");
-const onMain = i => i.base === "main";
-const waitsApproval = i => i.status === "ready" && onMain(i) && !i.walkPending && !i.reviewPending;
-// state.js autonomy: "very-low" (as low for everything below; only the header names it), "low" (default), "medium" (the hub carries walkthroughs on), "high" (it also merges ready PRs on main).
+// baseBranch (state.js): the branch the hub's pull requests merge into, main when it names none.
+const onBase = i => i.base === (typeof S?.baseBranch === "string" && S.baseBranch || "main");
+const waitsApproval = i => i.status === "ready" && onBase(i) && !i.walkPending && !i.reviewPending;
+// state.js autonomy: "very-low" (as low for everything below; only the header names it), "low" (default), "medium" (the hub carries walkthroughs on), "high" (it also merges the ready PRs on baseBranch).
 let LEVEL = "low";
 // mergeApproved: the reviewed lines the developer approved the merge of (state.js). A new review ends it.
 const mergeGiven = i => !!i.mergeApproved && i.mergeApproved === i.reviewedDiff;
