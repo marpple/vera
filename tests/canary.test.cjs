@@ -180,8 +180,9 @@ both("the dashboard keeps the documents behind a button and folds the lists that
 both("the dashboard's status block keeps one height per stage and says nothing when nothing is asked", () => {
   const page = hub("templates/dashboard.html");
   // A narrow window gives every stage a row of the shared grid; a wide one gives every stage a column of one row.
-  assert.match(page, /\.stage \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/);
-  assert.match(page, /@media \(min-width: 860px\) \{\n  \.stages \{ grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax\(0, 1fr\);/);
+  // Canary has a track there, the same at every width (tests/canary-hub-card.test.cjs).
+  if (folder !== CANARY) assert.match(page, /\.stage \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/);
+  if (folder !== CANARY) assert.match(page, /@media \(min-width: 860px\) \{\n  \.stages \{ grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax\(0, 1fr\);/);
   // The to-do list says what there is to do, and one line in its place that there is nothing: no box or headline repeats either.
   assert.doesNotMatch(page, /calm|headNone|headTodo|has nothing to do|할 일은 없/);
 });

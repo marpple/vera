@@ -63,7 +63,7 @@ window.HUB_STATE = {
   ],
   lanes: [
     // A lane is a dependency chain: the page draws an arrow from each item to the next.
-    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage strip and the checkpoint table count only these).
+    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage track and the checkpoint table count only these).
     { name: "Earlier (another owner, merged)", countsAsPr: false, items: [
       { id: "P30", title: "Tidy the user settings table", status: "merged", phases: 8, pr: 30, prUrl: "https://github.com/acme/app/pull/30" }
     ]},

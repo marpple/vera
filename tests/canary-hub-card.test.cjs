@@ -1,7 +1,7 @@
 "use strict";
 // The Canary experiment hub-watch on the packaged dashboard: the agents section starts with a HUB card that says whether the hub
 // works, waits, is late or does not answer, on what and since when, and its stub opens the hub's session through the sync.
-// The workers hang on it as branches, and the summary has its shape.
+// The workers hang on it as branches, the summary has its shape, and under it the stages stand as stations on one track.
 // A hub that does not answer is the developer's first to-do.
 // The page script runs in node:vm with a small document stub, and the sync with a fake `orca`: no browser.
 const test = require("node:test");
@@ -21,11 +21,12 @@ const STATE = { v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "high
 const LIVE = { at: ago(0), stateAt: ago(4), workers: {}, prs: {}, discovered: { N5: {} }, focus: { port: 4321, token: TOKEN } };
 const session = (state, o = {}) => ({ hubSession: { state, since: ago(12), say: "Reading the review of N3", wakes: { count: 0, at: null }, ...o } });
 
-// The page as it draws `state` with `live`; click: an element pressed on it, with what the page's fetch answers.
-async function draw(state = {}, live = {}, { file = PAGE, click, fetch } = {}) {
-  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, clicks = [];
+// The page as it draws `state` with `live`; click: an element pressed on it, with what the page's fetch answers; next: what state.js says at the
+// page's next reading, all: what its querySelectorAll finds, calm: whether the reader asked for less motion.
+async function draw(state = {}, live = {}, { file = PAGE, click, fetch, next, all = () => [], calm } = {}) {
+  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: q => all(q, app.innerHTML) }, clicks = [], timers = [];
   const files = { "state.js": ["HUB_STATE", { ...STATE, ...state }], "live.js": ["HUB_LIVE", { ...LIVE, ...live }] };
-  const ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {}, fetch };
+  const ctx = { console, queueMicrotask, setInterval: fn => timers.push(fn), addEventListener() {}, fetch, matchMedia: calm === undefined ? undefined : () => ({ matches: calm }) };
   ctx.window = ctx;
   ctx.document = { documentElement: {}, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); },
     head: { appendChild(el) { const [name, value] = files[el.src.split("?")[0]] || []; queueMicrotask(() => { if (!name) return el.onerror(); ctx[name] = structuredClone(value); el.onload(); }); } } };
@@ -33,6 +34,7 @@ async function draw(state = {}, live = {}, { file = PAGE, click, fetch } = {}) {
   vm.runInContext(fs.readFileSync(file, "utf8").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
   await settle();
+  if (next) { files["state.js"][1] = { ...STATE, ...state, ...next }; for (const fn of timers) fn(); await settle(); }
   if (click) { for (const fn of clicks) fn({ target: { closest: q => q === `button[data-${click.dataset.focus ? "focus" : "hub"}]` ? click : null } }); await settle(); }
   return app.innerHTML;
 }
@@ -198,8 +200,8 @@ test("with no session to trust the card shows what state.js holds, with no durat
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
-  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" id="agents"[\s\S]*?<\/section>/, "");
-  assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list, as the page without this experiment");
+  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" id="agents"[\s\S]*?<\/section>/, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "");
+  assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list and the track, as the page without this experiment");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>3 working · 2 waiting<\/span><\/p><div class="wn-row /);
   assert.match(before, banner);
   assert.doesNotMatch(await draw({}, { ...lag, ...session("late") }), banner, "the card names them");
@@ -292,7 +294,7 @@ test("a row says the worker's sentence, command and age beside its dot, and its 
   for (const [why, page, tag] of [["Orca", html, button], ["the Claude app", await at("claude-app"), link], ["the Claude app, a sync that stopped", await at("claude-app", null, { at: ago(20) }), link], ["no sync serves it", await at(undefined, null), '<span class="wn-id">'], ["a sync that stopped", await at(undefined, LIVE.focus, { at: ago(20) }), '<span class="wn-id">']])
     assert.deepEqual(rowsOf(page).filter(r => r[0] !== "N3").map(r => r[3]), [tag, '<span class="wn-id">'], why + "; N4 has no path and no session");
   assert.doesNotMatch(html, /class="wn-open"|class="wn[^"]*"[^>]* href="#i-/, "no control of its own, and no jump: the numbers of the status section lead to the cards");
-  assert.match(html, /<div class="ids"><a href="#i-N1">N1<\/a>/);
+  assert.match(html, /<span class="ids"><a class="chip" href="#i-N1">N1<\/a>/);
   assert.match(PAGE_CSS, /\n\.wn-age \{ min-width: 0; \}/, "a long age (Worker stopped 1439 min) wraps in a row of 340 px");
   assert.match(PAGE_CSS, /\.wn-id\[data-fail\] \{ padding-bottom: 48px; \}/, "room for the three lines of the English words at 340 px");
   for (const [ok, fail, said] of [[true, undefined, "N1, open session"], [false, "Could not open", "N1, Could not open"]]) {
@@ -303,7 +305,7 @@ test("a row says the worker's sentence, command and age beside its dot, and its 
 });
 
 // The summary card of a page, up to the stages under it, and its mark, whose dots have a test of their own.
-const sumOf = html => (html.match(/<div class="sec-b">(<div class="tk sum">[\s\S]*?)\n<div class="stages">/) || [])[1], DOTS = /<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">((?:<circle [^>]*>)+)<\/svg>/;
+const sumOf = html => (html.match(/<div class="sec-b">(<div class="tk sum">[\s\S]*?)\n<div class="track"/) || [])[1], DOTS = /<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">((?:<circle [^>]*>)+)<\/svg>/;
 const two = n => String(n).padStart(2, "0"), hm = min => { const d = new Date(NOW - min * 60000); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 
 test("the summary has the HUB card's shape: its name, a mark and the time on the stub, a lead and the other sentences, and the hub's own decisions in a foot", async () => {
@@ -346,6 +348,80 @@ test("the summary wears the band's colour as a waiting HUB card does, and only i
   assert.deepEqual(RULES.filter(r => /\.sum p\b/.test(r.name) && /^font/.test(r.prop) && /\b([6-9]00|bold)\b/.test(r.value)), [], "the others are quieter");
   // The stub is often higher than one short sentence, or than the hub's line alone: a rule stays as long as its sentence, and the line stands in the middle.
   assert.deepEqual([of(/^\.sum \.tk-body$/, "align-content"), of(/^\.sum \.tk-stub \+ \.tk-foot$/, "grid-row"), of(/^\.sum \.tk-stub \+ \.tk-foot$/, "align-self")], [["center"], ["1 / span 2"], ["center"]]);
+});
+
+// The track of a page: for each station its classes, count, name and chips, and the colour of the signal that leaves it. What a screen reader does
+// not hear is hidden from it, and the rest stands in this order.
+const trackOf = html => (html.match(/<div class="track" role="list" style="--n: \d+">[\s\S]*?(?=<\/div><\/section>)/) || [""])[0];
+const STATION = /<div class="stage ([^"]*)" role="listitem" style="--at: (\d+)"><i class="stn" aria-hidden="true"><\/i><b class="n">(\d+)<\/b><div class="what"><span class="lbl">([^<]*)<\/span><span class="ids">(.*?)<\/span><\/div><\/div>(?:<i class="beam ([^"]*)" aria-hidden="true" style="--at: (\d+)"><\/i>)?/g;
+const stationsOf = html => {
+  const track = trackOf(html), all = [...track.matchAll(STATION)];
+  assert.equal(track.replace(STATION, ""), `<div class="track" role="list" style="--n: ${all.length}"></div>`, "nothing else on the track");
+  all.forEach(([, , at, , , , beam, from], k) => assert.deepEqual([at, from], [String(k + 1), beam && String(k + 1)], "its place, and the place its signal leaves"));
+  return all.map(([, cls, , n, name, chips, beam]) => [cls, Number(n), name, chips.replace(/<a class="chip" href="#i-([\w-]+)">\1<\/a>/g, "$1 ").trim(), ...(beam ? [beam] : [])]);
+};
+
+test("the stages stand on one track: a station for each, with its count, its name and the ids there as chips that open their cards, and a signal from each one at work", async () => {
+  // N5 is in todo and its worker was just found, N6 and N7 wait for the developer below medium and not at high, and N9 is blocked after it reached its pull request.
+  const lanes = [lane(item("N1", "active"), item("N2", "active"), item("N3", "review"), item("N4", "pr"), item("N5", "todo")), lane(item("N6", "walk"), item("N7", "ready"), item("N8", "merged"), item("N9", "blocked"), item("N10", "todo"))];
+  const en = ["Waiting", "Working", "Review", "Walkthrough waiting", "PR open · CI", "Ready to merge", "Merged", "Blocked"], ko = ["대기", "작업 중", "독립 리뷰", "워크스루 대기", "PR 열림·CI", "병합 준비됨", "병합됨", "막힘"];
+  const at = (names, you) => [["t-todo", 1, names[0], "N10"], ["t-active at-work", 3, names[1], "N1 N2 N5", "t-active"], ["t-review at-work", 1, names[2], "N3", "t-review"], ["t-walk" + you, 1, names[3], "N6"],
+    ["t-pr at-work", 1, names[4], "N4", "t-pr"], ["t-ready" + you, 1, names[5], "N7"], ["t-merged", 1, names[6], "N8"], ["t-blocked you", 1, names[7], "N9"]];
+  for (const [lang, names] of [["en", en], ["ko", ko]]) for (const [autonomy, you] of [["low", " you"], ["high", ""]])
+    assert.deepEqual(stationsOf(await draw({ lang, autonomy, lanes })), at(names, you), `${lang} ${autonomy}`);
+  // An empty station is hollow and sends nothing, also between two at work; without a blocked item there is no station for one.
+  const few = async (...items) => stationsOf(await draw({ lanes: [lane(...items)] }, { discovered: {} }));
+  assert.deepEqual(await few(item("N1", "pr"), item("N2", "merged")), en.slice(0, 7).map((name, k) => [["t-todo zero", 0, name, ""], ["t-active zero", 0, name, ""], ["t-review zero", 0, name, ""], ["t-walk zero", 0, name, ""], ["t-pr at-work", 1, name, "N1", "t-pr"], ["t-ready zero", 0, name, ""], ["t-merged", 1, name, "N2"]][k]));
+  assert.deepEqual((await few()).map(s => [s[0].endsWith(" zero"), s[1], s.length]), Array(7).fill([true, 0, 4]), "no item at all");
+  // An id that no card can carry is a chip with no link, and text.
+  const bad = '<img src=x onerror="1">', odd = trackOf(await draw({ lanes: [lane(item(bad, "active"))] }, { discovered: {} }));
+  assert.deepEqual([odd.includes("<img"), count(odd, '<span class="chip">&lt;img src=x onerror=&quot;1&quot;&gt;</span>')], [false, 1]);
+});
+
+test("the track takes its colours and its line from its stations at every page width, moves only for who did not ask for less motion, and the tiles are gone", () => {
+  const page = fs.readFileSync(PAGE, "utf8"), the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]);
+  assert.deepEqual([page.includes('class="stages"'), RULES.filter(r => /\.stages\b/.test(r.name))], [false, []]);
+  const ours = RULES.filter(r => /\.(track|stage|stn|chip|beam)\b/.test(r.name));
+  assert.deepEqual([...new Set(ours.map(r => r.at))].sort(), ["", "@media (prefers-reduced-motion: no-preference)"], "one shape, whatever the width");
+  assert.deepEqual([".t-active", ":is(.t-review, .t-pr)", ":is(.t-walk, .t-ready)", ".t-merged", ".you"].map(k => the(`.track ${k}`, "--tone")[0][1]), ["clay", "check", "amber", "good", "bad"].map(c => `var(--${c})`));
+  assert.deepEqual([the(".stn", "background"), the(".zero .stn", "background"), the(".zero .stn", "box-shadow"), the(".t-merged .stn", "border-radius")],
+    [[["", "var(--tone)"]], [["", "var(--card)"]], [["", "inset 0 0 0 2px var(--perf)"]], [["", "1px"]]], "filled, hollow, and a square for merged");
+  // A station takes two rows of one height, so the line runs from the middle of the first to the middle of the last, and a signal to the middle of the next.
+  assert.deepEqual([the(".stage", "grid-area"), the(".track::before", "grid-area"), the(".beam", "grid-area")], [[["", "calc(var(--at) * 2 - 1) / 1 / span 2"]], [["", "2 / 1 / calc(var(--n) * 2)"]], [["", "calc(var(--at) * 2) / 1 / span 2"]]]);
+  // At 340 px a long name leaves no room beside it: the ids go under it as soon as they do not fit there on one line, and one that is wider than the line breaks.
+  assert.deepEqual([the(".what", "flex-wrap"), the(".what", "min-width"), the(".stage .ids", "flex-wrap"), the(".chip", "max-width"), the(".chip", "overflow-wrap")].flat().map(r => r[1]), ["wrap", "0", "wrap", "100%", "anywhere"]);
+  assert.deepEqual(the("a.chip:focus-visible", "outline-color"), [["", "var(--text)"]], "a chip at work has dark words, and the ring round it stands on the dark card");
+  const moves = ours.filter(r => /^(animation|transition)/.test(r.prop));
+  assert.deepEqual([...new Set(moves.map(r => r.at))], ["@media (prefers-reduced-motion: no-preference)"]);
+  assert.deepEqual(moves.filter(r => r.prop === "animation").map(r => [r.name, r.value.split(" ")[0]]), [[".at-work .stn::after", "wn-ping"], [".beam::before", "t-run"], [".beam:has(+ .zero)::after", "t-lit"]]);
+  assert.deepEqual([the(".beam::before", "transform"), the(".beam::after", "opacity")], [[["", "scaleY(0)"]], [["", "0"]]], "no signal where nothing moves");
+});
+
+test("a chip whose item changed its stage moves from its old station to the new one, a new one fades in, and one that stays does not move", async () => {
+  // What the page reads of the layout: stations 44 px high and 26 more for a second line, chips of 40 px from the right, and the track lower on the page under a summary.
+  const lanes = (...at) => ({ lanes: [lane(...at.map((status, k) => item("N" + (k + 1), status)))] });
+  const run = async (before, after, calm = false) => {
+    const calls = [], layout = (q, html) => {
+      if (q !== ".stage .chip") return [];
+      let top = html.includes('class="tk sum"') ? 100 : 0;
+      const box = (left, top, more) => ({ getBoundingClientRect: () => ({ left, top }), ...more }), sec = box(0, 0), track = box(0, top);
+      return stationsOf(html).flatMap(([, , name, chips]) => {
+        const ids = chips.split(" ").filter(Boolean), y = top, stage = box(0, y, { querySelector: () => ({ textContent: name }) }); top += ids.length > 2 ? 70 : 44;
+        return ids.map((id, k) => box(500 - 40 * (ids.length - k), y + 10, { textContent: id, classList: { add() {} }, closest: s => s.includes(".stage") ? stage : s.includes(".track") ? track : sec,
+          animate: (frames, { duration }) => calls.push([id, frames[0].transform, "opacity" in frames[0], duration]) }));
+      });
+    };
+    await draw(before, { discovered: {} }, { next: after, all: layout, calm });
+    return calls;
+  };
+  const four = lanes("active", "active", "review", "pr");
+  assert.deepEqual(await run(four, { ...lanes("review", "active", "review", "pr"), summary: ["N1 is in review."] }), [["N1", "translate(0px, -44px)", false, 720]], "the summary came above the track, and three stay where they are on it");
+  assert.deepEqual(await run(four, lanes("active", "review", "review", "pr")), [["N1", "translate(-40px, 0px)", false, 300], ["N2", "translate(40px, -44px)", false, 720]], "N1 slides along its station to the place that N2 left");
+  assert.deepEqual(await run(lanes("review", "review", "active", "pr"), lanes("review", "review", "review", "pr")).then(calls => calls.map(c => [c[0], c[3]])), [["N1", 300], ["N2", 300], ["N3", 720]], "N4 stays, under a station that grew");
+  assert.deepEqual(await run(four, lanes("active", "active", "review", "pr", "merged")), [["N5", "translateY(-8px)", true, 260]]);
+  assert.deepEqual(await run(four, lanes("active", "active", "blocked", "pr")).then(calls => calls.map(c => c[0])), ["N3"], "to the station of blocked items");
+  assert.deepEqual(await run(four, { summary: ["Nothing moved."] }), []);
+  assert.deepEqual(await run(four, lanes("review", "active", "review", "pr", "merged"), true), [], "less motion");
 });
 
 test("the to-dos fill the height of their strip, with none, one and many", async () => {
@@ -391,7 +467,7 @@ test("what state.js and live.js say is text on the card, the list and the summar
   const queue = cardOf(await draw({ log: [], workers: [], lanes: [lane(todo(bad, bad), todo(bad + 2, "x")), ...["A", "B"].map(x => lane(todo(x, x))), lane(todo(bad + 4, "D"))] }, { ...session("working"), discovered: {} }));
   assert.deepEqual([queue.includes("<img"), count(queue, safe)], [false, 4], "the id and the sentence of what is next, an id left over, an id of later");
   const page = await draw({ summary: [bad], updatedAt: bad, workers: [worker("N1", "active"), { ...worker(bad, "support"), state: bad, path: "/w" }], lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "active")] }] }, { ...session("working"), stateAt: null, discovered: {}, workers: { N1: { state: "working", at: ago(1), say: bad, tool: bad } } });
-  const [list, sum] = [/<div class="wn tree[\s\S]*?<\/section>/, /<div class="tk sum">[\s\S]*?<div class="stages">/].map(part => (page.match(part) || [""])[0]);
+  const [list, sum] = [/<div class="wn tree[\s\S]*?<\/section>/, /<div class="tk sum">[\s\S]*?<div class="track"/].map(part => (page.match(part) || [""])[0]);
   assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 4, 2], "the rows' id, state, sentence and command; the summary's line and time");
   const css = fs.readFileSync(PAGE, "utf8").match(/<style>([\s\S]*?)<\/style>/)[1], moves = css.match(/\n@media \(prefers-reduced-motion: no-preference\) \{\n[\s\S]*?\n\}\n/)[0];
   for (const [state, name] of [["working .mk .sg", "mk-send 1.8s linear infinite"], ["waiting .mk .cr", "mk-breathe 5s ease-in-out infinite"], ["late .mk .cr", "mk-blink 1.6s"]]) assert.ok(moves.includes(`.s-${state} { `) && moves.includes(`animation: ${name}`), name);
@@ -404,6 +480,8 @@ test("dashboard.md says what the card, the list and the header show and that the
   for (const words of ["how many work and how many wait", "a permission prompt comes first, in red", "The id opens that worker's session", "`claude://`"]) assert.ok(rowOf("**Workers**").includes(words), words);
   assert.match(rowOf("**Summary**"), /a stub with a dot for each PR item, filled for each merged one.*when you last wrote `state\.js`.*the first of them in bold.*decided alone.*\| `summary`/);
   assert.doesNotMatch(doc, /\*\*(Working now|Open session)\*\*|with `ask` while/);
+  for (const words of ["a station for each stage on one track", "blocked items at a station of their own", "each id is a chip that jumps to its card and moves to its new station", "from a station at work a signal runs to the next"]) assert.ok(rowOf("**Stage track**").includes(words), words);
+  assert.doesNotMatch(doc, /stage strip/i);
   assert.match(row || "", /`hubSession`.*\| nothing: /, "no row for the card");
   for (const words of ["works, waits, is late, or does not answer", "`workerCap`", "`log`", "`ask`"]) assert.ok(row.includes(words), words);
   assert.ok(row.includes("which items come next and what each waits for (its `ext`), and which come later"), "the items that wait");
