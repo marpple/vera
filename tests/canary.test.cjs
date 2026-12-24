@@ -51,6 +51,21 @@ test("nothing that Stable ships names Canary", () => {
 const quiet = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "A", title: "Title A", status: "merged", phases: 8, pr: 1 }, { id: "B", title: "Title B", status: "active", phases: 2 }] }], ...o });
 
+// The pages came from Canary, where the strip with the channel's mark holds the header off the top of the window. Stable
+// has no strip, so its header stood flush against the edge, with the ticket's upper notch cut in half (2026-12-24).
+// The room over a page's content is the last word its rules for body say about the top padding.
+const headRoom = page => [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].flatMap(style => [...style[1].matchAll(/(?<=^|[}\n])body *\{([^}]*)\}/g)])
+  .flatMap(rule => [...rule[1].matchAll(/(?:^|;) *padding(?:-top)?: *([^ ;]+)/g)]).map(said => said[1]).pop() || "0";
+test("Stable's pages keep room over their header, and on Canary the channel's mark is that room", () => {
+  for (const file of ["dashboard.html", "walkthrough.html"]) {
+    const [stable, canary] = ["skills/hub", CANARY].map(dir => read(`${dir}/templates/${file}`));
+    assert.doesNotMatch(stable, /id="vc"/);
+    assert.equal(headRoom(stable), "20px", `Stable's ${file}: room over the header`);
+    assert.match(canary, /#vc\{[^}]*height:36px[\s\S]*<div id="vc">/);
+    assert.equal(headRoom(canary), "0", `Canary's ${file}: the strip and no room of the page's own`);
+  }
+});
+
 both("the dashboard's header is one ticket, and a bar of one line takes over once it scrolled away", async () => {
   const page = hub("templates/dashboard.html"), at = new Date().toISOString();
   const html = await drawPage(quiet({ project: "Billing", title: "Billing · Refunds", decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, stateAt: at, workers: {}, prs: {} });

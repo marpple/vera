@@ -124,7 +124,7 @@ ul.items li:last-child { border-bottom: 0; }
 a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 @media (max-width: 600px) { main { padding: 0 12px 12px; } .stage .n { font-size: 36px; } }
 /* the header is one ticket: the run's figures on the stub, what this is and what to do beside them. Once it scrolled away, a bar of one line keeps the figures that matter in view */
-.top { padding-top: 0; } /* the channel mark above stands in the middle of its own height, so the same space is over and under it */
+body { padding-top: 20px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
 .ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); }
 .ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
 .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }

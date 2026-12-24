@@ -31,6 +31,7 @@ button.main { background: var(--clay); border-color: var(--clay); color: var(--o
 .pill.good { background: var(--good); color: var(--on-solid); } .pill.bad { background: var(--bad); color: var(--on-solid); } .pill.watch { background: var(--amber); color: var(--on-solid); }
 .warn { background: var(--bad); color: var(--on-solid); padding: 10px var(--pad); margin-bottom: var(--gap); font-weight: 600; } .warn a { color: inherit; }
 /* header ticket */
+body { padding-top: 20px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
 .ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); margin-bottom: 18px; }
 .ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); } .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
 .figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; padding: 12px 14px 8px; border-right: 1px dashed var(--perf); }
