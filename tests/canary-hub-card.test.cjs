@@ -113,6 +113,7 @@ test("an item whose predecessors all left todo is next, with what it waits for, 
     ["the lane is free, after is not", [lane(todo("N9", "Now")), lane(on, todo("N2", "x", { after: ["N1", "N9"] }))], { next: [["N9", "Now"]], later: "N2" }],
     ["after is free, the lane is not", [lane(on), lane(todo("N9", "Now"), todo("N2", "x", { after: ["N1"] }))], { next: [["N9", "Now"]], later: "N2" }],
     ["both are free", [lane(item("N9", "merged"), { ...B, after: ["N1"] }), lane(on)], { next: [nextB] }],
+    ["only the one right before it in the lane counts", [lane(todo("N9", "Now"), item("N1", "merged"), B)], { next: [["N9", "Now"], nextB] }],
     ["a parked item, and what comes after it", [{ name: "On hold", countsAsPr: false, items: [todo("N7", "Not in this stage")] }, lane(todo("N2", "x", { after: ["N7"] }))], { later: "N2" }],
     ["an item on hold, and what comes after it", [lane(todo("N7", "x", { hold: "Wait for me" }), todo("N2", "x"))], { later: "N2" }],
     ["an id state.js does not hold", [lane(todo("N2", "Starts once N1 is merged", { after: ["OLD-1", "constructor"] }))], { next: [nextB] }],
@@ -135,6 +136,9 @@ test("next has a line for each sentence, up to three and then ids alone, and say
   }
   // A line wraps, and no rule for another part of the page reaches these classes: the header has a .next of its own.
   assert.match(PAGE_CSS, /\n\.plan \{ display: flex; flex-wrap: wrap;[^\n]*\.plan > div \{[^}]*min-width: 0;/);
+  // "Just now" and the reasons hold sentences, the other two ids: they get the width, and all four still stand side by side at 940 px (about 77ch).
+  const [ids, past, soon] = [">? ?div", "\\.past", "\\.soon"].map(part => Number((PAGE_CSS.match(new RegExp(`\\.plan ${part} \\{[^}]*flex: \\d 1 (\\d+)ch`)) || [])[1]));
+  assert.ok(past >= 2 * ids && soon > past && past + soon + 2 * ids <= 77, `${ids}, ${past}, ${soon}`);
   assert.deepEqual(PAGE_CSS.match(/[^{}\n]*\.(soon|later|gap)\b[^{}]*\{/g).filter(rule => !rule.trim().startsWith(".plan ")), []);
 });
 
