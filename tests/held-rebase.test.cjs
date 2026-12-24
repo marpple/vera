@@ -62,12 +62,12 @@ for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "cana
 
     // The hub writes the command into pendingRebase, or into the one it holds already: only its target when the text says so.
     let head = git(a, "rev-parse", "HEAD");
-    const hold = re => {
+    const hold = (re, fetch = true) => {
       const command = ofHub(stack.match(re)[1]).replace("<parent-branch>", "feat/a").replace(/<old-A>|<parent's previous head>/, head).replace(/<B-branch>|<child-branch>/, "feat/b");
       const keep = item.pendingRebase && /keep that SHA and change only the `--onto` target/.test(held);
       item.pendingRebase = keep ? item.pendingRebase.replace(/--onto \S+/, command.match(/--onto \S+/)[0]) : command;
       head = git(a, "rev-parse", "HEAD");
-      git(b, "fetch", "-q", "origin");
+      if (fetch) git(b, "fetch", "-q", "origin");
     };
     const moves = {
       // main changed the line above A's, so A's rebase stopped on a conflict; `fix` is a review fix in the same push.
@@ -82,18 +82,21 @@ for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "cana
         git(a, "push", "-qf", "origin", "feat/a");
         hold(/`(git rebase --onto origin\/<parent-branch> <parent's previous head> <child-branch>)`/);
       },
-      merged() {
+      merged(fetch) {
         git(main, "fetch", "-q", "origin");
         git(main, "merge", "-q", "--squash", "origin/feat/a");
         git(main, "commit", "-qm", "A (#1)");
+        const mergeSha = git(main, "rev-parse", "HEAD");
         commit(main, "later.txt", "x\n");
         git(main, "push", "-q", "origin", trunk);
-        hold(/`git fetch origin && (git rebase --onto origin\/\S+ <old-A> <B-branch>)`/);
+        hold(/`git fetch origin && (git rebase --onto origin\/\S+ <old-A> <B-branch>)`/, fetch);
+        return mergeSha;
       },
     };
     // The answer sends the held command; `base` changes with it only when the text says so for a child without a pull request.
     const send = () => {
       const [cmd, ...args] = item.pendingRebase.split(" ");
+      git(b, "fetch", "-q", "origin");
       const clean = spawnSync(cmd, args, { cwd: b, env }).status === 0;
       const base = stack.match(/with or without a PR: set its `base` to `(\S+)` in `state\.js` together with the message that sends its rebase/);
       if (base && item.pendingRebase.includes(` origin/${ofHub(base[1])} `)) item.base = ofHub(base[1]);
@@ -123,12 +126,16 @@ for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "cana
       return spawnSync("git", args, { env, encoding: "utf8" }).status;
     };
     const preview = () => { git(b, "push", "-qf", "origin", "feat/b"); git(main, "fetch", "-q", "origin"); return status(/^git (-C <repo path> merge-tree --write-tree origin\/\S+ S) /m, { "<repo path>": main, " S": ` ${git(b, "rev-parse", "HEAD")}` }); };
-    const ran = () => status(/`git (-C <worktree path> merge-base --is-ancestor origin\/<base> HEAD)`/, { "<worktree path>": b, "<base>": trunk });
+    const ran = () => status(/Once a rebase has gone out[^\n]*`git (-C <worktree path> merge-base --is-ancestor [^`]+ HEAD)` exits 0/, { "<worktree path>": b, "<base>": trunk, "<A's mergeSha>": mergeSha }) === 0;
     assert.strictEqual(preview(), 0, "the item merges without a conflict");
-    moves.merged();
-    assert.strictEqual(ran(), 1, "the parent merged, and the child has not run its rebase");
+    const mergeSha = moves.merged(false); // the merge is on GitHub, and no command of the text has fetched it here
+    assert.ok(!ran(), "the parent merged, and the child has not run its rebase");
+    git(b, "fetch", "-q", "origin");
+    assert.ok(!ran(), "nor has it once the merge is fetched");
     assert.ok(send(), "the rebase applies without a conflict");
-    assert.strictEqual(ran(), 0, "the child ran its rebase");
+    assert.ok(ran(), "the child ran its rebase");
+    commit(main, "other.txt", "x\n"); git(main, "push", "-q", "origin", trunk); git(b, "fetch", "-q", "origin");
+    assert.ok(ran(), "and has when another item merged after it");
     assert.strictEqual(item.base, trunk);
     assert.strictEqual(preview(), 0, "the rebased item merges without a conflict");
   });

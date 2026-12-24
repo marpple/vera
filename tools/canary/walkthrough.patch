@@ -156,7 +156,7 @@ index d668495..19d4d92 100644
  - **The same `reply` beside an open `CODE-<item-id>` decision**: the worker has the text and has asked again since. Remove the `reply`, keep `askId`, which is the new ask's, and do only the check of an open decision.
  - **Before you clean up, park, or restart a worker** ([cleanup.md](cleanup.md)): `codereview.cjs stop <hub> <item-id>`, so no page of a removed worktree stays open. At the close of the hub: `codereview.cjs stop <hub>`.
 diff --git a/skills/hub/references/merging.md b/skills/hub/references/merging.md
-index 2af36ed..80dc8bf 100644
+index 60dba5d..cc75c4a 100644
 --- a/skills/hub/references/merging.md
 +++ b/skills/hub/references/merging.md
 @@ -37,7 +37,7 @@ S is the one commit the whole preflight is about: the commit GitHub shows as the
@@ -204,7 +204,7 @@ index fe99a92..dc15b76 100644
  ## What blocks
  
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
-index 71e622a..86b56c3 100644
+index 4dc75b8..2aeff4d 100644
 --- a/skills/hub/references/start.md
 +++ b/skills/hub/references/start.md
 @@ -43,7 +43,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -216,7 +216,7 @@ index 71e622a..86b56c3 100644
     1. Find the parent: the `path` that `orca worktree current --json` gives, or, when it gives none (`selector_not_found`: the hub runs in a floating terminal), the `path` of the row of `orca worktree list --repo id:<repoId> --json` with `isMainWorktree: true`.
     2. Read that row's `displayName` and `displayNameMode` from `orca worktree list --repo id:<repoId> --json`.
     3. A parent whose name already has a hub's `<Hub> · <feature>` form belongs to another hub: ask the developer which name to give back, and use their answer as the name with mode `fixed`.
-@@ -60,7 +60,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
+@@ -62,7 +62,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
        At `medium` or `high`, create the worktree first so the allow list exists before the session reads its settings: `orca worktree create --name <branch-slug> --repo id:<repoId> --base-branch origin/<base> --branch <branch> --parent-worktree path:<hubWorktree> --json`, then `allow.cjs write <its path> <level>` ([allow-list.md](allow-list.md)), then the same `worker-start` with `--worktree path:<its path>` and no creation flags, then `orca worktree set --worktree path:<its path> --display-name "<id> · <short title>"`.
     4. Write the item's `branch`, and the receipt's dispatch id and worktree path in its `workers` row, into `state.js` right after each receipt, before you start the next worker: `sync.cjs` watches only the workers `state.js` names.
  
@@ -225,7 +225,7 @@ index 71e622a..86b56c3 100644
  
  ## The work plan
  
-@@ -74,7 +74,7 @@ The developer sees how the work is split before they see any code. Show the plan
+@@ -76,7 +76,7 @@ The developer sees how the work is split before they see any code. Show the plan
  
  After a resume or a compaction with `PLAN` still open, show the plan again and wait. An approval that only your summary holds is not one. At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan. Otherwise a missing `PLAN` means there is nothing to approve. Items added or cut again later in the run need no new approval; say what changed in your next message.
  

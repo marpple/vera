@@ -149,7 +149,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(none, /\*\*A required check that never reports\*\*, also when other checks passed\.[^\n]*Below `high` the item is `ready` all the same, and the merge question names the check[^\n]*At `high` the item is `blocked`[^\n]*never `--admin` for a check/);
     assert.match(none, /\*\*A required check that never reports\*\*[^\n]*One whose workflow or app does run for this PR is only late[^\n]*\*\*CI started\*\* or \*\*Not started yet\*\*[^\n]*merge queue[^\n]*in place of `--admin`/);
     // checkswait.cjs sees no check that has not reported, so its `ok:` came at once, again and again.
-    assert.match(none, /\*\*A late required check\*\*[^\n]*`checkswait\.cjs` prints `ok: <S>, BLOCKED` at once[^\n]*does not end the wait[^\n]*start it again behind a `sleep 300`, within the same 60 minutes[^\n]*`answered` decision that no CI runs[^\n]*such a check never reports either/);
+    assert.match(none, /\*\*A late required check\*\*[^\n]*`checkswait\.cjs` prints `ok: <S>, BLOCKED` at once[^\n]*does not end the wait[^\n]*start it again behind a `sleep 300`, within the same 60 minutes[^\n]*`answered` decision that no CI runs in this repo, and no check reported since, such a check never reports either/);
     assert.match(line("references/merging.md", "- No check in `statusCheckRollup`"), /`mergeStateStatus: BLOCKED`[^\n]*"A required check that never reports"/);
   });
 

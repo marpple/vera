@@ -1282,7 +1282,7 @@ test("a stacked child's base becomes the hub's base branch together with the mes
   assert.match(stack, /\n   - Each direct child, with or without a PR: set its `base` to `<baseBranch>` in `state\.js` together with the message that sends its rebase\. Not earlier: until then it sits on A's old commits\. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `<baseBranch>`\.\n/);
   // A child without a PR reports no rebase and may not ask twice, so its crossing "ready for review" is the only one there is.
   // Only once the rebase has gone out: a held one goes out with the answer to that ask, so neither may wait for the other.
-  assert.match(stack, /\n   - Once a rebase has gone out, what the child sent before running it \(a report, a "ready for review" ask\) is about its old commits: check it, and answer the ask, once the child's head sits on its new base \(`git -C <worktree path> merge-base --is-ancestor origin\/<base> HEAD` exits 0\)\.\n/);
+  assert.match(stack, /\n   - Once a rebase has gone out, what the child sent before running it \(a report, a "ready for review" ask\) is about its old commits: check it, and answer the ask, once the child's head holds the merge \(`git -C <worktree path> merge-base --is-ancestor <A's mergeSha> HEAD` exits 0\)\.\n/);
   assert.strictEqual(stack.match(/`base` to `<baseBranch>`/g).length, 1, "one sentence sets it, for every direct child");
   assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `<baseBranch>`/);
 });
@@ -1295,8 +1295,7 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   const MEANT = Object.entries({
     "the push refused to a worker": [["SKILL.md", "| Worker permission prompts |"], ["SKILL.md", "**Telling the developer what High allows.**"], ["references/allow-list.md", "- For a Claude Code worker, an allow rule"], ["references/worker-spec.md", "13. AUTONOMY"]],
     "an example sentence": [["SKILL.md", "**Precedence.**"], ["references/approvals.md", "1. Write `<hub>/approvals/<key>.md`"], ["references/merging.md", "- What the merge sets off, in one sentence"], ["references/merging.md", "An approval answers your question"], ["references/no-ci.md", "- **A required check that never reports**"]],
-    "the default, or a repo with both branches": [["SKILL.md", "`<baseBranch>` is"], ["references/start.md", "   **The base branch.**"], ["references/start.md", "The developer sees how the work is split"]],
-    "the trunk in plain words, no step and no command": [["references/staging.md", "1. **Whole at the end.**"]],
+    "the default, or a repo with both branches": [["SKILL.md", "`<baseBranch>` is"], ["references/start.md", "   **The base branch.**"], ["references/start.md", "   **A running hub whose"], ["references/start.md", "The developer sees how the work is split"]],
   }).flatMap(([, places]) => places);
   test(`${channel}: the instructions name the branch the pull requests merge into, and main only where main is meant`, () => {
     const lines = names.flatMap((n) => doc(n).split("\n").map((l) => [n, l])), short = ([n, l]) => `${n}: ${l.trim().slice(0, 70)}`;
@@ -1311,6 +1310,8 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
     const start = doc("references/start.md"), step5 = start.slice(start.indexOf("\n5. **Build the folder.**"), start.indexOf("\n6. **Start items that can start**"));
     assert.match(step5, /`baseBranch` \("The base branch" below\), `baseSha` from [^\n]* rev-parse --short origin\/<baseBranch>`/);
     assert.match(step5, /\n   \*\*The base branch\.\*\* `baseBranch` is the repo's default branch \(`gh repo view --json defaultBranchRef -q \.defaultBranchRef\.name`\), unless the repo's rule documents send pull requests to another branch[^\n]*: then that one\. Do not ask the developer about it/);
+    // A hub that runs already keeps the branch its items have: the repo's default can be another one.
+    assert.match(step5, /\n   \*\*A running hub whose `state\.js` has no `baseBranch`\*\* takes the `base` that its items which are not stacked already have \(`main` when none has one\)[^\n]*writes it into `state\.js`, and fills `<hub base branch>` in the protocol with the same value/);
     assert.match(section(start, "The work plan"), /When `<baseBranch>` is not `main`, say which branch the pull requests merge into\./);
     const S = {};
     require("node:vm").runInNewContext(doc("templates/state.js"), { window: S });
