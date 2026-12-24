@@ -130,6 +130,14 @@ test("the foot holds what happened just now, its time apart, and who works now",
     assert.match(cardOf(await draw({ lang, log: [], workers: [], lanes: [] }, idle)), new RegExp(`<dl class="plan"><div class="cur"><dt>${now}</dt><dd>${none}</dd></div></dl>`));
 });
 
+test("on a narrow card the foot's parts are rows of a label and its content with a thin rule over each, and side by side where there is room; what the hub runs takes two lines at most", () => {
+  const all = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), narrow = "@container (max-width: 470px)";
+  assert.deepEqual(all(".hb .tk-foot", "container-type"), [["", "inline-size"]], "the card's own width decides, not the page's");
+  assert.deepEqual([all(".plan", "display"), all(".hb .plan", "display")], [[["", "flex"]], [[narrow, "block"]]]);
+  assert.deepEqual(["display", "grid-template-columns", "border-left", "border-top"].map(p => all(".hb .plan > div", p)), ["grid", "3em minmax(0, 1fr)", "0", "1px solid var(--line)"].map(v => [[narrow, v]]));
+  assert.deepEqual(["display", "-webkit-line-clamp", "overflow"].map(p => all(".hb-say", p)[0]), ["-webkit-box", "2", "hidden"].map(v => ["", v]));
+});
+
 // What the foot says of the items that wait: { next: [[ids, sentence], …, [ids left over]], later: [ids] }, without a group that is not drawn.
 const queueOf = html => Object.fromEntries([...cardOf(html).matchAll(/<div class="(soon|later)"><dt>[^<]*<\/dt><dd>(.*?)<\/dd><\/div>/g)].map(([, name, dd]) => {
   const ids = x => [...x.matchAll(/<b>(.*?)<\/b>/g)].map(m => m[1]).join(" ");
@@ -290,7 +298,7 @@ test("the card counts and names the workers at work that the list below it shows
 test("a row says the worker's sentence, command and age beside its dot, and its id opens the session as the HUB's stub does", async () => {
   const at = (runtime, focus = LIVE.focus, o = {}) => draw({ runtime, workers: [{ ...worker("N1", "active"), path: "/w/n1", session: "local_n1" }, worker("N4", "support")] }, { ...session("working"), discovered: {}, focus, workers: { N1: { state: "working", at: ago(1), say: "Writes the test", tool: "Bash: node --test" } }, ...o });
   const html = await at(), name = 'aria-label="N1, open session"';
-  assert.match(html, /<\/button><div class="wn-main"><div class="wn-text"><span class="wn-dot run"[^>]*><\/span><span class="wn-say">Writes the test<\/span><span class="wn-tool mono">Bash: node --test<\/span><\/div><span class="wn-age">1 min ago<\/span><\/div><\/div>/);
+  assert.match(html, /<\/button><div class="wn-main"><div class="wn-text"><span class="wn-dot run"[^>]*><\/span><b class="wn-what">Title N1<\/b><span class="wn-say">Writes the test<\/span><span class="wn-tool mono">Bash: node --test<\/span><\/div><span class="wn-age">1 min ago<\/span><\/div><\/div>/);
   const button = `<button type="button" class="wn-id opens" data-focus="N1" title="Shows this worker's worktree in Orca" ${name}>`, link = `<a class="wn-id opens" href="claude://code/continue?session=local_n1" title="Opens this worker's session in the Claude app" ${name}>`;
   for (const [why, page, tag] of [["Orca", html, button], ["the Claude app", await at("claude-app"), link], ["the Claude app, a sync that stopped", await at("claude-app", null, { at: ago(20) }), link], ["no sync serves it", await at(undefined, null), '<span class="wn-id">'], ["a sync that stopped", await at(undefined, LIVE.focus, { at: ago(20) }), '<span class="wn-id">']])
     assert.deepEqual(rowsOf(page).filter(r => r[0] !== "N3").map(r => r[3]), [tag, '<span class="wn-id">'], why + "; N4 has no path and no session");
@@ -303,6 +311,23 @@ test("a row says the worker's sentence, command and age beside its dot, and its 
     await draw({}, session("working"), { click: b, fetch: async (url, init) => { calls.push([url, init.method]); return { ok, status: ok ? 204 : 404 }; } });
     assert.deepEqual([calls, b.textContent, b.dataset.fail, b.name, b.disabled], [[[`http://127.0.0.1:4321/focus/N1?t=${TOKEN}`, "POST"]], "N1", fail, said, !ok]);
   }
+});
+
+test("a row names its item's work in short and under it what happens now: the hub's own sentence while the item is in review", async () => {
+  const said = async (items, live = {}, lang = "en", workers = items.map(i => worker(i.id, "active"))) => [...(await draw({ lang, workers, lanes: [lane(...items)] }, { ...session("working"), discovered: {}, ...live })).matchAll(/<div class="wn-text"><span class="wn-dot[^>]*><\/span>(.*?)<span class="wn-tool/g)].map(m => m[1]);
+  const row = (title, does) => (title && `<b class="wn-what">${title}</b>`) + `<span class="wn-say">${does}</span>`, N3 = o => ({ ...item("N3", "review"), ...o }), prompt = { workers: { N3: { state: "working", at: ago(1), wait: "Allow push?" } } };
+  for (const [lang, status, asks] of [["en", "In review", /<span class="wn-say">[^<]*Allow push\?/], ["ko", "리뷰 중", /<span class="wn-say">[^<]*Allow push\?/]]) {
+    assert.deepEqual(await said([item("N1", "active")], {}, lang), [row("Title N1", "At it")], "at work");
+    assert.deepEqual(await said([N3({ ext: " The second review runs " })], {}, lang), [row("Title N3", "The second review runs")], "in review: the item's ext");
+    for (const ext of [undefined, "", " "]) assert.deepEqual(await said([N3({ ext })], {}, lang), [row("Title N3", status)], "no ext: the status");
+    const [asked] = await said([N3({ ext: "The second review runs" })], prompt, lang);
+    assert.match(asked, asks); assert.ok(asked.startsWith('<b class="wn-what">Title N3</b>') && !asked.includes("second review"), "a prompt is what the developer must see");
+  }
+  assert.deepEqual(await said([{ ...item("N1", "active"), title: undefined, ext: "x" }]), [row("", "At it")], "no title: one line, and ext is for a review");
+  assert.deepEqual(await said([], {}, "en", [worker("N9", "support")]), [row("", "At it")], "a worker without its item");
+  const of = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).join();
+  assert.deepEqual(["overflow", "white-space", "text-overflow"].map(p => of(".wn-what", p)), ["hidden", "nowrap", "ellipsis"], "one line, cut with an ellipsis");
+  assert.equal(of(".wn-say", "grid-column"), "2", "under the title, not under the dot");
 });
 
 // The summary card of a page, up to the stages under it, and its mark, whose dots have a test of their own.
@@ -432,21 +457,50 @@ test("the to-dos fill the height of their strip, with none, one and many", async
   assert.match(PAGE_CSS, /\n\.sec-b:has\(> ol\.todo\) \{ display: grid; \}/, "the list is as high as the strip, and its tickets share that");
 });
 
-test("the empty ticket, the to-dos, the summary and the HUB card take their first column from one width, the one of the item cards' id, at every page width, and what stands in it fits", () => {
-  const columns = { "the cup": [/\.cup$/, "width"], "a to-do": [/^ol\.todo (> )?li[\w.:()-]*$/, "grid-template-columns"], "its stub": [/^ol\.todo .*\.stub$/, "width"],
-    "its line": [/\.busy::after$/, "left"], "the two cards": [/(^|[ ,])[\w.-]*\.(tk|hb|sum)[\w.-]*$/, "grid-template-columns"] };
-  const said = Object.entries(columns).map(([what, [name, prop]]) => [what, [...new Set(RULES.filter(r => name.test(r.name) && r.prop === prop).map(r => r.value.split(/\s/)[0]))].join(" and ")]);
-  const width = (said[0][1].match(/^var\((--[\w-]+)\)$/) || [])[1];
-  assert.deepEqual(said, Object.keys(columns).map(what => [what, `var(${width})`]), "a number of its own");
-  const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), px = 80;
-  assert.deepEqual(RULES.filter(r => r.prop === width).map(r => [r.at, r.name, r.value]), [["", ":root", px + "px"]], "one width, and no other for a narrow page");
-  assert.deepEqual(the(".node", "grid-template-columns"), [["", px + "px 1fr"]]);
-  // The names stop growing with the page and never break: fitIds makes one that is wider than its stub smaller, which it cannot see of a word that breaks.
-  for (const [name, most] of [[".hb .tk-stub > b", 40], [".sum .tk-stub > b", 24]]) assert.match(the(name, "font").map(r => r[1]).join(), new RegExp(`^(800|bold) clamp\\(\\d+px, [\\d.]+vw, ${most}px\\)/1 `), name);
-  assert.deepEqual([the(".tk-stub > b", "white-space"), the(".tk-stub > b", "max-width")], [[["", "nowrap"]], [["", "100%"]]]);
-  assert.match(fs.readFileSync(PAGE, "utf8"), /querySelectorAll\("\.figs \.pct, \.tk-stub > b"\)/);
-  assert.deepEqual([the(".sum small b", "font"), the(".sum small b", "white-space")], [[["", "bold 20px/1 var(--display)"]], []], "a day and its time are wider than the stub, so they take two lines");
-  for (const drawing of [".mk", ".art"]) for (const [at, w] of the(drawing, "width")) assert.ok(parseFloat(w) <= px - 12, `${drawing} ${at}: ${w}`);
+test("every first column of the page has one width, 56 px and in two steps 64 and 72 px on a wider page, and what stands in it scales with it", () => {
+  const places = { "the cup": [/\.cup$/, "width"], "a to-do": [/^ol\.todo (> )?li[\w.:()-]*$/, "grid-template-columns"], "its stub": [/^ol\.todo .*\.stub$/, "width"], "its line": [/\.busy::after$/, "left"],
+    "the summary and the HUB card": [/(^|[ ,])[\w.-]*\.(tk|hb|sum)[\w.-]*$/, "grid-template-columns"], "an item card": [/(^|[ ,])[\w.-]*\.node[\w.-]*$/, "grid-template-columns"], "the checkpoint table": [/^\.tablewrap .*th:first-child$/, "width"],
+    "a decision": [/li\.dec$/, "grid-template-columns"], "a line of the log": [/li\.logrow$/, "grid-template-columns"] };
+  const last = {}; // what each selector says last, as the browser takes it; a rule in a media query counts for itself
+  for (const [what, [name, prop]] of Object.entries(places)) for (const r of RULES) if (name.test(r.name) && r.prop === prop) (last[what] ??= {})[r.at + " " + r.name] = r.value.split(/\s/)[0];
+  delete last["a decision"][" li.dec"]; // of the shared list; the cards' own rule, which is stronger, follows
+  assert.deepEqual(Object.entries(last).map(([what, v]) => [what, [...new Set(Object.values(v))].join(" and ")]), Object.keys(places).map(what => [what, "var(--col)"]), "a number of its own");
+  assert.deepEqual(RULES.filter(r => r.prop === "--col").map(r => [r.at, r.name, r.value]), [["", ":root", "56px"], ["@media (min-width: 601px)", ":root", "64px"], ["@media (min-width: 901px)", ":root", "72px"]]);
+  const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).at(-1) || "", share = v => Number((v.match(/calc\(var\(--col\) \* (\.\d+)\)/) || [])[1]);
+  assert.ok(share(the(":root", "--id")) <= .5, "the large ids");
+  for (const name of ["ol.todo .stub", ".node .id"]) assert.match(the(name, "font"), /^bold var\(--id\)\/1 /, name);
+  for (const [name, prop, most] of [[".hb .tk-stub > b", "font", .5], [".sum .tk-stub > b", "font", .3], [".sum small b", "font", .3], [".mk", "width", .7], [".mk", "height", .7], [".art", "width", .7], [".art", "height", .7], [".tablewrap .pid", "font", .3], [".tablewrap thead th:first-child", "font", .3], ["ul.decs .did", "font", .3], [".node .links a", "font-size", .2]])
+    assert.ok(share(the(name, prop)) <= most, `${name}: ${the(name, prop)}`);
+  // fitIds makes what is still wider smaller, which it cannot see of a word that breaks; a time with its day takes two lines.
+  assert.deepEqual([the(".tk-stub > b", "white-space"), the(".tk-stub > b", "max-width"), the(".tablewrap .pid", "white-space"), the("li.logrow time", "white-space")], ["nowrap", "100%", "nowrap", ""]);
+  const script = fs.readFileSync(PAGE, "utf8");
+  assert.match(script, /querySelectorAll\("\.figs \.pct, \.tk-stub > b"\)/); assert.match(script, /querySelectorAll\("ol\.todo \.stub b, \.node \.id b, \.wn-id b, \.tablewrap \.pid"\)/);
+  assert.deepEqual([the(".tablewrap th:first-child", "text-align"), the(".tablewrap th:first-child", "padding-inline"), the(".tablewrap thead th:first-child", "text-align")], ["center", "0", ""], "the ids stand centred under PR");
+});
+
+test("the sections' rail is a middle grey with dark words, a faint line between its points, and one size of number at every width", () => {
+  const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), dots = ".rail-h::after, .rail-h h2::after";
+  assert.deepEqual(["--rail-bg", "background", "color"].map(p => the(".rail-h", p)), ["#a9aba1", "var(--rail-bg)", "var(--bg)"].map(v => [["", v]]));
+  assert.deepEqual([the(".rail-h::before", "opacity"), the(dots, "width"), the(dots, "background")], [[["", ".3"]], [["", "11px"]], [["", "var(--bg)"]]], "the line steps back, the points stay");
+  assert.deepEqual([...the(".rail-h h2 b", "font"), ...the(".rail-h h2 b", "font-size")], [["", "bold 26px/.8 var(--display)"]]);
+});
+
+test("one band heads each group: the lists of decisions and the checkpoint table, and it stays under the top bar while its own rows scroll by", async () => {
+  const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).at(-1), band = ["--gh-bg", "--gh-ink", "--gh-edge"], h3 = ".sec-b h3", head = ".tablewrap thead th";
+  assert.deepEqual(band.map(p => the(":root", p)), ["var(--idle-bg)", "var(--band)", "inset 0 0 0 1px #4a4d45"], "dark grey, words in the colour of the stubs, a thin edge");
+  for (const name of [h3, head]) assert.deepEqual(["background", "color", "position", "top"].map(p => the(name, p)), ["var(--gh-bg)", "var(--gh-ink)", "sticky", "var(--bar)"], name);
+  assert.deepEqual([the(":root", "--bar"), the(h3, "box-shadow").split(", ")[0], the(head, "border-bottom"), the(h3, "margin"), the(h3, "align-items"), the(h3 + " i", "color")], ["68px", "var(--gh-edge)", "0", "0", "center", undefined], "no edge under the table's head, no gap under a heading, the count level with the words and in their colour");
+  assert.equal(the(h3 + " i", "flex"), "none", "a count of two digits stays in one piece beside words that take two lines");
+  // Nothing around them may scroll by itself or say another place, background or colour: the head row would stick to that box, or not at all.
+  assert.deepEqual(RULES.filter(r => /tablewrap|\bsec-b$|\.sec$|\.grp/.test(r.name) && /^overflow/.test(r.prop)), []);
+  assert.deepEqual(RULES.filter(r => /tablewrap.*(th|:first-child)$/.test(r.name) && r.name !== head && /^(position|left|top|background|color)$/.test(r.prop)).map(r => r.name), []);
+  assert.deepEqual(RULES.filter(r => r.name.startsWith(h3) && r.name.endsWith("::after")), [], "no line of its own beside the words");
+  // Each heading stands in one box with its own list, which ends its stay.
+  const D = (id, o) => ({ id, status: "answered", text: `${id}?`, answer: "Yes", ...o }), decisions = [D("D1", { by: "hub" }), D("Q1"), D("W1", { status: "watching" })];
+  for (const [lang, ...names] of [["en", "Still being checked", "Decided by the hub", "Decided by Dev"], ["ko", "아직 확인 중인 것", "허브가 스스로 정한 것", "Dev님이 정한 것"]]) {
+    const html = await draw({ lang, decisions });
+    assert.deepEqual([...html.matchAll(/<div class="grp"><h3>([^<]*)<i>(\d+)<\/i><\/h3><ul class="items decs">((?:(?!<\/ul>).)*)<\/ul><\/div>/g)].map(m => [m[1], m[2], ...[...m[3].matchAll(/<span class="did">(\w+)</g)].map(x => x[1])]), names.map((n, k) => [n, "1", ["W1", "D1", "Q1"][k]]));
+  }
 });
 
 test("a hub that wrote nothing for 30 minutes while a worker works keeps the header's amber mark on its words", async () => {
@@ -467,9 +521,9 @@ test("what state.js and live.js say is text on the card, the list and the summar
   assert.equal(count(cardOf(await draw({ updatedAt: bad, log: [] }, { hubSession: null, stateAt: null })), safe), 1, "from state.js alone");
   const queue = cardOf(await draw({ log: [], workers: [], lanes: [lane(todo(bad, bad), todo(bad + 2, "x")), ...["A", "B"].map(x => lane(todo(x, x))), lane(todo(bad + 4, "D"))] }, { ...session("working"), discovered: {} }));
   assert.deepEqual([queue.includes("<img"), count(queue, safe)], [false, 4], "the id and the sentence of what is next, an id left over, an id of later");
-  const page = await draw({ summary: [bad], updatedAt: bad, workers: [worker("N1", "active"), { ...worker(bad, "support"), state: bad, path: "/w" }], lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "active")] }] }, { ...session("working"), stateAt: null, discovered: {}, workers: { N1: { state: "working", at: ago(1), say: bad, tool: bad } } });
+  const page = await draw({ summary: [bad], updatedAt: bad, workers: [worker("N1", "active"), { ...worker(bad, "support"), state: bad, path: "/w" }], lanes: [{ name: "Lane", countsAsPr: true, items: [{ ...item("N1", "active"), title: bad }, { ...item("N3", "review"), title: bad, ext: bad }] }] }, { ...session("working"), stateAt: null, discovered: {}, workers: { N1: { state: "working", at: ago(1), say: bad, tool: bad } } });
   const [list, sum] = [/<div class="wn tree[\s\S]*?<\/section>/, /<div class="tk sum">[\s\S]*?<div class="track"/].map(part => (page.match(part) || [""])[0]);
-  assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 4, 2], "the rows' id, state, sentence and command; the summary's line and time");
+  assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 7, 2], "the rows' id, title, state, sentence, ext and command; the summary's line and time");
   const css = fs.readFileSync(PAGE, "utf8").match(/<style>([\s\S]*?)<\/style>/)[1], moves = css.match(/\n@media \(prefers-reduced-motion: no-preference\) \{\n[\s\S]*?\n\}\n/)[0];
   for (const [state, name] of [["working .mk .sg", "mk-send 1.8s linear infinite"], ["waiting .mk .cr", "mk-breathe 5s ease-in-out infinite"], ["late .mk .cr", "mk-blink 1.6s"]]) assert.ok(moves.includes(`.s-${state} { `) && moves.includes(`animation: ${name}`), name);
   assert.doesNotMatch(css.replace(moves, ""), /mk-(send|breathe|blink)|\.(opens|tk|hb|mk|tree|wn-(?!dot)[a-z]+)[^{}\n]*\{[^}]*(transition|animation)/, "only in the block for who did not");
@@ -486,7 +540,9 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.match(row || "", /`hubSession`.*\| nothing: /, "no row for the card");
   for (const words of ["works, waits, is late, or does not answer", "`workerCap`", "`log`", "`ask`"]) assert.ok(row.includes(words), words);
   assert.ok(row.includes("which items come next and what each waits for (its `ext`), and which come later"), "the items that wait");
-  assert.match(rowOf("item `ext`"), /in `todo`, the HUB card shows it/);
+  assert.match(rowOf("item `ext`"), /in `todo`, the HUB card shows it.*in `review`, the row of its worker shows it/);
+  assert.match(rowOf("**Workers**"), /A row holds the item's title.*in review it is the item's `ext`/);
+  assert.match(rowOf("Checkpoint table"), /head row stays in view/); assert.match(rowOf("What was decided"), /each list under a heading that stays in view/);
   assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes/);
   assert.match(rowOf("**Your session does not answer**"), /first to-do.*\| `hubSession` in `live\.js` \| nothing: /, "no row for its to-do");
   const skill = fs.readFileSync(path.join(HUB, "SKILL.md"), "utf8");
