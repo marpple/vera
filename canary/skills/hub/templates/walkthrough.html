@@ -806,6 +806,7 @@ function shut(sent) {
 }
 const shake = () => { if (!lessMotion()) composer.querySelector("form")?.animate?.([{ transform: "translateX(-5px)", offset: .2 }, { transform: "translateX(4px)", offset: .45 }, { transform: "translateX(-2px)", offset: .7 }], { duration: 360, easing: EASE }); };
 let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
+const prOf = i => { const p = i?.pr && prs[i.id]; return p && p.pr === i.pr ? p : null; }; // the item's own PR, as on the dashboard
 const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
 async function request(action, target = {}, text = "") {
   const response = await fetch("http://127.0.0.1:" + bridge.port + "/walk", {
@@ -828,7 +829,7 @@ function updateDock() {
   const canMerge = !!i && !!answers && !i.hold && i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending && inbox.level !== "high" &&
     i.walkthrough === id && !!i.head && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff);
   // What stops the merge on GitHub, as on the dashboard; the sync refuses the click for the same reasons.
-  const p = canMerge && i.pr && prs[i.pr], stop = !p ? "" : p.state === "MERGED" ? t.stopMerged : p.state === "CLOSED" ? t.stopClosed : p.merge === "DIRTY" ? t.stopConflict : p.ci === "fail" ? t.stopCi : "";
+  const p = canMerge && prOf(i), stop = !p ? "" : p.state === "MERGED" ? t.stopMerged : p.state === "CLOSED" ? t.stopClosed : p.merge === "DIRTY" ? t.stopConflict : p.ci === "fail" ? t.stopCi : "";
   const late = inbox.mail.some(m => m.late) || !!i && arr(answers).some(a => a && a.kind === "merge" && a.ref === i.id && a.late);
   const merging = canMerge && (answers.some(a => a && a.kind === "merge" && a.ref === i.id) || Date.now() - mergeSent < 40000);
   // Between the approval of the round and the merge there is nothing to press: the page says so, and that the button comes back.
@@ -1042,7 +1043,7 @@ async function tick() {
     prs = live?.prs || {};
     const next = Array.isArray(live?.answers) ? live.answers : null;
     // The buttons also hang on the item (a hold set or lifted, a new head) and on what GitHub says about its PR.
-    const pr = prs[me()?.pr], drawn = JSON.stringify([next, me(), pr && [pr.state, pr.merge, pr.ci]]);
+    const pr = prOf(me()), drawn = JSON.stringify([next, me(), pr && [pr.state, pr.merge, pr.ci]]);
     if (drawn !== lastDock) { lastDock = drawn; answers = next; updateDock(); }
     await refreshMail();
   }

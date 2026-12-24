@@ -1,5 +1,5 @@
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index 5e644f4..eaa14c6 100644
+index c9f2e72..5f7b0aa 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -10,16 +10,16 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -47,7 +47,7 @@ index 5e644f4..eaa14c6 100644
  
  ## Links: everything can be followed
  
-@@ -129,7 +129,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
+@@ -130,7 +130,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
  
  - **The first screen stands alone**: a header line saying what this is, for whom, and when; a headline that states the point; what the reader must do, once, with how to answer; then one visual of the whole.
  - **Show it, then label it**: counts, a stage strip, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
@@ -58,7 +58,7 @@ index 5e644f4..eaa14c6 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 7e81014..f6dca78 100644
+index 20e290a..ac510ec 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,60 +6,54 @@
@@ -714,7 +714,7 @@ index 7e81014..f6dca78 100644
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
  const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
  const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
-@@ -303,6 +574,34 @@ const openSession = (id, sw) => {
+@@ -303,6 +574,36 @@ const openSession = (id, sw) => {
    return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
  };
  let CARDS = new Set(); // ids that have a card on the page
@@ -743,13 +743,15 @@ index 7e81014..f6dca78 100644
 +const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 +// The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 +const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-+let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows; ACTS: this draw's answerable rows, by the number its controls carry
++let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves; ACTS: this draw's answerable rows, by the number its controls carry
++// For a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
++const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 +const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 +const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
  const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
  const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
  const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 60000)); };
-@@ -344,6 +643,10 @@ function load(file, global) {
+@@ -344,6 +645,10 @@ function load(file, global) {
    });
  }
  
@@ -760,7 +762,7 @@ index 7e81014..f6dca78 100644
  async function tick() {
    const s = await load("state.js", "HUB_STATE");
    if (s) { raw = s; stateBroken = false; } else stateBroken = true;
-@@ -354,7 +657,7 @@ async function tick() {
+@@ -354,7 +659,7 @@ async function tick() {
    const l = await load("live.js", "HUB_LIVE");
    if (l === undefined) { L = null; liveMissing = true; } else if (l) { L = l; liveMissing = false; }
    const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
@@ -769,7 +771,7 @@ index 7e81014..f6dca78 100644
  }
  
  function render() {
-@@ -385,7 +688,7 @@ function render() {
+@@ -385,7 +690,7 @@ function render() {
    CARDS = new Set(S.lanes.flatMap(l => l.items).map(i => String(i.id)));
    const blockedItems = prs.filter(i => i.status === "blocked");
    const blockedAll = S.lanes.flatMap(l => l.items).filter(i => i.status === "blocked"); // another owner's blocked item still needs the developer
@@ -778,7 +780,7 @@ index 7e81014..f6dca78 100644
    const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
    const active = S.workers.filter(w => w.tone === "active").length;
    const openDecisions = S.decisions.filter(d => d.status === "open");
-@@ -411,24 +714,43 @@ function render() {
+@@ -413,24 +718,43 @@ function render() {
      const read = why && oldPr(p) ? ago(p.at) : "";
      return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
    };
@@ -791,9 +793,9 @@ index 7e81014..f6dca78 100644
 +    const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit);
 +    const sent = live || mine;
 +    if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
-+    const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1;
-+    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}">${b.html}</button>`).join(""),
-+      more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt" aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
++    const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
++    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
++      more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
 +        + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? `<div class="sent fail" role="alert">${FAIL[key].text}</div>` : ""), how: "" };
 +  };
 +  const one = (label, body = {}) => [{ html: esc(label), label, body }];
@@ -835,7 +837,7 @@ index 7e81014..f6dca78 100644
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
    const signal = (w, item) => {
-@@ -455,24 +777,30 @@ function render() {
+@@ -457,24 +781,30 @@ function render() {
    };
    const atWork = id => {
      const { i, sw, w, inReview } = agentOf(id);
@@ -871,8 +873,8 @@ index 7e81014..f6dca78 100644
 +  const now = `${nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div>` : ""}${nowRows.length || restRows.length ? `<div class="wn">${nowRows.map(r => r.html).join("")}${restRows.join("")}</div>` : ""}`;
    const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
    const ciPill = i => {
-     const p = i.pr && P[i.pr];
-@@ -494,27 +822,33 @@ function render() {
+     const p = prOf(i);
+@@ -496,27 +826,33 @@ function render() {
    // What the PR does so far: the hub's `done`, except while a newer worker SUMMARY line waits for the hub (sync.cjs marks it fresh).
    const NOTES = H.notes || {};
    const sofar = i => { const n = i.status !== "merged" && NOTES[i.id]; return n && n.text && (n.fresh || !i.done) ? n.text : (i.done || ""); };
@@ -921,7 +923,7 @@ index 7e81014..f6dca78 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -523,19 +857,15 @@ function render() {
+@@ -525,19 +861,15 @@ function render() {
      return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
    }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
    const know = list(S.summary).slice(0, 3);
@@ -946,7 +948,7 @@ index 7e81014..f6dca78 100644
    const errs = L && Array.isArray(L.errors) ? L.errors : [];
    const syncErr = errs.length ? ` <span class="pill watch" title="${esc(errs.join("\n"))}">${errs.length > 1 ? T.syncErrN(errs.length, esc(errs[0])) : T.syncErr(esc(errs[0]))}</span>` : "";
    // When the hub last wrote state.js, from the file's own time (sync.cjs): the typed updatedAt only without a live sync.
-@@ -544,46 +874,150 @@ function render() {
+@@ -546,46 +878,150 @@ function render() {
    const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
    const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
    const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
@@ -1123,7 +1125,7 @@ index 7e81014..f6dca78 100644
  tick();
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
  // until the next draw.
-@@ -595,7 +1029,200 @@ document.addEventListener("click", e => {
+@@ -597,7 +1033,202 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
      .catch(() => { b.textContent = T.openFail; });
  });
@@ -1146,13 +1148,15 @@ index 7e81014..f6dca78 100644
 +  sending = false;
 +  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 +  // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
-+  if (why === "changed") { lastKey = ""; await tick(); movedAt = Date.now(); }
++  if (why === "changed") { lastKey = ""; movedAt = performance.now(); setTimeout(reopen, 1050); await tick(); }
 +  else if (S) render();
 +}
++// Not by a redraw, which would cut a text they began meanwhile.
++function reopen() { if (!shut()) for (const b of app.querySelectorAll("button.opt:disabled")) b.disabled = false; }
 +document.addEventListener("click", e => {
 +  const b = e.target && e.target.closest ? e.target.closest("button[data-ans][data-opt]") : null;
 +  const a = b && ACTS[b.dataset.ans], o = a && a.buttons[b.dataset.opt];
-+  if (!o || sending || Date.now() - movedAt < 1000) return; // the second click of a double click would answer a row nobody has read yet
++  if (!o || sending || shut()) return;
 +  b.disabled = true;
 +  onItsWay(b);
 +  sendAnswer(Number(b.dataset.ans), o.body, o.label);
@@ -1162,7 +1166,7 @@ index 7e81014..f6dca78 100644
 +  if (!form) return;
 +  e.preventDefault();
 +  const text = form.elements.t.value.trim();
-+  if (text && !sending) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); } // while another answer is sent this one is not: it must not look as if it were
++  if (text && !sending && !shut()) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); } // one that is not sent, while another is or while the page is shut, must not look as if it were
 +});
 +for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
 +  const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];

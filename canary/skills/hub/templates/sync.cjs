@@ -802,7 +802,7 @@ const optionsOf = d => {
 // item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
-const mergeStopped = i => { const p = i.pr && prev.prs && prev.prs[i.pr]; return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
+const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
@@ -974,6 +974,9 @@ function serve() {
   });
 }
 
+// What gh said last about the item's own PR. By the item, since PRs in two repos can have one number; and only while the item
+// has that PR: a replacement worker opens another one.
+const lastPr = i => { const p = prev.prs[i.id]; return p && p.pr === i.pr ? p : null; };
 // errors: this gh run's own list. syncOnce keeps it in live.js until the next run, three cycles later.
 async function syncPrs(S, errors) {
   const items = arr(S.lanes).flatMap(l => arr(l.items)).filter(i => i.pr && i.status !== "merged");
@@ -985,11 +988,12 @@ async function syncPrs(S, errors) {
       if (repo) args.push("--repo", repo);
       args.push("--json", "state,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid");
       const p = await run("gh", args);
-      out[i.pr] = { at, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
+      out[i.id] = { at, pr: i.pr, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
     } catch (e) {
       errors.push(errLine(`gh pr view ${i.pr}`, e));
       // The last answer, marked: the page shows it muted with the time it was read, where a missing entry would only drop the CI pill.
-      if (prev.prs[i.pr]) out[i.pr] = { ...prev.prs[i.pr], stale: true };
+      const last = lastPr(i);
+      if (last) out[i.id] = { ...last, stale: true };
     }
   }));
   return out;

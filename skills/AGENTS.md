@@ -79,7 +79,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `dashboard.html` | The dashboard page; draws `state.js` with `archive.js` under it, and `live.js` |
 | `walkthrough.html` | The walkthrough page for one round of one item; reads the item's place from `state.js` with `archive.js` under it |
 | `state.js` | The sample state; the only template the hub fills and then edits |
-| `sync.cjs` | The live sync: worker activity, prompt waits, and CI (the newest run of each check) into `live.js`; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs`; `--start` starts the loop as a process of its own, which outlives the command that started it in Codex too. It shows no desktop notification: one from a script comes from Script Editor on macOS, not from the app the hub runs in |
+| `sync.cjs` | The live sync: worker activity, prompt waits, and CI (the newest run of each check) into `live.js`, each under its item's id; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs`; `--start` starts the loop as a process of its own, which outlives the command that started it in Codex too. It shows no desktop notification: one from a script comes from Script Editor on macOS, not from the app the hub runs in |
 | `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head |
 | `diffhash.cjs` | The changed-lines hash of a PR that the review and the merge compare |
 

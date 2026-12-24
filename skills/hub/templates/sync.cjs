@@ -600,6 +600,9 @@ function serve() {
   });
 }
 
+// What gh said last about the item's own PR. By the item, since PRs in two repos can have one number; and only while the item
+// has that PR: a replacement worker opens another one.
+const lastPr = i => { const p = prev.prs[i.id]; return p && p.pr === i.pr ? p : null; };
 // errors: this gh run's own list. syncOnce keeps it in live.js until the next run, three cycles later.
 async function syncPrs(S, errors) {
   const items = arr(S.lanes).flatMap(l => arr(l.items)).filter(i => i.pr && i.status !== "merged");
@@ -611,11 +614,12 @@ async function syncPrs(S, errors) {
       if (repo) args.push("--repo", repo);
       args.push("--json", "state,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid");
       const p = await run("gh", args);
-      out[i.pr] = { at, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
+      out[i.id] = { at, pr: i.pr, state: p.state, merge: p.mergeStateStatus, review: p.reviewDecision || null, head: p.headRefOid, ...ciOf(p.statusCheckRollup) };
     } catch (e) {
       errors.push(errLine(`gh pr view ${i.pr}`, e));
       // The last answer, marked: the page shows it muted with the time it was read, where a missing entry would only drop the CI pill.
-      if (prev.prs[i.pr]) out[i.pr] = { ...prev.prs[i.pr], stale: true };
+      const last = lastPr(i);
+      if (last) out[i.id] = { ...last, stale: true };
     }
   }));
   return out;

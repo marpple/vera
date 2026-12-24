@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 47367cc..012eca8 100644
+index 5fd44a8..6d293e7 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -72,7 +72,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
@@ -124,7 +124,7 @@ index e339097..d02c4c6 100644
  | Exit 1 | It could not read `state.js`: fix it, then start the wait again. |
  | Exit 2 | This hub's `runtime` is not `claude-app`: do not start it again. |
 diff --git a/skills/hub/references/code-review.md b/skills/hub/references/code-review.md
-index d668495..de1920c 100644
+index d668495..19d4d92 100644
 --- a/skills/hub/references/code-review.md
 +++ b/skills/hub/references/code-review.md
 @@ -12,7 +12,8 @@ Whether a change opens as a page in Plannotator is the developer's choice for ev
@@ -151,15 +151,15 @@ index d668495..de1920c 100644
  - **To `very-low`** while workers run: for each live worker, right after you `send` it `AUTONOMY: very-low` together with the whole text of protocol rule 14 (a worker whose spec predates the rule then has it), run `codereview.cjs accept <hub> <item-id> <worktree path> origin/<base>`: the commits it has made so far were made at another level and stay. The first time it takes the branch as it is; after a `leave` it takes only the commits made since; with neither it refuses, so a second run by mistake accepts nothing. A commit the worker still makes in the turn it was in shows as `unapproved:` later, and is then read like any other. Then do [approvals.md](approvals.md), "When it is not installed".
  - **From `very-low`**: before you set the new level anywhere, run `codereview.cjs stop <hub>`, then `codereview.cjs leave <hub> <item-id> <worktree path> origin/<base>` for each item that has a worker, which marks where its approved commits end (when it prints `unapproved:` instead, the level stays `very-low` until that commit is read: do "Every commit approved" for it, then run `leave` again). Then change the level, set each open `CODE-<item-id>` decision `answered` ("the level changed"), remove its item's `waiting`, and set its `reply` to `COMMIT`, and then reply `COMMIT` with no tree to each worker that waits on a "review before commit" ask.
 -- **After a resume or a compaction**: an item whose `reply` is still set was cut off around that reply: [dashboard.md](dashboard.md), "Cut off between 2 and 3". For each open `CODE-<item-id>` decision run `codereview.cjs read <hub> <item-id>` first: when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now and act on what it prints, as "Taken back in the chat" says; when it prints `annotated:`, their notes had not gone to the worker yet, so go to "The decision" with them; when it prints `held:`, do what that row says from your log line of their words. Otherwise run `start` again as in step 2. It prints the same page's `open:` line while the page is still up, a new unit when it is not, or the decision already made. Show the change again and wait. `nothing:` here means your reply had gone out and the worker committed: set the decision `answered` and send nothing.
-+- **After a resume or a compaction**: an item whose `reply` is still set was cut off around that reply: [dashboard.md](dashboard.md), "Cut off between 2 and 3". For each open `CODE-<item-id>` decision run `codereview.cjs read <hub> <item-id>` first: when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now and act on what it prints, as "Taken back in the chat" says; when it prints `annotated:`, their notes had not gone to the worker yet, so go to "The decision" with them; when it prints `held:`, do what that row says from your log line of their words. On any other line run `node <hub>/sync.cjs --feedback` first: an answer to this decision whose `unit` is the one `read` printed is about this same change, so act on it ([walkthrough.md](walkthrough.md), "Answers from the pages") and run no `start`, whose new number would void it. Otherwise run `start` again as in step 2. It prints the same page's `open:` line while the page is still up, a new unit when it is not, or the decision already made. Show the change again and wait. `nothing:` here means your reply had gone out and the worker committed: set the decision `answered` and send nothing.
++- **After a resume or a compaction**: an item whose `reply` is still set was cut off around that reply: [dashboard.md](dashboard.md), "Cut off between 2 and 3". For each open `CODE-<item-id>` decision run `codereview.cjs read <hub> <item-id>` first: when it prints `approved:` and the item has a `hold`, you were cut off before `void`: run it now and act on what it prints, as "Taken back in the chat" says; when it prints `annotated:`, their notes had not gone to the worker yet, so go to "The decision" with them; when it prints `held:`, do what that row says from your log line of their words. Otherwise, when it prints `approved:`, `pending:`, or `closed:`, run `node <hub>/sync.cjs --feedback` first: an answer to this decision whose `unit` is the one `read` printed is about this same change, so act on it ([walkthrough.md](walkthrough.md), "Answers from the pages") and run no `start`, whose new number would void it. After `changed:` run it too: an answer with that `unit` is about a change that is gone, so tell the developer, mark it (`node <hub>/sync.cjs --answered <id>`), and run `start`. Otherwise run `start` again as in step 2. It prints the same page's `open:` line while the page is still up, a new unit when it is not, or the decision already made. Show the change again and wait. `nothing:` here means your reply had gone out and the worker committed: set the decision `answered` and send nothing.
  - **A `reply` that starts with `CODE-CHANGES`, after a resume or a compaction**: the check above looks at open decisions, and this item's is `answered`. Run `codereview.cjs read <hub> <item-id>` for it too, before you go on with the `reply`. On `approved:` or `pending:` you were cut off before you set the approval or the page aside: run `void`. Otherwise the approval they took back counts again when the worker asks with the same change. On any other line, and when `void` prints `refused:`, there is nothing to set aside: run no `start` here, whatever the line says, and go on with the `reply`. Notes after `message:` that the `reply` lacks go into it before you send it.
  - **The same `reply` beside an open `CODE-<item-id>` decision**: the worker has the text and has asked again since. Remove the `reply`, keep `askId`, which is the new ask's, and do only the check of an open decision.
  - **Before you clean up, park, or restart a worker** ([cleanup.md](cleanup.md)): `codereview.cjs stop <hub> <item-id>`, so no page of a removed worktree stays open. At the close of the hub: `codereview.cjs stop <hub>`.
 diff --git a/skills/hub/references/merging.md b/skills/hub/references/merging.md
-index 2c4c568..fda7b7d 100644
+index 81b13c8..7dd7d8a 100644
 --- a/skills/hub/references/merging.md
 +++ b/skills/hub/references/merging.md
-@@ -36,7 +36,7 @@ S is the one commit the whole preflight is about: the commit GitHub shows as the
+@@ -37,7 +37,7 @@ S is the one commit the whole preflight is about: the commit GitHub shows as the
  
  With `approvals: "plannotator"`, the message described here opens as a page: [approvals.md](approvals.md), "Showing one".
  
@@ -168,7 +168,7 @@ index 2c4c568..fda7b7d 100644
  
  ## What a merge sets off
  
-@@ -47,7 +47,7 @@ A PR that passed its review on green CI is ready for the question, not for the m
+@@ -48,7 +48,7 @@ A PR that passed its review on green CI is ready for the question, not for the m
  
  A line still `unknown`, either of the two, is said as unknown and asked, never left out: a missing line reads as "nothing", which is not what the developer was told.
  
@@ -204,7 +204,7 @@ index fe99a92..dc15b76 100644
  ## What blocks
  
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
-index 3338f3b..6c46271 100644
+index ff291f8..cbafd2e 100644
 --- a/skills/hub/references/start.md
 +++ b/skills/hub/references/start.md
 @@ -43,7 +43,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -367,7 +367,7 @@ index e37e9fb..2cdb4b9 100644
  
  The developer may ask as many questions as they need, in any order, before the approval and after it (the page stays open to them until the merge). For each:
 diff --git a/skills/hub/references/worker-spec.md b/skills/hub/references/worker-spec.md
-index 6f750b0..654755d 100644
+index 416d15b..c2de833 100644
 --- a/skills/hub/references/worker-spec.md
 +++ b/skills/hub/references/worker-spec.md
 @@ -41,7 +41,7 @@ After the block, append the walkthrough template (the `js` block in [walkthrough
@@ -380,7 +380,7 @@ index 6f750b0..654755d 100644
     NO CHECKS. When `gh pr checks <n>` still says "no checks reported" 5 minutes after the push, CI is neither green nor red. In every rule that waits for green CI, push nothing for it and send that rule's worker_done, `--outcome succeeded`, with "CI: no checks reported at <head SHA>" in place of green CI; never write that CI passed, and send no `ci-green`. The hub finds out whether any runs here. When the command fails for another reason, run it again, then report "CI: not known" with the error.
  11. REVIEW AFTER THE PR. When lines change after `APPROVED`, the independent reviewer reads them again, and the hub sends you any blocking findings. For each one: write a test that fails because of it, then fix it (rules 4-5), or answer why the finding is wrong. Push (`git push`), wait for green CI, write the after-approval round again at the new head (rule 6f, same round number), and send worker_done again with "follow-up: review fixes" and "finding → commit" for each finding.
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
-index 48429b6..0f05d08 100644
+index 08fc481..12f9f45 100644
 --- a/skills/hub/scripts/statecheck.cjs
 +++ b/skills/hub/scripts/statecheck.cjs
 @@ -17,6 +17,9 @@
@@ -393,7 +393,7 @@ index 48429b6..0f05d08 100644
  //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
  //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
  //     that does not start with window.HUB_STATE = {;
-@@ -131,6 +134,7 @@ function standing(S, src) {
+@@ -135,6 +138,7 @@ function standing(S, src) {
      if (T[k] !== S[k]) out.push(`warn: ${k}: the compaction hook reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
    }
    const live = new Set(objs(S.workers).filter(w => w.tone !== "done").map(w => String(w.item)));
@@ -401,7 +401,7 @@ index 48429b6..0f05d08 100644
    for (const item of objs(S.lanes).flatMap(lane => objs(lane.items)).filter(item => named(item.id))) {
      const id = item.id;
      if (item.status === "ready" && !item.reviewedDiff && !item.reviewPending) out.push(`warn: ${id}: it is ready with no reviewedDiff, and reviewPending is not set`);
-@@ -139,9 +143,16 @@ function standing(S, src) {
+@@ -143,9 +147,16 @@ function standing(S, src) {
      for (const k of ["reviewedDiff", "walkDiff"]) {
        if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
      }
@@ -1779,7 +1779,7 @@ index 0000000..aeeff4a
 +;"object"==typeof exports&&"undefined"!=typeof module&&(module.exports=hljs);
 \ No newline at end of file
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
-index 47c3881..d82d51b 100644
+index 96644e7..20c0726 100644
 --- a/skills/hub/templates/state.js
 +++ b/skills/hub/templates/state.js
 @@ -86,6 +86,8 @@ window.HUB_STATE = {
@@ -1808,7 +1808,7 @@ index 47c3881..d82d51b 100644
      "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
      "14:05 · N2 saw its 6 tests fail and started the code",
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 9379c02..1217623 100644
+index fff9c26..bf1d883 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -6,7 +6,7 @@
@@ -2104,7 +2104,7 @@ index 9379c02..1217623 100644
 +// item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
 +const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 +// What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
-+const mergeStopped = i => { const p = i.pr && prev.prs && prev.prs[i.pr]; return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
++const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 +// The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 +function todoFor(s, kind, ref) {
 +  const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
@@ -2250,7 +2250,7 @@ index 9379c02..1217623 100644
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
      if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
-@@ -621,7 +995,16 @@ async function syncPrs(S, errors) {
+@@ -625,7 +999,16 @@ async function syncPrs(S, errors) {
    return out;
  }
  
@@ -2267,7 +2267,7 @@ index 9379c02..1217623 100644
    const tmp = `${LIVE}.${process.pid}.tmp`;
    fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
    fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
-@@ -641,7 +1024,7 @@ async function syncOnce(withGh) {
+@@ -645,7 +1028,7 @@ async function syncOnce(withGh) {
    if (S.runtime === "claude-app") {
      const prs = await readPrs();
      const { workers, vera } = syncAppWorkers(S, errors);
@@ -2276,7 +2276,7 @@ index 9379c02..1217623 100644
      writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
      return S;
    }
-@@ -658,7 +1041,7 @@ async function syncOnce(withGh) {
+@@ -662,7 +1045,7 @@ async function syncOnce(withGh) {
    const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
    const workers = await syncWorkers(S, ps, discovered, errors);
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
@@ -2285,7 +2285,7 @@ index 9379c02..1217623 100644
    const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
    return S;
-@@ -731,6 +1114,10 @@ function unregister(S) {
+@@ -735,6 +1118,10 @@ function unregister(S) {
  
  if (require.main !== module) {
    module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
@@ -2296,7 +2296,7 @@ index 9379c02..1217623 100644
  } else if (process.argv.includes("--wait")) {
    waitForWorkers(process.argv.includes("--now"));
  } else if (process.argv.includes("--once")) {
-@@ -800,6 +1187,7 @@ if (require.main !== module) {
+@@ -804,6 +1191,7 @@ if (require.main !== module) {
      if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
      if (S) register(S);
      if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
@@ -2413,7 +2413,7 @@ index da7b4f9..5cbbd00 100644
  } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
  console.log("ok");
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index e1bc6f5..f3da8ed 100644
+index e1bc6f5..e492b28 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -6,135 +6,180 @@
@@ -3035,7 +3035,7 @@ index e1bc6f5..f3da8ed 100644
  // Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error), undefined when it is missing.
  function load(src, global) {
    return new Promise(res => {
-@@ -252,216 +470,559 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
+@@ -252,216 +470,560 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
  const walkHref = (w, n) => ID_RE.test(String(w || "")) ? `walkthrough.html?w=${w}${n ? "#" + n : ""}` : "";
  const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">PR #${esc(i.pr)}</a>` : `PR #${esc(i.pr)}`) : "";
  
@@ -3518,6 +3518,7 @@ index e1bc6f5..f3da8ed 100644
 +}
 +const shake = () => { if (!lessMotion()) composer.querySelector("form")?.animate?.([{ transform: "translateX(-5px)", offset: .2 }, { transform: "translateX(4px)", offset: .45 }, { transform: "translateX(-2px)", offset: .7 }], { duration: 360, easing: EASE }); };
 +let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
++const prOf = i => { const p = i?.pr && prs[i.id]; return p && p.pr === i.pr ? p : null; }; // the item's own PR, as on the dashboard
 +const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
 +async function request(action, target = {}, text = "") {
 +  const response = await fetch("http://127.0.0.1:" + bridge.port + "/walk", {
@@ -3540,7 +3541,7 @@ index e1bc6f5..f3da8ed 100644
 +  const canMerge = !!i && !!answers && !i.hold && i.status === "ready" && i.base === "main" && !i.walkPending && !i.reviewPending && inbox.level !== "high" &&
 +    i.walkthrough === id && !!i.head && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff);
 +  // What stops the merge on GitHub, as on the dashboard; the sync refuses the click for the same reasons.
-+  const p = canMerge && i.pr && prs[i.pr], stop = !p ? "" : p.state === "MERGED" ? t.stopMerged : p.state === "CLOSED" ? t.stopClosed : p.merge === "DIRTY" ? t.stopConflict : p.ci === "fail" ? t.stopCi : "";
++  const p = canMerge && prOf(i), stop = !p ? "" : p.state === "MERGED" ? t.stopMerged : p.state === "CLOSED" ? t.stopClosed : p.merge === "DIRTY" ? t.stopConflict : p.ci === "fail" ? t.stopCi : "";
 +  const late = inbox.mail.some(m => m.late) || !!i && arr(answers).some(a => a && a.kind === "merge" && a.ref === i.id && a.late);
 +  const merging = canMerge && (answers.some(a => a && a.kind === "merge" && a.ref === i.id) || Date.now() - mergeSent < 40000);
 +  // Between the approval of the round and the merge there is nothing to press: the page says so, and that the button comes back.
@@ -3772,7 +3773,7 @@ index e1bc6f5..f3da8ed 100644
      const x = await load(`walkthroughs/${id}.diff.js`, "HUB_DIFF");
      if (x) DIFF = x;
    }
-@@ -472,18 +1033,93 @@ async function tick() {
+@@ -472,18 +1034,93 @@ async function tick() {
    const a = await load("archive.js", "HUB_ARCHIVE");
    if (a === undefined) A = null; else if (a) A = a;
    S = withArchive(raw, A);
@@ -3785,7 +3786,7 @@ index e1bc6f5..f3da8ed 100644
 +    prs = live?.prs || {};
 +    const next = Array.isArray(live?.answers) ? live.answers : null;
 +    // The buttons also hang on the item (a hold set or lifted, a new head) and on what GitHub says about its PR.
-+    const pr = prs[me()?.pr], drawn = JSON.stringify([next, me(), pr && [pr.state, pr.merge, pr.ci]]);
++    const pr = prOf(me()), drawn = JSON.stringify([next, me(), pr && [pr.state, pr.merge, pr.ci]]);
 +    if (drawn !== lastDock) { lastDock = drawn; answers = next; updateDock(); }
 +    await refreshMail();
 +  }
