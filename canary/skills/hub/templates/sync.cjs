@@ -27,15 +27,16 @@
    also does after the tool ended (never one that asks the developer); since is when that thing became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
    it and when last. stalled: as late, once the hub does not answer: 5 minutes passed since its second wake or a later one with no
    turn that ended well since (an API error ends none well), 10 with every wake refused, or, where no wake can reach it, 13 since the
-   thing became its own and the silence began. It stays so until such a turn or until nothing is overdue; since is
+   thing became its own (10 since a free place was due) and the silence began. It stays so until such a turn or until nothing is overdue; since is
    when the last such turn ended, if that is later.
    cause, in late and stalled, says why no wake can reach it: "gone", Orca does not list the session, or "silent", it says working
    and gives no sign. state.js has a hubSession of its own: the hub's session id on the Claude app.
    The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
-   page, or a state.js lookAgain ({ at: <local time>, why }) whose time came. One message to its Run names all of it, 3 minutes
-   after the oldest became the hub's, 5 minutes later, then after 10, 20, 40 and every 60 minutes, and also at the time of a
-   lookAgain. A lookAgain and a walkthrough request are over once the hub took a turn after their wake. wakes.json holds the
-   end of the hub's last turn that ended well, since when it does not answer, when the developer was last told so, and the
+   page, a state.js lookAgain ({ at: <local time>, why }) whose time came, or a place under workerCap that an item in todo could
+   take. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place), 5 minutes
+   later, then after 10, 20, 40 and every 60 minutes, and also at the time of a lookAgain. A lookAgain, a walkthrough request and
+   a free place are over once the hub took a turn after their wake. wakes.json holds the end of the hub's last turn that ended
+   well, since when it does not answer, when the developer was last told so, the items a free place waits for, and the
    wakes sent, so a sync that starts again repeats none.
    In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
    newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
@@ -265,18 +266,39 @@ async function syncWorkers(S, ps, discovered, errors) {
   return out;
 }
 
-// What is the hub's to do and it has not done, oldest first: { key, at: since when it is the hub's, due: when its first wake
-// goes out, what: how a wake names it, say: how the page does }. No text of a worker or a page goes into `what`.
-const LATE_MS = 3 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk "; // the last gap repeats
+// What is the hub's to do and it has not done, by `from`: { key, at: since when it is the hub's, due: when its first wake
+// goes out, from: where its clock starts, 3 minutes before that and never before `at`, what: how a wake names it, say: how the page
+// does }. The first by `from` sets the wakes, so a free place that is older than a message, and due after it, changes none of its times.
+// No text of a worker or a page goes into `what`.
+const LATE_MS = 3 * 60000, FREE_MS = 10 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk ", FREE = "free "; // the last gap repeats
 const REFUSED_MS = 2 * WAKE_GAPS[0], STALLED_MS = LATE_MS + REFUSED_MS; // when a hub that no wake reaches is stalled: as long as an idle one that answers neither of its first two
 const TOOL_MS = 15 * 60000, ASKS = ["AskUserQuestion", "ExitPlanMode"]; // a command in the foreground ends after 10 minutes at most; these two wait for the developer
 const NAP_MS = Number(process.env.VERA_NAP_MS) || 2 * 60000;
 // awake: when this sync went on after a gap between two cycles, as of a computer that slept: the hub slept too. It ends no stall found before.
 let ticked = 0, awake = 0;
 const tick = () => { const now = Date.now(); if (ticked && now - ticked > NAP_MS && !(hubSession && hubSession.state === "stalled")) awake = now; return ticked = now; };
-function undone(S, hub) {
+// How many places under workerCap are free, and the items a free one could take next. found: the ids of the workers the sync found that
+// state.js does not name yet. A place is taken by a worker at work, by one of those, and by an item that is active with no live worker
+// row: its worker is being started. Next: in todo, neither on hold nor parked, and all it follows (`after`, and the item before it in its
+// lane) past todo; `done` names those of them that are merged or ready. The dashboard works out the same items ("What waits"), and
+// tests/canary-hub-card.test.cjs compares the two.
+const ownLanes = S => rows(S.lanes).filter(l => l.countsAsPr).map(l => rows(l.items));
+function capacity(S, found = {}) {
+  const status = new Map(itemsOf(S).map(i => [String(i.id), i.status])), live = rows(S.workers).filter(w => w.tone !== "done");
+  const taken = new Set([...live.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(found).filter(id => status.get(id) !== "merged"),
+    ...ownLanes(S).flat().filter(i => i.status === "active" && !live.some(w => String(w.item) === String(i.id))).map(i => String(i.id))]);
+  const waits = id => status.get(id) === "todo" && !taken.has(id);
+  const next = ownLanes(S).flatMap(l => l.map((i, k) => ({ id: String(i.id), ext: i.ext, hold: i.hold, behind: [].concat(i.after || [], k ? l[k - 1].id : []).map(String) }))).filter(i => waits(i.id) && !i.hold && !i.behind.some(waits));
+  for (const i of next) i.done = i.behind.filter(id => ["merged", "ready"].includes(status.get(id))).map(id => id + " " + status.get(id));
+  return { free: S.closed ? 0 : Math.max((Number(S.workerCap) || 0) - taken.size, 0), next };
+}
+const ROOM = { // 이 after a digit or letter that is read with a final consonant, else 가
+  ko: (n, ids) => `동시 작업에 여유가 ${n}자리 있고 ${ids}${/[013678lmnr]$/i.test(ids) ? "이" : "가"} 기다립니다`,
+  en: (n, ids) => `There is room for ${n} more worker${n > 1 ? "s" : ""}, and ${ids} wait${ids.includes(",") ? "" : "s"}`
+};
+function undone(S, hub, found) {
   if (S.closed) return [];
-  const out = [], add = (key, at, what, say, wait = LATE_MS) => { if (Number.isFinite(at)) out.push({ key, at, due: at + wait, what, say }); };
+  const out = [], add = (key, at, what, say, wait = LATE_MS) => { if (Number.isFinite(at)) out.push({ key, at, due: at + wait, from: at + Math.max(wait - LATE_MS, 0), what, say }); };
   if (hub && hub.oldest) add("message " + hub.oldest.id, Date.parse(hub.oldestAt), `${hub.count} worker message${hub.count > 1 ? "s" : ""}, the oldest`, hub.oldest.subject);
   try { // unhandled() reads state.js again: it sets aside an answer whose to-do it does not find, and the hub may have written that one since
     for (const a of unhandled()) add("answer " + a.id, a.at, "a page answer", oneLine(a.ref, 200) + ": page answer");
@@ -284,12 +306,22 @@ function undone(S, hub) {
   } catch {} // one that cannot be read, now or ever, must not hide what is listed already
   const look = S.lookAgain || {}; // at: a local time, as updatedAt is written
   if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(look.at)) add(LOOK + look.at, Date.parse(look.at.replace(" ", "T")), "lookAgain in state.js", oneLine(look.why, 200) || "lookAgain", 0);
-  return out.sort((a, b) => a.at - b.at);
+  // A free place that an item could take: not while the plan is open, an open decision names the item, or as many items as places wait for the developer
+  // (references/splitting.md, "Backpressure"). It lasts for as long as the same items are next behind the same merged and ready ones, whatever a decision
+  // names. The time is forgotten once there is none, but not after a wake for these items: the hub answered that one (hubState).
+  const open = rows(S.decisions).filter(d => d.status === "open"), is = id => open.some(d => d.id === id), named = open.flatMap(d => d.items || []).map(String), { free, next } = capacity(S, found);
+  const theirs = ownLanes(S).flat().filter(i => is("CODE-" + i.id) || (i.hold ? ["walk", "ready"].includes(i.status) : todoFor(S, "walk", i.id) || todoFor(S, "merge", i.id))).length;
+  const ids = free && !is("PLAN") && theirs < Number(S.workerCap) ? next.map(i => i.id).filter(id => !named.includes(id)).join(", ") : "";
+  const of = next.map(i => [i.id, ...i.done].join(" ")).sort().join(", "), same = wakes.free && wakes.free.of === of;
+  if (ids ? !same : wakes.free && !(same && wakes[FREE + wakes.free.at])) keep("free", ids ? { of, at: Date.now() } : undefined);
+  if (ids) add(FREE + wakes.free.at, wakes.free.at, `${free} free place${free > 1 ? "s" : ""} for ${ids}`, (ROOM[S.lang] || ROOM.ko)(free, ids), FREE_MS);
+  return out.sort((a, b) => a.from - b.from || a.at - b.at);
 }
 // The wakes sent, by the key of what they named: { count, at: ms of the last, open: ms of the first from the second on that no
 // good turn followed }. Beside them, each a time: `turn` and `failed`, the hub's last turn that ended well and that did not; `gone`,
 // the first cycle that did not list its session; `refused`, the first wake that did not go out since one did; `stalled`, since when
-// it does not answer; `told`, when the developer was last told so. In a file too, so a sync that starts again goes on from there.
+// it does not answer; `told`, when the developer was last told so. And `free`: which items
+// wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
 const WAKES = path.join(HUB, "wakes.json");
 let wakes = {};
 try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
@@ -312,9 +344,9 @@ function hubState(ps, handle, open, sure, read) {
   if (idle && failed) keep("failed", turn);
   else if (idle && unanswered(turn) && turn !== wakes.failed) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
   keep("gone", a ? undefined : wakes.gone || now);
-  // A lookAgain, also when the field still stands, and a walkthrough request, which can wait for a worker's answer, are over with
-  // the first turn that ended well after a wake for them.
-  const looked = t => (t.key.startsWith(LOOK) || t.key.startsWith(WALK)) && wakes[t.key] && wakes.turn > wakes[t.key].at;
+  // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, and a free place, whose
+  // items can wait for a merge, are over with the first turn that ended well after a wake for them.
+  const looked = t => [LOOK, WALK, FREE].some(kind => t.key.startsWith(kind)) && wakes[t.key] && wakes.turn > wakes[t.key].at;
   const overdue = open.filter(t => now >= t.due && !looked(t)), oldest = overdue[0], sent = oldest && wakes[oldest.key];
   const woken = { count: sent ? sent.count : 0, at: sent ? iso(sent.at) : null };
   // Claude Code says working too while it tries an API again that it cannot reach, with an updatedAt that stands still.
@@ -323,7 +355,7 @@ function hubState(ps, handle, open, sure, read) {
   if (oldest && (idle || cause && now - oldest.at >= LATE_MS)) {
     const due = idle && (overdue.some(t => t.key.startsWith(LOOK) && !wakes[t.key]) || now >= (sent ? sent.at + WAKE_GAPS[Math.min(sent.count, WAKE_GAPS.length) - 1] : oldest.due));
     const over = (from, ms) => now - Math.max(from, awake) >= ms, since = Math.max(oldest.at, wakes.turn || 0);
-    const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.at, wakes.gone || updatedAt), STALLED_MS)
+    const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.from, wakes.gone || updatedAt), STALLED_MS)
       : sent && unanswered(sent.open) && over(sent.open, WAKE_GAPS[0]) || unanswered(wakes.refused) && over(wakes.refused, REFUSED_MS));
     if (stalled && cause !== "gone" && !unanswered(wakes.stalled)) keep("stalled", now); // a session that is listed again starts anew
     return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : oldest.at), say: oldest.say + (failed && said ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
@@ -343,7 +375,7 @@ function wakeOverdue(S) {
   const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
   const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
     `Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed. ` +
-    `Handle it now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, and what lookAgain in state.js says to look at; then remove lookAgain or write the next time, and update state.js.`,
+    `Handle it now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`,
     ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, (...said) => done(retry, ...said)); } catch (e) { done(retry, e); } }; // one that cannot be started is a refused one
   const done = (retry, err, stdout, stderr) => {
     const [, code, unknown] = err && /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(stderr) || [];
@@ -1264,7 +1296,7 @@ async function syncOnce(withGh) {
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
   prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
-  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub), !!runShow && !!hubHandle, !!inbox);
+  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";
@@ -1395,7 +1427,7 @@ function unregister(S) {
 }
 
 if (require.main !== module) {
-  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
+  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, capacity }; // loaded by tests and scripts/statecheck.cjs: export the pure functions, start nothing
 } else if (process.argv.includes("--answered")) {
   markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
 } else if (process.argv.includes("--feedback")) {

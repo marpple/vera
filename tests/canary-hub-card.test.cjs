@@ -144,9 +144,15 @@ const queueOf = html => Object.fromEntries([...cardOf(html).matchAll(/<div class
   return [name === "soon" ? "next" : name, name === "later" ? ids(dd) : [...dd.matchAll(/<div>(.*?)<\/div>/g)].map(([, line]) => [ids(line), ...(line.match(/<small[^>]*>(.*?)<\/small>/) || []).slice(1)])];
 }));
 const lane = (...items) => ({ name: "Lane", countsAsPr: true, items }), todo = (id, ext, more = {}) => ({ ...item(id, "todo"), ext, ...more });
-const waits = async (lanes, state = {}, live = {}) => queueOf(await draw({ workers: [], lanes, ...state }, { ...session("waiting"), discovered: {}, ...live }));
+// The sync works out the same items for its wake about a free place (capacity in sync.cjs): each state drawn here is given to both.
+const { capacity = () => ({ next: [] }) } = require(path.join(HUB, "templates", "sync.cjs"));
+const waits = async (lanes, state = {}, live = {}) => {
+  const page = queueOf(await draw({ workers: [], lanes, ...state }, { ...session("waiting"), discovered: {}, ...live })), ids = (page.next || []).flatMap(([line]) => line.split(" "));
+  assert.deepEqual(capacity({ ...STATE, workers: [], lanes, ...state }, live.discovered).next.map(i => i.id).sort(), ids.sort(), "the sync and the page call the same items next");
+  return page;
+};
 
-test("an item whose predecessors all left todo is next, with what it waits for, and one behind another waiting item is later", async () => {
+test("an item whose predecessors all left todo is next, with what it waits for, and one behind another waiting item is later; the sync says the same", async () => {
   const on = item("N1", "active"), B = todo("N2", "Starts once N1 is merged"), nextB = ["N2", "Starts once N1 is merged"];
   for (const [why, lanes, expected] of [
     ["a chain in a lane", [lane(on, B, todo("N3", "After N2"), todo("N4", "After N3"))], { next: [nextB], later: "N3 N4" }],
@@ -156,6 +162,7 @@ test("an item whose predecessors all left todo is next, with what it waits for, 
     ["after is free, the lane is not", [lane(on), lane(todo("N9", "Now"), todo("N2", "x", { after: ["N1"] }))], { next: [["N9", "Now"]], later: "N2" }],
     ["both are free", [lane(item("N9", "merged"), { ...B, after: ["N1"] }), lane(on)], { next: [nextB] }],
     ["only the one right before it in the lane counts", [lane(todo("N9", "Now"), item("N1", "merged"), B)], { next: [["N9", "Now"], nextB] }],
+    ["a started one between two that wait", [lane(todo("N9", "Now"), item("N1", "active"), B, todo("N3", "x"))], { next: [["N9", "Now"], nextB], later: "N3" }],
     ["a parked item, and what comes after it", [{ name: "On hold", countsAsPr: false, items: [todo("N7", "Not in this stage")] }, lane(todo("N2", "x", { after: ["N7"] }))], { later: "N2" }],
     ["an item on hold, and what comes after it", [lane(todo("N7", "x", { hold: "Wait for me" }), todo("N2", "x"))], { later: "N2" }],
     ["an id state.js does not hold", [lane(todo("N2", "Starts once N1 is merged", { after: ["OLD-1", "constructor"] }))], { next: [nextB] }],
@@ -181,6 +188,9 @@ test("next has a line for each sentence, up to three and then ids alone, and say
   // "Just now" and the reasons hold sentences, the other two ids: they get the width, and all four still stand side by side at 940 px (about 77ch).
   const [ids, past, soon] = [">? ?div", "\\.past", "\\.soon"].map(part => Number((PAGE_CSS.match(new RegExp(`\\.plan ${part} \\{[^}]*flex: \\d 1 (\\d+)ch`)) || [])[1]));
   assert.ok(past >= 2 * ids && soon > past && past + soon + 2 * ids <= 77, `${ids}, ${past}, ${soon}`);
+  // An id keeps its line (VERA-305 has a hyphen), its column is never narrower than it, and one wider than the foot is made smaller (fitIds, tested with the first columns).
+  assert.match(PAGE_CSS, /\n\.plan dd b \{ display: inline-block; white-space: nowrap;/);
+  assert.match(PAGE_CSS, /\n\.plan [^\n]*\.plan \.cur, \.plan \.later \{ min-width: min-content; \} \.plan \.cur dd, \.plan \.later dd \{ max-width: calc\(100cqi - 30px\); \}/);
   assert.deepEqual(PAGE_CSS.match(/[^{}\n]*\.(soon|later|gap)\b[^{}]*\{/g).filter(rule => !rule.trim().startsWith(".plan ")), []);
 });
 
@@ -474,7 +484,7 @@ test("every first column of the page has one width, 56 px and in two steps 64 an
   // fitIds makes what is still wider smaller, which it cannot see of a word that breaks; a time with its day takes two lines.
   assert.deepEqual([the(".tk-stub > b", "white-space"), the(".tk-stub > b", "max-width"), the(".tablewrap .pid", "white-space"), the("li.logrow time", "white-space")], ["nowrap", "100%", "nowrap", ""]);
   const script = fs.readFileSync(PAGE, "utf8");
-  assert.match(script, /querySelectorAll\("\.figs \.pct, \.tk-stub > b"\)/); assert.match(script, /querySelectorAll\("ol\.todo \.stub b, \.node \.id b, \.wn-id b, \.tablewrap \.pid"\)/);
+  assert.match(script, /querySelectorAll\("\.figs \.pct, \.tk-stub > b"\)/); assert.match(script, /querySelectorAll\("ol\.todo \.stub b, \.node \.id b, \.wn-id b, \.tablewrap \.pid, \.plan dd b"\)/);
   assert.deepEqual([the(".tablewrap th:first-child", "text-align"), the(".tablewrap th:first-child", "padding-inline"), the(".tablewrap thead th:first-child", "text-align")], ["center", "0", ""], "the ids stand centred under PR");
 });
 
@@ -543,7 +553,8 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.match(rowOf("item `ext`"), /in `todo`, the HUB card shows it.*in `review`, the row of its worker shows it/);
   assert.match(rowOf("**Workers**"), /A row holds the item's title.*in review it is the item's `ext`/);
   assert.match(rowOf("Checkpoint table"), /head row stays in view/); assert.match(rowOf("What was decided"), /each list under a heading that stays in view/);
-  assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes/);
+  assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes[^\n]*\n  - [^\n]*for 10 minutes[^\n]*asks you once[^\n]*"hub: overdue"[^\n]*again only when the items that come next change, also because one of them started, or when one they wait for is merged or ready\./);
+  assert.match(fs.readFileSync(path.join(HUB, "references", "start.md"), "utf8"), /\n6\. \*\*Start items that can start\*\*[^]*?\n   The `ext` of each item you do not start says what it waits for: \[splitting\.md\]\(splitting\.md\), "A free place"\.\n[^]*?\n## The work plan/, "read whenever a place gets free");
   assert.match(rowOf("**Your session does not answer**"), /first to-do.*\| `hubSession` in `live\.js` \| nothing: /, "no row for its to-do");
   const skill = fs.readFileSync(path.join(HUB, "SKILL.md"), "utf8");
   assert.match(skill, /\n- When you do not answer .*first to-do.*one macOS notification/, "what the developer sees then");

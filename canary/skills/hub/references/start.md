@@ -62,6 +62,8 @@ Quoted strings in this file are examples, in English: write the same meaning in 
       At `medium` or `high`, create the worktree first so the allow list exists before the session reads its settings: `orca worktree create --name <branch-slug> --repo id:<repoId> --base-branch origin/<base> --branch <branch> --parent-worktree path:<hubWorktree> --json`, then `allow.cjs write <its path> <level>` ([allow-list.md](allow-list.md)), then the same `worker-start` with `--worktree path:<its path>` and no creation flags, then `orca worktree set --worktree path:<its path> --display-name "<id> · <short title>"`.
    4. Write the item's `branch`, and the receipt's dispatch id and worktree path in its `workers` row, into `state.js` right after each receipt, before you start the next worker: `sync.cjs` watches only the workers `state.js` names.
 
+   The `ext` of each item you do not start says what it waits for: [splitting.md](splitting.md), "A free place".
+
    While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions in the message that ends your turn, with no question tool ([SKILL.md](../SKILL.md), "Asking without stalling"; at `high` decide them: "Autonomy levels" there).
 
 ## Another gh account

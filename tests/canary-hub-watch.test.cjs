@@ -12,7 +12,7 @@ const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { until } = require("./helpers.cjs");
 
-const SYNC = path.join(__dirname, "..", "canary", "skills", "hub", "templates", "sync.cjs");
+const HUB = path.join(__dirname, "..", "canary", "skills", "hub"), SYNC = path.join(HUB, "templates", "sync.cjs");
 const STATE = { v: 2, runId: "run_1", lanes: [], workers: [] };
 const min = m => Date.UTC(2026, 11, 24, 8, m); // 08:0m
 const NO_WAKES = { count: 0, at: null };
@@ -740,11 +740,169 @@ test("a lookAgain that cannot be read as a time is ignored, and one without a re
   assert.deepStrictEqual(await h.see(m), late(1, m, { since: isoAt(5), say: "lookAgain" }));
 });
 
+// ---- A place that stays free while an item waits ----
+// Two places, a worker on N1, and N2 behind it in its lane: one place is free. n1, n2, o: other fields of the two items and of the state.
+const job = (id, status, o) => ({ id, status, base: "main", ...o }), lane = (...items) => ({ countsAsPr: true, items });
+const plan = (n1, n2, o) => ({ ...HANDLED, lang: "en", workerCap: 2, workers: [{ item: "N1", tone: "active" }], lanes: [lane(job("N1", "active", n1), job("N2", "todo", { title: "Reason", ext: "Reason: after N1", ...n2 }))], ...o });
+const ROOM = { say: "There is room for 1 more worker, and N2 waits" }, names = h => (/ while your session is idle: (.*?)\. This is a local notice /.exec(h.wakes().at(-1)) || [])[1];
+
+test("a place that stays free for 10 minutes while an item waits wakes the hub, with the number and the ids alone; after a good turn no more, until what it waits for is ready or merged", { timeout: 60000 }, async t => {
+  const h = await undone(t, IDLE, plan());
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, ROOM), 1]);
+  assert.strictEqual(names(h), "1 free place for N2 since 2026-12-24T08:00:00.000Z");
+  assert.doesNotMatch(h.wakes()[0], /Reason/);
+  assert.deepStrictEqual([await h.see(15), h.wakes().length], [late(2, 15, ROOM), 2], "no turn yet: as for anything else");
+  h.is(done(16));
+  for (const [m, status, o] of [[17, "active"], [60, "review"], [100, "review", { workerCap: 1 }], [140, "review"], [300, "pr"]]) {
+    h.write(plan({ status }, {}, o));
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m + 11)).state, h.wakes().length], ["waiting", 2], m + " minutes: " + status);
+  }
+  let count = 2;
+  for (const [m, status] of [[320, "ready"], [340, "merged"]]) {
+    h.write(plan({ status }));
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m + 9, 59)).state, h.wakes().length], ["waiting", count], status);
+    assert.deepStrictEqual([await h.see(m + 10), h.wakes().length], [late(1, m + 10, { ...ROOM, since: isoAt(m) }), ++count], status);
+    h.is(done(m + 11));
+  }
+});
+
+test("the 10 minutes start again when another item waits or the place was taken, and neither when a status moves nor with a new sync", { timeout: 60000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED);
+  await h.see(0);
+  h.write(plan()); // now the clock is all that this cycle has to write into wakes.json
+  await h.see(0);
+  h.write(plan({ status: "review" }));
+  await h.see(4);
+  await h.ended("SIGTERM");
+  h.start();
+  assert.deepStrictEqual([(await h.see(9, 59)).state, await h.see(10), h.wakes().length], ["waiting", late(1, 10, ROOM), 1]);
+  const ko = (...ids) => plan({}, {}, { lang: "ko", workerCap: 3, lanes: ids.map(id => lane(job(id, "todo"))) }), other = await undone(t, IDLE, ko("N7"));
+  await other.see(0);
+  other.write({ ...ko("N7"), workerCap: 1 });
+  await other.see(3);
+  other.write(ko("N7"));
+  await other.see(4);
+  assert.deepStrictEqual([(await other.see(13, 59)).state, other.wakes().length], ["waiting", 0], "taken in between");
+  other.write(ko("N9", "N7"));
+  await other.see(13, 59);
+  other.write(ko("N7", "N9"));
+  assert.deepStrictEqual([(await other.see(23, 58)).state, other.wakes().length], ["waiting", 0], "another item");
+  assert.deepStrictEqual([await other.see(23, 59), names(other)], [{ ...late(1, 0), since: isoAt(13, 59), say: "동시 작업에 여유가 2자리 있고 N7, N9가 기다립니다", wakes: { count: 1, at: isoAt(23, 59) } }, "2 free places for N7, N9 since 2026-12-24T08:13:59.000Z"]);
+  other.is(done(24));
+  other.write(ko("N9", "N7", "N8"));
+  await other.see(25);
+  assert.strictEqual((await other.see(35)).say, "동시 작업에 여유가 2자리 있고 N9, N7, N8이 기다립니다");
+});
+
+const more = (...items) => ({ lanes: [...plan().lanes, lane(...items)] }), open = o => ({ decisions: [{ status: "open", ...o }] });
+const lasting = h => { // [state, wakes sent] after 10 minutes of each state it is given
+  let m = 0;
+  return async (state, session = done(m)) => {
+    h.is(session);
+    h.write(state);
+    await h.see(m);
+    return [(await h.see(m += 10))?.state, h.wakes().length];
+  };
+};
+test("no wake for a place that is not free, for an item that cannot start, or while the hub may not be woken", { timeout: 60000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED), lasts = lasting(h);
+  const found = [{ result: { workers: [{ dispatchId: "ctx_3", taskId: "task_3", state: "running" }] } }, { result: { tasks: [{ id: "task_3", title: "N3: Quiet hours" }] } }];
+  for (const [k, name] of ["worker-list", "task-list"].entries()) h.orca(name, found[k]);
+  assert.deepStrictEqual(await lasts(plan({}, {}, more(job("N3", "todo"))), IDLE), ["waiting", 0], "a worker the sync found takes the place");
+  h.orca("worker-list", {});
+  for (const [why, state, session, says = "waiting"] of [
+    ["no place is free", plan({}, {}, { workerCap: 1 })], ["no cap", plan({}, {}, { workerCap: undefined })],
+    ["an item that is just being started takes the place", plan({}, {}, more(job("N3", "active")))],
+    ["the plan is open", plan({}, {}, open({ id: "PLAN" }))], ["an open decision names it", plan({}, {}, open({ id: "Q1", items: ["N2"] }))],
+    ["as many items as places wait for the developer", plan({}, {}, more(job("N3", "walk", { walkthrough: "N3-w1" }), job("N4", "ready", { head: "0a1b2c3" })))],
+    ["one of them on hold, at high", plan({}, {}, { autonomy: "high", ...more(job("N3", "walk", { hold: "Wait" }), job("N4", "ready", { hold: "Wait" })) })],
+    ["one of them before its commit", plan({}, {}, { autonomy: "very-low", ...more(job("N3", "walk", { walkthrough: "N3-w1" })), ...open({ id: "CODE-N1" }) })],
+    ["on hold", plan({}, { hold: "Wait" })], ["parked", plan({}, {}, { lanes: [lane(job("N1", "active")), { countsAsPr: false, items: [job("N2", "todo")] }] })],
+    ["the Claude app", plan({}, {}, { runtime: "claude-app" }), IDLE, null], ["at a question", plan(), done(-5, { agentWait: { source: "hook", since: at(0) } })],
+    ["in a turn", plan(), agent("term_hub", { state: "working", stateStartedAt: at(1) }, { updatedAt: at(9999) }), "working"]
+  ]) assert.deepStrictEqual(await lasts(state, session || IDLE), [says ?? undefined, 0], why); // one clock for all: a wrong wake only comes sooner
+});
+
+test("a worker that reported, another owner's item and what the hub approves itself hold no wake back, and a closed hub gets none", { timeout: 60000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED), lasts = lasting(h);
+  let count = 0; // of the wakes; the item is another one each time, so the clock starts anew
+  for (const [why, o] of [["nothing else", {}], ["at high the hub approves both itself", { autonomy: "high", ...more(job("N3", "walk"), job("N4", "ready")) }], ["a worker that reported takes no place", { workerCap: 1, workers: [{ item: "N1", tone: "support" }] }],
+    ["nor does another owner's item", { lanes: [...plan().lanes, { countsAsPr: false, items: [job("N3", "active")] }] }], ["a decision about another item", open({ id: "Q1", items: ["N1"] })],
+    ["an answered decision about it", { decisions: [{ id: "Q1", status: "answered", items: [..."012345678"].map(n => "W" + n) }] }]]) {
+    assert.deepStrictEqual(await lasts(plan({}, { id: "W" + count }, o)), ["late", ++count], why);
+  }
+  h.write(plan({}, { id: "W9" }));
+  await h.see(80);
+  h.write(plan({}, { id: "W9" }, { closed: true }));
+  h.clock(at(90));
+  await h.ended();
+  assert.strictEqual(h.wakes().length, count, "closed");
+});
+
+test("a free place and an unhandled message go into one wake", { timeout: 30000 }, async t => {
+  const h = await undone(t, IDLE, plan());
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 7)));
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length, names(h)], [late(1, 10, ROOM), 1, "1 free place for N2 since 2026-12-24T08:00:00.000Z; 1 worker message, the oldest since 2026-12-24T08:07:00.000Z"]);
+});
+
+test("a decision that opens or is answered asks for nothing anew, and an item that was started and put back into todo does", { timeout: 60000 }, async t => {
+  const both = (n2, o) => plan({}, {}, { lanes: [...plan({}, n2).lanes, lane(job("N3", "todo"))], ...o }), q = open({ id: "Q1", items: ["N3"] }), h = await undone(t, IDLE, both({}, q));
+  await h.see(0);
+  await h.see(10);
+  assert.strictEqual(names(h), "1 free place for N2 since 2026-12-24T08:00:00.000Z", "without the item that waits for an answer");
+  h.is(done(11));
+  for (const [m, n2, o] of [[12, {}], [24, {}, q], [36, { status: "active" }]]) {
+    h.write(both(n2, o));
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m + 11)).state, h.wakes().length], ["waiting", 1], m + " minutes");
+  }
+  h.write(both({}));
+  await h.see(48);
+  assert.deepStrictEqual([(await h.see(57, 59)).state, h.wakes().length], ["waiting", 1]);
+  await h.see(58);
+  assert.deepStrictEqual([h.wakes().length, names(h)], [2, "1 free place for N2, N3 since 2026-12-24T08:48:00.000Z"]);
+});
+
+test("a free place changes no clock of what was due before it, and a closed session is stalled 10 minutes after the place was due", { timeout: 60000 }, async t => {
+  const h = await undone(t, IDLE, plan()), gone = await undone(t, OTHER, plan());
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 1)));
+  for (const [m, state, count] of [[0, "waiting", 0], [4, "late", 1], [9, "late", 2], [10, "late", 2], [14, "stalled", 2], [19, "stalled", 3]]) {
+    const now = await h.see(m);
+    assert.deepStrictEqual([now.state, now.wakes.count, h.wakes().length, m ? now.say : "N2: pr-open"], [state, count, count, "N2: pr-open"], m + " minutes");
+  }
+  assert.strictEqual(names(h), "1 worker message, the oldest since 2026-12-24T08:01:00.000Z; 1 free place for N2 since 2026-12-24T08:00:00.000Z");
+  const states = [];
+  for (const m of [0, 10, 19, 20]) states.push(((await gone.see(m)) || {}).state);
+  assert.deepStrictEqual(states, [undefined, "late", "late", "stalled"]);
+});
+
+test("statecheck.cjs names an item that a free place could take and that has no ext, and refuses nothing for it", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canary-free-place-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const warns = (s, runId) => {
+    fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ decisions: [], log: [], ...s, runId })};\n`);
+    const [first, ...more] = execFileSync(process.execPath, [path.join(HUB, "scripts", "statecheck.cjs"), dir, "--resume"], { encoding: "utf8" }).trim().split("\n");
+    assert.match(first, /^ok: /);
+    return more;
+  };
+  const N2 = "warn: N2: it is in todo with an empty ext while a place under workerCap is free: start it, or write what it waits for", WAITS = N2.replace("start it, or ", "");
+  for (const [why, state, expected] of [["empty", plan({}, { ext: "" }), [N2]], ["missing", plan({}, { ext: undefined }), [N2]], ["spaces", plan({}, { ext: " " }), [N2]], ["a reason", plan(), []],
+    ["no place is free", plan({}, { ext: "" }, { workerCap: 1 }), []], ["no cap", plan({}, { ext: "" }, { workerCap: undefined }), []], ["closed", plan({}, { ext: "" }, { closed: true }), []], ["no lanes", plan({}, {}, { lanes: [] }), []],
+    ["behind another item in todo", plan({ status: "todo", ext: "Now" }, { ext: "" }, { workers: [] }), []],
+    ["the plan is open", plan({ status: "review" }, { ext: "" }, { workers: [], ...open({ id: "PLAN" }) }), [WAITS]], ["an open decision names it", plan({}, { ext: "" }, open({ id: "Q1", items: ["N2"] })), [WAITS]]]) assert.deepStrictEqual(warns(state, why), expected, why); // each a run of its own, which no saved copy is compared with
+});
+
 test("the instructions tell the hub what to do with the wake, when to write lookAgain, and what hubSession says", () => {
   const read = f => fs.readFileSync(path.join(__dirname, "..", "canary", "skills", "hub", f), "utf8");
   const skill = read("SKILL.md").split("\n");
   const row = skill.find(l => l.startsWith('| "hub: overdue" |')) || "";
-  for (const part of [/sync\.cjs/, /never an `askId`, no reply/, /`lastMsgId`/, /`sync\.cjs --feedback`/, /remove `lookAgain`, or write the next time/]) assert.match(row, part);
+  for (const part of [/sync\.cjs/, /never an `askId`, no reply/, /`lastMsgId`/, /`sync\.cjs --feedback`/, /remove `lookAgain`, or write the next time/, /a free place, start what can start by step 6 of \[references\/start\.md\]\(references\/start\.md\) and write the `ext` of each of the others again/]) assert.match(row, part);
   assert.match(skill.find(l => l.startsWith("- ") && l.includes("`lookAgain: { at, why }`")) || "", /sends you no message.*as `updatedAt` is written.*On Orca/);
   assert.ok(skill.some(l => /^\| `wakes\.json` \| `sync\.cjs`/.test(l)), "the file is in the hub folder table");
   assert.match(read("templates/state.js"), /\/\/ lookAgain: \{ at: "2026-11-09 17:40", why: ".+" \}/);
@@ -754,6 +912,9 @@ test("the instructions tell the hub what to do with the wake, when to write look
   assert.match(sync, /state\.js has a hubSession of its own: the hub's session id on the Claude app/);
   assert.match(sync, /cause: "gone" \| "silent" \(optional\) \}/, "the shape of hubSession");
   assert.doesNotMatch(page + sync, /nothing writes it yet/);
+  assert.match(page, /`late`: something of yours is overdue \([^)]*a place under `workerCap` that stayed free for 10 minutes while an item waits/);
+  for (const [text, when] of [[page, /13 minutes after the thing became yours \(10 after a free place was due\) and your session closed or fell silent/], [sync, /13 since the\n\s+thing became its own \(10 since a free place was due\) and the silence began/]]) assert.match(text, when);
+  assert.match(read("scripts/statecheck.cjs"), /It warns about:\n(?:\/\/ [^\n]*\n)*?\/\/   - an item in todo with an empty ext that a free place could take/);
   assert.match(skill.join("\n"), /`sync\.cjs` shows no notification of its own, except when you do not answer: /);
 });
 
