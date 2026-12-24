@@ -35,8 +35,9 @@ test("the pull request template asks for what AGENTS.md says a body holds", () =
     assert.ok(template.includes(needle), `the template lacks ${needle}`);
   }
   // The sandbox part sits in a comment, so a body left as the template is does not pass the sandbox check.
-  assert.match(template, /<!-- A pull request that changes a file under skills\/ or hooks\/, a release included, adds this part[^]*?\n### Sandbox run\nRan on: [^\n]+\n[^\n]+\n-->/);
-  assert.ok(template.includes("- [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo, and `### Sandbox run` names that commit."),
+  assert.match(template, /<!-- A pull request that changes a file under skills\/ or hooks\/, a release included, adds this part[^]*?\n### Sandbox run\nRan on: [^\n]+\n[^\n]+\n[^\n]+\nRun at release: <[^\n]+>\n-->/);
+  assert.match(template, /\n### Canary sandbox run\nRan on: [^\n]+\n[^\n]+\n[^\n]+\nRun at release: <[^\n]+>\n-->/);
+  assert.ok(template.includes("- [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo and `### Sandbox run` names that commit, or none of the five points in `AGENTS.md`, \"Check\", applies and its `Run at release:` line says why."),
     "the checklist does not ask for the sandbox run");
 });
 
@@ -84,10 +85,17 @@ test("the sandbox check runs on every push and body edit, with read rights only,
     assert.doesNotMatch(read(`.github/workflows/${file}`), /^\s+(name:\s*["']?sandbox["']?|["']?sandbox["']?\s*:)\s*(#.*)?$/m, `${file} names a job sandbox`);
 });
 
-test("the rule documents say that a change to the hub merges only after a sandbox run", () => {
+test("the rule documents say when a change to the hub needs a sandbox run before the merge, and when the release runs it", () => {
   const agents = read("AGENTS.md");
   const check = agents.slice(agents.indexOf("\n## Check\n"), agents.indexOf("\n## ", agents.indexOf("\n## Check\n") + 1));
-  for (const needle of ["A pull request that changes a file under `skills/` or `hooks/`, a release pull request included, merges only after a real hub ran it in the sandbox repo",
+  for (const needle of ["A pull request that changes a file under `skills/` or `hooks/` needs a run of a real hub in the sandbox repo",
+    "before it merges when it is a release, a promotion from Canary, or changes one of these five points. In doubt, it runs.",
+    "1. What counts as an approval or an answer, or how one reaches the hub or a worker.",
+    "2. What the hub checks before, or does at, the opening or the merge of a pull request or a deploy step.",
+    "3. How work is saved, moved or deleted (worktrees, branches, patches, `state.js`).",
+    "4. What a worker or the hub may run without asking.",
+    "5. How a hub goes on after a compaction, a resume, a handover or an upgrade, the hooks included.",
+    "`Run at release: <reason>`", "The reviewer checks the reason against the five points", "names each pull request put off since the last release of its channel",
     "a `### Sandbox run` part: a line `Ran on: <full hash>`", "The `sandbox` check (`.github/workflows/sandbox.yml`) fails until",
     "so a change pushed after the run needs a new run", "A passing `node --test` is not this step.",
     "Without access to the sandbox repo, a contributor says so in that part, and a maintainer runs the hub and fills it in."])
@@ -98,12 +106,17 @@ test("the rule documents say that a change to the hub merges only after a sandbo
   assert.ok(contributing.includes("The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in."));
   const guide = read("tests/AGENTS.md");
   const section = guide.slice(guide.indexOf("### Trying a change in a real hub"));
-  for (const needle of ["every pull request that changes a file under `skills/` or `hooks/`, a release pull request included, runs a real hub before it merges",
+  for (const needle of ["a pull request that changes a file under `skills/` or `hooks/` runs a real hub: before it merges when it is a release or risky, else at the next release",
     "Its first line is `Ran on: <full hash>`", "each pull request names its own commit", "Push that commit before you name it",
-    "**A release.**"])
+    "**A release.**", "`Run at release: <reason>`", "What it could not reach it says plainly.", "the fix is a pull request of its own, and the release waits for it"])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
   for (const text of [check, contributing, section, read(".github/AGENTS.md"), read(".github/PULL_REQUEST_TEMPLATE.md")])
-    assert.ok(text.includes("### Canary sandbox run"), "missing the preview evidence heading");
+    assert.ok(text.includes("### Canary sandbox run") && text.includes("Run at release: <"), "missing the preview evidence heading or the line that puts a run off");
+  assert.ok(read(".github/scripts/sandboxcheck.cjs").includes("Run at release: <reason>"), "the check does not say how the line is written");
+  for (const rel of ["CONTRIBUTING.md", "tests/AGENTS.md", "docs/maintaining-channels.md", ".github/PULL_REQUEST_TEMPLATE.md"])
+    assert.match(read(rel), /five points/, `${rel} does not point to the five points of AGENTS.md`);
+  for (const rel of ["README.md", "canary/README.md"])
+    assert.ok(read(rel).includes("put off"), `${rel} does not say that a release runs what was put off`);
   const github = read(".github/AGENTS.md");
   for (const needle of ["and the `sandbox` job of `workflows/sandbox.yml`", "`workflows/sandbox.yml` runs on `pull_request`", "| `scripts/` |",
     "The check cannot see the run itself"])

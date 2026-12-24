@@ -1,6 +1,6 @@
 // .github/scripts/sandboxcheck.cjs, the sandbox check: a pull request that changes a file under skills/ or hooks/
-// passes only when its body names, under "### Sandbox run", a commit whose changes there are the pull request's own
-// (AGENTS.md, "Check"). Each test builds a git repo in a temp folder and runs the script in it as the workflow does.
+// passes only when its body names, under "### Sandbox run", a commit whose changes there are the pull request's own, or
+// puts the run of a change that is not risky off (AGENTS.md, "Check"). Each test builds a git repo in a temp folder and runs the script in it as the workflow does.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -9,6 +9,7 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 
 const script = path.join(__dirname, "..", ".github", "scripts", "sandboxcheck.cjs");
+const RISKY = require(script).RISKY || [];
 // No git config of the machine reaches the fixtures or the script, as in the other tests that build repos.
 const gitEnv = { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
@@ -500,4 +501,90 @@ test("Canary documentation and tooling alone do not require a sandbox", () => {
   r.write("tools/package-canary.cjs", "// packaging");
   r.commit("tooling");
   assert.strictEqual(r.run(body("Tests passed.")).code, 0);
+});
+
+const PAGE = "skills/hub/templates/dashboard.html";
+const later = (heading, why = "one page's look; the release's run opens it.") => [`### ${heading}`, `Run at release: ${why}`];
+const BOTH = body(...later("Sandbox run"), ...later("Canary sandbox run"));
+const fails = (res, why, name) => { assert.strictEqual(res.code, 1, `${name}: ${res.out}`); assert.match(res.out, why, name); };
+// A pull request that changes a page of both channels, and whatever change() adds.
+const pages = (change = () => {}) => {
+  const r = repo();
+  r.write(PAGE, "page");
+  r.write(`canary/${PAGE}`, "page");
+  change(r);
+  return { ...r, head: r.commit("change") };
+};
+
+test("a change that is not risky passes with a Run at release line, and each changed channel needs its own part", () => {
+  const r = pages();
+  const res = r.run(BOTH);
+  assert.strictEqual(res.code, 0, res.out);
+  assert.match(res.out, /put off to the next release: one page's look; the release's run opens it\./);
+  assert.strictEqual(r.run(body(...evidence("Sandbox run", r.head), ...later("Canary sandbox run"))).code, 0, "a run and a line, one for each channel");
+  fails(r.run(body(...later("Sandbox run"))), /no "### Canary sandbox run" part/);
+  fails(r.run(body(...later("Canary sandbox run"))), /no "### Sandbox run" part/);
+  for (const [file, heading] of [[PAGE, "Sandbox run"], [`canary/${PAGE}`, "Canary sandbox run"]]) {
+    const one = repo();
+    one.write(file, "page");
+    one.commit(heading);
+    assert.strictEqual(one.run(body(...later(heading))).code, 0, heading);
+  }
+});
+
+test("a release, a promotion, and a risky file renamed away, deleted, or in another case may not put the run off", () => {
+  const allow = "skills/hub/scripts/allow.cjs";
+  for (const [name, why, change] of [
+    ["a Stable release", /a release always runs its own files/, (r) => r.write("skills/hub/VERSION", "2")],
+    ["a Canary release", /a release always runs its own files/, (r) => r.write("canary/skills/hub/VERSION", "2")],
+    ["a promotion", /profile\.json is a promotion/, (r) => r.write("Tools/canary/Profile.json", "{}")],
+    ["renamed", /always risky \(skills\/hub\/scripts\/allow\.cjs\)/, (r) => r.git("mv", allow, "skills/hub/scripts/other.cjs")],
+    ["deleted", /always risky/, (r) => r.git("rm", "-q", allow)],
+    ["another case", /always risky \(canary\/Hooks\/new\.cjs\)/, (r) => r.write("canary/Hooks/new.cjs", "x")],
+    ["a name git quotes", /always risky/, (r) => r.write("hooks/\u00e9.cjs", "x")],
+  ]) {
+    const r = pages((made) => {
+      made.git("checkout", "-q", "main");
+      made.write(allow, "one\ntwo\nthree\n");
+      made.git("add", allow);
+      made.git("commit", "-q", "-m", "a risky file on main");
+      made.git("checkout", "-q", "-B", "pr");
+      change(made);
+    });
+    const res = r.run(BOTH);
+    fails(res, why, name);
+    assert.match(res.out, /may not put its run off[^]*Run a real hub on it before the merge/, name);
+  }
+});
+
+test("every file on the always risky list exists and refuses the line, in its own channel only", () => {
+  assert.ok(RISKY.length >= 17, "the script names no list of files that are always risky");
+  const r = pages();
+  for (const file of RISKY.flatMap((entry) => [entry, `canary/${entry}`])) {
+    assert.ok(fs.existsSync(path.join(__dirname, "..", file)), `${file} is on the list and does not exist`);
+    r.git("checkout", "-q", "-B", "pr", r.head);
+    r.write(path.extname(file) ? file : `${file}/new.cjs`, "changed");
+    r.commit(file);
+    const res = r.run(BOTH);
+    fails(res, /always risky/, file);
+    assert.ok(res.out.includes(`always risky (${file}`), res.out);
+    assert.match(res.out, /put off to the next release/, `${file} refused the other channel's line too`);
+  }
+});
+
+test("the line needs a reason of its own, where a reader sees it, and never counts beside a Ran on line", () => {
+  const r = pages();
+  const [, asked] = fs.readFileSync(path.join(__dirname, "..", ".github", "PULL_REQUEST_TEMPLATE.md"), "utf8").match(/^Run at release: (.+)$/m) || [];
+  assert.ok(asked, "the template has no Run at release line");
+  const run = (...lines) => r.run(body(...lines, ...later("Canary sandbox run")));
+  for (const why of ["", "<!-- later -->", "...", asked, asked.replace(/[<>]/g, ""), `\`${asked}\`.`]) fails(run(...later("Sandbox run", why)), /gives no reason/, why);
+  const [heading, line] = later("Sandbox run");
+  for (const lines of [["<!--", line, "-->"], ["```", line, "```"], [`    ${line}`], []]) fails(run(heading, ...lines), /"Run at release: <reason>"/, lines.join(" / "));
+  const held = run(...evidence("Sandbox run", r.head), line);
+  assert.strictEqual(held.code, 0, held.out);
+  assert.match(held.out, /The sandbox run named in its body/);
+  fails(run(heading, `Ran on: ${r.head}`, line), /says nothing of what the hub did/);
+  r.write(PAGE, "changed after the run");
+  r.commit("after the run");
+  for (const named of [r.head, r.head.slice(0, 7), "<full hash>"]) fails(run(...evidence("Sandbox run", named), line), /With a "Ran on:" line the run decides/, named);
 });
