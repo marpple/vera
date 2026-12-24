@@ -183,6 +183,15 @@ test("a test counts for the line whose whole id it names, not for a line that sh
   }
 });
 
+// A real round named each test by the start of its long name, and the page said that no test failed when broken.
+test("an injection counts for the test it names in full or by the start of its name", async () => {
+  const tile = html => sectionOf(html, 2).match(/<b>(\d)<i>\/2<\/i><\/b><span>Tests that failed when broken/)?.[1];
+  const two = red => walk(d => { d.tests.push({ ...d.tests[0], test: "adds two numbers (C1)" }); d.injections = [{ broke: "returned zero", red }]; });
+  assert.equal(tile(await render(two(["adds", "adds two numbers (C1)"]), { diff: DIFF, state: EN })), "2");
+  assert.equal(tile(await render(two(["adds two numbers"]), { diff: DIFF, state: EN })), "1", "the start of a name, up to a space");
+  assert.equal(tile(await render(two(["adds t", "dds"]), { diff: DIFF, state: EN })), "0", "half a word names no test");
+});
+
 test("a name that ends with its own code in brackets shows the code once", async () => {
   const tip = await render(walk(d => { d.terms.D4.name = "the rounding rule (D4)"; d.terms.D5 = { name: "the cap", means: "It follows D4." }; d.purpose.why = "It keeps D5."; }), { diff: DIFF, state: EN });
   assert.ok(tip.includes('data-tip="D5 · It follows the rounding rule (D4)."'), "in a tooltip the code is written once too");

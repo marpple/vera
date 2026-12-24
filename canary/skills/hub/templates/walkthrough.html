@@ -647,7 +647,8 @@ function secFirst() {
 // What was promised, and under each promise the tests that prove it.
 function secPromise() {
   const v = D.verify || {}, p = D.purpose || {}, spec = arr(p.spec), tests = arr(D.tests), names = [...new Set(tests.map(t => t.test))], inj = arr(D.injections), lanes = arr(S && S.lanes).filter(l => arr(l.items).length);
-  const by = n => inj.filter(i => arr(i.red).includes(n)), red = n => tests.some(t => t.test === n && t.red);
+  // An injection names the tests that went red. A worker often writes the start of a long test name: that counts when the name goes on after a space.
+  const cut = (r, n) => typeof r === "string" && !!r.trim() && typeof n === "string" && n.startsWith(r) && /^\s/.test(n.slice(r.length)), by = n => inj.filter(i => arr(i.red).some(r => r === n || cut(r, n))), red = n => tests.some(t => t.test === n && t.red);
   const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(i => say(i.broke)).join("<br>") || T.untriedS}</dd></dl></details></li>`; };
   const row = (cls, n, title, id, text, ts) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}</div><span></span></li>`;
   const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));

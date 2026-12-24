@@ -248,7 +248,7 @@ index 1bdcabd..024f7e7 100644
     - `phases`, from the old order (… verified 3, walkthrough approved 4, pr-open 5, ci-green 6, reviewed 7, merged 8) to the new one (… verified 3, reviewed 4, walkthrough approved 5, pr-open 6, ci-green 7, merged 8): 0-3, 7, and 8 stay; old 4 becomes 5, old 5 becomes 6, old 6 becomes 7. An item moved this way (old 4, 5, or 6) passed the review's place without a review: set `reviewPending: true` (the dashboard marks the review box late and holds its merge approval).
     - An item whose walkthrough was approved: set `walkApproved` to its `walkthrough`.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index f4ff88c..4435385 100644
+index f4ff88c..4184e55 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
 @@ -8,7 +8,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -276,7 +276,7 @@ index f4ff88c..4435385 100644
    map: { // the modules this PR touches and their direct neighbours, top layer first; the page draws it
      layers: [ "<layer names in the repo's own words, e.g. UI, API, service, repository>" ],
      nodes: [ { id: "<short ascii id>", label: "<what it is, a few words>", layer: "<one of layers>",
-@@ -42,14 +47,22 @@ window.HUB_WALK = {
+@@ -42,15 +47,23 @@ window.HUB_WALK = {
    },
    flow: [ // the path one real request or event takes, entry point to stored result or response
      { title: "<what happens, one sentence>", file: "<repo path>", line: <first line>,
@@ -296,11 +296,13 @@ index f4ff88c..4435385 100644
    design: [ { decision: "<what was chosen>", why: "<why>", rejected: "<the alternative and why not>", rule: "<repo doc path, optional>" } ],
    data: [ { table: "<table>", column: "<optional>", stores: "<what it now stores, in words>", safe: "<why safe for the code already deployed>" } ],
    tests: [ { spec: "C3", test: "<test name>", file: "<path>", line: <n>, asserts: "<what it asserts>", red: "<the failing assertion before the code>" } ],
+-  injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red>"] } ],
 +  // spec: the id of the spec line the test proves, or a list of ids when it proves several: ["C3", "P1"]. The page counts a spec line that no
 +  // test names as one without a test, so name every line a test really proves, a policy line beside its criterion included, and no other. Leave spec out when a test proves no spec line.
-   injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red>"] } ],
++  injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red, each written as in tests>"] } ],
    verify: { command: "<exact commands>", summary: "<summary line from the final head>" },
    risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
+   unverified: [ "<what is not verified, and why>" ],
 @@ -63,7 +76,10 @@ window.HUB_WALK = {
  };
  /* Kind mechanical: flow is [] (the page says "No change in behaviour") and map may be {}; design says what moved where and how to check nothing
@@ -2432,7 +2434,7 @@ index da7b4f9..c74be8a 100644
  } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
  console.log("ok");
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index e1bc6f5..4ee3ad9 100644
+index e1bc6f5..a6cfd1e 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -6,135 +6,159 @@
@@ -3036,7 +3038,7 @@ index e1bc6f5..4ee3ad9 100644
  // Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error), undefined when it is missing.
  function load(src, global) {
    return new Promise(res => {
-@@ -252,216 +449,518 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
+@@ -252,216 +449,519 @@ const me = () => allItems().find(i => i.id === (D && D.item)) || null;
  const walkHref = (w, n) => ID_RE.test(String(w || "")) ? `walkthrough.html?w=${w}${n ? "#" + n : ""}` : "";
  const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">PR #${esc(i.pr)}</a>` : `PR #${esc(i.pr)}`) : "";
  
@@ -3263,7 +3265,8 @@ index e1bc6f5..4ee3ad9 100644
 +// What was promised, and under each promise the tests that prove it.
 +function secPromise() {
 +  const v = D.verify || {}, p = D.purpose || {}, spec = arr(p.spec), tests = arr(D.tests), names = [...new Set(tests.map(t => t.test))], inj = arr(D.injections), lanes = arr(S && S.lanes).filter(l => arr(l.items).length);
-+  const by = n => inj.filter(i => arr(i.red).includes(n)), red = n => tests.some(t => t.test === n && t.red);
++  // An injection names the tests that went red. A worker often writes the start of a long test name: that counts when the name goes on after a space.
++  const cut = (r, n) => typeof r === "string" && !!r.trim() && typeof n === "string" && n.startsWith(r) && /^\s/.test(n.slice(r.length)), by = n => inj.filter(i => arr(i.red).some(r => r === n || cut(r, n))), red = n => tests.some(t => t.test === n && t.red);
 +  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(i => say(i.broke)).join("<br>") || T.untriedS}</dd></dl></details></li>`; };
 +  const row = (cls, n, title, id, text, ts) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}</div><span></span></li>`;
 +  const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
@@ -3732,7 +3735,7 @@ index e1bc6f5..4ee3ad9 100644
      const x = await load(`walkthroughs/${id}.diff.js`, "HUB_DIFF");
      if (x) DIFF = x;
    }
-@@ -472,18 +971,93 @@ async function tick() {
+@@ -472,18 +972,93 @@ async function tick() {
    const a = await load("archive.js", "HUB_ARCHIVE");
    if (a === undefined) A = null; else if (a) A = a;
    S = withArchive(raw, A);
