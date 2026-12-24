@@ -82,8 +82,8 @@ async function openPage(h, file, search = "", edit = x => x) {
   const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<b>${id}</b><small>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
-    click: id => { const [, ans, opt] = row(id).match(/data-ans="(\d+)" data-opt="(\d+)"/); fire("click", "button[data-ans][data-opt]", { dataset: { ans, opt } }); return settle(); },
-    send: (id, value) => { fire("submit", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); return settle(); },
+    click: (id, button) => { const [, ans, opt] = row(id).match(/data-ans="(\d+)" data-opt="(\d+)"/); fire("click", "button[data-ans][data-opt]", { ...button, dataset: { ans, opt } }); return settle(); },
+    send: (id, value, form) => { fire("submit", "form.say[data-ans]", { ...form, dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); return settle(); },
     approve: async () => { fire("click", "button", { dataset: { review: "proceed" }, closest: () => null }); await parts.composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); return parts.composer.querySelector("[role=alert]").textContent; } };
 }
 const CLOSED = "its to-do closed, or they answered it again, before you read this answer";
@@ -166,6 +166,28 @@ test("the controls stay shut while a refusal's redraw is read, and open again wh
   }
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.unit]), [["CODE-N2", 4]]);
+});
+
+// The page marks an answer as on its way until its row is drawn again. A refused one kept the mark when no redraw came, beside controls that were open again.
+test("a refused answer is not shown as on its way once its row could have been drawn again", async t => {
+  const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html"), old = [{ disabled: false }];
+  const marked = more => { const has = new Set(); return { has, classList: { add: c => has.add(c), remove: (...c) => c.forEach(x => has.delete(x)) }, ...more }; };
+  const li = marked(), button = marked({ closest: () => li }), marks = () => [...button.has, ...li.has];
+  page.parts.app.querySelectorAll = q => q === "button.opt" ? old : q === ".go, .busy" ? [button, li] : [];
+  page.ctx.matchMedia = () => ({ matches: false }); // no wish for less motion
+  h.write(changes(change(2, 2), change(3, 1)));
+  page.ctx.slow = 450; // each of the three files
+  const refused = page.click("CODE-N2", button);
+  assert.deepStrictEqual(marks(), ["go", "busy"], "on its way");
+  const form = marked({ closest: () => form }), unsent = when => { page.send("CODE-N3", "Rename the helper", form); assert.deepStrictEqual([...form.has], [], `a text sent ${when} goes nowhere, and does not look sent`); };
+  unsent("while another answer is out");
+  await until("the refusal", () => old[0].disabled);
+  unsent("while the page is shut");
+  page.type("CODE-N3", "Rename the helper");
+  await refused;
+  assert.match(page.row("CODE-N2"), /Change 1</, "the text they began holds the redraw");
+  assert.deepStrictEqual(h.feedback(), [], "refused");
+  assert.deepStrictEqual(marks(), []);
 });
 
 test("a change before its commit takes only an answer that carries its number", async t => {

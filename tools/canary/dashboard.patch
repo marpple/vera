@@ -58,7 +58,7 @@ index 7759464..593a5bf 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 20e290a..37302fa 100644
+index 20e290a..d21dd93 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,60 +6,54 @@
@@ -1125,7 +1125,7 @@ index 20e290a..37302fa 100644
  tick();
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
  // until the next draw.
-@@ -597,7 +1033,208 @@ document.addEventListener("click", e => {
+@@ -597,7 +1033,211 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
      .catch(() => { b.textContent = T.openFail; });
  });
@@ -1154,6 +1154,7 @@ index 20e290a..37302fa 100644
 +    // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
 +    await Promise.race([tick().catch(e => console.error(e)), new Promise(r => setTimeout(r, 10000))]);
 +    movedAt = performance.now(); setTimeout(reopen, 1050);
++    notOnItsWay();
 +  }
 +  else if (S) render();
 +}
@@ -1252,6 +1253,8 @@ index 20e290a..37302fa 100644
 +}
 +// An answer that was pressed shows as on its way until the row is drawn again.
 +function onItsWay(e) { if (!e.classList || lessMotion()) return; e.classList.add("go"); const li = e.closest("li"); if (li) li.classList.add("busy"); }
++// Refused, and no redraw came (a text they began holds it, or the read failed): the row that is still there says so no more.
++function notOnItsWay() { for (const e of app.querySelectorAll(".go, .busy")) e.classList.remove("go", "busy"); }
 +// A jump to a card: its outline closes in on it once.
 +addEventListener("hashchange", () => {
 +  const e = !lessMotion() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));

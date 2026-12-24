@@ -1060,6 +1060,7 @@ async function sendAnswer(n, body, label) {
     // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
     await Promise.race([tick().catch(e => console.error(e)), new Promise(r => setTimeout(r, 10000))]);
     movedAt = performance.now(); setTimeout(reopen, 1050);
+    notOnItsWay();
   }
   else if (S) render();
 }
@@ -1158,6 +1159,8 @@ function moved(was) {
 }
 // An answer that was pressed shows as on its way until the row is drawn again.
 function onItsWay(e) { if (!e.classList || lessMotion()) return; e.classList.add("go"); const li = e.closest("li"); if (li) li.classList.add("busy"); }
+// Refused, and no redraw came (a text they began holds it, or the read failed): the row that is still there says so no more.
+function notOnItsWay() { for (const e of app.querySelectorAll(".go, .busy")) e.classList.remove("go", "busy"); }
 // A jump to a card: its outline closes in on it once.
 addEventListener("hashchange", () => {
   const e = !lessMotion() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));
