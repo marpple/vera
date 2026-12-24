@@ -11,7 +11,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { until } = require("./helpers.cjs");
+const { sleep, until } = require("./helpers.cjs");
 
 const HUB = path.join(__dirname, "..", "skills", "hub");
 const SYNC = path.join(HUB, "templates", "sync.cjs"), PREFLIGHT = path.join(HUB, "scripts", "preflight.cjs"), MERGECHECK = path.join(HUB, "scripts", "mergecheck.cjs"), DIFFHASH = path.join(HUB, "templates", "diffhash.cjs");
@@ -56,7 +56,9 @@ esac
 // A machine: the fake gh and its accounts, and an environment without this session's own tokens and gh host.
 function lab(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-gh-account-"))), bin = path.join(root, "bin"), D = path.join(root, "gh");
-  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  // The folder goes only once each sync of it is gone: one that still writes live.js leaves a folder that is not empty.
+  const stops = [];
+  t.after(async () => { for (const stop of stops) await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   for (const d of [bin, path.join(D, "owner"), path.join(D, "sees"), path.join(D, "pr")]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(bin, "gh"), GH(D), { mode: 0o755 });
   fs.writeFileSync(path.join(bin, "orca"), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
@@ -68,7 +70,7 @@ function lab(t) {
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0" };
   for (const k of [...TOKENS, "GH_HOST"]) delete env[k];
   const text = name => { try { return fs.readFileSync(path.join(D, name), "utf8"); } catch { return ""; } };
-  return { root, bin, D, env, pr, login, argv: () => text("argv"), ssh: () => text("ssh"), git: () => text("git").split("\n").filter(Boolean), asked: () => text("asked").split("\n").filter(Boolean), forget: () => { fs.rmSync(path.join(D, "asked"), { force: true }); },
+  return { root, bin, D, env, pr, login, stops, argv: () => text("argv"), ssh: () => text("ssh"), git: () => text("git").split("\n").filter(Boolean), asked: () => text("asked").split("\n").filter(Boolean), forget: () => { fs.rmSync(path.join(D, "asked"), { force: true }); },
     expire: token => fs.rmSync(path.join(D, "owner", token)),
     // From now on every `pr view` fails with this line, whoever asks; with none, it answers again.
     limit: said => { const f = path.join(D, "limit"); if (!said) return fs.rmSync(f, { force: true }); fs.writeFileSync(f + ".tmp", said + "\n"); fs.renameSync(f + ".tmp", f); } };
@@ -84,9 +86,10 @@ function hub(t, m, name, s) {
   const write = next => { fs.writeFileSync(path.join(dir, "state.js.tmp"), `window.HUB_STATE = ${JSON.stringify(next)};\n`); fs.renameSync(path.join(dir, "state.js.tmp"), path.join(dir, "state.js")); };
   write(s);
   const run = (arg, extra = {}) => execFileSync(process.execPath, [sync, arg], { env: { ...m.env, ...extra }, encoding: "utf8", timeout: 20000 });
-  t.after(() => { try { run("--stop"); } catch {} });
   const live = () => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); } catch { return null; } };
   const pid = () => { try { return Number(fs.readFileSync(path.join(dir, "sync.pid"), "utf8").trim()); } catch { return 0; } };
+  const alive = p => { try { process.kill(p, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+  m.stops.push(async () => { const p = pid(); try { run("--stop"); } catch {} for (let k = 0; p && alive(p) && k < 100; k++) await sleep(50); });
   return { dir, write, live, pid, start: extra => run("--start", extra), stop: () => run("--stop"), log: () => { try { return fs.readFileSync(path.join(dir, "sync.log"), "utf8"); } catch { return ""; } } };
 }
 const NO_ACCESS = "gh pr view 38 (N1): the active gh account cannot see joy/chalk: gh auth status lists the accounts; name one that can as ghUser in state.js";
