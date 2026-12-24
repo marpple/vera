@@ -200,7 +200,7 @@ test("with no session to trust the card shows what state.js holds, with no durat
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
-  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" id="agents"[\s\S]*?<\/section>/, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "");
+  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" id="agents"[\s\S]*?<\/section>/, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, ""); // the header's line is the experiment header-now
   assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list and the track, as the page without this experiment");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>3 working · 2 waiting<\/span><\/p><div class="wn-row /);
   assert.match(before, banner);
@@ -264,9 +264,10 @@ test("the workers hang on the card under a heading that says how many work and h
   assert.deepEqual((await draws(quiet, none, "ko"))[0][1], "작업자 2<span>0명 작업 중 · 2명 대기</span>");
   assert.deepEqual((await draws({ workers: [worker("N1", "active")], lanes: [{ name: "Lane", items: [item("N1", "active")] }] }, none))[0][1], "Workers 1<span>1 working</span>");
   assert.deepEqual(await draws({ workers: [worker("N1", "done")], lanes: [] }, none), [[], []], "nobody left: no heading over nothing");
-  // The trunk has the hub's tone, also where the card does not know the state, and the count against the cap stands on the card alone.
+  // The trunk has the hub's tone, also where the card does not know the state, and in the agents section the count against the cap stands on the card alone
+  // (the experiment header-now says it once more in the header, while there is no to-do).
   assert.deepEqual((await draws({}, { hubSession: null }))[0][0], "wn tree s-none");
-  assert.equal(count(await draw({}, session("late")), "3/5"), 1);
+  assert.equal(count((await draw({}, session("late"))).match(/<section class="sec" id="agents"[\s\S]*?<\/section>/)[0], "3/5"), 1);
   const rules = PAGE_CSS.split("\n").filter(l => /^\.(wn|tree)\b/.test(l) && !l.startsWith(".wn-dot")).join("\n").match(/[^{}]+\{[^}]*\}/g), of = color => rules.filter(r => r.includes(`var(--${color})`)).map(r => r.split("{")[0].trim());
   assert.ok(of("clay").length && of("clay").every(sel => sel.includes(".wn-row.on")), "yellow only at work: " + of("clay"));
   assert.ok(of("bad").length && of("bad").every(sel => sel.includes(".t-bad")), "red only at a prompt: " + of("bad"));

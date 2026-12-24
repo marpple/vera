@@ -64,6 +64,17 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
    While `PLAN` is open, stop here: show the plan and end your turn, and ask the other open decisions once the plan is approved. Otherwise ask the remaining `open` product decisions in the message that ends your turn, with no question tool ([SKILL.md](../SKILL.md), "Asking without stalling"; at `high` decide them: "Autonomy levels" there).
 
+## Another gh account
+
+gh asks GitHub as its active account, and a repo may belong to another one of the accounts it is logged in to. Then the preflight prints `missing: the gh account has no access to this repo`, or a line of `errors` in `live.js` or a script says that the account in use cannot see the repo.
+
+- **Choose it, never switch.** `gh auth status` lists the accounts. The developer names the one to use, or you ask them about one that is listed; do not take the repo's owner for an account. Run the preflight again with `--gh-user <login>`: its `ok:` line then names that account. Never run `gh auth switch`: it changes the account of every other session and hub on the machine.
+- **Record it.** Write the login as `ghUser` in `state.js`, the login and never a token. `sync.cjs` reads it in every cycle, so a sync that already runs follows it without a restart, and so does one started on a resume. `mergecheck.cjs` reads it too.
+- **Your own commands.** Start each command of yours that runs `gh`, `checkswait.cjs` included, with `GH_TOKEN="$(gh auth token --user <ghUser>)"`, so the token stays in that one command; a `git push` or `git fetch` over HTTPS that takes its password from `gh` needs the same prefix. On a GitHub Enterprise Server host the variable is `GH_ENTERPRISE_TOKEN`, with `--hostname <host>` in the lookup.
+- **The workers.** Write the same prefix into the `## Environment` part of each item's spec, and send it to a worker that already runs.
+- **On a resume**, the check of `state.js` prints `warn: ghUser:` with the login: run the preflight with `--gh-user <ghUser>`, and `gh pr list` with the prefix.
+- **Another host.** A repo that is not on github.com is written `HOST/OWNER/NAME` in `state.js`; the sync and `mergecheck.cjs` ask gh for the account's token on that host.
+
 ## The work plan
 
 The developer sees how the work is split before they see any code. Show the plan as the last message of your turn, with no question tool after it: text written in the same response as a question may never reach them ("The settings questions" below). It holds one line per item, in the order they start: its id, its outcome, and what it waits for; then which items start first and how many workers run at a time: at most the ceiling (`workerCap`: [splitting.md](splitting.md), "How many workers at once"), which they change by naming another number, now or at any time. When `<baseBranch>` is not `main`, say which branch the pull requests merge into. Say that the dashboard's lanes show the same items and order. Never ask `PLAN` with a question tool. With `approvals: "plannotator"`, the plan the developer approves opens as a page instead: [approvals.md](approvals.md), "Showing one".

@@ -1,0 +1,70 @@
+diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
+index b21cefc..9fdcb5f 100644
+--- a/skills/hub/references/walkthrough.md
++++ b/skills/hub/references/walkthrough.md
+@@ -118,3 +118,3 @@ At very low, low and medium the sync sends the Orca Run a "walkthrough feedback"
+ 
+-While the sync runs, each to-do row of the dashboard carries its answer: a button per option of an open decision, **Approve · open the PR** on a walkthrough row at `low` and `very-low`, **Merge <id>** on a merge approval row (the walkthrough page of the item's latest round has the same approval as **Approve the merge**), **Done** on a `needs` row, and a text field on a decision and on a blocked item. A click is the developer's answer, as binding as the same words typed in the chat, a merge approval included: do not ask them to confirm it. No page changes `state.js` or messages a worker: the sync checks that the to-do is open, saves the answer as one immutable file in `answers/`, and wakes you as the walkthrough inbox does. `node <hub>/sync.cjs --feedback` lists the answers you have not handled, oldest first, each with `action: "answer"`, `id`, `kind`, `ref`, and the level it was given at.
++While the sync runs, each to-do row of the dashboard carries its answer: a button per option of an open decision and after them **Not sure. Explain it more simply**, **Approve · open the PR** on a walkthrough row at `low` and `very-low`, **Merge <id>** on a merge approval row (the walkthrough page of the item's latest round has the same approval as **Approve the merge**), **Done** on a `needs` row, and a text field on a decision and on a blocked item. A click is the developer's answer, as binding as the same words typed in the chat, a merge approval included: do not ask them to confirm it. No page changes `state.js` or messages a worker: the sync checks that the to-do is open, saves the answer as one immutable file in `answers/`, and wakes you as the walkthrough inbox does. `node <hub>/sync.cjs --feedback` lists the answers you have not handled, oldest first, each with `action: "answer"`, `id`, `kind`, `ref`, and the level it was given at.
+ 
+@@ -125,2 +125,3 @@ While the sync runs, each to-do row of the dashboard carries its answer: a butto
+ | `decision` with the `ref` `PLAN` (`low` and `very-low`) | `option`: they approve the work plan as the dashboard showed it. `text`: what to change, or a question | [start.md](start.md), "The work plan": take `option` as **Approved**, and `text` as the same words in the chat |
++| `decision` with `explain`, whatever its `ref` | The row's last button, **Not sure. Explain it more simply**: they chose nothing yet | Explain the question again in the chat, in plain words and in this order: what is asked and why it comes up now, what each option does and what it costs them, which one you recommend and why, and what waits for the answer. Say what a term means the first time you use it, and give an example where one helps. Approve nothing and change nothing, on a `PLAN` and a `CODE-<item-id>` row too: leave the decision open, mark the answer, and say that the row takes their choice again |
+ | `walk` | They approve round `round` of item `ref`, whose head was `head` and whose changed-lines hash was `diff` | "The answer", Approved, with its checks |
+@@ -135,3 +136,3 @@ While the sync runs, each to-do row of the dashboard carries its answer: a butto
+ - **Mark it.** After you acted on an answer or declined it, run `node <hub>/sync.cjs --answered <id>` (several ids at once are fine) for every answer you read, and write a log line that says the answer came from the page. Until you mark it, its row shows "sent" and takes no other answer. The sync wakes you once for each answer, or for several at once, so handle all that `--feedback` lists; one you leave unmarked is listed again by every `--feedback`, so mark it before you end the turn.
+-- **An approval that is also open in Plannotator** ([approvals.md](approvals.md)). A click on the `PLAN`, `walk`, or `merge` row counts there as a chat answer that approves, or for a text as a chat message: run `approval.cjs read` first, weigh the two as "The decision" there says, and end a page that is still open with `approval.cjs stop`.
++- **An approval that is also open in Plannotator** ([approvals.md](approvals.md)). A click on the `PLAN`, `walk`, or `merge` row counts there as a chat answer that approves, or for a text as a chat message; an answer with `explain` is neither, so explain as its row above says and leave the page open: run `approval.cjs read` first, weigh the two as "The decision" there says, and end a page that is still open with `approval.cjs stop`.
+ - **Chat and page disagree.** With an approval that is also open in Plannotator, the rule above decides. Otherwise the later one holds while nothing was done on the earlier one; say which you followed. When the earlier one was already acted on, say so and ask.
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 40fe2fd..bfc2682 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -326,2 +326,5 @@ ol.todo .opts > button.opt + button.opt { border-top: 1px solid var(--edge); }
+ ol.todo .opts > button.opt::before { content: counter(o, upper-alpha); flex: none; width: 20px; height: 20px; display: grid; place-items: center; border: 1.5px solid currentColor; border-radius: var(--r-ctl); font: 800 11px/1 var(--sans); }
++/* the last button chooses nothing: it asks the hub to explain the question. So it has a mark in place of a letter, and the tone of what is being looked at, set apart from the options */
++ol.todo .opts > button.opt.unsure { --ask: color-mix(in srgb, var(--check) 62%, var(--ink)); background: color-mix(in srgb, var(--check) 20%, transparent); } ol.todo .opts > button.opt.unsure::before { content: "?"; border-color: var(--ask); background: var(--ask); color: var(--field); }
++ol.todo .opts > button.opt.unsure:hover, ol.todo .opts > button.opt.unsure:focus-visible { background: color-mix(in srgb, var(--check) 32%, transparent); }
+ ol.todo form.say { position: relative; }
+@@ -471,2 +474,3 @@ const L10N = {
+     waitReason: r => `입력 대기: ${r}`, wait: "입력 대기", waitMin: m => `입력 대기 ${m}분`,
++    ansExplain: "잘 모르겠음. 더 자세히 쉽게 설명해줘",
+     kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", nextDec: "결정해야 할 것", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
+@@ -517,2 +521,3 @@ const L10N = {
+     waitReason: r => `Waiting for input: ${r}`, wait: "Waiting for input", waitMin: m => `Waiting for input ${m} min`,
++    ansExplain: "Not sure. Explain it more simply",
+     kWait: "Input", kNeed: "Your task", kDec: "Decision", nextDec: "Decision to make", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
+@@ -754,5 +759,5 @@ function render() {
+     const sent = live || mine;
+-    if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
++    if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
+     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
+-    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
++    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : b.unsure ? "unsure" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
+       more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
+@@ -770,3 +775,3 @@ function render() {
+       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
+-      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })) }) : null })),
++      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
+     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough, diff: i.reviewedDiff }) }) : null })),
+diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
+index 7c7cf7e..21917ca 100644
+--- a/skills/hub/templates/sync.cjs
++++ b/skills/hub/templates/sync.cjs
+@@ -778,3 +778,4 @@ function walkRequest(req, res) {
+ // in answers/, and wakes the hub, which acts on it and marks it with --answered. It never edits state.js and runs nothing
+-// the answer names: what an answer may say is one of the to-do's own options, or the developer's words as text.
++// the answer names: what an answer may say is one of the to-do's own options, or the developer's words as text, or,
++// for a decision, that they ask the hub to explain it again (explain).
+ const ANSWERS = path.join(HUB, "answers");
+@@ -902,3 +903,4 @@ function answerRequest(req, res) {
+         if (isCode(t.d)) a.unit = b.unit;
+-        if (b.option != null) { if (!optionsOf(t.d).includes(b.option)) return end(409, { why: "changed" }); a.option = b.option; }
++        if (b.explain === true) a.explain = true; // the row's last button: they chose nothing, and the hub explains the question again
++        else if (b.option != null) { if (!optionsOf(t.d).includes(b.option)) return end(409, { why: "changed" }); a.option = b.option; }
+         else if (text) a.text = text;
+@@ -1008,3 +1010,3 @@ function writeLive(live) {
+     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
+-    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
++    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+     lastLive = live;

@@ -2,17 +2,26 @@
 "use strict";
 // Checks what a new Vera hub needs before it starts. Installs nothing.
 // --runtime claude-app checks the Claude desktop app instead of Orca (SKILL.md, "Runtime").
+// --gh-user <login> asks GitHub as that logged-in account in place of gh's active one, without switching it: for a repo the
+// active account cannot see. The hub then writes the login as `ghUser` in state.js (references/start.md, "Another gh account").
 // Prints one "ok:" line and exits 0, or one "missing:" line per failed check and exits 1.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-// --runtime <name> or --runtime=<name>. Anything else is refused: a misspelt flag must not fall back to checking Orca.
-const argv = process.argv.slice(2).flatMap((a) => (a.startsWith("--runtime=") ? ["--runtime", a.slice(10)] : [a]));
+// --runtime <name> or --runtime=<name>, --gh-user <login> or --gh-user=<login>. Anything else is refused: a misspelt flag must
+// not fall back to checking Orca, and a login gh would read as a flag must not reach it.
+const USAGE = "missing: usage: node preflight.cjs [--runtime orca|claude-app] [--gh-user <login>]";
+const argv = process.argv.slice(2).flatMap((a) => (a.startsWith("--runtime=") ? ["--runtime", a.slice(10)] : a.startsWith("--gh-user=") ? ["--gh-user", a.slice(10)] : [a]));
+const at = argv.indexOf("--gh-user"), GH_USER = at < 0 ? "" : argv.splice(at, 2)[1];
+if (at >= 0 && !/^[A-Za-z0-9](?:[-_]?[A-Za-z0-9]){0,38}$/.test(GH_USER || "")) {
+  console.log(USAGE);
+  process.exit(1);
+}
 const RUNTIME = argv.length === 0 ? "orca" : argv[1];
 if (argv.length !== 0 && !(argv.length === 2 && argv[0] === "--runtime" && ["orca", "claude-app"].includes(RUNTIME))) {
-  console.log("missing: usage: node preflight.cjs [--runtime orca|claude-app]");
+  console.log(USAGE);
   process.exit(1);
 }
 
@@ -129,6 +138,7 @@ function ghProblem(r, asked, host) {
   if (/HTTP 401/.test(r.out)) {
     const [, api, own] = r.out.match(/\(https:\/\/(?:api\.([^\/\s]+)\/graphql|([^\/\s]+)\/api\/)/) || [];
     const at = host || api || own || "github.com", tokens = tokenVariables(at);
+    if (GH_USER) return `${at} refused the token of the gh account ${GH_USER} — run: gh auth login --hostname ${at}`;
     const cause = tokens.length ? `${at} refused the token in ${tokens[0]}` : `gh is not logged in to ${at}`;
     return `${cause} — ${without(tokens)}run: gh auth login --hostname ${at}`;
   }
@@ -141,7 +151,10 @@ function ghProblem(r, asked, host) {
     return `this folder has no GitHub remote that gh can use (${said}) — run this in the folder of your repo, and check: git remote -v`;
   }
   if (/Could not resolve to a Repository|SAML|Resource not accessible by personal/.test(r.out)) {
-    return `the gh account has no access to this repo (${said}) — give it access, or ${without(tokenVariables(host))}log in to an account that has it: gh auth login`;
+    // Another account of this machine may have it: the hub can ask as that one, and gh's active account stays as it is for every other session.
+    const other = `see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and the hub uses that account without switching gh`;
+    return GH_USER ? `the gh account ${GH_USER} has no access to this repo (${said}) — give it access, or ${other}`
+      : `the gh account has no access to this repo (${said}) — give it access, or ${other}; or ${without(tokenVariables(host))}log in to an account that has it: gh auth login`;
   }
   return `gh could not ask GitHub (${said}) — run: ${asked}`;
 }
@@ -151,14 +164,31 @@ function ghProblem(r, asked, host) {
 // GH_DEBUG and DEBUG would put gh's own trace before its reason.
 const { GH_DEBUG, DEBUG, ...ghEnv } = process.env;
 let asked = "gh repo view", host;
-let gh = run("gh", ["repo", "view", "--json", "url", "--jq", ".url"], ghEnv);
+// With --gh-user: that account's token, in the environment of these gh calls only. gh keeps a token per host, and the repo's
+// host is in the remote that gh would ask about; github.com when git names none.
+let account = "";
+if (GH_USER) {
+  const remote = run("git", ["remote", "get-url", "origin"]).stdout.trim(), [, named] = remote.match(/^(?:[a-z+]+:\/\/)?(?:[^@\/\s]+@)?([A-Za-z0-9][A-Za-z0-9.-]*)[:\/]/) || [];
+  // Over ssh the name may be an alias of ssh's config (github.com-work), or GitHub's host for ssh over port 443: gh keeps its
+  // token under the host itself. ssh says which host a name stands for, without connecting.
+  const viaSsh = named && !/^https?:\/\//i.test(remote), real = viaSsh ? (run("ssh", ["-G", named]).stdout.match(/^hostname (\S+)$/m) || [])[1] : "";
+  const host1 = String(real || named || "").toLowerCase().replace(/^ssh\.(?=github\.com$)/, "");
+  const on = host1.includes(".") ? host1 : "github.com"; // a name without a dot is an alias ssh does not know, not a host
+  for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]) delete ghEnv[name]; // with one set, gh answers with it for every account
+  const token = run("gh", ["auth", "token", "--hostname", on, "--user", GH_USER], ghEnv);
+  if (token.ok && token.stdout.trim()) ghEnv[on === "github.com" || on.endsWith(".ghe.com") ? "GH_TOKEN" : "GH_ENTERPRISE_TOKEN"] = token.stdout.trim();
+  else account = token.absent ? "gh is not installed — install the GitHub CLI: https://cli.github.com"
+    : /unknown flag: --user/.test(token.out) ? "this gh cannot name an account (gh auth token --user came with gh 2.40) — update gh, then run this again"
+    : `the gh account ${GH_USER} is not logged in on ${on} — run: gh auth login --hostname ${on}, or name an account that gh auth status lists`;
+}
+let gh = account ? { ok: false } : run("gh", ["repo", "view", "--json", "url", "--jq", ".url"], ghEnv);
 if (gh.ok) {
   host = gh.stdout.split("/")[2];
   asked = `gh api user --hostname ${host}`;
   gh = run("gh", ["api", "user", "--hostname", host, "--jq", ".login"], ghEnv);
 }
 if (gh.ok) found.gh = gh.stdout.trim();
-else missing.push(ghProblem(gh, asked, host));
+else missing.push(account || ghProblem(gh, asked, host));
 
 if (missing.length) {
   for (const line of missing) console.log(`missing: ${line}`);
