@@ -11,7 +11,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
-const { sleep, until } = require("./helpers.cjs");
+const { sleep, until, fakeGh } = require("./helpers.cjs");
 
 const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs");
 const STATE = closed => `window.HUB_STATE = { v: 2, runtime: "claude-app", lanes: []${closed ? ", closed: true" : ""} };\n`;
@@ -445,25 +445,47 @@ test("live.js says when state.js was written, and a PR that gh cannot read keeps
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\n[ -f "$GH_OK" ] || { echo "HTTP 502" >&2; exit 1; }\necho '${answer}'\n`, { mode: 0o755 });
   fs.writeFileSync(stateFile, `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items: [{ id: "N1", status: "pr", pr: 7 }] }] })};\n`);
   h.start("60", { PATH: bin + path.delimiter + process.env.PATH, GH_OK: ok });
-  const first = await until("the PR in live.js", () => { const l = readLive(h.dir); return l && l.prs && l.prs[7] && l; });
+  const first = await until("the PR in live.js", () => { const l = readLive(h.dir); return l && l.prs && l.prs.N1 && l; });
   assert.strictEqual(first.stateAt, new Date(fs.statSync(stateFile).mtimeMs).toISOString(), "the time state.js was written");
-  assert.deepStrictEqual([first.prs[7].ci, first.prs[7].state, first.prs[7].stale], ["pass", "OPEN", undefined]);
-  assert.ok(!Number.isNaN(Date.parse(first.prs[7].at)), "each answer carries the time it was read");
+  assert.deepStrictEqual([first.prs.N1.ci, first.prs.N1.state, first.prs.N1.stale], ["pass", "OPEN", undefined]);
+  assert.ok(!Number.isNaN(Date.parse(first.prs.N1.at)), "each answer carries the time it was read");
   assert.strictEqual(first.errors.length, 0, JSON.stringify(first.errors));
 
   fs.rmSync(ok); // gh fails from here on
   const failedAt = Date.now();
-  await until("the kept answer", () => { const l = readLive(h.dir); return l && l.prs[7] && l.prs[7].stale; });
+  await until("the kept answer", () => { const l = readLive(h.dir); return l && l.prs.N1 && l.prs.N1.stale; });
   // gh runs every fourth cycle: over the cycles between two runs the answer and the error must both still be there.
   const seen = new Map();
   await until("eight more cycles", () => { const l = readLive(h.dir); if (l) seen.set(l.at, l); return seen.size >= 8; });
   for (const l of seen.values()) {
-    assert.deepStrictEqual([l.prs[7].ci, l.prs[7].state, l.prs[7].stale], ["pass", "OPEN", true], "the last answer, marked stale");
-    assert.ok(Date.parse(l.prs[7].at) <= failedAt, "with the time it was read, not the time of the failure");
-    assert.deepStrictEqual(l.errors.filter(e => e.startsWith("gh pr view 7: ")).length, 1, `the error stays between gh runs, once: ${JSON.stringify(l.errors)}`);
+    assert.deepStrictEqual([l.prs.N1.ci, l.prs.N1.state, l.prs.N1.stale], ["pass", "OPEN", true], "the last answer, marked stale");
+    assert.ok(Date.parse(l.prs.N1.at) <= failedAt, "with the time it was read, not the time of the failure");
+    assert.deepStrictEqual(l.errors.filter(e => e.startsWith("gh pr view 7 (N1): ")).length, 1, `the error stays between gh runs, once: ${JSON.stringify(l.errors)}`);
   }
 
   fs.writeFileSync(ok, ""); // and gh answers again
-  const back = await until("a fresh answer", () => { const l = readLive(h.dir); return l && l.prs[7] && !l.prs[7].stale && l; });
-  assert.ok(Date.parse(back.prs[7].at) >= failedAt && back.errors.length === 0, "a fresh answer replaces the kept one and clears the error");
+  const back = await until("a fresh answer", () => { const l = readLive(h.dir); return l && l.prs.N1 && !l.prs.N1.stale && l; });
+  assert.ok(Date.parse(back.prs.N1.at) >= failedAt && back.errors.length === 0, "a fresh answer replaces the kept one and clears the error");
 });
+
+// One hub can hold an item in the app's repo and one in the infrastructure's, and the two pull requests can have one number.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`live.js keeps what gh said of each item's own pull request, in two repos with one number (${channel})`, { timeout: 30000 }, async t => {
+    const h = hub(t), bin = path.join(h.dir, "bin"), at = o => { const l = readLive(h.dir); return l && Object.keys(l.prs).length && o(l) ? l : null; };
+    fs.copyFileSync(path.join(__dirname, "..", folder, "hub", "templates", "sync.cjs"), path.join(h.dir, "sync.cjs"));
+    fs.mkdirSync(bin);
+    const gh = fakeGh(bin), write = pr => fs.writeFileSync(path.join(h.dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", repo: "acme/app",
+      lanes: [{ items: [{ id: "N1", status: "ready", pr }, { id: "N2", status: "ready", pr: 7, repo: "acme/infra" }] }] })};\n`);
+    const says = l => ["N1", "N2"].map(id => l.prs[id] && [l.prs[id].merge, l.prs[id].stale]);
+    gh("acme/app", 7, {});
+    gh("acme/infra", 7, { mergeStateStatus: "DIRTY" });
+    write(7);
+    h.start("60", { PATH: bin + path.delimiter + process.env.PATH });
+    assert.deepStrictEqual(says(await until("both answers", () => at(() => true))), [["CLEAN", undefined], ["DIRTY", undefined]]);
+    gh("acme/infra", 7, null);
+    assert.deepStrictEqual(says(await until("one failed call", () => at(l => l.errors.length))), [["CLEAN", undefined], ["DIRTY", true]], "only the pull request gh could not read is stale");
+    assert.match(readLive(h.dir).errors.join(), /^gh pr view 7 \(N2\): /, "the error says whose");
+    // A new worker opened a pull request of its own for N1, and gh cannot read it yet.
+    write(8);
+    assert.deepStrictEqual(says(await until("the new number", () => at(l => l.errors.some(e => e.startsWith("gh pr view 8 (N1): "))))), [undefined, ["DIRTY", true]], "nothing of the old pull request");
+  });

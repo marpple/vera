@@ -391,12 +391,14 @@ function render() {
   const openDecisions = S.decisions.filter(d => d.status === "open");
   const waiting = Object.entries(W).filter(([, w]) => w && w.wait);
   const started = new Set(S.workers.map(w => w.item));
+  // What live.js holds about the item's own PR: nothing while it still has the PR before that one (sync.cjs, lastPr).
+  const prOf = i => { const p = i.pr && P[i.id]; return p && p.pr === i.pr ? p : null; };
   // What GitHub says about an open PR beyond its CI (sync.cjs reads both with one call): only what is out of the ordinary,
   // so a clean PR, an unknown merge state, and a PR that live.js does not hold show nothing.
   // An answer gh could not renew (sync.cjs kept it), or any answer once the sync stopped, is old: it shows without its colour.
   const oldPr = p => !!(p.stale || stale);
   const ghFacts = i => {
-    const p = i.pr && i.status !== "merged" && P[i.pr];
+    const p = i.status !== "merged" && prOf(i);
     if (!p) return [];
     const facts = p.state === "MERGED" ? [["watch", T.ghMerged]] : p.state === "CLOSED" ? [["bad", T.ghClosed]]
       : [p.merge === "DIRTY" ? ["bad", T.ghConflict] : p.merge === "BEHIND" ? ["watch", T.ghBehind] : null, p.review === "CHANGES_REQUESTED" ? ["watch", T.ghChanges] : null].filter(Boolean);
@@ -405,7 +407,7 @@ function render() {
   // state.js says ready, live.js says the merge cannot go as asked: the row says that, where it would say how to approve.
   // A PR that is merged or closed has nothing left to approve; an old answer says when it was read.
   const mergeStop = i => {
-    const p = i.pr && P[i.pr];
+    const p = prOf(i);
     const gone = !!p && (p.state === "MERGED" || p.state === "CLOSED");
     const why = !p ? "" : p.state === "MERGED" ? T.ghMerged : p.state === "CLOSED" ? T.ghClosed : p.merge === "DIRTY" ? T.ghConflict : p.ci === "fail" ? T.ciFail(esc(p.fail)) : "";
     const read = why && oldPr(p) ? ago(p.at) : "";
@@ -475,7 +477,7 @@ function render() {
   const now = nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div><div class="wn">${nowRows.map(r => r.html).join("")}</div>` : "";
   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
   const ciPill = i => {
-    const p = i.pr && P[i.pr];
+    const p = prOf(i);
     if (!p || i.status === "merged") return "";
     const [tone, label] = p.ci === "pass" ? ["good", T.ciPass] : p.ci === "fail" ? ["bad", T.ciFail(esc(p.fail))]
       : p.ci === "pending" ? ["watch", T.ciPending(esc(p.pass), esc((p.pass || 0) + (p.fail || 0) + (p.pending || 0)))] : [];

@@ -4,9 +4,10 @@ const test = require("node:test");
 const assert = require("node:assert");
 const vm = require("node:vm");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { ROLLUPS, livePrs } = require("./helpers.cjs");
+const { ROLLUPS, livePrs, fakeGh } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const REL = "skills/hub/templates/dashboard.html";
@@ -76,7 +77,7 @@ const LIVE = {
     A5: { state: "working", at: ago(3), wait: "Allow push?" }, A6: { state: "idle", at: ago(0.5), wait: { source: "hook" } },
     A11: { state: "idle", at: ago(70) }, A12: { state: "working", at: ago(35) }
   },
-  prs: { 5: { ci: "pending", pass: 1, fail: 0, pending: 2 }, 6: { ci: "pass" }, 8: { ci: "fail", fail: 2 } },
+  prs: { A5: { pr: 5, ci: "pending", pass: 1, fail: 0, pending: 2 }, A6: { pr: 6, ci: "pass" }, A13: { pr: 8, ci: "fail", fail: 2 } },
   hub: { count: 3, more: true, oldestAt: ago(20), items: { A9: { phase: "verified" }, A10: { last: { type: "worker_done" } }, A3: { last: { type: "escalation" } } },
     notes: { A2: { text: "Newer summary.", fresh: true } } }
 };
@@ -598,9 +599,9 @@ const ready = (id, pr) => item(id, "ready", { base: "main", pr, phases: 7 });
 const GH_STATE = { ...SAMPLE, ask: "", needs: [], decisions: [], workers: [], lanes: [{ name: "b", countsAsPr: true, items: [
   ready("G1", 1), ready("G2", 2), item("G3", "pr", { pr: 3 }), item("G4", "pr", { pr: 4 }), ready("G5", 5), ready("G6", 6), item("G7", "merged", { pr: 7 }), ready("G8", 8)] }] };
 const GH_LIVE = { at: ago(0.2), prs: {
-  1: { state: "MERGED", ci: "pass" }, 2: { state: "OPEN", merge: "CLEAN", ci: "fail", fail: 2 }, 3: { state: "OPEN", merge: "BEHIND", review: "CHANGES_REQUESTED", ci: "pending", pass: 1, pending: 1 },
-  4: { state: "OPEN", merge: "UNKNOWN", review: "APPROVED", ci: "pass" }, 5: { state: "CLOSED", ci: "pass" }, 6: { state: "OPEN", merge: "DIRTY", ci: "pass" },
-  7: { state: "MERGED", ci: "pass" }, 8: { state: "OPEN", merge: "CLEAN", review: null, ci: "pass" } } };
+  G1: { pr: 1, state: "MERGED", ci: "pass" }, G2: { pr: 2, state: "OPEN", merge: "CLEAN", ci: "fail", fail: 2 }, G3: { pr: 3, state: "OPEN", merge: "BEHIND", review: "CHANGES_REQUESTED", ci: "pending", pass: 1, pending: 1 },
+  G4: { pr: 4, state: "OPEN", merge: "UNKNOWN", review: "APPROVED", ci: "pass" }, G5: { pr: 5, state: "CLOSED", ci: "pass" }, G6: { pr: 6, state: "OPEN", merge: "DIRTY", ci: "pass" },
+  G7: { pr: 7, state: "MERGED", ci: "pass" }, G8: { pr: 8, state: "OPEN", merge: "CLEAN", review: null, ci: "pass" } } };
 
 test("a card shows what GitHub says about its PR only when it is out of the ordinary", async () => {
   for (const lang of ["ko", "en"]) {
@@ -628,8 +629,8 @@ test("a merge approval whose PR is merged, closed, in conflict, or red says so i
     }
     assert.ok(row("G8").includes(`<div class="how">${t.mergeHow("G8")}</div>`), lang + ": a clean PR is approved as before");
     // An answer gh could not renew, and any answer of a stopped sync, says when it was read and loses its colour on the card.
-    const kept = { 2: { ...GH_LIVE.prs[2], stale: true, at: ago(4) }, 3: { ...GH_LIVE.prs[3], stale: true, at: ago(4) } };
-    for (const [name, live, age] of [["kept", { at: ago(0.2), prs: kept }, 4], ["stopped sync", { at: ago(30), prs: { 2: { ...GH_LIVE.prs[2], at: ago(31) }, 3: { ...GH_LIVE.prs[3], at: ago(31) } } }, 31]]) {
+    const kept = { G2: { ...GH_LIVE.prs.G2, stale: true, at: ago(4) }, G3: { ...GH_LIVE.prs.G3, stale: true, at: ago(4) } };
+    for (const [name, live, age] of [["kept", { at: ago(0.2), prs: kept }, 4], ["stopped sync", { at: ago(30), prs: { G2: { ...GH_LIVE.prs.G2, at: ago(31) }, G3: { ...GH_LIVE.prs.G3, at: ago(31) } } }, 31]]) {
       const old = await render(current(), { states: [{ ...GH_STATE, lang }], live });
       const oldRow = todoLis(old.html).find(x => x.includes('href="#i-G2"')) || "";
       assert.ok(oldRow.includes(`<div class="how">${t.mergeHold(t.ciRead(t.ciFail(2), t.minAgo(age)))}</div>`), `${lang} ${name}: ${oldRow}`);
@@ -643,12 +644,40 @@ test("a merge approval whose PR is merged, closed, in conflict, or red says so i
 
 test("a check that failed or was cancelled and then passed on the same commit is no CI failure on the page", async () => {
   const cases = ["failed, then passed", "cancelled, then passed", "passed, then failed"], names = ["G1", "G2", "G3"];
-  const prs = Object.fromEntries(livePrs(path.join(ROOT, "skills/hub/templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)).map((p, i) => [i + 1, { ...p, at: ago(0.2) }]));
+  const prs = Object.fromEntries(livePrs(path.join(ROOT, "skills/hub/templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)).map((p, i) => [names[i], { ...p, at: ago(0.2) }]));
   const s = { ...GH_STATE, lang: "en", lanes: [{ name: "b", countsAsPr: true, items: names.map((id, i) => ready(id, i + 1)) }] };
   const r = await render(current(), { states: [s], live: { at: ago(0.2), prs } }), t = r.table.en, row = id => todoLis(r.html).find(x => x.includes(`href="#i-${id}"`)) || "";
   for (const id of ["G1", "G2"]) assert.ok(cardOf(r.html, id).includes(t.ciPass) && row(id).includes(t.mergeHow(id)) && !(cardOf(r.html, id) + row(id)).includes(t.ciFail(1)), `${id}: ${row(id)}`);
   assert.ok(cardOf(r.html, "G3").includes(t.ciFail(1)) && row("G3").includes(t.mergeHold(t.ciFail(1))), row("G3"));
 });
+
+// Two repos, one number: each card and each merge row follows the item's own pull request, whichever gh answers last.
+test("two pull requests with one number in two repos each show their own state", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "two-repos-")), gh = fakeGh(dir), ctx = { window: {} };
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.copyFileSync(path.join(ROOT, "skills/hub/templates/sync.cjs"), path.join(dir, "sync.cjs"));
+  const s = { ...GH_STATE, lang: "en", runtime: "claude-app", repo: "acme/app", lanes: [{ name: "b", countsAsPr: true, items: [ready("G1", 7), { ...ready("G2", 7), repo: "acme/infra" }] }] };
+  fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(s)};\n`);
+  for (const late of ["acme/app", "acme/infra"]) {
+    gh("acme/app", 7, {}, late === "acme/app");
+    gh("acme/infra", 7, { mergeStateStatus: "DIRTY" }, late === "acme/infra");
+    execFileSync(process.execPath, [path.join(dir, "sync.cjs"), "--once"], { env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, VERA_TRANSCRIPTS: dir } });
+    vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx);
+    const r = await render(current(), { states: [s], live: { at: ago(0.2), prs: ctx.window.HUB_LIVE.prs } }), t = r.table.en, row = id => todoLis(r.html).find(x => x.includes(`href="#i-${id}"`)) || "";
+    assert.deepStrictEqual(["G1", "G2"].map(id => [cardOf(r.html, id).includes(t.ghConflict), row(id).includes(t.mergeHow(id)), row(id).includes(t.mergeHold(t.ghConflict))]), [[false, true, false], [true, false, true]], `${late} answered last`);
+  }
+});
+
+// A new worker opens a pull request of its own, and live.js follows a cycle or more later. In a page that is open while the
+// hub folder gets new files, live.js can still be the old form, whose key was the number: it may look like an item's id.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`the dashboard shows nothing of another pull request than the item's own (${channel})`, async () => {
+    const html = fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8"), s = { ...GH_STATE, lang: "en", lanes: [{ name: "b", countsAsPr: true, items: [ready("G1", 8), ready("7", 9)] }] };
+    const bad = { state: "OPEN", merge: "DIRTY", review: "CHANGES_REQUESTED", ci: "fail", fail: 2, at: ago(0.2) }, seen = async prs => { const r = await render(html, { states: [s], live: { at: ago(0.2), prs } }), t = r.table.en; return [t.ghConflict, t.ghChanges, t.ciFail(2)].filter(x => r.html.includes(x)); };
+    assert.strictEqual((await seen({ G1: { ...bad, pr: 8 } })).length, 3, "its own");
+    assert.deepStrictEqual(await seen({ G1: { ...bad, pr: 7 } }), [], "the pull request G1 had before");
+    assert.deepStrictEqual(await seen({ 7: bad }), [], "a live.js of the old form");
+  });
 
 // The header says how long ago the hub wrote state.js, from the file's own time in live.js (stateAt).
 const QUIET = { ...SAMPLE, lang: "en", ask: "", needs: [], decisions: [], workers: [{ lane: "b", item: "C1", worktree: "wt-c1", state: "coding", tone: "active" }],
@@ -679,7 +708,7 @@ test("the header shows when the hub last wrote its state, amber when it is old w
 test("a stopped sync gets a banner, and no warning worked out from the age of what it last wrote", async () => {
   for (const lang of ["ko", "en"]) {
     const s = { ...QUIET, lang };
-    const r = await render(current(), { states: [s], live: { at: ago(35), workers: working(37), prs: { 9: { ci: "pass", at: ago(36) } } } }), t = r.table[lang];
+    const r = await render(current(), { states: [s], live: { at: ago(35), workers: working(37), prs: { C1: { pr: 9, ci: "pass", at: ago(36) } } } }), t = r.table[lang];
     assert.ok(r.html.includes(`<div class="ask warnbar">${t.syncStaleBar(35)}</div>`), lang + ": the banner");
     assert.ok(!r.html.includes(t.sameStep(37)) && !r.html.includes(t.stopped(37)), lang + ": the worker worked two minutes before the sync stopped");
     assert.deepStrictEqual(nowRows(r.html).map(x => [x.id, x.tone, x.live, x.age]), [["C1", "clay", false, t.minAgo(37)]], lang + ": its age stays, its dot is still");
@@ -696,11 +725,11 @@ test("a stopped sync gets a banner, and no warning worked out from the age of wh
 
 test("a PR that gh could not read keeps its CI pill, muted, with the time it was read", async () => {
   const pills = async prs => { const r = await render(current(), { states: [QUIET], live: { at: ago(0.2), workers: working(1), prs } }); return [cardOf(r.html, "C1"), r.table.en]; };
-  const [kept, t] = await pills({ 9: { ci: "fail", fail: 1, stale: true, at: ago(3) } });
+  const [kept, t] = await pills({ C1: { pr: 9, ci: "fail", fail: 1, stale: true, at: ago(3) } });
   assert.ok(kept.includes(`<span class="pill idle">${t.ciRead(t.ciFail(1), t.minAgo(3))}</span>`), kept);
-  const [noTime] = await pills({ 9: { ci: "pass", stale: true } });
+  const [noTime] = await pills({ C1: { pr: 9, ci: "pass", stale: true } });
   assert.ok(noTime.includes(`<span class="pill idle">${t.ciPass}</span>`), "an entry without its time is still muted");
-  const [fresh] = await pills({ 9: { ci: "pass", at: ago(1) } });
+  const [fresh] = await pills({ C1: { pr: 9, ci: "pass", at: ago(1) } });
   assert.ok(fresh.includes(`<span class="pill good">${t.ciPass}</span>`), "a fresh answer is in its colour, without an age");
 });
 

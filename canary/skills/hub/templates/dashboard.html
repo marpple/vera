@@ -601,7 +601,9 @@ const optName = (d, o) => o === "Approve" && !(Array.isArray(d.options) ? d.opti
 const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 // The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows; ACTS: this draw's answerable rows, by the number its controls carry
+let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
+// Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
+const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
@@ -696,12 +698,14 @@ function render() {
   const openDecisions = S.decisions.filter(d => d.status === "open");
   const waiting = Object.entries(W).filter(([, w]) => w && w.wait);
   const started = new Set(S.workers.map(w => w.item));
+  // What live.js holds about the item's own PR: nothing while it still has the PR before that one (sync.cjs, lastPr).
+  const prOf = i => { const p = i.pr && P[i.id]; return p && p.pr === i.pr ? p : null; };
   // What GitHub says about an open PR beyond its CI (sync.cjs reads both with one call): only what is out of the ordinary,
   // so a clean PR, an unknown merge state, and a PR that live.js does not hold show nothing.
   // An answer gh could not renew (sync.cjs kept it), or any answer once the sync stopped, is old: it shows without its colour.
   const oldPr = p => !!(p.stale || stale);
   const ghFacts = i => {
-    const p = i.pr && i.status !== "merged" && P[i.pr];
+    const p = i.status !== "merged" && prOf(i);
     if (!p) return [];
     const facts = p.state === "MERGED" ? [["watch", T.ghMerged]] : p.state === "CLOSED" ? [["bad", T.ghClosed]]
       : [p.merge === "DIRTY" ? ["bad", T.ghConflict] : p.merge === "BEHIND" ? ["watch", T.ghBehind] : null, p.review === "CHANGES_REQUESTED" ? ["watch", T.ghChanges] : null].filter(Boolean);
@@ -710,7 +714,7 @@ function render() {
   // state.js says ready, live.js says the merge cannot go as asked: the row says that, where it would say how to approve.
   // A PR that is merged or closed has nothing left to approve; an old answer says when it was read.
   const mergeStop = i => {
-    const p = i.pr && P[i.pr];
+    const p = prOf(i);
     const gone = !!p && (p.state === "MERGED" || p.state === "CLOSED");
     const why = !p ? "" : p.state === "MERGED" ? T.ghMerged : p.state === "CLOSED" ? T.ghClosed : p.merge === "DIRTY" ? T.ghConflict : p.ci === "fail" ? T.ciFail(esc(p.fail)) : "";
     const read = why && oldPr(p) ? ago(p.at) : "";
@@ -725,9 +729,9 @@ function render() {
     const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit);
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
-    const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1;
-    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}">${b.html}</button>`).join(""),
-      more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt" aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
+    const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
+    return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
+      more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
         + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? `<div class="sent fail" role="alert">${FAIL[key].text}</div>` : ""), how: "" };
   };
   const one = (label, body = {}) => [{ html: esc(label), label, body }];
@@ -805,7 +809,7 @@ function render() {
   const now = `${nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div>` : ""}${nowRows.length || restRows.length ? `<div class="wn">${nowRows.map(r => r.html).join("")}${restRows.join("")}</div>` : ""}`;
   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
   const ciPill = i => {
-    const p = i.pr && P[i.pr];
+    const p = prOf(i);
     if (!p || i.status === "merged") return "";
     const [tone, label] = p.ci === "pass" ? ["good", T.ciPass] : p.ci === "fail" ? ["bad", T.ciFail(esc(p.fail))]
       : p.ci === "pending" ? ["watch", T.ciPending(esc(p.pass), esc((p.pass || 0) + (p.fail || 0) + (p.pending || 0)))] : [];
@@ -1050,13 +1054,22 @@ async function sendAnswer(n, body, label) {
   sending = false;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
-  if (why === "changed") { lastKey = ""; await tick(); movedAt = Date.now(); }
+  if (why === "changed") {
+    lastKey = ""; movedAt = Infinity;
+    for (const b of app.querySelectorAll("button.opt")) b.disabled = true;
+    // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
+    await Promise.race([tick().catch(e => console.error(e)), new Promise(r => setTimeout(r, 10000))]);
+    movedAt = performance.now(); setTimeout(reopen, 1050);
+    notOnItsWay();
+  }
   else if (S) render();
 }
+// Not by a redraw, which would cut a text they began meanwhile.
+function reopen() { if (!shut()) for (const b of app.querySelectorAll("button.opt:disabled")) b.disabled = false; }
 document.addEventListener("click", e => {
   const b = e.target && e.target.closest ? e.target.closest("button[data-ans][data-opt]") : null;
   const a = b && ACTS[b.dataset.ans], o = a && a.buttons[b.dataset.opt];
-  if (!o || sending || Date.now() - movedAt < 1000) return; // the second click of a double click would answer a row nobody has read yet
+  if (!o || sending || shut()) return;
   b.disabled = true;
   onItsWay(b);
   sendAnswer(Number(b.dataset.ans), o.body, o.label);
@@ -1066,7 +1079,7 @@ document.addEventListener("submit", e => {
   if (!form) return;
   e.preventDefault();
   const text = form.elements.t.value.trim();
-  if (text && !sending) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); } // while another answer is sent this one is not: it must not look as if it were
+  if (text && !sending && !shut()) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); } // one that is not sent, while another is or while the page is shut, must not look as if it were
 });
 for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];
@@ -1146,6 +1159,8 @@ function moved(was) {
 }
 // An answer that was pressed shows as on its way until the row is drawn again.
 function onItsWay(e) { if (!e.classList || lessMotion()) return; e.classList.add("go"); const li = e.closest("li"); if (li) li.classList.add("busy"); }
+// Refused, and no redraw came (a text they began holds it, or the read failed): the row that is still there says so no more.
+function notOnItsWay() { for (const e of app.querySelectorAll(".go, .busy")) e.classList.remove("go", "busy"); }
 // A jump to a card: its outline closes in on it once.
 addEventListener("hashchange", () => {
   const e = !lessMotion() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));

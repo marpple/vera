@@ -342,7 +342,7 @@ svg.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.8" stro
 function showDashboard(frame, out, extraCss = "") {
   write("state.js", "HUB_STATE", base({ updatedAt: `2026-11-13 ${frame.at}`, ...frame.s }));
   const workers = Object.fromEntries(Object.entries(frame.live || {}).map(([id, v]) => [id, { at: iso(1), state: "working", ...v }]));
-  const prs = Object.fromEntries(Object.entries(frame.prs || {}).map(([id, v]) => [pr[id], v])); // live.js keys PRs by number
+  const prs = Object.fromEntries(Object.entries(frame.prs || {}).map(([id, v]) => [id, { pr: pr[id], ...v }]));
   write("live.js", "HUB_LIVE", { at: iso(0.5), workers, prs, hub: { count: 0, items: {} }, focus: { port: 4321, token: "0".repeat(32) } }); // focus: a running sync, so a worker's row shows "Open session"
   let file = path.join(HUB, "dashboard.html");
   if (extraCss) {

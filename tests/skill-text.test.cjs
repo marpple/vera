@@ -785,6 +785,16 @@ test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs the
   assert.match(startText(), /^Read this when a new hub has passed step 1 of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Start or resume"/m);
   assert.match(allowText(), /^Read this before you run `allow\.cjs write` for a worker/m);
   assert.match(section(skill, "Autonomy levels"), /\*\*Allow list\.\*\*[^\n]*read \[references\/allow-list\.md\]\(references\/allow-list\.md\) before every `allow\.cjs write`/);
+  // A page left open keeps its old script, which found no pull request in the new live.js and offered merges that could not go.
+  for (const hub of ["skills/hub", "canary/skills/hub"].map((d) => path.join(root, d))) {
+    const last = read(path.join(hub, "SKILL.md")).match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1].split("\n").at(-1);
+    assert.match(last, /Start the sync .* if the developer does not have it open, reload an open page when its file changed \(dashboard\.md, "A page left open"\), and go to the loop\.$/);
+    const open = read(path.join(hub, "references", "dashboard.md")).match(/\n\*\*A page left open\.\*\*([\s\S]*?)\n\n##/)[1];
+    assert.match(open, /\`dashboard\.html\` or \`walkthrough\.html\`/);
+    assert.match(open, /\`orca tab list --worktree all --json\`, then \`orca reload --page <browserPageId>\` for each tab whose \`url\`/);
+    assert.match(open, /On the Claude app: open the page again in the browser pane \(\[claude-app\.md\]\(claude-app\.md\), "Pages"\)/);
+    assert.match(open, /own browser[^\n]*tell them[^\n]*to reload/);
+  }
   // Every other place that runs allow.cjs write leads to allow-list.md.
   const unled = docs().filter((f) => path.basename(f) !== "allow-list.md").flatMap((f) => read(f).split("\n")
     .filter((l) => l.includes("allow.cjs write") && !l.includes("allow-list.md")).map((l) => `${path.relative(root, f)}: ${l.slice(0, 80)}`));
