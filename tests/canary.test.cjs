@@ -472,3 +472,12 @@ test("the preview's two pages offer the merge when the newest run of each check 
   const why = hub("templates/walkthrough.html").match(/ stop = ([\s\S]*?);\n/)[1];
   assert.deepEqual(list.map(p => new Function("p", "t", `return ${why}`)(p, { stopCi: "CI failed" })), ["", "", "CI failed"]);
 });
+
+// The motion of a send must not stand for a send: a mark on an answer that is not posted, or a form that can post twice while it leaves.
+test("the preview pages mark as sent only what is sent, and send it once", () => {
+  assert.match(hub("templates/dashboard.html"), /\n  if \(text && !sending\) \{ onItsWay\(form\); sendAnswer\(/, "a text submitted while another answer is sent gets no mark");
+  const walk = hub("templates/walkthrough.html");
+  assert.match(walk, /\n      if \(sending \|\| shutT\) return;\n/, "the form sends nothing while it leaves");
+  assert.match(walk, /setTimeout\(\(\) => \{ shutT = 0; composer\.classList\.remove\("out"\); composer\.close\(\); \}, 120\)/, "and is free again once it is closed");
+  assert.match(walk, /if \(shutT\) clearTimeout\(shutT\);\n    shutT = 0; composer\.classList\?\.remove\("out"\);\n    composer\.close\(\); composer\.innerHTML = /, "a form opened while the last one leaves does not leave with it");
+});
