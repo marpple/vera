@@ -37,6 +37,7 @@ window.HUB_WALK = {
   terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision.
     // The page writes the name where the text has the code, so the name fits into the sentence and the text does not say its kind as well:
     // write "C03 opens first" with the name "the first-login screen", never "the screen C03 opens first" or the name "Screen: first login"
+    // The page writes the code beside the name by itself, so the name does not hold it: "the first-login screen", never "the first-login screen (C03)".
     "C03": { name: "<a noun phrase that stands in the sentence in place of the code>", means: "<one sentence that explains it>" } },
   map: { // the modules this PR touches and their direct neighbours, top layer first; the page draws it
     layers: [ "<layer names in the repo's own words, e.g. UI, API, service, repository>" ],
@@ -60,7 +61,9 @@ window.HUB_WALK = {
   design: [ { decision: "<what was chosen>", why: "<why>", rejected: "<the alternative and why not>", rule: "<repo doc path, optional>" } ],
   data: [ { table: "<table>", column: "<optional>", stores: "<what it now stores, in words>", safe: "<why safe for the code already deployed>" } ],
   tests: [ { spec: "C3", test: "<test name>", file: "<path>", line: <n>, asserts: "<what it asserts>", red: "<the failing assertion before the code>" } ],
-  injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red>"] } ],
+  // spec: the id of the spec line the test proves, or a list of ids when it proves several: ["C3", "P1"]. The page counts a spec line that no
+  // test names as one without a test, so name every line a test really proves, a policy line beside its criterion included, and no other. Leave spec out when a test proves no spec line.
+  injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red, each written as in tests>"] } ],
   verify: { command: "<exact commands>", summary: "<summary line from the final head>" },
   risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
   unverified: [ "<what is not verified, and why>" ],
@@ -84,7 +87,7 @@ window.HUB_WALK = {
 Store the ask's message id as `askId`; the worker waits for the answer and needs no message from you until then ([SKILL.md](../SKILL.md), "After every event"). At `very-low`, then run `codereview.cjs check` ([code-review.md](code-review.md), "Every commit approved"). Then, read-only, in the worker's worktree:
 
 - `git -C <path> fetch origin`, then `node <this skill's folder>/templates/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>` prints `ok` (this skill's copy, as for the hash: review.md). It checks that the file is plain JSON data in which every list of records holds only objects, the worktree is clean and at the walkthrough's `head`, every `file:line` exists at that head, every `code` excerpt equals the file line by line, the `map` names real files, layers, and nodes, and `files` equals `git diff --numstat --no-renames --diff-algorithm=myers --ignore-submodules=none origin/<base>...HEAD` path by path (`origin/<base>`, never a local branch that may be behind; while the item holds a `pendingRebase`, the SHA in it: [review.md](review.md), "Changed-lines hash"). Each problem it prints names the field and the `file:line`. On `ok` it writes the diff file the page shows. A line `cannot check: <reason>` (exit 2) is about the run, not the walkthrough: never send it as `FIX-DOC`. Fix how you ran it (`git fetch origin`, the path, the base) and run it again.
-  It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, and every code in the texts is explained in `terms`.
+  It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, every code in the texts is explained in `terms`, a test's `spec` is one id or a list of ids, and no flow step is written twice.
 - `purpose.spec` cites only spec lines from this item's task spec, word for word; `flow` is the path the `tests` exercise.
 
 Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`, with the SHA when you ran walkcheck with one. Every reply in this file is `orca orchestration reply --id <askId> --body "<reply>"`; clear `askId` after each one (the worker's next ask brings a new id).
