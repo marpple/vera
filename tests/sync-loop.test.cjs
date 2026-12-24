@@ -36,7 +36,8 @@ function hub(t, name = "", beside = null) {
     fs.rmSync(top, { recursive: true, force: true });
   });
   const start = (cycle = "100", env = {}, via = dir) => {
-    const k = spawn(process.execPath, [path.join(via, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), ...env } });
+    // VERA_UPDATE_CHECK: the preview's loop asks the repository for a newer version, and no test here asks the network.
+    const k = spawn(process.execPath, [path.join(via, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), VERA_UPDATE_CHECK: "0", ...env } });
     k.out = "";
     k.stdout.on("data", d => { k.out += d; });
     k.stderr.on("data", d => { k.out += d; });
