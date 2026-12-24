@@ -24,15 +24,16 @@ index 3b87d1b..81583b2 100644
 +**Asking without stalling.** An open AskUserQuestion holds your turn, and worker mail waits until it closes. The dashboard stays live meanwhile: `sync.cjs` reads the Run's inbox too, and marks what workers reported after `lastMsgId` as "hub not updated", and once it is 3 minutes old the HUB card names it (a banner does where the page does not know what your session does). But `state.js` does not move, so update it for every event you have handled before you ask, explain a walkthrough, or start a review. Handle every pending event first, then ask. Once the hub folder exists, product decisions are asked as the last message of your turn, after the open decision is in `state.js` with its `options`: the question, its options numbered, and your recommendation. Do not use AskUserQuestion for them: its open menu holds your turn, so the option the developer clicks on the dashboard could not reach you ([references/walkthrough.md](references/walkthrough.md), "Answers from the pages"). Where AskUserQuestion is still used, what the developer must read to answer goes in the question itself (its text and its options), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them (on Claude Code, often only a one-line summary of it arrived). A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat ([references/walkthrough.md](references/walkthrough.md), "Show it to the developer"), after handling pending events; worker mail then does not wait while the developer reads. Merge approvals go as a plain message plus `ask` so the developer can answer ("merge W1", or the item's Merge button on the dashboard) at any time.
  
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index b5e8e1c..11ed7fa 100644
+index b5e8e1c..8c60a82 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -15,6 +15,8 @@ Quoted strings in this file are examples, in English: write the same meaning in
  | **To-do list**: one ticket per thing only the developer can do, each with its link and how to answer. While a sync that takes answers runs (`live.js` holds `answers`), a ticket carries its answer as buttons and a text field, and shows an answer as sent until you handled it ([walkthrough.md](walkthrough.md), "Answers from the pages"); without one it says to answer in the hub chat | prompt waits (from `sync.cjs`), `needs`, open `decisions`, items in `walk`, `ready` items on `<baseBranch>`, `blocked` items; by autonomy level ([SKILL.md](../SKILL.md), "Autonomy levels"): at `very-low` each change that waits for its approval before a commit is an open `CODE-<item-id>` decision ([code-review.md](code-review.md)), at `medium` walkthroughs are not to-dos, at `high` neither walkthroughs nor merge approvals are, and the decisions you took alone are listed under their own heading | `ask`, `needs`, and each decision's `text`, `options`, `recommend`, `items`, `chat` on one of the three stop-list steps, which the page then shows without buttons, and `unit` on a `CODE-<item-id>`, which has no button before it; an item's `head` and `mergeAsked` for its Merge button |
 -| What to know now, the first thing in work status | `summary` | at most 3 sentences |
+-| **Stage strip**: how many PRs are in each stage, Waiting → Working → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels); each id jumps to its card | item `status` | nothing more: keep `status` true |
 +| **Your session does not answer** (`stalled`): the first to-do, for how long and why, and what helps: type "continue" in your session, open a new one when it is closed, or look at it when it gives no sign; then how many worker messages wait. Its stub opens your session. It leaves by itself, when you take a turn | `hubSession` in `live.js` | nothing: do not repeat it in `needs` or `ask` |
 +| **Summary**, the first thing in work status: a stub with a dot for each PR item, filled for each merged one, and when you last wrote `state.js`; your sentences, the first of them in bold; and at `high` a foot that leads to what you decided alone | `summary`, `decisions` | at most 3 sentences |
- | **Stage strip**: how many PRs are in each stage, Waiting → Working → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels); each id jumps to its card | item `status` | nothing more: keep `status` true |
++| **Stage track**: how many PRs are in each stage, a station for each stage on one track, Waiting → Working → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels), and blocked items at a station of their own; a station is hollow when empty and red when it waits for the developer; each id is a chip that jumps to its card and moves to its new station when the status changes, and from a station at work a signal runs to the next | item `status` | nothing more: keep `status` true |
  | Governing documents, behind the header's button that counts them | `spec.md`, `protocol.md`, `refs` | `refs` |
 -| **Working now**, in Agents after work status, headed by how many agents are at work and how much of `workerCap` is in use: one line per agent at work: a worker doing item work or waiting at a prompt, with its last sentence, the command it runs, and how long ago, and an item in review, with its status; a prompt wait comes first in red, and each line jumps to its card. Below them a worker that rests, waiting for an approval or for the PR under it, with its `state`; one that is cleaned up (tone `done`) is not listed. A worker's line ends in **Open session**, which brings that worker's session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent when the row's tone is `done`, when it has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no agent is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
 +| **HUB card**, the first thing in Agents: whether your session works, waits, is late, or does not answer, with its last line or the worker messages it has not handled, for how long, and how often the sync woke it; around the HUB on its stub, and in its foot, a place for each worker `workerCap` allows, filled for each one at work; then the newest `log` line, who works now, which items come next and what each waits for (its `ext`), and which come later. The stub opens your session on Orca, through the running `sync.cjs`. The header says the same state, in place of how long ago you last wrote `state.js` (the first row), and in amber while your session works and you have written nothing for over 30 minutes though a worker works and the developer has no to-do. With no session to read (the Claude app, one that Orca does not list, a stopped sync) it says what `state.js` holds: that you wait for the developer (`ask` itself stands in the to-do section), else when you last wrote it. Absent once the hub is closed | `hubSession` in `live.js`, `workerCap`, `workers`, `log`, `ask`, `hubWorktree`, item `status`, `after`, `ext`, `hold` | nothing: the sync and the page make it |
@@ -53,6 +54,16 @@ index b5e8e1c..11ed7fa 100644
 -| item `ext` | why the item is where it is, or what it waits for; for a merge approval, what the merge sets off (a deploy, a release, nothing) and any required step not done or line `unknown`: its ticket shows this sentence above the Merge button, and nothing else on the page says it | "Starts once N2's PR is open" | "after N2 PR" |
 +| item `ext` | why the item is where it is, or what it waits for: in `todo`, the HUB card shows it beside the id once nothing before the item is still in `todo`; for a merge approval, what the merge sets off (a deploy, a release, nothing) and any required step not done or line `unknown`: its ticket shows this sentence above the Merge button, and nothing else on the page says it | "Starts once N2's PR is open" | "after N2 PR" |
  | item `waiting` | "Decision: <the question in five words>" | "Decision: night notification default" | "ask pending" |
+@@ -60,3 +64,3 @@ Write every field the way you would say it to a colleague who was not here.
+ | decision `answer` | the developer's choice in their words | "Off by default" | "A" |
+-| `summary` | what changed the plan, what is riskier or later than planned, what the developer would be surprised to learn at the merge | "N3 was larger than planned, so it is split in two. The second half is N5." | progress the stage strip already shows |
++| `summary` | what changed the plan, what is riskier or later than planned, what the developer would be surprised to learn at the merge | "N3 was larger than planned, so it is split in two. The second half is N5." | progress the stage track already shows |
+ | `log` line | "HH:MM · <item> <what happened>", newest first, HH:MM from the clock (rule 7) | "14:20 · CI passed on N1 (#41), so I asked for the merge approval" | "14:20 N1 ci-green" |
+@@ -145,3 +149,3 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
+ - **The first screen stands alone**: a header line saying what this is, for whom, and when; a headline that states the point; what the reader must do, once, with how to answer; then one visual of the whole.
+-- **Show it, then label it**: counts, a stage strip, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
++- **Show it, then label it**: counts, a stage track, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
+ - **Colour means one thing each.** Red: the developer must act, or something is wrong. Amber: watch. Green: done or passed. Yellow: progress, navigation and the next request, never proof of approval. Blue: being checked, by the independent reviewer or CI. A card says its state in a band across its top, with an icon and a fill of its own beside the colour. Both pages use a near-black background, muted perforated section bands and the same focus outline.
 diff --git a/skills/hub/references/splitting.md b/skills/hub/references/splitting.md
 index a6adbb4..7c7c8ac 100644
 --- a/skills/hub/references/splitting.md
@@ -62,7 +73,7 @@ index a6adbb4..7c7c8ac 100644
 +- **A free place.** While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check ("Starts once N6 is merged"): write it again when that changes.
  - **Backpressure.** Count the items waiting for the developer: status `walk`, plus `ready` items on `<baseBranch>` whose merge they have not approved yet (the Walkthrough and Merge rows of the dashboard's to-do list), plus, at `very-low`, items with an open `CODE-<item-id>` decision ([code-review.md](code-review.md)). When that count reaches the cap, start no new worker; log once that new workers wait for n items the developer must check ("New workers held: <n> items wait for the developer"). Workers already running carry on. Start the next item when the count drops below the cap. Below that, waiting items never hold back an independent item.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 40fe2fd..8f39b18 100644
+index 40fe2fd..ca143ae 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -44,17 +44,19 @@ h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3
@@ -132,7 +143,24 @@ index 40fe2fd..8f39b18 100644
 +.mk { width: 48px; height: 48px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
 +.mk .sg { stroke-width: 3; stroke-dasharray: 5 45; opacity: 0; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
  .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
-@@ -184,15 +202,5 @@ html { scroll-padding-top: 72px; } /* a jump inside the page lands below that ba
+@@ -85,11 +103,2 @@ ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+ .opt.rec { border-color: var(--clay-strong); background: var(--clay-bg); }
+-/* stage strip: where every PR is, left to right; a stage the developer must act on and the merged stage are filled */
+-.stages { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+-.stage { flex: 1 1 110px; border: 2px solid var(--text); border-radius: 0; padding: 12px 14px; background: var(--card); }
+-.stage .n { font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+-.stage .lbl { font-size: 13px; font-weight: 600; }
+-.stage .ids { font-size: 13px; font-weight: 600; margin-top: 4px; min-height: 18px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+-.stage.zero { border-style: dashed; border-color: var(--line); background: transparent; } .stage.zero .n, .stage.zero .lbl { color: var(--text-3); }
+-.stage.you { border-color: var(--bad); background: var(--bad); color: var(--on-solid); }
+-.stage.you a { color: inherit; }
+ .node:target { outline: 3px solid var(--clay); outline-offset: 2px; }
+@@ -124,3 +133,3 @@ ul.items li:last-child { border-bottom: 0; }
+ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+-@media (max-width: 600px) { main { padding: 0 12px 12px; } .stage .n { font-size: 36px; } }
++@media (max-width: 600px) { main { padding: 0 12px 12px; } }
+ /* the header is one ticket: the run's figures on the stub, what this is and what to do beside them. Once it scrolled away, a bar of one line keeps the figures that matter in view */
+@@ -184,15 +193,5 @@ html { scroll-padding-top: 72px; } /* a jump inside the page lands below that ba
  h1 { font-size: 17px; margin: 16px 0; }
 -.wn { border: 0; }
 -.wn-row { padding: 12px var(--pad); }
@@ -150,17 +178,51 @@ index 40fe2fd..8f39b18 100644
 +ol.todo li { position: relative; display: grid; grid-template-columns: var(--col) minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 600; }
 +ol.todo .stub { width: var(--col); padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold 36px/1 var(--display); }
  ol.todo .request-body { padding: 14px 12px; }
-@@ -277,2 +285,4 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
+@@ -215,16 +214,19 @@ ol.todo .sent { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(-
+ ol.todo .sent.fail { background: var(--card); border-color: var(--line); }
+-/* stage strip: a row per stage in a narrow window and a column per stage in a wide one, so a stage with many ids never stands taller than the one beside it */
+-.stages { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 10px; margin: 0; }
+-.stage { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 40px; padding: 6px 10px; border: 0; }
+-.stage .n { font: bold 26px/1 var(--display); padding-top: 3px; text-align: right; }
+-.stage .lbl { font-size: 13px; }
+-.stage .ids { margin: 0; min-height: 0; justify-content: flex-end; gap: 2px 10px; }
+-.stage .ids a { min-width: min(2ch,100%); max-width: 100%; overflow-wrap: anywhere; }
+-.stage.zero { background: var(--soft); }
+-.stage.you { background: var(--bad); } /* the colour of the cards that wait for the developer */
+-@media (min-width: 860px) {
+-  .stages { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+-  .stage { grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; }
+-  .stage .n { text-align: left; } .stage .ids { justify-content: flex-start; margin-top: 4px; }
+-}
++/* The track: a station for each stage on one line, and the ids there as chips. A station takes two rows of one height, so that the line runs from the
++   middle of the first station to the middle of the last, and a signal to the middle of the next, at any height and with nothing measured. */
++.track { isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 12px 4px 10px; background: var(--card); }
++.track::before { content: ""; grid-area: 2 / 1 / calc(var(--n) * 2); width: 2px; margin-left: 13px; background: var(--line); }
++.stage { grid-area: calc(var(--at) * 2 - 1) / 1 / span 2; display: grid; grid-template-columns: 28px minmax(26px, auto) minmax(0, 1fr); gap: 0 10px; align-items: center; min-height: 44px; padding: 6px 0; }
++.stage:not(:first-child) { box-shadow: 0 -1px color-mix(in srgb, var(--line) 50%, transparent); }
++.track > * { --tone: var(--text-3); --chip: var(--idle-bg); --ink: var(--text); }
++.track .t-active { --tone: var(--clay); --chip: var(--clay); --ink: var(--on-solid); } .track :is(.t-review, .t-pr) { --tone: var(--check); --chip: color-mix(in srgb, var(--check) 26%, var(--card)); }
++.track :is(.t-walk, .t-ready) { --tone: var(--amber); --chip: var(--watch-bg); --ink: var(--amber); } .track .t-merged { --tone: var(--good); --chip: var(--good-bg); --ink: var(--good); } .track .you { --tone: var(--bad); --chip: var(--bad-bg); --ink: var(--bad); }
++.stn { position: relative; z-index: 1; justify-self: center; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); } .t-merged .stn { border-radius: 1px; }
++.zero .stn { background: var(--card); box-shadow: inset 0 0 0 2px var(--perf); }
++.stage .n { padding-top: 3px; font: bold 26px/1 var(--display); text-align: right; } .stage .lbl { font-size: 13px; font-weight: 600; } .stage.zero :is(.n, .lbl) { color: var(--text-3); } .stage.you :is(.n, .lbl) { color: var(--tone); }
++.what { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; min-width: 0; } .stage .ids { display: flex; flex-wrap: wrap; gap: 4px; } /* under the name when they do not fit beside it on one line */
++.chip { position: relative; max-width: 100%; padding: 5px 8px 2px; border-radius: var(--r-ctl); background: var(--chip); color: var(--ink); font: bold 17px/1 var(--display); letter-spacing: .03em; text-decoration: none; overflow-wrap: anywhere; } a.chip:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1.5px; } a.chip:focus-visible { outline-color: var(--text); }
++/* the signal of a station at work: the line in its colour down to the next one, which it lights for a moment when that one is hollow; it runs under the stations */
++.beam { position: relative; grid-area: calc(var(--at) * 2) / 1 / span 2; width: 2px; margin-left: 13px; } .beam::before { content: ""; position: absolute; inset: 0; background: var(--tone); transform: scaleY(0); transform-origin: top; }
++.beam::after { content: ""; position: absolute; z-index: 2; left: -3px; bottom: -4px; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 45%, var(--card)); opacity: 0; }
+ /* the reference lists below the visuals share one scale: 14px text, 8px rows, a fixed first column so rows line up */
+@@ -277,2 +279,4 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
  :root { --pad: 16px; --gap: 12px; }
 +/* One first column for the to-dos, the empty ticket, the summary and the HUB card, as wide as the item cards' own, so that their edges stand on one line. */
 +:root { --col: 80px; }
  .sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
-@@ -345,3 +355,3 @@ ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go)
+@@ -345,3 +349,3 @@ ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go)
  ol.todo .opts > button.opt.go { color: var(--on-solid); opacity: 1; } ol.todo .opts > button.opt.rec.go { color: var(--clay); }
 -ol.todo li.busy::after { content: ""; position: absolute; left: 80px; right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
 +ol.todo li.busy::after { content: ""; position: absolute; left: var(--col); right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
  ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
-@@ -349,15 +359,16 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
+@@ -349,15 +353,16 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
  .sec-b:has(> .none) { display: grid; }
 +.sec-b:has(> ol.todo) { display: grid; }
  .none { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--card); color: var(--text-2); }
@@ -185,7 +247,13 @@ index 40fe2fd..8f39b18 100644
 +.sum .tk-body { display: grid; align-content: center; gap: 12px; padding-top: 16px; } .sum p { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); font-size: 15px; color: var(--text-2); text-wrap: pretty; }
 +.sum .lead { border-left-color: var(--band); font: 800 clamp(16px, 1.9vw, 18px)/1.45 var(--sans); letter-spacing: -.015em; color: var(--text); } .sum .tk-stub + .tk-foot { grid-row: 1 / span 2; border-top: 0; align-self: center; }
  /* The checkpoint table: a row per PR and a column per checkpoint, so the eight columns always fit the width. Every mark and
-@@ -407,7 +418,9 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+@@ -394,5 +399,2 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+ /* A state tints its surface and is written in its colour: a filled block of colour would stand above the titles beside it. */
+-.stage.you { background: color-mix(in srgb, var(--tone) 16%, var(--card)); color: var(--text); box-shadow: inset 3px 0 0 var(--tone); }
+-.stage.you { --tone: var(--bad); }
+-.stage.you .n { color: var(--tone); } .stage.you a { color: var(--text); text-decoration-color: var(--tone); }
+ .node > .st { background: color-mix(in srgb, var(--s) 16%, var(--card)); color: var(--text); box-shadow: inset 0 2px 0 var(--s); } .node > .st .sk { color: var(--s); }
+@@ -407,7 +409,13 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
    html { scroll-behavior: smooth; }
 -  .wn-row, .wn-open, .node a, .node .sess, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
 -  .wn-open:active, .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
@@ -197,13 +265,17 @@ index 40fe2fd..8f39b18 100644
 +  /* the HUB's mark: a signal runs to the workers at work without a pause between rounds, breathes while the hub waits, and blinks once it is late */
 +  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .sg { opacity: 1; animation: mk-send 1.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; }
 +  @keyframes mk-send { to { stroke-dashoffset: -50; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
++  /* the track: a station at work pings, and its signal runs down to the next one */
++  .at-work .stn::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--tone); animation: wn-ping 1.6s var(--ease) infinite; }
++  .beam::before { animation: t-run 2.2s cubic-bezier(.3, 0, .2, 1) infinite; } .beam:has(+ .zero)::after { animation: t-lit 2.2s linear infinite; }
++  @keyframes t-run { 65%, 85% { transform: none; opacity: 1; } to { transform: none; opacity: 0; } } @keyframes t-lit { 60% { opacity: 0; } 68%, 85% { opacity: 1; } }
    /* a quantity grows from what it was */
-@@ -424,3 +437,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+@@ -424,3 +432,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
    /* a row that is new keeps a mark at its edge for a moment */
 -  li.fresh, .wn-row.fresh { animation: m-fresh 2.4s ease-out; } @keyframes m-fresh { from, 60% { box-shadow: inset 3px 0 0 var(--clay); } to { box-shadow: inset 3px 0 0 transparent; } }
 +  li.fresh, .wn-row.fresh .wn-main { animation: m-fresh 2.4s ease-out; } @keyframes m-fresh { from, 60% { box-shadow: inset 3px 0 0 var(--clay); } to { box-shadow: inset 3px 0 0 transparent; } }
    /* a checkpoint just passed: its mark is drawn, and the ring of the one in progress arrives at the next */
-@@ -500,4 +513,9 @@ const L10N = {
+@@ -500,4 +508,9 @@ const L10N = {
      progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
 -    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
 -    toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
@@ -215,7 +287,7 @@ index 40fe2fd..8f39b18 100644
 +    workersH: n => `작업자 ${n}`, workersAt: (on, wait) => `${on}명 작업 중${wait ? ` · ${wait}명 대기` : ""}`, asOf: t => `${t} 기준`,
 +    openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
      pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
-@@ -546,4 +564,9 @@ const L10N = {
+@@ -546,4 +559,9 @@ const L10N = {
      progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
 -    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
 -    toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
@@ -227,7 +299,7 @@ index 40fe2fd..8f39b18 100644
 +    workersH: n => `Workers ${n}`, workersAt: (on, wait) => `${on} working${wait ? ` · ${wait} waiting` : ""}`, asOf: t => `as of ${t}`,
 +    openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
      pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
-@@ -591,8 +614,7 @@ const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude
+@@ -591,8 +609,7 @@ const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude
  const focusAt = () => { const f = L && L.focus; return f && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
 -// The id and the title of a card open the session too (cls "sess", with their own text as body and as the name read aloud).
 -// "Open session" on a working-now row. On the Claude app a link the app handles itself; on Orca a button that asks the
@@ -240,17 +312,17 @@ index 40fe2fd..8f39b18 100644
 -  const says = name && ` aria-label="${T.sessionOf(name)}" data-tip="${T.openSession}"`;
 +  const says = ` aria-label="${T.sessionOf(name)}"${cls === "sess" ? ` data-tip="${T.openSession}"` : ""}`;
    if (S.runtime === "claude-app") return APP_SESSION.test(String(sw.session || "")) ? `<a class="${cls}" href="claude://code/continue?session=${sw.session}" title="${T.openTip.app}"${says}>${body}</a>` : "";
-@@ -777,3 +799,3 @@ function render() {
+@@ -777,3 +794,3 @@ function render() {
    const rowSays = new Set([...walks, ...approvals, ...openDecisions.map(heldCode)]);
 -  const todoN = todo.length || (S.ask ? 1 : 0);
 +  let todoN = todo.length || (S.ask ? 1 : 0);
    // The page has one headline, once everything is merged. Before that the to-do list says what there is to do, and its
-@@ -803,3 +825,3 @@ function render() {
+@@ -803,3 +820,3 @@ function render() {
      const i = items[id], rows = S.workers.filter(x => x && String(x.item) === id);
 -    const sw = rows.find(x => x.tone !== "done") || rows[0]; // a replacement worker's row, not the cleaned-up one before it
 +    const sw = rows.find(x => x.tone !== "done") || (fresh(id) ? undefined : rows[0]); // a replacement worker's row, not the cleaned-up one before it; none while only the sync knows it
      const inReview = !!i && i.status === "review";
-@@ -825,4 +847,8 @@ function render() {
+@@ -825,4 +842,8 @@ function render() {
    const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
 -  const idCellOf = id => okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
 -  const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
@@ -261,7 +333,7 @@ index 40fe2fd..8f39b18 100644
 +  const rowOf = (id, sw, tone, say, tool, age) => ({ id, tone, on: onIt(id), html: `<div class="wn-row t-${tone}${onIt(id) ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
 +  const rank = r => r.tone === "bad" ? 0 : (r.on ? 1 : 3) + (r.tone !== "watch"); // a prompt wait first, then who is at work, and in each what to watch
    const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
-@@ -834,6 +860,4 @@ function render() {
+@@ -834,6 +855,4 @@ function render() {
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
 -    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
 -  }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
@@ -270,7 +342,7 @@ index 40fe2fd..8f39b18 100644
 +    return rowOf(id, sw, tone, say, (tone !== "bad" && w && w.tool) || "", age);
 +  }).sort((a, b) => rank(a) - rank(b));
    // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
-@@ -842,5 +866,6 @@ function render() {
+@@ -842,5 +861,6 @@ function render() {
      const id = String(w.item);
 -    return `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>`;
 +    return rowOf(id, w, "idle", w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), "", "");
@@ -279,18 +351,42 @@ index 40fe2fd..8f39b18 100644
 +  const listed = [...nowRows, ...restRows], onN = listed.filter(r => r.on).length;
 +  const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${T.workersAt(onN, listed.length - onN)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
    const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
-@@ -906,3 +931,4 @@ function render() {
+@@ -866,3 +886,3 @@ function render() {
+   const sofar = i => { const n = i.status !== "merged" && NOTES[i.id]; return n && n.text && (n.fresh || !i.done) ? n.text : (i.done || ""); };
+-  // A worker that started before the hub recorded it works, as in the stage strip; one at a prompt waits for the developer.
++  // A worker that started before the hub recorded it works, as on the stage track; one at a prompt waits for the developer.
+   const bandOf = i => {
+@@ -896,9 +916,13 @@ function render() {
+   const rows = own.flatMap(l => l.items.map(i => `<tr><th scope="row" title="${esc(l.name)} · ${esc(i.title)}"><b class="pid">${jump(i.id)}</b></th>${T.phases.map((_, k) => cellOf(i, k)).join("")}</tr>`)).join("");
+-  // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
++  // Where every PR is: a station for each stage on one track. One the developer must act on is red, and each id jumps to its card.
+   const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
+-  const stages = STAGES.map(k => {
++  const chip = i => { const to = jump(i.id); return to.startsWith("<a ") ? `<a class="chip"${to.slice(2)}` : `<span class="chip">${to}</span>`; };
++  const stops = STAGES.map(k => {
+     const here = prs.filter(i => i.status !== "blocked" && stageOf(i) === k);
+-    const you = (k === "walk" && here.some(i => !hubLed(i))) || (k === "ready" && here.some(yours));
+-    return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
+-  }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
++    return { k, name: T.stage[k], here, you: (k === "walk" && here.some(i => !hubLed(i))) || (k === "ready" && here.some(yours)) };
++  }).concat(blockedItems.length ? { k: "blocked", name: T.st.blocked, here: blockedItems, you: true } : []);
++  const track = `<div class="track" role="list" style="--n: ${stops.length}">${stops.map(({ k, name, here, you }, at) => {
++    const works = here.length && ["active", "review", "pr"].includes(k);
++    return `<div class="stage t-${k}${here.length ? "" : " zero"}${you ? " you" : ""}${works ? " at-work" : ""}" role="listitem" style="--at: ${at + 1}"><i class="stn" aria-hidden="true"></i><b class="n">${here.length}</b><div class="what"><span class="lbl">${name}</span><span class="ids">${here.map(chip).join("")}</span></div></div>${works ? `<i class="beam t-${k}" aria-hidden="true" style="--at: ${at + 1}"></i>` : ""}`;
++  }).join("")}</div>`;
+   const know = list(S.summary).slice(0, 3);
+@@ -906,3 +930,4 @@ function render() {
    // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
 -  const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
 +  const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
 +  const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
    const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
-@@ -911,3 +937,3 @@ function render() {
+@@ -911,3 +936,3 @@ function render() {
    const mine = rest.filter(d => d.status === "answered"), other = rest.filter(d => d.status !== "answered");
 -  const hubLine = LEVEL === "high" && hubDec.length ? `<li><a href="#decided">${T.hubDecLine(hubDec.length)}</a></li>` : "";
 +  const hubLine = LEVEL === "high" && hubDec.length ? `<div class="tk-foot"><a href="#decided">${T.hubDecLine(hubDec.length)}</a></div>` : "";
    const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).map(r => safeRef(r.href) ? refLink(r.href, r.label) : `<span>${esc(r.label)}</span>`)];
-@@ -919,4 +945,46 @@ function render() {
+@@ -919,4 +944,46 @@ function render() {
    const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
 +  const wrote = new Date(wroteM !== null ? L.stateAt : /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(S.updatedAt) ? S.updatedAt : NaN), today = wrote.toDateString() === new Date(Date.now()).toDateString(); // on the summary's stub: the clock's time, and the day when it is another
 +  const wroteAt = isNaN(wrote) ? esc(S.updatedAt) : `${today ? "" : `${two(wrote.getMonth() + 1)}/${two(wrote.getDate())} `}${two(wrote.getHours())}:${two(wrote.getMinutes())}`;
@@ -337,35 +433,36 @@ index 40fe2fd..8f39b18 100644
 +  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${lasts && `<span class="hb-time">${lasts}</span>`}</div>`
 +    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span>${HK.load(used, slots)}<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span></span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}${esc(just[2])}</dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<b>${esc(id)}</b>`).join(" ") : HK.none}</dd></div>${ahead}</dl></div></div>`;
    // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
-@@ -926,3 +994,3 @@ function render() {
+@@ -926,3 +993,3 @@ function render() {
    const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
 -  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubAt}</span>${syncErr}</span>`;
 +  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
    const allMerged = merged === prs.length && prs.length;
-@@ -977,3 +1045,3 @@ function render() {
+@@ -977,3 +1044,3 @@ function render() {
    const asks = todoN
 -    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
 +    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
      // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
-@@ -987,3 +1055,3 @@ function render() {
+@@ -987,3 +1054,3 @@ function render() {
  <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 -${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 +${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
  ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
-@@ -992,5 +1060,5 @@ ${head ? `<h1>${esc(head)}</h1>` : ""}
+@@ -992,5 +1059,5 @@ ${head ? `<h1>${esc(head)}</h1>` : ""}
  ${asks}
 -${sec("status", T.statusH, `${know.length || hubLine ? `<div class="sum"><b class="sum-h">${T.summaryH}</b><ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul></div>` : ""}
-+${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
- <div class="stages">${stages}</div>`)}
+-<div class="stages">${stages}</div>`)}
 -${now ? sec("agents", T.rosterH, now, "agents") : ""}
++${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
++${track}`)}
 +${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
  ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
-@@ -1026,3 +1094,3 @@ function fitIds() {
+@@ -1026,3 +1093,3 @@ function fitIds() {
    // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
 -  for (const b of app.querySelectorAll(".figs .pct")) {
 +  for (const b of app.querySelectorAll(".figs .pct, .tk-stub > b")) {
      b.style.fontSize = "";
-@@ -1030,6 +1098,6 @@ function fitIds() {
+@@ -1030,6 +1097,6 @@ function fitIds() {
    }
 -  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b")) {
 +  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b")) {
@@ -375,7 +472,7 @@ index 40fe2fd..8f39b18 100644
 +    const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
 +    if (size < full) b.style.fontSize = Math.max(12, size) + "px";
      if (size < 12) Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "1.3" });
-@@ -1067,9 +1135,4 @@ setInterval(clock, 1000);
+@@ -1067,9 +1134,4 @@ setInterval(clock, 1000);
  tick();
 -// The dot of a row stands over the link that covers the row.
 -document.addEventListener("click", e => {
@@ -387,7 +484,7 @@ index 40fe2fd..8f39b18 100644
 +// A worker's session on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the id, or beside
 +// a card's id or title, until the next draw.
  document.addEventListener("click", e => {
-@@ -1080,3 +1143,11 @@ document.addEventListener("click", e => {
+@@ -1080,3 +1142,11 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
 -    .catch(() => { if (b.matches && b.matches(".sess")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
 +    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); });
@@ -400,14 +497,41 @@ index 40fe2fd..8f39b18 100644
 +    .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
 +    .catch(() => { b.dataset.fail = T.openFail; b.setAttribute("aria-label", `HUB, ${T.openFail}`); });
  });
+@@ -1142,7 +1212,9 @@ const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefer
+ const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
+-// What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section.
+-const KEYED = [[".stage .ids a", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => txt(e, ".stub b")], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
++// What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section, and
++// that of a chip on the stage track inside its station while it stays there, else on the track: from one station to another it hops.
++const KEYED = [[".stage .chip", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => txt(e, ".stub b")], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
+ const NUMS = ".figs .pct, .mini .pct, .figs span b, .stage .n, .rail-h h2 b", BARS = ".prog > span, .mprog > span";
+ const numOf = e => { const t = e.firstChild; return t && t.nodeType === 3 && /^\d+(?![\d:])/.test(t.data) ? t : null; }; // a count, not the clock
+-const placeOf = e => { const r = e.getBoundingClientRect(), s = e.closest(".sec"), o = s ? s.getBoundingClientRect() : { left: 0, top: 0 }; return [r.left - o.left, r.top - o.top]; };
++const within = (e, q) => { const r = e.getBoundingClientRect(), s = e.closest(q), o = s ? s.getBoundingClientRect() : { left: 0, top: 0 }; return [r.left - o.left, r.top - o.top]; };
++const placeOf = e => { const s = e.closest(".stage"); return { stop: s ? txt(s, ".lbl") : "", there: within(e, ".stage, .sec"), over: within(e, ".track, .sec") }; };
+ const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
+@@ -1178,4 +1250,6 @@ function moved(was) {
+       const o = was.at.get(g + ":" + name(e)), n = placeOf(e);
+-      if (!o) fresh.push(e);
+-      else if ((o[0] !== n[0] || o[1] !== n[1]) && e.animate) e.animate([{ transform: `translate(${o[0] - n[0]}px, ${o[1] - n[1]}px)` }, { transform: "none" }], { duration: 300, easing: EASE });
++      if (!o) { fresh.push(e); continue; }
++      const hops = o.stop !== n.stop, [a, z] = hops ? [o.over, n.over] : [o.there, n.there], x = a[0] - z[0], y = a[1] - z[1];
++      if ((x || y) && e.animate) e.animate(hops ? [{ transform: `translate(${x}px, ${y}px)`, zIndex: 3 }, { transform: `translate(${x / 2}px, ${y / 2}px) scale(1.2)`, zIndex: 3 }, { transform: "none", zIndex: 3 }]
++        : [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: hops ? 720 : 300, easing: EASE });
+     }
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
-index e4ca323..ed4da4d 100644
+index e4ca323..0e39d16 100644
 --- a/skills/hub/templates/state.js
 +++ b/skills/hub/templates/state.js
 @@ -34,2 +34,3 @@ window.HUB_STATE = {
    lang: "en",                // "ko" or "en": the page's own labels; the hub's sentences follow SKILL.md, "Language"
 +  // lookAgain: { at: "2026-11-09 17:40", why: "CI of N1's PR" }: only while you wait for something that sends you no message. On Orca sync.cjs wakes you at that local time, once (SKILL.md, "Loop"); remove it when you have looked.
    closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
+@@ -64,3 +65,3 @@ window.HUB_STATE = {
+     // A lane is a dependency chain: the page draws an arrow from each item to the next.
+-    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage strip and the checkpoint table count only these).
++    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage track and the checkpoint table count only these).
+     { name: "Earlier (another owner, merged)", countsAsPr: false, items: [
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
 index d875032..46950b3 100644
 --- a/skills/hub/templates/sync.cjs

@@ -101,15 +101,6 @@ ol.todo .how { font-size: 13px; color: var(--text-2); margin-top: 4px; }
 ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
 .opt { border: 1.5px solid var(--line); border-radius: var(--r-ctl); padding: 3px 10px; font-size: 13px; font-weight: 600; background: var(--card); }
 .opt.rec { border-color: var(--clay-strong); background: var(--clay-bg); }
-/* stage strip: where every PR is, left to right; a stage the developer must act on and the merged stage are filled */
-.stages { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.stage { flex: 1 1 110px; border: 2px solid var(--text); border-radius: 0; padding: 12px 14px; background: var(--card); }
-.stage .n { font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
-.stage .lbl { font-size: 13px; font-weight: 600; }
-.stage .ids { font-size: 13px; font-weight: 600; margin-top: 4px; min-height: 18px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
-.stage.zero { border-style: dashed; border-color: var(--line); background: transparent; } .stage.zero .n, .stage.zero .lbl { color: var(--text-3); }
-.stage.you { border-color: var(--bad); background: var(--bad); color: var(--on-solid); }
-.stage.you a { color: inherit; }
 .node:target { outline: 3px solid var(--clay); outline-offset: 2px; }
 /* The ticket stub holds the item ID and all available source links. */
 .lane { margin-bottom: 10px; }
@@ -140,7 +131,7 @@ ul.items li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 
 ul.items li:last-child { border-bottom: 0; }
 .mono { font-family: var(--mono); font-size: 13px; } .wn-tool.mono { font-size: 12px; }
 a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-@media (max-width: 600px) { main { padding: 0 12px 12px; } .stage .n { font-size: 36px; } }
+@media (max-width: 600px) { main { padding: 0 12px 12px; } }
 /* the header is one ticket: the run's figures on the stub, what this is and what to do beside them. Once it scrolled away, a bar of one line keeps the figures that matter in view */
 body { padding-top: 20px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
 .ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); }
@@ -221,20 +212,23 @@ ol.todo form.say { display: flex; gap: 6px; margin-top: 6px; }
 ol.todo form.say textarea { flex: 1; min-width: 0; font: 400 13px/1.4 var(--sans); padding: 4px 8px; border: 2px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text); }
 ol.todo .sent { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--clay-bg); border: 1.5px solid var(--clay-strong); border-radius: var(--r-ctl); padding: 4px 10px; overflow-wrap: anywhere; }
 ol.todo .sent.fail { background: var(--card); border-color: var(--line); }
-/* stage strip: a row per stage in a narrow window and a column per stage in a wide one, so a stage with many ids never stands taller than the one beside it */
-.stages { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 10px; margin: 0; }
-.stage { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 40px; padding: 6px 10px; border: 0; }
-.stage .n { font: bold 26px/1 var(--display); padding-top: 3px; text-align: right; }
-.stage .lbl { font-size: 13px; }
-.stage .ids { margin: 0; min-height: 0; justify-content: flex-end; gap: 2px 10px; }
-.stage .ids a { min-width: min(2ch,100%); max-width: 100%; overflow-wrap: anywhere; }
-.stage.zero { background: var(--soft); }
-.stage.you { background: var(--bad); } /* the colour of the cards that wait for the developer */
-@media (min-width: 860px) {
-  .stages { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
-  .stage { grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; }
-  .stage .n { text-align: left; } .stage .ids { justify-content: flex-start; margin-top: 4px; }
-}
+/* The track: a station for each stage on one line, and the ids there as chips. A station takes two rows of one height, so that the line runs from the
+   middle of the first station to the middle of the last, and a signal to the middle of the next, at any height and with nothing measured. */
+.track { isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 12px 4px 10px; background: var(--card); }
+.track::before { content: ""; grid-area: 2 / 1 / calc(var(--n) * 2); width: 2px; margin-left: 13px; background: var(--line); }
+.stage { grid-area: calc(var(--at) * 2 - 1) / 1 / span 2; display: grid; grid-template-columns: 28px minmax(26px, auto) minmax(0, 1fr); gap: 0 10px; align-items: center; min-height: 44px; padding: 6px 0; }
+.stage:not(:first-child) { box-shadow: 0 -1px color-mix(in srgb, var(--line) 50%, transparent); }
+.track > * { --tone: var(--text-3); --chip: var(--idle-bg); --ink: var(--text); }
+.track .t-active { --tone: var(--clay); --chip: var(--clay); --ink: var(--on-solid); } .track :is(.t-review, .t-pr) { --tone: var(--check); --chip: color-mix(in srgb, var(--check) 26%, var(--card)); }
+.track :is(.t-walk, .t-ready) { --tone: var(--amber); --chip: var(--watch-bg); --ink: var(--amber); } .track .t-merged { --tone: var(--good); --chip: var(--good-bg); --ink: var(--good); } .track .you { --tone: var(--bad); --chip: var(--bad-bg); --ink: var(--bad); }
+.stn { position: relative; z-index: 1; justify-self: center; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); } .t-merged .stn { border-radius: 1px; }
+.zero .stn { background: var(--card); box-shadow: inset 0 0 0 2px var(--perf); }
+.stage .n { padding-top: 3px; font: bold 26px/1 var(--display); text-align: right; } .stage .lbl { font-size: 13px; font-weight: 600; } .stage.zero :is(.n, .lbl) { color: var(--text-3); } .stage.you :is(.n, .lbl) { color: var(--tone); }
+.what { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; min-width: 0; } .stage .ids { display: flex; flex-wrap: wrap; gap: 4px; } /* under the name when they do not fit beside it on one line */
+.chip { position: relative; max-width: 100%; padding: 5px 8px 2px; border-radius: var(--r-ctl); background: var(--chip); color: var(--ink); font: bold 17px/1 var(--display); letter-spacing: .03em; text-decoration: none; overflow-wrap: anywhere; } a.chip:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1.5px; } a.chip:focus-visible { outline-color: var(--text); }
+/* the signal of a station at work: the line in its colour down to the next one, which it lights for a moment when that one is hollow; it runs under the stations */
+.beam { position: relative; grid-area: calc(var(--at) * 2) / 1 / span 2; width: 2px; margin-left: 13px; } .beam::before { content: ""; position: absolute; inset: 0; background: var(--tone); transform: scaleY(0); transform-origin: top; }
+.beam::after { content: ""; position: absolute; z-index: 2; left: -3px; bottom: -4px; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 45%, var(--card)); opacity: 0; }
 /* the reference lists below the visuals share one scale: 14px text, 8px rows, a fixed first column so rows line up */
 ul.items li { padding: 8px 0; font-size: 13px; line-height: 1.5; }
 li.dec { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
@@ -413,9 +407,6 @@ ul.decs .dq { font-size: 13px; line-height: 1.5; color: var(--text-2); }
 ul.decs .da { position: relative; margin-top: 4px; padding-left: 20px; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--text); }
 ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--clay); }
 /* A state tints its surface and is written in its colour: a filled block of colour would stand above the titles beside it. */
-.stage.you { background: color-mix(in srgb, var(--tone) 16%, var(--card)); color: var(--text); box-shadow: inset 3px 0 0 var(--tone); }
-.stage.you { --tone: var(--bad); }
-.stage.you .n { color: var(--tone); } .stage.you a { color: var(--text); text-decoration-color: var(--tone); }
 .node > .st { background: color-mix(in srgb, var(--s) 16%, var(--card)); color: var(--text); box-shadow: inset 0 2px 0 var(--s); } .node > .st .sk { color: var(--s); }
 .k-stop > .st { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--stop) 30%, var(--card)) 0 9px, color-mix(in srgb, var(--stop) 14%, var(--card)) 9px 18px); }
 :is(.k-soon,.k-ready) > .st { background: none; box-shadow: inset 0 0 0 1px var(--s); }
@@ -448,6 +439,10 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
   /* the HUB's mark: a signal runs to the workers at work without a pause between rounds, breathes while the hub waits, and blinks once it is late */
   .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .sg { opacity: 1; animation: mk-send 1.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; }
   @keyframes mk-send { to { stroke-dashoffset: -50; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
+  /* the track: a station at work pings, and its signal runs down to the next one */
+  .at-work .stn::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--tone); animation: wn-ping 1.6s var(--ease) infinite; }
+  .beam::before { animation: t-run 2.2s cubic-bezier(.3, 0, .2, 1) infinite; } .beam:has(+ .zero)::after { animation: t-lit 2.2s linear infinite; }
+  @keyframes t-run { 65%, 85% { transform: none; opacity: 1; } to { transform: none; opacity: 0; } } @keyframes t-lit { 60% { opacity: 0; } 68%, 85% { opacity: 1; } }
   /* a quantity grows from what it was */
   .prog > span, .mprog > span { transition: width var(--t4) var(--ease); }
   /* a card whose state changed: its band comes from the colour it had, a light passes over it once, and the checkpoints it passed fill in turn */
@@ -926,7 +921,7 @@ function render() {
   // What the PR does so far: the hub's `done`, except while a newer worker SUMMARY line waits for the hub (sync.cjs marks it fresh).
   const NOTES = H.notes || {};
   const sofar = i => { const n = i.status !== "merged" && NOTES[i.id]; return n && n.text && (n.fresh || !i.done) ? n.text : (i.done || ""); };
-  // A worker that started before the hub recorded it works, as in the stage strip; one at a prompt waits for the developer.
+  // A worker that started before the hub recorded it works, as on the stage track; one at a prompt waits for the developer.
   const bandOf = i => {
     const atPrompt = i.status !== "merged" && waiting.some(([id]) => id === String(i.id));
     return atPrompt ? ["you", T.waitsInput] : i.status === "todo" && NEW[i.id] ? ["work", T.st.active] : [kindOf(i, ACT.has(i)), statusOf(i)[0]];
@@ -956,13 +951,17 @@ function render() {
     return `<td>${href ? `<a href="${href}" target="_blank" rel="noopener" title="${name}: ${k === PR ? T.openPr : T.walkLink}">${box}</a>` : box}</td>`;
   };
   const rows = own.flatMap(l => l.items.map(i => `<tr><th scope="row" title="${esc(l.name)} · ${esc(i.title)}"><b class="pid">${jump(i.id)}</b></th>${T.phases.map((_, k) => cellOf(i, k)).join("")}</tr>`)).join("");
-  // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
+  // Where every PR is: a station for each stage on one track. One the developer must act on is red, and each id jumps to its card.
   const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
-  const stages = STAGES.map(k => {
+  const chip = i => { const to = jump(i.id); return to.startsWith("<a ") ? `<a class="chip"${to.slice(2)}` : `<span class="chip">${to}</span>`; };
+  const stops = STAGES.map(k => {
     const here = prs.filter(i => i.status !== "blocked" && stageOf(i) === k);
-    const you = (k === "walk" && here.some(i => !hubLed(i))) || (k === "ready" && here.some(yours));
-    return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
-  }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
+    return { k, name: T.stage[k], here, you: (k === "walk" && here.some(i => !hubLed(i))) || (k === "ready" && here.some(yours)) };
+  }).concat(blockedItems.length ? { k: "blocked", name: T.st.blocked, here: blockedItems, you: true } : []);
+  const track = `<div class="track" role="list" style="--n: ${stops.length}">${stops.map(({ k, name, here, you }, at) => {
+    const works = here.length && ["active", "review", "pr"].includes(k);
+    return `<div class="stage t-${k}${here.length ? "" : " zero"}${you ? " you" : ""}${works ? " at-work" : ""}" role="listitem" style="--at: ${at + 1}"><i class="stn" aria-hidden="true"></i><b class="n">${here.length}</b><div class="what"><span class="lbl">${name}</span><span class="ids">${here.map(chip).join("")}</span></div></div>${works ? `<i class="beam t-${k}" aria-hidden="true" style="--at: ${at + 1}"></i>` : ""}`;
+  }).join("")}</div>`;
   const know = list(S.summary).slice(0, 3);
   const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="did">${d.id ? esc(d.id) : ""}</span><div class="db">${st === "answered" ? "" : `<span class="pill ${DEC[st]}">${T.dec[st]}</span>`}<div class="dq">${esc(d.text)}</div>${d.answer ? `<div class="da">${esc(d.answer)}</div>` : ""}</div></li>`; };
   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
@@ -1096,7 +1095,7 @@ ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
 ${head ? `<h1>${esc(head)}</h1>` : ""}
 ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
-<div class="stages">${stages}</div>`)}
+${track}`)}
 ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
 ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
   ${S.lanes.map(l => `<div class="lane"><div class="flow">${l.items.map(i => node(i, l.name)).join("")}</div></div>`).join("")}`)}
@@ -1315,11 +1314,13 @@ function inPhase() { if (app.getAnimations) for (const a of app.getAnimations({ 
 // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
 const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
 const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
-// What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section.
-const KEYED = [[".stage .ids a", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => txt(e, ".stub b")], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
+// What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section, and
+// that of a chip on the stage track inside its station while it stays there, else on the track: from one station to another it hops.
+const KEYED = [[".stage .chip", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => txt(e, ".stub b")], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
 const NUMS = ".figs .pct, .mini .pct, .figs span b, .stage .n, .rail-h h2 b", BARS = ".prog > span, .mprog > span";
 const numOf = e => { const t = e.firstChild; return t && t.nodeType === 3 && /^\d+(?![\d:])/.test(t.data) ? t : null; }; // a count, not the clock
-const placeOf = e => { const r = e.getBoundingClientRect(), s = e.closest(".sec"), o = s ? s.getBoundingClientRect() : { left: 0, top: 0 }; return [r.left - o.left, r.top - o.top]; };
+const within = (e, q) => { const r = e.getBoundingClientRect(), s = e.closest(q), o = s ? s.getBoundingClientRect() : { left: 0, top: 0 }; return [r.left - o.left, r.top - o.top]; };
+const placeOf = e => { const s = e.closest(".stage"); return { stop: s ? txt(s, ".lbl") : "", there: within(e, ".stage, .sec"), over: within(e, ".track, .sec") }; };
 const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
 let booted = false;
 function seen() {
@@ -1351,8 +1352,10 @@ function moved(was) {
     const fresh = [];
     for (const e of app.querySelectorAll(q)) {
       const o = was.at.get(g + ":" + name(e)), n = placeOf(e);
-      if (!o) fresh.push(e);
-      else if ((o[0] !== n[0] || o[1] !== n[1]) && e.animate) e.animate([{ transform: `translate(${o[0] - n[0]}px, ${o[1] - n[1]}px)` }, { transform: "none" }], { duration: 300, easing: EASE });
+      if (!o) { fresh.push(e); continue; }
+      const hops = o.stop !== n.stop, [a, z] = hops ? [o.over, n.over] : [o.there, n.there], x = a[0] - z[0], y = a[1] - z[1];
+      if ((x || y) && e.animate) e.animate(hops ? [{ transform: `translate(${x}px, ${y}px)`, zIndex: 3 }, { transform: `translate(${x / 2}px, ${y / 2}px) scale(1.2)`, zIndex: 3 }, { transform: "none", zIndex: 3 }]
+        : [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: hops ? 720 : 300, easing: EASE });
     }
     // A list that was not there, or one that came whole (an archive read), is no news row by row.
     if (was.groups.has(g) && fresh.length <= 3) for (const e of fresh) { e.classList.add("fresh"); if (e.animate) e.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE }); }
