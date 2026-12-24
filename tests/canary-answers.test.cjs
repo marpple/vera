@@ -228,21 +228,30 @@ test("a refused answer is not shown as on its way once its row could have been d
 
 // The page reads its files every five seconds: a redraw while an answer was out drew its row as if nothing had been pressed.
 test("an answer that is out keeps its mark through a redraw, on its own row only, until it comes", async t => {
-  const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html"), press = () => marked({ closest: () => drawnRow("") });
   let answer, now = null, n = 0; // now: the control that the last drawing marked
+  const at = (unit, head = "d4e5f6a", round = 1) => { const s = changes(change(2, unit), change(3, 1)); s.lanes[0].items.push(item("N4", { status: "ready", pr: 41, head }), item("N5", { status: "walk", walkthrough: `N5-w${round}`, reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" })); return { ...s, summary: [String(++n)] }; };
+  const h = await hub(t, at(1)), press = () => marked({ closest: () => drawnRow("") });
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  for (const round of [1, 2]) fs.writeFileSync(path.join(h.dir, "walkthroughs", `N5-w${round}.js`), `window.HUB_WALK = ${JSON.stringify({ item: "N5", round, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  await until("live.js to name the round", () => h.live()?.walkReady?.length);
+  const page = await openPage(h, "dashboard.html");
   page.ctx.fetch = () => new Promise(r => { answer = r; });
   page.parts.app.querySelector = q => {
-    const [, kind, ans] = /^(button|form\.say)\[data-ans="(\d+)"\]/.exec(q) || [], id = ans && ["CODE-N2", "CODE-N3"].find(x => page.row(x).includes(`data-ans="${ans}"`)), li = id && drawnRow(page.row(id));
+    const [, kind] = /^(button|form\.say)\[data-ans=/.exec(q) || [], id = kind && ["CODE-N2", "CODE-N3", "N4", "N5"].find(x => page.row(x).includes(q.slice(kind.length + 1, -1).replace("][", " "))), li = id && drawnRow(page.row(id));
     return id ? now = marked({ id, kind, li, closest: () => li }) : null;
   };
   page.parts.app.querySelectorAll = q => q === ".go, .busy" && now ? [now, now.li] : [];
-  const redraw = async unit => { now = null; await page.cycle({ ...changes(change(2, unit), change(3, 1)), summary: [String(++n)] }); return now && [now.id, now.kind, ...now.has, ...now.li.has, !!now.disabled]; };
-  await page.click("CODE-N2", press());
-  assert.deepStrictEqual(await redraw(1), ["CODE-N2", "button", "go", "busy", true], "also for who asked for less motion, as this page did");
-  assert.strictEqual(await redraw(2), null, "the next change stands in that row: nobody answered it");
-  answer({ status: 201 });
-  await sleep(50);
-  assert.strictEqual(await redraw(1), null, "it came");
+  const redraw = async (...o) => { now = null; await page.cycle(at(...o)); return now && [now.id, now.kind, ...now.has, ...now.li.has, !!now.disabled]; };
+  // The next change, a merge's new head and a walkthrough's new round stand in the same row, and nobody answered them.
+  for (const [id, ...next] of [["CODE-N2", 2], ["N4", 1, "aaa1111"], ["N5", 1, "d4e5f6a", 2]]) {
+    await page.click(id, press());
+    assert.deepStrictEqual(await redraw(1), [id, "button", "go", "busy", true], "also for who asked for less motion, as this page did");
+    assert.strictEqual(await redraw(...next), null, `${id}: what stands there now was not answered`);
+    assert.match(page.row(id), /data-opt="0"/, "and waits for an answer");
+    answer({ status: 201 });
+    await sleep(50);
+    assert.strictEqual(await redraw(1), null, "it came");
+  }
   await page.send("CODE-N3", "Rename the helper", press());
   assert.deepStrictEqual(await redraw(1), ["CODE-N3", "form.say", "go", "busy", false]);
   // Refused after that redraw, while a text holds the next one: the reason goes into the row that stands there now.

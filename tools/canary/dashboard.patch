@@ -69,7 +69,7 @@ index 5f5b7b7..b5e8e1c 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 712b64c..d21cdbe 100644
+index 712b64c..f09853e 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,160 +6,442 @@
@@ -807,7 +807,7 @@ index 712b64c..d21cdbe 100644
 +const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 +// The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 +const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-+let ACTS = [], sending = null, lastInput = 0, movedAt = 0; // sending: the answer that is out, with its to-do, its option (none for a text) and its row on the page; movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
++let ACTS = [], sending = null, lastInput = 0, movedAt = 0; // sending: the answer that is out, with its to-do, what was sent and its row on the page; movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
 +// Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
 +const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 +const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
@@ -1226,7 +1226,7 @@ index 712b64c..d21cdbe 100644
 +async function sendAnswer(n, body, label, el) {
 +  const f = answerAt(), a = ACTS[n];
 +  if (!f || !a || sending) return;
-+  sending = { a, opt: "text" in body ? "" : label };
++  sending = { a, body };
 +  onItsWay(el);
 +  delete FAIL[a.key];
 +  let why = "";
@@ -1347,14 +1347,14 @@ index 712b64c..d21cdbe 100644
 +function onItsWay(e) {
 +  if (!e || !e.classList) return;
 +  const li = sending.li = e.closest("li"); if (li) li.classList.add("busy");
-+  e.classList.add("go"); if (sending.opt) e.disabled = true;
++  e.classList.add("go"); if (!("text" in sending.body)) e.disabled = true;
 +}
-+// A redraw meanwhile says it again, on the same to-do only: the next change of an item can stand in its row by now.
++// A redraw meanwhile says it again, on the control that sends the same: the next change, a new head or a new round can stand in the row by now.
 +function stillOnItsWay() {
 +  if (!sending) return;
-+  const { a, opt } = sending, n = ACTS.findIndex(x => x.key === a.key && JSON.stringify(x.extra) === JSON.stringify(a.extra));
++  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a, body } = sending, n = ACTS.findIndex(x => x.key === a.key && same(x.extra, a.extra));
 +  sending.li = null;
-+  if (n >= 0) onItsWay(app.querySelector(opt ? `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => b.label === opt)}"]` : `form.say[data-ans="${n}"]`));
++  if (n >= 0) onItsWay(app.querySelector("text" in body ? `form.say[data-ans="${n}"]` : `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => same(b.body, body))}"]`));
 +}
 +// Refused, and no redraw came (a text they began holds it, or the read failed): the row that is still there says why in its place, as
 +// a redraw would, and in place of an older reason. After a redraw `li` is off the page, and the new row says it already.
