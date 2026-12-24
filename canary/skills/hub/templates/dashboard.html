@@ -1135,7 +1135,7 @@ function redrawUpdate() {
   const at = document.activeElement, was = !at || at === document.body || !!(UP.contains && UP.contains(at));
   drawUpdate();
   const mark = was && UP.querySelector ? UP.querySelector("[data-up=open]") : null;
-  if (mark && mark.focus) mark.focus();
+  if (mark && mark.focus) mark.focus({ preventScroll: true }); // a send can end seconds later, with the page scrolled elsewhere
 }
 document.addEventListener("click", e => {
   if (!UP) return;
@@ -1143,7 +1143,7 @@ document.addEventListener("click", e => {
   if (!b) { if (upOpen && !(UP.contains && UP.contains(e.target))) { upOpen = false; upFail = null; drawUpdate(); } return; } // a press elsewhere closes the note
   if (b.dataset.up === "go") { if (upSeen) sendUpdate(upSeen.v); return; }
   upOpen = !upOpen;
-  upFail = null;
+  if (!upOpen) upFail = null; // one that came while the note was closed is still to be read
   redrawUpdate();
 });
 document.addEventListener("keydown", e => { if (UP && upOpen && e.key === "Escape") { upOpen = false; upFail = null; redrawUpdate(); } });

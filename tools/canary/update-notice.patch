@@ -7,7 +7,7 @@ index b5e8e1c..9af92c7 100644
 +| A newer version of this skill, as a mark beside the page's own version in the strip above the header, where a packaged copy shows it; a press opens a note that says what an update does, with one button | `update` in `live.js`: the sync asks the repository when it starts and once an hour after that | nothing: the button is an `update` answer ([update.md](update.md), "An update asked for on the dashboard") |
  | **Progress bar**, below the project and feature: the share of all checkpoints the owner's PRs reached (8 per PR, a merged PR counts 8; 100% only when every PR is merged) and the merged count | item `phases` and `status` | nothing more |
 diff --git a/skills/hub/references/update.md b/skills/hub/references/update.md
-index 2f67315..f7c9a41 100644
+index 2f67315..cb4f4fd 100644
 --- a/skills/hub/references/update.md
 +++ b/skills/hub/references/update.md
 @@ -2,3 +2,3 @@
@@ -37,7 +37,7 @@ index 2f67315..f7c9a41 100644
 +
 +**When this skill's folder is gone before step 1.** Another session updated this install while you ran: the new copy is in a folder beside where yours was, named by its version. Read [handover.md](handover.md) there and run the scripts of step 1 from there, leave out `latest.cjs` and step 2, and go to step 4. When you find no such folder, do step 1 from what you know, and say so.
 +
-+**On the Claude app** a click starts no turn of the developer's, and the app starts a session only in one ([claude-app.md](claude-app.md), "Which turns can start a worker"). So after step 2 leave the answers unmarked, which keeps the page saying that the update is asked for, say that the update is installed, and ask them to say "move the hub" here: that turn does step 4.
++**On the Claude app** a click starts no turn of the developer's, and the app starts a session only in one ([claude-app.md](claude-app.md), "Which turns can start a worker"). So the move waits for them. After step 2, mark the answers as step 4 does, record in `needs` that version `<ref>` is installed and that the hub moves once they say "move the hub" in its chat, and tell them so. That turn takes the entry out and does the rest of step 4. Until then go on as the hub while this skill's folder is there, and as step 5 says once it is gone. An `update` answer that comes while `needs` holds the entry runs no command: mark it and say the same again. When they asked for the update in the chat, that turn is theirs: do step 4 in it.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
 index b21cefc..47d87a3 100644
 --- a/skills/hub/references/walkthrough.md
@@ -47,7 +47,7 @@ index b21cefc..47d87a3 100644
 +| `update` | They ask for the update to version `ref`: the button behind the newer version in the dashboard's header | [update.md](update.md), "An update asked for on the dashboard", which also says when to mark it |
  | `blocked` | `text`: how to unblock item `ref` | Act on it as on the same words in the chat |
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 95a44b5..b85fd30 100644
+index 95a44b5..1d1c59c 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -401,2 +401,17 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
@@ -149,7 +149,7 @@ index 95a44b5..b85fd30 100644
 +  const at = document.activeElement, was = !at || at === document.body || !!(UP.contains && UP.contains(at));
 +  drawUpdate();
 +  const mark = was && UP.querySelector ? UP.querySelector("[data-up=open]") : null;
-+  if (mark && mark.focus) mark.focus();
++  if (mark && mark.focus) mark.focus({ preventScroll: true }); // a send can end seconds later, with the page scrolled elsewhere
 +}
 +document.addEventListener("click", e => {
 +  if (!UP) return;
@@ -157,14 +157,14 @@ index 95a44b5..b85fd30 100644
 +  if (!b) { if (upOpen && !(UP.contains && UP.contains(e.target))) { upOpen = false; upFail = null; drawUpdate(); } return; } // a press elsewhere closes the note
 +  if (b.dataset.up === "go") { if (upSeen) sendUpdate(upSeen.v); return; }
 +  upOpen = !upOpen;
-+  upFail = null;
++  if (!upOpen) upFail = null; // one that came while the note was closed is still to be read
 +  redrawUpdate();
 +});
 +document.addEventListener("keydown", e => { if (UP && upOpen && e.key === "Escape") { upOpen = false; upFail = null; redrawUpdate(); } });
 +
  // How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 9e5189c..ee2e9f5 100644
+index 9e5189c..db0a37c 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -26,2 +26,5 @@
@@ -184,7 +184,7 @@ index 9e5189c..ee2e9f5 100644
 +  // by the last lookup, so a sync that starts again, or --feedback, which looks nothing up, does not set it aside.
 +  if (kind === "update") return newerThanOwn(ref) ? {} : null;
    // A blocked item of any lane is the developer's to-do; a walkthrough and a merge approval only in the owner's lanes, as on the page.
-@@ -892,2 +898,57 @@ const notice = list => tellIn(NOTICED, "", list);
+@@ -892,2 +898,60 @@ const notice = list => tellIn(NOTICED, "", list);
  let lastLive = null;
 +
 +// A newer version of this skill (references/update.md). The loop asks the repository for the version on its main branch when
@@ -206,6 +206,9 @@ index 9e5189c..ee2e9f5 100644
 +  return false;
 +};
 +let latest = "", lookedAt = 0, looking = false;
++// What --feedback says beside an `update` answer. The hub may meet the answer after another session's update took this
++// skill's folder away, and the file that says what to do with it: this copy, in the hub folder, is still there.
++const UPDATE_HOW = 'Follow references/update.md, "An update asked for on the dashboard". When this skill\'s folder is gone, another session updated this install: read that file in the folder of the new version, beside where yours was, and run this skill\'s scripts from there.';
 +function lookForUpdate() {
 +  if (process.env.VERA_UPDATE_CHECK === "0" || !semver(OWN_VERSION) || looking || (lookedAt && Date.now() - lookedAt < UPDATE_EVERY_MS)) return;
 +  looking = true;
@@ -242,22 +245,23 @@ index 9e5189c..ee2e9f5 100644
 +  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${s.hubWorktree}`, "--json"], { timeout: 15000 }, () => {}); } catch {}
 +}
  function answerRequest(req, res) {
-@@ -928,2 +989,6 @@ function answerRequest(req, res) {
+@@ -928,2 +992,7 @@ function answerRequest(req, res) {
          a.text = text;
 +      } else if (b.kind === "update") {
 +        // Only the version this sync read from the repository itself: the page names it, and never a command to run.
 +        if (b.ref !== latest) return end(409, { why: "gone" });
 +        a.from = OWN_VERSION;
++        a.how = UPDATE_HOW;
        } else if (b.kind === "walk") {
-@@ -950,2 +1015,3 @@ function answerRequest(req, res) {
+@@ -950,2 +1019,3 @@ function answerRequest(req, res) {
        wakeHub();
 +      if (a.kind === "update") showHub(s);
      } catch { if (!res.headersSent) end(409); }
-@@ -1024,2 +1090,3 @@ function writeLive(live) {
+@@ -1024,2 +1094,3 @@ function writeLive(live) {
    if (STARTED) live.startedAt = STARTED;
 +  if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
    if (myPort) {
-@@ -1218,2 +1285,3 @@ if (require.main !== module) {
+@@ -1218,2 +1289,3 @@ if (require.main !== module) {
      if (serving) wakeHub(); // again for each click whose notice failed
 +    if (S) lookForUpdate();
      setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));

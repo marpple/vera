@@ -916,6 +916,9 @@ const newerThanOwn = v => {
   return false;
 };
 let latest = "", lookedAt = 0, looking = false;
+// What --feedback says beside an `update` answer. The hub may meet the answer after another session's update took this
+// skill's folder away, and the file that says what to do with it: this copy, in the hub folder, is still there.
+const UPDATE_HOW = 'Follow references/update.md, "An update asked for on the dashboard". When this skill\'s folder is gone, another session updated this install: read that file in the folder of the new version, beside where yours was, and run this skill\'s scripts from there.';
 function lookForUpdate() {
   if (process.env.VERA_UPDATE_CHECK === "0" || !semver(OWN_VERSION) || looking || (lookedAt && Date.now() - lookedAt < UPDATE_EVERY_MS)) return;
   looking = true;
@@ -991,6 +994,7 @@ function answerRequest(req, res) {
         // Only the version this sync read from the repository itself: the page names it, and never a command to run.
         if (b.ref !== latest) return end(409, { why: "gone" });
         a.from = OWN_VERSION;
+        a.how = UPDATE_HOW;
       } else if (b.kind === "walk") {
         const d = roundData(t.i.walkthrough);
         // The round and the code the page showed must be the ones state.js holds now, reviewed and not approved yet.

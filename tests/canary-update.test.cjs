@@ -179,6 +179,8 @@ test("the button's answer is saved once for the version the sync read, wakes the
   assert.deepStrictEqual((await h.post({ kind: "update", ref: NEWER })).body, { why: "sent" }, "one answer until the hub handled it");
   const list = h.feedback();
   assert.deepStrictEqual(list.map(a => [a.action, a.kind, a.ref, a.from]), [["answer", "update", NEWER, OWN]]);
+  // What to do with it travels with the answer: the file that says so can be gone with the skill's folder, the hub folder's sync is not.
+  assert.strictEqual(list[0].how, 'Follow references/update.md, "An update asked for on the dashboard". When this skill\'s folder is gone, another session updated this install: read that file in the folder of the new version, beside where yours was, and run this skill\'s scripts from there.');
   await until("the answer in live.js", () => h.live().answers.some(a => a.kind === "update" && a.ref === NEWER));
   await until("the hub to be told", () => /orchestration send --to run:run_1 --type question --subject update: page answer /.test(h.calls()));
   await until("the hub's workspace to come to the front", () => h.calls().includes(`worktree activate --worktree path:${h.top} --json`));
@@ -251,7 +253,7 @@ async function page(s, live, o = {}) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const focused = [];
   const mount = o.place === false ? null : { innerHTML: "", contains: e => !!(e && e.inside),
-    querySelector: q => q === "[data-up=open]" && mount.innerHTML ? { focus: () => focused.push(mark(mount.innerHTML)[1]) } : null };
+    querySelector: q => q === "[data-up=open]" && mount.innerHTML ? { focus: how => { assert.strictEqual(how && how.preventScroll, true, "the page stays where the developer scrolled it"); focused.push(mark(mount.innerHTML)[1]); } } : null };
   const ctx = { console, performance, setTimeout, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search: "", hash: "" }, addEventListener() {},
     setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }),
     fetch: async (url, init) => {
@@ -348,6 +350,14 @@ test("the note says why an update could not be asked for, and sends the develope
     assert.doesNotMatch(p.mount.innerHTML, /said fail/, "not after the note was closed");
     await p.press("go");
     assert.match(p.mount.innerHTML, /said fail/);
+    // One that came while the note was closed is still there when it opens.
+    await p.press("open");
+    await p.press("open");
+    await p.press("go");
+    await p.elsewhere();
+    await p.press("open");
+    await p.press("go");
+    assert.match(p.mount.innerHTML, /said fail/);
     await p.cycle(liveWith({ update: { version: `${MAJOR}.${MINOR}.${PATCH + 2}` } }));
     assert.match(p.mount.innerHTML, /data-up="go"/);
     assert.doesNotMatch(p.mount.innerHTML, /said fail/, "not under another version");
@@ -420,7 +430,7 @@ test("the instructions say in which order the hub acts on an update answer", () 
   assert.match(part, /^4\. \*\*Move\.\*\* Mark every `update` answer that `node <hub>\/sync\.cjs --feedback` lists \(`node <hub>\/sync\.cjs --answered <id>\.\.\.`\)[^\n]*both commands run from the hub folder\. Then launch the new session and check that it took the hub, as "Moving a running hub" says, in every agent\. It loads the new copy as it starts, so nobody runs `\/reload-plugins`[^\n]*In Codex[^\n]*trust Vera's compaction hook again[^\n]*still runs the old copy and has the same button on its own dashboard\.$/m);
   assert.match(part, /^5\. \*\*When the launch fails\.\*\* You are still the hub\. Give the developer the line to type, as "Launching the session" says\. When this skill's folder is gone by then, say that too, and handle no event until a new session took the hub/m);
   assert.match(part, /^\*\*When this skill's folder is gone before step 1\.\*\* Another session updated this install while you ran: the new copy is in a folder beside where yours was, named by its version\. Read \[handover\.md\]\(handover\.md\) there and run the scripts of step 1 from there, leave out `latest\.cjs` and step 2, and go to step 4\./m);
-  assert.match(part, /^\*\*On the Claude app\*\* a click starts no turn of the developer's[^\n]*So after step 2 leave the answers unmarked, which keeps the page saying that the update is asked for[^\n]*ask them to say "move the hub" here: that turn does step 4\.$/m);
+  assert.match(part, /^\*\*On the Claude app\*\* a click starts no turn of the developer's[^\n]*So the move waits for them\. After step 2, mark the answers as step 4 does, record in `needs` that version `<ref>` is installed and that the hub moves once they say "move the hub" in its chat, and tell them so\. That turn takes the entry out and does the rest of step 4\.[^\n]*An `update` answer that comes while `needs` holds the entry runs no command: mark it and say the same again\. When they asked for the update in the chat, that turn is theirs: do step 4 in it\.$/m);
   assert.match(preview("references", "handover.md"), /^\*\*Moving a running hub\.\*\* /m, "the step the update ends with");
   assert.match(preview("references", "handover.md"), /^## Launching the session$/m);
   assert.match(preview("references", "claude-app.md"), /^## Handing the hub over$/m);
