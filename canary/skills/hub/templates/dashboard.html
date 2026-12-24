@@ -155,8 +155,8 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
 .prog-done { background: var(--good); }
 .prog-move { background: var(--clay); }
 .mprog { display: flex; height: 7px; margin: 0 4px 3px; background: #3a3617; transform: skew(-28deg); mask: repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 12px); }
-.mini { position: fixed; z-index: 5; top: 0; left: 0; right: 0; background: var(--card); visibility: hidden; transform: translateY(-100%); transition: transform .16s ease-out, visibility 0s .16s; }
-.mini.on { visibility: visible; transform: none; transition: transform .16s ease-out; }
+.mini { position: fixed; z-index: 5; top: 0; left: 0; right: 0; background: var(--card); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); }
+.mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
 .mini > .line { display: flex; align-items: center; gap: 14px; height: 58px; max-width: 1200px; margin: 0 auto; padding-right: 20px; }
 .mini .pct { align-self: stretch; background: var(--clay); color: var(--on-solid); font-size: 36px; line-height: 1; letter-spacing: -.02em; padding: 15px 14px 0 20px; }
 .mini .name { flex: 1; min-width: 0; display: grid; gap: 1px; font-size: 17px; font-weight: 800; line-height: 1.25; white-space: nowrap; } .mini .name > * { overflow: hidden; text-overflow: ellipsis; }
@@ -171,8 +171,8 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
 html { scroll-padding-top: 72px; } /* a jump inside the page lands below that bar */
 @media (max-width: 600px) { .mini > .line { padding-right: 12px; gap: 8px; } .mini .pct { padding-left: 12px; } .mini .sync > span, .mini .since, .mini .repo svg { display: none; } .mini .docs { font-size: 0; gap: 0; padding: 6px 8px; } }
 /* opens and closes in place: the row grows from nothing to the height of what it holds */
-.unfold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .24s cubic-bezier(.2, .7, .2, 1), visibility 0s .24s; }
-.unfold.open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .24s cubic-bezier(.2, .7, .2, 1); }
+.unfold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t2) var(--ease), visibility 0s var(--t2); }
+.unfold.open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t2) var(--ease); }
 .mini:not(.on) .unfold { visibility: hidden; } .unfold > div { min-height: 0; overflow: hidden; } .top .unfold .docs-list { margin-top: 8px; }
 .unfold > div > ul.items { border-top: 1px solid var(--line); }
 /* a list that grows for the whole run shows its newest entries; the rest is behind a button */
@@ -306,7 +306,7 @@ ol.todo .stub { padding: 14px 2px; }
 ol.todo .request-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; padding: 12px var(--pad); }
 ol.todo .q { font-size: 17px; font-weight: 800; line-height: 1.4; letter-spacing: -.01em; }
 ol.todo .opts, ol.todo form.say, ol.todo .how, ol.todo .sent { margin: 0; }
-ol.todo button.opt, ol.todo form.say textarea { border: 1.5px solid var(--edge); border-radius: var(--r-ctl); background: none; color: var(--ink); font: 600 13px/1.4 var(--sans); padding: 7px 12px; transition: background .12s, border-color .12s; }
+ol.todo button.opt, ol.todo form.say textarea { border: 1.5px solid var(--edge); border-radius: var(--r-ctl); background: none; color: var(--ink); font: 600 13px/1.4 var(--sans); padding: 7px 12px; transition: background var(--t1), border-color var(--t1); }
 ol.todo button.opt { display: inline-flex; align-items: center; gap: 8px; text-align: left; } ol.todo button.opt > span { min-width: 0; }
 ol.todo button.opt:hover, ol.todo button.opt:focus-visible { background: var(--hover); border-color: var(--ink); }
 ol.todo button.opt.rec, ol.todo button.opt.rec:hover { background: var(--clay); color: var(--on-solid); }
@@ -376,6 +376,50 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
 .k-stop > .st { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--stop) 30%, var(--card)) 0 9px, color-mix(in srgb, var(--stop) 14%, var(--card)) 9px 18px); }
 :is(.k-soon,.k-ready) > .st { background: none; box-shadow: inset 0 0 0 1px var(--s); }
 .k-wait > .st { background: var(--idle-bg); box-shadow: none; } .k-wait > .st .sk { color: var(--text-2); }
+/* Motion. One curve and four lengths for whatever moves once: a press, an unfolding, a mark, a quantity. A redraw makes the page
+   anew, so the script at the end compares it with the page before and moves only what changed. The rules stand in a block for who
+   did not ask for less motion; the icons that loop, above, keep their own times. */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms; --t4: 600ms; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .wn-row, .wn-open, .node a, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
+  .wn-open:active, .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
+  .fold::after { transition: transform var(--t2) var(--ease); }
+  .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
+  /* a quantity grows from what it was */
+  .prog > span, .mprog > span { transition: width var(--t4) var(--ease); }
+  /* a card whose state changed: its band comes from the colour it had, a light passes over it once, and the checkpoints it passed fill in turn */
+  .node > .st { position: relative; overflow: hidden; }
+  .node.chg > .st { animation: m-band var(--t4) var(--ease); }
+  .node.chg > .st::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--s) 40%, transparent), transparent); transform: translateX(-100%); animation: m-sweep 700ms var(--ease); }
+  .node.chg .sk { animation: m-rise var(--t3) var(--ease); }
+  .rail i.new { animation: m-pop var(--t3) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 90ms); }
+  @keyframes m-band { from { background: color-mix(in srgb, var(--from) 16%, var(--card)); box-shadow: inset 0 2px 0 var(--from); } }
+  @keyframes m-sweep { to { transform: translateX(100%); } } @keyframes m-rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes m-pop { from { transform: scale(0); background: var(--perf); } 60% { transform: scale(1.5); } }
+  /* a row that is new keeps a mark at its edge for a moment */
+  li.fresh, .wn-row.fresh { animation: m-fresh 2.4s ease-out; } @keyframes m-fresh { from, 60% { box-shadow: inset 3px 0 0 var(--clay); } to { box-shadow: inset 3px 0 0 transparent; } }
+  /* a checkpoint just passed: its mark is drawn, and the ring of the one in progress arrives at the next */
+  .box.tick { animation: m-tick var(--t3) var(--ease); } .box.tick path { stroke-dasharray: 14; animation: m-draw var(--t3) var(--ease) 80ms backwards; }
+  .box.arrive { animation: m-arrive var(--t3) var(--ease) 120ms backwards; }
+  @keyframes m-tick { from { transform: scale(.5); background: var(--text); } 55% { transform: scale(1.18); } } @keyframes m-draw { from { stroke-dashoffset: 14; } } @keyframes m-arrive { from { transform: scale(0); } }
+  /* an answer on its way: the option that was pressed fills, the others step back, and a line runs under the card until the row says it was sent */
+  ol.todo button.opt { transition: background var(--t1), border-color var(--t1), color var(--t1), opacity var(--t2), transform var(--t1); }
+  ol.todo .opts > button.opt { position: relative; isolation: isolate; }
+  ol.todo .opts > button.opt::after { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--clay); transform: scaleX(0); transform-origin: left; transition: transform var(--t3) var(--ease); }
+  ol.todo .opts > button.opt.go::after { transform: none; }
+  ol.todo .opts > button.opt.go { color: var(--on-solid); opacity: 1; } ol.todo .opts:has(.go) > button.opt:not(.go) { opacity: .35; }
+  ol.todo li.busy::after { content: ""; position: absolute; left: 80px; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--clay), transparent) 0 0 / 40% 100% no-repeat; animation: m-busy 900ms linear infinite; }
+  ol.todo li:first-child.busy::after { filter: brightness(.55); } /* the first card is light */
+  ol.todo .sent.in { animation: m-rise var(--t3) var(--ease); }
+  @keyframes m-busy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+  /* the page as it opens, once: the ticket comes down, the bar fills, and the sections rise in turn */
+  .boot .ticket { animation: m-drop var(--t3) var(--ease) backwards; }
+  .boot .sec { animation: m-lift var(--t3) var(--ease) backwards; animation-delay: calc(140ms + var(--k, 0) * 70ms); }
+  .boot .rail-h::before { transform-origin: top; animation: m-grow var(--t4) var(--ease) backwards; animation-delay: calc(260ms + var(--k, 0) * 70ms); }
+  @keyframes m-drop { from { opacity: 0; transform: translateY(-8px); } } @keyframes m-lift { from { opacity: 0; transform: translateY(10px); } } @keyframes m-grow { from { transform: scaleY(0); } }
+  .boot .prog { animation: m-wipe var(--t4) var(--ease) 120ms backwards; } @keyframes m-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+}
 /* last, so that it holds against every rule above */
 @media (prefers-reduced-motion: reduce) { .wn-dot.live::after, .box.now::after, .radar path, .rail-h svg *, .art * { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
 </style>
@@ -893,6 +937,7 @@ function render() {
     : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
 
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
+  const was = seen();
   const had = document.activeElement, spot = had && had !== app && app.contains(had) && had.matches("a[href], button") ? spotOf(had) : "";
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
@@ -918,6 +963,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   fitSay();
   clock();
   inPhase();
+  moved(was);
   if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
 }
 // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
@@ -1012,6 +1058,7 @@ document.addEventListener("click", e => {
   const a = b && ACTS[b.dataset.ans], o = a && a.buttons[b.dataset.opt];
   if (!o || sending || Date.now() - movedAt < 1000) return; // the second click of a double click would answer a row nobody has read yet
   b.disabled = true;
+  onItsWay(b);
   sendAnswer(Number(b.dataset.ans), o.body, o.label);
 });
 document.addEventListener("submit", e => {
@@ -1019,7 +1066,7 @@ document.addEventListener("submit", e => {
   if (!form) return;
   e.preventDefault();
   const text = form.elements.t.value.trim();
-  if (text) sendAnswer(Number(form.dataset.ans), { text }, text);
+  if (text) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); }
 });
 for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];
@@ -1029,7 +1076,81 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
 });
 // A redraw makes every element anew, and a new element starts its animation from the first frame: an icon that loops
 // would jump back with each reading. Each animation starts at the page's own zero instead, so it goes on where it was.
-function inPhase() { if (app.getAnimations) for (const a of app.getAnimations({ subtree: true })) if (a.animationName) a.startTime = 0; }
+// Only those that loop: one that plays once (a card whose state changed) starts when it is drawn.
+function inPhase() { if (app.getAnimations) for (const a of app.getAnimations({ subtree: true })) if (a.animationName && a.effect && a.effect.getComputedTiming().iterations === Infinity) a.startTime = 0; }
+// What changed between two drawings moves once, for who did not ask for less motion: seen() reads the page before the redraw and
+// moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
+const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
+const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
+// What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section.
+const KEYED = [[".stage .ids a", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => txt(e, ".stub b")], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
+const NUMS = ".figs .pct, .mini .pct, .figs span b, .stage .n, .rail-h h2 b", BARS = ".prog > span, .mprog > span";
+const numOf = e => { const t = e.firstChild; return t && t.nodeType === 3 && /^\d+/.test(t.data) ? t : null; };
+const placeOf = e => { const r = e.getBoundingClientRect(), s = e.closest(".sec"), o = s ? s.getBoundingClientRect() : { left: 0, top: 0 }; return [r.left - o.left, r.top - o.top]; };
+const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
+let booted = false;
+function seen() {
+  if (!booted || lessMotion()) return null;
+  const at = new Map(), groups = new Set();
+  KEYED.forEach(([q, name], g) => { for (const e of app.querySelectorAll(q)) { groups.add(g); at.set(g + ":" + name(e), placeOf(e)); } });
+  return { at, groups,
+    nums: [...app.querySelectorAll(NUMS)].map(e => { const t = numOf(e); return t ? parseInt(t.data, 10) : null; }),
+    bars: [...app.querySelectorAll(BARS)].map(e => e.style.width),
+    nodes: new Map([...app.querySelectorAll(".node[id]")].map(e => [e.id, { kind: kindOfNode(e), tone: getComputedStyle(e).getPropertyValue("--s"), on: e.querySelectorAll(".rail i.on").length }])),
+    boxes: new Map([...app.querySelectorAll(".tablewrap tbody tr")].map(r => [txt(r, ".pid"), [...r.querySelectorAll(".box")].map(b => b.className.split(" "))])),
+    sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => txt(e, ".stub b"))) };
+}
+function roll(t, from, to) {
+  const rest = t.data.replace(/^\d+/, ""), t0 = performance.now();
+  const step = now => { if (!t.isConnected) return; const p = Math.min(1, (now - t0) / 600); t.data = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3))) + rest; if (p < 1) requestAnimationFrame(step); };
+  t.data = from + rest; requestAnimationFrame(step);
+}
+function moved(was) {
+  if (!booted) { // the first drawing of a run
+    booted = true;
+    if (lessMotion() || !app.classList) return;
+    app.querySelectorAll(".sec").forEach((e, k) => e.style.setProperty("--k", k));
+    app.classList.add("boot"); setTimeout(() => app.classList.remove("boot"), 1600);
+    return;
+  }
+  if (!was) return;
+  KEYED.forEach(([q, name], g) => {
+    const fresh = [];
+    for (const e of app.querySelectorAll(q)) {
+      const o = was.at.get(g + ":" + name(e)), n = placeOf(e);
+      if (!o) fresh.push(e);
+      else if ((o[0] !== n[0] || o[1] !== n[1]) && e.animate) e.animate([{ transform: `translate(${o[0] - n[0]}px, ${o[1] - n[1]}px)` }, { transform: "none" }], { duration: 300, easing: EASE });
+    }
+    // A list that was not there, or one that came whole (an archive read), is no news row by row.
+    if (was.groups.has(g) && fresh.length <= 3) for (const e of fresh) { e.classList.add("fresh"); if (e.animate) e.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE }); }
+  });
+  const nums = [...app.querySelectorAll(NUMS)];
+  if (nums.length === was.nums.length) nums.forEach((e, k) => { const t = numOf(e), from = was.nums[k], to = t ? parseInt(t.data, 10) : null; if (t && from !== null && from !== to) roll(t, from, to); });
+  const bars = [...app.querySelectorAll(BARS)], to = bars.map(e => e.style.width);
+  if (bars.length === was.bars.length && to.some((w, k) => w !== was.bars[k])) {
+    bars.forEach((e, k) => { e.style.transition = "none"; e.style.width = was.bars[k]; });
+    void app.offsetWidth;
+    bars.forEach((e, k) => { e.style.transition = ""; e.style.width = to[k]; });
+  }
+  for (const e of app.querySelectorAll(".node[id]")) {
+    const o = was.nodes.get(e.id); if (!o) continue;
+    if (o.kind !== kindOfNode(e)) { e.style.setProperty("--from", o.tone); e.classList.add("chg"); }
+    [...e.querySelectorAll(".rail i.on")].slice(o.on).forEach((d, k) => { d.style.setProperty("--k", k); d.classList.add("new"); });
+  }
+  for (const r of app.querySelectorAll(".tablewrap tbody tr")) {
+    const o = was.boxes.get(txt(r, ".pid")); if (!o) continue;
+    [...r.querySelectorAll(".box")].forEach((b, k) => { const had = c => (o[k] || []).includes(c), is = c => b.classList.contains(c);
+      if (is("on") && !had("on")) b.classList.add("tick"); else if (is("now") && !had("now")) b.classList.add("arrive"); });
+  }
+  for (const e of app.querySelectorAll("ol.todo > li")) { const s = e.querySelector(".sent"); if (s && !was.sent.has(txt(e, ".stub b"))) s.classList.add("in"); }
+}
+// An answer that was pressed shows as on its way until the row is drawn again.
+function onItsWay(e) { if (!e.classList || lessMotion()) return; e.classList.add("go"); const li = e.closest("li"); if (li) li.classList.add("busy"); }
+// A jump to a card: its outline closes in on it once.
+addEventListener("hashchange", () => {
+  const e = !lessMotion() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  if (e && e.animate) e.animate([{ outlineOffset: "14px", outlineColor: "transparent" }, { outlineOffset: "2px", offset: .3 }, { outlineOffset: "6px", offset: .55 }, { outlineOffset: "2px" }], { duration: 1200, easing: EASE });
+});
 // The answer field is as tall as its text, up to the height its style allows.
 function fitSay() { for (const e of app.querySelectorAll("form.say textarea")) { e.style.height = "auto"; e.style.height = e.scrollHeight + 3 + "px"; } }
 // Cmd+Enter (Ctrl+Enter elsewhere) sends; Enter alone starts a new line, and Enter that ends a composition (Korean) sends nothing.
