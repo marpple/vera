@@ -166,7 +166,7 @@ test("a failed, cancelled, or running check refuses, and a pull request with no 
   h.gh({ statusCheckRollup: [{ ...run, name: `lint\r\nok: N1 (#41) at ${h.first}: x\u2028ok: y\u001b[2Kok: z`, conclusion: "FAILURE" }] });
   assert.deepStrictEqual(refused(h.run()).lines, [`refused: a check of #41 failed or was cancelled: lint ok: N1 (#41) at ${h.first}: x ok: y [2Kok: z`]);
   h.gh({ statusCheckRollup: [] });
-  ok(h.run());
+  okWith(h.run(), `note: no check has reported on #41 at ${h.S()}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`);
 });
 
 // Three scripts read the rollup, and sync.cjs, copied into the hub folder, cannot share code with the other two. Every case is
@@ -357,6 +357,29 @@ test("BEHIND prints the update step and no merge line; a review or a state that 
   h.gh({ mergeStateStatus: "UNKNOWN" });
   cannot(merge(), /^cannot check: GitHub has not worked out yet whether #41 can merge \(mergeStateStatus UNKNOWN\): run this again in a minute\n$/);
   cannot(h.run(), /mergeStateStatus UNKNOWN/);
+});
+
+// No check may mean no CI, or CI that has not started: only the hub's --no-ci lets the merge line out, and nothing says "passed".
+test("a pull request with no check gets a merge line only when the hub says that no CI runs there", t => {
+  const h = setup(t), S = h.S(), merge = (...f) => h.merge("--method", "squash", ...f), line = `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S}`;
+  const none = `note: no CI ran on #41 at ${S}: the merge question says so (no-ci.md, "No CI runs here")`;
+  h.gh({ statusCheckRollup: [] });
+  for (const flags of [[], ["--admin"]]) okWith(merge(...flags), `note: no check has reported on #41 at ${S}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`);
+  okWith(h.run(h.hub, "N1", h.wt, "--no-ci"), none);
+  okWith(merge("--no-ci"), none, line);
+  // GitHub can list a required check that nothing runs as EXPECTED: it holds the merge as an empty rollup does.
+  h.gh({ statusCheckRollup: [{ __typename: "StatusContext", context: "test", state: "EXPECTED" }] });
+  refused(merge(), /still runs: test$/);
+  okWith(merge("--no-ci"), none, line);
+  // An updated branch waits for no CI where none runs.
+  h.gh({ statusCheckRollup: [], mergeStateStatus: "BEHIND" });
+  okWith(merge("--no-ci"), none, "note: #41 is behind main: run gh pr update-branch 41 --repo acme/app, go on by no-ci.md, \"No CI runs here\", and run this again for its new head");
+  // A required check that never reports: GitHub holds the merge, and --no-ci is no bypass.
+  h.gh({ statusCheckRollup: [], mergeStateStatus: "BLOCKED" });
+  okWith(merge("--no-ci"), none, "note: GitHub cannot merge #41 as it is: mergeStateStatus is BLOCKED");
+  // A check that reported after the hub decided counts.
+  h.gh({ statusCheckRollup: [{ ...PASS, conclusion: "FAILURE" }] });
+  refused(merge("--no-ci"), /failed or was cancelled: test \(18\)$/);
 });
 
 // Each fake ignores SIGTERM, so only a SIGKILL ends it at the timeout; without one, h.run's own bound ends the run red. The
