@@ -78,7 +78,7 @@ for (const [name, change, says, lines = 1] of [
   ["a code in a part's name", d => { d.map.nodes[0].label = "L7 screen"; }, /^terms: L7 \(in map\) is not explained/m],
   ["two codes with a slash between them", d => { d.title = "D4/D5 hold"; }, /^terms: D5 \(in title\) is not explained/m],
   ["a code inside the meaning of another", d => { d.terms.D4.means = "As D6 says."; }, /^terms: D6 \(in terms\) is not explained/m],
-  ["a test whose spec is neither an id nor a list of ids", d => { d.tests = [{ spec: { id: "C1" }, test: "adds", file: "app.js", line: 2 }, { spec: [], test: "adds", file: "app.js", line: 2 }]; }, /^tests\[0\]: spec \{"id":"C1"\} — write one spec id \("C3"\) or a list of ids \(\["C3", "P1"\]\)\ntests\[1\]: spec \[\] — write one spec id/m, 2],
+  ["a test whose spec is neither an id nor a list of ids", d => { d.tests = [{ spec: { id: "C1" }, test: "adds", file: "app.js", line: 2 }, { spec: ["C1", null], test: "adds", file: "app.js", line: 2 }]; }, /^tests\[0\]: spec \{"id":"C1"\} — write one spec id \("C3"\) or a list of ids \(\["C3", "P1"\]\), and leave spec out when the test proves no spec line\ntests\[1\]: spec \["C1",null\] — write one spec id/m, 2],
   ["a flow step written twice", d => { d.flow.push({ ...d.flow[0] }); }, /^flow\[1\]: the same title at the same line as flow\[0\] \(app\.js:2\)/m],
   ["a code that terms do not explain, named once with every place", d => { d.terms = {}; d.risks = [{ area: "money", guard: "D4 holds, and D4 again" }]; }, /^terms: D4 \(in guide, risks\) is not explained: add terms\["D4"\]/m],
 ]) test(`walkcheck refuses ${name}`, () => { const r = check(change); assert.equal(r.code, 1, r.out); assert.match(r.out, says); assert.equal(r.out.trim().split("\n").length, lines, r.out); });
@@ -89,7 +89,7 @@ test("walkcheck leaves alone the words the page explains by itself, and code in 
 });
 
 test("walkcheck takes a test that proves one spec line, several, or none, and two flow steps at one line with two names", () => {
-  const r = check(d => { d.tests = [{ spec: "C1", test: "a", file: "app.js", line: 2 }, { spec: ["C1", "P1"], test: "b", file: "app.js", line: 2 }, { test: "c", file: "app.js", line: 2 }]; d.flow.push({ ...d.flow[0], title: "returns it" }); });
+  const r = check(d => { d.tests = [{ spec: "C1", test: "a", file: "app.js", line: 2 }, { spec: ["C1", "P1"], test: "b", file: "app.js", line: 2 }, { test: "c", file: "app.js", line: 2 }, { spec: "", test: "d", file: "app.js", line: 2 }, { spec: [], test: "e", file: "app.js", line: 2 }]; d.flow.push({ ...d.flow[0], title: "returns it" }); });
   assert.equal(r.out, "ok\n");
 });
 
@@ -174,8 +174,21 @@ test("a test that names several spec lines counts for each, and a line no test n
   }
 });
 
+// A test that names "AC 1" proves that line and not "AC 2", though both hold the word AC.
+test("a test counts for the line whose whole id it names, not for a line that shares a word with it", async () => {
+  for (const [a, b] of [["AC 1", "AC 2"], ["S9/C1", "S9/C2"], ["C3:1", "C3:2"]]) {
+    const html = await render(walk(d => { d.purpose.spec = [{ id: a, title: "First", text: "one" }, { id: b, title: "Second", text: "two" }]; d.tests[0].spec = a; }), { diff: DIFF, state: EN });
+    assert.match(sectionOf(html, 2), /<b>1<i>\/2<\/i><\/b><span>Promises with a test<\/span>/, a);
+    assert.ok(sectionOf(html, 2).split("Promises without a test")[1].includes("Second"), a);
+  }
+});
+
 test("a name that ends with its own code in brackets shows the code once", async () => {
-  for (const name of ["the rounding rule (D4)", "the rounding rule（D4）", "the rounding rule [D4]"]) {
+  const tip = await render(walk(d => { d.terms.D4.name = "the rounding rule (D4)"; d.terms.D5 = { name: "the cap", means: "It follows D4." }; d.purpose.why = "It keeps D5."; }), { diff: DIFF, state: EN });
+  assert.ok(tip.includes('data-tip="D5 · It follows the rounding rule (D4)."'), "in a tooltip the code is written once too");
+  const attached = await render(walk(d => { d.terms.D4.name = "items[D4]"; }), { diff: DIFF, state: EN });
+  assert.match(attached, />items\[D4\]<small>D4<\/small>/, "square brackets are code, not a remark");
+  for (const name of ["the rounding rule (D4)", "the rounding rule（D4）", "the rounding rule(D4)"]) {
     const html = await render(walk(d => { d.terms.D4.name = name; }), { diff: DIFF, state: EN });
     assert.match(html, /It keeps <span class="tm tip"[^>]*>the rounding rule<small>D4<\/small><\/span>\./, name);
   }

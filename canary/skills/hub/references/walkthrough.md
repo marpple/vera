@@ -62,7 +62,7 @@ window.HUB_WALK = {
   data: [ { table: "<table>", column: "<optional>", stores: "<what it now stores, in words>", safe: "<why safe for the code already deployed>" } ],
   tests: [ { spec: "C3", test: "<test name>", file: "<path>", line: <n>, asserts: "<what it asserts>", red: "<the failing assertion before the code>" } ],
   // spec: the id of the spec line the test proves, or a list of ids when it proves several: ["C3", "P1"]. The page counts a spec line that no
-  // test names as one without a test, so name every line a test really proves, a policy line beside its criterion included, and no other.
+  // test names as one without a test, so name every line a test really proves, a policy line beside its criterion included, and no other. Leave spec out when a test proves no spec line.
   injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red>"] } ],
   verify: { command: "<exact commands>", summary: "<summary line from the final head>" },
   risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
