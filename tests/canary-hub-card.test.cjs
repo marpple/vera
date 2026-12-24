@@ -3,6 +3,7 @@
 // works, waits, is late or does not answer, on what and since when, and its stub opens the hub's session through the sync.
 // The workers hang on it as branches, the summary has its shape, and under it the stages stand as stations on one track.
 // A hub that does not answer is the developer's first to-do.
+// In the development flow a lane is one band with its cards under it.
 // The page script runs in node:vm with a small document stub, and the sync with a fake `orca`: no browser.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -218,8 +219,8 @@ test("with no session to trust the card shows what state.js holds, with no durat
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
-  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" id="agents"[\s\S]*?<\/section>/, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, ""); // the header's line is the experiment header-now
-  assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list and the track, as the page without this experiment");
+  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" (id="agents"|aria-label="Work flow")[\s\S]*?<\/section>/g, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, ""); // the header's line is the experiment header-now
+  assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list, the track and the flow, as the page without this experiment");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>3 working · 2 waiting<\/span><\/p><div class="wn-row /);
   assert.match(before, banner);
   assert.doesNotMatch(await draw({}, { ...lag, ...session("late") }), banner, "the card names them");
@@ -270,6 +271,7 @@ for (const [, text, brace] of PAGE_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll
   const name = open.pop();
   if (!name.startsWith("@")) for (const d of text.split(";")) RULES.push({ name, at: open.join(" "), prop: d.split(":")[0].trim(), value: d.slice(d.indexOf(":") + 1).trim() });
 }
+const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]);
 
 test("the workers hang on the card under a heading that says how many work and how many wait, and only one at work is yellow", async () => {
   const runs = { state: "working", at: ago(1) }, prompt = { ...runs, wait: "Allow push?" }, more = { workers: [...STATE.workers, worker("N6", "done")] };
@@ -415,7 +417,7 @@ test("the stages stand on one track: a station for each, with its count, its nam
 });
 
 test("the track takes its colours and its line from its stations at every page width, moves only for who did not ask for less motion, and the tiles are gone", () => {
-  const page = fs.readFileSync(PAGE, "utf8"), the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]);
+  const page = fs.readFileSync(PAGE, "utf8");
   assert.deepEqual([page.includes('class="stages"'), RULES.filter(r => /\.stages\b/.test(r.name))], [false, []]);
   const ours = RULES.filter(r => /\.(track|stage|stn|chip|beam)\b/.test(r.name));
   assert.deepEqual([...new Set(ours.map(r => r.at))].sort(), ["", "@media (prefers-reduced-motion: no-preference)"], "one shape, whatever the width");
@@ -479,7 +481,7 @@ test("every first column of the page has one width, 56 px and in two steps 64 an
   const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).at(-1) || "", share = v => Number((v.match(/calc\(var\(--col\) \* (\.\d+)\)/) || [])[1]);
   assert.ok(share(the(":root", "--id")) <= .5, "the large ids");
   for (const name of ["ol.todo .stub", ".node .id"]) assert.match(the(name, "font"), /^bold var\(--id\)\/1 /, name);
-  for (const [name, prop, most] of [[".hb .tk-stub > b", "font", .5], [".sum .tk-stub > b", "font", .3], [".sum small b", "font", .3], [".mk", "width", .7], [".mk", "height", .7], [".art", "width", .7], [".art", "height", .7], [".tablewrap .pid", "font", .3], [".tablewrap thead th:first-child", "font", .3], ["ul.decs .did", "font", .3], [".node .links a", "font-size", .2]])
+  for (const [name, prop, most] of [[".hb .tk-stub > b", "font", .5], [".sum .tk-stub > b", "font", .3], [".sum small b", "font", .3], [".mk", "width", .7], [".mk", "height", .7], [".art", "width", .7], [".art", "height", .7], [".tablewrap .pid", "font", .3], [".tablewrap thead th:first-child", "font", .3], ["ul.decs .did", "font", .3], [".node .links > *", "font", .2]])
     assert.ok(share(the(name, prop)) <= most, `${name}: ${the(name, prop)}`);
   // fitIds makes what is still wider smaller, which it cannot see of a word that breaks; a time with its day takes two lines.
   assert.deepEqual([the(".tk-stub > b", "white-space"), the(".tk-stub > b", "max-width"), the(".tablewrap .pid", "white-space"), the("li.logrow time", "white-space")], ["nowrap", "100%", "nowrap", ""]);
@@ -511,6 +513,101 @@ test("one band heads each group: the lists of decisions and the checkpoint table
     const html = await draw({ lang, decisions });
     assert.deepEqual([...html.matchAll(/<div class="grp"><h3>([^<]*)<i>(\d+)<\/i><\/h3><ul class="items decs">((?:(?!<\/ul>).)*)<\/ul><\/div>/g)].map(m => [m[1], m[2], ...[...m[3].matchAll(/<span class="did">(\w+)</g)].map(x => x[1])]), names.map((n, k) => [n, "1", ["W1", "D1", "Q1"][k]]));
   }
+});
+
+// The development flow of a page, and in it a card by its id.
+const flowOf = html => (html.match(/<section class="sec" aria-label="(?:Work flow|개발 흐름)">[\s\S]*?<\/section>/) || [""])[0];
+const nodeOf = (html, id) => flowOf(html).split('<div class="node ').find(c => c.includes(` id="i-${id}"`)) || "";
+const railOf = html => (html.match(/<div class="rail" aria-hidden="true"(?: style="--at: (\d)")?>(.*?)<\/div>/) || []).slice(1);
+const MOTION = "@media (prefers-reduced-motion: no-preference)", BAD = '<img src=x onerror="1">', SAFE = "&lt;img src=x onerror=&quot;1&quot;&gt;";
+
+test("the line over the flow is set apart at its arrows, and stays one line of text without them", async () => {
+  const line = async flowSummary => (flowOf(await draw({ flowSummary })).match(/<div class="lane-h">(.*?)<\/div>/) || [])[1];
+  assert.equal(await line("State → Page and wake -> Release"), "<span>State</span> <span><i>→</i>Page and wake</span> <span><i>→</i>Release</span>");
+  for (const [said, drawn] of [["State then page", "State then page"], ["→ Release", "→ Release"], [`${BAD} → B`, `<span>${SAFE}</span> <span><i>→</i>B</span>`], ["", undefined]]) assert.equal(await line(said), drawn, said);
+  assert.match(the(".lane-h", "font").join(), /^,800 clamp\(18px, [\d.]+vw, 22px\)/, "a headline");
+  assert.deepEqual(the(".lane-h i", "color"), [["", "var(--clay)"]]);
+});
+
+test("a lane is one band with its name and how many of its PRs are merged, over its cards in one column, and no card repeats the name", async () => {
+  const lanes = [{ name: "Data " + BAD, countsAsPr: true, items: [item("N1", "merged"), item("N2", "active"), item("N3", "merged")] }, { name: "Empty", items: [] }, { name: "Theirs", countsAsPr: false, items: [item("X1", "walk")] }];
+  for (const [lang, words] of [["en", "Merged"], ["ko", "병합"]]) {
+    const flow = flowOf(await draw({ lang, lanes })), band = (name, count, ...boxes) => `<div class="lane"><div class="lane-t"><b>${name}</b><span>${words} ${count}<span class="load" aria-hidden="true">${boxes.map(on => `<i${on ? ' class="on"' : ""}></i>`).join("")}</span></span></div><div class="flow"><div class="node `;
+    assert.ok(flow.includes(band("Data " + SAFE, "2/3", 1, 0, 1)) && flow.includes(band("Theirs", "0/1", 0)), flow);
+    assert.deepEqual([count(flow, SAFE), count(flow, "Theirs"), count(flow, 'class="lane"'), flow.includes("<img")], [1, 1, 2, false], "each name once, and no band over nothing");
+  }
+  assert.deepEqual([the(".flow", "grid-template-columns"), the(".flow", "gap"), the(".flow", "margin-top")], [[["", "minmax(0, 1fr)"]], [["", "4px"]], []], "one column, right under the band");
+  assert.deepEqual([the(".lane-t", "position"), the(".lane-t", "top"), the(".lane-t", "background"), the(".lane-t", "color")], [[["", "sticky"]], [["", "var(--bar)"]], [["", "var(--gh-bg)"]], [["", "var(--gh-ink)"]]]);
+  assert.deepEqual([the(".lane:last-child", "margin-bottom"), the(".lane", "overflow")], [[["", "0"]], []], "the last lane ends with the rail, and nothing keeps a band from sticking");
+  assert.ok(parseInt(the(".node, .node :is(a, button)", "scroll-margin-top")[0][1], 10) >= 40, "a jump to a card, or to a button in it, lands under the band");
+});
+
+test("a card's badge names each of the fifteen states in a short label, and the stages and the workers' rows keep their words", async () => {
+  const diff = "a".repeat(40), it = (id, status, o) => ({ ...item(id, status), ...o }), wait = { state: "working", at: ago(1), wait: "Allow push?" };
+  const items = [it("A", "todo"), it("B", "active", { hold: "until Friday" }), it("C", "active"), it("D", "ready", { reviewedDiff: diff, mergeApproved: diff }), it("E", "review"), it("F", "pr"), it("G", "walk"), it("H", "walk", { walkthrough: "H-w1" }),
+    it("I", "ready"), it("J", "pr", { walkPending: true }), it("K", "pr", { reviewPending: true }), it("L", "active"), it("M", "ready", { base: "feat/x" }), it("N", "merged"), it("O", "blocked"), it("P", "todo")];
+  const badges = { en: ["Waiting", "On hold", "Working", "Hub goes on", "In review", "PR open · CI", "Walkthrough", "Sent", "Merge OK?", "Read again", "Review again", "Needs input", "Ready", "Merged", "Blocked", "Working"],
+    ko: ["대기", "보류", "작업중", "허브진행", "리뷰중", "PR열림", "워크스루", "승인보냄", "병합대기", "재확인", "재리뷰", "입력대기", "병합준비", "병합됨", "막힘", "작업중"] };
+  const stages = { en: ["Waiting", "Working", "Review", "Walkthrough waiting", "PR open · CI", "Ready to merge", "Merged", "Blocked"], ko: ["대기", "작업 중", "독립 리뷰", "워크스루 대기", "PR 열림·CI", "병합 준비됨", "병합됨", "막힘"] };
+  for (const lang of ["en", "ko"]) {
+    const html = await draw({ lang, autonomy: "low", lanes: [{ name: "Lane", countsAsPr: true, items }], workers: [{ item: "D", tone: "support" }] }, { walkAsked: { H: { round: "H-w1" } }, workers: { L: wait }, discovered: { P: {} } });
+    assert.deepEqual(items.map(i => (nodeOf(html, i.id).match(/<svg [^>]*>.*?<\/svg>([^<]*)</) || [])[1]), badges[lang], lang);
+    assert.deepEqual([...html.matchAll(/<(?:div|span) class="lbl">([^<]*)</g)].map(m => m[1]), stages[lang], lang);
+    assert.match(html, lang === "en" ? /<span class="wn-say">Hub carries on</ : /<span class="wn-say">허브가 이어서 진행</);
+  }
+  for (const label of badges.ko) assert.ok(label.length <= 4, label);
+});
+
+test("the badge hangs from the card's line in the status colour, takes no height, and the id has that colour", () => {
+  assert.deepEqual([the(".node", "border-top"), the(".node > .st", "position"), the(".node > .st", "top"), the(".node > .st", "right"), the(".node > .st", "background"), the(".node .id", "color")].flat(),
+    ["3px solid var(--s)", "absolute", "-3px", "0", "var(--s)", "var(--s)"].map(v => ["", v]));
+  assert.deepEqual([the(".node > .st", "min-width"), the(".node > .st", "width"), the(".node > .st", "white-space")], [[["", "7em"]], [], [["", "nowrap"]]], "four letters fit, and a longer label widens it");
+  assert.deepEqual(RULES.filter(r => /\.k-(wait|stop|soon|ready)\b/.test(r.name)).map(r => r.prop).filter(p => p && p !== "--s"), [], "a card that waits or is stuck is drawn like the others");
+  const hex = v => v.startsWith("var(") ? hex(RULES.find(r => r.name === ":root" && r.prop === v.slice(4, -1)).value) : v, lum = v => hex(v).match(/\w\w/g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((a, x, k) => a + x * [.2126, .7152, .0722][k], 0);
+  const tones = RULES.filter(r => /^\.k-/.test(r.name) && r.prop === "--s").map(r => r.value);
+  assert.equal(tones.length, 6);
+  for (const tone of tones) assert.ok((lum(tone) + .05) / (lum("var(--on-solid)") + .05) >= 4.5, `the label reads on ${tone}`);
+  assert.ok(lum(tones.at(-1)) < lum("var(--text-3)"), "waiting is a darker grey than the page's quiet words");
+  assert.deepEqual([the(".node.chg", "animation"), the(".node.chg > .st", "animation")].flat(), ["m-line", "m-fill"].map(name => [MOTION, name + " var(--t4) var(--ease)"]), "a changed state");
+  assert.deepEqual(RULES.filter(r => /@keyframes m-(line|fill)$/.test(r.at) && r.prop).map(r => [r.name, r.value]), [["from", "var(--from)"], ["from", "var(--from)"]], "comes from the colour it had");
+  assert.deepEqual([the(".node .t", "padding-right"), the(".node .t", "padding-top")], [[["", "6.4em"], ["@media (max-width: 600px)", "0"]], [["@media (max-width: 600px)", "14px"]]], "a narrow title starts under the badge");
+});
+
+test("the PR number, the walkthrough and the task spec are three buttons in that order, each only where there is one", async () => {
+  const links = async (lang, o, workers = [worker("N1", "active")]) => (nodeOf(await draw({ lang, workers, lanes: [lane({ ...item("N1", "pr"), ...o })] }), "N1").match(/<div class="hd"><span class="id"><b>N1<\/b><\/span>(.*?)<\/div>(?:<\/div>)?<div class="bd">/) || [])[1];
+  const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`, pr = { pr: 7, prUrl: "https://example.com/7" }, walk = { walkthrough: "N1-w1" };
+  for (const [lang, w, s] of [["en", "Walkthrough", "Task spec"], ["ko", "워크스루", "작업명세"]]) {
+    const all = [a("https://example.com/7", "#7"), a("walkthrough.html?w=N1-w1#1", w.replace("kt", "k&shy;t")), a("specs/N1.md", s)], box = (...x) => `<div class="links">${x.join("")}`;
+    assert.equal(await links(lang, { ...pr, ...walk }), box(...all), lang);
+    assert.equal(await links(lang, walk), box(...all.slice(1)), "no PR");
+    assert.equal(await links(lang, { pr: BAD }, []), box(`<span>#${SAFE}</span>`), "a PR without an address, and no document");
+    assert.equal(await links(lang, {}, []), "", "nothing, and no empty box");
+  }
+  assert.ok(the(".node .links > *", "border").length && the(".node .links a:is(:hover, :focus-visible)", "color").length === 1);
+  assert.deepEqual(RULES.filter(r => /\.node .*\.(hd|id)\b.*\b(a|span)\b/.test(r.name) && !/sess|links/.test(r.name)), [], "no look of its own for the PR number");
+});
+
+test("the line of the checkpoints is coloured up to the reached point, and charges on to the next only while the card moves", async () => {
+  const rail = async (o, live) => railOf(nodeOf(await draw({ lanes: [lane({ ...item("N1", "active"), ...o })] }, live), "N1")), runs = { workers: { N1: { state: "working", at: ago(1) } } };
+  for (const [why, at, pace, o, live] of [["running", "4", "run", { phases: 5 }, runs], ["none reached yet", "0", "run", { phases: 0 }, runs], ["waits for its review", "3", "wait", { status: "review", phases: 4 }], ["on hold", "4", "", { phases: 5, hold: "until Friday" }, runs],
+    ["waiting to start", "0", "", { status: "todo", phases: 0 }], ["merged", "7", "", { status: "merged", phases: 6 }, runs]]) {
+    const [reached, points] = await rail(o, live);
+    assert.deepEqual([reached, (points.match(/<i class="(?:on )?(run|wait)">/) || ["", ""])[1]], [at, pace], why);
+  }
+  const from = ".rail:has(> :is(.run, .wait):not(:last-child))::before";
+  assert.match(the(".rail", "background").join(), /^,linear-gradient\(90deg, var\(--s\) calc\(var\(--at\) \/ 7 \* 100%\), var\(--line\) 0\) center \/ 100% 2px no-repeat$/);
+  assert.deepEqual([the(from, "height"), the(from, "background"), the(from, "transform")], [[["", "2px"]], [["", "var(--s)"]], [["", "scaleX(0)"]]], "as thick as the line, and not there until it moves");
+  const moves = RULES.filter(r => /\.rail(?!-)\b/.test(r.name) && !/::after/.test(r.name) && /^(animation|transition)/.test(r.prop));
+  assert.deepEqual([...new Set(moves.map(r => r.at))], [MOTION], "nothing moves for who asked for less motion");
+  assert.deepEqual([the(from, "animation"), the(".rail i:is(.run, .wait) + i", "animation"), the(".rail:has(> .wait)::before, .rail i.wait + i", "animation-duration")].flat().map(r => r[1].split(" ").slice(0, 2).join(" ")), ["t-run 2.2s", "c-lit 2.2s", "4.4s"], "slower on a card that waits");
+});
+
+test("each checkpoint names its step in a small slanted label over it, on a dark ground", async () => {
+  const steps = { en: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"], ko: ["시험 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"] };
+  for (const lang of ["en", "ko"]) for (const status of ["active", "merged"])
+    assert.deepEqual([...railOf(nodeOf(await draw({ lang, lanes: [lane(item("N1", status))] }), "N1"))[1].matchAll(/<i class="[^"]*">(?:<svg .*?<\/svg>)?<span>(.*?)<\/span><\/i>/g)].map(m => m[1]), steps[lang], `${lang} ${status}`);
+  assert.deepEqual([the(".rail i > span", "opacity"), the(".rail i:hover > span", "opacity"), the(".rail i > span", "background"), the(".rail i:hover > span", "transform"), the(".rail i > span", "pointer-events")].flat().map(r => r[1]), ["0", "1", "var(--idle-bg)", "rotate(-32deg)", "none"]);
+  assert.match(the(".rail i > span", "bottom").join(), /100%/, "over the point, where the pointer does not cover it");
 });
 
 test("a hub that wrote nothing for 30 minutes while a worker works keeps the header's amber mark on its words", async () => {
@@ -556,6 +653,7 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes[^\n]*\n  - [^\n]*for 10 minutes[^\n]*asks you once[^\n]*"hub: overdue"[^\n]*again only when the items that come next change, also because one of them started, or when one they wait for is merged or ready\./);
   assert.match(fs.readFileSync(path.join(HUB, "references", "start.md"), "utf8"), /\n6\. \*\*Start items that can start\*\*[^]*?\n   The `ext` of each item you do not start says what it waits for: \[splitting\.md\]\(splitting\.md\), "A free place"\.\n[^]*?\n## The work plan/, "read whenever a place gets free");
   assert.match(rowOf("**Your session does not answer**"), /first to-do.*\| `hubSession` in `live\.js` \| nothing: /, "no row for its to-do");
+  assert.match(rowOf("**Flow**"), /`flowSummary`.*a band for each lane.*how many of its PRs are merged.*stays at the top.*badge.*PR link, walkthrough and task spec/);
   const skill = fs.readFileSync(path.join(HUB, "SKILL.md"), "utf8");
   assert.match(skill, /\n- When you do not answer .*first to-do.*one macOS notification/, "what the developer sees then");
   assert.match(skill, /"hub not updated", and once it is 3 minutes old the HUB card names it \(a banner does where the page does not know what your session does\)/);

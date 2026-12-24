@@ -111,12 +111,9 @@ ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
 .opt.rec { border-color: var(--clay-strong); background: var(--clay-bg); }
 .node:target { outline: 3px solid var(--clay); outline-offset: 2px; }
 /* The ticket stub holds the item ID and all available source links. */
-.lane { margin-bottom: 10px; }
-.lane-h { font-size: 13px; margin-bottom: 8px; font-weight: 800; }
 .node .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
 .node .foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 2px; font-size: 13px; line-height: 1.45; color: var(--text-3); }
 .node a { color: var(--text-2); text-decoration-color: var(--line); }
-.node .hd a { text-decoration-color: currentColor; }
 .node a:hover { color: var(--clay-strong); text-decoration-color: currentColor; }
 .node .now { margin-top: 8px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .now .pill { margin-bottom: 4px; }
@@ -255,39 +252,43 @@ li.dec > div:only-child { grid-column: 1 / -1; } li.dec b { color: var(--text); 
 li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 600; }
 li.logrow { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0 12px; align-items: baseline; color: var(--text-2); }
 li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: center; }
-.flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(330px,100%),1fr)); gap: 12px; }
-/* a card names its state in a band across its top. Each kind has its own colour, icon, and fill, so none rests on colour
-   alone: filled moves or waits for someone now, outlined is still to come, striped is stuck. */
-.k-you, .k-soon { --s: var(--bad); } .k-work { --s: var(--clay); } .k-check { --s: var(--check); } .k-done, .k-ready { --s: var(--good); } .k-stop { --s: var(--stop); } .k-wait { --s: var(--text-3); }
-.st { display: flex; align-items: center; gap: 7px; background: var(--s); color: var(--on-solid); font-weight: 800; line-height: 1.35; }
-.st svg { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 4; }
-.k-stop .st { background: repeating-linear-gradient(-45deg, var(--stop) 0 9px, #ff7a6c 9px 18px); }
-:is(.k-soon,.k-ready) .st { background: none; color: var(--s); box-shadow: inset 0 0 0 2px var(--s); }
-.k-wait .st { background: var(--idle-bg); color: var(--text-2); }
-.node { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); grid-template-rows: auto auto 1fr; max-width: none; min-width: 0; padding: 0; background: var(--card); }
-.node.k-wait { background: none; outline: 1px dashed var(--perf); outline-offset: -1px; }
-.node > .st { grid-column: 1 / -1; padding: 7px 12px; font-size: 13px; flex-wrap: wrap; }
-.node .hd { grid-row: 2 / 4; text-align: center; padding: 14px 4px; border-right: 1px dashed var(--perf); }
-.node .id { display: block; font: bold var(--id)/1 var(--display); }
+/* The development flow: its order as a headline, then a band for each lane with the lane's cards under it. The band stays under the one-line bar while
+   its own cards pass, and the next lane's pushes it out. */
+:root { --still: #7d8077; }
+.lane-h { margin-bottom: var(--gap); font: 800 clamp(18px, 2.4vw, 22px)/1.3 var(--sans); letter-spacing: -.02em; } .lane-h span { display: inline-block; } .lane-h i { margin: 0 .5em 0 .2em; color: var(--clay); font-style: normal; font-weight: 400; }
+.lane { margin-bottom: 22px; } .lane:last-child { margin-bottom: 0; } .flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.lane-t { position: sticky; top: var(--bar); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 9px 14px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 -10px 0 var(--bg); }
+.lane-t b { font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: .01em; } .lane-t > span { color: var(--text-3); font-size: 13px; font-weight: 700; } .lane-t .load i { box-shadow: inset 0 0 0 1.5px var(--text-3); } .lane-t .load i.on { background: var(--gh-ink); box-shadow: none; }
+.node, .node :is(a, button) { scroll-margin-top: 64px; } /* a jump lands below the band */
+/* a card has a line in the colour of its state across its top, and the badge that names the state hangs from the right end of that line. Each kind has
+   its own icon beside the colour. */
+.k-you, .k-soon { --s: var(--bad); } .k-work { --s: var(--clay); } .k-check { --s: var(--check); } .k-done, .k-ready { --s: var(--good); } .k-stop { --s: var(--stop); } .k-wait { --s: var(--still); }
+.st svg { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.node { position: relative; display: grid; grid-template-columns: var(--col) minmax(0, 1fr); grid-template-rows: auto 1fr; min-width: 0; border-top: 3px solid var(--s); background: var(--card); }
+.node .hd { grid-row: 1 / 3; text-align: center; padding: 14px 2px; border-right: 1px dashed var(--perf); }
+.node .id { display: block; font: bold var(--id)/1 var(--display); color: var(--s); }
 .node .id b { display: inline-block; font: inherit; line-height: var(--id); white-space: nowrap; } /* fitIds shrinks one that is wider than its column, as in the to-do list */
-.node .hd a, .node .id span { display: block; font: 600 12px/1.5 var(--sans); padding: 4px 0; color: var(--text); }
-.node .hd a:hover, .node .hd a:focus-visible { color: var(--clay); }
 /* the id and the title open the worker's session: they look as they do without one until the pointer is on them. What a press does, or why it failed, stands over the id and after the title */
 .node :is(.id, .t) .sess { position: relative; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit; text-decoration: none; cursor: pointer; } .node .sess:disabled { cursor: default; }
 .node .sess:is(:hover, :focus-visible) { color: var(--clay); } .node .id .sess { display: block; width: 100%; } .node .t .sess:hover { text-decoration: underline; text-underline-offset: 4px; }
 .node .id .sess::after { content: attr(data-tip); position: absolute; left: 50%; top: -11px; transform: translateX(-50%); font: 700 10px/1 var(--sans); letter-spacing: 0; color: var(--clay); white-space: nowrap; opacity: 0; } .node .id .sess:is(:hover, :focus-visible, :disabled)::after { opacity: 1; }
 .node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
 .node .links { display: grid; gap: 6px; border-top: 1px dashed var(--perf); margin-top: 8px; padding: 10px 1px 0; }
-.node .links a { padding: .125rem 1px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); font-size: min(12px, calc(var(--col) * .19)); letter-spacing: -.03em; line-height: 1.4; text-decoration: none; } .node .links a:hover, .node .links a:focus-visible { color: var(--clay); border-color: currentColor; }
+.node .links > * { padding: .125rem 0; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--text-2); font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; } .node .links a:is(:hover, :focus-visible) { color: var(--clay); border-color: currentColor; }
 .node .bd { min-width: 0; padding: 12px var(--pad); }
-.node .t { font-size: 17px; font-weight: 800; line-height: 1.4; }
+.node .t { padding-right: 6.4em; font-size: 17px; font-weight: 800; line-height: 1.4; } @media (max-width: 600px) { .node .t { padding-top: 14px; padding-right: 0; } } /* narrow: under the badge, over the whole width */
 .node .foot { margin: 0 var(--pad) 12px; align-self: start; }
-.rail { display: flex; align-items: center; margin: 12px 0; max-width: 220px; }
+/* the checkpoints, on a line in the state's colour up to the one reached (--at, from 0). While the card moves, the line goes on to the next one and tints it. */
+.rail { position: relative; display: flex; align-items: center; margin: 12px 0; max-width: 220px; background: linear-gradient(90deg, var(--s) calc(var(--at) / 7 * 100%), var(--line) 0) center / 100% 2px no-repeat; }
+.rail:has(> :is(.run, .wait):not(:last-child))::before { content: ""; position: absolute; left: calc(8px + (100% - 8px) * var(--at) / 7); width: calc((100% - 64px) / 7); height: 2px; background: var(--s); transform: scaleX(0); transform-origin: left; }
 .rail i { --d: var(--s); position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--perf); }
 .rail i.on { background: var(--s); }
 .rail i.fin { display: grid; place-items: center; width: 20px; height: 20px; margin-block: -6px; } .rail i.fin svg { width: 14px; height: 14px; fill: none; stroke: var(--on-solid); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .rail i + i { margin-left: auto; }
-.rail { background: linear-gradient(var(--line),var(--line)) center / 100% 1px no-repeat; }
+/* a checkpoint names its step under the pointer, over the point, where the pointer does not cover it */
+.rail i::before { content: ""; position: absolute; inset: -8px; }
+.rail i > span { position: absolute; z-index: 3; left: 100%; bottom: calc(100% + 4px); padding: 1px 5px; border-radius: var(--r-ctl); background: var(--idle-bg); box-shadow: 0 0 0 1px var(--perf); color: var(--text); font: 600 10px/1.4 var(--sans); white-space: nowrap; transform: rotate(-32deg) scale(.6); transform-origin: left bottom; opacity: 0; pointer-events: none; }
+.rail i:hover > span { transform: rotate(-32deg); opacity: 1; }
 .tablewrap table { min-width: 0; }
 .tablewrap th, .tablewrap td { padding: 7px 4px; border-bottom: 1px solid var(--line); min-width: 42px; }
 .box { border-radius: 50%; width: 18px; height: 18px; border-width: 1px; }
@@ -305,7 +306,6 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: cente
 :not(.sec) + .sec { margin-top: 16px; }
 ol.todo { margin: 0; gap: var(--gap); }
 .wn-h { margin: 0 0 8px; }
-.flow { gap: var(--gap); } .lane { margin-bottom: var(--gap); } .lane:last-child { margin-bottom: 0; } .lane-h { margin-bottom: var(--gap); }
 .sec-b > ul.items:first-child > li:first-child { padding-top: 0; } .sec-b > ul.items:last-child > li:last-child { padding-bottom: 0; }
 .fold { margin-top: var(--gap); }
 /* Scrollbars: the native ones are hidden, so none takes room. A thin thumb floats over whatever scrolls, shows while that
@@ -328,9 +328,7 @@ main { padding-bottom: 84px; }
 #toTop:hover { background: var(--soft); } #toTop:hover .edge + svg { transform: translateY(-2px); }
 @media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
 /* A card's band: the lane's name leads, and the state stands at the right with its icon. */
-.node > .st { padding: 8px var(--pad); gap: 6px 12px; }
-.st .ln { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
-.st .sk { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+/* With the lanes as bands, the cards of a lane share one band (.lane-t), and the state hangs on each card as a badge (.node > .st). */
 /* The section icons move, slowly and in a loop, each as what it stands for: a mark is drawn, bars rise and fall, a second
    agent comes and goes, a branch grows, the cells of the table are visited in turn, a clock's hand turns. */
 .rail-h svg { overflow: visible; } .rail-h .i-cell { fill: currentColor; stroke: none; opacity: .32; animation: i-cell 7.2s steps(1) infinite; }
@@ -441,10 +439,8 @@ ul.decs .dq { font-size: 13px; line-height: 1.5; color: var(--text-2); }
 ul.decs .da { position: relative; margin-top: 4px; padding-left: 20px; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--text); }
 ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--clay); }
 /* A state tints its surface and is written in its colour: a filled block of colour would stand above the titles beside it. */
-.node > .st { background: color-mix(in srgb, var(--s) 16%, var(--card)); color: var(--text); box-shadow: inset 0 2px 0 var(--s); } .node > .st .sk { color: var(--s); }
-.k-stop > .st { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--stop) 30%, var(--card)) 0 9px, color-mix(in srgb, var(--stop) 14%, var(--card)) 9px 18px); }
-:is(.k-soon,.k-ready) > .st { background: none; box-shadow: inset 0 0 0 1px var(--s); }
-.k-wait > .st { background: var(--idle-bg); box-shadow: none; } .k-wait > .st .sk { color: var(--text-2); }
+/* A badge is filled all the same: it is small, and hangs from the line of its card, beside no title. */
+.node > .st { position: absolute; top: -3px; right: 0; min-width: 7em; padding: 5px 10px 4px; background: var(--s); color: var(--on-solid); font: 600 12px/1.3 var(--sans); white-space: nowrap; } .st .sk { display: flex; align-items: center; justify-content: center; gap: 5px; }
 /* A newer version of this skill, in the page's header beside its own (live.js update): a mark that asks to be pressed, and behind it what an update does, with its one button. */
 #vera-update { position: relative; }
 .up-b { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--clay); border-radius: var(--r-ctl); background: none; color: var(--clay); font: inherit; letter-spacing: inherit; text-transform: uppercase; white-space: nowrap; padding: 5px 8px; cursor: pointer; }
@@ -479,10 +475,14 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
   @keyframes t-run { 65%, 85% { transform: none; opacity: 1; } to { transform: none; opacity: 0; } } @keyframes t-lit { 60% { opacity: 0; } 68%, 85% { opacity: 1; } }
   /* a quantity grows from what it was */
   .prog > span, .mprog > span { transition: width var(--t4) var(--ease); }
-  /* a card whose state changed: its band comes from the colour it had, a light passes over it once, and the checkpoints it passed fill in turn */
-  .node > .st { position: relative; overflow: hidden; }
-  .node.chg > .st { animation: m-band var(--t4) var(--ease); }
-  .node.chg > .st::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--s) 40%, transparent), transparent); transform: translateX(-100%); animation: m-sweep 700ms var(--ease); }
+  /* a card whose state changed: its line and its badge come from the colour it had, a light passes over the badge once, and the checkpoints it passed fill in turn */
+  .node > .st { overflow: hidden; }
+  .node.chg { animation: m-line var(--t4) var(--ease); } .node.chg > .st { animation: m-fill var(--t4) var(--ease); }
+  @keyframes m-line { from { border-color: var(--from); } } @keyframes m-fill { from { background: var(--from); } }
+  .node.chg > .st::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .5), transparent); transform: translateX(-100%); animation: m-sweep 700ms var(--ease); }
+  .rail:has(> :is(.run, .wait):not(:last-child))::before { animation: t-run 2.2s cubic-bezier(.3, 0, .2, 1) infinite; } .rail i:is(.run, .wait) + i { animation: c-lit 2.2s linear infinite; } .rail:has(> .wait)::before, .rail i.wait + i { animation-duration: 4.4s; }
+  @keyframes c-lit { 60% { background: var(--perf); } 68%, 85% { background: color-mix(in srgb, var(--s) 45%, var(--perf)); } }
+  .rail i > span { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); }
   .node.chg .sk { animation: m-rise var(--t3) var(--ease); }
   /* the header's line: the mark of the item in progress beats, as that of an agent at work does */
   .hnow .dot:not(.rest)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--good); animation: wn-ping 1.6s var(--ease) infinite; }
@@ -539,13 +539,14 @@ const L10N = {
     toTop: "맨 위로",
     phases: ["시험 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
     st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
+    badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
     stage: { todo: "대기", active: "작업 중", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
     msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
     hnNow: "지금", hnNext: "다음", hnAfter: id => `${id} 다음에 시작`, hnNone: "대기 중인 항목 없음", hnLoad: "동시 작업",
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
     onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
     waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
-    walkLink: "워크스루", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
+    walkLink: "워크스루", openPr: "PR 열기", specLink: "작업명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
     justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
     waitReason: r => `입력 대기: ${r}`, wait: "입력 대기", waitMin: m => `입력 대기 ${m}분`,
     ansExplain: "잘 모르겠음. 더 자세히 쉽게 설명해줘",
@@ -595,6 +596,7 @@ const L10N = {
     toTop: "Back to top",
     phases: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"],
     st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
+    badge: { todo: "Waiting", hold: "On hold", active: "Working", hub: "Hub goes on", review: "In review", pr: "PR open · CI", walk: "Walkthrough", sent: "Sent", merge: "Merge OK?", reread: "Read again", rereview: "Review again", input: "Needs input", ready: "Ready", merged: "Merged", blocked: "Blocked" },
     stage: { todo: "Waiting", active: "Working", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
     msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
     hnNow: "Now", hnNext: "Next", hnAfter: id => `after ${id}`, hnNone: "Nothing else waits", hnLoad: "Workers",
@@ -676,8 +678,9 @@ const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i
 const asked = i => { const a = L && L.walkAsked && Object.hasOwn(L.walkAsked, i.id) && L.walkAsked[i.id]; return !!a && i.status === "walk" && typeof a.round === "string" && a.round === i.walkthrough && !hubLed(i); };
 // The developer's words of a hold, and how to lift it. A blocked item stays "Blocked": how to unblock it is still theirs to say.
 const held = i => T.heldHow(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
-const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch"] : hubLed(i) ? [T.hubGoes, "clay"] : asked(i) ? [T.walkAsked, "bad"] : waitsApproval(i) ? [T.waitsMerge, "bad"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad"]
-  : ST[i.status] ? [T.st[i.status], ST[i.status]] : [T.st.todo, ST.todo];
+// [what the state is called, its tone, its key in T.badge]
+const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch", "hold"] : hubLed(i) ? [T.hubGoes, "clay", "hub"] : asked(i) ? [T.walkAsked, "bad", "sent"] : waitsApproval(i) ? [T.waitsMerge, "bad", "merge"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad", "reread"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad", "rereview"]
+  : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
 const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
 // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
 const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
@@ -695,7 +698,7 @@ const openSession = (id, sw, cls, body, name) => {
   return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="${cls}" data-focus="${id}" title="${T.openTip.orca}"${says}>${body}</button>` : "";
 };
 let CARDS = new Set(); // ids that have a card on the page
-// The kind of state a card's band shows. mine: the item is an approval on the developer's to-do list. soon: a walkthrough or
+// The kind of state a card's badge shows. mine: the item is an approval on the developer's to-do list. soon: a walkthrough or
 // a review that is still to come. ready: ready, and it waits for another item (a stacked PR).
 const kindOf = (i, mine) => i.status === "merged" ? "done" : i.status === "blocked" ? "stop" : hubLed(i) ? "work" : mine ? "you" : i.hold ? "wait"
   : i.status === "walk" || i.walkPending || (i.reviewPending && i.status !== "review") || waitsApproval(i) ? "soon"
@@ -704,7 +707,7 @@ const doneMark = '<path d="M3 13l6 6L21 5"/>', solid = 'fill="currentColor" stro
 const KIND = { work: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>', check: '<circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L22 22"/>',
   you: `<circle cx="12" cy="7" r="5.5" ${solid}/><path d="M2 23a10 9 0 0 1 20 0z" ${solid}/>`, soon: '<circle cx="12" cy="7" r="4.5"/><path d="M3 22a9 8 0 0 1 18 0"/>',
   done: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>', ready: doneMark, stop: '<path d="M4 4l16 16M20 4L4 20"/>', wait: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>' };
-const stateBand = (kind, label, lane) => `<div class="st">${lane ? `<span class="ln">${esc(lane)}</span>` : ""}<span class="sk"><svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>${label}</span></div>`;
+const badge = (kind, label) => `<div class="st"><span class="sk"><svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>${label}</span></div>`;
 // live.js answers: the sync takes the developer's answers to the to-dos (sync.cjs, POST /answer) and lists the ones the hub
 // has not handled. Null when no sync offers it: the rows then read as they do without it.
 const answerAt = () => { const f = L && L.walk; return f && Array.isArray(L.answers) && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
@@ -970,20 +973,21 @@ function render() {
   // A worker that started before the hub recorded it works, as on the stage track; one at a prompt waits for the developer.
   const bandOf = i => {
     const atPrompt = i.status !== "merged" && waiting.some(([id]) => id === String(i.id));
-    return atPrompt ? ["you", T.waitsInput] : i.status === "todo" && NEW[i.id] ? ["work", T.st.active] : [kindOf(i, ACT.has(i)), statusOf(i)[0]];
+    return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
   };
-  const node = (i, lane) => {
+  const node = i => {
     const [kind, label] = bandOf(i);
     const risks = (i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("");
-    const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
+    // &shy;: the first column is narrower than the English word, which then breaks between its two parts
+    const links = [prLink(i), walkLink(i).replace("Walkt", "Walk&shy;t"), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
     const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
     const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
-    const done = i.status === "merged", at = Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
-    const rail = Array.from({ length: 8 }, (_, k) => done && k === 7 ? `<i class="on fin">${check}</i>` : `<i class="${[done || k < i.phases ? "on" : "", k === at ? pace : ""].filter(Boolean).join(" ")}"></i>`).join("");
+    const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
+    const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
     const session = (body, name) => openSession(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
     const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
-    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${stateBand(kind, label, lane)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))} ${prLink(i)}</span>${docs ? `<div class="links">${docs}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
+    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
   const cellOf = (i, k) => {
@@ -1008,6 +1012,7 @@ function render() {
     const works = here.length && ["active", "review", "pr"].includes(k);
     return `<div class="stage t-${k}${here.length ? "" : " zero"}${you ? " you" : ""}${works ? " at-work" : ""}" role="listitem" style="--at: ${at + 1}"><i class="stn" aria-hidden="true"></i><b class="n">${here.length}</b><div class="what"><span class="lbl">${name}</span><span class="ids">${here.map(chip).join("")}</span></div></div>${works ? `<i class="beam t-${k}" aria-hidden="true" style="--at: ${at + 1}"></i>` : ""}`;
   }).join("")}</div>`;
+  const steps = String(S.flowSummary || "").split(/\s*(?:→|->)\s*/).filter(Boolean); // the order of the work, as the hub wrote it with arrows
   const know = list(S.summary).slice(0, 3);
   const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="did">${d.id ? esc(d.id) : ""}</span><div class="db">${st === "answered" ? "" : `<span class="pill ${DEC[st]}">${T.dec[st]}</span>`}<div class="dq">${esc(d.text)}</div>${d.answer ? `<div class="da">${esc(d.answer)}</div>` : ""}</div></li>`; };
   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
@@ -1155,8 +1160,8 @@ ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
 ${track}`)}
 ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
-${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
-  ${S.lanes.map(l => `<div class="lane"><div class="flow">${l.items.map(i => node(i, l.name)).join("")}</div></div>`).join("")}`)}
+${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
+  ${S.lanes.filter(l => l.items.length).map(l => `<div class="lane"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span></div><div class="flow">${l.items.map(node).join("")}</div></div>`).join("")}`)}
 ${sec("check", T.checkH, `<div class="tablewrap"><table>
     <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody>
