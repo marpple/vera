@@ -915,6 +915,8 @@ const shown = spec => {
 };
 const listed = (file, re) => [...read(...file).match(re)[1].matchAll(/`([^`]+)`/g)].map(m => m[1]);
 const RESUME = listed(["SKILL.md"], /Otherwise copy ([^\n]*?) from `templates\/` again/), BUILD = listed(["references", "start.md"], /\*\*Build the folder\.\*\*[^\n]*?[Cc]opy ([^\n]*?) from (?:this skill's )?`templates\/`/);
+const put = (dir, names) => { for (const f of names) fs.copyFileSync(path.join(HUB, "templates", f), path.join(dir, f)); };
+const putOld = dir => { for (const f of shown(`${V0_20_0}:skills/hub/templates/`).split("\n").slice(2).filter(Boolean)) fs.writeFileSync(path.join(dir, f), shown(`${V0_20_0}:skills/hub/templates/${f}`)); };
 const oldWalk = (item, spec) => ({ item, round: 1, title: `${item} title`, owner: "Alex", worker: "W", date: "2026-11-09", head: "d4e5f6a", base: "main", baseSha: "a1b2c3d", branch: "b", kind: "behaviour",
   purpose: { why: "Nights are loud.", after: "Nights are quiet.", spec: [{ id: "S1", text: spec }] }, map: { layers: ["app"], nodes: [{ id: "a", label: "rules", layer: "app", file: "rules.js", state: "new" }], links: [] },
   flow: [{ title: "Reads the hour", file: "rules.js", line: 1, code: "const h = hour();", note: "Local time." }], tests: [{ spec: "S1", test: "night at 23", file: "rules.test.js", line: 5, asserts: "true", red: "false !== true" }],
@@ -922,16 +924,15 @@ const oldWalk = (item, spec) => ({ item, round: 1, title: `${item} title`, owner
 for (const [name, old] of [["a hub folder of version 0.20.0, resumed on this one", true], ["a new hub folder", false]]) test(`${name}: both pages draw, keep the approvals, and take an answer`, async t => {
   let before;
   const h = await hub(t, null, undefined, dir => {
-    const put = names => { for (const f of names) fs.copyFileSync(path.join(HUB, "templates", f), path.join(dir, f)); }, at = path.join(dir, "state.js");
-    if (old) for (const f of shown(`${V0_20_0}:skills/hub/templates/`).split("\n").slice(2).filter(Boolean)) fs.writeFileSync(path.join(dir, f), shown(`${V0_20_0}:skills/hub/templates/${f}`));
-    else put(BUILD);
+    const at = path.join(dir, "state.js");
+    if (old) putOld(dir); else put(dir, BUILD);
     // As a hub edits it: N1's merge was approved, and N2's walkthrough waits for the developer.
     before = fs.readFileSync(at, "utf8").replace('walkApproved: "N1-w1" }', 'walkApproved: "N1-w1", mergeApproved: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" }')
       .replace('status: "active", phases: 2,', 'status: "walk", phases: 4, walkthrough: "N2-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a",');
     fs.writeFileSync(at, before);
     fs.mkdirSync(path.join(dir, "walkthroughs"));
     for (const [id, spec] of [["N1", "The choice is stored."], ["N2", "Night is 22-06."]]) fs.writeFileSync(path.join(dir, "walkthroughs", `${id}-w1.js`), `window.HUB_WALK = ${JSON.stringify(oldWalk(id, spec))};\n`);
-    if (old) put(RESUME);
+    if (old) put(dir, RESUME);
   });
   await until("the dashboard's button", () => h.live()?.walkReady?.length);
   const dash = await openPage(h, "dashboard.html"), card = id => dash.parts.app.innerHTML.split('<div class="node ').find(c => c.includes(`id="i-${id}"`));
@@ -949,4 +950,34 @@ for (const [name, old] of [["a hub folder of version 0.20.0, resumed on this one
   assert.deepStrictEqual(h.feedback().map(a => [a.kind || a.action, a.ref || a.round, a.option]), [["proceed", "N2-w1", undefined], ["decision", "Q1", "Off by default"]]);
   assert.ok(fs.existsSync(path.join(h.dir, "highlight.min.js")), "what colours the code came with the pages");
   assert.strictEqual(fs.readFileSync(path.join(h.dir, "state.js"), "utf8"), before, "state.js is the hub's alone");
+});
+
+// Version 0.20.0 had no `chat`: it kept a stop-list hit as an open decision without it, or in `ask` or `needs` alone.
+// The second case marks each as the resume's step says, when SKILL.md has that step before the copy of the new pages.
+const [MARKS = ""] = read("SKILL.md").match(/\n   - Stop-list steps[^\n]*`chat`[^\n]*(?=\n   - No `v: 2`)/) || [];
+for (const marked of [false, true]) test(`a stop-list step version 0.20.0 asked about, ${marked ? "marked on the resume: only the chat answers it" : "not marked: the new page takes a click, or does not show it"}`, async t => {
+  const HIT = "Run N1's migration? It drops the column quiet_hours for good.", PAY = "Buy the SMS plan for N4?", LOGIN = "Log in to the SMS console.", moved = marked && MARKS.includes("`needs`"), asks = `options: ["Run it", "Do not run it"], items:`;
+  const h = await hub(t, null, undefined, dir => {
+    const at = path.join(dir, "state.js"), secret = `{ id: "Q2", status: "open", text: "Run gh secret set NOTIFY_KEY? N2 signs with it.", ${asks} ["N2"]`;
+    putOld(dir);
+    fs.writeFileSync(at, fs.readFileSync(at, "utf8").replace('autonomy: "low"', 'autonomy: "high"').replace(/\n  ask: "[^"]*"/, () => `\n  ask: ${JSON.stringify(HIT)}`).replace("\n  needs: []", `\n  needs: ${JSON.stringify([!moved && PAY, (!moved || MARKS.includes("is no hit and stays")) && LOGIN].filter(Boolean).map(text => ({ text })))}`)
+      .replace("\n  decisions: [", m => `${m} ${secret}${marked && MARKS ? `, chat: "secrets" }, { id: "Q3", status: "open", text: "${HIT}", ${asks} ["N1"], chat: "data"` : ""}${moved ? ` }, { id: "Q4", status: "open", text: "${PAY}", ${asks} ["N4"], chat: "money"` : ""} },`));
+    put(dir, RESUME);
+  });
+  const page = await openPage(h, "dashboard.html"), click = ref => h.post({ kind: "decision", ref, option: ref === "Q1" ? "On by default" : "Run it" }).then(x => [x.status, x.body.why]);
+  assert.match(page.row("Q1"), /data-opt="0"/, "an ordinary decision has its buttons");
+  for (const [ref, status] of [[PAY, marked ? 409 : 201], [LOGIN, 201]]) assert.strictEqual((await h.post({ kind: "need", ref })).status, status, `Done on the needs row: ${ref}`);
+  if (!marked) {
+    assert.match(page.row("Q2"), /data-opt="0"/);
+    assert.strictEqual((await click("Q2"))[0], 201);
+    return assert.ok(!page.parts.app.innerHTML.includes("quiet_hours"), "the page draws ask only while no to-do stands");
+  }
+  for (const [ref, text] of [["Q2", "NOTIFY_KEY"], ["Q3", "quiet_hours"], ["Q4", "SMS plan"]]) {
+    assert.ok(page.row(ref).includes(text), `${ref} is on the page`);
+    assert.doesNotMatch(page.row(ref), /data-ans=/, `${ref} has no button`);
+    assert.match(page.row(ref), /This one has no button\. Answer it in the hub chat\./);
+    assert.deepStrictEqual(await click(ref), [409, "gone"]);
+  }
+  assert.strictEqual((await click("Q1"))[0], 201);
+  assert.match(execFileSync(process.execPath, [path.join(HUB, "scripts", "statecheck.cjs"), h.dir, "--resume"], { encoding: "utf8" }), /^ok:(?![\s\S]*warn:)/);
 });

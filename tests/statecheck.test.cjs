@@ -551,7 +551,8 @@ test("the Resume step passes --resume on every run until one prints ok:, and say
   assert.ok(bullets[at - 1].startsWith("   - Run `node <this skill's folder>/scripts/trimlog.cjs <hub>` first"), bullets[at - 1]);
   assert.ok(bullets[at - 1].includes("Read `state.js` and `spec.md` once the check below printed `ok:`."), bullets[at - 1]);
   assert.ok(!bullets[at - 1].includes("No `v: 2`"), "state.js is read, and upgraded, before the check");
-  assert.ok(bullets[at + 1].startsWith("   - No `v: 2`, or no `hubWorktree`"), bullets[at + 1]);
+  assert.ok(bullets[at + 1].startsWith("   - Stop-list steps, before the next bullet"), bullets[at + 1]);
+  assert.ok(bullets[at + 2].startsWith("   - No `v: 2`, or no `hubWorktree`"), bullets[at + 2]);
   const bullet = bullets[at];
   assert.ok(bullet.startsWith(`   - Run \`${RUN} --resume\` ("Checking \`state.js\`" below), and never go on from a refused file.`), bullet);
   assert.ok(bullet.includes("Pass `--resume` on every run until one prints `ok:`, and on no other: it ends the copies' generation and prints every warning again."), bullet);
