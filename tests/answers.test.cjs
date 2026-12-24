@@ -1,7 +1,7 @@
 "use strict";
-// The Canary experiment that answers the dashboard's to-dos from the page: POST /answer on the packaged preview's
-// sync.cjs, the answers/ inbox the hub reads with --feedback and marks with --answered, and the buttons of the packaged
-// dashboard. Stable has none of it.
+// The answers to the dashboard's to-dos from the page: POST /answer on sync.cjs, the answers/ inbox the hub reads with
+// --feedback and marks with --answered, and the buttons of the dashboard. These cases run on Stable here, and on the
+// packaged Canary from answers-canary.test.cjs, a process of its own because they take a minute.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -13,25 +13,26 @@ const { spawn, execFileSync } = require("node:child_process");
 const { sleep, until, fakeOrca, fakeGh } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
-const SYNC = path.join(ROOT, "canary", "skills", "hub", "templates", "sync.cjs");
-const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
+const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
+const SYNC = path.join(HUB, "templates", "sync.cjs");
+const read = (...p) => fs.readFileSync(path.join(HUB, ...p), "utf8");
 
 const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "todo", phases: 0, base: "main", ...o });
 const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lanes: [{ name: "Lane", countsAsPr: true, items: o.items || [] }],
   workers: [], decisions: o.decisions || [], needs: o.needs || [], log: [], ...(o.top || {}) });
 
-// A hub folder with the preview's sync.cjs running in loop mode, and an `orca` on PATH that only records what it was asked.
-async function hub(t, s, mode) {
-  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-answers-")));
+// A hub folder with sync.cjs running in loop mode, and an `orca` on PATH that only records what it was asked.
+async function hub(t, s, mode, fill) {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-answers-")));
   const dir = path.join(top, "hub"), bin = path.join(top, "bin"), calls = path.join(top, "orca-calls"), refuse = path.join(top, "refuse");
   fs.mkdirSync(dir);
   fs.mkdirSync(bin);
   for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\nif [ "$2" = send ] && [ -f "${refuse}" ]; then echo "runtime unavailable" >&2; exit 1; fi\necho '{}'\n`, { mode: 0o755 });
   const orca = mode && fakeOrca(bin); // one that keeps receipts, in place of the one above
   if (orca) orca.mode(mode);
-  fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
+  if (fill) fill(dir); else fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const write = next => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(next)};\n`);
-  write(s);
+  if (s) write(s);
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", ...(mode === "hang" ? { VERA_WAKE_TIMEOUT_MS: "1000" } : {}) };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
   t.after(async () => {
@@ -63,7 +64,7 @@ async function hub(t, s, mode) {
 
 const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", ...o });
 
-// A packaged page's own script on a stand-in document, over the files and the sync of a hub of these tests. It holds what an
+// A page's own script on a stand-in document, over the files and the sync of a hub of these tests. It holds what an
 // answer needs: a click on a button, a text typed in a field, which holds the dashboard's redraw, and the page's next cycle.
 async function openPage(h, file, search = "", edit = x => x) {
   let busy = 0;
@@ -76,7 +77,8 @@ async function openPage(h, file, search = "", edit = x => x) {
     head: { appendChild: s => track(sleep(ctx.slow || 0)).then(() => { try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
   Object.assign(ctx, { window: ctx, document });
   vm.createContext(ctx);
-  vm.runInContext(edit(read("canary", "skills", "hub", "templates", file).match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
+  const own = path.join(h.dir, file), html = fs.existsSync(own) ? fs.readFileSync(own, "utf8") : read("templates", file);
+  vm.runInContext(edit(html.match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
   await settle();
   const fire = (type, sel, target) => { for (const fn of on[type]) fn({ type, preventDefault() {}, target: { closest: q => q === sel ? target : null } }); };
   const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<b>${id}</b><small>`)) || "";
@@ -443,7 +445,7 @@ for (const [mode, ids, kept, then] of [["lost", /^cccc+$/, 1], ["hang", /^cc+$/,
 
 // On the Claude app every wait ended at once for as long as one request was open, and each end is a turn of the hub.
 test("an open walkthrough request ends the wait once in a hub session, and a new one or a worker's message ends the next", { timeout: 60000 }, async t => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-wait-"))), worker = path.join(dir, "projects", "-w-n1"), waits = [];
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-wait-"))), worker = path.join(dir, "projects", "-w-n1"), waits = [];
   t.after(() => { for (const w of waits) w.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); });
   for (const d of [worker, path.join(dir, "walkthroughs"), path.join(dir, "walk-feedback")]) fs.mkdirSync(d, { recursive: true });
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
@@ -535,7 +537,7 @@ test("the work plan is approved by its first option, only as the page showed it,
   const items = [item("N1"), item("N2", { after: ["N1"] })], s = o => state({ items, decisions: [plan], ...o });
   const h = await hub(t, s());
   // planOf as the page has it: what the page shows and what the sync reads must give the same words.
-  const src = read("canary", "skills", "hub", "templates", "dashboard.html").match(/^const planOf = [^\n]*$/m)[0];
+  const src = read("templates", "dashboard.html").match(/^const planOf = [^\n]*$/m)[0];
   const planOf = vm.runInNewContext(`${src}; planOf`), shown = planOf(s());
   for (const body of [{ option: "Start with this plan" }, { option: "Start with this plan", plan: planOf(s({ items: [items[1], items[0]] })) }, { option: "Change the plan", plan: shown }])
     assert.deepStrictEqual(await h.post({ kind: "decision", ref: "PLAN", ...body }).then(x => [x.status, x.body.why]), [409, "changed"], JSON.stringify(body));
@@ -758,18 +760,17 @@ test("a need is marked done and a blocked item takes the developer's words", asy
   assert.match(h.run("--answered", need.id, blocked.id), /answered .*\nanswered /, "marking one that was retired meanwhile is fine");
 });
 
-test("the preview's dashboard has the answer controls in both locales, and Stable has none", () => {
-  const canary = read("canary", "skills", "hub", "templates", "dashboard.html"), stable = read("skills", "hub", "templates", "dashboard.html");
+test("the dashboard has the answer controls in both locales", () => {
+  const page = read("templates", "dashboard.html");
   const keys = ["ansOk", "onHold", "mergeChanged", "ansSay", "ansSayBlocked", "ansSayCode", "ansSend", "ansDone", "ansWalk", "ansMerge", "ansSent", "ansWait", "ansFail", "ansGone", "ansQuestions", "ansSaved", "ansLate", "decChat"];
-  assert.match(canary, /list\(L && L\.walkReady\)\.includes\(i\.id\) \? answer\("walk"/);
-  assert.match(canary, /optsOf\(d\)\.map\(o => `<span class="opt chat">/, "an option without a button never looks like one");
-  for (const k of keys) assert.strictEqual(canary.split(`${k}:`).length - 1, 2, `${k} in ko and en`);
-  assert.match(canary, /\/answer`/);
+  assert.match(page, /list\(L && L\.walkReady\)\.includes\(i\.id\) \? answer\("walk"/);
+  assert.match(page, /optsOf\(d\)\.map\(o => `<span class="opt chat">/, "an option without a button never looks like one");
+  for (const k of keys) assert.strictEqual(page.split(`${k}:`).length - 1, 2, `${k} in ko and en`);
+  assert.match(page, /\/answer`/);
   // Every to-do's id is drawn in one size: PLAN had a small text of its own beside Q1.
-  assert.doesNotMatch(canary, /\.stub\.long|stub\$\{/);
-  assert.match(canary, /<span class="stub"><b>\$\{/);
-  for (const text of [stable, read("skills", "hub", "templates", "sync.cjs")]) assert.doesNotMatch(text, /data-ans|\/answer|answers\//);
-  const walk = read("canary", "skills", "hub", "references", "walkthrough.md");
+  assert.doesNotMatch(page, /\.stub\.long|stub\$\{/);
+  assert.match(page, /<span class="stub"><b>\$\{/);
+  const walk = read("references", "walkthrough.md");
   assert.match(walk, /^## Answers from the pages$/m);
   assert.match(walk, /A click is the developer's answer, as binding as the same words typed in the chat, a merge approval included/);
   assert.match(walk, /carries `chat` with the step's name, `"data"`, `"money"`, or `"secrets"`[^\n]*No other decision carries it/);
@@ -777,22 +778,22 @@ test("the preview's dashboard has the answer controls in both locales, and Stabl
   assert.match(walk, /`decision` with a `ref` of `CODE-<item-id>` \(`very-low`\)/);
   assert.match(walk, /where it prints `pending:`, `closed:` or `held:` \(the page has no button while the item has a `hold`, so the click came after they lifted it\) with the answer's own `unit`, take `option` as their explicit chat approval/);
   assert.match(walk, /^- \*\*Its to-do had closed\.\*\* [^\n]*`closed`[^\n]*answered the same row again[^\n]*lists it once[^\n]*tell the developer which of the two you followed[^\n]*never take it as the approval of anything else/m);
-  const code = read("canary", "skills", "hub", "references", "code-review.md");
+  const code = read("references", "code-review.md");
   assert.match(code, /\*\*The number of the change\.\*\* Each time `start` prints `\(unit <n>\)`, here or below, write `unit: <n>` into the `CODE-<item-id>` decision before you show the change/);
   // After `changed:` the answer is about a change that is gone: it is marked, and the change there is now is shown.
   assert.match(code, /when it prints `approved:`, `pending:`, or `closed:`, run `node <hub>\/sync\.cjs --feedback` first: an answer to this decision whose `unit` is the one `read` printed is about this same change[^\n]*run no `start`[^\n]*After `changed:` run it too: an answer with that `unit` is about a change that is gone, so tell the developer, mark it [^\n]*, and run `start`\. Otherwise run `start` again/);
-  assert.match(read("canary", "skills", "hub", "references", "claude-app.md"), /^\| Exit 0 with `Walkthrough feedback: run sync\.cjs --feedback` or `Page answers: run sync\.cjs --feedback` \| Run it, handle what it lists [^\n]*then start the wait again\. \|$/m);
+  assert.match(read("references", "claude-app.md"), /^\| Exit 0 with `Walkthrough feedback: run sync\.cjs --feedback` or `Page answers: run sync\.cjs --feedback` \| Run it, handle what it lists [^\n]*then start the wait again\. \|$/m);
   // The step that asks for the merge says to note it, since a click counts as the answer to that message.
-  assert.match(read("canary", "skills", "hub", "references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
+  assert.match(read("references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
   assert.match(walk, /it never depends on your notes\. An item with a `hold` has no button, and neither has one whose PR GitHub reports as closed, conflicting, or failing\. A click counts when `mergeAsked` is the `head` it names/);
-  const page = read("canary", "skills", "hub", "templates", "walkthrough.html");
-  for (const k of [' merge:"', ' late:"', ' held:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(page.split(k).length - 1, 2, `${k} in ko and en`);
-  assert.match(page, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);
-  assert.match(read("canary", "skills", "hub", "SKILL.md"), /Do not use AskUserQuestion for them: its open menu holds your turn/);
+  const round = read("templates", "walkthrough.html");
+  for (const k of [' merge:"', ' late:"', ' held:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(round.split(k).length - 1, 2, `${k} in ko and en`);
+  assert.match(round, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);
+  assert.match(read("SKILL.md"), /Do not use AskUserQuestion for them: its open menu holds your turn/);
 });
 
 test("the walkthrough page offers the merge only while it still waits for the developer", () => {
-  const cond = read("canary", "skills", "hub", "templates", "walkthrough.html").match(/const canMerge = ([\s\S]*?);\n/)[1];
+  const cond = read("templates", "walkthrough.html").match(/const canMerge = ([\s\S]*?);\n/)[1];
   const can = (o = {}, level = "low") => new Function("i", "answers", "inbox", "id", `return ${cond}`.replace("onBase(i)", 'i.base === "main"'))(
     { status: "ready", base: "main", walkthrough: "N1-w1", walkApproved: "N1-w1", head: "d4e5f6a", mergeAsked: "d4e5f6a", reviewedDiff: "a".repeat(40), ...o }, [], { level }, "N1-w1");
   assert.strictEqual(can(), true);
@@ -808,7 +809,7 @@ test("the walkthrough page offers the merge only while it still waits for the de
   for (const level of ["very-low", "medium"]) assert.strictEqual(can({}, level), true, level);
   assert.strictEqual(can({}, "high"), false);
   // Between the two approvals the page has nothing to press, so it says what comes next and where.
-  const page = read("canary", "skills", "hub", "templates", "walkthrough.html"), next = page.match(/const between = ([\s\S]*?);\n/)[1];
+  const page = read("templates", "walkthrough.html"), next = page.match(/const between = ([\s\S]*?);\n/)[1];
   const between = (o, ready = false) => new Function("i", "inbox", "id", `return ${next}`.replace("onBase(i)", 'i.base === "main"'))({ base: "main", walkthrough: "N1-w1", walkApproved: "N1-w1", ...o }, { level: "low", ready }, "N1-w1");
   assert.deepStrictEqual(["walk", "active", "review", "pr", "ready", "merged"].map(status => between({ status })), [true, true, true, true, false, false]);
   assert.strictEqual(between({ status: "walk", walkApproved: undefined }, true), false);
@@ -830,14 +831,14 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
   const plan = { id: "PLAN", status: "open", text: "Start?" }, code = { id: "CODE-N1", status: "open", text: "Commit it?", options: [], items: ["N1"], unit: 1 };
   const s = state({ decisions: [plan, code], top: { autonomy: "very-low", lang: "en", title: "T", owner: "D", baseSha: "a", summary: [], refs: [], ask: "", updatedAt: "2026-12-23 10:00" },
     items: [item("N1", { status: "active" }), item("N2", { status: "walk", walkthrough: "N2-w1", reviewedDiff: "a".repeat(40), reviewHead: "abc1234" }), item("N3", { status: "ready", pr: 7, head: "d4e5f6a", walkthrough: "N3-w2", walkApproved: "N3-w1", ext: "Merging deploys <prod>" }), item("N4", { status: "ready", pr: 8, head: "e5f6a7b", hold: "until <Friday>" }), item("N5", { status: "walk", pr: 9, walkthrough: "N5-w2", reviewedDiff: "b".repeat(40) })] });
-  const planOf = vm.runInNewContext(`${read("canary", "skills", "hub", "templates", "dashboard.html").match(/^const planOf = [^\n]*$/m)[0]}; planOf`);
+  const planOf = vm.runInNewContext(`${read("templates", "dashboard.html").match(/^const planOf = [^\n]*$/m)[0]}; planOf`);
   const h = await hub(t, s);
   // The sync takes the approval of a decision that came without options, and only that word.
   assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N1", option: "Ship it", unit: 1 })).status, 409);
   assert.strictEqual((await h.post({ kind: "decision", ref: "CODE-N1", option: "Approve", unit: 1 })).status, 201);
   assert.strictEqual((await h.post({ kind: "decision", ref: "PLAN", option: "Approve", plan: planOf(s) })).status, 201);
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.stale, a.level]), [["CODE-N1", "Approve", undefined, "very-low"], ["PLAN", "Approve", undefined, "very-low"]]);
-  const page = read("canary", "skills", "hub", "templates", "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], drawn = async (lang, sent = []) => {
+  const page = read("templates", "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], drawn = async (lang, sent = []) => {
     const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, at = new Date().toISOString();
     const ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {}, matchMedia: () => ({ matches: true }), HUB_STATE: { ...s, lang } };
     ctx.window = ctx;
@@ -862,31 +863,30 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
 });
 
 // A hub in Codex marked an ordinary product question chat: true, and its row had no button (2026-12-23).
-test("the preview's statecheck.cjs names a to-do the page would show without its button, and Stable's does not", t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canary-statecheck-"));
+test("statecheck.cjs names a to-do the page would show without its button", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-statecheck-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const ready = item("N1", { status: "ready", phases: 7, pr: 41, head: "d4e5f6a", reviewPending: false, reviewedDiff: "a".repeat(40) });
-  const warns = (channel, s) => {
+  const warns = s => {
     fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ updatedAt: "2026-12-23 10:00", ...s })};\n`);
-    return execFileSync(process.execPath, [path.join(ROOT, channel, "skills", "hub", "scripts", "statecheck.cjs"), dir, "--resume"], { encoding: "utf8" }).split("\n").filter(l => l.startsWith("warn:")).map(l => l.split(": ").slice(1, 3).join(": "));
+    return execFileSync(process.execPath, [path.join(HUB, "scripts", "statecheck.cjs"), dir, "--resume"], { encoding: "utf8" }).split("\n").filter(l => l.startsWith("warn:")).map(l => l.split(": ").slice(1, 3).join(": "));
   };
   const waits = ["N1: it waits for the merge approval, and mergeAsked is not its head"];
   for (const [base, baseBranch, says] of [["develop", "develop", waits], ["main", "develop", []], ["main", undefined, waits], ["develop", undefined, []], ["main", ["develop"], waits]])
-    assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, base }], top: { baseBranch } })), says, `base ${base}, baseBranch ${JSON.stringify(baseBranch)}`);
+    assert.deepStrictEqual(warns(state({ items: [{ ...ready, base }], top: { baseBranch } })), says, `base ${base}, baseBranch ${JSON.stringify(baseBranch)}`);
   const s = state({ items: [ready], decisions: [decision({ chat: true }), decision({ id: "K2", chat: "money" }), decision({ id: "K3", chat: true, status: "answered" })] });
-  assert.deepStrictEqual(warns("canary", s), ["N1: it waits for the merge approval, and mergeAsked is not its head", "K1: chat is true, which names no stop-list step (\"data\", \"money\", \"secrets\")"]);
-  assert.deepStrictEqual(warns(".", s), []);
-  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }] })), []);
-  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeApproved: ready.reviewedDiff }] })), [], "approved: no button is missing");
-  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, hold: "until Friday" }] })), [], "on hold: nothing to ask");
-  assert.deepStrictEqual(warns("canary", state({ items: [ready], top: { autonomy: "high" } })), []);
-  assert.deepStrictEqual(warns("canary", state({ top: { lanes: [{ name: "Other", countsAsPr: false, items: [ready] }] } })), [], "another owner's item has no merge row");
-  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [{ label: "Ten" }] }), decision({ id: "K2", options: "Yes", status: "answered" })] })), ["K1: one of its options is not a text"]);
-  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [10, 20] }), decision({ id: "K2", options: "Yes" })] })), [], "a number and a single text get a button");
-  assert.deepStrictEqual(warns("canary", state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [change(2), change(3, 1), change(4, undefined, { status: "answered" })] })), ["CODE-N2: it has no unit, so its row has no button"]);
+  assert.deepStrictEqual(warns(s), ["N1: it waits for the merge approval, and mergeAsked is not its head", "K1: chat is true, which names no stop-list step (\"data\", \"money\", \"secrets\")"]);
+  assert.deepStrictEqual(warns(state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }] })), []);
+  assert.deepStrictEqual(warns(state({ items: [{ ...ready, mergeApproved: ready.reviewedDiff }] })), [], "approved: no button is missing");
+  assert.deepStrictEqual(warns(state({ items: [{ ...ready, hold: "until Friday" }] })), [], "on hold: nothing to ask");
+  assert.deepStrictEqual(warns(state({ items: [ready], top: { autonomy: "high" } })), []);
+  assert.deepStrictEqual(warns(state({ top: { lanes: [{ name: "Other", countsAsPr: false, items: [ready] }] } })), [], "another owner's item has no merge row");
+  assert.deepStrictEqual(warns(state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [{ label: "Ten" }] }), decision({ id: "K2", options: "Yes", status: "answered" })] })), ["K1: one of its options is not a text"]);
+  assert.deepStrictEqual(warns(state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [decision({ options: [10, 20] }), decision({ id: "K2", options: "Yes" })] })), [], "a number and a single text get a button");
+  assert.deepStrictEqual(warns(state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }], decisions: [change(2), change(3, 1), change(4, undefined, { status: "answered" })] })), ["CODE-N2: it has no unit, so its row has no button"]);
   const walk = o => state({ items: [{ ...ready, mergeAsked: "d4e5f6a" }, item("N2", { status: "walk", phases: 4, walkthrough: "N2-w1", reviewedDiff: "a".repeat(40), reviewHead: "abc1234", ...o })] });
-  assert.deepStrictEqual(warns("canary", walk()), []);
-  assert.deepStrictEqual(warns("canary", walk({ reviewHead: undefined })), ["N2: it waits for the walkthrough approval without reviewHead"]);
+  assert.deepStrictEqual(warns(walk()), []);
+  assert.deepStrictEqual(warns(walk({ reviewHead: undefined })), ["N2: it waits for the walkthrough approval without reviewHead"]);
 });
 
 test("a question about a line of a changed file keeps the line and its code, and one about a line the page does not show is refused", async t => {
@@ -904,4 +904,49 @@ test("a question about a line of a changed file keeps the line and its code, and
   assert.strictEqual((await ask({ line: 4, label: "src/b.js:4" })).status, 409, "the list of files changed under the form");
   diff("fff9999");
   assert.strictEqual((await ask({ line: 4 })).status, 400, "the diff is another commit's");
+});
+
+// The whole way on a hub folder: a new one, and one that version 0.20.0 of Stable built and used, brought up to date by
+// the copies a resume makes. Its walkthroughs have no guide, terms, or titles, and its state.js has none of the newer fields.
+const V0_20_0 = "e2601fe31d080b851d9e936ddaf3ea46bdf91d3d"; // the commit of the tag, which a clone may lack
+const shown = spec => {
+  try { return execFileSync("git", ["show", spec], { cwd: ROOT, encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 26 }); }
+  catch { throw Error("this test reads the files of version 0.20.0 from the repo's history, and this clone does not hold them: run `git fetch --unshallow`"); }
+};
+const listed = (file, re) => [...read(...file).match(re)[1].matchAll(/`([^`]+)`/g)].map(m => m[1]);
+const RESUME = listed(["SKILL.md"], /Otherwise copy ([^\n]*?) from `templates\/` again/), BUILD = listed(["references", "start.md"], /\*\*Build the folder\.\*\*[^\n]*?[Cc]opy ([^\n]*?) from (?:this skill's )?`templates\/`/);
+const oldWalk = (item, spec) => ({ item, round: 1, title: `${item} title`, owner: "Alex", worker: "W", date: "2026-11-09", head: "d4e5f6a", base: "main", baseSha: "a1b2c3d", branch: "b", kind: "behaviour",
+  purpose: { why: "Nights are loud.", after: "Nights are quiet.", spec: [{ id: "S1", text: spec }] }, map: { layers: ["app"], nodes: [{ id: "a", label: "rules", layer: "app", file: "rules.js", state: "new" }], links: [] },
+  flow: [{ title: "Reads the hour", file: "rules.js", line: 1, code: "const h = hour();", note: "Local time." }], tests: [{ spec: "S1", test: "night at 23", file: "rules.test.js", line: 5, asserts: "true", red: "false !== true" }],
+  verify: { command: "npm test", summary: "6 pass" }, files: [{ path: "rules.js", added: 10, removed: 0, role: "the rules" }], qa: [], review: [{ round: 1, verdict: "PASS", head: "d4e5f6a", findings: [] }] });
+for (const [name, old] of [["a hub folder of version 0.20.0, resumed on this one", true], ["a new hub folder", false]]) test(`${name}: both pages draw, keep the approvals, and take an answer`, async t => {
+  let before;
+  const h = await hub(t, null, undefined, dir => {
+    const put = names => { for (const f of names) fs.copyFileSync(path.join(HUB, "templates", f), path.join(dir, f)); }, at = path.join(dir, "state.js");
+    if (old) for (const f of shown(`${V0_20_0}:skills/hub/templates/`).split("\n").slice(2).filter(Boolean)) fs.writeFileSync(path.join(dir, f), shown(`${V0_20_0}:skills/hub/templates/${f}`));
+    else put(BUILD);
+    // As a hub edits it: N1's merge was approved, and N2's walkthrough waits for the developer.
+    before = fs.readFileSync(at, "utf8").replace('walkApproved: "N1-w1" }', 'walkApproved: "N1-w1", mergeApproved: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" }')
+      .replace('status: "active", phases: 2,', 'status: "walk", phases: 4, walkthrough: "N2-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a",');
+    fs.writeFileSync(at, before);
+    fs.mkdirSync(path.join(dir, "walkthroughs"));
+    for (const [id, spec] of [["N1", "The choice is stored."], ["N2", "Night is 22-06."]]) fs.writeFileSync(path.join(dir, "walkthroughs", `${id}-w1.js`), `window.HUB_WALK = ${JSON.stringify(oldWalk(id, spec))};\n`);
+    if (old) put(RESUME);
+  });
+  await until("the dashboard's button", () => h.live()?.walkReady?.length);
+  const dash = await openPage(h, "dashboard.html"), card = id => dash.parts.app.innerHTML.split('<div class="node ').find(c => c.includes(`id="i-${id}"`));
+  assert.match(card("N1"), /Hub carries on/, "the merge approval stands");
+  assert.strictEqual(dash.row("N1"), "", "and is not asked for again");
+  await dash.click("Q1");
+  assert.match(dash.row("Q1"), /Sent to the hub: Off by default/);
+  for (const [id, spec] of [["N1", "The choice is stored."], ["N2", "Night is 22-06."]]) {
+    const page = await openPage(h, "walkthrough.html", `?w=${id}-w1`), html = page.parts.app.innerHTML;
+    assert.strictEqual(html.match(/<section class="sec"/g).length, 6, id);
+    assert.ok(html.includes(spec) && html.includes("Reads the hour") && !html.includes("cannot be read"), `${id}: ${html}`);
+    assert.strictEqual(page.parts.reviewDock.innerHTML.includes('data-review="proceed"'), id === "N2", id);
+    if (id === "N2") assert.strictEqual(await page.approve(), "");
+  }
+  assert.deepStrictEqual(h.feedback().map(a => [a.kind || a.action, a.ref || a.round, a.option]), [["proceed", "N2-w1", undefined], ["decision", "Q1", "Off by default"]]);
+  assert.ok(fs.existsSync(path.join(h.dir, "highlight.min.js")), "what colours the code came with the pages");
+  assert.strictEqual(fs.readFileSync(path.join(h.dir, "state.js"), "utf8"), before, "state.js is the hub's alone");
 });

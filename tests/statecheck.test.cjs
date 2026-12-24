@@ -14,7 +14,8 @@ const { spawnSync, spawn } = require("node:child_process");
 const HUB = path.join(__dirname, "..", "skills", "hub");
 const SCRIPT = path.join(HUB, "scripts", "statecheck.cjs");
 const TEMPLATE = fs.readFileSync(path.join(HUB, "templates", "state.js"), "utf8");
-const SAMPLE = "ok: 5 items in 3 lanes, 2 worker rows, 2 decisions";
+// Its N1 waits for a merge approval that no message asked for yet, so every first check of the sample warns about it.
+const SAMPLE = ["ok: 5 items in 3 lanes, 2 worker rows, 2 decisions", "warn: N1: it waits for the merge approval, and mergeAsked is not its head: set it in the edit that goes with your approval message (merging.md), so that a click on the Merge button counts as the answer to it"];
 const dirs = [];
 after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
 
@@ -63,8 +64,8 @@ const SLIPS = [
 ];
 
 test("the template's sample state passes", () => {
-  assert.deepStrictEqual(checks(TEMPLATE), [0, SAMPLE]);
-  assert.deepStrictEqual(checks("\uFEFF" + TEMPLATE.replace(/\n/g, "\r\n")), [0, SAMPLE]);
+  assert.deepStrictEqual(checks(TEMPLATE), [0, ...SAMPLE]);
+  assert.deepStrictEqual(checks("\uFEFF" + TEMPLATE.replace(/\n/g, "\r\n")), [0, ...SAMPLE]);
   assert.deepStrictEqual(checks(state(small())), [0, "ok: 1 item in 1 lane, 1 worker row, 0 decisions"]);
 });
 
@@ -72,11 +73,11 @@ test("a state.js that node --check accepts is refused when a status is mistyped,
   for (const [edit, problem] of SLIPS) {
     const dir = hub(sample(edit));
     assert.strictEqual(node("--check", path.join(dir, "state.js")).status, 0, problem);
-    assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", problem]);
+    assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", problem, SAMPLE[1]]);
   }
   const all = check(hub(sample(...SLIPS.map(s => s[0]))));
   assert.deepStrictEqual(all.slice(0, 2), [2, "refused: 4 problems in state.js"]);
-  assert.deepStrictEqual(all.slice(2).sort(), SLIPS.map(s => s[1]).sort());
+  assert.deepStrictEqual(all.slice(2).sort(), [...SLIPS.map(s => s[1]), SAMPLE[1]].sort());
 });
 
 test("each problem is one line that names the item and the field", () => {
@@ -146,7 +147,7 @@ test("a state.js without v: 2 gets only its first check, says so, and is never s
   const S = small();
   delete S.v;
   const dir = hub(TEMPLATE);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   // The second keeps the sample's runId and drops its merged P30; the last is the oldest layout: ids the upgrade renames,
   // and none of the four lists. No item that left is refused.
   const P30 = '{ id: "P30", title: "Tidy the user settings table", status: "merged", phases: 8, pr: 30, prUrl: "https://github.com/acme/app/pull/30" }';
@@ -191,7 +192,7 @@ test("it writes nothing in the hub folder but its copies, and writes them throug
   assert.strictEqual(check(dir)[0], 0);
   fs.linkSync(good, old);
   const next = put(dir, sample(RENAMED));
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE[0]]);
   assert.deepStrictEqual([fs.readFileSync(old, "utf8"), fs.readFileSync(good, "utf8")], [TEMPLATE, next]);
   assert.deepStrictEqual(fs.readdirSync(dir).sort(), ["old.js", "state.good.js", "state.js"]);
   // A copy that cannot be written refuses, and its temp file goes.
@@ -204,13 +205,13 @@ test("it writes nothing in the hub folder but its copies, and writes them throug
 
 test("a pass copies state.js to state.good.js, and a refusal leaves the earlier copy", () => {
   const first = "\uFEFF" + TEMPLATE.replace(/\n/g, "\r\n"), dir = hub(first);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   assert.deepStrictEqual(saved(dir), [first, null, null]);
   put(dir, sample(SLIPS[0][0]));
   assert.deepStrictEqual(check(dir, ["--resume"]).slice(0, 2), [2, "refused: 1 problem in state.js"]);
   assert.deepStrictEqual(saved(dir), [first, null, null]);
   const next = put(dir, sample(RENAMED));
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE[0]], "a warning the copy had is not printed again");
   assert.deepStrictEqual(saved(dir), [next, null, null]);
 });
 
@@ -287,7 +288,7 @@ test("an item past todo that left both files is refused until --gone names it, a
 test("a saved copy of another run, such as the template's sample, refuses no item of the real plan", () => {
   // On Orca the run is runId: the sample's is not the plan's. A saved copy that does not run compares nothing either.
   let dir = hub(TEMPLATE);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   put(dir, state(plan()));
   assert.deepStrictEqual(check(dir), [0, PLAN]);
   fs.writeFileSync(path.join(dir, "state.good.js"), "window.HUB_STATE = {");
@@ -298,7 +299,7 @@ test("a saved copy of another run, such as the template's sample, refuses no ite
   // On the Claude app the run is hubSession, and runId keeps the sample's.
   const app = { ...plan(), runId: "run_xxxxxxxx", runtime: "claude-app", hubSession: "local_1" };
   dir = hub(TEMPLATE);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   put(dir, state(app));
   assert.deepStrictEqual(check(dir), [0, PLAN]);
   // The same hubSession is the same run.

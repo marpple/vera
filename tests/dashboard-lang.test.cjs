@@ -19,14 +19,14 @@ const current = () => fs.readFileSync(path.join(ROOT, REL), "utf8");
 const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 // Runs the page script. states: what state.js assigns on each tick (undefined = file missing).
-// fetch: what the page's fetch does. The result's click(target) fires the page's click handler.
+// fetch: what the page's fetch does. The result's click(target) fires the page's click handlers.
 async function render(html, { states, live, ticks = states.length, fetch }) {
-  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, on = {};
+  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, on = [];
   let tickFn = null, n = 0;
   const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; }, addEventListener() {}, fetch };
   ctx.window = ctx;
   ctx.document = {
-    title: "", documentElement: { lang: "ko" }, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { on[type] = fn; },
+    title: "", documentElement: { lang: "ko" }, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") on.push(fn); },
     head: { appendChild(el) {
       const file = el.src.split("?")[0];
       // No archive.js: these hubs never ran scripts/archive.cjs (tests/archive.test.cjs draws one that did).
@@ -41,7 +41,7 @@ async function render(html, { states, live, ticks = states.length, fetch }) {
   const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
   await settle();
   for (let k = 1; k < ticks; k++) { tickFn(); await settle(); }
-  return { html: app.innerHTML, title: ctx.document.title, lang: ctx.document.documentElement.lang, table: ctx.__L10N, click: target => on.click({ target }), settle };
+  return { html: app.innerHTML, title: ctx.document.title, lang: ctx.document.documentElement.lang, table: ctx.__L10N, click: target => on.forEach(fn => fn({ target })), settle };
 }
 
 // Sample hub data is ASCII, so any Hangul in an English render came from the template.
@@ -165,14 +165,6 @@ test("C5 the page script has no Korean literal outside the ko table", () => {
   assert.ok(!hit, `Korean literal outside the table: ${hit && hit[0]}`);
 });
 
-test("F5 English headline counts to-dos in singular and plural", async () => {
-  const base = { ...SAMPLE, lang: "en", ask: "", decisions: [], closed: false, lanes: [{ name: "b", countsAsPr: true, items: [item("H1", "todo")] }] };
-  const h1 = async needs => (await render(current(), { states: [{ ...base, needs }], live: undefined })).html.match(/<h1>([\s\S]*?)<\/h1>/)[1];
-  assert.strictEqual(await h1([]), "Notify: Dev has nothing to do right now");
-  assert.strictEqual(await h1(["a"]), "Notify: Dev has 1 thing to do");
-  assert.strictEqual(await h1(["a", "b", "c"]), "Notify: Dev has 3 things to do");
-});
-
 // P8 / C11: the to-do list follows state.js `autonomy` ("low" | "medium" | "high"; absent or unknown = "low").
 const AUTO = {
   title: "Auto", owner: "Dev", updatedAt: "2026-11-13 11:50", baseSha: "a1b2c3d", workerCap: 2, ask: "", summary: ["One fact."],
@@ -196,10 +188,10 @@ const LEVELS = ["low", "medium", "high"];
 const renderAuto = (autonomy, lang, s = AUTO) =>
   render(current(), { states: [{ ...s, lang, ...(autonomy === undefined ? {} : { autonomy }) }], live: AUTO_LIVE });
 // Each to-do row as "<kind> <item id or ->".
-const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="pill bad">([^<]*)<\/span> ([\s\S]*?)<div class="how">/g)]
+const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small><\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
-// A card's classes, then the tone and label of the status in its band.
-const card = (html, id) => { const m = html.match(new RegExp(`<div class="(node[^"]*) t-(\\w+)" id="i-${id}"><div class="hd">[\\s\\S]*?<span class="st">([^<]*)</span>`)); return m && m.slice(1); };
+// A card's kind and the label in its band.
+const card = (html, id) => { const m = html.match(new RegExp(`<div class="node k-(\\w+)" id="i-${id}"><div class="st"><span class="ln">[^<]*</span><span class="sk"><svg [^>]*>.*?</svg>([^<]*)</span>`)); return m && m.slice(1); };
 const stageCls = (html, label) => (html.match(new RegExp(`<div class="stage ([^"]*)"><div class="n">\\d+</div><div class="lbl">${label}<`)) || [])[1];
 
 test("C11 the to-do list holds exactly what each level leaves to the developer", async () => {
@@ -213,7 +205,7 @@ test("C11 the to-do list holds exactly what each level leaves to the developer",
     for (const level of LEVELS) {
       const r = await renderAuto(level, lang);
       assert.deepStrictEqual(todoRows(r.html), want[level], `${lang} ${level}: rows`);
-      assert.strictEqual(r.html.match(/<h1>([\s\S]*?)<\/h1>/)[1], t.headTodo("Auto", "Dev", want[level].length), `${lang} ${level}: headline`);
+      assert.ok(r.html.includes(`aria-label="${t.askHead("Dev")} · ${want[level].length}"`), `${lang} ${level}: the section's count`);
       if (lang === "en") assert.ok(!HANGUL.test(visible(r)), `${level}: Korean in English render`);
     }
   }
@@ -225,7 +217,7 @@ test("a merge the developer approved leaves the to-do list while the hub merges 
   for (const lang of ["ko", "en"]) {
     const given = await at(lang, { mergeApproved: diff }), t = given.table[lang];
     assert.ok(!todoRows(given.html).includes(`${t.kMerge} R1`), `${lang}: approved, so no to-do`);
-    assert.deepStrictEqual(card(given.html, "R1"), ["node s-hub", "clay", t.hubGoes]);
+    assert.deepStrictEqual(card(given.html, "R1"), ["work", t.hubGoes]);
     assert.ok(!/\byou\b/.test(stageCls(given.html, t.stage.ready)), `${lang}: its stage does not ask either`);
     for (const x of [{}, { mergeApproved: "" }, { mergeApproved: "b".repeat(40) }, { mergeApproved: undefined, reviewedDiff: undefined }])
       assert.ok(todoRows((await at(lang, x)).html).includes(`${t.kMerge} R1`), `${lang}: ${JSON.stringify(x)}`);
@@ -239,7 +231,7 @@ test("an item on hold says so in place of its next step, at every level", async 
     const at = (x) => renderAuto(level, lang, { ...AUTO, needs: [], decisions: [], lanes: [{ name: "b", countsAsPr: true, items: [item("R1", status, { base: "main", pr: 9, phases: 7, reviewedDiff: diff, mergeApproved: diff, ...x })] }] });
     const r = await at({ hold }), t = r.table[lang], held = t.heldHow("until &lt;Friday&gt;");
     assert.deepStrictEqual(todoRows(r.html).filter(x => x.endsWith(" R1")), [`${t[kind]} R1`], `${lang} ${level} ${status}`);
-    assert.strictEqual(card(r.html, "R1")[2], t.onHold, `${lang} ${level} ${status}`);
+    assert.strictEqual(card(r.html, "R1")[1], t.onHold, `${lang} ${level} ${status}`);
     assert.ok(r.html.includes(held), `${lang} ${level} ${status}: their words`);
     assert.ok(!(await at({})).html.includes(t.onHold), `${lang} ${level} ${status}: no hold`);
   }
@@ -250,7 +242,7 @@ test("a hold on an item that is not on the to-do list stands on its card, and a 
     const at = (status, x) => renderAuto("low", lang, { ...AUTO, needs: [], decisions: [], lanes: [{ name: "b", countsAsPr: true, items: [item("R1", status, { base: "main", pr: 9, phases: 5, ...x })] }] });
     for (const status of ["active", "review", "pr"]) {
       const r = await at(status, { hold: "Wait until Friday." }), t = r.table[lang];
-      assert.strictEqual(card(r.html, "R1")[2], t.onHold, `${lang} ${status}`);
+      assert.strictEqual(card(r.html, "R1")[1], t.onHold, `${lang} ${status}`);
       assert.strictEqual(r.html.split(t.heldHow("Wait until Friday")).length - 1, 1, `${lang} ${status}: their words once, with one full stop`);
     }
     for (const status of ["walk", "ready"]) {
@@ -258,7 +250,7 @@ test("a hold on an item that is not on the to-do list stands on its card, and a 
       assert.strictEqual(r.html.split(r.table[lang].heldHow("Wait until Friday")).length - 1, 1, `${lang} ${status}: on the to-do row alone`);
     }
     const r = await at("blocked", { hold: "Wait until Friday.", ext: "Needs a key." }), t = r.table[lang];
-    assert.strictEqual(card(r.html, "R1")[2], t.st.blocked, lang);
+    assert.strictEqual(card(r.html, "R1")[1], t.st.blocked, lang);
     assert.deepStrictEqual(todoRows(r.html).filter(x => x.endsWith(" R1")), [`${t.kBlocked} R1`], lang);
   }
 });
@@ -269,8 +261,8 @@ test("very-low draws as low, with its level named in the header and the code rev
     const low = await renderAuto("low", lang), t = low.table[lang];
     const s = { ...AUTO, decisions: [...AUTO.decisions, { id: "CODE-P1", status: "open", text: "P1: adds the tag filter.", options: ["Approve", "Ask for changes"], items: ["P1"] }] };
     const very = await renderAuto("very-low", lang, s);
-    assert.ok(very.html.includes(`<span title="${t.levelTip["very-low"]}">${t.level["very-low"]}</span>`), `${lang}: no level in the header`);
-    assert.ok(!low.html.includes(t.level["very-low"]));
+    assert.ok(very.html.includes(`<b>${t.levelName["very-low"]}</b>`) && very.html.includes(`<span title="${t.levelTip["very-low"]}">`), `${lang}: no level in the header`);
+    assert.ok(!low.html.includes(t.levelTip["very-low"]));
     assert.deepStrictEqual(todoRows(very.html), [`${t.kWait} P1`, `${t.kNeed} -`, `${t.kDec} -`, `${t.kDec} -`, `${t.kWalk} W1`, `${t.kMerge} R1`, `${t.kBlocked} B1`, `${t.kBlocked} X1`]);
     assert.deepStrictEqual(todoRows((await renderAuto("very-low", lang)).html), todoRows(low.html));
     assert.match(very.html, /CODE-P1<\/b> P1: adds the tag filter\./);
@@ -291,33 +283,32 @@ test("C11 a card the hub carries on does not ask the developer to act", async ()
   for (const lang of ["ko", "en"]) {
     const low = (await renderAuto("low", lang)), t = low.table[lang];
     assert.ok(t.hubGoes, "hubGoes label exists");
-    assert.deepStrictEqual(card(low.html, "W1"), ["node s-walk act", "bad", t.st.walk]);
-    assert.deepStrictEqual(card(low.html, "R1"), ["node s-ready s-you act", "bad", t.waitsMerge]);
-    // A walkthrough or a review still missing is red, but the developer has nothing to do yet: the band is only tinted.
-    assert.deepStrictEqual(card(low.html, "R3"), ["node s-ready", "bad", t.needWalk]);
-    assert.deepStrictEqual(card(low.html, "R4"), ["node s-ready", "bad", t.needReview]);
-    assert.deepStrictEqual(card(low.html, "X1"), ["node s-blocked act", "bad", t.st.blocked]);
+    assert.deepStrictEqual(card(low.html, "W1"), ["you", t.st.walk]);
+    assert.deepStrictEqual(card(low.html, "R1"), ["you", t.waitsMerge]);
+    // With a walkthrough or a review still missing the developer has nothing to do yet.
+    assert.deepStrictEqual(card(low.html, "R3"), ["soon", t.needWalk]);
+    assert.deepStrictEqual(card(low.html, "R4"), ["soon", t.needReview]);
+    assert.deepStrictEqual(card(low.html, "X1"), ["stop", t.st.blocked]);
     assert.strictEqual(stageCls(low.html, t.stage.walk), "you");
     const med = (await renderAuto("medium", lang)).html, high = (await renderAuto("high", lang)).html;
-    assert.deepStrictEqual(card(med, "W1"), ["node s-hub", "clay", t.hubGoes], `${lang} medium walk`);
-    assert.deepStrictEqual(card(med, "R1"), ["node s-ready s-you act", "bad", t.waitsMerge], `${lang} medium ready`);
+    assert.deepStrictEqual(card(med, "W1"), ["work", t.hubGoes], `${lang} medium walk`);
+    assert.deepStrictEqual(card(med, "R1"), ["you", t.waitsMerge], `${lang} medium ready`);
     assert.strictEqual(stageCls(med, t.stage.walk), "", `${lang} medium stage`);
-    assert.deepStrictEqual(card(high, "W1"), ["node s-hub", "clay", t.hubGoes], `${lang} high walk`);
-    assert.deepStrictEqual(card(high, "R1"), ["node s-hub", "clay", t.hubGoes], `${lang} high ready`);
+    assert.deepStrictEqual(card(high, "W1"), ["work", t.hubGoes], `${lang} high walk`);
+    assert.deepStrictEqual(card(high, "R1"), ["work", t.hubGoes], `${lang} high ready`);
     assert.strictEqual(stageCls(high, t.stage.ready), "", `${lang} high ready stage`);
     for (const id of ["R2", "R3", "R4", "X1"]) for (const html of [med, high]) assert.deepStrictEqual(card(html, id), card(low.html, id), `${lang} ${id} as at low`);
   }
 });
 
-test("C11 the header names the level at medium and high only", async () => {
+test("C11 the header names the level, and says what it means above low", async () => {
   for (const lang of ["ko", "en"]) {
     const t = (await renderAuto("low", lang)).table[lang];
-    assert.ok(t.level && t.levelTip, "level labels exist");
-    const meta = async a => (await renderAuto(a, lang)).html.match(/<div class="meta">([\s\S]*?)<\/div>/)[1];
-    for (const level of ["medium", "high"])
-      assert.ok((await meta(level)).includes(` · <span title="${t.levelTip[level]}">${t.level[level]}</span>`), `${lang} ${level}`);
-    const low = (await renderAuto("low", lang)).html;
-    for (const level of ["medium", "high"]) assert.ok(!low.includes(t.level[level]) && !low.includes(t.levelTip[level]), `${lang} low shows ${level}`);
+    assert.ok(t.levelName && t.levelTip, "level labels exist");
+    for (const level of LEVELS) {
+      const facts = (await renderAuto(level, lang)).html.match(/<div class="facts">([\s\S]*?)<\/div>/)[1].replace(/<svg[\s\S]*?<\/svg>/g, "");
+      assert.ok(facts.startsWith(`<span title="${t.levelTip[level] || t.levelL}">${t.levelL} <b>${t.levelName[level]}</b></span>`), `${lang} ${level}: ${facts}`);
+    }
   }
 });
 
@@ -327,22 +318,22 @@ test("C11 decisions the hub took alone are listed under their own heading", asyn
     assert.ok(t.hubDecH && t.hubDecLine, "hub decision labels exist");
     for (const level of LEVELS) {
       const html = (await renderAuto(level, lang)).html;
-      const h = html.indexOf(`<h3>${t.hubDecH}</h3>`), hub = html.indexOf("Label wording? → <b>short</b>"), dev = html.indexOf("Who merges?");
+      const h = html.indexOf(`<h3>${t.hubDecH}<i>1</i></h3>`), hub = html.indexOf('<div class="dq">Label wording?</div><div class="da">short</div>'), dev = html.indexOf("Who merges?");
       assert.ok(h > 0 && h < hub && hub < dev, `${lang} ${level}: heading, hub decision, then the developer's`);
       assert.strictEqual(html.split("Label wording?").length, 2, `${lang} ${level}: listed once`);
       const line = `<a href="#decided">${t.hubDecLine(1)}</a>`;
       assert.strictEqual(html.includes(line), level === "high", `${lang} ${level}: count line`);
-      if (level === "high") assert.ok(html.includes('<div class="card" id="decided">'), `${lang}: the line's target`);
+      if (level === "high") assert.ok(html.includes('<section class="sec" id="decided"'), `${lang}: the line's target`);
     }
     const none = { ...AUTO, decisions: AUTO.decisions.filter(d => d.by !== "hub") };
     const html = (await renderAuto("high", lang, none)).html;
     assert.ok(!html.includes(t.hubDecH), `${lang}: heading without hub decisions`);
     assert.ok(!html.includes('href="#decided"'), `${lang}: count line without hub decisions`);
     // Under the developer's heading only what they answered; a watching row makes no claim about who decided.
-    const full = (await renderAuto("high", lang)).html, mine = full.indexOf(`<h3>${t.yourDecH("Dev")}</h3>`);
+    const full = (await renderAuto("high", lang)).html, mine = full.indexOf(`<h3>${t.yourDecH("Dev")}<i>1</i></h3>`);
     const mineList = full.slice(mine, full.indexOf("</ul>", mine));
     assert.ok(mine > 0 && mineList.includes("Who merges?") && !mineList.includes("Checking it."), `${lang}: developer heading holds only their answers`);
-    assert.ok(full.indexOf("Checking it.") > mine, `${lang}: the watching row still renders`);
+    assert.ok(full.includes("Checking it."), `${lang}: the watching row still renders`);
     const hubOnly = (await renderAuto("high", lang, { ...AUTO, decisions: AUTO.decisions.filter(d => d.by === "hub" || d.status === "open") })).html;
     assert.ok(!hubOnly.includes(t.yourDecH("Dev")) && !hubOnly.includes(t.decidedNone), `${lang}: nothing under an empty developer heading`);
   }
@@ -356,26 +347,26 @@ test("C11 the template state.js starts at low and shows a decision the hub took 
   assert.match(src, /\/\/.*by: "hub", status: "answered"/, "a commented example decision with by: \"hub\"");
 });
 
-// C12: one bar on top: checkpoints reached over 8 per PR of the lanes with countsAsPr, floored; merged counts 8.
+// C12: one bar in the header: checkpoints reached over 8 per PR of the lanes with countsAsPr, floored; merged counts 8.
 const PROG = { ...AUTO, needs: [], decisions: [], workers: [] };
 const renderProg = (items, lang = "ko") =>
   render(current(), { states: [{ ...PROG, lang, lanes: [{ name: "b", countsAsPr: true, items }, { name: "o", countsAsPr: false, items: [item("O1", "merged", { phases: 8 })] }] }], live: undefined });
 const prog = html => {
-  const m = html.match(/<div class="prog" role="progressbar" aria-valuenow="(\d+)" aria-valuemin="0" aria-valuemax="100" aria-label="([^"]*)" aria-valuetext="([^"]*)" title="([^"]*)">[\s\S]*?class="prog-done" style="width:([\d.]+)%"[\s\S]*?class="prog-move" style="width:([\d.]+)%"[\s\S]*?<span class="prog-text">([\s\S]*?)<\/span><\/div>/);
-  assert.ok(m, "the progressbar markup is on the page");
-  return { now: +m[1], label: m[2], valuetext: m[3], title: m[4], green: +m[5], clay: +m[6], text: m[7] };
+  const m = html.match(/<div class="prog" role="progressbar" aria-valuenow="(\d+)" aria-valuemin="0" aria-valuemax="100" aria-label="([^"]*)" aria-valuetext="([^"]*)" title="([^"]*)">[\s\S]*?class="prog-done" style="width:([\d.]+)%"[\s\S]*?class="prog-move" style="width:([\d.]+)%"/), figs = html.match(/<div class="figs"><b class="pct" aria-hidden="true">([^<]*)<\/b>([\s\S]*?)<\/div>/);
+  assert.ok(m && figs, "the progressbar markup is on the page, and its figures");
+  return { now: +m[1], label: m[2], valuetext: m[3], title: m[4], green: +m[5], clay: +m[6], text: `${figs[1]} ${figs[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()}` };
 };
 const merged = n => Array.from({ length: n }, (_, k) => item(`M${k}`, "merged", { phases: k % 2 ? 8 : 3 }));
 
-test("C12 the bar is the page's first element and counts checkpoints of the owner's PRs", async () => {
+test("C12 the bar is in the header and counts checkpoints of the owner's PRs", async () => {
   // 0 + 3 + 6 + merged (8, whatever phases says) = 17 of 32 = 53.1 %; the countsAsPr: false lane is ignored.
   const mixed = [item("A", "todo", { phases: 0 }), item("B", "active", { phases: 3 }), item("C", "pr", { phases: 6 }), item("D", "merged", { phases: 2 })];
   for (const lang of ["ko", "en"]) {
     const r = await renderProg(mixed, lang), t = r.table[lang], p = prog(r.html);
-    assert.ok(r.html.trimStart().startsWith('<div class="prog"'), `${lang}: bar comes first`);
+    assert.ok(r.html.indexOf('<div class="prog"') < r.html.indexOf("</header>"), `${lang}: in the header`);
     assert.strictEqual(p.now, 53);
     assert.strictEqual(p.label, t.progLabel);
-    assert.strictEqual(p.text, `<b>53%</b> · ${t.progMerged(1, 4)}`);
+    assert.strictEqual(p.text, `53% ${t.stepsH} 17 /32 ${t.phases[7]} 1 /4`);
     assert.strictEqual(p.title, t.progMerged(1, 4));
     assert.ok(Math.abs(p.green - 25) < 0.01 && Math.abs(p.clay - 28.125) < 0.01, `${lang}: green merged share, clay the rest`);
   }
@@ -393,9 +384,9 @@ test("C12 the bar floors: 99.5 % shows 99, and 100 only when every PR is merged"
     const r = await renderProg(merged(3), lang), t = r.table[lang], p = prog(r.html);
     assert.strictEqual(p.now, 100);
     assert.ok(Math.abs(p.green - 100) < 0.01 && p.clay < 0.01, `${lang}: all green`);
-    // The headline already says every PR is merged, so the bar shows the percentage alone and keeps the count in its title.
-    assert.ok(r.html.includes(t.headAllMerged(PROG.title, 3)), `${lang}: headline carries the count`);
-    assert.strictEqual(p.text, "<b>100%</b>");
+    // The headline already says every PR is merged, so the figures leave the count out and the bar keeps it in its title.
+    assert.ok(r.html.includes(`<h1>${t.headAllMerged(PROG.title, 3).slice(PROG.title.length + 2).replace(/^./, c => c.toUpperCase())}</h1>`), `${lang}: headline carries the count`);
+    assert.strictEqual(p.text, `100% ${t.stepsH} 24 /24`);
     assert.strictEqual(p.title, t.progMerged(3, 3));
   }
 });
@@ -418,7 +409,7 @@ test("C12 a missing or non-numeric phases counts as 0, never NaN", async () => {
   assert.ok(Math.abs(p.clay - 100 / 6) < 0.01 && p.green === 0, "widths are numbers");
 });
 
-test("C12 aria-valuetext says what the visible label says, with the merged count", async () => {
+test("C12 aria-valuetext says the percentage with the merged count", async () => {
   for (const lang of ["ko", "en"]) {
     const t = (await renderProg([item("A", "active", { phases: 4 }), item("B", "merged")], lang)).table[lang];
     const p = prog((await renderProg([item("A", "active", { phases: 4 }), item("B", "merged")], lang)).html);
@@ -428,37 +419,38 @@ test("C12 aria-valuetext says what the visible label says, with the merged count
   }
 });
 
-test("C11 watching decisions sit under their own heading, and an empty answer draws no arrow", async () => {
+test("C11 watching decisions sit under their own heading, and an empty answer draws no answer line", async () => {
   for (const lang of ["ko", "en"]) {
     const s = { ...AUTO, decisions: [...AUTO.decisions, { id: "H2", status: "answered", by: "hub", text: "Blank?", answer: "" }] };
     const r = await renderAuto("high", lang, s), t = r.table[lang], html = r.html;
     assert.ok(t.watchDecH, "watching heading label exists");
-    const h = html.indexOf(`<h3>${t.watchDecH}</h3>`);
+    const h = html.indexOf(`<h3>${t.watchDecH}<i>1</i></h3>`);
     assert.ok(h > 0 && h < html.indexOf("Checking it."), `${lang}: heading above the watching row`);
     const li = html.slice(html.indexOf("Blank?"), html.indexOf("</li>", html.indexOf("Blank?")));
-    assert.ok(!li.includes("→"), `${lang}: no dangling arrow: ${li}`);
+    assert.ok(!li.includes('class="da"'), `${lang}: no empty answer line: ${li}`);
     const noWatch = (await renderAuto("high", lang, { ...AUTO, decisions: AUTO.decisions.filter(d => d.status !== "watching") })).html;
     assert.ok(!noWatch.includes(t.watchDecH), `${lang}: no heading without watching rows`);
   }
 });
 
 // A stage hub (references/staging.md) names its stage and project in the header; every other hub's page is unchanged.
-const metaOf = html => html.match(/<div class="meta">([\s\S]*?)<\/div>/)[1];
+const identityOf = html => html.match(/<div class="identity">([\s\S]*?)<\/div>/)[1];
 const STAGED = { project: "Search quality", stage: 2, stages: 3 };
 const renderStaged = (extra, lang) => render(current(), { states: [withLang({ ...SAMPLE, ...extra }, lang)], live: LIVE });
 
 test("a stage hub's header names the stage and the project, in both languages", async () => {
-  assert.ok(metaOf((await renderStaged(STAGED, "en")).html).includes("stage 2 of 3 · Search quality"));
-  assert.ok(metaOf((await renderStaged(STAGED, "ko")).html).includes("Search quality · 스테이지 2/3"));
+  assert.ok(identityOf((await renderStaged(STAGED, "en")).html).startsWith("<b>stage 2 of 3 · Search quality</b>"));
+  assert.ok(identityOf((await renderStaged(STAGED, "ko")).html).startsWith("<b>Search quality · 스테이지 2/3</b>"));
 });
 
 test("the stage is left out unless project is text and stage and stages are whole numbers with 1 <= stage <= stages", async () => {
-  const plain = (await renderStaged({}, "en")).html;
-  const cases = [
-    {}, { project: "Search quality" }, { ...STAGED, stage: "2" }, { ...STAGED, stage: 0 },
+  // A project without a stage stands alone; anything else that is no project leaves the header as it is.
+  const plain = (await renderStaged({}, "en")).html, project = (await renderStaged({ project: "Search quality" }, "en")).html;
+  assert.ok(identityOf(project).startsWith("<b>Search quality</b>") && !plain.includes("Search quality"));
+  const cases = [ { ...STAGED, stage: "2" }, { ...STAGED, stage: 0 },
     { ...STAGED, stage: 4 }, { project: "Search quality", stage: 2 }, { ...STAGED, project: "" }
   ];
-  for (const c of cases) assert.strictEqual((await renderStaged(c, "en")).html, plain, JSON.stringify(c));
+  for (const c of cases) assert.strictEqual((await renderStaged(c, "en")).html, c.project ? project : plain, JSON.stringify(c));
 });
 
 test("the project name is escaped", async () => {
@@ -466,12 +458,12 @@ test("the project name is escaped", async () => {
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
 });
 
-// Working now: one line per agent at work, between the header line and the headline.
-const nowList = html => (html.match(/<div class="wn">([\s\S]*?)<\/div>\n<h1>/) || [])[1] || "";
+// Working now: one line per agent at work, in a section of its own.
+const nowList = html => (html.match(/<section class="sec" id="agents"[\s\S]*?<\/section>/) || [""])[0];
 // A row is a div: its id is the link to the card (tag "a") or plain text (tag "span"), and open is the "Open session"
 // control at its end, "" when the row has none.
-const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot( live)?"><\/span><(a|span) class="wn-id"(?: href="#i-([\w-]+)" title="[^"]*")?>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><span class="wn-age">([^<]*)<\/span>((?:<(a|button) [^>]*>[^<]*<\/\10>)?)<\/div>/g)]
-  .map(m => ({ tone: m[1], live: !!m[2], tag: m[3], href: m[4], id: m[5], say: m[6], tool: m[7], age: m[8], open: m[9] }));
+const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot(?: (\w+)" role="img" aria-label="[^"]*" title="[^"]*)?"><\/span><(a|span) class="wn-id"(?: href="#i-([\w-]+)" title="[^"]*")?>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><span class="wn-age">([^<]*)<\/span>((?:<(a|button) [^>]*>[^<]*<\/\10>)?)<\/div>/g)]
+  .map(m => ({ tone: m[1], live: m[2] === "run", tag: m[3], href: m[4], id: m[5], say: m[6], tool: m[7], age: m[8], open: m[9] }));
 
 test("the working-now list holds every agent at work, prompt waits first, then what to watch", async () => {
   for (const lang of ["ko", "en"]) {
@@ -491,18 +483,17 @@ test("the working-now list holds every agent at work, prompt waits first, then w
     assert.ok(rows.every(x => x.tag === "a" && x.href === x.id), lang + ": each line jumps to its card");
     assert.ok(r.html.includes(`<a class="wn-id" href="#i-A2" title="${t.toCard}">A2</a>`), lang + ": the id is the link, and says where it goes");
     assert.ok(rows.every(x => x.open === ""), lang + ": no sync to ask and no worker path, so no line offers its session");
-    assert.ok(r.html.indexOf('<div class="meta">') < r.html.indexOf('<div class="wn-h">'), lang + ": below the header line");
   }
 });
 
-test("the working-now dot moves only for a worker that is working with nothing to flag", async () => {
+test("the working-now dot runs only for a worker that is working, and one that rests stands last in the list", async () => {
   const s = { ...PROG, lang: "en", lanes: AUTO.lanes, workers: [{ lane: "b", item: "P1", worktree: "wt-p1", state: "Writing <the> code", tone: "active" }, { lane: "b", item: "R1", worktree: "wt-r1", state: "waiting", tone: "support" }] };
   const rows = live => render(current(), { states: [s], live }).then(r => nowRows(r.html).map(x => [x.id, x.live, x.say]));
-  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { P1: { state: "working", at: ago(1), say: "Running tests" } } }), [["P1", true, "Running tests"]]);
-  // Without live.js the hub's own sentence for the worker shows, escaped; a support worker that is not running is left out.
-  assert.deepStrictEqual(await rows(undefined), [["P1", false, "Writing &lt;the&gt; code"]]);
+  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { P1: { state: "working", at: ago(1), say: "Running tests" } } }), [["P1", true, "Running tests"], ["R1", false, "waiting"]]);
+  // Without live.js the hub's own sentence for the worker shows, escaped.
+  assert.deepStrictEqual(await rows(undefined), [["P1", false, "Writing &lt;the&gt; code"], ["R1", false, "waiting"]]);
   assert.deepStrictEqual((await render(current(), { states: [s], live: { at: ago(0.2), workers: { P1: { state: "working", at: ago(40) } } } }).then(r => nowRows(r.html)))
-    .map(x => [x.id, x.tone, x.live, x.age]), [["P1", "watch", false, "Same step for 40 min"]], "a watch signal takes the age's place and stills the dot");
+    .map(x => [x.id, x.tone, x.live, x.age]), [["P1", "watch", true, "Same step for 40 min"], ["R1", "idle", false, ""]], "a watch signal takes the age's place");
   // A support worker that runs again (a rebase, review fixes) is at work.
   assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { R1: { state: "working", at: ago(1) } } }), [["P1", false, "Writing &lt;the&gt; code"], ["R1", true, "waiting"]]);
 });
@@ -520,14 +511,14 @@ test("the working-now list follows the worker row that is not done, whatever the
   const s = { ...PROG, lang: "en", lanes, workers: [row("P1", "done", "gone"), row("P1", "active", "Second try"), row(7, "active", "Numeric"), row("D1", "done", "gone"), row("M1", "support", "x")] };
   const live = { at: ago(0.2), workers: { P1: { state: "working", at: ago(1), wait: "Allow?" }, D1: { state: "working", at: ago(1), wait: "Allow?" }, M1: { state: "working", at: ago(1) } } };
   const rows = nowRows((await render(current(), { states: [s], live })).html);
-  assert.deepStrictEqual(rows.map(x => [x.id, x.tone, x.say]), [["P1", "bad", "Waiting for input: Allow?"], ["7", "clay", "Numeric"]]);
+  assert.deepStrictEqual(rows.map(x => [x.id, x.tone, x.say]), [["P1", "bad", "Waiting for input: Allow?"], ["7", "clay", "Numeric"], ["M1", "idle", "x"]], "the worker of a merged item is listed as one that rests, until it is cleaned up");
 });
 
 test("a working-now line whose id cannot be a link target is plain text, escaped", async () => {
   const bad = 'x"><b>';
   const s = { ...PROG, lang: "en", lanes: [{ name: "b", countsAsPr: true, items: [item(bad, "active")] }], workers: [{ lane: "b", item: bad, worktree: "wt", state: "coding", tone: "active" }] };
   const html = (await render(current(), { states: [s], live: { at: ago(0.2), discovered: { Z9: { path: "/w/z9" } }, workers: { Z9: { state: "idle", at: ago(20) } } } })).html;
-  assert.ok(html.includes('<div class="wn-row t-clay"><span class="wn-dot"></span><span class="wn-id">x&quot;&gt;&lt;b&gt;</span>'), "no href, escaped id");
+  assert.ok(/<div class="wn-row t-clay"><span class="wn-dot [^>]*><\/span><span class="wn-id">x&quot;&gt;&lt;b&gt;<\/span>/.test(html), "no href, escaped id");
   // A worker found running that state.js does not know yet: no card to jump to, and it is flagged when it stops.
   assert.deepStrictEqual(nowRows(html).filter(x => x.id === "Z9").map(x => [x.tag, x.tone, x.age]), [["span", "watch", "Worker stopped 20 min"]]);
 });
@@ -575,7 +566,7 @@ test("a click on Open session asks the sync with a POST, and a refusal shows on 
   const calls = [];
   let answer = () => Promise.resolve({ ok: true, status: 204 });
   const r = await render(current(), { states: [openState()], live: { at: ago(0.2), focus: FOCUS }, fetch: (url, init) => { calls.push([url, init.method]); return answer(); } });
-  const button = id => ({ dataset: { focus: id }, disabled: false, textContent: "Open session" });
+  const button = id => ({ dataset: { focus: id }, disabled: false, textContent: "Open session", matches: () => false });
   const click = async b => { r.click({ closest: sel => sel === "button[data-focus]" ? b : null }); await r.settle(); return b; };
   const done = await click(button("P1"));
   assert.deepStrictEqual(calls, [[`http://127.0.0.1:4321/focus/P1?t=${TOKEN}`, "POST"]]);
@@ -683,23 +674,23 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
 const QUIET = { ...SAMPLE, lang: "en", ask: "", needs: [], decisions: [], workers: [{ lane: "b", item: "C1", worktree: "wt-c1", state: "coding", tone: "active" }],
   lanes: [{ name: "b", countsAsPr: true, items: [item("C1", "active", { pr: 9 })] }] };
 const working = at => ({ C1: { state: "working", at: ago(at), say: "Rerunning." } });
-const headerOf = html => (html.match(/<div class="meta">([\s\S]*?)<\/div>\n/) || [])[1] || "";
+const headerOf = html => html.match(/<header class="top">([\s\S]*?)<\/header>/)[1];
 
 test("the header shows when the hub last wrote its state, amber when it is old while a worker works and nothing waits on the developer", async () => {
   const meta = async (state, live) => { const r = await render(current(), { states: [state], live }); return [headerOf(r.html), r.table.en]; };
   const [quiet, t] = await meta(QUIET, { at: ago(0.2), stateAt: ago(40), workers: working(1) });
   assert.ok(quiet.includes(`<span class="pill watch" title="${t.hubQuiet}">${t.hubWrote(t.minAgo(40))}</span>`), quiet);
   assert.ok(!quiet.includes("2026-11-13 11:50"), "the typed time gives way to the file's");
-  const plain = t.hubWrote(t.minAgo(40)) + " · ";
+  const plain = `<span>${t.hubWrote(t.minAgo(40))}</span>`;
   const [recent] = await meta(QUIET, { at: ago(0.2), stateAt: ago(29), workers: working(1) });
-  assert.ok(recent.includes(t.hubWrote(t.minAgo(29)) + " · ") && !recent.includes("pill watch"), "a write under 30 minutes old is plain");
+  assert.ok(recent.includes(`<span>${t.hubWrote(t.minAgo(29))}</span>`) && !recent.includes("pill watch"), "a write under 30 minutes old is plain");
   const [asked] = await meta({ ...QUIET, decisions: [{ id: "Q1", status: "open", text: "Which?" }] }, { at: ago(0.2), stateAt: ago(40), workers: working(1) });
   assert.ok(asked.includes(plain) && !asked.includes("pill watch"), "a hub that waits on the developer is quiet by design");
   const [idle] = await meta(QUIET, { at: ago(0.2), stateAt: ago(40), workers: { C1: { state: "idle", at: ago(1) } } });
   assert.ok(idle.includes(plain) && !idle.includes("pill watch"), "no worker works");
   for (const [name, live] of [["no stateAt", { at: ago(0.2), workers: working(1) }], ["a stopped sync", { at: ago(10), stateAt: ago(20), workers: working(12) }], ["no live.js", undefined]]) {
     const [typed] = await meta(QUIET, live);
-    assert.ok(typed.includes(t.updated("2026-11-13 11:50")) && !typed.includes(t.hubWrote("")), name + ": the typed updatedAt");
+    assert.ok(typed.includes(t.updated("2026-11-13 11:50")) && !typed.includes(t.hubWrote(t.minAgo(20))), name + ": the typed updatedAt");
   }
   const [closed] = await meta({ ...QUIET, closed: true }, { at: ago(0.2), stateAt: ago(20), workers: working(1) });
   assert.ok(closed.includes(t.updated("2026-11-13 11:50")), "a closed run shows the typed time");
@@ -743,19 +734,16 @@ test("the header counts the sync's errors and holds all of them in its tooltip",
   assert.ok(!none.includes(t.syncErr("")), "no error, no pill");
 });
 
-// Each worker's live line once in Working now and once on its card; the list at the bottom is a roster, and the log
-// has its own heading.
-test("the bottom of the page lists the workers without their live lines, and the log under its own heading", async () => {
+// Each worker's live line stands once in Working now and once on its card. canary.test.cjs says which workers are listed.
+test("a worker's sentence is in its line and on its card alone, and the log has a section of its own", async () => {
   for (const lang of ["ko", "en"]) {
     const r = await renderVariant(current(), FRESH, lang), t = r.table[lang];
-    const cards = r.html.split('<section class="grid2">')[1].split('<div class="card"').slice(1);
-    assert.strictEqual(cards.length, 3, lang + ": decided, workers, log");
-    assert.ok(cards[1].includes(`<h2>${t.rosterH}</h2>`) && cards[1].includes("wt-a2") && cards[1].includes("wt-a7"), lang + ": every worker row, the cleaned-up one too");
-    assert.ok(!cards[1].includes('class="now"') && !cards[1].includes("11:50 started"), lang + ": no live line and no log line among the workers");
-    assert.ok(cards[2].includes(`<h2>${t.logH}</h2>`) && cards[2].includes("<li>11:50 started</li>"), lang + ": the log");
+    const log = html => html.slice(html.indexOf(`<section class="sec" aria-label="${t.logH}">`));
+    assert.ok(log(r.html).length > 1 && log(r.html).includes("started"), lang + ": the log, last on the page");
+    assert.strictEqual(nowRows(r.html).filter(x => x.id === "A7").length, 0, lang + ": a cleaned-up worker is gone");
     assert.strictEqual(r.html.split("Looking.").length - 1, 2, lang + ": a worker's sentence is in its working-now line and on its card, nowhere else");
     const empty = await render(current(), { states: [{ ...SAMPLE, lang, workers: [], log: [] }], live: undefined });
-    assert.strictEqual(empty.html.split('<section class="grid2">')[1].split(`<li>${t.noneYet}</li>`).length - 1, 2, lang + ": an empty roster and an empty log say so");
+    assert.ok(log(empty.html).includes(`<li>${t.noneYet}</li>`), lang + ": an empty log says so");
   }
 });
 

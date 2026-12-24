@@ -1,6 +1,7 @@
 "use strict";
-// The Canary walkthrough: what walkcheck asks of the worker's code guide and words, what the page draws from them, and
-// that the page still draws a round written before they existed.
+// The walkthrough: what walkcheck asks of the worker's code guide and words, what the page draws from them, and that the
+// page still draws a round written before they existed. These cases run on Stable here, and on the packaged Canary from
+// walkthrough-canary.test.cjs.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -9,7 +10,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync, spawnSync } = require("node:child_process");
 
-const HUB = path.join(__dirname, "..", "canary", "skills", "hub");
+const HUB = path.join(__dirname, "..", process.env.VERA_TEST_HUB || "skills/hub");
 const read = f => fs.readFileSync(path.join(HUB, f), "utf8");
 
 // ---- walkcheck
@@ -21,7 +22,7 @@ const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" }
 let made;
 function fixture() {
   if (made) return made;
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "canary-walk-")), wt = path.join(root, "wt"), walks = path.join(root, "hub", "walkthroughs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vera-walk-")), wt = path.join(root, "wt"), walks = path.join(root, "hub", "walkthroughs");
   fs.mkdirSync(wt); fs.mkdirSync(walks, { recursive: true });
   git(wt, "init", "-q", "-b", "main");
   fs.writeFileSync(path.join(wt, "app.js"), "const a = 1;\nmodule.exports = a;\n");
@@ -298,8 +299,8 @@ test("the colour library is the one the page loads, runs by itself, and ships wi
   assert.match(read("licenses/highlight.js.txt"), /BSD 3-Clause License[\s\S]*Ivan Sagalaev/);
 });
 
-// ---- the preview's own copy lists: template-copies.test.cjs reads the stable ones
-test("every place that copies the preview's templates copies all of them", () => {
+// ---- the copy lists of the channel under test; template-copies.test.cjs says more of Stable's
+test("every place that copies the templates copies all of them", () => {
   const names = fs.readdirSync(path.join(HUB, "templates")).filter(n => !n.startsWith(".") && n !== "state.js").sort(), found = [];
   for (const file of ["SKILL.md", "references/start.md", "references/upgrade.md"]) for (const m of read(file).matchAll(/(?:^\| |[Cc]opy )((?:`[^`]+`(?:, and |, | and )?){3,})(?: from (?:this skill's )?`templates\/`| \| copied from this skill's `templates\/`)/gm)) {
     found.push(file);

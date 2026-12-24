@@ -2,7 +2,7 @@
 // Makes the images README.md shows, from the hub's own templates and one sample feature, "Saved searches":
 //   docs/dashboard.gif    the dashboard as the feature moves from its first workers to its last merge
 //   docs/dashboard.png    the dashboard with three kinds of to-do at once: a decision, a walkthrough, and a merge
-//   docs/walkthrough.gif  the seven steps of one PR walkthrough
+//   docs/walkthrough.gif  the six sections of one PR walkthrough
 //   docs/hub-flow.png     who does what: you, the hub, and the workers
 //   docs/checkpoints.png  the eight checkpoints every PR passes
 // Run `node docs/render.cjs` after a change that a user would see in dashboard.html or walkthrough.html, or in what the
@@ -37,11 +37,12 @@ const OUT = path.join(WORK, "out"); // the five images, copied into docs/ only w
 // Remove the temp folder however the run ends, including a throw before the first image.
 process.on("exit", () => fs.rmSync(WORK, { recursive: true, force: true, maxRetries: 3 }));
 
-// One headless Chrome screenshot of a local page. query holds ?w=... and #step for the walkthrough.
+// One headless Chrome screenshot of a local page. query holds ?w=... for the walkthrough.
+// Less motion: a shot must not catch a page while it draws an icon.
 // stderr is kept so that a failure says why (for example, Chrome run as root without --no-sandbox).
 function shot(file, out, { w, h, scale = 1, query = "" }) {
   execFileSync(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", `--user-data-dir=${path.join(WORK, "profile")}`,
-    `--force-device-scale-factor=${scale}`, "--force-prefers-color-scheme=light", `--window-size=${w},${h}`,
+    `--force-device-scale-factor=${scale}`, "--force-prefers-reduced-motion", `--window-size=${w},${h}`,
     "--virtual-time-budget=5000", `--screenshot=${out}`, pathToFileURL(file).href + query], { stdio: ["ignore", "ignore", "pipe"] });
   if (!fs.existsSync(out)) throw new Error(`Chrome wrote no screenshot of ${path.basename(file)}${query}`);
 }
@@ -52,7 +53,7 @@ const write = (file, glob, v) => fs.writeFileSync(path.join(HUB, file), `window.
 const TITLES = { A1: "Store saved searches per user", A2: "Limit each user to 20 saved searches", A3: "Expose saved searches over the API", A4: "Show saved searches in the sidebar" };
 const pr = { A1: 12, A2: 13, A3: 14, A4: 15 };
 const item = (id, status, phases, more = {}) => ({ id, title: TITLES[id], status, phases,
-  ...(phases >= 6 ? { pr: pr[id], prUrl: `https://github.com/acme/app/pull/${pr[id]}` } : {}),
+  ...(phases >= 6 ? { pr: pr[id], prUrl: `https://github.com/acme/app/pull/${pr[id]}`, head: "7c2d9e4" } : {}),
   ...(phases >= 4 || status === "walk" ? { walkthrough: `${id}-w1` } : {}),
   ...(phases >= 5 ? { walkApproved: `${id}-w1` } : {}), ...more });
 const Q1 = { id: "Q1", text: "Should a saved search send an email when new results appear? A4's settings screen depends on it.",
@@ -135,9 +136,9 @@ const WALK = {
   purpose: {
     why: "A1 stores saved searches per user, but nothing outside the server can read or change them yet.",
     after: "A signed-in user can list, create, and delete their own saved searches at /api/saved-searches.",
-    spec: [{ id: "C3", text: "GET returns only the signed-in user's searches, newest first." },
-      { id: "C4", text: "POST creates a search and answers 409 when the user already has 20." },
-      { id: "C5", text: "DELETE removes the user's own search and answers 404 for anyone else's." }],
+    spec: [{ id: "C3", title: "You see only your own searches", text: "GET returns only the signed-in user's searches, newest first." },
+      { id: "C4", title: "No more than 20 searches", text: "POST creates a search and answers 409 when the user already has 20." },
+      { id: "C5", title: "You delete only your own search", text: "DELETE removes the user's own search and answers 404 for anyone else's." }],
     notHere: [{ item: "A2", what: "The 20-search limit itself" }, { item: "A4", what: "The sidebar that shows the searches" }]
   },
   map: { layers: ["route", "service", "store"], nodes: [
@@ -149,15 +150,21 @@ const WALK = {
     links: [{ from: "routes", to: "auth", label: "guards" }, { from: "routes", to: "svc", label: "calls" },
       { from: "svc", to: "limit", label: "asks" }, { from: "svc", to: "table", label: "reads, writes" }] },
   flow: [
-    { title: "The route checks who is asking", file: "src/api/savedSearches.ts", line: 12,
+    { title: "The route checks who is asking", file: "src/api/savedSearches.ts", line: 6,
       code: "router.get(\"/\", requireUser, async (req, res) => {\n  res.json(await searches.listFor(req.user.id));\n});", note: "requireUser answers 401 before the handler runs." },
-    { title: "The service reads only this user's rows", file: "src/services/savedSearch.ts", line: 20,
+    { title: "The service reads only this user's rows", file: "src/services/savedSearch.ts", line: 19,
       code: "return db.savedSearches\n  .where({ userId })\n  .orderBy(\"createdAt\", \"desc\");" },
     { title: "Create asks the limit first", file: "src/services/savedSearch.ts", line: 34,
       code: "if (!(await checkLimit(userId))) throw new LimitReached();", note: "The route turns LimitReached into a 409." }],
   edges: [{ name: "Deleting someone else's search", steps: [
     { title: "The delete filters by owner and finds no row", file: "src/services/savedSearch.ts", line: 48 },
     { title: "The route answers 404, so a caller cannot tell which ids exist", file: "src/api/savedSearches.ts", line: 40 }] }],
+  guide: [
+    { title: "Who may ask, and what they get", text: "The route lets only a signed-in user in, and hands the work to the service.",
+      parts: [{ file: "src/api/savedSearches.ts", from: 5, to: 8, notes: [{ line: 6, text: "requireUser answers 401 before the handler runs." }] }] },
+    { title: "How the service keeps each user apart", text: "The filter by owner stands in the query, so no caller can leave it out. Create asks for the user's own limit.",
+      parts: [{ file: "src/services/savedSearch.ts", from: 18, to: 22, notes: [{ line: 20, text: "Without this line every user's searches came back." }] },
+        { file: "src/services/savedSearch.ts", from: 33, to: 35, notes: [{ line: 34, text: "The 21st search stops here, before anything is stored." }] }] }],
   design: [{ decision: "404 for another user's search", why: "A 403 would confirm that the id exists", rejected: "403 Forbidden: tells a caller which ids are real", rule: "docs/api-rules.md" }],
   data: [],
   tests: [
@@ -180,7 +187,8 @@ const DIFF = { head: "7c2d9e4", base: "main", files: [
     "+import { searches } from \"../services/savedSearch\";", "+", "+export const router = Router();", "+router.get(\"/\", requireUser, async (req, res) => {",
     "+  res.json(await searches.listFor(req.user.id));", "+});"] },
   { path: "src/services/savedSearch.ts", lines: ["@@ -18,6 +18,9 @@ export class SavedSearchService {", "   listFor(userId: string) {",
-    "-    return db.savedSearches.all();", "+    return db.savedSearches", "+      .where({ userId })", "+      .orderBy(\"createdAt\", \"desc\");", "   }"] }] };
+    "-    return db.savedSearches.all();", "+    return db.savedSearches", "+      .where({ userId })", "+      .orderBy(\"createdAt\", \"desc\");", "   }",
+    "@@ -31,2 +33,3 @@ export class SavedSearchService {", "   async create(userId: string, query: string) {", "+    if (!(await checkLimit(userId))) throw new LimitReached();", "     return db.savedSearches.insert({ userId, query });"] }] };
 
 
 // The still for docs/dashboard.png: a decision, a walkthrough, and a merge to approve, all at once.
@@ -193,7 +201,7 @@ const STILL = { at: "10:50", s: { ask: "Approve the merge of A1 first. A2 is sta
     log: ["10:50 · CI passed on A1 (#12), so I asked for the merge approval", "10:40 · You approved the A1 walkthrough, and PR #12 is open", "10:30 · A3 passed round 2 of the independent review, and I explained its walkthrough"] },
   live: { A2: { say: "Running the full test suite", tool: "Bash: node --test" } }, prs: { A1: { ci: "pass", pass: 5 } } };
 
-// The diagrams: plain pages in the dashboard's own colours, type, and English labels, read from dashboard.html so they
+// The diagrams: plain pages in the dashboard's own colours, on its background, type, and English labels, read from dashboard.html so they
 // follow it. Each read throws when the template no longer has what it looks for, rather than drawing a stale picture.
 const DASH = fs.readFileSync(path.join(TEMPLATES, "dashboard.html"), "utf8");
 const need = (m, what) => { if (!m) throw new Error(`dashboard.html no longer has ${what}: update docs/render.cjs`); return m; };
@@ -203,11 +211,12 @@ const literal = (key, what) => vm.runInNewContext("(" + need(EN.match(new RegExp
 const PHASE = literal("phases", "the `en` phases list");   // the eight checkpoint names
 const ST = literal("st", "the `en` status labels");          // the status in the band of each card
 need(PHASE.length === 8 || null, "eight phases");
-need(DASH.includes('<section class="grid2">') || null, 'the <section class="grid2"> the still hides');
+const BG = need(TOKENS.match(/--bg: (#[0-9a-f]{6});/), "a --bg colour")[1];
+need(DASH.includes('<div class="tablewrap">') || null, 'the <div class="tablewrap"> of the checkpoint table, where the still ends');
 const page = (css, body, script = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <style>${TOKENS}
 * { box-sizing: border-box; }
-body { margin: 0; background: #fff; color: var(--text); font: 15px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
 .wrap { width: 900px; padding: 24px; position: relative; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .pill { display: inline-block; border-radius: var(--r-full); padding: 1px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -231,13 +240,13 @@ const HUB_FLOW = page(`
 .card.you-soft { background: var(--bad-bg); border-color: transparent; }
 .card.hub { border-color: var(--clay-strong); }
 .do { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; } .do + .do { margin-top: 12px; }
-.n { flex: 0 0 22px; height: 22px; border-radius: var(--r-full); background: var(--bad); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+.n { flex: 0 0 22px; height: 22px; border-radius: var(--r-full); background: var(--bad); color: var(--on-solid); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
 .k { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
 ul.l { margin: 0; padding-left: 18px; font-size: 14px; } ul.l li { margin: 2px 0; }
 ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 ol.steps li { counter-increment: s; position: relative; padding: 9px 0 9px 32px; font-size: 14px; line-height: 1.4; border-top: 1px solid var(--line); }
 ol.steps li:first-child { border-top: 0; padding-top: 0; }
-ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 9px; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--clay-strong); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 9px; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--clay-strong); color: var(--on-solid); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
 ol.steps li:first-child::before { top: 0; }
 .gut { display: flex; flex-direction: column; justify-content: center; gap: 56px; padding: 44px 8px 0; }
 .arr { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; line-height: 1.3; color: var(--text-2); text-align: center; }
@@ -311,7 +320,7 @@ const CHECKPOINTS = page(`
 .row { position: relative; margin-top: 14px; }
 .row::before { content: ""; position: absolute; left: 6%; right: 6%; top: 25px; border-top: 2px solid var(--line); }
 .step { position: relative; border: 2px solid var(--line); border-radius: var(--r-md); background: var(--card); padding: 12px 8px 10px; text-align: center; }
-.step .c { width: 28px; height: 28px; margin: 0 auto 8px; border-radius: var(--r-full); color: #fff; font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+.step .c { width: 28px; height: 28px; margin: 0 auto 8px; border-radius: var(--r-full); color: var(--on-solid); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
 .step .lbl { font-size: 14px; font-weight: 700; line-height: 1.25; }
 .step .sub { font-size: 12px; color: var(--text-2); line-height: 1.3; margin-top: 4px; }
 .worker { --tone: var(--clay-strong); }
@@ -338,48 +347,50 @@ svg.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.8" stro
   + '<text x="' + (xb + 14) + '" y="' + (y1 + 18) + '">Changes requested: the worker fixes them, and the review runs again</text>';
 </script>`);
 
-// Run: dashboard frames, the still, the walkthrough steps, the diagrams. All five go to OUT first.
+// Run: dashboard frames, the still, the walkthrough's sections, the diagrams. All five go to OUT first.
+// A copy of a hub's page with rules of its own, for a picture that leaves a part out.
+function styled(name, css) {
+  const file = path.join(HUB, `styled-${name}`);
+  fs.writeFileSync(file, fs.readFileSync(path.join(HUB, name), "utf8").replace("</style>", `${css}\n</style>`));
+  return file;
+}
 function showDashboard(frame, out, extraCss = "") {
   write("state.js", "HUB_STATE", base({ updatedAt: `2026-11-13 ${frame.at}`, ...frame.s }));
   const workers = Object.fromEntries(Object.entries(frame.live || {}).map(([id, v]) => [id, { at: iso(1), state: "working", ...v }]));
   const prs = Object.fromEntries(Object.entries(frame.prs || {}).map(([id, v]) => [id, { pr: pr[id], ...v }]));
-  write("live.js", "HUB_LIVE", { at: iso(0.5), workers, prs, hub: { count: 0, items: {} }, focus: { port: 4321, token: "0".repeat(32) } }); // focus: a running sync, so a worker's row shows "Open session"
-  let file = path.join(HUB, "dashboard.html");
-  if (extraCss) {
-    file = path.join(HUB, "dashboard-still.html");
-    fs.writeFileSync(file, fs.readFileSync(path.join(HUB, "dashboard.html"), "utf8").replace("</style>", `${extraCss}\n</style>`));
-  }
-  shot(file, out, { w: 1280, h: 2600 });
+  const at = { port: 4321, token: "0".repeat(32) }; // a running sync: a worker's row shows "Open session", and the to-dos their buttons
+  write("live.js", "HUB_LIVE", { at: iso(0.5), stateAt: iso(1), workers, prs, hub: { count: 0, items: {} }, focus: at, walk: at, answers: [], walkReady: ["A1", "A3"] });
+  shot(styled("dashboard.html", extraCss), out, { w: 1280, h: 2600 });
 }
 const frame = name => path.join(FRAMES_DIR, name);
 const gif = (frames, out, delay) => magick(["-delay", String(delay), "-loop", "0", ...frames.slice(0, -1), "-delay", "450", frames[frames.length - 1],
   "+dither", "-colors", "96", "-layers", "OptimizePlus", out]);
 const fit = (src, h, out) => magick([src, "-crop", `1280x${h}+0+0`, "+repage", "-resize", "960x", out]);
-const trim = (src, out) => magick([src, "-fuzz", "1%", "-trim", "+repage", "-bordercolor", "white", "-border", "40", "-strip", out]);
+const trim = (src, out) => magick([src, "-fuzz", "1%", "-trim", "+repage", "-bordercolor", BG, "-border", "40", "-strip", out]);
 
 const out = name => path.join(OUT, name);
 for (const dir of [path.join(HUB, "walkthroughs"), FRAMES_DIR, OUT]) fs.mkdirSync(dir, { recursive: true });
-for (const f of ["dashboard.html", "walkthrough.html"]) fs.copyFileSync(path.join(TEMPLATES, f), path.join(HUB, f));
+for (const f of ["dashboard.html", "walkthrough.html", "highlight.min.js"]) fs.copyFileSync(path.join(TEMPLATES, f), path.join(HUB, f));
 
 FRAMES.forEach((f, i) => { showDashboard(f, frame(`dash-${i}.png`)); fit(frame(`dash-${i}.png`), 1080, frame(`dash-${i}-s.png`)); });
 gif(FRAMES.map((_, i) => frame(`dash-${i}-s.png`)), out("dashboard.gif"), 260);
-showDashboard(STILL, frame("still.png"), "section.grid2 { display: none; }"); // the still ends at the checkpoint table
-magick([frame("still.png"), "-fuzz", "1%", "-trim", "+repage", "-background", "white", "-gravity", "north", "-extent", "1280x", "-bordercolor", "white", "-border", "0x24", "-strip", out("dashboard.png")]);
+showDashboard(STILL, frame("still.png"), ".sec:has(.tablewrap) ~ .sec { display: none; }"); // the still ends at the checkpoint table
+magick([frame("still.png"), "-fuzz", "1%", "-trim", "+repage", "-background", BG, "-gravity", "north", "-extent", "1280x", "-bordercolor", BG, "-border", "0x24", "-strip", out("dashboard.png")]);
 
 write("state.js", "HUB_STATE", base({ updatedAt: `2026-11-13 ${STILL.at}`, ...STILL.s }));
 write("walkthroughs/A3-w1.js", "HUB_WALK", WALK);
 write("walkthroughs/A3-w1.diff.js", "HUB_DIFF", DIFF);
-const steps = [1, 2, 3, 4, 5, 6, 7];
-for (const s of steps) {
-  shot(path.join(HUB, "walkthrough.html"), frame(`walk-${s}.png`), { w: 1280, h: 1100, query: `?w=A3-w1#${s}` });
+const sections = [1, 2, 3, 4, 5, 6];
+for (const s of sections) { // one section at a time under the header: a page this long does not fit a frame. The window is taller than the frame: Chrome may leave the lowest part of a window undrawn
+  shot(styled("walkthrough.html", `.sec:not(#s${s}) { display: none; }`), frame(`walk-${s}.png`), { w: 1280, h: 2600, query: "?w=A3-w1" });
   fit(frame(`walk-${s}.png`), 1100, frame(`walk-${s}-s.png`));
 }
-gif(steps.map(s => frame(`walk-${s}-s.png`)), out("walkthrough.gif"), 300);
+gif(sections.map(s => frame(`walk-${s}-s.png`)), out("walkthrough.gif"), 300);
 
 for (const [name, html] of [["hub-flow", HUB_FLOW], ["checkpoints", CHECKPOINTS]]) {
   const file = path.join(WORK, `${name}.html`);
   fs.writeFileSync(file, html);
-  shot(file, frame(`${name}.png`), { w: 948, h: 2000, scale: 2 }); // tall on purpose: the trim removes the white below
+  shot(file, frame(`${name}.png`), { w: 948, h: 2000, scale: 2 }); // tall on purpose: the trim removes the empty part below
   trim(frame(`${name}.png`), out(`${name}.png`));
 }
 

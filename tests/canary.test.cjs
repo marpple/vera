@@ -7,7 +7,16 @@ const { execFileSync } = require("node:child_process");
 const { ROLLUPS, livePrs } = require("./helpers.cjs");
 const root = path.resolve(__dirname, "..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
-const hub = f => read("canary/skills/hub/" + f);
+const CANARY = "canary/skills/hub";
+let folder = CANARY; // the skill that hub() reads: a case of `both` sets it, and every other case reads Canary
+const hub = f => read(folder + "/" + f);
+// What the two channels share. Canary is built from Stable, so each of these cases runs on both.
+const both = (name, fn) => {
+  for (const [channel, dir] of [["Stable", "skills/hub"], ["Canary", CANARY]]) test(`${channel}: ${name}`, async t => {
+    folder = dir;
+    try { await fn(t); } finally { folder = CANARY; }
+  });
+};
 
 test("Canary is a separate opt-in marketplace package and updates only itself", () => {
   const plugins = JSON.parse(read(".claude-plugin/marketplace.json")).plugins;
@@ -24,15 +33,25 @@ test("Canary is a separate opt-in marketplace package and updates only itself", 
     assert.doesNotMatch(hub(file), /findhub\.cjs <root>\/_hub\b(?!-canary\/)/);
   }
   assert.match(hub("templates/sync.cjs"), /"vera-canary-hubs"/);
-  assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /reviewDock/);
-  assert.match(hub("templates/walkthrough.html"), /reviewDock/);
   for (const file of ["dashboard.html", "walkthrough.html"]) assert.match(hub("templates/" + file), /VERA CANARY/);
+});
+
+// Stable takes a feature over from Canary as a patch. A name of Canary in it would send a stable hub to Canary's folders,
+// or its user to the wrong plugin.
+test("nothing that Stable ships names Canary", () => {
+  const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(dir + "/" + e.name) : [dir + "/" + e.name]), found = [];
+  // One comment gives a name with a hyphen as an example, and means no channel.
+  const example = ["skills/hub/templates/dashboard.html", '"Vera-canary" and "auth/login" are names of their own.'];
+  for (const file of [...files("skills"), ...files("hooks")]) read(file).split("\n").forEach((line, i) => {
+    if ((/canary/i.test(line) || line.includes("PREVIEW")) && !(file === example[0] && line.endsWith(example[1]))) found.push(`${file}:${i + 1}: ${line.trim().slice(0, 120)}`);
+  });
+  assert.deepEqual(found, []);
 });
 
 const quiet = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "A", title: "Title A", status: "merged", phases: 8, pr: 1 }, { id: "B", title: "Title B", status: "active", phases: 2 }] }], ...o });
 
-test("the preview dashboard's header is one ticket, and a bar of one line takes over once it scrolled away", async () => {
+both("the dashboard's header is one ticket, and a bar of one line takes over once it scrolled away", async () => {
   const page = hub("templates/dashboard.html"), at = new Date().toISOString();
   const html = await drawPage(quiet({ project: "Billing", title: "Billing · Refunds", decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, stateAt: at, workers: {}, prs: {} });
   const [ticket, bar] = [html.slice(0, html.indexOf('<div class="mini">')), html.slice(html.indexOf('<div class="mini">'), html.indexOf('id="requests"'))];
@@ -61,11 +80,10 @@ test("the preview dashboard's header is one ticket, and a bar of one line takes 
   // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it.
   const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line)).join("\n");
   assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
-  assert.doesNotMatch(read("skills/hub/templates/dashboard.html"), /class="top"|position: sticky|class="mini"/);
 });
 
 // What had the focus is found again by what it does and on which row: by its place in the list, Enter could approve the next to-do.
-test("a redraw of the preview dashboard keeps the focus on the same button, and a scroll brings the bar", async () => {
+both("a redraw of the dashboard keeps the focus on the same button, and a scroll brings the bar", async () => {
   const at = new Date().toISOString();
   // A few buttons and links as the page would find them: in a section or the bar, on a row, by text, link, or data.
   const el = ({ section = "requests", label, bar, row, first, text = "", href, open, focus, title }) => {
@@ -98,7 +116,7 @@ test("a redraw of the preview dashboard keeps the focus on the same button, and 
 });
 
 // "Live · just now" could never say anything else while the sync ran (2026-12-23).
-test("the preview dashboard's signal moves with a new reading, and says how long the readings have stopped", async () => {
+both("the dashboard's signal moves with a new reading, and says how long the readings have stopped", async () => {
   const ago = min => new Date(Date.now() - min * 60000).toISOString(), draw = live => drawPage(quiet(), live);
   const on = await draw({ at: ago(0), stateAt: ago(4), workers: {}, prs: {} });
   assert.match(on, /<span class="sync"><svg class="radar beat"[^>]*aria-label="Live sync on\./);
@@ -114,7 +132,7 @@ test("the preview dashboard's signal moves with a new reading, and says how long
   assert.match(await drawPage(quiet(), { at: ago(0), workers: {}, prs: {} }, [], true), /<svg class="radar " /);
 });
 
-test("the preview dashboard keeps the documents behind a button and folds the lists that grow", async () => {
+both("the dashboard keeps the documents behind a button and folds the lists that grow", async () => {
   const at = new Date().toISOString(), live = { at, workers: {}, prs: {} }, many = n => Array.from({ length: n }, (_, k) => k + 1);
   const dec = (k, o = {}) => ({ id: `D${k}`, status: "answered", text: `Text ${k}?`, answer: `Answer ${k}`, ...o });
   const state = quiet({ refs: many(9).map(k => ({ label: `Doc ${k}`, href: `docs/${k}.md` })), log: many(12).map(k => `10:${String(60 - k)} · Event ${k}.`), decisions: [dec(0, { status: "watching" }), ...many(8).map(k => dec(k))] });
@@ -144,7 +162,7 @@ test("the preview dashboard keeps the documents behind a button and folds the li
   assert.equal(ids(high), "D7 D6 D5 D4 D3 D8");
 });
 
-test("the preview dashboard's status block keeps one height per stage and says nothing when nothing is asked", () => {
+both("the dashboard's status block keeps one height per stage and says nothing when nothing is asked", () => {
   const page = hub("templates/dashboard.html");
   // A narrow window gives every stage a row of the shared grid; a wide one gives every stage a column of one row.
   assert.match(page, /\.stage \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/);
@@ -153,16 +171,15 @@ test("the preview dashboard's status block keeps one height per stage and says n
   assert.doesNotMatch(page, /calm|headNone|headTodo|has nothing to do|할 일은 없/);
 });
 
-test("the preview walkthrough leads back to the dashboard from its header, and from a bar that stays once the header is gone", () => {
+both("the walkthrough leads back to the dashboard from its header, and from a bar that stays once the header is gone", () => {
   const page = hub("templates/walkthrough.html");
   const home = '<a class="home" href="dashboard.html"><i>←</i>${T.home}</a>';
   assert.ok(page.includes(`<header class="ticket"><div class="figs">${home}`), "the header has no way back");
   assert.ok(page.includes(`<div class="mini" id="mini"><div>${home}`), "the bar has no way back");
   assert.match(page, /\.mini \{ position: fixed;[^}]*inset: 0 0 auto;/);
-  assert.doesNotMatch(read("skills/hub/templates/walkthrough.html"), /class="ticket"|class="home"/);
 });
 
-test("the preview dashboard names the feature once and lines its reference lists up in columns", () => {
+both("the dashboard names the feature once and lines its reference lists up in columns", () => {
   const page = hub("templates/dashboard.html");
   // The header's first line names the feature, so the headline and the meta line do not repeat it.
   assert.match(page, /const cut = String\(S\.title\) \+ ": ", bare = headline\.startsWith\(cut\) \? headline\.slice\(cut\.length\) : headline;/);
@@ -181,8 +198,6 @@ test("the preview dashboard names the feature once and lines its reference lists
   for (const row of ['<li class="dec">', '<div class="da">', '<li class="logrow"><time>'])
     assert.ok(page.includes(row), row);
   assert.match(page, /li\.logrow \{ display: grid; grid-template-columns: 3\.4em minmax\(0, 1fr\);/);
-  const stable = read("skills/hub/templates/dashboard.html");
-  assert.doesNotMatch(stable, /class="logrow"/);
 });
 
 test("each compaction hook sees only its own open hubs in the same repository", t => {
@@ -230,11 +245,23 @@ test("a history-free checkout detects drift and can graduate one feature at a ti
   fs.unlinkSync(extra);
   assert.throws(() => run("--promotion", "../other"), /Unknown feature/);
   const stableVersion = fs.readFileSync(path.join(dir, "skills/hub/VERSION"), "utf8");
+  // Two experiments of this test's own, whatever the profile holds today: each adds one file.
+  const added = name => `skills/hub/references/${name}.md`, experiment = (name, text) => fs.writeFileSync(path.join(dir, "tools/canary", name + ".patch"),
+    `diff --git a/${added(name)} b/${added(name)}\nnew file mode 100644\n--- /dev/null\n+++ b/${added(name)}\n@@ -0,0 +1 @@\n+${text}\n`);
+  for (const name of ["one", "two"]) experiment(name, "Experiment " + name + ".");
+  profile.features.push("one", "two");
+  fs.writeFileSync(profilePath, JSON.stringify(profile));
+  assert.throws(() => run("--check"), /references\/one\.md, skills\/hub\/references\/two\.md/);
+  run("with-experiments");
+  fs.rmSync(path.join(dir, "canary/skills"), { recursive: true });
+  fs.cpSync(path.join(dir, "with-experiments/skills"), path.join(dir, "canary/skills"), { recursive: true });
+  run("--check");
+  experiment("one", "Update vera-canary@mco.");
+  assert.throws(() => run("--promotion", "one"), /Unexpected channel identity/);
+  experiment("one", "Experiment one.");
   for (const name of [...profile.features]) {
     const diff = run("--promotion", name);
-    assert.doesNotMatch(diff, /vera-canary|VERA CANARY|VERA_CANARY/);
-    if (name === "dashboard") assert.doesNotMatch(diff, /diff --git .*\/(walkthrough.html|sync.cjs)/);
-    if (name === "walkthrough") assert.doesNotMatch(diff, /diff --git .*\/dashboard.html/);
+    if (name === "one") assert.ok(diff.includes(added("one")) && !diff.includes(added("two")), "only the selected experiment");
     execFileSync("git", ["apply", "--no-index", "-"], { cwd: dir, input: diff });
     profile.features = profile.features.filter(feature => feature !== name);
     fs.writeFileSync(profilePath, JSON.stringify(profile));
@@ -249,10 +276,10 @@ const walkItem = more => ({ id: "A4", title: "Title A4", status: "walk", phases:
 const walkState = item => ({ title: "Notify", owner: "Dev", lang: "en", autonomy: "low", workers: [], decisions: [], log: [],
   lanes: [{ name: "base", countsAsPr: true, items: [item] }] });
 
-test("the preview sync lists an unanswered page request for a PR and drops it once the hub answers or the item moves on", t => {
+both("the sync lists an unanswered page request for a PR and drops it once the hub answers or the item moves on", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-asked-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.copyFileSync(path.join(root, "canary/skills/hub/templates/sync.cjs"), path.join(dir, "sync.cjs"));
+  fs.copyFileSync(path.join(root, folder, "templates/sync.cjs"), path.join(dir, "sync.cjs"));
   const id = "0f8fad5b-d9cb-469f-a165-70867728950e", at = Date.parse("2026-11-13T11:50:00Z");
   const mail = (action, diff = "d1", level = "low") => {
     fs.mkdirSync(path.join(dir, "walk-feedback"), { recursive: true });
@@ -289,16 +316,15 @@ test("the preview sync lists an unanswered page request for a PR and drops it on
 });
 
 // start.md had the hub ask them with the question tool, whose open menu holds the turn that a click must start.
-test("the preview asks product decisions one way, as the last message of the turn, and Stable keeps its own", () => {
+both("the hub asks product decisions one way, as the last message of the turn", () => {
   assert.match(hub("SKILL.md"), /product decisions are asked as the last message of your turn[^\n]*Do not use AskUserQuestion for them/);
   const start = hub("references/start.md"), steps = start.slice(start.indexOf("4. **Plan items**")); // before step 5 there is no page
   assert.match(steps, /Otherwise ask the remaining `open` product decisions in the message that ends your turn, with no question tool \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Asking without stalling"/);
   assert.match(steps, /At `medium`, that message also asks the remaining open decisions, below the plan and with no question tool/);
   assert.doesNotMatch(steps, /per call|ask the remaining open decisions first/);
-  assert.match(read("skills/hub/references/start.md"), /at most 4 per call; at `high` decide them[^]*ask the remaining open decisions first/);
 });
 
-// Runs the packaged dashboard's script once over a state and a live file; resolves what it drew. With `press`, it then presses
+// Runs the dashboard's script once over a state and a live file; resolves what it drew. With `press`, it then presses
 // the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
 // `again`, it draws once more over the same two files.
 // `page`: { had, after }, what has the focus and what the redraw finds; { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view;
@@ -339,7 +365,7 @@ async function drawPage(state, live, press = [], again = false, page = {}) {
 }
 
 // A headline counted the to-dos and a sentence named the first one, above a list whose tickets said both (2026-12-23).
-test("the preview dashboard says each to-do once, in its ticket, and shows the hub's sentence only when no ticket holds it", async () => {
+both("the dashboard says each to-do once, in its ticket, and shows the hub's sentence only when no ticket holds it", async () => {
   const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: `Title ${id}`, status, phases: 3, base: "main", ...o });
   const q = { id: "Q1", status: "open", text: "Default off?", options: ["off", "on"], recommend: "off" };
   const page = (items, o = {}) => drawPage({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
@@ -370,7 +396,7 @@ test("the preview dashboard says each to-do once, in its ticket, and shows the h
 
 // A held change before its commit had the words on its to-do row and on its card, and a held item in another owner's lane
 // had them nowhere (#245).
-test("the preview shows the words of a hold once: in the to-do row that has them, on the card of any other item", async () => {
+both("the dashboard shows the words of a hold once: in the to-do row that has them, on the card of any other item", async () => {
   const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: `Title ${id}`, status, phases: 3, base: "main", hold: `until ${id}-day`, ...o });
   const lanes = [{ name: "Mine", countsAsPr: true, items: [own("A1", "active"), own("A2", "walk", { walkthrough: "A2-w1" }), own("A3", "ready", { pr: 3 }), own("A4", "ready", { pr: 4, base: "feat/x" }), own("A5", "blocked"), own("A6", "active"), own("A7", "merged", { pr: 7 })] },
     { name: "Theirs", countsAsPr: false, items: [own("X1", "walk", { walkthrough: "X1-w1" }), own("X2", "ready", { pr: 9 })] }];
@@ -384,7 +410,7 @@ test("the preview shows the words of a hold once: in the to-do row that has them
 
 // Merged and waiting cards had the same grey stub, and working, reviewed, and waiting-for-you ones the same yellow
 // (2026-12-23): only a small word told them apart.
-test("each card of the preview dashboard names its state in a band, one kind per thing to know", async () => {
+both("each card of the dashboard names its state in a band, one kind per thing to know", async () => {
   const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: id, status, phases: 3, base: "main", ...o }), diff = "a".repeat(40);
   const items = [own("M", "merged"), own("T", "todo"), own("N", "todo"), own("A", "active"), own("P", "active"), own("R", "review"), own("C", "pr", { pr: 4 }),
     own("W", "walk", { walkthrough: "W-w1" }), own("G", "ready", { pr: 5 }), own("H", "ready", { pr: 6, reviewedDiff: diff, mergeApproved: diff }),
@@ -414,7 +440,7 @@ test("each card of the preview dashboard names its state in a band, one kind per
 });
 
 // "Working now" and a list below it named the same four agents twice (2026-12-23).
-test("the preview dashboard lists each agent that still exists once", async () => {
+both("the dashboard lists each agent that still exists once", async () => {
   const at = new Date().toISOString(), row = (item, tone, state) => ({ item, lane: "Lane", worktree: `wt-${item}`, tone, state });
   const draw = (workers, live = {}) => drawPage(quiet({ workers }), { at, workers: {}, prs: {}, ...live });
   const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot[^>]*><\/span><(?:a|span) class="wn-id"[^>]*>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
@@ -432,7 +458,7 @@ test("the preview dashboard lists each agent that still exists once", async () =
 });
 
 // The section titles stand at the left and stay in view while their section scrolls (2026-12-23).
-test("each section of the preview dashboard has its title on a stub at the left that stays in view", async () => {
+both("each section of the dashboard has its title on a stub at the left that stays in view", async () => {
   const at = new Date().toISOString(), page = hub("templates/dashboard.html");
   const html = await drawPage(quiet({ workers: [{ item: "B", tone: "active", state: "Writing" }], decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, workers: {}, prs: {} });
   assert.deepEqual([...html.matchAll(/<section class="sec"[^>]*><div class="rail-h"><i><\/i><i><\/i><h2><svg [^>]*>.*?<\/svg>(.*?)<\/h2><\/div><div class="sec-b">/g)].map(m => m[1].replace(/<[^>]*>/g, " ").trim()),
@@ -440,7 +466,7 @@ test("each section of the preview dashboard has its title on a stub at the left 
   assert.match(page, /\.rail-h h2 \{[^}]*position: sticky;/);
 });
 
-test("the preview dashboard says that an approval sent from the walkthrough page is with the hub", async () => {
+both("the dashboard says that an approval sent from the walkthrough page is with the hub", async () => {
   const draw = (lang, item, live, autonomy = "low") => drawPage({ ...walkState(item), lang, autonomy }, live);
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
   const said = [/<small>Approval sent<\/small>/, /<div class="st">(?:<span class="ln">[^<]*<\/span>)?<span class="sk"><svg [^>]*>.*?<\/svg>Approval sent<\/span><\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
@@ -464,9 +490,9 @@ test("the preview dashboard says that an approval sent from the walkthrough page
 });
 
 // The merge button went away for a check that had failed once and then passed on the same commit.
-test("the preview's two pages offer the merge when the newest run of each check passed, and not when it failed", async () => {
+both("the two pages offer the merge when the newest run of each check passed, and not when it failed", async () => {
   const at = new Date().toISOString(), cases = ["failed, then passed", "cancelled, then passed", "passed, then failed"];
-  const list = livePrs(path.join(root, "canary/skills/hub/templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)), prs = Object.fromEntries(list.map((p, i) => [`N${i + 1}`, { ...p, at }]));
+  const list = livePrs(path.join(root, folder, "templates/sync.cjs"), cases.map(c => ROLLUPS[c].rollup)), prs = Object.fromEntries(list.map((p, i) => [`N${i + 1}`, { ...p, at }]));
   const items = cases.map((c, i) => ({ id: `N${i + 1}`, title: c, status: "ready", phases: 7, base: "main", pr: i + 1, head: "d4e5f6a", walkthrough: `N${i + 1}-w1`, walkApproved: `N${i + 1}-w1` }));
   const html = await drawPage(quiet({ lanes: [{ name: "Lane", countsAsPr: true, items }] }), { at, stateAt: at, workers: {}, prs, answers: [], walk: { port: 4321, token: "a".repeat(32) } });
   assert.deepEqual([...html.matchAll(/data-ans="[^>]*>(?:<span>)?(Merge N\d)/g)].map(m => m[1]), ["Merge N1", "Merge N2"]);
@@ -477,7 +503,7 @@ test("the preview's two pages offer the merge when the newest run of each check 
 });
 
 // The motion of a send must not stand for a send: a mark on an answer that is not posted, or a form that can post twice while it leaves.
-test("the preview pages mark as sent only what is sent, and send it once", () => {
+both("the pages mark as sent only what is sent, and send it once", () => {
   const page = hub("templates/dashboard.html");
   assert.match(page, /\n  if \(text && !sending && !shut\(\)\) sendAnswer\(/, "a text submitted while another answer is sent, or while the page is shut, goes nowhere");
   assert.match(page, /\n  if \(!f \|\| !a \|\| sending\) return;\n  sending = \{[^\n]*\};\n  onItsWay\(el\);\n/, "one check decides whether it is posted and whether it is marked");
@@ -489,7 +515,7 @@ test("the preview pages mark as sent only what is sent, and send it once", () =>
 });
 
 // The recommended option was filled with its own colour, the line of the light card got lost at its edge, and with less motion there was no mark.
-test("an answer on its way shows on every card of the preview dashboard, also with less motion", () => {
+both("an answer on its way shows on every card of the dashboard, also with less motion", () => {
   const css = hub("templates/dashboard.html").match(/<style>([\s\S]*?)<\/style>/)[1], [still, moving] = css.split("@media (prefers-reduced-motion: no-preference) {");
   const of = (sel, prop) => { const body = still.split(sel + " {")[1]; assert.ok(body, `${sel} stands for everyone`); return (body.split("}")[0].match(new RegExp(`(?:^|[ ;])${prop}: ([^;]+);`)) || [])[1]; };
   const lum = v => { const c = css.match(new RegExp(v.replace(/var\((.*)\)/, "$1") + ": #(\\w{6})"))[1].match(/../g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
@@ -523,7 +549,7 @@ const CASES = [
 const drawCase = ([, item, worker, , , live], lang) => drawPage(quiet({ lang, workers: [{ item: "N1", tone: ["pr", "ready", "walk"].includes(item.status) ? "support" : "active", state: "At it" }],
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Rows", status: "active", phases: 5, ...item }] }] }), { at: before(0), workers: worker ? { N1: worker } : {}, prs: {}, ...live });
 
-test("the dot of a worker's row on the preview dashboard says whether it runs, waits for a result, or stands still", async () => {
+both("the dot of a worker's row on the dashboard says whether it runs, waits for a result, or stands still", async () => {
   for (const lang of ["ko", "en"]) for (const c of CASES) {
     const html = await drawCase(c, lang), text = MOVES[lang][c[3]];
     assert.equal((html.match(/<div class="wn-row t-\w+">(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
@@ -540,7 +566,7 @@ test("the dot of a worker's row on the preview dashboard says whether it runs, w
 });
 
 const railOf = html => html.match(/<div class="rail" aria-hidden="true">(.*?)<\/div>/)[1];
-test("the reached checkpoint of a card on the preview dashboard pings while the item moves, and a merged row ends in a check mark", async () => {
+both("the reached checkpoint of a card on the dashboard pings while the item moves, and a merged row ends in a check mark", async () => {
   for (const c of CASES) {
     const n = c[1].phases ?? 5, ping = c[4] ?? (c[3] === "rest" ? "" : c[3]);
     assert.equal(railOf(await drawCase(c, "en")), Array.from({ length: 8 }, (_, k) => `<i class="${[k < n && "on", k === Math.max(n, 1) - 1 && ping].filter(Boolean).join(" ")}"></i>`).join(""), c[0]);
@@ -554,7 +580,7 @@ test("the reached checkpoint of a card on the preview dashboard pings while the 
   assert.doesNotMatch(page, /\.rail i\.on:last-child|\.wn-dot\.live/, "no ring, and no second rule for the dot");
 });
 
-test("with nothing to do the preview dashboard shows a ticket as high as its strip", async () => {
+both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {
   const page = hub("templates/dashboard.html");
   for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
     assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(`<div class="sec-b"><div class="none"><span class="cup"><svg class="art"[^>]*>.*?<path class="hi".*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`));
@@ -563,7 +589,7 @@ test("with nothing to do the preview dashboard shows a ticket as high as its str
   assert.match(page, /\.none \.cup \{[^}]*border-right: 1px dashed var\(--perf\);/);
 });
 
-test("the id and the title of a card on the preview dashboard open its worker's session when there is one", async () => {
+both("the id and the title of a card on the dashboard open its worker's session when there is one", async () => {
   const card = async (o = {}, live = {}, item = {}, lang = "en") => {
     const html = await drawPage(quiet({ lang, workers: [{ item: "N1", tone: "active", state: "At it", path: "/w/n1", session: "local_n1", ...o.worker }].slice(o.none ? 1 : 0), runtime: o.runtime, lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: 'Rows <b>"x"</b>', status: "active", phases: 2, ...item }] }] }),
       { at: before(0), workers: {}, prs: {}, focus: { port: 4321, token: TOKEN }, ...live });

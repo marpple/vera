@@ -87,6 +87,8 @@ window.HUB_STATE = {
       // mergeApproved: the `reviewedDiff` the developer approved the merge of, set before the merge runs. While the two are
       //   equal the page shows that the hub carries on, not a merge approval. Remove it when you ask again or they take it back.
       // repo: only when the item's PR lives in another repo than the hub's (sync.cjs looks it up there).
+      // mergeAsked: the `head` your merge approval message was about, written in the edit that goes with that message. The Merge button does not wait
+      //   for it: it tells you, after a compaction too, whether a click on the button came after your message.
       // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reply (the text of an answer you are about to send there, until it went out), reviewRound, reviewHead (head sent
       //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
       //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.
@@ -106,13 +108,14 @@ window.HUB_STATE = {
     // status: open (the developer must answer: shown in the to-do list on top) | watching (the hub is checking) | answered
     // id: the spec.md handle. text: the question as you would ask a colleague, then what depends on it.
     // options (2-4) and recommend (one of them): rendered under an open decision. items: ids waiting for the answer.
+    // unit: only on a CODE-<item id>, the number of the change it asks about (references/code-review.md); without it the row has no button.
     // answer: the developer's choice, once answered. by: "hub" marks one the hub decided alone (listed apart), e.g.
     // { id: "P3", by: "hub", status: "answered", text: "Should the notification text be short?", answer: "Keep it short" }
     { id: "Q1", status: "open", text: "Should notifications be off by default from 10 pm to 8 am? N2's default and N4's help text follow this answer.",
       options: ["Off by default", "On by default"], recommend: "Off by default", items: ["N2", "N4"] },
     { id: "P2", status: "answered", text: "Who merges?", answer: "The hub merges once the developer approves" }
   ],
-  // Newest first. The page shows the first 8. On a resume and after a compaction, scripts/trimlog.cjs moves the lines after the 30th to log.md.
+  // Newest first. The page shows the first 5 and folds the rest. On a resume and after a compaction, scripts/trimlog.cjs moves the lines after the 30th to log.md.
   log: [
     "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
     "14:05 · N2 saw its 6 tests fail and started the code",

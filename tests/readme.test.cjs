@@ -172,7 +172,7 @@ test("README names Plannotator as optional, outside the prerequisites, and prefl
   const section = text.slice(start, text.indexOf("\n### ", start + 1));
   const list = section.split("\n").filter((l) => l.startsWith("- "));
   assert.ok(list.length >= 4 && list.every((l) => !/plannotator/i.test(l)), "Plannotator is not in the prerequisites list");
-  assert.match(section, /\nOptional: with \[Plannotator\]\(https:\/\/github\.com\/backnotprop\/plannotator\) installed, the hub asks once, at its start, whether to open everything that needs your approval there[^\n]*Without Plannotator, or when you choose the chat, you approve in the chat\./);
+  assert.match(section, /\nOptional: with \[Plannotator\]\(https:\/\/github\.com\/backnotprop\/plannotator\) installed, the hub asks once, at its start, whether to open everything that needs your approval there[^\n]*Without Plannotator, or when you choose the chat, you approve in the chat or, while the live sync runs, with the buttons on the dashboard and the walkthrough page\./);
   const preflight = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "preflight.cjs"), "utf8");
   assert.doesNotMatch(preflight, /plannotator/i);
 });
