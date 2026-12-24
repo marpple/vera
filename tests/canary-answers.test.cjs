@@ -82,7 +82,7 @@ async function openPage(h, file, search = "", edit = x => x) {
   const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<b>${id}</b><small>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
-    click: (id, button) => { const [, ans, opt] = row(id).match(/data-ans="(\d+)" data-opt="(\d+)"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
+    click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
     send: (id, value, form) => { fire("submit", "form.say[data-ans]", { ...form, dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); return settle(); },
     approve: async () => { fire("click", "button", { dataset: { review: "proceed" }, closest: () => null }); await parts.composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); return parts.composer.querySelector("[role=alert]").textContent; } };
 }
@@ -226,41 +226,51 @@ test("a refused answer is not shown as on its way once its row could have been d
   assert.deepStrictEqual(reasons(page.row("CODE-N2")), reasons(li.html), "and so does the row drawn after it");
 });
 
-// The page reads its files every five seconds: a redraw while an answer was out drew its row as if nothing had been pressed.
-test("an answer that is out keeps its mark through a redraw, on its own row only, until it comes", async t => {
-  let answer, now = null, n = 0; // now: the control that the last drawing marked
-  const at = (unit, head = "d4e5f6a", round = 1) => { const s = changes(change(2, unit), change(3, 1)); s.lanes[0].items.push(item("N4", { status: "ready", pr: 41, head }), item("N5", { status: "walk", walkthrough: `N5-w${round}`, reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" })); return { ...s, summary: [String(++n)] }; };
+// The page reads its files every five seconds: a redraw while an answer was out drew its row as if nothing had been pressed. The table:
+// what stands in the row when the reply comes, by the reply. The mark is for the control that sends what was sent, the reason for the row.
+test("an answer that is out keeps its mark through a redraw, on what was sent only, and its row says why it was refused", async t => {
+  let answer, lis = {}, el = null, n = 0; // lis: the rows of this drawing that the page asked for; el: the control
+  const at = (unit, head = "d4e5f6a", round = 1, options = ["Ten", "Twenty"]) => {
+    const s = changes(...(unit ? [change(2, unit), decision({ options })] : []), change(3, 1));
+    if (unit) s.lanes[0].items.push(item("N4", { status: "ready", pr: 41, head }), item("N5", { status: "walk", walkthrough: `N5-w${round}`, reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" }));
+    return { ...s, summary: [String(++n)] };
+  };
   const h = await hub(t, at(1)), press = () => marked({ closest: () => drawnRow("") });
   fs.mkdirSync(path.join(h.dir, "walkthroughs"));
   for (const round of [1, 2]) fs.writeFileSync(path.join(h.dir, "walkthroughs", `N5-w${round}.js`), `window.HUB_WALK = ${JSON.stringify({ item: "N5", round, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
   await until("live.js to name the round", () => h.live()?.walkReady?.length);
-  const page = await openPage(h, "dashboard.html");
+  const page = await openPage(h, "dashboard.html"), run = code => vm.runInContext(code, page.ctx);
   page.ctx.fetch = () => new Promise(r => { answer = r; });
   page.parts.app.querySelector = q => {
-    const [, kind] = /^(button|form\.say)\[data-ans=/.exec(q) || [], id = kind && ["CODE-N2", "CODE-N3", "N4", "N5"].find(x => page.row(x).includes(q.slice(kind.length + 1, -1).replace("][", " "))), li = id && drawnRow(page.row(id));
-    return id ? now = marked({ id, kind, li, closest: () => li }) : null;
+    const [, kind, control] = /^(button|form\.say|)\[(data-ans=.*)\]$/.exec(q) || [], id = control && ["CODE-N2", "CODE-N3", "K1", "N4", "N5"].find(x => page.row(x).includes(control.replace("][", " ")));
+    if (!id) return null;
+    const li = lis[id] ||= drawnRow(page.row(id));
+    return el = marked({ said: [id, kind, (/opt="(\d)/.exec(q) || [])[1]], closest: () => li });
   };
-  page.parts.app.querySelectorAll = q => q === ".go, .busy" && now ? [now, now.li] : [];
-  const redraw = async (...o) => { now = null; await page.cycle(at(...o)); return now && [now.id, now.kind, ...now.has, ...now.li.has, !!now.disabled]; };
-  // The next change, a merge's new head and a walkthrough's new round stand in the same row, and nobody answered them.
-  for (const [id, ...next] of [["CODE-N2", 2], ["N4", 1, "aaa1111"], ["N5", 1, "d4e5f6a", 2]]) {
-    await page.click(id, press());
-    assert.deepStrictEqual(await redraw(1), [id, "button", "go", "busy", true], "also for who asked for less motion, as this page did");
-    assert.strictEqual(await redraw(...next), null, `${id}: what stands there now was not answered`);
-    assert.match(page.row(id), /data-opt="0"/, "and waits for an answer");
-    answer({ status: 201 });
-    await sleep(50);
-    assert.strictEqual(await redraw(1), null, "it came");
-  }
+  const drawn = () => [el, ...Object.values(lis)].filter(Boolean), marks = () => drawn().flatMap(x => [...x.has]);
+  page.parts.app.querySelectorAll = q => q === ".go, .busy" ? drawn() : [];
+  const redraw = async (...o) => { lis = {}; el = null; await page.cycle(at(...o)); return marks().length ? [...el.said, ...marks(), !!el.disabled] : null; };
+  const changed = { status: 409, json: async () => ({ why: "changed" }) }, held = ["refused, no redraw", changed, 1];
+  const replies = [["taken", { status: 201 }, 0], ["refused, drawn again", changed, 1], held, ["no answer in time", { then: (_, no) => no(Error("timeout")) }, 1]];
+  for (const [id, opt, ...newer] of [["N5", 0, 1, "d4e5f6a", 2], ["CODE-N2", 0, 2], ["K1", 1, 1, "d4e5f6a", 1, ["Ten", "Thirty"]], ["N4", 0, 1, "aaa1111"]]) // N4 last: without N5 in state.js the sync takes its round from live.js
+    for (const [row, ...o] of [["the same", 1], ["a newer one", ...newer], ...(id === "N4" ? [["none", 0]] : [])])
+      for (const [reply, r, said] of id === "N4" ? replies : [held]) {
+        const why = `${id}, ${row}, ${reply}`, hold = reply === held[0];
+        run("movedAt = 0; for (const o of [SENT, FAIL]) for (const k in o) delete o[k];");
+        await redraw(1);
+        await page.click(id, press(), opt);
+        assert.deepStrictEqual(await redraw(...o), row === "the same" ? [id, "button", String(opt), "go", "busy", true] : null, why);
+        if (hold) { page.type("CODE-N3", "Rename the helper"); page.ctx.document.activeElement.blur = () => {}; } else lis = {}, el = null; // they type on after the refusal took the focus
+        answer(r);
+        await until("the end of the send", () => run("!sending && movedAt < Infinity"));
+        assert.strictEqual(reasons(hold ? Object.values(lis).map(x => x.html).join("") : page.parts.app.innerHTML).length, row === "none" ? 0 : said, why);
+        assert.deepStrictEqual(marks(), [], why);
+        page.ctx.document.activeElement = null;
+        assert.strictEqual(await redraw(1), null, `${why}: over`);
+      }
+  run("movedAt = 0");
   await page.send("CODE-N3", "Rename the helper", press());
-  assert.deepStrictEqual(await redraw(1), ["CODE-N3", "form.say", "go", "busy", false]);
-  // Refused after that redraw, while a text holds the next one: the reason goes into the row that stands there now.
-  page.ctx.slow = 100;
-  answer({ status: 409, json: async () => ({ why: "changed" }) });
-  await sleep(50);
-  page.type("CODE-N3", "Rename the helper");
-  await sleep(600);
-  assert.deepStrictEqual([reasons(now.li.html).length, ...now.has, ...now.li.has], [1]);
+  assert.deepStrictEqual(await redraw(1), ["CODE-N3", "form.say", undefined, "go", "busy", false]);
 });
 
 test("a change before its commit takes only an answer that carries its number", async t => {

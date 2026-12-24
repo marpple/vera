@@ -69,7 +69,7 @@ index 5f5b7b7..b5e8e1c 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 712b64c..f09853e 100644
+index 712b64c..95a44b5 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,160 +6,442 @@
@@ -1028,7 +1028,7 @@ index 712b64c..f09853e 100644
    const errs = L && Array.isArray(L.errors) ? L.errors : [];
    const syncErr = errs.length ? ` <span class="pill watch" title="${esc(errs.join("\n"))}">${errs.length > 1 ? T.syncErrN(errs.length, esc(errs[0])) : T.syncErr(esc(errs[0]))}</span>` : "";
    // When the hub last wrote state.js, from the file's own time (sync.cjs): the typed updatedAt only without a live sync.
-@@ -547,58 +919,389 @@ function render() {
+@@ -547,58 +919,390 @@ function render() {
    const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
    const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
    const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
@@ -1349,12 +1349,13 @@ index 712b64c..f09853e 100644
 +  const li = sending.li = e.closest("li"); if (li) li.classList.add("busy");
 +  e.classList.add("go"); if (!("text" in sending.body)) e.disabled = true;
 +}
-+// A redraw meanwhile says it again, on the control that sends the same: the next change, a new head or a new round can stand in the row by now.
++// A redraw meanwhile follows two rules. The row is found by its to-do alone, and takes the reason if the answer is refused, as a redraw would
++// write it there. The mark is only for the control that sends what was sent: a next change, a new head or a new round in that row has no answer.
 +function stillOnItsWay() {
 +  if (!sending) return;
-+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a, body } = sending, n = ACTS.findIndex(x => x.key === a.key && same(x.extra, a.extra));
-+  sending.li = null;
-+  if (n >= 0) onItsWay(app.querySelector("text" in body ? `form.say[data-ans="${n}"]` : `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => same(b.body, body))}"]`));
++  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a, body } = sending, n = ACTS.findIndex(x => x.key === a.key), at = app.querySelector(`[data-ans="${n}"]`);
++  sending.li = at && at.closest("li");
++  if (at && same(ACTS[n].extra, a.extra)) onItsWay(app.querySelector("text" in body ? `form.say[data-ans="${n}"]` : `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => same(b.body, body))}"]`));
 +}
 +// Refused, and no redraw came (a text they began holds it, or the read failed): the row that is still there says why in its place, as
 +// a redraw would, and in place of an older reason. After a redraw `li` is off the page, and the new row says it already.
