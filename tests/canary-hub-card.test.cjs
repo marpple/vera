@@ -2,6 +2,7 @@
 // The Canary experiment hub-watch on the packaged dashboard: the agents section starts with a HUB card that says whether the hub
 // works, waits, is late or does not answer, on what and since when, and its stub opens the hub's session through the sync.
 // The workers hang on it as branches, and the summary has its shape.
+// A hub that does not answer is the developer's first to-do.
 // The page script runs in node:vm with a small document stub, and the sync with a fake `orca`: no browser.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -61,6 +62,7 @@ test("the card says in words and in colour whether the hub works, waits, is late
   const counted = "2 worker messages are not handled yet (N4)", N4 = lag.hub, one = { count: 1, items: {}, oldestAt: ago(6) }, fresh = { ...N4, count: 1, oldestAt: ago(1) };
   for (const [lang, state, said, since, hub, ...lines] of [
     ["en", "stalled", "N4: verified", 6, N4, counted], ["en", "stalled", "N4: verified · API Error: 529", 6, N4, "API Error: 529", en], ["en", "stalled", "Q1: page answer", 8, N4, "Q1: page answer", en],
+    ["en", "stalled", "N4: verified", 4, { ...N4, oldest: { subject: "N4: verified" } }, counted], ["en", "stalled", "Q1: page answer", 4, { ...N4, oldest: { subject: "N4: verified" } }, "Q1: page answer", en], // it answered since
     ["en", "late", "N4: verified · API Error: 529", 6, N4, counted + " · API Error: 529"], ["ko", "late", "N4: verified · API Error: 529", 6, N4, "작업자 메시지 2건이 처리되지 않았습니다 (N4) · API Error: 529"],
     ["en", "late", "N4: which API Errors do we retry?", 6, N4, counted], ["en", "stalled", "N4: which API Errors do we retry?", 6, N4, counted],
     ["en", "late", "Q1: page answer", 8, N4, "Q1: page answer", en], ["en", "late", "Q1: page answer · API Error: 529", 8, fresh, "Q1: page answer · API Error: 529"], ["en", "waiting", "For N4", 8, fresh, "For N4"],
@@ -72,6 +74,36 @@ test("the card says in words and in colour whether the hub works, waits, is late
   const now = await draw({}, session("waiting", { since: ago(0), say: null }));
   assert.deepEqual([bodyOf(now)[1], headOf(now)], [body("Waiting", "", "just now"), "HUB waiting"]);
   assert.equal(bodyOf(await draw({}, session("waiting", { since: null })))[1], body("Waiting", say), "no time to count from");
+});
+
+test("a hub that does not answer is the first to-do: for how long and why, what helps in each case, and how many messages wait; its stub opens the session", async () => {
+  const rows = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("</li>").slice(0, -1), Q1 = { id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] };
+  const next = html => (html.match(/<a class="next" href="#requests"><span>(.*?)<\/span><b[^>]*>(\d+)<\/b>/) || []).slice(1), inBar = html => (html.match(/<a class="todo" href="#requests">(.*?) ↘/) || [])[1];
+  const ticket = (stub, kind, q, how, tail) => `<li>${stub}<b>HUB</b><small>${kind}</small></${stub.slice(1).split(" ")[0]}><div class="request-body"><div class="q">${q}</div><div class="how">${how}${tail && `<span class="tail">${tail}</span>`}</div></div>`;
+  const button = (title, name) => `<button type="button" class="stub opens" data-hub title="${title}" aria-label="${name}">`, en = button("Shows the hub's worktree in Orca", "HUB, open session"), ko = button("Orca 에서 HUB 의 워크트리를 엽니다", "HUB, 세션 열기");
+  const TYPE = 'Open its session and type "continue": it goes on from there.', GOON = 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.';
+  const stalled = o => session("stalled", { since: ago(89), say: "N4: ci-green", wakes: { count: 2, at: ago(81) }, ...o }), bad = 'API Error: <img src=x onerror="1">', safe = "API Error: &lt;img src=x onerror=&quot;1&quot;&gt;";
+  for (const [lang, o, q, how] of [
+    ["en", {}, "The hub has not answered for 1 h 29 min", TYPE], ["ko", {}, "HUB가 1시간 29분째 응답하지 않습니다", GOON],
+    ["en", { say: "N4: ci-green · " + bad }, "The hub has not answered for 1 h 29 min: " + safe, TYPE], ["ko", { say: bad }, "HUB가 1시간 29분째 응답하지 않습니다: " + safe, GOON],
+    ["en", { cause: "gone" }, "The hub has not answered for 1 h 29 min: its session is closed", "Open a new session and start the hub again."],
+    ["ko", { cause: "gone" }, "HUB가 1시간 29분째 응답하지 않습니다: 세션이 닫혔습니다", "새 세션을 열어 허브를 다시 시작해 주세요."],
+    ["en", { cause: "silent", say: "N4: ci-green · " + bad }, "The hub has not answered for 1 h 29 min: it says that it works, and gives no sign", "Look at its session: it goes on by itself once its connection is back."],
+    ["ko", { cause: "silent" }, "HUB가 1시간 29분째 응답하지 않습니다: 작업 중이라고 하지만 아무 신호가 없습니다", "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다."],
+  ]) {
+    const html = await draw({ lang, decisions: [Q1] }, { ...lag, ...stalled(o) }), [first, second, ...more] = rows(html), [stub, kind, waits, bar] = lang === "en" ? [en, "Check the hub", "2 worker messages not handled yet (N4)", "To do 2"] : [ko, "HUB 확인", "아직 처리하지 않은 작업자 메시지 2건 (N4)", "할 일 2"];
+    assert.equal(first, ticket(stub, kind, q, how, waits), `${lang}: ${JSON.stringify(o)}`);
+    assert.ok(second.includes("<b>Q1</b>") && !more.length, "the decision stands after it");
+    assert.deepEqual([next(html), inBar(html)], [["HUB · " + kind + " ↘", "2"], bar], "the header counts it and names it first");
+  }
+  const alone = rows(await draw({}, { ...stalled(), focus: undefined }));
+  assert.deepEqual(alone, [ticket('<span class="stub">', "Check the hub", "The hub has not answered for 1 h 29 min", TYPE, "")], "no message waits, and no sync serves the stub");
+  const asks = await draw({ ask: "Approve N3 first" }, stalled());
+  assert.deepEqual([rows(asks).length, count(rows(asks)[1], '<div class="q">Approve N3 first</div>'), next(asks)[1]], [2, 1, "2"], "what the hub asks for without a row of its own still stands");
+  for (const [why, state, live] of [["late", {}, session("late")], ["waiting", {}, session("waiting")], ["working", {}, session("working")], ["a sync that stopped", {}, { ...stalled(), at: ago(20) }], ["closed", { closed: true }, stalled()], ["the Claude app", { runtime: "claude-app" }, { hubSession: null }]]) {
+    const html = await draw(state, live);
+    assert.deepEqual([rows(html), next(html)], [[], []], why);
+  }
 });
 
 test("the mark and the count have a place for each worker the cap allows, filled for each worker at work", async () => {
@@ -341,7 +373,9 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.ok(row.includes("which items come next and what each waits for (its `ext`), and which come later"), "the items that wait");
   assert.match(rowOf("item `ext`"), /in `todo`, the HUB card shows it/);
   assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes/);
+  assert.match(rowOf("**Your session does not answer**"), /first to-do.*\| `hubSession` in `live\.js` \| nothing: /, "no row for its to-do");
   const skill = fs.readFileSync(path.join(HUB, "SKILL.md"), "utf8");
+  assert.match(skill, /\n- When you do not answer .*first to-do.*one macOS notification/, "what the developer sees then");
   assert.match(skill, /"hub not updated", and once it is 3 minutes old the HUB card names it \(a banner does where the page does not know what your session does\)/);
   assert.doesNotMatch(skill, /with a banner once it is 3 minutes old/);
 });

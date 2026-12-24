@@ -27,7 +27,7 @@ async function hub(t, s, mode, fill) {
   const dir = path.join(top, "hub"), bin = path.join(top, "bin"), calls = path.join(top, "orca-calls"), refuse = path.join(top, "refuse");
   fs.mkdirSync(dir);
   fs.mkdirSync(bin);
-  for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\nif [ "$2" = send ] && [ -f "${refuse}" ]; then echo "runtime unavailable" >&2; exit 1; fi\necho '{}'\n`, { mode: 0o755 });
+  for (const name of ["orca", "gh", "osascript"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\nif [ "$2" = send ] && [ -f "${refuse}" ]; then echo "runtime unavailable" >&2; exit 1; fi\necho '{}'\n`, { mode: 0o755 });
   const orca = mode && fakeOrca(bin); // one that keeps receipts, in place of the one above
   if (orca) orca.mode(mode);
   if (fill) fill(dir); else fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
