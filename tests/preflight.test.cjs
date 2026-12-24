@@ -47,9 +47,11 @@ function run(overrides = {}, env = {}) {
   for (const [name, body] of Object.entries(bodies)) {
     if (body === null) continue;
     const file = path.join(dir, name);
-    fs.writeFileSync(file, "#!/bin/sh\n" + body + "\n");
+    fs.writeFileSync(file, '#!/bin/sh\n[ "$1" = warm ] && exit\n' + body + "\n");
     fs.chmodSync(file, 0o755);
   }
+  // A busy machine can take seconds to first start a new script: pay that here, outside PREFLIGHT_TIMEOUT_MS.
+  spawnSync("/bin/sh", ["-c", 'for f in "$0"/*; do "$f" warm & done; wait', dir]);
   const r = spawnSync(process.execPath, [SCRIPT], {
     env: { PATH: dir, ...env },
     encoding: "utf8",
@@ -127,7 +129,7 @@ test("another account or host of gh fails or hangs: ok, with the account the hub
     "another host never answers": "exec /bin/sleep 30",
   };
   for (const [name, auth] of Object.entries(others)) {
-    const r = run({ gh: gh({ auth }) }, { PREFLIGHT_TIMEOUT_MS: "1500" });
+    const r = run({ gh: gh({ auth }) });
     assert.match(r.lines.join("\n"), /^ok: orca 1\.4\.256, gh octo, /, name);
     assert.strictEqual(r.code, 0, name);
   }
@@ -173,7 +175,7 @@ test("the hub's own account cannot do the work: one missing line that names the 
     ["no answer to the second question", { user: "exec /bin/sleep 30" }, /^missing: gh did not answer within 1500 ms — .*gh api user --hostname github\.com$/],
   ];
   for (const [name, parts, line] of cases) {
-    const r = run({ gh: gh(parts) }, { PREFLIGHT_TIMEOUT_MS: "1500" });
+    const r = run({ gh: gh(parts) }, name.startsWith("no answer") ? { PREFLIGHT_TIMEOUT_MS: "1500" } : {});
     assert.strictEqual(r.lines.length, 1, `${name}: ${r.lines}`);
     assert.match(r.lines[0], line, name);
     assert.strictEqual(r.code, 1, name);

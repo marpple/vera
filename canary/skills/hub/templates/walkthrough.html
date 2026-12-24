@@ -47,7 +47,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
 .say.stop { color: var(--bad); }
 #reviewDock { margin-top: 10px; } #reviewDock .commands { display: flex; flex-wrap: wrap; gap: 6px; } #reviewDock .commands button { font-size: 15px; padding: 8px 16px; } #reviewDock :is([data-review=proceed], [data-review=merge]) { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #reviewDock p { margin-top: 10px; font-size: 13px; white-space: pre-wrap; color: var(--text-2); } #reviewDock p b { color: var(--clay); } #reviewDock [role=status]:not(:empty) { margin-top: 10px; font-size: 13px; }
 /* once the ticket scrolled away, one line keeps the way back and the name in view */
-.mini { position: fixed; z-index: 6; inset: 0 0 auto; background: var(--card); border-bottom: 1px dashed var(--perf); visibility: hidden; transform: translateY(-100%); transition: transform .16s ease-out, visibility 0s .16s; } .mini.on { visibility: visible; transform: none; transition: transform .16s ease-out; }
+.mini { position: fixed; z-index: 6; inset: 0 0 auto; background: var(--card); border-bottom: 1px dashed var(--perf); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); } .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
 .mini > div { max-width: 1200px; height: 56px; margin: 0 auto; padding-right: 20px; display: flex; align-items: center; gap: 14px; }
 .mini > div > b { align-self: stretch; display: grid; place-items: center; background: var(--clay); color: var(--on-solid); font: bold 30px/1 var(--display); padding: 5px 14px 0 20px; }
 .toc { display: flex; align-self: stretch; } .toc a { display: flex; align-items: center; padding: 3px 9px 0; border-bottom: 3px solid transparent; color: var(--text-2); font-weight: 600; text-decoration: none; white-space: nowrap; } .toc a:hover { color: var(--text); } .toc a[aria-current] { color: var(--clay); border-color: var(--clay); } @media (max-width: 1000px) { .mini .nm { display: none; } .toc { flex: 1; overflow-x: auto; } } @media (max-width: 600px) { .mini > div > .hm { display: none; } }
@@ -117,7 +117,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .pl { display: grid; gap: 5px; } .pl > li { position: relative; padding-left: 13px; color: var(--text); } .pl > li::before { content: ""; position: absolute; left: 0; top: .62em; width: 4px; height: 4px; background: var(--perf); }
 .end { padding: 11px var(--pad) 11px 0; font-size: 13px; font-weight: 600; text-align: right; white-space: nowrap; }
 .rows > .yes .stub { color: var(--good); } .rows > .no .stub { color: var(--amber); } .rows > .hot .stub { background: var(--bad); color: var(--on-solid); }
-.in details > summary { list-style: none; position: relative; } .in details > summary::-webkit-details-marker { display: none; } .in details:not(.pf) > summary::before { content: ""; position: absolute; left: -11px; top: calc(.75em - 4px); border: 4px solid transparent; border-left: 6px solid var(--text-3); border-right: 0; transition: transform .1s; } .in details[open]:not(.pf) > summary::before { transform: rotate(90deg); } .in details[open] > summary { margin-bottom: 5px; }
+.in details > summary { list-style: none; position: relative; } .in details > summary::-webkit-details-marker { display: none; } .in details:not(.pf) > summary::before { content: ""; position: absolute; left: -11px; top: calc(.75em - 4px); border: 4px solid transparent; border-left: 6px solid var(--text-3); border-right: 0; transition: transform var(--t1); } .in details[open]:not(.pf) > summary::before { transform: rotate(90deg); } .in details[open] > summary { margin-bottom: 5px; }
 .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin-top: 5px; } .kv dt { font-size: 12px; font-weight: 700; line-height: 1.7; color: var(--text-3); white-space: nowrap; } .kv dd { margin: 0; }
 /* promises and their proof */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; } .stats > div { background: var(--card); padding: 9px var(--pad) 6px; display: flex; align-items: baseline; gap: 10px; } .stats b { font: bold 28px/1 var(--display); color: var(--good); white-space: nowrap; } .stats i { font-style: normal; font-size: 18px; opacity: .7; margin-left: 2px; } .stats .part b { color: var(--amber); } .stats span { font-size: 12px; color: var(--text-2); }
@@ -146,6 +146,27 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .rail-h h2 svg { overflow: visible; } .rail-h h2 .n { color: inherit; } @media (min-width: 601px) { .rail-h h2 .n { display: none; } } .i-draw { stroke-dasharray: 1; animation: i-draw 4.5s ease-in-out infinite; } .i-draw + .i-draw { animation-delay: .35s; } .i-draw + .i-draw + .i-draw { animation-delay: .7s; }
 @keyframes i-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 28%, 86% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mini, .mini.on { transition: none; } .i-draw { animation: none; } }
+/* Motion, as on the dashboard: one curve and four lengths for whatever moves once, in a block for who did not ask for less motion. */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms; --t4: 600ms; }
+/* where the reader is, in the bar that stays: one line that slides from section to section */
+.toc { position: relative; } .toc a[aria-current] { border-color: transparent; } .toc .ind { position: absolute; left: 0; bottom: 0; width: 1px; height: 3px; background: var(--clay); transform-origin: 0 0; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  button, .fcs > b, .toc a, .pr, .home, .chips > *, .sec a, .stub, details > summary { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), transform var(--t1) var(--ease); }
+  button:not(.chh, .fh, .fcs, .ifc, .r > *):active { transform: translateY(1px); }
+  .toc .ind { transition: transform var(--t2) var(--ease); }
+  /* the form to ask or to approve comes up from below with its backdrop, and leaves the same way; what was sent flies off */
+  #composer[open] { animation: m-dlg var(--t2) var(--ease); } #composer[open]::backdrop { animation: m-fade var(--t2) ease-out; }
+  #composer.out { animation: m-dlg-out var(--t1) ease-in forwards; } #composer.out::backdrop { animation: m-fade-out var(--t1) ease-in forwards; }
+  #composer .plane { overflow: hidden; } #composer .plane.fly svg { animation: m-fly var(--t2) ease-in forwards; }
+  @keyframes m-dlg { from { opacity: 0; transform: translateY(10px); } } @keyframes m-fade { from { opacity: 0; } }
+  @keyframes m-dlg-out { to { opacity: 0; transform: translateY(10px); } } @keyframes m-fade-out { to { opacity: 0; } } @keyframes m-fly { to { transform: translate(26px, -26px); opacity: 0; } }
+  /* the page as it opens, once */
+  .boot .ticket { animation: m-drop var(--t3) var(--ease) backwards; }
+  .boot .sec { animation: m-lift var(--t3) var(--ease) backwards; animation-delay: calc(140ms + var(--k, 0) * 70ms); }
+  .boot .rail-h::before { transform-origin: top; animation: m-grow var(--t4) var(--ease) backwards; animation-delay: calc(260ms + var(--k, 0) * 70ms); }
+  @keyframes m-drop { from { opacity: 0; transform: translateY(-8px); } } @keyframes m-lift { from { opacity: 0; transform: translateY(10px); } } @keyframes m-grow { from { transform: scaleY(0); } }
+}
 /* Scrollbars: the native ones are hidden, so none takes room. A thin thumb floats over whatever scrolls. */
 :root, :root * { scrollbar-width: none; } :root::-webkit-scrollbar, :root *::-webkit-scrollbar { display: none; }
 .sb { position: fixed; z-index: 9; border-radius: var(--r-full); background: var(--text-3); opacity: 0; pointer-events: none; transition: opacity .45s ease, height .15s ease, width .15s ease, margin .15s ease; touch-action: none; }
@@ -158,7 +179,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 </head>
 <body>
 <style>#vc{display:flex;align-items:center;gap:8px;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}#vc a{display:inline-flex;align-items:center;gap:7px;height:100%;margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}#vc a:hover,#vc a:focus-visible{color:#ffdc00}#vc svg{width:15px;height:15px;fill:currentColor}</style>
-<div id="vc"><i></i><span>VERA CANARY</span><a href="https://github.com/marpple/vera" target="_blank" rel="noopener" title="GitHub"><span>PREVIEW 0.1.9</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
+<div id="vc"><i></i><span>VERA CANARY</span><a href="https://github.com/marpple/vera" target="_blank" rel="noopener" title="GitHub"><span>PREVIEW 0.1.10</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
 <main id="app"></main><aside id="reviewDock" hidden></aside><dialog id="composer"></dialog>
 <script src="highlight.min.js"></script>
 <script>
@@ -753,6 +774,43 @@ function repaint(n) { // one section again, so that a click neither moves the pa
   peek();
 }
 
+// Motion, for who did not ask for less of it. Nothing here changes what the page says.
+const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
+let booted = false, shutT;
+// The first drawing of a round: the ticket comes down and the sections rise in turn.
+function boot() {
+  if (booted || lessMotion() || !app.classList) return;
+  booted = true;
+  app.querySelectorAll(".sec").forEach((e, k) => e.style.setProperty("--k", k));
+  app.classList.add("boot"); setTimeout(() => app.classList.remove("boot"), 1600);
+}
+// A chapter closes before the next part is drawn, and the one that opens grows from nothing to its height: the page does not jump under the reader.
+function foldCh(then) {
+  const old = !lessMotion() && app.querySelector?.("#b4 .ch.open > .chb");
+  if (!old || !old.animate) return then();
+  // Once, whichever comes first: a window that draws few frames must not hold the click back.
+  let done = false; const go = () => { if (!done) { done = true; then(); } };
+  old.style.overflow = "hidden";
+  old.animate([{ height: old.offsetHeight + "px" }, { height: 0, opacity: .3 }], { duration: 140, easing: "ease-in" }).finished.then(go, go);
+  setTimeout(go, 200);
+}
+function growCh(ch) {
+  const b = !lessMotion() && ch?.querySelector?.(".chb");
+  if (!b || !b.animate) return;
+  b.style.overflow = "hidden";
+  b.animate([{ height: 0, opacity: .3 }, { height: b.offsetHeight + "px", opacity: 1 }], { duration: 220, easing: EASE });
+  setTimeout(() => { b.style.overflow = ""; }, 260);
+}
+const stampCh = ch => { if (!lessMotion()) ch?.querySelector?.(".stub")?.animate?.([{ transform: "scale(1.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, easing: EASE }); };
+// The form leaves as it came; what was sent flies off first. While it leaves, shutT is set and the form sends nothing more.
+function shut(sent) {
+  if (shutT) clearTimeout(shutT);
+  if (lessMotion()) return composer.close();
+  const plane = sent && composer.querySelector(".plane");
+  if (plane) plane.classList.add("fly");
+  shutT = setTimeout(() => { composer.classList.add("out"); shutT = setTimeout(() => { shutT = 0; composer.classList.remove("out"); composer.close(); }, 120); }, plane ? 160 : 0);
+}
+const shake = () => { if (!lessMotion()) composer.querySelector("form")?.animate?.([{ transform: "translateX(-5px)", offset: .2 }, { transform: "translateX(4px)", offset: .45 }, { transform: "translateX(-2px)", offset: .7 }], { duration: 360, easing: EASE }); };
 let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
 const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
 async function request(action, target = {}, text = "") {
@@ -800,18 +858,21 @@ async function act(b, a, target) {
       return;
     }
     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
+    if (shutT) clearTimeout(shutT);
+    shutT = 0; composer.classList?.remove("out");
     composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
       (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>'+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : '') : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
       '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
     composer.className = plain ? "plain" : "look-a";
-    composer.querySelector("[data-x]").onclick = () => composer.close();
+    composer.querySelector("[data-x]").onclick = () => shut();
     composer.querySelector("form").onsubmit = async e => {
       e.preventDefault();
       const text = plain ? t.confirm : composer.querySelector("textarea").value.trim();
-      if (sending) return;
+      if (sending || shutT) return;
       if (!text) {
         composer.querySelector("textarea").value = "";
         composer.querySelector("textarea").reportValidity();
+        shake();
         return;
       }
       sending = true;
@@ -823,14 +884,14 @@ async function act(b, a, target) {
             body: JSON.stringify({ token: bridge.token, kind: "merge", ref: me()?.id, head: me()?.head }) });
           if (r.status !== 201) throw Error(r.status);
           mergeSent = Date.now();
-          composer.close();
+          shut();
           updateDock();
           return;
         }
         await request(a, a === "proceed" ? {} : to, !plain && about ? about + "\n" + text : text);
-        composer.close();
+        shut(!plain);
         await refreshMail();
-      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : t.failed; }
+      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : t.failed; shake(); }
       finally { sending = false; }
     };
     composer.showModal();
@@ -844,7 +905,7 @@ function sendBar(t, plain, a) {
 }
 document.addEventListener("keydown", e => {
   if (!composer?.open) return;
-  if (e.key === "Escape" && !e.isComposing) { composer.close(); return; }
+  if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); shut(); return; }
   if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return; // the Enter that ends a Korean composition sends nothing
   e.preventDefault(); composer.querySelector("form")?.requestSubmit();
 });
@@ -885,14 +946,17 @@ function render() {
 <dl class="whys"><dt>${T.why}</dt><dd>${say(p.why)}</dd><dt>${T.then}</dt><dd>${say(p.after)}</dd></dl>
 ${facts(i, rounds)}
 <div class="act">${banner()}<div id="slot"></div></div></div></header>
-<div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}</nav>${prChip(i, true)}</div></div>
+<div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}<i class="ind"></i></nav>${prChip(i, true)}</div></div>
 ${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}`);
-  updateDock(); peek();
+  updateDock(); peek(); boot();
 }
 function peek() { const t = app.querySelector?.(".ticket"), m = document.getElementById("mini"); if (t && m) m.classList.toggle("on", t.getBoundingClientRect().bottom < 0);
   if (!m) return;
   const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top), at = scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1);
   m.querySelectorAll(".toc a").forEach((a, k) => k === at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+  // The line under it: a bar drawn anew is put in place at once, and slides from then on.
+  const ind = m.querySelector?.(".ind"), a = ind && m.querySelectorAll(".toc a")[at];
+  if (a) { const first = !ind.style.transform; if (first) ind.style.transition = "none"; ind.style.transform = `translateX(${a.offsetLeft}px) scaleX(${a.offsetWidth})`; if (first) { void ind.offsetWidth; ind.style.transition = ""; } }
 }
 // What a spec id or an item's id stands for, beside the word while the pointer or the focus is on it.
 function hint(e) {
@@ -916,6 +980,7 @@ function toCode(path) {
   const row = app.querySelector("#b4 .r.pick, #b4 .r.lit"), box = row || app.querySelector(`#b4 .ch.open`) || [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path);
   box?.scrollIntoView({ block: row ? "center" : "start" });
   row?.querySelector("button")?.focus({ preventScroll: true });
+  if (!lessMotion()) app.querySelectorAll("#b4 .r.lit").forEach((r, k) => r.animate?.([{ backgroundColor: "#ffdc0073", boxShadow: "inset 3px 0 #ffdc00" }], { duration: 1100, delay: Math.min(k, 12) * 45, fill: "backwards", easing: EASE }));
 }
 // #s<section> of this page. #<n> is a step of the seven-step page, which the dashboard and older messages link to: it leads to the section
 // that holds the step now. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
@@ -939,10 +1004,12 @@ function clicked(e) {
   if (d.read != null) { // read: this chapter closes and the next unread one opens
     const k = Number(d.read), n = chapters().length;
     if (READ.has(k)) { READ.delete(k); cur = k; } else { READ.add(k); const next = [...Array(n).keys()].find(j => j > k && !READ.has(j)) ?? [...Array(n).keys()].find(j => !READ.has(j)); cur = next ?? -1; }
-    keep(); lit = null; repaint(4);
-    const to = document.getElementById("ch" + (cur >= 0 ? cur : k)); to?.scrollIntoView({ block: "start" }); to?.querySelector("button")?.focus({ preventScroll: true });
+    const read = READ.has(k);
+    foldCh(() => { keep(); lit = null; repaint(4);
+      const to = document.getElementById("ch" + (cur >= 0 ? cur : k)); if (cur >= 0) growCh(to); if (read) stampCh(document.getElementById("ch" + k));
+      to?.scrollIntoView({ block: "start" }); to?.querySelector("button")?.focus({ preventScroll: true }); });
   }
-  else if (d.ch != null) { const k = Number(d.ch), was = openCh(chapters()) === k; cur = was ? -1 : k; lit = null; pick = null; repaint(4); if (!was) document.getElementById("ch" + k)?.scrollIntoView({ block: "start" }); focus(`[data-ch="${k}"]`); }
+  else if (d.ch != null) { const k = Number(d.ch), was = openCh(chapters()) === k; foldCh(() => { cur = was ? -1 : k; lit = null; pick = null; repaint(4); if (!was) { const to = document.getElementById("ch" + k); growCh(to); to?.scrollIntoView({ block: "start" }); } focus(`[data-ch="${k}"]`); }); }
   else if (d.k != null || d.e != null) { // a step or an edge case of the flow: to its lines in the guide
     const f = d.k != null ? D.flow[Number(d.k)] : edgeAt(D.edges[Number(d.e)]); if (!f?.file) return;
     at = d.k != null ? { k: Number(d.k) } : { e: Number(d.e) };
