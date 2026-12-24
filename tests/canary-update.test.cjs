@@ -50,7 +50,7 @@ async function hub(t, s, given = {}) {
   const dir = path.join(top, "hub"), bin = path.join(top, "bin"), calls = path.join(top, "orca-calls");
   fs.mkdirSync(dir);
   fs.mkdirSync(bin);
-  for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\necho '{}'\n`, { mode: 0o755 });
+  for (const name of ["orca", "gh", "osascript"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\necho '{}'\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "sync.cjs"), (env.edit || (x => x))(preview("templates", "sync.cjs")));
   delete env.edit;
   const write = next => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(next)};\n`);

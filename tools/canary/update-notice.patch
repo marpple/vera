@@ -253,7 +253,8 @@ index 9e5189c..db0a37c 100644
 +        a.from = OWN_VERSION;
 +        a.how = UPDATE_HOW;
        } else if (b.kind === "walk") {
-@@ -950,2 +1019,3 @@ function answerRequest(req, res) {
+@@ -949,3 +1018,4 @@ function answerRequest(req, res) {
+       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
        wakeHub();
 +      if (a.kind === "update") showHub(s);
      } catch { if (!res.headersSent) end(409); }

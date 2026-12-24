@@ -1545,17 +1545,27 @@ test("a message that leaves the developer a new wait starts with the waiting lin
 
 // A notification from osascript came from Script Editor, and a click on it opened no app or asked which app to open:
 // macOS shows a notification under the name of the program that posts it, and neither Orca nor the Claude app lets a
-// script post one in its name. So nothing the skill runs shows one: the app the hub runs in tells the developer.
-test("nothing the skill runs shows a desktop notification of its own", () => {
-  const NOTIFIERS = /\bosascript\b|notify-send|display notification|terminal-notifier/;
+// script post one in its name. So nothing the skill runs shows one: the app the hub runs in tells the developer. The one
+// exception is Canary's sync.cjs, for a hub that does not answer, whose app has nothing to show (issue #305).
+test("nothing the skill runs shows a desktop notification of its own, but the one of Canary's sync for a hub that does not answer", () => {
+  const NOTIFIERS = /\bosascript\b|notify-send|display notification|terminal-notifier/g;
+  const ALLOWED = 'execFile("osascript", ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run",';
   // Code only: a comment may say why there is no notifier.
   const code = text => text.replace(/\/\*[\s\S]*?\*\/|(^|[^:"'`])\/\/.*$/gm, "$1");
   const files = dir => fs.readdirSync(dir, { withFileTypes: true })
     .flatMap(e => e.isDirectory() ? files(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-  for (const file of [...files(path.join(skillDir, "templates")), ...files(path.join(skillDir, "scripts")), ...files(path.join(root, "hooks"))]) {
-    assert.doesNotMatch(code(read(file)), NOTIFIERS, `${path.relative(root, file)} shows a notification`);
+  const EXCEPTION = "canary/skills/hub/templates/sync.cjs";
+  const found = (file, text) => code(file === EXCEPTION ? text.replace(ALLOWED, "") : text).match(NOTIFIERS) || []; // the first only: a second one like it is found
+  const shipped = ["", "canary/"].flatMap(c => ["skills/hub/templates", "skills/hub/scripts", "hooks"].flatMap(d => files(path.join(root, c + d)))).map(file => [path.relative(root, file).split(path.sep).join("/"), read(file)]);
+  for (const [file, text] of shipped) assert.deepStrictEqual(found(file, text), [], `${file} shows a notification`);
+  const sync = shipped.find(([file]) => file === EXCEPTION)[1];
+  assert.ok(sync.includes(ALLOWED), "Canary's sync shows its one");
+  for (const more of [ALLOWED + "]);", 'execFile("notify-send", [text]);', 'spawn("terminal-notifier");']) {
+    assert.notDeepStrictEqual(found(EXCEPTION, sync + "\n" + more), [], "a second one in the same file: " + more);
+    for (const [file, text] of shipped.filter(([file]) => file !== EXCEPTION && file.endsWith("js"))) assert.notDeepStrictEqual(found(file, text + "\n" + more), [], file + ": " + more);
   }
-  assert.match(read(path.join(skillDir, "templates", "sync.cjs")), /It shows no desktop notification of its own/);
+  for (const [file, text] of shipped.filter(([file]) => file.endsWith("templates/sync.cjs"))) assert.match(text, /It shows no desktop notification of its own/, file);
+  assert.match(sync, /The one exception, on macOS, is a hub that turns "stalled"/);
 });
 
 // On a machine with two hubs, a hub at high took "S1 should be merged soon", written for the other hub, as approval

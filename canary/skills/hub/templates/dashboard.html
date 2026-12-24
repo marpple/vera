@@ -83,6 +83,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .foot-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 10px; font-weight: 800; color: var(--text-3); } .load { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 6px; } .load i { width: 14px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--text-3); } .load i.on { background: var(--clay); box-shadow: none; }
 .plan { display: flex; flex-wrap: wrap; gap: 10px 0; margin: 0; } .plan > div { flex: 1 1 11ch; min-width: 0; padding: 0 14px; border-left: 2px solid var(--line); } .plan dt { font-weight: 800; color: var(--text-3); } .plan dd { margin: 2px 0 0; color: var(--text); font-weight: 600; }
 .plan dd b { margin-right: 4px; font: bold 20px/1.1 var(--display); letter-spacing: .02em; } .plan .cur { border-color: var(--clay); } .plan .cur dt { color: var(--clay); } .plan .past { border-left-style: dashed; } .plan .past dd { font-weight: 400; color: var(--text-2); } .plan time { margin-right: 6px; font: 12px var(--mono); color: var(--text-3); }
+ol.todo button.stub { display: flex; flex-direction: column; align-items: center; } /* the ticket of a hub that does not answer: its words stay at the top, as on the others */
 .plan .past { flex: 4 1 23ch; } .plan .soon { flex: 2 1 32ch; } .plan .soon div + div { margin-top: 5px; } .plan small { font-size: 13px; font-weight: 400; color: var(--text-2); } .plan .gap { color: var(--text-3); }
 /* its mark: the HUB, and a place around it for each worker the cap allows, filled for each one at work */
 .mk { width: 60px; height: 60px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
@@ -543,7 +544,9 @@ const L10N = {
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
     hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
       lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
-      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `동시 작업 ${n}/${cap}`, just: "방금", now: "지금", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다" },
+      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `동시 작업 ${n}/${cap}`, just: "방금", now: "지금", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다",
+      check: "HUB 확인", mute: (t, why) => `HUB가 ${t} 응답하지 않습니다${why && ": " + why}`, cause: { gone: "세션이 닫혔습니다", silent: "작업 중이라고 하지만 아무 신호가 없습니다" },
+      help: { gone: "새 세션을 열어 허브를 다시 시작해 주세요.", silent: "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다.", type: 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.' } },
     workersH: n => `작업자 ${n}`, workersAt: (on, wait) => `${on}명 작업 중${wait ? ` · ${wait}명 대기` : ""}`, asOf: t => `${t} 기준`,
     openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
     pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
@@ -595,7 +598,9 @@ const L10N = {
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
     hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
       lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
-      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Workers ${n}/${cap}`, just: "Just now", now: "Now", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca" },
+      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Workers ${n}/${cap}`, just: "Just now", now: "Now", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
+      check: "Check the hub", mute: (t, why) => `The hub has not answered ${t}${why && ": " + why}`, cause: { gone: "its session is closed", silent: "it says that it works, and gives no sign" },
+      help: { gone: "Open a new session and start the hub again.", silent: "Look at its session: it goes on by itself once its connection is back.", type: 'Open its session and type "continue": it goes on from there.' } },
     workersH: n => `Workers ${n}`, workersAt: (on, wait) => `${on} working${wait ? ` · ${wait} waiting` : ""}`, asOf: t => `as of ${t}`,
     openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
     pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
@@ -827,7 +832,7 @@ function render() {
   ];
   // The held items whose words a to-do row above shows. The card of any other held item shows them itself.
   const rowSays = new Set([...walks, ...approvals, ...openDecisions.map(heldCode)]);
-  const todoN = todo.length || (S.ask ? 1 : 0);
+  let todoN = todo.length || (S.ask ? 1 : 0);
   // The page has one headline, once everything is merged. Before that the to-do list says what there is to do, and its
   // absence that there is nothing. The header names the feature on its first line, so the headline leaves it out.
   const headline = merged === prs.length && prs.length ? T.headAllMerged(S.title, prs.length) : "";
@@ -983,12 +988,12 @@ function render() {
   const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
   const hubIs = HS && HK.head[HS.state] + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
   const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" ? `<span class="pill watch">${hubIs}</span>` : HS.state === "working" && hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${hubIs}</span>` : hubIs;
-  // Late or stalled over a worker message, whose time is then `since` (hubState in sync.cjs), it counts what waits: the subject in `say` is a worker's own
+  // Late or stalled over a worker message, whose time is then `since` unless a stalled hub answered after it (hubState in sync.cjs), it counts what waits: the subject in `say` is a worker's own
   // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
   // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
   const late = !!HS && HS.state === "late", stalled = !!HS && HS.state === "stalled", wakes = (late || stalled) && HS.wakes || {}, woken = Number(wakes.count) || 0;
   const lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
-  const counts = (late || stalled && !apiErr) && H.count && Date.parse(HS.since) === Date.parse(H.oldestAt), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && esc(HS.say);
+  const counts = (late || stalled && !apiErr) && H.count && (Date.parse(HS.since) === Date.parse(H.oldestAt) || stalled && !!H.oldest && String(HS.say).startsWith(H.oldest.subject)), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && esc(HS.say);
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
   const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : S.ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
@@ -997,6 +1002,13 @@ function render() {
     return `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${at.map(p => `<path class="sp" d="M30 30L${p.join(" ")}"/>`).join("")}${at.slice(0, k).map(p => `<path class="sg" pathLength="100" d="M30 30L${p.join(" ")}"/>`).join("")}${at.map(([x, y], j) => `<circle class="nd${j < k ? " on" : ""}" cx="${x}" cy="${y}" r="${n <= 4 ? 4.2 : n <= 6 ? 3.6 : 3}"/>`).join("")}<circle class="cr" cx="30" cy="30" r="6.5"/></svg>`;
   };
   const hubOpens = !stale && focusAt() && S.runtime !== "claude-app" && String(S.hubWorktree || "").startsWith("/"), just = S.log.length ? timed(S.log[0]) || ["", "", S.log[0]] : null;
+  // A hub that does not answer is the developer's first to-do, for as long as live.js says so. It takes no answer here: what helps happens in the
+  // session its stub opens. An `ask` that had the list to itself becomes a row under it.
+  if (stalled) {
+    if (S.ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(S.ask), how: T.needHow });
+    const why = Object.hasOwn(HK.cause, HS.cause) ? HS.cause : "";
+    todoN = todo.unshift({ id: "HUB", kind: HK.check, opens: hubOpens, text: HK.mute(lasts.replace(/<\/?b>/g, ""), why ? HK.cause[why] : esc(apiErr)), how: HK.help[why || "type"], tail: H.count ? HK.waits(...waits) : "" });
+  }
   // What waits: an item in todo that is not on hold or parked. One that a worker is on stands in "now" and counts as started. Next: all it follows (`after`, and the
   // item before it in its lane) are past todo, and so is an id state.js does not hold. Later: the others, two that wait for each other among them.
   const idle = new Set(S.lanes.flatMap(l => l.items).filter(i => i.status === "todo" && !onIt(String(i.id))).map(i => String(i.id)));
@@ -1063,7 +1075,7 @@ function render() {
     ? `${checking && `<h3>${T.watchDecH}<i>${other.length}</i></h3>${checking}`}<h3>${T.hubDecH}<i>${hubDec.length}</i></h3>${fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs")}${mine.length ? `<h3>${T.yourDecH(esc(S.owner))}<i>${mine.length}</i></h3>${fold("dec", mine.map(decLi), " decs")}` : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
     : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
 
