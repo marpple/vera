@@ -796,13 +796,13 @@ function growCh(ch) {
   setTimeout(() => { b.style.overflow = ""; }, 260);
 }
 const stampCh = ch => { if (!lessMotion()) ch?.querySelector?.(".stub")?.animate?.([{ transform: "scale(1.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, easing: EASE }); };
-// The form leaves as it came; what was sent flies off first.
+// The form leaves as it came; what was sent flies off first. While it leaves, shutT is set and the form sends nothing more.
 function shut(sent) {
   if (shutT) clearTimeout(shutT);
   if (lessMotion()) return composer.close();
   const plane = sent && composer.querySelector(".plane");
   if (plane) plane.classList.add("fly");
-  shutT = setTimeout(() => { composer.classList.add("out"); shutT = setTimeout(() => { composer.classList.remove("out"); composer.close(); }, 120); }, plane ? 160 : 0);
+  shutT = setTimeout(() => { composer.classList.add("out"); shutT = setTimeout(() => { shutT = 0; composer.classList.remove("out"); composer.close(); }, 120); }, plane ? 160 : 0);
 }
 const shake = () => { if (!lessMotion()) composer.querySelector("form")?.animate?.([{ transform: "translateX(-5px)", offset: .2 }, { transform: "translateX(4px)", offset: .45 }, { transform: "translateX(-2px)", offset: .7 }], { duration: 360, easing: EASE }); };
 let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
@@ -853,6 +853,7 @@ async function act(b, a, target) {
     }
     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
     if (shutT) clearTimeout(shutT);
+    shutT = 0; composer.classList?.remove("out");
     composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
       (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>'+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : '') : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
       '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
@@ -861,7 +862,7 @@ async function act(b, a, target) {
     composer.querySelector("form").onsubmit = async e => {
       e.preventDefault();
       const text = plain ? t.confirm : composer.querySelector("textarea").value.trim();
-      if (sending) return;
+      if (sending || shutT) return;
       if (!text) {
         composer.querySelector("textarea").value = "";
         composer.querySelector("textarea").reportValidity();
