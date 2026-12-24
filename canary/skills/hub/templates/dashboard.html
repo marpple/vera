@@ -56,6 +56,7 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
 .wn-open:hover { color: var(--clay); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
 /* whether something moves: green and fast while the worker runs, yellow and slow while it waits for a result, a hollow ring that stands still for the rest. The checkpoints of a card ping the same way, in the card's colour. */
 .wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--d); position: relative; z-index: 1; /* over the row's link, so that its tooltip shows; the script passes a click on it to that link */ }
+.wn-dot:has(+ a.wn-id) { cursor: pointer; }
 .wn-dot.run { --d: var(--good); } .wn-dot.wait { --d: var(--clay); } .wn-dot.rest { background: none; box-shadow: inset 0 0 0 2px var(--text-3); }
 :is(.wn-dot, .rail i):is(.run, .wait)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--d); pointer-events: none; animation: wn-ping 1.6s var(--ease) infinite; }
 :is(.wn-dot, .rail i).wait::after { animation-duration: 3.2s; }
@@ -334,6 +335,16 @@ ol.todo form.say button.opt, ol.todo form.say button.opt:hover { background: var
 ol.todo form.say button.opt:hover { opacity: .85; }
 ol.todo .how { font-size: 12px; line-height: 1.5; color: var(--mute); }
 ol.todo .how .tail { display: block; margin-top: 2px; font-weight: 600; color: var(--ink); }
+/* An answer on its way, until its row says that it was sent: the option that was pressed is filled, the others step back, and the card
+   has a line at its foot. The recommended option has the colour of the fill already, so it turns dark, with that colour as its edge. The first card is light: its
+   line is dark, and stands off the edge, where the dark page would swallow it. */
+ol.todo .opts > button.opt { position: relative; isolation: isolate; }
+ol.todo .opts > button.opt::after { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--clay); transform: scaleX(0); transform-origin: left; }
+ol.todo .opts > button.opt.rec::after { background: var(--on-solid); box-shadow: inset 0 0 0 2px var(--clay); }
+ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go) > button.opt:not(.go) { opacity: .35; }
+ol.todo .opts > button.opt.go { color: var(--on-solid); opacity: 1; } ol.todo .opts > button.opt.rec.go { color: var(--clay); }
+ol.todo li.busy::after { content: ""; position: absolute; left: 80px; right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
+ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 /* Nothing to do: a ticket like the others in place of the cards, a drawing on its stub, as high as the strip beside it. */
 .sec-b:has(> .none) { display: grid; }
 .none { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--card); color: var(--text-2); }
@@ -416,14 +427,10 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
   .box.tick { animation: m-tick var(--t3) var(--ease); } .box.tick path { stroke-dasharray: 14; animation: m-draw var(--t3) var(--ease) 80ms backwards; }
   .box.arrive { animation: m-arrive var(--t3) var(--ease) 120ms backwards; }
   @keyframes m-tick { from { transform: scale(.5); background: var(--text); } 55% { transform: scale(1.18); } } @keyframes m-draw { from { stroke-dashoffset: 14; } } @keyframes m-arrive { from { transform: scale(0); } }
-  /* an answer on its way: the option that was pressed fills, the others step back, and a line runs under the card until the row says it was sent */
+  /* an answer on its way: the fill runs over the option, and the line under the card */
   ol.todo button.opt { transition: background var(--t1), border-color var(--t1), color var(--t1), opacity var(--t2), transform var(--t1); }
-  ol.todo .opts > button.opt { position: relative; isolation: isolate; }
-  ol.todo .opts > button.opt::after { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--clay); transform: scaleX(0); transform-origin: left; transition: transform var(--t3) var(--ease); }
-  ol.todo .opts > button.opt.go::after { transform: none; }
-  ol.todo .opts > button.opt.go { color: var(--on-solid); opacity: 1; } ol.todo .opts:has(.go) > button.opt:not(.go) { opacity: .35; }
-  ol.todo li.busy::after { content: ""; position: absolute; left: 80px; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--clay), transparent) 0 0 / 40% 100% no-repeat; animation: m-busy 900ms linear infinite; }
-  ol.todo li:first-child.busy::after { filter: brightness(.55); } /* the first card is light */
+  ol.todo .opts > button.opt::after { transition: transform var(--t3) var(--ease); }
+  ol.todo li.busy::after { background: linear-gradient(90deg, transparent, currentColor, transparent) 0 0 / 40% 100% no-repeat; animation: m-busy 900ms linear infinite; }
   ol.todo .sent.in { animation: m-rise var(--t3) var(--ease); }
   @keyframes m-busy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
   /* the page as it opens, once: the ticket comes down, the bar fills, and the sections rise in turn */
@@ -619,10 +626,11 @@ const optName = (d, o) => o === "Approve" && !(Array.isArray(d.options) ? d.opti
 const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 // The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-let ACTS = [], sending = false, lastInput = 0, movedAt = 0; // movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
+let ACTS = [], sending = null, lastInput = 0, movedAt = 0; // sending: the answer that is out, with its to-do, its option (none for a text) and its row on the page; movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
 // Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
 const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
+const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
 const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
@@ -750,7 +758,7 @@ function render() {
     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
     return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
       more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
-        + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? `<div class="sent fail" role="alert">${FAIL[key].text}</div>` : ""), how: "" };
+        + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? failLine(key) : ""), how: "" };
   };
   const one = (label, body = {}) => [{ html: esc(label), label, body }];
   // The held item whose change waits for its commit (CODE-<item>): as for a walkthrough and a merge, only the chat lifts the hold.
@@ -995,6 +1003,7 @@ ${sec("check", T.checkH, `<div class="tablewrap"><table>
   </table></div>`)}
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
+  stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
   placeMini();
   fitIds();
   fitSay();
@@ -1075,10 +1084,11 @@ document.addEventListener("click", e => {
 });
 // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 // was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").
-async function sendAnswer(n, body, label) {
+async function sendAnswer(n, body, label, el) {
   const f = answerAt(), a = ACTS[n];
   if (!f || !a || sending) return;
-  sending = true;
+  sending = { a, opt: "text" in body ? "" : label };
+  onItsWay(el);
   delete FAIL[a.key];
   let why = "";
   try {
@@ -1089,7 +1099,8 @@ async function sendAnswer(n, body, label) {
     if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; delete DRAFT[a.key]; }
     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
   } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
-  sending = false;
+  const { li } = sending;
+  sending = null;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
   if (why === "changed") {
@@ -1098,7 +1109,7 @@ async function sendAnswer(n, body, label) {
     // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
     await Promise.race([tick().catch(e => console.error(e)), new Promise(r => setTimeout(r, 10000))]);
     movedAt = performance.now(); setTimeout(reopen, 1050);
-    notOnItsWay();
+    notOnItsWay(li, a.key);
   }
   else if (S) render();
 }
@@ -1108,16 +1119,14 @@ document.addEventListener("click", e => {
   const b = e.target && e.target.closest ? e.target.closest("button[data-ans][data-opt]") : null;
   const a = b && ACTS[b.dataset.ans], o = a && a.buttons[b.dataset.opt];
   if (!o || sending || shut()) return;
-  b.disabled = true;
-  onItsWay(b);
-  sendAnswer(Number(b.dataset.ans), o.body, o.label);
+  sendAnswer(Number(b.dataset.ans), o.body, o.label, b);
 });
 document.addEventListener("submit", e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null;
   if (!form) return;
   e.preventDefault();
   const text = form.elements.t.value.trim();
-  if (text && !sending && !shut()) { onItsWay(form); sendAnswer(Number(form.dataset.ans), { text }, text); } // one that is not sent, while another is or while the page is shut, must not look as if it were
+  if (text && !sending && !shut()) sendAnswer(Number(form.dataset.ans), { text }, text, form);
 });
 for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];
@@ -1195,10 +1204,27 @@ function moved(was) {
   }
   for (const e of app.querySelectorAll("ol.todo > li")) { const s = e.querySelector(".sent"); if (s && !was.sent.has(txt(e, ".stub b"))) s.classList.add("in"); }
 }
-// An answer that was pressed shows as on its way until the row is drawn again.
-function onItsWay(e) { if (!e.classList || lessMotion()) return; e.classList.add("go"); const li = e.closest("li"); if (li) li.classList.add("busy"); }
-// Refused, and no redraw came (a text they began holds it, or the read failed): the row that is still there says so no more.
-function notOnItsWay() { for (const e of app.querySelectorAll(".go, .busy")) e.classList.remove("go", "busy"); }
+// An answer shows as on its way while it is out. Only sendAnswer() says so, once nothing keeps it from posting.
+function onItsWay(e) {
+  if (!e || !e.classList) return;
+  const li = sending.li = e.closest("li"); if (li) li.classList.add("busy");
+  e.classList.add("go"); if (sending.opt) e.disabled = true;
+}
+// A redraw meanwhile says it again, on the same to-do only: the next change of an item can stand in its row by now.
+function stillOnItsWay() {
+  if (!sending) return;
+  const { a, opt } = sending, n = ACTS.findIndex(x => x.key === a.key && JSON.stringify(x.extra) === JSON.stringify(a.extra));
+  sending.li = null;
+  if (n >= 0) onItsWay(app.querySelector(opt ? `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => b.label === opt)}"]` : `form.say[data-ans="${n}"]`));
+}
+// Refused, and no redraw came (a text they began holds it, or the read failed): the row that is still there says why in its place, as
+// a redraw would, and in place of an older reason. After a redraw `li` is off the page, and the new row says it already.
+function notOnItsWay(li, key) {
+  for (const e of app.querySelectorAll(".go, .busy")) e.classList.remove("go", "busy");
+  if (!li) return;
+  const old = li.querySelector(".sent.fail"); if (old) old.remove();
+  li.querySelector(".request-body").lastElementChild.insertAdjacentHTML("beforebegin", failLine(key));
+}
 // A jump to a card: its outline closes in on it once.
 addEventListener("hashchange", () => {
   const e = !lessMotion() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));
