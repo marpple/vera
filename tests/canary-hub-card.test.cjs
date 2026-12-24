@@ -539,7 +539,7 @@ test("a lane is one band with its name and how many of its PRs are merged, over 
   assert.deepEqual([the(".flow", "grid-template-columns"), the(".flow", "gap"), the(".flow", "margin-top")], [[["", "minmax(0, 1fr)"]], [["", "4px"]], []], "one column, right under the band");
   assert.deepEqual([the(".lane-t", "position"), the(".lane-t", "top"), the(".lane-t", "background"), the(".lane-t", "color")], [[["", "sticky"]], [["", "var(--bar)"]], [["", "var(--gh-bg)"]], [["", "var(--gh-ink)"]]]);
   assert.deepEqual([the(".lane:last-child", "margin-bottom"), the(".lane", "overflow")], [[["", "0"]], []], "the last lane ends with the rail, and nothing keeps a band from sticking");
-  assert.ok(parseInt(the(".node, .node :is(a, button)", "scroll-margin-top")[0][1], 10) >= 40, "a jump to a card, or to a button in it, lands under the band");
+  assert.deepEqual(the(".node, .node :is(a, button)", "scroll-margin-top"), [["", "64px"], ["@media (max-width: 600px)", "86px"]], "a jump to a card, or to a button in it, lands under the band: of two lines, and of three on a narrow page");
 });
 
 test("a card's badge names each of the fifteen states in a short label, and the stages and the workers' rows keep their words", async () => {
@@ -582,6 +582,7 @@ test("the PR number, the walkthrough and the task spec are three buttons in that
     assert.equal(await links(lang, walk), box(...all.slice(1)), "no PR");
     assert.equal(await links(lang, { pr: BAD }, []), box(`<span>#${SAFE}</span>`), "a PR without an address, and no document");
     assert.equal(await links(lang, {}, []), "", "nothing, and no empty box");
+    assert.ok((await links(lang, { walkthrough: "Walkt-1-w1" })).includes(a("walkthrough.html?w=Walkt-1-w1#1", w.replace("kt", "k&shy;t"))), "the break is in the word, not in the address");
   }
   assert.ok(the(".node .links > *", "border").length && the(".node .links a:is(:hover, :focus-visible)", "color").length === 1);
   assert.deepEqual(RULES.filter(r => /\.node .*\.(hd|id)\b.*\b(a|span)\b/.test(r.name) && !/sess|links/.test(r.name)), [], "no look of its own for the PR number");

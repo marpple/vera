@@ -109,7 +109,7 @@ index 5d828cb..c36a0a6 100644
 +  for (const { id } of free ? next.filter(i => named(i.id) && !String(i.ext || "").trim()) : []) out.push(`warn: ${id}: it is in todo with an empty ext while a place under workerCap is free: ${held(id) ? "" : "start it, or "}write what it waits for`);
    if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 40fe2fd..dbb1c09 100644
+index 40fe2fd..243b537 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -23,11 +23,11 @@
@@ -318,7 +318,7 @@ index 40fe2fd..dbb1c09 100644
 +.lane { margin-bottom: 22px; } .lane:last-child { margin-bottom: 0; } .flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 +.lane-t { position: sticky; top: var(--bar); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 9px 14px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 -10px 0 var(--bg); }
 +.lane-t b { font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: .01em; } .lane-t > span { color: var(--text-3); font-size: 13px; font-weight: 700; } .lane-t .load i { box-shadow: inset 0 0 0 1.5px var(--text-3); } .lane-t .load i.on { background: var(--gh-ink); box-shadow: none; }
-+.node, .node :is(a, button) { scroll-margin-top: 64px; } /* a jump lands below the band */
++.node, .node :is(a, button) { scroll-margin-top: 64px; } @media (max-width: 600px) { .node, .node :is(a, button) { scroll-margin-top: 86px; } } /* a jump lands below the band: one of two lines, or of three on a narrow page */
 +/* a card has a line in the colour of its state across its top, and the badge that names the state hangs from the right end of that line. Each kind has
 +   its own icon beside the colour. */
 +.k-you, .k-soon { --s: var(--bad); } .k-work { --s: var(--clay); } .k-check { --s: var(--check); } .k-done, .k-ready { --s: var(--good); } .k-stop { --s: var(--stop); } .k-wait { --s: var(--still); }
@@ -607,7 +607,7 @@ index 40fe2fd..dbb1c09 100644
      const risks = (i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("");
 -    const docs = [walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
 +    // &shy;: the first column is narrower than the English word, which then breaks between its two parts
-+    const links = [prLink(i), walkLink(i).replace("Walkt", "Walk&shy;t"), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
++    const links = [prLink(i), walkLink(i).replace(">Walkt", ">Walk&shy;t"), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
      const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
 @@ -878,7 +910,7 @@ function render() {
      // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
