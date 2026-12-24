@@ -140,6 +140,17 @@ test("for a second after a refusal every answer control is shut and looks it, al
 });
 
 // The second ran from the refusal: a read that took longer drew the new change with live buttons, and the next click approved it.
+test("a refused answer takes no class from the id and the title of a card, which open the worker's session", async t => {
+  const at = unit => { const s = changes(change(2, unit)); s.workers = [{ item: "N2", tone: "active", state: "At it", path: "/w/n2" }]; return s; }, h = await hub(t, at(1)), page = await openPage(h, "dashboard.html"), stripped = [];
+  let asked = 0;
+  page.parts.app.querySelectorAll = q => q !== ".go, .busy" ? [] : (asked++, [...page.parts.app.innerHTML.matchAll(/ class="([^"]*)"/g)].filter(m => /\b(go|busy)\b/.test(m[1])).map(m => ({ classList: { remove: () => stripped.push(m[1]) } })));
+  h.write(at(2));
+  await page.click("CODE-N2");
+  assert.match(page.row("CODE-N2"), /Change 2</, "refused, and drawn again");
+  assert.strictEqual([...page.parts.app.innerHTML.matchAll(/data-focus="N2"[^>]* data-tip=/g)].length, 2, "the id and the title are controls");
+  assert.deepStrictEqual([asked, stripped], [1, []]);
+});
+
 test("the controls stay shut while a refusal's redraw is read, and open again when that read fails or never ends", { timeout: 30000 }, async t => {
   const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html"), old = [{ disabled: false }];
   const shown = parts => [...parts.app.innerHTML.matchAll(/<button (?:type="button" )?class="opt[^>]*>/g)].map(m => / disabled/.test(m[0]));

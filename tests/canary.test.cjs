@@ -68,9 +68,9 @@ test("the preview dashboard's header is one ticket, and a bar of one line takes 
 test("a redraw of the preview dashboard keeps the focus on the same button, and a scroll brings the bar", async () => {
   const at = new Date().toISOString();
   // A few buttons and links as the page would find them: in a section or the bar, on a row, by text, link, or data.
-  const el = ({ section = "requests", label, bar, row, first, text = "", href, open, focus }) => {
+  const el = ({ section = "requests", label, bar, row, first, text = "", href, open, focus, title }) => {
     const e = { dataset: { ...(open && { open }), ...(focus && { focus }) }, textContent: text, focused: 0, focus() { e.focused++; }, getAttribute: () => href,
-      matches: sel => sel === "a[href], button" || (sel === "a[href]" && !!href),
+      matches: sel => sel === "a[href], button" || (sel === "a[href]" && !!href) || (sel === ".t .sess" && !!title),
       closest: sel => sel === ".mini" ? (bar ? {} : null) : sel === "section" ? (label ? { id: "", getAttribute: () => label } : { id: section }) : row ? { querySelector: q => /\.stub b/.test(q) ? { textContent: row } : first ? { childNodes: [].concat(first).map(textContent => ({ textContent })).concat({ textContent: "2 min ago", matches: sel => sel === ".opts" }) } : null } : null };
     return e;
   };
@@ -82,6 +82,7 @@ test("a redraw of the preview dashboard keeps the focus on the same button, and 
     [{ row: "CODE-N1", first: ["CODE-N1", " Adds the rule."], text: "Approve" }, [el({ row: "CODE-N1", first: ["CODE-N1", " Adds the rule."], text: "Approve" })], 0],
     [{ label: "Steps", href: "#i-N1" }, [el({ label: "Status", href: "#i-N1" }), el({ label: "Steps", href: "#i-N1" })], 1],
     [{ section: "agents", row: "N1", focus: "N1", text: "Open session" }, [el({ section: "agents", row: "N2", focus: "N2", text: "Open session" }), el({ section: "agents", row: "N1", focus: "N1", text: "Open session" })], 1],
+    [{ section: "flow", row: "N1", focus: "N1", title: true }, [el({ section: "flow", row: "N1", focus: "N1" }), el({ section: "flow", row: "N1", focus: "N1", title: true })], 1], // a card's id and its title open the same session
     [{ section: "flow", row: "N1", href: "walkthrough.html?w=N1-w1" }, [el({ row: "N1", href: "walkthrough.html?w=N1-w1" }), el({ section: "flow", row: "N1", href: "walkthrough.html?w=N1-w1" })], 1],
     [{ bar: true, open: "docs" }, [el({ open: "docs" }), el({ bar: true, open: "docs" })], 1],
   ];
@@ -300,11 +301,12 @@ test("the preview asks product decisions one way, as the last message of the tur
 // Runs the packaged dashboard's script once over a state and a live file; resolves what it drew. With `press`, it then presses
 // the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
 // `again`, it draws once more over the same two files.
-// `page`: { had, after }, what has the focus and what the redraw finds; or { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view.
+// `page`: { had, after }, what has the focus and what the redraw finds; { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view;
+// or { click, fetch }, what a click lands on and what the page's fetch does.
 async function drawPage(state, live, press = [], again = false, page = {}) {
   const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
   const on = {}, bar = page.scroll;
-  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener: (type, fn) => { on[type] = fn; }, matchMedia: () => ({ matches: true }) };
+  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener: (type, fn) => { on[type] = fn; }, matchMedia: () => ({ matches: true }), fetch: page.fetch };
   if (bar) app.querySelector = sel => sel === ".top" ? { getBoundingClientRect: () => ({ bottom: bar.bottom }) } : sel === ".mini" ? { classList: { toggle: (_, v) => { bar.on = v; } } } : null;
   ctx.window = ctx;
   ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); },
@@ -320,6 +322,7 @@ async function drawPage(state, live, press = [], again = false, page = {}) {
   if (page.had) { ctx.document.activeElement = page.had; app.contains = () => true; app.querySelectorAll = sel => sel === "a[href], button" ? page.after : []; }
   if (bar) { on.scroll(); bar.first = bar.on; bar.bottom = 0; on.scroll(); }
   if (again) ctx.render();
+  if (page.click) { for (const fn of clicks) fn({ target: page.click }); await settle(); }
   if (!press.length) return app.innerHTML;
   const before = app.draws;
   for (const open of press) {
@@ -347,7 +350,7 @@ test("the preview dashboard says each to-do once, in its ticket, and shows the h
   // Nothing to do: no headline and no list. The section stays, with a drawing and one line in place of the tickets.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><svg class="art".*?<\/svg><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
@@ -414,7 +417,7 @@ test("each card of the preview dashboard names its state in a band, one kind per
 test("the preview dashboard lists each agent that still exists once", async () => {
   const at = new Date().toISOString(), row = (item, tone, state) => ({ item, lane: "Lane", worktree: `wt-${item}`, tone, state });
   const draw = (workers, live = {}) => drawPage(quiet({ workers }), { at, workers: {}, prs: {}, ...live });
-  const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot[^"]*"><\/span><(?:a|span) class="wn-id"[^>]*>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
+  const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot[^>]*><\/span><(?:a|span) class="wn-id"[^>]*>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
   // At work first, then one that rests, in the same list. One that is cleaned up is gone.
   assert.deepEqual(rows(await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests"), row("A", "done", "Cleaned up")])), ["clay B Writing the tests", "idle C Waiting for the merge"]);
   assert.doesNotMatch(await draw([row("C", "support", "Waiting for the merge")]), /Working now/);
@@ -480,4 +483,94 @@ test("the preview pages mark as sent only what is sent, and send it once", () =>
   assert.match(walk, /\n      if \(sending \|\| shutT\) return;\n/, "the form sends nothing while it leaves");
   assert.match(walk, /setTimeout\(\(\) => \{ shutT = 0; composer\.classList\.remove\("out"\); composer\.close\(\); \}, 120\)/, "and is free again once it is closed");
   assert.match(walk, /if \(shutT\) clearTimeout\(shutT\);\n    shutT = 0; composer\.classList\?\.remove\("out"\);\n    composer\.close\(\); composer\.innerHTML = /, "a form opened while the last one leaves does not leave with it");
+});
+
+// The dot of a row and the dots of a card looked the same whether the worker ran, waited for a result, or stood still (2026-12-24).
+const MOVES = { ko: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }, en: { run: "Running", wait: "Waiting for a result", rest: "Not moving" } };
+const before = min => new Date(Date.now() - min * 60000).toISOString();
+const idle = { state: "idle", at: before(1) }, works = { state: "working", at: before(1) }, TOKEN = "a".repeat(32);
+const unread = last => ({ hub: { count: 1, items: { N1: { last } } } });
+const ci = (ci, o) => ({ prs: { N1: { pr: 7, state: "OPEN", at: before(0), ci, pending: 1, ...o } } });
+// [what, the item, its worker in live.js, the row's dot, the card's ping when it is another, more of live.js]
+const CASES = [
+  ["running", {}, works, "run"], ["the same step for 40 minutes", {}, { ...works, at: before(40) }, "run"], ["no checkpoint yet", { phases: 0 }, works, "run"],
+  ["an open ask", { askId: "msg_1" }, idle, "wait"], ["an ask the hub has not read", {}, idle, "wait", "wait", unread({ type: "ask" })],
+  ["working inside an open ask", { askId: "msg_1" }, works, "wait"], ["working inside an ask the hub has not read", {}, works, "wait", "wait", unread({ type: "question" })],
+  ["working while CI runs", { pr: 7 }, works, "wait", "wait", ci("pending")], ["working on a failed CI", { pr: 7 }, works, "run", "run", ci("fail")], ["CI running in an old entry", { pr: 7 }, works, "run", "run", ci("pending", { stale: true })], ["CI running on another pull request", { pr: 8 }, works, "run", "run", ci("pending")],
+  ["a review", { status: "review" }, idle, "wait"], ["a review while its worker works", { status: "review" }, works, "wait"], ["the walkthrough", { status: "walk" }, idle, "wait"], ["pr", { status: "pr" }, idle, "wait"], ["ready", { status: "ready" }, idle, "wait"],
+  ["a background command", {}, { ...idle, background: 1 }, "wait"], ["a wait for the developer", { waiting: "Decision: colour" }, idle, "wait"],
+  ["held", { status: "pr", hold: "until Friday" }, idle, "rest"], ["held while its worker runs", { hold: "until Friday" }, works, "rest"], ["held with an open ask", { hold: "until Friday", askId: "msg_1" }, works, "rest"], ["blocked", { status: "blocked" }, idle, "rest"],
+  ["stopped for 14 minutes", {}, { ...idle, at: before(14) }, "rest"], ["stopped after a status the hub has not read", {}, { ...idle, at: before(14) }, "rest", "", unread({ type: "status" })], ["no reading of the worker", {}, undefined, "rest"],
+  ["a prompt", {}, { ...works, wait: "Allow push?" }, "", ""], ["a stale sync", {}, works, "rest", "", { at: before(20) }], ["a stale sync, CI running", { pr: 7 }, works, "rest", "", { ...ci("pending"), at: before(20) }], ["a stale sync, PR open", { status: "pr" }, works, "wait", "wait", { at: before(20) }], ["a stale sync, an open ask", { askId: "msg_1" }, works, "wait", "wait", { at: before(20) }],
+];
+const drawCase = ([, item, worker, , , live], lang) => drawPage(quiet({ lang, workers: [{ item: "N1", tone: ["pr", "ready", "walk"].includes(item.status) ? "support" : "active", state: "At it" }],
+  lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Rows", status: "active", phases: 5, ...item }] }] }), { at: before(0), workers: worker ? { N1: worker } : {}, prs: {}, ...live });
+
+test("the dot of a worker's row on the preview dashboard says whether it runs, waits for a result, or stands still", async () => {
+  for (const lang of ["ko", "en"]) for (const c of CASES) {
+    const html = await drawCase(c, lang), text = MOVES[lang][c[3]];
+    assert.equal((html.match(/<div class="wn-row t-\w+">(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
+    if (c[0].startsWith("stopped")) assert.match(html, lang === "en" ? /<span class="wn-age">Worker stopped 14 min</ : /<span class="wn-age">작업자 멈춤 14분</);
+  }
+  const page = hub("templates/dashboard.html");
+  assert.match(page, /\.wn-dot\.run \{ --d: var\(--good\); \} \.wn-dot\.wait \{ --d: var\(--clay\); \}/);
+  assert.match(page, /\.wn-dot\.rest \{ background: none; box-shadow: inset 0 0 0 2px var\(--text-3\); \}/, "still: another shape, not only another colour");
+  // The dot stands over the row's link, for its tooltip: a click on it follows that link, and does nothing where the row has none.
+  let jumps = 0;
+  for (const link of [true, false]) await drawPage(quiet({}), { at: before(0), workers: {}, prs: {} }, [], false, { click: { closest: q => q === ".wn-dot" ? { nextElementSibling: { matches: q => q === "a" && link, click: () => { jumps++; } } } : null } });
+  assert.equal(jumps, 1);
+});
+
+const railOf = html => html.match(/<div class="rail" aria-hidden="true">(.*?)<\/div>/)[1];
+test("the reached checkpoint of a card on the preview dashboard pings while the item moves, and a merged row ends in a check mark", async () => {
+  for (const c of CASES) {
+    const n = c[1].phases ?? 5, ping = c[4] ?? (c[3] === "rest" ? "" : c[3]);
+    assert.equal(railOf(await drawCase(c, "en")), Array.from({ length: 8 }, (_, k) => `<i class="${[k < n && "on", k === Math.max(n, 1) - 1 && ping].filter(Boolean).join(" ")}"></i>`).join(""), c[0]);
+  }
+  assert.doesNotMatch(railOf(await drawCase(["not started", { status: "todo", phases: 0 }], "en")), /run|wait/);
+  assert.match(railOf(await drawCase(["merged", { status: "merged", phases: 7 }, works], "en")), /^(<i class="on"><\/i>){7}<i class="on fin"><svg [^>]*><path d="[^"]+"\/><\/svg><\/i>$/);
+  const page = hub("templates/dashboard.html"), less = page.match(/@media \(prefers-reduced-motion: reduce\) \{ ([^{]*)\{ animation: none !important; \}/)[1].split(",").map(x => x.trim());
+  assert.match(page, /:is\(\.wn-dot, \.rail i\):is\(\.run, \.wait\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) infinite;/);
+  assert.match(page, /:is\(\.wn-dot, \.rail i\)\.wait::after \{ animation-duration: 3\.2s; \}/);
+  for (const x of [".wn-dot::after", ".rail i::after"]) assert.ok(less.includes(x), `${x} moves for who asked for less motion`);
+  assert.doesNotMatch(page, /\.rail i\.on:last-child|\.wn-dot\.live/, "no ring, and no second rule for the dot");
+});
+
+test("with nothing to do the preview dashboard shows a ticket as high as its strip", async () => {
+  const page = hub("templates/dashboard.html");
+  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
+    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(`<div class="sec-b"><div class="none"><span class="cup"><svg class="art"[^>]*>.*?<path class="hi".*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`));
+  assert.match(page, /\.sec-b:has\(> \.none\) \{ display: grid; \}/);
+  assert.match(page, /\.none \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\); background: var\(--card\);/);
+  assert.match(page, /\.none \.cup \{[^}]*border-right: 1px dashed var\(--perf\);/);
+});
+
+test("the id and the title of a card on the preview dashboard open its worker's session when there is one", async () => {
+  const card = async (o = {}, live = {}, item = {}, lang = "en") => {
+    const html = await drawPage(quiet({ lang, workers: [{ item: "N1", tone: "active", state: "At it", path: "/w/n1", session: "local_n1", ...o.worker }].slice(o.none ? 1 : 0), runtime: o.runtime, lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: 'Rows <b>"x"</b>', status: "active", phases: 2, ...item }] }] }),
+      { at: before(0), workers: {}, prs: {}, focus: { port: 4321, token: TOKEN }, ...live });
+    return [html.match(/<span class="id">(.*?) <\/span>/)[1], html.match(/<div class="t">(.*?)<\/div>/)[1]];
+  };
+  const T1 = "Rows &lt;b&gt;&quot;x&quot;&lt;/b&gt;", plain = ["<b>N1</b>", T1];
+  for (const [lang, open, tip] of [["en", "Open session", "Shows this worker's worktree in Orca"], ["ko", "세션 열기", "Orca 에서 이 작업자의 워크트리를 엽니다"]]) {
+    const b = (name, body) => `<button type="button" class="sess" data-focus="N1" title="${tip}" aria-label="${name}, ${open.toLowerCase()}" data-tip="${open}">${body}</button>`;
+    assert.deepEqual(await card({}, {}, {}, lang), [b("N1", "<b>N1</b>"), b(T1, T1)], lang);
+  }
+  const app = (name, body) => `<a class="sess" href="claude://code/continue?session=local_n1" title="Opens this worker's session in the Claude app" aria-label="${name}, open session" data-tip="Open session">${body}</a>`;
+  assert.deepEqual(await card({ runtime: "claude-app" }), [app("N1", "<b>N1</b>"), app(T1, T1)]);
+  for (const [why, o, live] of [["no worker", { none: true }], ["cleaned up", { worker: { tone: "done" } }], ["cleaned up, Claude app", { worker: { tone: "done" }, runtime: "claude-app" }], ["no sync", {}, { focus: undefined }], ["no path", { worker: { path: "" } }]])
+    assert.deepEqual(await card(o, live), plain, why);
+  assert.deepEqual(await card({}, {}, { id: 'N1"><i>' }), ["<b>N1&quot;&gt;&lt;i&gt;</b>", T1], "an id that is no id opens nothing");
+
+  // The click asks the sync; a refusal shows beside the name, which stays.
+  for (const [ok, tip, name, off] of [[true, "Open session", "N1, open session", false], [false, "Could not open", "N1, Could not open", true]]) {
+    const calls = [], b = { dataset: { focus: "N1", tip: "Open session" }, label: "N1, open session", textContent: "N1", matches: q => q === ".sess", setAttribute(k, v) { if (k === "aria-label") this.label = v; } };
+    await drawPage(quiet({}), { at: before(0), workers: {}, prs: {}, focus: { port: 4321, token: TOKEN } }, [], false, { click: { closest: q => q === "button[data-focus]" ? b : null }, fetch: async (url, init) => { calls.push([url, init.method]); return { ok, status: ok ? 204 : 404 }; } });
+    assert.deepEqual([calls, b.textContent, b.dataset.tip, b.dataset.fail, b.label, b.disabled], [[[`http://127.0.0.1:4321/focus/N1?t=${TOKEN}`, "POST"]], "N1", tip, ok ? undefined : tip, name, off]);
+  }
+  // #PR took its plain colour from a rule after the hover rule of the same weight, so it never answered the pointer.
+  const page = hub("templates/dashboard.html"), at = re => page.search(re), base = at(/\.node \.hd a, \.node \.id span \{[^}]*color: var\(--text\); \}/);
+  assert.ok(base > 0 && at(/\.node \.hd a:hover, \.node \.hd a:focus-visible \{ color: var\(--clay\); \}/) > base);
+  assert.match(page, /\.node \.t \.sess\[data-fail\]::after \{ content: attr\(data-fail\);/, "words after the title only once it failed: they move its line");
+  assert.doesNotMatch(page, /\.sess[^{}]*\{[^}]*outline: (0|none)/, "the focus ring stays");
 });

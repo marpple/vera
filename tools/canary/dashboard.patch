@@ -1,8 +1,8 @@
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index 5f5b7b7..98ddd6f 100644
+index 5f5b7b7..b5e8e1c 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -10,16 +10,16 @@ Quoted strings in this file are examples, in English: write the same meaning in
+@@ -10,19 +10,27 @@ Quoted strings in this file are examples, in English: write the same meaning in
  
  | On the page, top to bottom | Comes from | You write |
  |---|---|---|
@@ -10,7 +10,7 @@ index 5f5b7b7..98ddd6f 100644
 -| Header line and headline (the developer's to-do count). The header also says how long ago you last wrote `state.js`, from the file's own time, and turns that amber when it is over 30 minutes old while a worker works and the developer has no to-do; without a live sync it shows `updatedAt` as you typed it. Beside it: whether the sync is live, and how many errors it has | `title`, `owner`, counts, `updatedAt`, `live.js`, and in a stage hub `project`, `stage`, `stages` | `title`: the feature's name in the developer's words; `owner`: the account the `ok:` line of `preflight.cjs` names, of whoever runs the hub (not the owner in `repo`, not the template's example name); `project`, `stage`, `stages`: only in a stage hub, and the header then adds "stage 2 of 3 · name" |
 -| **Working now**, between the header line and the headline, headed by how many agents are at work and how much of `workerCap` is in use: one line per agent at work: a worker doing item work or waiting at a prompt, with its last sentence, the command it runs, and how long ago, and an item in review, with its status; a prompt wait comes first in red, and each line jumps to its card. A worker's line ends in **Open session**, which brings that worker's session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent when the row's tone is `done`, when it has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no agent is at work | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
 -| **To-do list**: one numbered row per thing only the developer can do, each with its link and how to answer | prompt waits (from `sync.cjs`), `needs`, open `decisions`, items in `walk`, `ready` items on `<baseBranch>`, `blocked` items; by autonomy level ([SKILL.md](../SKILL.md), "Autonomy levels"): at `very-low` each change that waits for its approval before a commit is an open `CODE-<item-id>` decision ([code-review.md](code-review.md)), at `medium` walkthroughs are not to-dos, at `high` neither walkthroughs nor merge approvals are, and the decisions you took alone are listed under their own heading | `ask`, `needs`, and each decision's `text`, `options`, `recommend`, `items` |
-+| The header, a ticket: overall progress, reached steps and merged pull requests on its stub; beside them the project (repository fallback, with its stage in a project's run), the feature without a leading project name, and a link to the first request. Once everything is merged, a headline says so. With nothing to do the to-do section holds a drawing and one line in place of the tickets. When the ticket has scrolled away, a bar of one line keeps the progress, the feature, the signal, the to-do count and the documents in view. The signal moves once with each new reading of the sync and is struck through, with how long, when they stop. Beside it stands how long ago you last wrote `state.js`, from the file's own time, amber when it is over 30 minutes old while a worker works and the developer has no to-do; without a live sync it shows `updatedAt` as you typed it. Then how many errors the sync has | `title`, `owner`, counts, `updatedAt`, `live.js`, and in a stage hub `project`, `stage`, `stages` | `title`: the feature's name in the developer's words; `owner`: the account the `ok:` line of `preflight.cjs` names, of whoever runs the hub (not the owner in `repo`, not the template's example name); `project`, `stage`, `stages`: only in a stage hub, and Work status then adds "stage 2 of 3 · name" |
++| The header, a ticket: overall progress, reached steps and merged pull requests on its stub; beside them the project (repository fallback, with its stage in a project's run), the feature without a leading project name, and a link to the first request. Once everything is merged, a headline says so. With nothing to do the to-do section holds one ticket, a drawing on its stub, that says so. When the ticket has scrolled away, a bar of one line keeps the progress, the feature, the signal, the to-do count and the documents in view. The signal moves once with each new reading of the sync and is struck through, with how long, when they stop. Beside it stands how long ago you last wrote `state.js`, from the file's own time, amber when it is over 30 minutes old while a worker works and the developer has no to-do; without a live sync it shows `updatedAt` as you typed it. Then how many errors the sync has | `title`, `owner`, counts, `updatedAt`, `live.js`, and in a stage hub `project`, `stage`, `stages` | `title`: the feature's name in the developer's words; `owner`: the account the `ok:` line of `preflight.cjs` names, of whoever runs the hub (not the owner in `repo`, not the template's example name); `project`, `stage`, `stages`: only in a stage hub, and Work status then adds "stage 2 of 3 · name" |
 +| **Progress bar**, below the project and feature: the share of all checkpoints the owner's PRs reached (8 per PR, a merged PR counts 8; 100% only when every PR is merged) and the merged count | item `phases` and `status` | nothing more |
 +| **To-do list**: one ticket per thing only the developer can do, each with its link and how to answer. While a sync that takes answers runs (`live.js` holds `answers`), a ticket carries its answer as buttons and a text field, and shows an answer as sent until you handled it ([walkthrough.md](walkthrough.md), "Answers from the pages"); without one it says to answer in the hub chat | prompt waits (from `sync.cjs`), `needs`, open `decisions`, items in `walk`, `ready` items on `<baseBranch>`, `blocked` items; by autonomy level ([SKILL.md](../SKILL.md), "Autonomy levels"): at `very-low` each change that waits for its approval before a commit is an open `CODE-<item-id>` decision ([code-review.md](code-review.md)), at `medium` walkthroughs are not to-dos, at `high` neither walkthroughs nor merge approvals are, and the decisions you took alone are listed under their own heading | `ask`, `needs`, and each decision's `text`, `options`, `recommend`, `items`, `chat` on one of the three stop-list steps, which the page then shows without buttons, and `unit` on a `CODE-<item-id>`, which has no button before it; an item's `head` and `mergeAsked` for its Merge button |
 +| What to know now, the first thing in work status | `summary` | at most 3 sentences |
@@ -28,7 +28,18 @@ index 5f5b7b7..98ddd6f 100644
  
  When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
  
-@@ -45,15 +45,15 @@ Write every field the way you would say it to a colleague who was not here.
++**What moves.** The dot of an agent's line and the reached checkpoint of a card say the same thing, from `status`, `hold`, `askId`, `waiting`, and `live.js`:
++
++- Running (green on a line, a fast ping): `live.js` says that the worker works.
++- Waiting for a result (yellow on a line, a slow ping): an open ask, or CI that runs, also while the worker watches for it inside a command; else `waiting`, a review, `walk`, `pr`, `ready`, a background command, or a message other than a status that you have not read.
++- Not moving (a hollow ring on a line, no ping on a card): on hold, blocked, or stopped with none of the above. While the sync is stopped, only what `state.js` says counts.
++
++So clear `askId` and `waiting` when you answer: an `askId` left behind shows a working agent as waiting, and a `waiting` left behind hides that an agent stopped. A merged card's row ends in a check mark. The id and the title of a card open its worker's session, where its line has **Open session**.
++
+ **A page left open.** A page that was open while you copied the templates (a resume, an upgrade) keeps the script it loaded, which may not read what the new `sync.cjs` writes: it can leave out what GitHub says about a PR and offer a merge that cannot go. So when the copy changed `dashboard.html` or `walkthrough.html`, or you cannot tell (a resume cut short), load that page again once the sync runs, and say so in one line:
+ 
+ - On Orca: `orca tab list --worktree all --json`, then `orca reload --page <browserPageId>` for each tab whose `url` is that page in this hub's folder.
+@@ -45,15 +53,15 @@ Write every field the way you would say it to a colleague who was not here.
  |---|---|---|---|
  | item `title` | the outcome, as a sentence someone can check | "Add the notification settings table" | "DB work" |
  | item `done` | what this PR does so far, one sentence in terms of the outcome; taken from the worker's `SUMMARY:` line at each status and rewritten when it breaks these rules; at the merge, what the PR delivered | "The function that decides night hours is written and 6 tests pass" | "green", "implemented" |
@@ -47,7 +58,7 @@ index 5f5b7b7..98ddd6f 100644
  
  ## Links: everything can be followed
  
-@@ -136,7 +136,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
+@@ -136,7 +144,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
  
  - **The first screen stands alone**: a header line saying what this is, for whom, and when; a headline that states the point; what the reader must do, once, with how to answer; then one visual of the whole.
  - **Show it, then label it**: counts, a stage strip, a flow of cards, checkboxes, a diagram. Everything above the reference lists (what was decided, the log) is a visual with real data, linked to its source.
@@ -58,10 +69,10 @@ index 5f5b7b7..98ddd6f 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 712b64c..9b87249 100644
+index 712b64c..3fdd9c1 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -6,60 +6,54 @@
+@@ -6,160 +6,435 @@
  <title>Hub</title>
  <style>
  :root {
@@ -153,16 +164,22 @@ index 712b64c..9b87249 100644
  .wn-row:has(a.wn-id):hover { background: var(--soft); }
 -.wn-open { position: relative; z-index: 1; font: inherit; font-size: 12px; font-weight: 700; line-height: 1.4; padding: .125rem .5rem; border: 2px solid var(--line); border-radius: var(--r-full); background: var(--card); color: var(--text-2); text-decoration: none; white-space: nowrap; cursor: pointer; }
 -.wn-open:hover { color: var(--text); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
+-.wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--clay); position: relative; }
+-.wn-dot.live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: wn-ping 1.8s ease-out infinite; }
 +.wn-open { position: relative; z-index: 1; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; padding: .125rem .5rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); text-decoration: none; white-space: nowrap; cursor: pointer; }
-+.wn-row.t-idle .wn-dot { background: var(--text-3); } .wn-row.t-idle .wn-say { color: var(--text-2); }
++.wn-row.t-idle .wn-say { color: var(--text-2); }
 +.wn-open:hover { color: var(--clay); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
- .wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--clay); position: relative; }
- .wn-dot.live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: wn-ping 1.8s ease-out infinite; }
++/* whether something moves: green and fast while the worker runs, yellow and slow while it waits for a result, a hollow ring that stands still for the rest. The checkpoints of a card ping the same way, in the card's colour. */
++.wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--d); position: relative; z-index: 1; /* over the row's link, so that its tooltip shows; the script passes a click on it to that link */ }
++.wn-dot.run { --d: var(--good); } .wn-dot.wait { --d: var(--clay); } .wn-dot.rest { background: none; box-shadow: inset 0 0 0 2px var(--text-3); }
++:is(.wn-dot, .rail i):is(.run, .wait)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--d); pointer-events: none; animation: wn-ping 1.6s var(--ease) infinite; }
++:is(.wn-dot, .rail i).wait::after { animation-duration: 3.2s; }
  @keyframes wn-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
-@@ -68,98 +62,366 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
+ .wn-id { font-weight: 800; }
+ .wn-say, .wn-tool { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
  .wn-tool, .wn-age { font-size: 12px; color: var(--text-3); }
  .wn-age { text-align: right; white-space: nowrap; }
- .wn-row.t-watch .wn-dot { background: var(--amber); }
+-.wn-row.t-watch .wn-dot { background: var(--amber); }
 -.wn-row.t-watch .wn-age:not(:empty) { background: var(--amber); color: var(--on-amber); padding: 1px 8px; border-radius: var(--r-full); font-weight: 600; }
 +.wn-row.t-watch .wn-age:not(:empty) { background: var(--amber); color: var(--on-amber); padding: 1px 8px; border-radius: var(--r-ctl); font-weight: 600; }
  /* a worker that waits at a prompt: the whole row is filled, because nothing moves until the developer answers */
@@ -400,15 +417,21 @@ index 712b64c..9b87249 100644
 +.node .id { display: block; font: bold 36px/1 var(--display); }
 +.node .id b { display: inline-block; font: inherit; line-height: 36px; white-space: nowrap; } /* fitIds shrinks one that is wider than its column, as in the to-do list */
 +.node .hd a, .node .id span { display: block; font: 600 12px/1.5 var(--sans); padding: 4px 0; color: var(--text); }
++.node .hd a:hover, .node .hd a:focus-visible { color: var(--clay); }
++/* the id and the title open the worker's session: they look as they do without one until the pointer is on them. What a press does, or why it failed, stands over the id and after the title */
++.node :is(.id, .t) .sess { position: relative; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit; text-decoration: none; cursor: pointer; } .node .sess:disabled { cursor: default; }
++.node .sess:is(:hover, :focus-visible) { color: var(--clay); } .node .id .sess { display: block; width: 100%; } .node .t .sess:hover { text-decoration: underline; text-underline-offset: 4px; }
++.node .id .sess::after { content: attr(data-tip); position: absolute; left: 50%; top: -11px; transform: translateX(-50%); font: 700 10px/1 var(--sans); letter-spacing: 0; color: var(--clay); white-space: nowrap; opacity: 0; } .node .id .sess:is(:hover, :focus-visible, :disabled)::after { opacity: 1; }
++.node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
 +.node .links { display: grid; gap: 6px; border-top: 1px dashed var(--perf); margin-top: 8px; padding: 10px 6px 0; }
 +.node .links a { padding: .125rem .25rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); font-size: 12px; line-height: 1.4; text-decoration: none; } .node .links a:hover, .node .links a:focus-visible { color: var(--clay); border-color: currentColor; }
 +.node .bd { min-width: 0; padding: 12px var(--pad); }
 +.node .t { font-size: 17px; font-weight: 800; line-height: 1.4; }
 +.node .foot { margin: 0 var(--pad) 12px; align-self: start; }
 +.rail { display: flex; align-items: center; margin: 12px 0; max-width: 220px; }
-+.rail i { width: 8px; height: 8px; border-radius: 50%; background: var(--perf); }
++.rail i { --d: var(--s); position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--perf); }
 +.rail i.on { background: var(--s); }
-+.rail i.on:last-child, .rail i.on:has(+ i:not(.on)) { outline: 1px solid var(--s); outline-offset: 2px; }
++.rail i.fin { display: grid; place-items: center; width: 20px; height: 20px; margin-block: -6px; } .rail i.fin svg { width: 14px; height: 14px; fill: none; stroke: var(--on-solid); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 +.rail i + i { margin-left: auto; }
 +.rail { background: linear-gradient(var(--line),var(--line)) center / 100% 1px no-repeat; }
 +.tablewrap table { min-width: 0; }
@@ -479,10 +502,14 @@ index 712b64c..9b87249 100644
 +ol.todo form.say button.opt:hover { opacity: .85; }
 +ol.todo .how { font-size: 12px; line-height: 1.5; color: var(--mute); }
 +ol.todo .how .tail { display: block; margin-top: 2px; font-weight: 600; color: var(--ink); }
-+/* Nothing to do: a drawing in place of the cards. */
-+.none { display: flex; align-items: center; gap: 18px; min-height: 96px; padding: 12px var(--pad); outline: 1px dashed var(--perf); outline-offset: -1px; color: var(--text-2); }
-+.none > div { display: grid; gap: 3px; font-size: 13px; line-height: 1.5; } .none b { font-size: 17px; font-weight: 800; color: var(--text); letter-spacing: -.01em; }
-+.art { flex: none; width: 64px; height: 64px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
++/* Nothing to do: a ticket like the others in place of the cards, a drawing on its stub, as high as the strip beside it. */
++.sec-b:has(> .none) { display: grid; }
++.none { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--card); color: var(--text-2); }
++.none .cup { position: relative; display: grid; place-items: center; width: 124px; border-right: 1px dashed var(--perf); }
++.none .cup::before, .none .cup::after { content: ""; position: absolute; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .none .cup::before { top: -6px; } .none .cup::after { bottom: -6px; }
++.none > div { display: grid; align-content: center; gap: 6px; padding: 16px 24px; font-size: 15px; line-height: 1.5; } .none b { font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--text); letter-spacing: -.01em; }
++@media (max-width: 460px) { .none .cup { width: 80px; } .none .art { width: 52px; height: 52px; } .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
++.art { width: 76px; height: 76px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 +.art .hi { stroke: var(--clay); stroke-width: 2.6; animation: art-steam 3s ease-in-out infinite; } .art .hi:nth-of-type(5) { animation-delay: -1s; } .art .hi:nth-of-type(6) { animation-delay: -2s; }
 +@keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
 +/* What to know now opens the status section: a card with its name on a stub, like every card on the page. */
@@ -535,8 +562,9 @@ index 712b64c..9b87249 100644
 +:root { --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms; --t4: 600ms; }
 +@media (prefers-reduced-motion: no-preference) {
 +  html { scroll-behavior: smooth; }
-+  .wn-row, .wn-open, .node a, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
++  .wn-row, .wn-open, .node a, .node .sess, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
 +  .wn-open:active, .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
++  .node .id .sess::after { transition: opacity var(--t1) var(--ease); }
 +  .fold::after { transition: transform var(--t2) var(--ease); }
 +  .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
 +  /* a quantity grows from what it was */
@@ -574,11 +602,11 @@ index 712b64c..9b87249 100644
 +  .boot .prog { animation: m-wipe var(--t4) var(--ease) 120ms backwards; } @keyframes m-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 +}
 +/* last, so that it holds against every rule above */
-+@media (prefers-reduced-motion: reduce) { .wn-dot.live::after, .box.now::after, .radar path, .rail-h svg *, .art * { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
++@media (prefers-reduced-motion: reduce) { .wn-dot::after, .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art * { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
  </style>
  </head>
  <body>
-@@ -167,6 +429,9 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
+@@ -167,6 +442,9 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
  <script>
  /* Fixed renderer. Never edit this file: the hub edits state.js, sync.cjs writes live.js.
     Both are re-read every few seconds with <script> tags, because fetch() of local files is blocked on file://. */
@@ -588,7 +616,7 @@ index 712b64c..9b87249 100644
  const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
  /* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
     Arguments arrive already escaped. A new language is one more table with the same keys. */
-@@ -180,33 +445,35 @@ const L10N = {
+@@ -180,39 +458,42 @@ const L10N = {
      msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
      dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
      onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
@@ -639,7 +667,15 @@ index 712b64c..9b87249 100644
      hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
      levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
      hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
-@@ -223,34 +490,35 @@ const L10N = {
+     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
+     nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
+-    toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함"
++    toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
++    pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
+   },
+   en: {
+     lang: "en", docTitle: t => `${t} progress`,
+@@ -223,40 +504,42 @@ const L10N = {
      msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
      dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
      onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
@@ -688,7 +724,15 @@ index 712b64c..9b87249 100644
      hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
      levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
      hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
-@@ -267,7 +535,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
+     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
+     nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
+-    toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open"
++    toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
++    pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
+   }
+ };
+ let T = L10N.ko;
+@@ -267,7 +550,6 @@ const HUB_LAG_MIN = 3; // older unhandled worker messages than this: the hub is
  const DEC = { open: "bad", watching: "watch", answered: "good" };
  const TONE = { active: "clay", support: "watch", done: "good" };
  const check = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
@@ -696,7 +740,7 @@ index 712b64c..9b87249 100644
  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
  const app = document.getElementById("app");
  // baseBranch (state.js): the branch the hub's pull requests merge into, main when it names none.
-@@ -284,11 +551,15 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
+@@ -284,11 +566,15 @@ const walkHref = (i, step = 1) => /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthro
  const walkLink = i => walkHref(i) ? `<a href="${walkHref(i)}" target="_blank" rel="noopener">${T.walkLink}</a>` : "";
  // The developer approved round walkApproved; a later round means the code changed after that approval.
  const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i.walkApproved && !["walk", "merged"].includes(i.status);
@@ -714,8 +758,21 @@ index 712b64c..9b87249 100644
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
  const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
  const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
-@@ -304,6 +575,36 @@ const openSession = (id, sw) => {
-   return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
+@@ -296,14 +582,46 @@ const okId = id => /^[A-Za-z0-9_-]+$/.test(String(id || ""));
+ const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude app takes in claude://code/continue?session=
+ // live.js focus: where the sync takes "Open session" on an Orca hub (sync.cjs, POST /focus). Null when no sync serves it.
+ const focusAt = () => { const f = L && L.focus; return f && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
++// The id and the title of a card open the session too (cls "sess", with their own text as body and as the name read aloud).
+ // "Open session" on a working-now row. On the Claude app a link the app handles itself; on Orca a button that asks the
+ // sync, which runs one fixed orca command with the path state.js holds. Empty when the row has no live worker to show.
+-const openSession = (id, sw) => {
++const openSession = (id, sw, cls = "wn-open", body = T.openSession, name = "") => {
+   if (!okId(id) || !sw || sw.tone === "done") return "";
+-  if (S.runtime === "claude-app") return APP_SESSION.test(String(sw.session || "")) ? `<a class="wn-open" href="claude://code/continue?session=${sw.session}" title="${T.openTip.app}">${T.openSession}</a>` : "";
+-  return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="wn-open" data-focus="${id}" title="${T.openTip.orca}">${T.openSession}</button>` : "";
++  const says = name && ` aria-label="${T.sessionOf(name)}" data-tip="${T.openSession}"`;
++  if (S.runtime === "claude-app") return APP_SESSION.test(String(sw.session || "")) ? `<a class="${cls}" href="claude://code/continue?session=${sw.session}" title="${T.openTip.app}"${says}>${body}</a>` : "";
++  return focusAt() && typeof sw.path === "string" && sw.path.startsWith("/") ? `<button type="button" class="${cls}" data-focus="${id}" title="${T.openTip.orca}"${says}>${body}</button>` : "";
  };
  let CARDS = new Set(); // ids that have a card on the page
 +// The kind of state a card's band shows. mine: the item is an approval on the developer's to-do list. soon: a walkthrough or
@@ -751,7 +808,7 @@ index 712b64c..9b87249 100644
  const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
  const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
  const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 60000)); };
-@@ -345,6 +646,10 @@ function load(file, global) {
+@@ -345,6 +663,10 @@ function load(file, global) {
    });
  }
  
@@ -762,7 +819,7 @@ index 712b64c..9b87249 100644
  async function tick() {
    const s = await load("state.js", "HUB_STATE");
    if (s) { raw = s; stateBroken = false; } else stateBroken = true;
-@@ -355,7 +660,7 @@ async function tick() {
+@@ -355,7 +677,7 @@ async function tick() {
    const l = await load("live.js", "HUB_LIVE");
    if (l === undefined) { L = null; liveMissing = true; } else if (l) { L = l; liveMissing = false; }
    const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
@@ -771,7 +828,7 @@ index 712b64c..9b87249 100644
  }
  
  function render() {
-@@ -386,7 +691,7 @@ function render() {
+@@ -386,7 +708,7 @@ function render() {
    CARDS = new Set(S.lanes.flatMap(l => l.items).map(i => String(i.id)));
    const blockedItems = prs.filter(i => i.status === "blocked");
    const blockedAll = S.lanes.flatMap(l => l.items).filter(i => i.status === "blocked"); // another owner's blocked item still needs the developer
@@ -780,7 +837,7 @@ index 712b64c..9b87249 100644
    const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
    const active = S.workers.filter(w => w.tone === "active").length;
    const openDecisions = S.decisions.filter(d => d.status === "open");
-@@ -414,24 +719,43 @@ function render() {
+@@ -414,24 +736,43 @@ function render() {
      const read = why && oldPr(p) ? ago(p.at) : "";
      return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
    };
@@ -837,7 +894,7 @@ index 712b64c..9b87249 100644
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
    const signal = (w, item) => {
-@@ -458,24 +782,30 @@ function render() {
+@@ -458,24 +799,42 @@ function render() {
    };
    const atWork = id => {
      const { i, sw, w, inReview } = agentOf(id);
@@ -845,6 +902,19 @@ index 712b64c..9b87249 100644
 +    if ((i && i.status === "merged") || (sw && sw.tone === "done" && !inReview) || !(i || fresh(id))) return false; // a row without its item is stale
      return !!(fresh(id) || (sw && sw.tone === "active") || inReview || (w && (w.wait || w.state === "working")));
    };
++  // Whether something moves, for the dot of a row and the checkpoints of a card: "run", "wait" (a result will wake the worker),
++  // "rest", or "" at a prompt, where the row says it. A worker that waits for the hub's answer or watches CI does so inside
++  // a command, so live.js says that it works: an open ask and running checks come first. A stopped sync leaves what state.js says.
++  // An item in review stands for its reviewer (agentOf), so it waits also while its own worker does something else.
++  const paceOf = id => {
++    const { w } = agentOf(id), i = items[id] || {}, on = !stale && syncM !== null, p = prOf(i), last = on && HI[id] && HI[id].last ? HI[id].last.type : "";
++    if (w && w.wait) return "";
++    if (S.closed || i.hold || i.status === "blocked") return "rest";
++    if (i.askId || ["ask", "question"].includes(last) || (p && !oldPr(p) && p.ci === "pending" && i.status !== "merged")) return "wait";
++    if (on && w && w.state === "working") return "run";
++    return i.waiting || ["review", "walk", "pr", "ready"].includes(i.status) || (last && last !== "status") || (on && w && w.background) ? "wait" : "rest";
++  };
++  const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
 +  const idCellOf = id => okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
    const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
    const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
@@ -858,8 +928,7 @@ index 712b64c..9b87249 100644
 -    const live = w && w.state === "working" && !sig && !stale;
 -    const idCell = okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
 -    return { tone, html: `<div class="wn-row t-${tone}"><span class="wn-dot${live ? " live" : ""}"></span>${idCell}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
-+    const live = w && w.state === "working" && !sig && !stale && syncM !== null;
-+    return { id, tone, live, html: `<div class="wn-row t-${tone}"><span class="wn-dot${live ? " live" : ""}"></span>${idCellOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
++    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
    }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
    // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
    const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
@@ -868,13 +937,13 @@ index 712b64c..9b87249 100644
 +  const shownRows = new Set(nowRows.map(r => r.id));
 +  const restRows = S.closed ? [] : S.workers.filter(w => w && w.tone !== "done" && !shownRows.has(String(w.item))).map(w => {
 +    const id = String(w.item);
-+    return `<div class="wn-row t-idle"><span class="wn-dot"></span>${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>`;
++    return `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>`;
 +  });
 +  const now = `${nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div>` : ""}${nowRows.length || restRows.length ? `<div class="wn">${nowRows.map(r => r.html).join("")}${restRows.join("")}</div>` : ""}`;
    const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
    const ciPill = i => {
      const p = prOf(i);
-@@ -497,27 +827,33 @@ function render() {
+@@ -497,27 +856,36 @@ function render() {
    // What the PR does so far: the hub's `done`, except while a newer worker SUMMARY line waits for the hub (sync.cjs marks it fresh).
    const NOTES = H.notes || {};
    const sofar = i => { const n = i.status !== "merged" && NOTES[i.id]; return n && n.text && (n.fresh || !i.done) ? n.text : (i.done || ""); };
@@ -894,9 +963,12 @@ index 712b64c..9b87249 100644
 -    // The foot: the card's links, then its records.
 -    const foot = `${docs ? `<div class="links">${docs}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}</div>` : ""}${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
 -    return `<div class="node s-${hubLed(i) ? "hub" : esc(i.status)}${yours(i) ? " s-you" : ""}${ACT.has(i) ? " act" : ""} t-${tone}"${okId(i.id) ? ` id="i-${i.id}"` : ""}><div class="hd"><span class="id">${esc(i.id)} ${prLink(i)}</span><span class="st">${label}</span></div><div class="bd"><div class="t">${esc(i.title)}</div>${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
-+    const rail = Array.from({ length: 8 }, (_, k) => `<i class="${i.status === "merged" || k < i.phases ? "on" : ""}"></i>`).join("");
++    // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
++    const done = i.status === "merged", at = Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
++    const rail = Array.from({ length: 8 }, (_, k) => done && k === 7 ? `<i class="on fin">${check}</i>` : `<i class="${[done || k < i.phases ? "on" : "", k === at ? pace : ""].filter(Boolean).join(" ")}"></i>`).join("");
++    const session = (body, name) => openSession(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
 +    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
-+    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${stateBand(kind, label, lane)}<div class="hd"><span class="id"><b>${esc(i.id)}</b> ${prLink(i)}</span>${docs ? `<div class="links">${docs}</div>` : ""}</div><div class="bd"><div class="t">${esc(i.title)}</div><div class="rail" aria-hidden="true">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
++    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${stateBand(kind, label, lane)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))} ${prLink(i)}</span>${docs ? `<div class="links">${docs}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
    };
 -  const rows = own.flatMap(l => l.items.map(i => {
 -    const done = i.phases || 0;
@@ -923,7 +995,7 @@ index 712b64c..9b87249 100644
    // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
    const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
    const stages = STAGES.map(k => {
-@@ -526,19 +862,15 @@ function render() {
+@@ -526,19 +894,15 @@ function render() {
      return `<div class="stage ${!here.length ? "zero" : you ? "you" : k === "merged" ? "done" : ""}"><div class="n">${here.length}</div><div class="lbl">${T.stage[k]}</div><div class="ids">${here.map(i => jump(i.id)).join("")}</div></div>`;
    }).join("") + (blockedItems.length ? `<div class="stage you"><div class="n">${blockedItems.length}</div><div class="lbl">${T.st.blocked}</div><div class="ids">${blockedItems.map(i => jump(i.id)).join("")}</div></div>` : "");
    const know = list(S.summary).slice(0, 3);
@@ -948,7 +1020,7 @@ index 712b64c..9b87249 100644
    const errs = L && Array.isArray(L.errors) ? L.errors : [];
    const syncErr = errs.length ? ` <span class="pill watch" title="${esc(errs.join("\n"))}">${errs.length > 1 ? T.syncErrN(errs.length, esc(errs[0])) : T.syncErr(esc(errs[0]))}</span>` : "";
    // When the hub last wrote state.js, from the file's own time (sync.cjs): the typed updatedAt only without a live sync.
-@@ -547,46 +879,150 @@ function render() {
+@@ -547,58 +911,371 @@ function render() {
    const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
    const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
    const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
@@ -1012,8 +1084,8 @@ index 712b64c..9b87249 100644
 -    ? `<div class="ask"><b>${T.askHead(esc(S.owner))}</b>${S.ask ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map(t => `<li><span class="pill bad">${t.kind}</span> ${t.text}${t.links ? ` · ${t.links}` : ""}${t.opts ? `<div class="opts">${t.opts}</div>` : ""}<div class="how">${t.how}</div></li>`).join("")}</ol>` : ""}</div>`
 -    : allMerged || S.closed ? "" : `<div class="ask calm"><b>${T.calm(esc(S.owner))}</b></div>`;
 +    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
-+    // Nothing to do: the section stays, with a drawing in place of the cards. A run that goes on says that the hub carries on.
-+    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
++    // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
++    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
  
 -  app.innerHTML = `${prog}
 +  // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
@@ -1076,7 +1148,7 @@ index 712b64c..9b87249 100644
 +  for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
 +  const sec = e.closest("section");
 +  return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
-+    e.dataset.open || e.dataset.focus || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent)]);
++    e.dataset.open || e.dataset.focus || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
 +}
 +// The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 +// that would shrink below 12 px wraps instead.
@@ -1123,12 +1195,23 @@ index 712b64c..9b87249 100644
 +}
 +setInterval(clock, 1000);
  tick();
++// The dot of a row stands over the link that covers the row.
++document.addEventListener("click", e => {
++  const d = e.target && e.target.closest ? e.target.closest(".wn-dot") : null, a = d && d.nextElementSibling;
++  if (a && a.matches("a")) a.click();
++});
  // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
- // until the next draw.
-@@ -598,7 +1034,211 @@ document.addEventListener("click", e => {
+-// until the next draw.
++// until the next draw, and beside a card's id or title, which stays.
+ document.addEventListener("click", e => {
+   const b = e.target && e.target.closest ? e.target.closest("button[data-focus]") : null, f = focusAt();
+   if (!b || !f || !okId(b.dataset.focus)) return;
+   b.disabled = true;
+   fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}`, { method: "POST" })
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
-     .catch(() => { b.textContent = T.openFail; });
- });
+-    .catch(() => { b.textContent = T.openFail; });
++    .catch(() => { if (b.matches && b.matches(".sess")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
++});
 +// An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 +// was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").
 +async function sendAnswer(n, body, label) {
@@ -1267,7 +1350,7 @@ index 712b64c..9b87249 100644
 +  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.matches || !e.target.matches("form.say textarea")) return;
 +  e.preventDefault();
 +  e.target.form.requestSubmit();
-+});
+ });
  setInterval(tick, POLL_MS);
  </script>
 +<script>
