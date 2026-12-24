@@ -47,7 +47,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .wn-h span { font-weight: 400; color: var(--text-3); }
 .wn-row { position: relative; display: grid; grid-template-columns: clamp(52px, 8vw, 68px) minmax(0, 1fr); background: var(--card); } .wn-row + .wn-row { margin-top: 6px; }
 .wn-id { position: relative; display: grid; align-items: center; min-width: 0; min-height: 58px; padding: 4px 2px 0; background: var(--idle-bg); color: var(--text-2); text-align: center; text-decoration: none; } .wn-id b { justify-self: center; white-space: nowrap; font: bold clamp(24px, 3.4vw, 30px)/1 var(--display); letter-spacing: .01em; }
-.wn-id[data-fail] { padding-bottom: 32px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
+.wn-id[data-fail] { padding-bottom: 48px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
 .wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .4rem; } .wn-tool { grid-column: 2; }
 .wn-row.t-idle .wn-say { color: var(--text-2); } .wn-row.t-bad .wn-say { color: var(--bad); font-weight: 600; } .wn-row.t-bad .wn-dot { background: var(--bad); }
 /* the trunk comes down from the card in the hub's tone, and each branch leaves it at a right angle: grey, yellow to a worker at work, red to one at a prompt */
@@ -850,7 +850,7 @@ function render() {
   const fresh = id => Object.prototype.hasOwnProperty.call(NEW, id);
   const agentOf = id => {
     const i = items[id], rows = S.workers.filter(x => x && String(x.item) === id);
-    const sw = rows.find(x => x.tone !== "done") || rows[0]; // a replacement worker's row, not the cleaned-up one before it
+    const sw = rows.find(x => x.tone !== "done") || (fresh(id) ? undefined : rows[0]); // a replacement worker's row, not the cleaned-up one before it; none while only the sync knows it
     const inReview = !!i && i.status === "review";
     return { i, sw, inReview, w: W[id] && (!inReview || W[id].wait) ? W[id] : null };
   };
@@ -873,8 +873,9 @@ function render() {
   };
   const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
   const stubOf = (id, sw) => !(stale && S.runtime !== "claude-app") && openSession(id, sw, "wn-id opens", `<b>${esc(id)}</b>`, esc(id)) || `<span class="wn-id"><b>${esc(id)}</b></span>`;
-  // A worker is at work here as on the HUB card, where it takes a place under the cap. One that watches CI inside a command runs too, and takes none.
-  const atSlots = [...S.workers.filter(w => w.tone === "active").map(w => w.item), ...Object.keys(NEW)], onIt = id => atSlots.some(x => String(x) === id);
+  // At work here and on the HUB card: whoever takes a place under the cap, from its start to its worker_done, also while it waits for the review
+  // or CI. One that is reopened after that (tone support) may run a command too, and takes none.
+  const atSlots = [...new Set([...S.workers.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(NEW).filter(atWork)])], onIt = id => atSlots.includes(id);
   const rowOf = (id, sw, tone, say, tool, age) => ({ id, tone, on: onIt(id), html: `<div class="wn-row t-${tone}${onIt(id) ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
   const rank = r => r.tone === "bad" ? 0 : (r.on ? 1 : 3) + (r.tone !== "watch"); // a prompt wait first, then who is at work, and in each what to watch
   const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
