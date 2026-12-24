@@ -36,6 +36,12 @@ test("Canary is a separate opt-in marketplace package and updates only itself", 
   for (const file of ["dashboard.html", "walkthrough.html"]) assert.match(hub("templates/" + file), /VERA CANARY/);
 });
 
+// The plugin list shows this sentence. It named the tickets and the interactive walkthroughs after both had moved to Stable (#315).
+test("the preview's manifest describes what the preview tests now, not what Stable has since", () => {
+  assert.equal(JSON.parse(read("canary/.claude-plugin/plugin.json")).description,
+    "Opt-in Vera preview with a hub that shows what it is doing and is woken when it falls behind, and with pages that are easier to read and answer");
+});
+
 // Stable takes a feature over from Canary as a patch. A name of Canary in it would send a stable hub to Canary's folders,
 // or its user to the wrong plugin.
 test("nothing that Stable ships names Canary", () => {
