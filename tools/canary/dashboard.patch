@@ -58,7 +58,7 @@ index 5e644f4..eaa14c6 100644
 -- **Nothing breaks its box**: layouts that wrap, readable at 400 px and at 1440 px, in light and dark. A table wider than six columns (the checkpoint table) scrolls sideways inside its card.
 +- **Nothing breaks its box**: layouts that wrap, readable at 340 px and at 1440 px, with the same dark palette in both OS themes. What is wider than its card scrolls sideways inside it, and the page draws its own thin scrollbar, which shows only while something scrolls.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 7e81014..27e9b74 100644
+index 7e81014..b169ace 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -6,60 +6,54 @@
@@ -1181,7 +1181,7 @@ index 7e81014..27e9b74 100644
 +// What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section.
 +const KEYED = [[".stage .ids a", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => txt(e, ".stub b")], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
 +const NUMS = ".figs .pct, .mini .pct, .figs span b, .stage .n, .rail-h h2 b", BARS = ".prog > span, .mprog > span";
-+const numOf = e => { const t = e.firstChild; return t && t.nodeType === 3 && /^\d+/.test(t.data) ? t : null; };
++const numOf = e => { const t = e.firstChild; return t && t.nodeType === 3 && /^\d+(?![\d:])/.test(t.data) ? t : null; }; // a count, not the clock
 +const placeOf = e => { const r = e.getBoundingClientRect(), s = e.closest(".sec"), o = s ? s.getBoundingClientRect() : { left: 0, top: 0 }; return [r.left - o.left, r.top - o.top]; };
 +const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
 +let booted = false;
