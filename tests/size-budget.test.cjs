@@ -13,15 +13,15 @@ const path = require("node:path");
 const hubDir = path.join(__dirname, "..", "skills", "hub");
 
 const CEILING = {
-  skillBytes: 62900,
-  referenceBytes: 27700,
+  skillBytes: 64157,
+  referenceBytes: 31573,
   lineChars: 4079,
-  longLines: 18,
+  longLines: 19,
 };
 const LONG = 1500;
-// SKILL.md was this many bytes in release 0.14.0, the size the ceiling is measured against. The 800-byte case below starts
+// SKILL.md was this many bytes when Canary's dashboard and walkthrough were promoted, the size the ceiling is measured against. The 800-byte case below starts
 // from it, so it moves together with CEILING.skillBytes: the case needs the ceiling under this number plus 800.
-const RELEASE_SKILL_BYTES = 62149;
+const RELEASE_SKILL_BYTES = 64157;
 
 // The text of a file with \r removed, so a checkout with CRLF line ends measures what one with LF does.
 const textOf = (file) => fs.readFileSync(file, "utf8").replace(/\r/g, "");

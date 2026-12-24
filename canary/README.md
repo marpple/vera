@@ -1,6 +1,6 @@
 # Vera Canary
 
-A public, opt-in preview for testing dashboard tickets and interactive walkthroughs.
+A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests today; the dashboard tickets and the interactive walkthroughs it tested before are in Stable.
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
@@ -33,12 +33,12 @@ On a clean branch from current main, after opening an issue, select only the app
 
 ```sh
 review=$(mktemp)
-node tools/package-canary.cjs --promotion dashboard > "$review"
+node tools/package-canary.cjs --promotion <feature> > "$review"
 git apply --stat "$review"
 git apply --check "$review"
 ```
 
-The other selection is `walkthrough`, including the feedback protocol, synchronizer and UI together. Pass both names for a combined review. If only part of a feature is ready, split its patch and tests first.
+`<feature>` is a name the profile lists. Pass several names for a combined review. If only part of a feature is ready, split its patch and tests first.
 
 After review, apply the selected patch in the promotion branch. Remove the corresponding profile entries and patch files in the same PR. Regenerate and verify that the preview remains unchanged. Port the relevant behavior tests, update channel-specific assertions and render the docs for visible changes. Check an existing stable hub on resume and a new one in the sandbox. Require the normal CI and sandbox evidence before merging. Publish stable only through a subsequent version-only release PR.
 

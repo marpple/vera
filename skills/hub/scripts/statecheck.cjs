@@ -17,6 +17,9 @@
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //     a mergeApproved that is not the item's reviewedDiff;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
+//   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
+//     stop-list steps, a walkthrough without reviewedDiff or reviewHead, a merge approval without head;
+//   - a merge approval whose mergeAsked is not the item's head: a click cannot be told from one before your message;
 //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
 //     that does not start with window.HUB_STATE = {;
@@ -135,6 +138,7 @@ function standing(S, src) {
     if (T[k] !== S[k]) out.push(`warn: ${k}: the compaction hook reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
   }
   const live = new Set(objs(S.workers).filter(w => w.tone !== "done").map(w => String(w.item)));
+  const own = new Set(objs(S.lanes).filter(lane => lane.countsAsPr).flatMap(lane => objs(lane.items))); // another owner's item has no merge row
   for (const item of objs(S.lanes).flatMap(lane => objs(lane.items)).filter(item => named(item.id))) {
     const id = item.id;
     if (item.status === "ready" && !item.reviewedDiff && !item.reviewPending) out.push(`warn: ${id}: it is ready with no reviewedDiff, and reviewPending is not set`);
@@ -143,9 +147,16 @@ function standing(S, src) {
     for (const k of ["reviewedDiff", "walkDiff"]) {
       if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
     }
+    if (own.has(item) && item.status === "ready" && !item.hold && item.base === (typeof S.baseBranch === "string" && S.baseBranch || "main") && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.mergeApproved && item.mergeApproved === item.reviewedDiff) && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: set it in the edit that goes with your approval message (merging.md), so that a click on the Merge button counts as the answer to it${item.head ? "" : ". It has no head either, and the page shows no button without one"}`);
+    if (own.has(item) && item.status === "walk" && ["very-low", "low"].includes(S.autonomy || "low") && !item.pr && !item.walkApproved && !(item.reviewedDiff && item.reviewHead)) out.push(`warn: ${id}: it waits for the walkthrough approval without ${item.reviewedDiff ? "reviewHead" : "reviewedDiff"}: the page shows no Approve button until it is set`);
     if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
   }
   if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
+  for (const d of objs(S.decisions)) {
+    if (d.status === "open" && [].concat(d.options ?? []).some(o => !(typeof o === "string" ? o : Number.isFinite(o)))) out.push(`warn: ${d.id || "decisions"}: one of its options is not a text: the page draws no button for it`);
+    if (d.status === "open" && String(d.id).startsWith("CODE-") && !d.unit) out.push(`warn: ${d.id}: it has no unit, so its row has no button: write the number that codereview.cjs start printed`);
+    if (d.status === "open" && d.chat && !["data", "money", "secrets"].includes(d.chat)) out.push(`warn: ${d.id || "decisions"}: chat is ${show(d.chat)}, which names no stop-list step ("data", "money", "secrets"): the page shows no button, and a click does nothing. Remove it, unless the decision asks for one of the three`);
+  }
   if (S.approvals && !["plannotator", "chat"].includes(S.approvals)) out.push(`warn: approvals: it is ${show(S.approvals)}, not "plannotator", "chat", or "": the developer counts as not asked`);
   list(S.workers).forEach((w, n) => { if (isObj(w) && !("tone" in w)) out.push(`warn: workers[${n}]: it has no tone`); });
   return out;

@@ -6,7 +6,7 @@
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
    - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
      its last answer, marked stale with the time it was read, and the error stays in live.js until gh runs again,
-   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes only live.js, sync.pid, and, in loop mode, this hub
+   and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes walk-feedback/ and answers/ on submission, live.js, sync.pid, and, in loop mode, this hub
    folder's line in vera-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
    compaction hook reads), removed again at closed: true; state.js stays the hub's. The done worker rows that
    scripts/archive.cjs moved from state.js to archive.js are read with state.js's own, as they were before the move.
@@ -14,7 +14,7 @@
    (the newest .jsonl in the home directory's .claude/projects/<worktree path, non-alphanumerics as "-">) for its activity and the VERA messages it sent,
    because the app's browser pane shows file:// pages outside the project only as static snapshots.
    In loop mode a claude-app hub's sync serves the hub folder read-only on http://127.0.0.1:<port>/ (port in sync.port).
-   An Orca hub's sync serves no file there: its dashboard is a file:// page. It takes one request on that port,
+   An Orca hub's sync serves no file there: its dashboard is a file:// page. It takes authenticated walkthrough requests at POST /walk, the developer's answers to the dashboard's to-dos at POST /answer, and
    POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
    state.js holds for that item's live worker. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
@@ -26,6 +26,8 @@
    node <hub>/sync.cjs --start  the loop as a process of its own, its output added to sync.log: returns once it runs (or one
                                 already does); exit 1 when it ended at once. The hub starts it this way: an agent's command
                                 tool can end what a command left behind, nohup and & included (Codex does)
+   node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
+   node <hub>/sync.cjs --answered <id>...      mark page answers as handled (answers/<id>.json becomes <id>.done.json)
    node <hub>/sync.cjs --once   one cycle, no lock
    node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
                                 something for the hub, printing one line each, after its time: a VERA message newer than state.js
@@ -496,6 +498,8 @@ function waitForWorkers(now) {
     if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); process.exit(2); }
     const { workers, vera } = syncAppWorkers(S, []);
     const out = waitLines(S, workers, vera);
+    try { if (outstanding().length) out.push("Walkthrough feedback: run sync.cjs --feedback"); } catch {}
+    try { if (unhandled(S).length) out.push("Page answers: run sync.cjs --feedback"); } catch {}
     return process.stdout.write(out.length ? out.join("\n") + "\n" : "", () => process.exit(0)); // exit once a piped stdout has it all
   }
   // Replaced: wait.pid names the new wait, so exit 3. Ended from outside (it still owns wait.pid): exit 143, and the hub starts one again.
@@ -527,6 +531,8 @@ function waitForWorkers(now) {
     if (S.runtime !== "claude-app") { console.error("--wait is for a claude-app hub"); leave(2); }
     const { workers, vera } = syncAppWorkers(S, []);
     const out = waitLines(S, workers, vera);
+    try { const fresh = freshWalks(S); if (fresh.length) { out.push("Walkthrough feedback: run sync.cjs --feedback"); noticeWalks(S, fresh); } } catch {}
+    try { const fresh = freshAnswers(S); if (fresh.length) { out.push("Page answers: run sync.cjs --feedback"); notice(fresh); } } catch {}
     if (out.length) return process.stdout.write(out.join("\n") + "\n", () => leave(0)); // exit once a piped stdout has it all
     setTimeout(tick, every);
   };
@@ -535,7 +541,7 @@ function waitForWorkers(now) {
 
 // ---- end of the Claude app runtime ----
 
-// The one thing a page can make the sync do: show a worker's worktree in Orca (the dashboard's "Open session").
+// Dashboard action: show a worker's worktree in Orca (the dashboard's "Open session").
 // The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
 // request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
 // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
@@ -561,8 +567,374 @@ function focusWorker(req, res, id, token) {
   catch { focusing = false; end(502); }
 }
 
+// A browser writes requests, never decisions or commands. The hub answers in the round's qa list.
+const MAIL = path.join(HUB, "walk-feedback");
+function roundData(id) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]+-w\d+$/.test(id)) throw Error("invalid round");
+  const text = fs.readFileSync(path.join(HUB, "walkthroughs", id + ".js"), "utf8");
+  const d = JSON.parse(text.match(/^\s*window\.HUB_WALK\s*=\s*([\s\S]*?);?\s*$/)[1]);
+  if (id !== d.item + "-w" + d.round || !/^[a-f0-9]{7,64}$/.test(d.head)) throw Error("invalid head");
+  return d;
+}
+// The text of a line as the page shows it: from the diff file walkcheck wrote for this round at this head, its hunks and the
+// guide's own lines. undefined: the page shows no such line.
+function shownLine(id, d, file, line) {
+  let x;
+  try { x = JSON.parse(fs.readFileSync(path.join(HUB, "walkthroughs", id + ".diff.js"), "utf8").match(/^\s*window\.HUB_DIFF\s*=\s*([\s\S]*?);?\s*$/)[1]); } catch { return undefined; }
+  if (typeof x.head !== "string" || !x.head || !d.head.startsWith(x.head) && !x.head.startsWith(d.head)) return undefined;
+  let n = 0;
+  for (const l of arr(arr(x.files).find(f => f?.path === file)?.lines)) {
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    if (h) n = Number(h[1]);
+    else if (l[0] !== "-" && l[0] !== "\\") { if (n === line) return l.slice(1); n++; }
+  }
+  const part = arr(x.code).find(c => c?.file === file && line >= c.from && line < c.from + arr(c.lines).length);
+  return part ? part.lines[line - part.from] : undefined;
+}
+function messages() {
+  if (!fs.existsSync(MAIL)) return [];
+  return fs.readdirSync(MAIL).filter(f => /^[a-f0-9-]{36}\.json$/.test(f))
+    .filter(f => !fs.existsSync(path.join(MAIL, f.replace(/json$/, "held"))))
+    .map(f => JSON.parse(fs.readFileSync(path.join(MAIL, f), "utf8"))).sort((a,b) => a.at - b.at);
+}
+// A PR request sent before the developer asked to wait (the item's hold) approves nothing any more, and stays void once they
+// lift the hold: <id>.held beside its file takes it out of every list, as openAnswers does with a click on the dashboard.
+function voidHeld(s) {
+  const ids = new Set(rows(s.lanes).flatMap(l => rows(l.items)).filter(i => i.hold).map(i => i.id));
+  if (ids.size) try { for (const m of messages()) if (m.action === "proceed" && ids.has(String(m.round).replace(/-w\d+$/, ""))) fs.writeFileSync(path.join(MAIL, m.id + ".held"), ""); } catch {}
+}
+const answered = (d, m) => rows(d.qa).some(q => q.feedbackId === m.id && String(q.a || "").trim());
+function outstanding() {
+  const rounds = new Map();
+  return messages().filter(m => {
+    if (!rounds.has(m.round)) {
+      try { rounds.set(m.round, roundData(m.round)); }
+      catch { rounds.set(m.round, {}); } // A missing round must not hide other requests.
+    }
+    return !answered(rounds.get(m.round), m);
+  });
+}
+// The requests this hub session was told about, by a wait or by --feedback: a wait ends once for each, not again while it is
+// open. The file names the session, so the wait of one that resumed the hub still ends for a request the last one left.
+// It holds ids and no time, since a clock that is set back would hide a new request.
+const WALKS_NOTICED = path.join(MAIL, "noticed");
+const toldIn = (file, who) => { try { const [w, ids] = JSON.parse(fs.readFileSync(file, "utf8")); return w === who && Array.isArray(ids) ? ids : []; } catch { return []; } };
+const tellIn = (file, who, list) => { const ids = toldIn(file, who), more = list.map(m => m.id).filter(id => !ids.includes(id)); if (more.length) try { fs.writeFileSync(file, JSON.stringify([who, [...ids, ...more]])); } catch {} };
+const freshWalks = S => { const told = toldIn(WALKS_NOTICED, S.hubSession || ""); return outstanding().filter(m => !told.includes(m.id)); };
+const noticeWalks = (S, list) => tellIn(WALKS_NOTICED, S.hubSession || "", list);
+// PR requests from the walkthrough page that the hub has not answered yet, by item id: the ones the page itself still
+// counts (walkRequest below). The request is the developer's approval (references/walkthrough.md, "Walkthrough inbox"): the
+// dashboard says that it was sent and that the hub is handling it. An unreadable request or round lists nothing, as before.
+function walkAsked(S) {
+  voidHeld(S);
+  const asked = {};
+  const items = ["low", "very-low"].includes(S.autonomy || "low") ? arr(S.lanes).flatMap(l => arr(l.items))
+    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending && !i.hold) : [];
+  if (!items.length) return asked;
+  let mail = [];
+  try { mail = messages(); } catch {}
+  for (const m of mail) {
+    const i = m.action === "proceed" && ["low", "very-low"].includes(m.level) && items.find(x => x.walkthrough === m.round && x.reviewedDiff && x.reviewedDiff === m.diff);
+    if (!i) continue;
+    try { const d = roundData(m.round); if (d.head === m.head && !answered(d, m)) asked[i.id] = { round: m.round, ...(late(MAIL, m.id) ? { late: true } : {}) }; } catch {}
+  }
+  return asked;
+}
+function feedback(wait) {
+  const s = readState();
+  if (s.closed) return console.log("[]");
+  voidHeld(s);
+  const walk = outstanding(), answers = unhandled(s);
+  if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) {
+    console.log(JSON.stringify([...walk, ...answers]));
+    notice(answers); noticeWalks(s, walk);
+    for (const m of walk) hear(MAIL, m.id);
+    return answers.forEach(a => { hear(ANSWERS, a.id); mark(a.id, "read"); });
+  }
+  setTimeout(() => feedback(true), 1500);
+}
+// A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before, not on hold.
+function walkReady(s, i, d) {
+  const pass = rows(d.review).at(-1);
+  return ["low", "very-low"].includes(s.autonomy || "low") && !i.pr && i.status === "walk" && !i.hold && !i.walkApproved && !!i.reviewedDiff &&
+    pass?.verdict === "PASS" && String(i.reviewHead || "").startsWith(d.head) && String(pass.head || "").startsWith(d.head);
+}
+// The items whose walkthrough row takes an approval, for the dashboard: a round the sync would refuse gets no button.
+const walksReady = s => itemsOf(s).filter(i => { try { const d = roundData(i.walkthrough); return d.item === i.id && walkReady(s, i, d); } catch { return false; } }).map(i => i.id);
+// Wakes the Orca Run's hub for each request and answer it was not told about, with one notice that names the oldest: the hub
+// reads them all with --feedback. A notice Orca refused is sent again in the next cycle, since a click nobody hears of
+// leaves the hub asleep behind a page that says "sent". <id>.woke beside the file marks one the hub knows of, because its
+// notice went through or --feedback listed it, so a new sync does not repeat it; WOKEN is the same in memory, for a folder
+// that takes no new file. UNHEARD holds the ones a try failed for, which the pages say. No user text is in the command.
+// Orca may have stored a notice although its answer was lost, so every try carries the click's own id, and Orca answers the
+// same id from its receipt in place of a second message. The other cases are as wake() in scripts/plannotator.cjs has them;
+// RENEWED holds the new id of a click whose last one Orca can no longer tell about. VERA_WAKE_TIMEOUT_MS: for the tests.
+const UNHEARD = new Set(), WOKEN = new Set(), RENEWED = new Map();
+const heard = (dir, id) => WOKEN.has(id) || fs.existsSync(path.join(dir, id + ".woke"));
+const hear = (dir, id) => { WOKEN.add(id); if (!fs.existsSync(path.join(dir, id + ".woke"))) try { fs.writeFileSync(path.join(dir, id + ".woke"), ""); } catch {} };
+const late = (dir, id) => UNHEARD.has(id) && !heard(dir, id);
+let waking = false;
+function wakeHub() {
+  let s, due;
+  try {
+    s = readState();
+    if (waking || s.closed || s.runtime === "claude-app" || !s.runId) return;
+    voidHeld(s);
+    due = [...outstanding().map(m => ({ id: m.id, at: m.at, dir: MAIL, subject: m.round + ": walkthrough feedback" })),
+      ...unhandled(s).map(a => ({ id: a.id, at: a.at, dir: ANSWERS, subject: (/^[A-Za-z0-9_-]+$/.test(a.ref) ? a.ref : a.kind) + ": page answer" }))]
+      .filter(x => !heard(x.dir, x.id)).sort((a, b) => a.at - b.at);
+  } catch { return; } // state.js is being written: the next cycle looks again
+  if (!due.length) return;
+  waking = true;
+  const id = due[0].id;
+  const done = (err, stdout, stderr) => {
+    const [, code, unknown] = err && /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(stderr) || [];
+    if (unknown) return send([]);
+    if (code === "operation_unknown") { const again = RENEWED.has(id); RENEWED.set(id, crypto.randomUUID()); if (!again) return send(); } // a second time: the next cycle sends it
+    if (code === "request_mismatch") err = null;
+    waking = false;
+    if (err) console.error(`${due[0].subject}: the hub could not be told, trying again: ${oneLine(err.message, 120)}`);
+    for (const x of due) err ? UNHEARD.add(x.id) : hear(x.dir, x.id);
+    try { if (lastLive) writeLive({ ...lastLive, walkAsked: walkAsked(s) }); } catch {}
+    if (!err) wakeHub(); // for one that came in the meantime
+  };
+  const send = (retry = ["--retry-request", RENEWED.get(id) || id]) => { try {
+    execFile("orca", ["orchestration", "send", "--to", "run:" + s.runId, "--type", "question", "--subject", due[0].subject,
+      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.", ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, done);
+  } catch (e) { done(e); } };
+  send();
+}
+function walkRequest(req, res) {
+  const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",
+    ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end(JSON.stringify(result));
+  if (req.method !== "POST") return end(405);
+  let input = "";
+  req.setEncoding("utf8");
+  req.on("data", chunk => { if (input.length <= 16384) input += chunk; });
+  req.on("end", () => {
+    try {
+      if (input.length > 16384) return end(413);
+      const b = JSON.parse(input);
+      if (b.token !== TOKEN) return end(403);
+      const s = readState(), app = s.runtime === "claude-app";
+      // Orca can omit Origin for a file: tab. Its capability still comes only from disk.
+      if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
+      const d = roundData(b.round), i = rows(s.lanes).flatMap(l => rows(l.items)).find(x => x.id === d.item);
+      if (!i || s.closed || i.walkthrough !== b.round || b.head !== d.head || i.status === "merged" || i.reviewPending) return end(409);
+      const level = s.autonomy || "low";
+      voidHeld(s);
+      const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m));
+      // A round takes one approval, from either page: this one looks into the dashboard's inbox, and answerRequest into this one.
+      const clicked = openAnswers(s).some(a => !a.stale && a.kind === "walk" && a.round === b.round);
+      const approved = clicked || i.walkApproved === b.round || mail.some(m => m.action === "proceed"), ready = !approved && walkReady(s, i, d);
+      const w = rows(s.workers).find(x => x.item === d.item && x.tone !== "done");
+      const canOpen = !app && typeof w?.path === "string" && path.isAbsolute(w.path) && fs.existsSync(w.path);
+      if (b.action === "read") return end(200, { mail: mail.map(m => late(MAIL, m.id) ? { ...m, late: true } : m), canOpen, ready: ready && !mail.length, ...(clicked ? { approved: true } : {}), level });
+      const f = Number.isInteger(b.flow) ? arr(d.flow)[b.flow] : null;
+      const file = f ? f.file : Number.isInteger(b.file) ? arr(d.files)[b.file]?.path : null;
+      const line = f || b.line != null ? b.line : 1;
+      // A line beside `file` is one of that changed file; without it the request is about the whole file.
+      const shown = !f && file && b.line != null ? shownLine(b.round, d, file, line) : undefined;
+      if (!f && b.line != null && shown === undefined) return end(400);
+      if (b.flow != null && !f || b.file != null && !file || f && (!Number.isInteger(line) || line < 1 || !Number.isInteger(f.line) || line < f.line ||
+          line >= Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length)) return end(400);
+      // A saved form must not follow an index to a different file after a live refresh.
+      if (file && b.label != null && b.label !== (f || b.line != null ? file + ":" + line : file)) return end(409);
+      if (b.action === "open") {
+        if (!canOpen || !file || /^[-/]/.test(file) || file.split("/").includes("..")) return end(403);
+        const root = fs.realpathSync(w.path), target = path.resolve(root, file);
+        if (!target.startsWith(root + path.sep) || fs.realpathSync(target) !== target || !fs.statSync(target).isFile()) return end(403);
+        if (focusing) return end(429);
+        const git = (...args) => execFileSync("git", ["-C", root, ...args], { timeout: 3000, encoding: "utf8", stdio: ["ignore","pipe","ignore"] }).trim();
+        if (!git("rev-parse","HEAD").startsWith(d.head) || git("hash-object","--",file) !== git("rev-parse","HEAD:" + file)) return end(409);
+        focusing = true;
+        try { execFile("orca", ["file","open",file,"--line",String(line),"--worktree","path:" + root,"--focus","--json"],
+          { timeout: 10000 }, err => { focusing = false; end(err ? 502 : 200); }); }
+        catch { focusing = false; end(502); }
+        return;
+      }
+      if (!["very-low","low","medium"].includes(level) || !["ask","change","proceed"].includes(b.action)) return end(403);
+      if (b.diff !== i.reviewedDiff || (b.level != null && b.level !== level)) return end(409);
+      if (b.action === "proceed" && approved) return end(409, { why: "approved" });
+      if (b.action === "proceed" && (!ready || mail.length)) return end(409);
+      if (typeof b.text !== "string" || !b.text.trim() || b.text.length > 2000) return end(400);
+      if (mail.length >= 30) return end(429);
+      if (mail.some(m => m.action === b.action && m.file === (file || undefined) &&
+          (!file || m.line === line) && m.text === b.text.trim())) return end(200);
+      const m = { id: crypto.randomUUID(), at: Date.now(), round: b.round, head: d.head, level, action: b.action,
+        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : shown } : {}) };
+      fs.mkdirSync(MAIL, { recursive: true, mode: 0o700 });
+      const tmp = path.join(MAIL, m.id);
+      fs.writeFileSync(tmp, JSON.stringify(m), { flag: "wx", mode: 0o600 });
+      fs.renameSync(tmp, tmp + ".json");
+      end(201, { id: m.id });
+      wakeHub();
+    } catch { if (!res.headersSent) end(409); }
+  });
+}
+
+// Answers: a click on a to-do of the dashboard is the developer's answer to it (references/walkthrough.md, "Answers from
+// the pages"). The sync checks that the answer names a to-do that is open in state.js now, saves it as one immutable file
+// in answers/, and wakes the hub, which acts on it and marks it with --answered. It never edits state.js and runs nothing
+// the answer names: what an answer may say is one of the to-do's own options, or the developer's words as text.
+const ANSWERS = path.join(HUB, "answers");
+const KINDS = ["decision", "walk", "merge", "need", "blocked"];
+const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
+const needsOf = s => (Array.isArray(s.needs) ? s.needs : typeof s.needs === "string" && s.needs ? [s.needs] : [])
+  .map(n => typeof n === "string" ? n : n && n.text).filter(n => typeof n === "string" && n);
+// A decision the page may answer: it has a name, and the hub did not keep it for the chat (chat, a stop-list step).
+const clickable = d => !d.chat && !!decRef(d);
+// What an answer calls a decision: its id, or its text when the hub gave it none.
+const decRef = d => typeof d.id === "string" && /^[A-Za-z0-9_-]+$/.test(d.id) ? d.id : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
+// The options a click may choose. The plan (PLAN) and a change that waits for its commit at very-low (CODE-<item>) have
+// one, the first: the approval. What to change is said in words.
+// They have it also when the hub wrote no options: "Approve", as the dashboard's optsOf.
+const isCode = d => String(d.id).startsWith("CODE-");
+const firstOnly = d => d.id === "PLAN" || isCode(d);
+// A change that waits for its commit has the number codereview.cjs start gave it (unit): an answer counts for that one only.
+// One without a number, from a page or in a decision written before there were any, is about no change the sync can name.
+const sameChange = (a, d) => !isCode(d) || !!d.unit && a.unit === d.unit;
+const optionsOf = d => {
+  const o = (Array.isArray(d.options) ? d.options : [d.options]).filter(o => typeof o === "string" ? o : Number.isFinite(o)).map(String);
+  return firstOnly(d) ? (o.length ? o.slice(0, 1) : ["Approve"]) : o;
+};
+// The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
+// item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
+const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
+const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
+// The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
+function todoFor(s, kind, ref) {
+  const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
+  if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
+  if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
+  // A blocked item of any lane is the developer's to-do; a walkthrough and a merge approval only in the owner's lanes, as on the page.
+  const i = (kind === "blocked" ? itemsOf(s) : rows(s.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items))).find(x => x.id === ref);
+  if (!i) return null;
+  if (kind === "blocked") return i.status === "blocked" ? { i } : null;
+  if (i.hold) return null; // the developer stopped it, and lifts that in the chat
+  if (kind === "walk") return i.status === "walk" && ["low", "very-low"].includes(level) && typeof i.walkthrough === "string" ? { i } : null;
+  // Never by whether the hub noted that it asked (mergeAsked): a hub that forgot the note left the developer with no button at all.
+  // mergeApproved: the reviewed lines whose merge the developer approved already: the hub is merging them.
+  if (kind === "merge") return !(i.mergeApproved && i.mergeApproved === i.reviewedDiff) && i.status === "ready" && i.base === (typeof s.baseBranch === "string" && s.baseBranch || "main") && level !== "high" && !i.walkPending && !i.reviewPending && typeof i.head === "string" && !!i.head ? { i } : null;
+  return null;
+}
+// Why a saved answer no longer fits its to-do, "" when it still does.
+function staleWhy(s, a, t) {
+  if (a.kind === "decision" && a.option != null && !optionsOf(t.d).includes(a.option)) return "the decision's options changed";
+  if (a.kind === "decision" && a.ref === "PLAN" && a.plan !== planOf(s)) return "the plan changed";
+  if (a.kind === "decision" && !sameChange(a, t.d)) return "the change that waits for its commit is another one";
+  if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
+  if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
+  return "";
+}
+const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));
+const mark = (id, how) => { if (!marked(id, how)) try { fs.writeFileSync(path.join(ANSWERS, `${id}.${how}`), ""); } catch {} };
+function answerMail(end = ".json", want = () => true) {
+  if (!fs.existsSync(ANSWERS)) return [];
+  return fs.readdirSync(ANSWERS).filter(f => f.endsWith(end) && /^[a-f0-9-]{36}$/.test(f.slice(0, -end.length)) && want(f.slice(0, 36))).flatMap(f => {
+    try { const a = JSON.parse(fs.readFileSync(path.join(ANSWERS, f), "utf8")); return a && f === a.id + end && KINDS.includes(a.kind) ? [a] : []; }
+    catch { return []; } // one unreadable file must not hide the others
+  }).sort((a, b) => a.at - b.at);
+}
+const retire = (id, how) => { try { fs.renameSync(path.join(ANSWERS, id + ".json"), path.join(ANSWERS, `${id}.${how}.json`)); } catch {} }; // gone already: another run moved it
+// The answers the hub has not handled: not marked with --answered, and their to-do is still open. One whose to-do changed
+// under it carries `stale`, so the hub tells the developer and does not act on it. One whose to-do closed is retired
+// (<id>.gone.json), so a to-do that opens again under the same name never brings an old answer back.
+// The hub writes state.js before it marks an answer, so every handled answer closes this way. <id>.read beside the file marks
+// one --feedback listed; one set aside without it gets <id>.closed, and unhandled() lists it, with `closed`, until it is read.
+const setAside = id => { if (!marked(id, "read")) mark(id, "closed"); retire(id, "gone"); };
+function openAnswers(s) {
+  try { s = s || readState(); } catch { return []; }
+  if (s.closed) return [];
+  return answerMail().flatMap(a => {
+    const t = todoFor(s, a.kind, a.ref);
+    if (!t) { setAside(a.id); return []; }
+    const stale = staleWhy(s, a, t);
+    return [stale ? { ...a, stale } : a];
+  });
+}
+const unhandled = s => [...openAnswers(s), ...answerMail(".gone.json", id => marked(id, "closed") && !marked(id, "read"))
+  .map(a => ({ ...a, closed: "its to-do closed, or they answered it again, before you read this answer" }))];
+function markAnswered(ids) {
+  let rc = 0;
+  for (const id of ids) {
+    const ok = /^[a-f0-9-]{36}$/.test(id), has = how => ok && fs.existsSync(path.join(ANSWERS, id + how + ".json"));
+    if (has("")) retire(id, "done");
+    if (!has(".done") && !has(".gone")) { console.error(`no answer ${oneLine(id, 60)}`); rc = 1; continue; } // one that was retired meanwhile is handled too
+    console.log(`answered ${id}`);
+  }
+  process.exit(rc);
+}
+// What the hub was told about already: a wait and --follow wake it once per answer, not again for one it keeps open.
+const NOTICED = path.join(ANSWERS, "noticed");
+const freshAnswers = s => { const told = toldIn(NOTICED, ""); return unhandled(s).filter(a => !told.includes(a.id)); };
+const notice = list => tellIn(NOTICED, "", list);
+let lastLive = null;
+function answerRequest(req, res) {
+  const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",
+    ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end(JSON.stringify(result));
+  if (req.method !== "POST") return end(405);
+  let input = "";
+  req.setEncoding("utf8");
+  req.on("data", chunk => { if (input.length <= 16384) input += chunk; });
+  req.on("end", () => {
+    try {
+      if (input.length > 16384) return end(413);
+      const b = JSON.parse(input);
+      const given = Buffer.from(String(b.token || "")), mine = Buffer.from(TOKEN);
+      if (given.length !== mine.length || !crypto.timingSafeEqual(given, mine)) return end(403);
+      const s = readState(), app = s.runtime === "claude-app";
+      // As POST /walk: an Orca page is a file: tab, whose Origin is "null" or absent; an app page is this server's own.
+      if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
+      if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > 2000) return end(400);
+      const t = todoFor(s, b.kind, b.ref);
+      if (!t) return end(409, { why: "gone" });
+      const open = openAnswers(s);
+      if (open.some(a => !a.stale && a.kind === b.kind && a.ref === b.ref)) return end(409, { why: "sent" }); // one answer per to-do until the hub handled it
+      if (open.length >= 30) return end(429);
+      const text = typeof b.text === "string" ? b.text.trim() : "";
+      if (text.length > 2000) return end(400);
+      const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
+      if (b.kind === "decision") {
+        if (isCode(t.d) && b.unit == null) return end(400, { why: "old" }); // a tab from before the update has no way to show the new number: it sends them to the chat
+        if (!sameChange(b, t.d)) return end(409, { why: "changed" });
+        if (isCode(t.d)) a.unit = b.unit;
+        if (b.option != null) { if (!optionsOf(t.d).includes(b.option)) return end(409, { why: "changed" }); a.option = b.option; }
+        else if (text) a.text = text;
+        else return end(400);
+        if (b.ref === "PLAN") { if (b.plan !== planOf(s)) return end(409, { why: "changed" }); a.plan = b.plan; } // the plan the page showed is the one state.js holds now
+      } else if (b.kind === "blocked") {
+        if (!text) return end(400);
+        a.text = text;
+      } else if (b.kind === "walk") {
+        const d = roundData(t.i.walkthrough);
+        // The round and the code the page showed must be the ones state.js holds now, reviewed and not approved yet.
+        if (b.round !== t.i.walkthrough || d.item !== t.i.id || !walkReady(s, t.i, d)) return end(409, { why: "changed" });
+        if (b.diff == null) return end(400, { why: "old" }); // as above
+        if (b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" });
+        if (walkAsked(s)[t.i.id]) return end(409, { why: "approved" });
+        if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
+        Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
+      } else if (b.kind === "merge") {
+        // The head the page showed must be the one state.js holds now; the hub checks the PR itself before it merges.
+        if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
+        Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null });
+      }
+      fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
+      const tmp = path.join(ANSWERS, a.id);
+      fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });
+      fs.renameSync(tmp, tmp + ".json");
+      for (const old of open) if (old.stale && old.kind === a.kind && old.ref === a.ref) setAside(old.id); // the new answer replaces the one the to-do changed under
+      end(201, { id: a.id });
+      try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
+      wakeHub();
+    } catch { if (!res.headersSent) end(409); }
+  });
+}
+
 // The server of loop mode. A claude-app hub gets its pages from it, read-only: only .html, .js, and .md files inside the
-// hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus: state.js and the token in
+// hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus, /walk, and /answer: state.js and the token in
 // live.js stay off HTTP, where a page on another port of this machine could read them.
 function serve() {
   const http = require("http");
@@ -576,6 +948,8 @@ function serve() {
     let rel, url;
     try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
     catch { res.writeHead(400).end(); return; }
+    if (rel === "walk") return walkRequest(req, res);
+    if (rel === "answer") return answerRequest(req, res);
     const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
     if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
     if (req.headers["sec-fetch-site"] === "cross-site") { res.writeHead(403).end(); return; }
@@ -625,7 +999,16 @@ async function syncPrs(S, errors) {
   return out;
 }
 
+// When the hub's folder was made: the dashboard counts the run's time from it.
+const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch { return null; } })();
 function writeLive(live) {
+  if (STARTED) live.startedAt = STARTED;
+  if (myPort) {
+    live.walk = { port: Number(myPort), token: TOKEN };
+    // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    lastLive = live;
+  }
   const tmp = `${LIVE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify(live, null, 1)};\n`);
   fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
@@ -645,7 +1028,7 @@ async function syncOnce(withGh) {
   if (S.runtime === "claude-app") {
     const prs = await readPrs();
     const { workers, vera } = syncAppWorkers(S, errors);
-    prev = { workers, prs, discovered: {}, hub: appPending(S, vera) };
+    prev = { workers, prs, discovered: {}, hub: appPending(S, vera), walkAsked: walkAsked(S), walkReady: walksReady(S) };
     writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
     return S;
   }
@@ -662,7 +1045,7 @@ async function syncOnce(withGh) {
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
-  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub };
+  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
   return S;
@@ -735,6 +1118,10 @@ function unregister(S) {
 
 if (require.main !== module) {
   module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers }; // loaded by tests: export the pure functions, start nothing
+} else if (process.argv.includes("--answered")) {
+  markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
+} else if (process.argv.includes("--feedback")) {
+  feedback(process.argv.includes("--follow"));
 } else if (process.argv.includes("--wait")) {
   waitForWorkers(process.argv.includes("--now"));
 } else if (process.argv.includes("--once")) {
@@ -804,6 +1191,7 @@ if (require.main !== module) {
     if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
     if (S) register(S);
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
+    if (serving) wakeHub(); // again for each click whose notice failed
     setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
   };
   loop();

@@ -296,7 +296,7 @@ test("each approval has its page and its chat form, and what Approve cannot answ
   assert.match(a, /A page with no decision yet stays open while they ask to wait: they may be writing notes in it\./);
   assert.match(a, /The key names the walkthrough round, or the first 7 characters of each head the message is about/);
   // The message is a question by type, and the loop stores a worker's question as the item's askId.
-  assert.match(doc("SKILL.md"), /\| "<item-id>: approval decided \(<key>\)", or in Codex "<item-id>: review done" \|[^\n]*never an `askId`, no reply\./);
+  assert.match(doc("SKILL.md"), /\| "<item-id>: approval decided \(<key>\)", "<ref>: page answer", "<round>: walkthrough feedback", or in Codex "<item-id>: review done" \|[^\n]*never an `askId`, no reply\./);
   // Plannotator 0.29.51 saves an edit made in the page into the file and reports it as already applied.
   assert.match(a, /The notes then hold a diff that says it is already applied: it is, but only to `approvals\/<key>\.md`, never to the plan, the code, or the PR\./);
   for (const f of ["start.md", "walkthrough.md", "merging.md"]) assert.match(doc(`references/${f}`), /With `approvals: "plannotator"`[^\n]*\[approvals\.md\]\(approvals\.md\), "Showing one"/, f);

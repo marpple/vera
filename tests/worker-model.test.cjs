@@ -153,7 +153,7 @@ const stateOf = (item, workers = []) => ({ v: 2, runId: "run_1", title: "Notify"
 async function todos(channel, item) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, at = new Date().toISOString();
   const S = stateOf(item);
-  // walkReady: the rounds whose Approve button Canary's sync serves (sync.cjs).
+  // walkReady: the rounds whose Approve button the sync serves (sync.cjs).
   const live = { at, stateAt: at, workers: {}, prs: {}, answers: [], walkReady: item.status === "walk" && !item.pr && !item.walkApproved ? [item.id] : [], walk: { port: 4321, token: "a".repeat(32) } };
   const ctx = { console, queueMicrotask, setInterval() {}, addEventListener() {}, matchMedia: () => ({ matches: true }) };
   ctx.window = ctx;
@@ -185,7 +185,7 @@ test("after a new worker's review passes at low, each channel's dashboard asks f
     const rows = await todos(channel, passed(taken));
     assert.strictEqual(rows.length, 1, `${channel}: ${rows}`);
     assert.match(rows[0], /Walkthrough.*Save a search/, channel);
-    assert.match(rows[0], channel === "canary" ? /Approve · open the PR/ : /The PR opens after you approve\./, channel);
+    assert.match(rows[0], /Approve · open the PR/, channel);
     assert.doesNotMatch(rows[0], /[Mm]erge/, channel);
     // With the old approval left in place nobody is asked: the bug this rule ends.
     assert.deepStrictEqual(await todos(channel, passed({ ...old, status: "active", pr: undefined })), [], channel);

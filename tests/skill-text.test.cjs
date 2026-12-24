@@ -343,7 +343,7 @@ test("a worker at high asks the hub before a step of the stop list, and the hub 
   // A worker that started under the rule without this sentence learns it on a resume: it says what it already ran.
   assert.ok(rule.includes("If you ran one before this sentence reached you, name it in your next message to the hub."), "rule 13 does not hold for a worker that started under the old text");
   const question = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| `question` from a worker"));
-  assert.ok(question.includes('A `STOP LIST:` question (protocol rule 13: a worker at `high` asks before a step of the stop list) is a stop-list hit ("Stop list at High"), at whatever level the hub is now: an `open` decision with the command and the worker\'s reason, a to-do for the developer, approved only by an answer that names the step (merging.md, "Approval"); then `reply` with their answer, never before it.'),
+  assert.ok(question.includes('A `STOP LIST:` question (protocol rule 13: a worker at `high` asks before a step of the stop list) is a stop-list hit ("Stop list at High"), at whatever level the hub is now: an `open` decision with the command, the worker\'s reason, and `chat: "data"`, `"money"`, or `"secrets"` (no button then), a to-do for the developer, approved only by an answer that names the step (merging.md, "Approval"); then `reply` with their answer, never before it.'),
     "the question row does not make a worker's STOP LIST question a to-do for the developer");
 });
 
@@ -724,7 +724,7 @@ test("merging.md opens every merge question with what the merge sets off and the
   assert.match(sets, /A repo that requires nothing gets no such line and no question about one/);
   assert.match(sets, /A line still `unknown`, either of the two, is said as unknown and asked, never left out/);
   assert.match(sets, /While a required step is not done, or either line is `unknown`, the question is about that step or that line first and the merge second \("Do that first, or merge as it is\?"\)/);
-  assert.match(sets, /in the message and in `ask`; never "merge\?" alone/);
+  assert.match(sets, /in the message, in `ask`, and in the item's `ext`, which its ticket shows; never "merge\?" alone/);
   assert.match(sets, /Merging without the step is the developer's choice, and only theirs/);
   assert.match(sets, /A step is done only when the developer says so/);
   assert.match(sets, /Green CI, a passed review, a worker's report, or your own reading of a deploy never makes one done/);
@@ -1041,7 +1041,7 @@ test("the plan is never asked with a question tool, and the remaining decisions 
   const stop = step6.indexOf("While `PLAN` is open, stop here: show the plan and end your turn");
   assert.ok(stop >= 0 && stop < step6.indexOf("ask the remaining `open` product decisions"), "step 6 asks before it stops for the plan");
   assert.match(plan(), /Never ask `PLAN` with a question tool/);
-  assert.match(plan(), /At `medium`, ask the remaining open decisions first/);
+  assert.match(plan(), /At `medium`, that message also asks the remaining open decisions, below the plan and with no question tool/);
 });
 
 test("no list of who decides what still leaves the plan to the hub alone", () => {
@@ -1106,7 +1106,7 @@ test("step 3 opens the spec in Plannotator through specreview.cjs and reads it o
 test("what the developer must read is in the question itself or in a message that ends the turn, never only before a question", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   const asking = skill.split("\n").find((l) => l.startsWith("**Asking without stalling.**"));
-  assert.match(asking, /What the developer must read to answer goes in the question itself \(its text and its options\), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them/);
+  assert.match(asking, /Where AskUserQuestion is still used, what the developer must read to answer goes in the question itself \(its text and its options\), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them/);
   assert.match(asking, /A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat/);
   assert.doesNotMatch(asking, /put only the four-way question in AskUserQuestion/);
 

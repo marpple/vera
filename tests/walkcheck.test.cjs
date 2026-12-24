@@ -30,10 +30,11 @@ function setup(t) {
   const head = git(wt, "rev-parse", "--short", "HEAD").trim();
   const data = {
     item: "S9", round: 1, title: "t", head, base: "main", kind: "behaviour",
-    purpose: { spec: [{ id: "C1", text: "x" }] },
+    purpose: { spec: [{ id: "C1", title: "x", text: "x" }] },
     map: { layers: ["code"], nodes: [{ id: "app", label: "app", layer: "code", file: "app.js", state: "changed" },
       { id: "lib", label: "lib", layer: "code", file: "lib.js", state: "new" }], links: [{ from: "app", to: "lib", label: "uses" }] },
     flow: [{ title: "adds one", file: "app.js", line: 2, code: "const b = a + 1;\nmodule.exports = b;" }],
+    guide: [{ title: "t", text: "x", parts: [{ file: "app.js", from: 1, to: 3 }] }],
     files: [{ path: "app.js", added: 3, removed: 2 }, { path: "lib.js", added: 1, removed: 0 }],
   };
   return { root, wt, data };
