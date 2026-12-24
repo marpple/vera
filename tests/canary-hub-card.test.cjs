@@ -243,6 +243,13 @@ test("POST /focus-hub shows the worktree state.js holds for the hub, and an item
 const rowsOf = html => [...html.matchAll(/<div class="wn-row t-(\w+)( on)?">(<(\w+)(?: type="button")? class="wn-id[^>]*>)<b>([^<]*)<\/b><\/\4>/g)].map(m => [m[5], m[1], !!m[2], m[3]]);
 const listOf = html => (html.match(/<div class="(wn[^"]*)"><p class="wn-h">(.*?)<\/p>/) || []).slice(1);
 const PAGE_CSS = fs.readFileSync(PAGE, "utf8").match(/<style>([\s\S]*?)<\/style>/)[1];
+// Every rule of the page with the blocks it stands in, so that a number in a media query counts too.
+const RULES = [], open = [];
+for (const [, text, brace] of PAGE_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)([{}])/g)) {
+  if (brace === "{") { open.push(text.trim()); continue; }
+  const name = open.pop();
+  if (!name.startsWith("@")) for (const d of text.split(";")) RULES.push({ name, at: open.join(" "), prop: d.split(":")[0].trim(), value: d.slice(d.indexOf(":") + 1).trim() });
+}
 
 test("the workers hang on the card under a heading that says how many work and how many wait, and only one at work is yellow", async () => {
   const runs = { state: "working", at: ago(1) }, prompt = { ...runs, wait: "Allow push?" }, more = { workers: [...STATE.workers, worker("N6", "done")] };
@@ -295,19 +302,50 @@ test("a row says the worker's sentence, command and age beside its dot, and its 
   }
 });
 
-test("the summary has the card's shape: when state.js was written on its stub, its sentences, and the hub's own decisions in a foot", async () => {
-  const two = n => String(n).padStart(2, "0"), hm = min => { const d = new Date(NOW - min * 60000); return `${two(d.getHours())}:${two(d.getMinutes())}`; }, day = new Date(NOW - 3 * 864e5);
-  const own = [{ id: "D1", by: "hub", status: "answered", text: "Order?", answer: "N1 first" }], sum = async (state, live) => ((await draw({ autonomy: "high", ...state }, live)).match(/<div class="sec-b">(<div class="tk sum">[\s\S]*?)\n<div class="stages">/) || [])[1];
-  const card = (name, at, lines) => `<div class="tk sum"><div class="tk-stub"><b>${name}</b><small>${at}</small></div>${lines.length ? `<div class="tk-body">${lines.map(x => `<p>${x}</p>`).join("")}</div>` : ""}</div>`;
-  const S1 = ["N3 grew.", "N5 follows."];
-  assert.equal(await sum({ summary: S1 }), card("Summary", "as of " + hm(4), S1), "no decision: no foot");
-  assert.match(await sum({ summary: S1, decisions: own }), /<\/p><\/div><div class="tk-foot"><a href="#decided">[^<]+<\/a><\/div><\/div>/);
-  assert.match(await sum({ lang: "ko", decisions: own }), new RegExp(`^<div class="tk sum"><div class="tk-stub"><b>요약</b><small>${hm(4)} 기준</small></div><div class="tk-foot"><a href="#decided">허브가 스스로 정한 것이 1건[^<]*</a></div></div>`), "no sentence");
-  assert.equal(await sum({}), undefined, "nothing to say: no card");
+// The summary card of a page, up to the stages under it, and its mark, whose dots have a test of their own.
+const sumOf = html => (html.match(/<div class="sec-b">(<div class="tk sum">[\s\S]*?)\n<div class="stages">/) || [])[1], DOTS = /<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">((?:<circle [^>]*>)+)<\/svg>/;
+const two = n => String(n).padStart(2, "0"), hm = min => { const d = new Date(NOW - min * 60000); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+
+test("the summary has the HUB card's shape: its name, a mark and the time on the stub, a lead and the other sentences, and the hub's own decisions in a foot", async () => {
+  const own = [{ id: "D1", by: "hub", status: "answered", text: "Order?", answer: "N1 first" }], sum = async (state, live) => (sumOf(await draw({ autonomy: "high", ...state }, live)) || "").replace(DOTS, "<mark>");
+  const card = (name, at, lines, foot = "") => `<div class="tk sum"><div class="tk-stub"><b>${name}</b><mark><small>${at}</small></div>${lines.length ? `<div class="tk-body">${lines.map((x, k) => `<p${k ? "" : ' class="lead"'}>${x}</p>`).join("")}</div>` : ""}${foot}</div>`;
+  const S3 = ["N3 grew.", "N5 follows.", "N6 waits."], foot = said => `<div class="tk-foot"><a href="#decided">${said}</a></div>`, en = foot("The hub decided 1 question on its own."), ko = foot("허브가 스스로 정한 것이 1건 있습니다."), at = `as of <b>${hm(4)}</b>`;
+  for (const n of [1, 2, 3]) assert.equal(await sum({ summary: S3.slice(0, n) }), card("Summary", at, S3.slice(0, n)), n + " and no decision: no foot");
+  assert.equal(await sum({ summary: S3, decisions: own }), card("Summary", at, S3, en));
+  assert.equal(await sum({ lang: "ko", summary: S3, decisions: own }), card("요약", `<b>${hm(4)}</b> 기준`, S3, ko));
+  assert.equal(await sum({ lang: "ko", decisions: own }), card("요약", `<b>${hm(4)}</b> 기준`, [], ko), "no sentence");
+  assert.equal(await sum({}), "", "nothing to say: no card");
+  assert.equal(await sum({ autonomy: "low", decisions: own }), "", "that line is for a hub at high");
   // Another day is named, and without a live sync the time is the one the hub typed.
-  assert.equal(await sum({ summary: ["A"] }, { stateAt: day.toISOString() }), card("Summary", `as of ${two(day.getMonth() + 1)}/${two(day.getDate())} ${hm(0)}`, ["A"]));
+  const day = new Date(NOW - 3 * 864e5), date = `${two(day.getMonth() + 1)}/${two(day.getDate())} ${hm(0)}`;
+  assert.equal(await sum({ summary: ["A"] }, { stateAt: day.toISOString() }), card("Summary", `as of <b>${date}</b>`, ["A"]));
+  assert.equal(await sum({ lang: "ko", summary: ["A"] }, { stateAt: day.toISOString() }), card("요약", `<b>${date}</b> 기준`, ["A"]));
   const typed = new Date(NOW - 50 * 60000), text = `${typed.getFullYear()}-${two(typed.getMonth() + 1)}-${two(typed.getDate())} ${hm(50)}`;
-  for (const [updatedAt, at] of [[text, hm(50)], ["a while ago", "a while ago"]]) assert.equal(await sum({ summary: ["A"], updatedAt }, { stateAt: null }), card("Summary", "as of " + at, ["A"]));
+  for (const [updatedAt, said] of [[text, hm(50)], ["a while ago", "a while ago"]]) assert.equal(await sum({ summary: ["A"], updatedAt }, { stateAt: null }), card("Summary", `as of <b>${said}</b>`, ["A"]));
+});
+
+test("the summary's mark has a dot for each PR item, as many filled as are merged, that stand apart inside the mark", async () => {
+  const dots = async statuses => [...((sumOf(await draw({ summary: ["A"], lanes: [lane(...statuses.map((s, k) => item("N" + (k + 1), s)))] })).match(DOTS) || [])[1] || "").matchAll(/<circle class="nd( on)?" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"\/>/g)].map(([, on, ...at]) => [!!on, ...at.map(Number)]);
+  for (const n of [1, 9, 15]) for (const done of new Set([0, Math.floor(n / 3), n])) {
+    const seen = await dots(Array.from({ length: n }, (_, k) => k >= n - done ? "merged" : k % 2 ? "active" : "todo")), why = `${done} of ${n} merged`;
+    assert.deepEqual(seen.map(d => d[0]), Array.from({ length: n }, (_, k) => k < done), why);
+    for (const [k, [, x, y, r]] of seen.entries()) {
+      assert.ok(r >= 3 && [x, y].every(v => v - r >= 0 && v + r <= 60), `${why}: dot ${k} at ${x} ${y}, ${r}`);
+      for (const [, x2, y2] of seen.slice(0, k)) assert.ok(Math.hypot(x - x2, y - y2) >= 2 * r + 3, `${why}: dot ${k} touches another`);
+    }
+  }
+  assert.deepEqual(await dots([]), [], "no PR item: no mark");
+});
+
+test("the summary wears the band's colour as a waiting HUB card does, and only its lead is bold with the rule in that colour", () => {
+  const of = (sel, prop) => RULES.filter(r => r.name.split(",").some(x => sel.test(x.trim())) && r.prop === prop).map(r => r.value), lead = /^\.sum \.lead$/, line = /^\.sum p$/;
+  assert.deepEqual([of(/\.sum$/, "--tone"), of(/^\.sum .*\.tk-stub$/, "background"), of(/^\.sum .*\.tk-stub$/, "color")], [[], [], []], "the tone and the stub of every card, whose first is the band");
+  assert.deepEqual(of(/^\.tk$/, "--tone"), ["var(--band)"]);
+  assert.deepEqual([of(line, "border-left"), of(lead, "border-left-color"), of(line, "color")], [["2px solid var(--line)"], ["var(--band)"], ["var(--text-2)"]]);
+  assert.match(of(lead, "font").join(), /^800 /);
+  assert.deepEqual(RULES.filter(r => /\.sum p\b/.test(r.name) && /^font/.test(r.prop) && /\b([6-9]00|bold)\b/.test(r.value)), [], "the others are quieter");
+  // The stub is often higher than one short sentence, or than the hub's line alone: a rule stays as long as its sentence, and the line stands in the middle.
+  assert.deepEqual([of(/^\.sum \.tk-body$/, "align-content"), of(/^\.sum \.tk-stub \+ \.tk-foot$/, "grid-row"), of(/^\.sum \.tk-stub \+ \.tk-foot$/, "align-self")], [["center"], ["1 / span 2"], ["center"]]);
 });
 
 test("the to-dos fill the height of their strip, with none, one and many", async () => {
@@ -317,22 +355,21 @@ test("the to-dos fill the height of their strip, with none, one and many", async
   assert.match(PAGE_CSS, /\n\.sec-b:has\(> ol\.todo\) \{ display: grid; \}/, "the list is as high as the strip, and its tickets share that");
 });
 
-test("the empty ticket, the to-dos, the summary and the HUB card take their first column from one width, the cup's, on a wide and on a narrow page", () => {
-  // Every rule of the page with the blocks it stands in, so that a number in a media query counts too.
-  const rules = [], open = [];
-  for (const [, text, brace] of PAGE_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)([{}])/g)) {
-    if (brace === "{") { open.push(text.trim()); continue; }
-    const name = open.pop();
-    if (!name.startsWith("@")) for (const d of text.split(";")) rules.push({ name, at: open.join(" "), prop: d.split(":")[0].trim(), value: d.slice(d.indexOf(":") + 1).trim() });
-  }
+test("the empty ticket, the to-dos, the summary and the HUB card take their first column from one width, the one of the item cards' id, at every page width, and what stands in it fits", () => {
   const columns = { "the cup": [/\.cup$/, "width"], "a to-do": [/^ol\.todo (> )?li[\w.:()-]*$/, "grid-template-columns"], "its stub": [/^ol\.todo .*\.stub$/, "width"],
     "its line": [/\.busy::after$/, "left"], "the two cards": [/(^|[ ,])[\w.-]*\.(tk|hb|sum)[\w.-]*$/, "grid-template-columns"] };
-  const said = Object.entries(columns).map(([what, [name, prop]]) => [what, [...new Set(rules.filter(r => name.test(r.name) && r.prop === prop).map(r => r.value.split(/\s/)[0]))].join(" and ")]);
+  const said = Object.entries(columns).map(([what, [name, prop]]) => [what, [...new Set(RULES.filter(r => name.test(r.name) && r.prop === prop).map(r => r.value.split(/\s/)[0]))].join(" and ")]);
   const width = (said[0][1].match(/^var\((--[\w-]+)\)$/) || [])[1];
   assert.deepEqual(said, Object.keys(columns).map(what => [what, `var(${width})`]), "a number of its own");
-  const set = rules.filter(r => r.prop === width), at = px => set.filter(r => !r.at || px <= Number((r.at.match(/^@media \(max-width: (\d+)px\)$/) || [])[1])).pop().value;
-  assert.deepEqual(set.map(r => r.name).filter(name => name !== ":root"), [], "nothing on the page has another width under the same name");
-  assert.deepEqual([340, 460, 461, 1440].map(at), ["80px", "80px", "124px", "124px"]);
+  const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), px = 80;
+  assert.deepEqual(RULES.filter(r => r.prop === width).map(r => [r.at, r.name, r.value]), [["", ":root", px + "px"]], "one width, and no other for a narrow page");
+  assert.deepEqual(the(".node", "grid-template-columns"), [["", px + "px 1fr"]]);
+  // The names stop growing with the page and never break: fitIds makes one that is wider than its stub smaller, which it cannot see of a word that breaks.
+  for (const [name, most] of [[".hb .tk-stub > b", 40], [".sum .tk-stub > b", 24]]) assert.match(the(name, "font").map(r => r[1]).join(), new RegExp(`^(800|bold) clamp\\(\\d+px, [\\d.]+vw, ${most}px\\)/1 `), name);
+  assert.deepEqual([the(".tk-stub > b", "white-space"), the(".tk-stub > b", "max-width")], [[["", "nowrap"]], [["", "100%"]]]);
+  assert.match(fs.readFileSync(PAGE, "utf8"), /querySelectorAll\("\.figs \.pct, \.tk-stub > b"\)/);
+  assert.deepEqual([the(".sum small b", "font"), the(".sum small b", "white-space")], [[["", "bold 20px/1 var(--display)"]], []], "a day and its time are wider than the stub, so they take two lines");
+  for (const drawing of [".mk", ".art"]) for (const [at, w] of the(drawing, "width")) assert.ok(parseFloat(w) <= px - 12, `${drawing} ${at}: ${w}`);
 });
 
 test("a hub that wrote nothing for 30 minutes while a worker works keeps the header's amber mark on its words", async () => {
@@ -358,7 +395,6 @@ test("what state.js and live.js say is text on the card, the list and the summar
   assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 4, 2], "the rows' id, state, sentence and command; the summary's line and time");
   const css = fs.readFileSync(PAGE, "utf8").match(/<style>([\s\S]*?)<\/style>/)[1], moves = css.match(/\n@media \(prefers-reduced-motion: no-preference\) \{\n[\s\S]*?\n\}\n/)[0];
   for (const [state, name] of [["working .mk .sg", "mk-send 1.8s linear infinite"], ["waiting .mk .cr", "mk-breathe 5s ease-in-out infinite"], ["late .mk .cr", "mk-blink 1.6s"]]) assert.ok(moves.includes(`.s-${state} { `) && moves.includes(`animation: ${name}`), name);
-  assert.match(css, /\n\.hb \.tk-stub b \{[^}]* white-space: nowrap;/, "a wide face is made smaller by fitIds, which sees no overflow in a word that breaks");
   assert.doesNotMatch(css.replace(moves, ""), /mk-(send|breathe|blink)|\.(opens|tk|hb|mk|tree|wn-(?!dot)[a-z]+)[^{}\n]*\{[^}]*(transition|animation)/, "only in the block for who did not");
 });
 
@@ -366,7 +402,7 @@ test("dashboard.md says what the card, the list and the header show and that the
   const doc = fs.readFileSync(path.join(HUB, "references", "dashboard.md"), "utf8"), rowOf = start => doc.split("\n").find(l => l.startsWith("| " + start)) || "", row = rowOf("**HUB card**");
   assert.match(row, /The header says the same state, in place of how long ago you last wrote `state\.js` \(the first row\), and in amber while your session works and you have written nothing for over 30 minutes/);
   for (const words of ["how many work and how many wait", "a permission prompt comes first, in red", "The id opens that worker's session", "`claude://`"]) assert.ok(rowOf("**Workers**").includes(words), words);
-  assert.match(rowOf("**Summary**"), /when you last wrote `state\.js`.*decided alone.*\| `summary`/);
+  assert.match(rowOf("**Summary**"), /a stub with a dot for each PR item, filled for each merged one.*when you last wrote `state\.js`.*the first of them in bold.*decided alone.*\| `summary`/);
   assert.doesNotMatch(doc, /\*\*(Working now|Open session)\*\*|with `ask` while/);
   assert.match(row || "", /`hubSession`.*\| nothing: /, "no row for the card");
   for (const words of ["works, waits, is late, or does not answer", "`workerCap`", "`log`", "`ask`"]) assert.ok(row.includes(words), words);

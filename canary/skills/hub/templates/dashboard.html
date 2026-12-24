@@ -76,17 +76,17 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .opens { position: relative; border: 0; font: inherit; cursor: pointer; } .opens:disabled { cursor: default; } .opens:is(:hover, :focus-visible) { filter: brightness(1.08); } .opens:focus-visible { outline-color: var(--text); }
 .opens::after { content: ""; position: absolute; bottom: 7px; left: 7px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; opacity: 0; transform: translate(3px, -3px); } .opens:is(:hover, :focus-visible, [data-fail])::after { opacity: 1; transform: none; }
 .opens[data-fail]::after { content: attr(data-fail); right: 7px; width: auto; height: auto; border: 0; font: 700 11px/1.2 var(--sans); }
-.hb .tk-stub b { max-width: 100%; white-space: nowrap; font: bold clamp(46px, 7.4vw, 76px)/1 var(--display); letter-spacing: .01em; } .hb .tk-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
+.tk-stub > b { max-width: 100%; white-space: nowrap; } .hb .tk-stub > b { font: bold clamp(34px, 6vw, 40px)/1 var(--display); letter-spacing: .01em; } .hb .tk-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
 .hb-text { flex: 1 1 26ch; min-width: 0; } .hb-state { font: 800 clamp(20px, 2.6vw, 24px)/1.2 var(--sans); letter-spacing: -.02em; } .hb:is(.s-late, .s-stalled) :is(.hb-state, .hb-time b) { color: var(--tone); }
 .hb-say { margin-top: 5px; font-size: 15px; color: var(--text-2); text-wrap: pretty; } .hb-woke { margin-top: 3px; font-size: 13px; color: var(--text-3); }
-.hb-time { flex: none; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 13px; color: var(--text-2); } .hb-time b { font: bold clamp(38px, 5vw, 50px)/1 var(--display); color: var(--text); } @supports (text-box: trim-both cap alphabetic) { .hb .tk-stub b, .hb-time b { text-box: trim-both cap alphabetic; } }
+.hb-time { flex: none; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 13px; color: var(--text-2); } .hb-time b { font: bold clamp(38px, 5vw, 50px)/1 var(--display); color: var(--text); } @supports (text-box: trim-both cap alphabetic) { .hb .tk-stub > b, .hb-time b { text-box: trim-both cap alphabetic; } }
 .foot-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 10px; font-weight: 800; color: var(--text-3); } .load { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 6px; } .load i { width: 14px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--text-3); } .load i.on { background: var(--clay); box-shadow: none; }
 .plan { display: flex; flex-wrap: wrap; gap: 10px 0; margin: 0; } .plan > div { flex: 1 1 11ch; min-width: 0; padding: 0 14px; border-left: 2px solid var(--line); } .plan dt { font-weight: 800; color: var(--text-3); } .plan dd { margin: 2px 0 0; color: var(--text); font-weight: 600; }
 .plan dd b { margin-right: 4px; font: bold 20px/1.1 var(--display); letter-spacing: .02em; } .plan .cur { border-color: var(--clay); } .plan .cur dt { color: var(--clay); } .plan .past { border-left-style: dashed; } .plan .past dd { font-weight: 400; color: var(--text-2); } .plan time { margin-right: 6px; font: 12px var(--mono); color: var(--text-3); }
 ol.todo button.stub { display: flex; flex-direction: column; align-items: center; } /* the ticket of a hub that does not answer: its words stay at the top, as on the others */
 .plan .past { flex: 4 1 23ch; } .plan .soon { flex: 2 1 32ch; } .plan .soon div + div { margin-top: 5px; } .plan small { font-size: 13px; font-weight: 400; color: var(--text-2); } .plan .gap { color: var(--text-3); }
 /* its mark: the HUB, and a place around it for each worker the cap allows, filled for each one at work */
-.mk { width: 60px; height: 60px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
+.mk { width: 48px; height: 48px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
 .mk .sg { stroke-width: 3; stroke-dasharray: 5 45; opacity: 0; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
 .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .pill { display: inline-block; border-radius: var(--r-ctl); padding: 2px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -283,8 +283,8 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 .box.now { border: 4px solid var(--bg); outline: 1px solid; }
 /* One inset for a section on every side, and one gap between the blocks in it. */
 :root { --pad: 16px; --gap: 12px; }
-/* One first column for the to-dos, the empty ticket, the summary and the HUB card, so that their edges stand on one line. */
-:root { --col: 124px; } @media (max-width: 460px) { :root { --col: 80px; } }
+/* One first column for the to-dos, the empty ticket, the summary and the HUB card, as wide as the item cards' own, so that their edges stand on one line. */
+:root { --col: 80px; }
 .sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
 .sec-b > :last-child { margin-bottom: 0; }
 :not(.sec) + .sec { margin-top: 16px; }
@@ -372,13 +372,15 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .none .cup { position: relative; display: grid; place-items: center; width: var(--col); border-right: 1px dashed var(--perf); }
 .none .cup::before, .none .cup::after { content: ""; position: absolute; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .none .cup::before { top: -6px; } .none .cup::after { bottom: -6px; }
 .none > div { display: grid; align-content: center; gap: 6px; padding: 16px 24px; font-size: 15px; line-height: 1.5; } .none b { font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--text); letter-spacing: -.01em; }
-@media (max-width: 460px) { .none .art { width: 52px; height: 52px; } .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
-.art { width: 76px; height: 76px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 460px) { .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
+.art { width: 52px; height: 52px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .art .hi { stroke: var(--clay); stroke-width: 2.6; animation: art-steam 3s ease-in-out infinite; } .art .hi:nth-of-type(5) { animation-delay: -1s; } .art .hi:nth-of-type(6) { animation-delay: -2s; }
 @keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
-/* The summary opens the status section in the HUB card's shape, toned down. */
-.sum { --tone: var(--line); } .sum .tk-stub { gap: 8px; background: var(--idle-bg); color: var(--text); text-align: center; } .sum .tk-stub b { font: 800 clamp(17px, 2.4vw, 22px)/1 var(--sans); letter-spacing: -.02em; } .sum .tk-stub small { font-size: 12px; color: var(--text-3); }
-.sum .tk-body { font-size: 15px; } .sum p { margin: 0; text-wrap: pretty; } .sum p + p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } .sum .tk-stub + .tk-foot { border-top: 0; align-self: center; }
+/* The summary opens the status section in the HUB card's shape, with the time of its writing on the stub, and each of its sentences starts at a rule of its own. */
+.sum .tk-stub > b { font: 800 clamp(20px, 3.4vw, 24px)/1 var(--sans); letter-spacing: -.04em; }
+.sum small { display: grid; justify-items: center; gap: 3px; width: calc(100% - 8px); padding-top: 10px; border-top: 1px solid var(--perf); font: 600 11px/1.2 var(--sans); text-align: center; } .sum small b { font: bold 20px/1 var(--display); letter-spacing: .02em; }
+.sum .tk-body { display: grid; align-content: center; gap: 12px; padding-top: 16px; } .sum p { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); font-size: 15px; color: var(--text-2); text-wrap: pretty; }
+.sum .lead { border-left-color: var(--band); font: 800 clamp(16px, 1.9vw, 18px)/1.45 var(--sans); letter-spacing: -.015em; color: var(--text); } .sum .tk-stub + .tk-foot { grid-row: 1 / span 2; border-top: 0; align-self: center; }
 /* The checkpoint table: a row per PR and a column per checkpoint, so the eight columns always fit the width. Every mark and
    every column name share the middle of their column; the ids and "PR" share the left edge. */
 .tablewrap table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
@@ -980,6 +982,9 @@ function render() {
   const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
   const wrote = new Date(wroteM !== null ? L.stateAt : /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(S.updatedAt) ? S.updatedAt : NaN), today = wrote.toDateString() === new Date(Date.now()).toDateString(); // on the summary's stub: the clock's time, and the day when it is another
   const wroteAt = isNaN(wrote) ? esc(S.updatedAt) : `${today ? "" : `${two(wrote.getMonth() + 1)}/${two(wrote.getDate())} `}${two(wrote.getHours())}:${two(wrote.getMinutes())}`;
+  // The summary's mark: a dot for each PR item, in rows, as many filled as are merged.
+  const cols = Math.ceil(Math.sqrt(prs.length)), gap = Math.min(18, 48 / cols), dotAt = (k, n) => (30 + (k - (n - 1) / 2) * gap).toFixed(1);
+  const dots = prs.length ? `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${prs.map((_, k) => `<circle class="nd${k < merged ? " on" : ""}" cx="${dotAt(k % cols, cols)}" cy="${dotAt(Math.floor(k / cols), Math.ceil(prs.length / cols))}" r="${Math.min(4.2, gap * .26).toFixed(1)}"/>`).join("")}</svg>` : "";
   const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
   const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
   // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
@@ -1090,7 +1095,7 @@ ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
 ${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
 ${head ? `<h1>${esc(head)}</h1>` : ""}
 ${asks}
-${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b><small>${T.asOf(wroteAt)}</small></div>${know.length ? `<div class="tk-body">${know.map(x => `<p>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
+${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
 <div class="stages">${stages}</div>`)}
 ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
 ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
@@ -1124,7 +1129,7 @@ function spotOf(e) {
 // that would shrink below 12 px wraps instead.
 function fitIds() {
   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
-  for (const b of app.querySelectorAll(".figs .pct, .hb .tk-stub b")) {
+  for (const b of app.querySelectorAll(".figs .pct, .tk-stub > b")) {
     b.style.fontSize = "";
     if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
   }
