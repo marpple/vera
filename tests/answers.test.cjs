@@ -939,7 +939,7 @@ for (const [name, old] of [["a hub folder of version 0.20.0, resumed on this one
   });
   await until("the dashboard's button", () => h.live()?.walkReady?.length);
   const dash = await openPage(h, "dashboard.html"), card = id => dash.parts.app.innerHTML.split('<div class="node ').find(c => c.includes(`id="i-${id}"`));
-  assert.match(card("N1"), /Hub carries on/, "the merge approval stands");
+  assert.match(card("N1"), process.env.VERA_TEST_HUB ? /Hub goes on/ : /Hub carries on/, "the merge approval stands"); // the badge of the preview's card is shorter
   assert.strictEqual(dash.row("N1"), "", "and is not asked for again");
   await dash.click("Q1");
   assert.match(dash.row("Q1"), /Sent to the hub: Off by default/);
