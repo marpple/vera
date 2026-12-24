@@ -93,7 +93,56 @@ test("the foot holds what happened just now, its time apart, and who works now",
   assert.equal(await plan({ lang: "ko", log: ["Started"] }), '<div class="past"><dt>방금</dt><dd>Started</dd></div><div class="cur"><dt>지금</dt><dd><b>N1</b> <b>N2</b> <b>N5</b></dd></div>');
   const idle = { ...session("waiting"), discovered: {} };
   for (const [lang, now, none] of [["en", "Now", "None"], ["ko", "지금", "없음"]])
-    assert.match(cardOf(await draw({ lang, log: [], workers: [] }, idle)), new RegExp(`<dl class="plan"><div class="cur"><dt>${now}</dt><dd>${none}</dd></div></dl>`));
+    assert.match(cardOf(await draw({ lang, log: [], workers: [], lanes: [] }, idle)), new RegExp(`<dl class="plan"><div class="cur"><dt>${now}</dt><dd>${none}</dd></div></dl>`));
+});
+
+// What the foot says of the items that wait: { next: [[ids, sentence], …, [ids left over]], later: [ids] }, without a group that is not drawn.
+const queueOf = html => Object.fromEntries([...cardOf(html).matchAll(/<div class="(soon|later)"><dt>[^<]*<\/dt><dd>(.*?)<\/dd><\/div>/g)].map(([, name, dd]) => {
+  const ids = x => [...x.matchAll(/<b>(.*?)<\/b>/g)].map(m => m[1]).join(" ");
+  return [name === "soon" ? "next" : name, name === "later" ? ids(dd) : [...dd.matchAll(/<div>(.*?)<\/div>/g)].map(([, line]) => [ids(line), ...(line.match(/<small[^>]*>(.*?)<\/small>/) || []).slice(1)])];
+}));
+const lane = (...items) => ({ name: "Lane", countsAsPr: true, items }), todo = (id, ext, more = {}) => ({ ...item(id, "todo"), ext, ...more });
+const waits = async (lanes, state = {}, live = {}) => queueOf(await draw({ workers: [], lanes, ...state }, { ...session("waiting"), discovered: {}, ...live }));
+
+test("an item whose predecessors all left todo is next, with what it waits for, and one behind another waiting item is later", async () => {
+  const on = item("N1", "active"), B = todo("N2", "Starts once N1 is merged"), nextB = ["N2", "Starts once N1 is merged"];
+  for (const [why, lanes, expected] of [
+    ["a chain in a lane", [lane(on, B, todo("N3", "After N2"), todo("N4", "After N3"))], { next: [nextB], later: "N3 N4" }],
+    ["the first of a lane", [lane(B)], { next: [nextB] }],
+    ["after, across lanes", [lane(on), lane(todo("N2", "Starts once N1 is merged", { after: ["N1"] })), lane(todo("N3", "x", { after: ["N2"] })), lane(todo("N4", "x", { after: "N2" }))], { next: [nextB], later: "N3 N4" }],
+    ["the lane is free, after is not", [lane(todo("N9", "Now")), lane(on, todo("N2", "x", { after: ["N1", "N9"] }))], { next: [["N9", "Now"]], later: "N2" }],
+    ["after is free, the lane is not", [lane(on), lane(todo("N9", "Now"), todo("N2", "x", { after: ["N1"] }))], { next: [["N9", "Now"]], later: "N2" }],
+    ["both are free", [lane(item("N9", "merged"), { ...B, after: ["N1"] }), lane(on)], { next: [nextB] }],
+    ["a parked item, and what comes after it", [{ name: "On hold", countsAsPr: false, items: [todo("N7", "Not in this stage")] }, lane(todo("N2", "x", { after: ["N7"] }))], { later: "N2" }],
+    ["an item on hold, and what comes after it", [lane(todo("N7", "x", { hold: "Wait for me" }), todo("N2", "x"))], { later: "N2" }],
+    ["an id state.js does not hold", [lane(todo("N2", "Starts once N1 is merged", { after: ["OLD-1", "constructor"] }))], { next: [nextB] }],
+    ["two that wait for each other, and one for itself", [lane(todo("N2", "x", { after: ["N3"] })), lane(todo("N3", "x", { after: ["N2"] })), lane(todo("N4", "x", { after: ["N4"] }))], { later: "N2 N3 N4" }],
+  ]) assert.deepEqual(await waits(lanes), expected, why);
+  for (const status of ["active", "review", "walk", "pr", "ready", "blocked", "merged"]) assert.deepEqual(await waits([lane(item("N1", status), B)]), { next: [nextB] }, "after one in " + status);
+  assert.deepEqual(await waits([lane(todo("N1", "Now"), B)]), { next: [["N1", "Now"]], later: "N2" }, "after one in todo");
+  // The sync found N1 at work before the hub recorded it: it stands in "now", and what waits for it is next.
+  assert.deepEqual(await waits([lane(todo("N1", "Now"), B)], {}, { discovered: { N1: {} } }), { next: [nextB] });
+});
+
+test("next has a line for each sentence, up to three and then ids alone, and says where the reason is missing", async () => {
+  const each = (...a) => a.map(([id, ext]) => lane(todo(id, ext)));
+  assert.deepEqual(await waits(each(["N5", "After N6"], ["N8", "After N1"], ["N7", " After N6 "])), { next: [["N5 N7", "After N6"], ["N8", "After N1"]] }, "one sentence, one line, where its first item stands");
+  assert.deepEqual(await waits(each(["N1", "A"], ["N2", "B"], ["N3", "C"])), { next: [["N1", "A"], ["N2", "B"], ["N3", "C"]] });
+  assert.deepEqual(await waits(each(["N1", "A"], ["N2", "B"], ["N3", "C"], ["N4", "D"], ["N5", "E"], ["N6", "D"], ["N7", "A"])), { next: [["N1 N7", "A"], ["N2", "B"], ["N3", "C"], ["N4 N5 N6"]] }, "in the order of state.js");
+  for (const [lang, next, later, none] of [["en", "Next", "Later", "No reason written yet"], ["ko", "다음", "그 뒤", "아직 이유가 적히지 않았습니다"]]) {
+    const html = cardOf(await draw({ lang, workers: [], lanes: [lane(todo("N1", "A"), todo("N2", "B")), lane(todo("N3")), lane(todo("N4", " "))] }, { ...session("working"), discovered: {} }));
+    assert.ok(html.endsWith(`<div class="soon"><dt>${next}</dt><dd><div><b>N1</b> <small>A</small></div><div><b>N3</b> <b>N4</b> <small class="gap">${none}</small></div></dd></div><div class="later"><dt>${later}</dt><dd><b>N2</b></dd></div></dl></div></div>`), html);
+  }
+  // A line wraps, and no rule for another part of the page reaches these classes: the header has a .next of its own.
+  assert.match(PAGE_CSS, /\n\.plan \{ display: flex; flex-wrap: wrap;[^\n]*\.plan > div \{[^}]*min-width: 0;/);
+  assert.deepEqual(PAGE_CSS.match(/[^{}\n]*\.(soon|later|gap)\b[^{}]*\{/g).filter(rule => !rule.trim().startsWith(".plan ")), []);
+});
+
+test("what waits comes from state.js alone, and a group with no item is not drawn, nor is either once the hub is closed", async () => {
+  const lanes = [lane(item("N1", "active"), todo("N2", "After N1"), todo("N3", "After N2"))], both = { next: [["N2", "After N1"]], later: "N3" };
+  for (const [why, state, live] of [["the Claude app", { runtime: "claude-app" }, { hubSession: null }], ["a session Orca does not list", {}, { hubSession: null }], ["a sync that stopped", {}, { at: ago(20) }]]) assert.deepEqual(await waits(lanes, state, live), both, why);
+  assert.deepEqual(await waits([lane(item("N1", "active"))]), {});
+  assert.doesNotMatch(await draw({ closed: true, lanes }, session("working")), /class="(soon|later)"/);
 });
 
 test("with no session to trust the card shows what state.js holds, with no duration and no motion", async () => {
@@ -248,6 +297,8 @@ test("what state.js and live.js say is text on the card, the list and the summar
     assert.equal(count(cardOf(await draw({ log: [] }, { hub, ...session(state, { say: said, since: ago(6) }) })), safe), 1, `${state}: ${said}`);
   assert.equal(count(cardOf(await draw({ log: [] }, { hub: { count: bad, items: { [bad]: {} }, oldestAt: ago(6) }, ...session("waiting") })), safe), 2, "the small line");
   assert.equal(count(cardOf(await draw({ updatedAt: bad, log: [] }, { hubSession: null, stateAt: null })), safe), 1, "from state.js alone");
+  const queue = cardOf(await draw({ log: [], workers: [], lanes: [lane(todo(bad, bad), todo(bad + 2, "x")), ...["A", "B"].map(x => lane(todo(x, x))), lane(todo(bad + 4, "D"))] }, { ...session("working"), discovered: {} }));
+  assert.deepEqual([queue.includes("<img"), count(queue, safe)], [false, 4], "the id and the sentence of what is next, an id left over, an id of later");
   const page = await draw({ summary: [bad], updatedAt: bad, workers: [worker("N1", "active"), { ...worker(bad, "support"), state: bad, path: "/w" }], lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "active")] }] }, { ...session("working"), stateAt: null, discovered: {}, workers: { N1: { state: "working", at: ago(1), say: bad, tool: bad } } });
   const [list, sum] = [/<div class="wn tree[\s\S]*?<\/section>/, /<div class="tk sum">[\s\S]*?<div class="stages">/].map(part => (page.match(part) || [""])[0]);
   assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 4, 2], "the rows' id, state, sentence and command; the summary's line and time");
@@ -265,6 +316,9 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.doesNotMatch(doc, /\*\*(Working now|Open session)\*\*|with `ask` while/);
   assert.match(row || "", /`hubSession`.*\| nothing: /, "no row for the card");
   for (const words of ["works, waits, is late, or does not answer", "`workerCap`", "`log`", "`ask`"]) assert.ok(row.includes(words), words);
+  assert.ok(row.includes("which items come next and what each waits for (its `ext`), and which come later"), "the items that wait");
+  assert.match(rowOf("item `ext`"), /in `todo`, the HUB card shows it/);
+  assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes/);
   const skill = fs.readFileSync(path.join(HUB, "SKILL.md"), "utf8");
   assert.match(skill, /"hub not updated", and once it is 3 minutes old the HUB card names it \(a banner does where the page does not know what your session does\)/);
   assert.doesNotMatch(skill, /with a banner once it is 3 minutes old/);
