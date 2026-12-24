@@ -458,7 +458,7 @@ both("each card of the dashboard names its state in a band, one kind per thing t
 both("the dashboard lists each agent that still exists once", async () => {
   const at = new Date().toISOString(), row = (item, tone, state) => ({ item, lane: "Lane", worktree: `wt-${item}`, tone, state });
   const draw = (workers, live = {}) => drawPage(quiet({ workers }), { at, workers: {}, prs: {}, ...live });
-  const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)"><span class="wn-dot[^>]*><\/span><(?:a|span) class="wn-id"[^>]*>([^<]*)<\/(?:a|span)><span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
+  const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)(?: on)?">.*?class="wn-id"[^>]*>(?:<b>)?([^<]*)<.*?<span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
   // At work first, then one that rests, in the same list. One that is cleaned up is gone.
   assert.deepEqual(rows(await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests"), row("A", "done", "Cleaned up")])), ["clay B Writing the tests", "idle C Waiting for the merge"]);
   assert.doesNotMatch(await draw([row("C", "support", "Waiting for the merge")]), /Working now/);
@@ -467,7 +467,7 @@ both("the dashboard lists each agent that still exists once", async () => {
   assert.deepEqual(rows(await draw([], { discovered: { N: { path: "/w/n" } } })), ["clay N Started · hub not updated"]);
   // A worker that rests can still be opened, and an item in review counts for its reviewer also when its worker is gone.
   const open = await draw([{ ...row("C", "support", "Waiting for the merge"), path: "/w/c" }], { focus: { port: 4321, token: "a".repeat(32) } });
-  assert.match(open, /<div class="wn-row t-idle">.*?<button type="button" class="wn-open" data-focus="C"/);
+  assert.match(open, /<div class="wn-row t-idle">.*?<button type="button" class="wn-(open|id opens)" data-focus="C"/);
   const reviewed = await drawPage(quiet({ workers: [row("R", "done", "Cleaned up")], lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "R", title: "Rows", status: "review", phases: 4 }] }] }), { at, workers: {}, prs: {} });
   assert.deepEqual(rows(reviewed).map(x => x.split(" ").slice(0, 2).join(" ")), ["watch R"]);
 });
@@ -567,17 +567,18 @@ const drawCase = ([, item, worker, , , live], lang) => drawPage(quiet({ lang, wo
 both("the dot of a worker's row on the dashboard says whether it runs, waits for a result, or stands still", async () => {
   for (const lang of ["ko", "en"]) for (const c of CASES) {
     const html = await drawCase(c, lang), text = MOVES[lang][c[3]];
-    assert.equal((html.match(/<div class="wn-row t-\w+">(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
+    assert.equal((html.match(/<div class="wn-row t-\w+(?: on)?">.*?(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
     if (c[0].startsWith("stopped")) assert.match(html, lang === "en" ? /<span class="wn-age">Worker stopped 14 min</ : /<span class="wn-age">작업자 멈춤 14분</);
   }
   const page = hub("templates/dashboard.html");
   assert.match(page, /\.wn-dot\.run \{ --d: var\(--good\); \} \.wn-dot\.wait \{ --d: var\(--clay\); \}/);
   assert.match(page, /\.wn-dot\.rest \{ background: none; box-shadow: inset 0 0 0 2px var\(--text-3\); \}/, "still: another shape, not only another colour");
-  assert.match(page, /\n\.wn-dot:has\(\+ a\.wn-id\) \{ cursor: pointer; \}/, "the pointer says so too");
-  // The dot stands over the row's link, for its tooltip: a click on it follows that link, and does nothing where the row has none.
+  // On Stable the dot stands over the row's link, for its tooltip: a click on it follows that link, and does nothing where the row has none. A row of Canary is no link.
+  const jumpy = folder !== CANARY;
+  assert.equal(/\n\.wn-dot:has\(\+ a\.wn-id\) \{ cursor: pointer; \}/.test(page), jumpy, "the pointer says so too");
   let jumps = 0;
   for (const link of [true, false]) await drawPage(quiet({}), { at: before(0), workers: {}, prs: {} }, [], false, { click: { closest: q => q === ".wn-dot" ? { nextElementSibling: { matches: q => q === "a" && link, click: () => { jumps++; } } } : null } });
-  assert.equal(jumps, 1);
+  assert.equal(jumps, jumpy ? 1 : 0);
 });
 
 const railOf = html => html.match(/<div class="rail" aria-hidden="true">(.*?)<\/div>/)[1];

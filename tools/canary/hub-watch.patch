@@ -20,27 +20,81 @@ index 3b87d1b..0b2776c 100644
 +**Asking without stalling.** An open AskUserQuestion holds your turn, and worker mail waits until it closes. The dashboard stays live meanwhile: `sync.cjs` reads the Run's inbox too, and marks what workers reported after `lastMsgId` as "hub not updated", and once it is 3 minutes old the HUB card names it (a banner does where the page does not know what your session does). But `state.js` does not move, so update it for every event you have handled before you ask, explain a walkthrough, or start a review. Handle every pending event first, then ask. Once the hub folder exists, product decisions are asked as the last message of your turn, after the open decision is in `state.js` with its `options`: the question, its options numbered, and your recommendation. Do not use AskUserQuestion for them: its open menu holds your turn, so the option the developer clicks on the dashboard could not reach you ([references/walkthrough.md](references/walkthrough.md), "Answers from the pages"). Where AskUserQuestion is still used, what the developer must read to answer goes in the question itself (its text and its options), or in a message that ends your turn: text you write in the same message as an AskUserQuestion call, right before it, may never reach them (on Claude Code, often only a one-line summary of it arrived). A walkthrough is long: explain it as the last message of your turn, ending with its four choices, and take the answer from the chat ([references/walkthrough.md](references/walkthrough.md), "Show it to the developer"), after handling pending events; worker mail then does not wait while the developer reads. Merge approvals go as a plain message plus `ask` so the developer can answer ("merge W1", or the item's Merge button on the dashboard) at any time.
  
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index b5e8e1c..c2cc9e7 100644
+index b5e8e1c..600dcd7 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -18,2 +18,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
+@@ -15,6 +15,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ | **To-do list**: one ticket per thing only the developer can do, each with its link and how to answer. While a sync that takes answers runs (`live.js` holds `answers`), a ticket carries its answer as buttons and a text field, and shows an answer as sent until you handled it ([walkthrough.md](walkthrough.md), "Answers from the pages"); without one it says to answer in the hub chat | prompt waits (from `sync.cjs`), `needs`, open `decisions`, items in `walk`, `ready` items on `<baseBranch>`, `blocked` items; by autonomy level ([SKILL.md](../SKILL.md), "Autonomy levels"): at `very-low` each change that waits for its approval before a commit is an open `CODE-<item-id>` decision ([code-review.md](code-review.md)), at `medium` walkthroughs are not to-dos, at `high` neither walkthroughs nor merge approvals are, and the decisions you took alone are listed under their own heading | `ask`, `needs`, and each decision's `text`, `options`, `recommend`, `items`, `chat` on one of the three stop-list steps, which the page then shows without buttons, and `unit` on a `CODE-<item-id>`, which has no button before it; an item's `head` and `mergeAsked` for its Merge button |
+-| What to know now, the first thing in work status | `summary` | at most 3 sentences |
++| **Summary**, the first thing in work status: a stub with when you last wrote `state.js`, your sentences, and at `high` a foot that leads to what you decided alone | `summary`, `decisions` | at most 3 sentences |
+ | **Stage strip**: how many PRs are in each stage, Waiting → Working → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels); each id jumps to its card | item `status` | nothing more: keep `status` true |
  | Governing documents, behind the header's button that counts them | `spec.md`, `protocol.md`, `refs` | `refs` |
-+| **HUB card**, the first thing in Agents: whether your session works, waits, is late, or does not answer, with its last line or the worker messages it has not handled, for how long, and how often the sync woke it; around the HUB on its stub, and in its foot, a place for each worker `workerCap` allows, filled for each one at work; then the newest `log` line and who works now. The stub opens your session on Orca, through the running `sync.cjs`. The header says the same state. With no session to read (the Claude app, one that Orca does not list, a stopped sync) it says what `state.js` holds: that you wait for the developer, with `ask` while no to-do stands, else when you last wrote it. Absent once the hub is closed | `hubSession` in `live.js`, `workerCap`, `workers`, `log`, `ask`, `hubWorktree` | nothing: the sync and the page make it |
- | **Working now**, in Agents after work status, headed by how many agents are at work and how much of `workerCap` is in use: one line per agent at work: a worker doing item work or waiting at a prompt, with its last sentence, the command it runs, and how long ago, and an item in review, with its status; a prompt wait comes first in red, and each line jumps to its card. Below them a worker that rests, waiting for an approval or for the PR under it, with its `state`; one that is cleaned up (tone `done`) is not listed. A worker's line ends in **Open session**, which brings that worker's session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent when the row's tone is `done`, when it has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no agent is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
+-| **Working now**, in Agents after work status, headed by how many agents are at work and how much of `workerCap` is in use: one line per agent at work: a worker doing item work or waiting at a prompt, with its last sentence, the command it runs, and how long ago, and an item in review, with its status; a prompt wait comes first in red, and each line jumps to its card. Below them a worker that rests, waiting for an approval or for the PR under it, with its `state`; one that is cleaned up (tone `done`) is not listed. A worker's line ends in **Open session**, which brings that worker's session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent when the row's tone is `done`, when it has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no agent is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
++| **HUB card**, the first thing in Agents: whether your session works, waits, is late, or does not answer, with its last line or the worker messages it has not handled, for how long, and how often the sync woke it; around the HUB on its stub, and in its foot, a place for each worker `workerCap` allows, filled for each one at work; then the newest `log` line and who works now. The stub opens your session on Orca, through the running `sync.cjs`. The header says the same state, in place of how long ago you last wrote `state.js` (the first row), and in amber while your session works and you have written nothing for over 30 minutes though a worker works and the developer has no to-do. With no session to read (the Claude app, one that Orca does not list, a stopped sync) it says what `state.js` holds: that you wait for the developer (`ask` itself stands in the to-do section), else when you last wrote it. Absent once the hub is closed | `hubSession` in `live.js`, `workerCap`, `workers`, `log`, `ask`, `hubWorktree` | nothing: the sync and the page make it |
++| **Workers**, in Agents, as branches of the HUB card: a heading that says how many there are, how many work and how many wait, then a row for each worker that is there, and for an item in review. A worker works when its row's tone is `active` or the sync just found it started: its branch is yellow, and the count is the one on the card. A row holds the last sentence, the command it runs, and how long ago; one that rests, waiting for an approval or for the PR under it, shows its `state`. One at a permission prompt comes first, in red. One that is cleaned up (tone `done`) is not listed. The id opens that worker's session: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. It opens nothing when the row has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no worker is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
+ | **Flow**: lanes of tickets with connected milestones; each card has its status and its lane's name in the band on top, PR link, CI, what GitHub says about the PR when it is out of the ordinary (already merged, closed, behind its base, in conflict, changes requested), walkthrough, task spec, what the PR does so far, and the worker's live activity. A merge approval whose PR is merged, closed, in conflict, or red says so in the to-do list in place of how to approve. What `gh` could not read again, or what a stopped sync left behind, shows in grey with the time it was read | `lanes`, `live.js` (a worker's newest `SUMMARY:` line shows on its card within a sync cycle, until you handle that message; from then on your `done` shows, so a line you rewrote replaces the worker's) | item `title`, `done`, `ext`, `risk`, `after`, `waiting`, `pr`, `prUrl`, `walkthrough` |
 @@ -23,2 +24,4 @@ Quoted strings in this file are examples, in English: write the same meaning in
  
 +**Your own session.** The sync writes what your session does into `live.js`, as `hubSession`; you write nothing for it. `working`: in your turn. `waiting`: your turn ended, or you are at a prompt. `late`: something of yours is overdue (a worker message after `lastMsgId`, an answer or a request from a page that is 3 minutes old, or a `lookAgain` whose time came) while your session is idle, closed, or gives no sign. An idle one gets a "hub: overdue" message then, again 5 minutes later, and after that with growing gaps until it is done; a `lookAgain` gets its first one at its time, and it and a walkthrough request get no more once you took a turn after one ([SKILL.md](../SKILL.md), "Loop"). `stalled`: nothing writes it yet. On the Claude app, or with no `runId`, there is no `hubSession` and no wake, and only `state.js` says how the run stands.
 +
  When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
+@@ -31,3 +34,3 @@ When the sync stops, the page says so in a banner, keeps what `live.js` last sai
+ 
+-So clear `askId` and `waiting` when you answer: an `askId` left behind shows a working agent as waiting, and a `waiting` left behind hides that an agent stopped. A merged card's row ends in a check mark. The id and the title of a card open its worker's session, where its line has **Open session**.
++So clear `askId` and `waiting` when you answer: an `askId` left behind shows a working agent as waiting, and a `waiting` left behind hides that an agent stopped. A merged card's row ends in a check mark. The id and the title of a card open its worker's session, where the id of its row does.
+ 
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 40fe2fd..7bacd7f 100644
+index 40fe2fd..b9eddae 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -72,2 +72,21 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
- @media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .wn-tool { display: none; } }
+@@ -44,17 +44,19 @@ h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3
+ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px; }
+-/* working now: one row per agent at work, in the agents section; the columns line up across rows */
++/* the workers with a session: one ticket each under the HUB card, hung on it as branches; what does not fit beside the text wraps under it */
+ .wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 800; }
+ .wn-h span { font-weight: 400; color: var(--text-3); }
+-.wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto auto; column-gap: .625rem; border: 2px solid var(--text); border-radius: 0; background: var(--card); overflow: hidden; }
+-.wn-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: .7rem 1rem; font-size: 15px; position: relative; }
+-.wn-row + .wn-row { border-top: 1px solid var(--line); }
+-/* two clicks on a row: anywhere on it jumps to the item's card (the id's link, stretched over the row), and the button at its end opens the worker's session */
+-a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: ""; position: absolute; inset: 0; }
+-.wn-row:has(a.wn-id):hover { background: var(--soft); }
+-.wn-open { position: relative; z-index: 1; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; padding: .125rem .5rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); text-decoration: none; white-space: nowrap; cursor: pointer; }
+-.wn-row.t-idle .wn-say { color: var(--text-2); }
+-.wn-open:hover { color: var(--clay); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
++.wn-row { position: relative; display: grid; grid-template-columns: clamp(52px, 8vw, 68px) minmax(0, 1fr); background: var(--card); } .wn-row + .wn-row { margin-top: 6px; }
++.wn-id { position: relative; display: grid; align-items: center; min-width: 0; min-height: 58px; padding: 4px 2px 0; background: var(--idle-bg); color: var(--text-2); text-align: center; text-decoration: none; } .wn-id b { justify-self: center; white-space: nowrap; font: bold clamp(24px, 3.4vw, 30px)/1 var(--display); letter-spacing: .01em; }
++.wn-id[data-fail] { padding-bottom: 32px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
++.wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .4rem; } .wn-tool { grid-column: 2; }
++.wn-row.t-idle .wn-say { color: var(--text-2); } .wn-row.t-bad .wn-say { color: var(--bad); font-weight: 600; } .wn-row.t-bad .wn-dot { background: var(--bad); }
++/* the trunk comes down from the card in the hub's tone, and each branch leaves it at a right angle: grey, yellow to a worker at work, red to one at a prompt */
++.tree { --in: 26px; margin-top: calc(-1 * var(--gap)); padding-left: var(--in); } .tree .wn-h { position: relative; padding: 13px 0 9px; margin: 0; }
++.tree .wn-h::before, .tree .wn-row::before { content: ""; position: absolute; left: calc(11px - var(--in)); top: 0; bottom: 0; width: 1.5px; background: color-mix(in srgb, var(--tone) 46%, var(--line)); } .tree .wn-row::before { top: -6px; } .tree .wn-row:last-child::before { bottom: auto; height: 35px; }
++.tree .wn-h::after { content: ""; position: absolute; left: calc(7.25px - var(--in)); top: 18px; width: 9px; height: 9px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--text-3); }
++.tree .wn-row { --end: var(--perf); } .tree .wn-row.on { --end: var(--clay); } .tree .wn-row.t-bad { --end: var(--bad); }
++.tree .wn-row::after { content: ""; position: absolute; left: calc(11px - var(--in)); top: 27.5px; width: calc(var(--in) - 12px); height: 1.5px; background: var(--end); } .tree .wn-row:is(.on, .t-bad)::after { top: 16px; height: 13px; background: none; border: solid var(--end); border-width: 0 0 1.5px 1.5px; }
++.tree .wn-id::before { content: ""; position: absolute; left: -6px; top: 25.25px; width: 6px; height: 6px; background: var(--end); }
+ /* whether something moves: green and fast while the worker runs, yellow and slow while it waits for a result, a hollow ring that stands still for the rest. The checkpoints of a card ping the same way, in the card's colour. */
+-.wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--d); position: relative; z-index: 1; /* over the row's link, so that its tooltip shows; the script passes a click on it to that link */ }
+-.wn-dot:has(+ a.wn-id) { cursor: pointer; }
++.wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--d); position: relative; }
+ .wn-dot.run { --d: var(--good); } .wn-dot.wait { --d: var(--clay); } .wn-dot.rest { background: none; box-shadow: inset 0 0 0 2px var(--text-3); }
+@@ -63,11 +65,25 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
+ @keyframes wn-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
+-.wn-id { font-weight: 800; }
+-.wn-say, .wn-tool { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.wn-tool { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } :is(.wn-tool, .wn-age):empty { display: none; }
+ .wn-tool, .wn-age { font-size: 12px; color: var(--text-3); }
+-.wn-age { text-align: right; white-space: nowrap; }
++.wn-age { min-width: 0; }
+ .wn-row.t-watch .wn-age:not(:empty) { background: var(--amber); color: var(--on-amber); padding: 1px 8px; border-radius: var(--r-ctl); font-weight: 600; }
+-/* a worker that waits at a prompt: the whole row is filled, because nothing moves until the developer answers */
+-.wn-row.t-bad { background: var(--bad); color: var(--on-solid); } .wn-row.t-bad:has(a.wn-id):hover { background: var(--bad); }
+-.wn-row.t-bad .wn-dot { background: currentColor; } .wn-row.t-bad .wn-say, .wn-row.t-bad .wn-age { color: inherit; font-weight: 600; } .wn-row.t-bad .wn-open { border-color: var(--card); color: var(--text); }
+-@media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .wn-tool { display: none; } }
 +/* The HUB card, first in the agents section: a stub that opens the hub's session, what the hub does, and a dashed foot. The
 +   tone is its state's, and what does not fit beside something wraps under it. */
-+.tk { --tone: var(--band); --stub: clamp(84px, 15vw, 150px); display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
++.tk, .tree { --tone: var(--band); } .tk { --stub: clamp(84px, 15vw, 150px); display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
 +.tk-stub { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 6px; background: var(--tone); color: var(--on-solid); }
 +.tk-body { min-width: 0; padding: 18px clamp(14px, 2.4vw, 22px) 16px; } .tk-foot { min-width: 0; margin-right: 2px; padding: 12px clamp(14px, 2.4vw, 22px) 14px; border-top: 1px dashed var(--perf); font-size: 13px; color: var(--text-2); }
 +/* a stub that opens a session shows a corner mark at its bottom left under the pointer and with the focus; what failed stands there until the next draw */
@@ -58,38 +112,136 @@ index 40fe2fd..7bacd7f 100644
 +.mk { width: 60px; height: 60px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
 +.mk .sg { stroke-width: 3; stroke-dasharray: 5 45; opacity: 0; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
  .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
-@@ -412,2 +431,5 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
-   .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
+@@ -184,12 +200,2 @@ html { scroll-padding-top: 72px; } /* a jump inside the page lands below that ba
+ h1 { font-size: 17px; margin: 16px 0; }
+-.wn { border: 0; }
+-.wn-row { padding: 12px var(--pad); }
+-.wn-say { white-space: normal; }
+-@media(max-width: 600px) {
+-  .wn { grid-template-columns: auto minmax(0,1fr) auto; }
+-  .wn-id { grid-column: 2; }
+-  .wn-say { grid-row: 2; grid-column: 2 / -1; }
+-  .wn-age { grid-row: 1; grid-column: 3; }
+-  .wn-open { grid-row: 3; grid-column: 2 / -1; justify-self: start; margin-top: 6px; }
+-}
+ ol.todo { display: grid; gap: 8px; }
+@@ -349,2 +355,3 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
+ .sec-b:has(> .none) { display: grid; }
++.sec-b:has(> ol.todo) { display: grid; }
+ .none { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--card); color: var(--text-2); }
+@@ -357,7 +364,5 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
+ @keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
+-/* What to know now opens the status section: a card with its name on a stub, like every card on the page. */
+-.sum { display: grid; grid-template-columns: 80px minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); }
+-.sum-h { display: grid; place-items: center; border-right: 1px dashed var(--perf); font: 800 13px/1.3 var(--sans); color: var(--clay); }
+-ul.know { list-style: none; margin: 0; padding: 5px var(--pad); font-size: 15px; line-height: 1.5; }
+-ul.know li { padding: 7px 0; } ul.know li + li { border-top: 1px solid var(--line); }
++/* The summary opens the status section in the HUB card's shape, toned down. */
++.sum { --tone: var(--line); } .sum .tk-stub { gap: 8px; background: var(--idle-bg); color: var(--text); text-align: center; } .sum .tk-stub b { font: 800 clamp(17px, 2.4vw, 22px)/1 var(--sans); letter-spacing: -.02em; } .sum .tk-stub small { font-size: 12px; color: var(--text-3); }
++.sum .tk-body { font-size: 15px; } .sum p { margin: 0; text-wrap: pretty; } .sum p + p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } .sum .tk-stub + .tk-foot { border-top: 0; align-self: center; }
+ /* The checkpoint table: a row per PR and a column per checkpoint, so the eight columns always fit the width. Every mark and
+@@ -407,7 +412,9 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+   html { scroll-behavior: smooth; }
+-  .wn-row, .wn-open, .node a, .node .sess, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
+-  .wn-open:active, .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
++  .node a, .node .sess, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
++  .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
+   .node .id .sess::after { transition: opacity var(--t1) var(--ease); }
+   .fold::after { transition: transform var(--t2) var(--ease); }
+-  .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
 +  /* the HUB's mark: a signal runs to the workers at work without a pause between rounds, breathes while the hub waits, and blinks once it is late */
 +  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .sg { opacity: 1; animation: mk-send 1.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; }
 +  @keyframes mk-send { to { stroke-dashoffset: -50; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
    /* a quantity grows from what it was */
-@@ -500,2 +522,5 @@ const L10N = {
+@@ -424,3 +431,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+   /* a row that is new keeps a mark at its edge for a moment */
+-  li.fresh, .wn-row.fresh { animation: m-fresh 2.4s ease-out; } @keyframes m-fresh { from, 60% { box-shadow: inset 3px 0 0 var(--clay); } to { box-shadow: inset 3px 0 0 transparent; } }
++  li.fresh, .wn-row.fresh .wn-main { animation: m-fresh 2.4s ease-out; } @keyframes m-fresh { from, 60% { box-shadow: inset 3px 0 0 var(--clay); } to { box-shadow: inset 3px 0 0 transparent; } }
+   /* a checkpoint just passed: its mark is drawn, and the ring of the one in progress arrives at the next */
+@@ -500,4 +507,7 @@ const L10N = {
      progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
+-    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
+-    toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
 +    hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
 +      lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
 +      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `동시 작업 ${n}/${cap}`, just: "방금", now: "지금", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다" },
-     nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
-@@ -546,2 +571,5 @@ const L10N = {
++    workersH: n => `작업자 ${n}`, workersAt: (on, wait) => `${on}명 작업 중${wait ? ` · ${wait}명 대기` : ""}`, asOf: t => `${t} 기준`,
++    openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
+     pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
+@@ -546,4 +556,7 @@ const L10N = {
      progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
+-    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
+-    toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
 +    hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
 +      lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
 +      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Workers ${n}/${cap}`, just: "Just now", now: "Now", none: "None", tip: "Shows the hub's worktree in Orca" },
-     nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
-@@ -906,3 +934,4 @@ function render() {
++    workersH: n => `Workers ${n}`, workersAt: (on, wait) => `${on} working${wait ? ` · ${wait} waiting` : ""}`, asOf: t => `as of ${t}`,
++    openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
+     pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
+@@ -591,8 +604,7 @@ const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude
+ const focusAt = () => { const f = L && L.focus; return f && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
+-// The id and the title of a card open the session too (cls "sess", with their own text as body and as the name read aloud).
+-// "Open session" on a working-now row. On the Claude app a link the app handles itself; on Orca a button that asks the
+-// sync, which runs one fixed orca command with the path state.js holds. Empty when the row has no live worker to show.
+-const openSession = (id, sw, cls = "wn-open", body = T.openSession, name = "") => {
++// An id, or a card's title, that opens the worker's session: `body` as a control named `name`. On the Claude app a link the app handles
++// itself; on Orca a button that asks the sync, which runs one fixed orca command with the path state.js holds. Empty when there is no live worker to show.
++const openSession = (id, sw, cls, body, name) => {
+   if (!okId(id) || !sw || sw.tone === "done") return "";
+-  const says = name && ` aria-label="${T.sessionOf(name)}" data-tip="${T.openSession}"`;
++  const says = ` aria-label="${T.sessionOf(name)}"${cls === "sess" ? ` data-tip="${T.openSession}"` : ""}`;
+   if (S.runtime === "claude-app") return APP_SESSION.test(String(sw.session || "")) ? `<a class="${cls}" href="claude://code/continue?session=${sw.session}" title="${T.openTip.app}"${says}>${body}</a>` : "";
+@@ -825,4 +837,7 @@ function render() {
+   const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
+-  const idCellOf = id => okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
+-  const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
++  const stubOf = (id, sw) => !(stale && S.runtime !== "claude-app") && openSession(id, sw, "wn-id opens", `<b>${esc(id)}</b>`, esc(id)) || `<span class="wn-id"><b>${esc(id)}</b></span>`;
++  // A worker is at work here as on the HUB card, where it takes a place under the cap. One that watches CI inside a command runs too, and takes none.
++  const atSlots = [...S.workers.filter(w => w.tone === "active").map(w => w.item), ...Object.keys(NEW)], onIt = id => atSlots.some(x => String(x) === id);
++  const rowOf = (id, sw, tone, say, tool, age) => ({ id, tone, on: onIt(id), html: `<div class="wn-row t-${tone}${onIt(id) ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
++  const rank = r => r.tone === "bad" ? 0 : (r.on ? 1 : 3) + (r.tone !== "watch"); // a prompt wait first, then who is at work, and in each what to watch
+   const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
+@@ -834,6 +849,4 @@ function render() {
+     const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
+-    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
+-  }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
+-  // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
+-  const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
++    return rowOf(id, sw, tone, say, (tone !== "bad" && w && w.tool) || "", age);
++  }).sort((a, b) => rank(a) - rank(b));
+   // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
+@@ -842,5 +855,6 @@ function render() {
+     const id = String(w.item);
+-    return `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>`;
++    return rowOf(id, w, "idle", w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), "", "");
+   });
+-  const now = `${nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div>` : ""}${nowRows.length || restRows.length ? `<div class="wn">${nowRows.map(r => r.html).join("")}${restRows.join("")}</div>` : ""}`;
++  const listed = [...nowRows, ...restRows], onN = listed.filter(r => r.on).length;
++  const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${T.workersAt(onN, listed.length - onN)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
+   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
+@@ -906,3 +920,4 @@ function render() {
    // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
 -  const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
 +  const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
 +  const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
    const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
-@@ -921,2 +950,25 @@ function render() {
+@@ -911,3 +926,3 @@ function render() {
+   const mine = rest.filter(d => d.status === "answered"), other = rest.filter(d => d.status !== "answered");
+-  const hubLine = LEVEL === "high" && hubDec.length ? `<li><a href="#decided">${T.hubDecLine(hubDec.length)}</a></li>` : "";
++  const hubLine = LEVEL === "high" && hubDec.length ? `<div class="tk-foot"><a href="#decided">${T.hubDecLine(hubDec.length)}</a></div>` : "";
+   const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).map(r => safeRef(r.href) ? refLink(r.href, r.label) : `<span>${esc(r.label)}</span>`)];
+@@ -919,4 +934,29 @@ function render() {
+   const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
++  const wrote = new Date(wroteM !== null ? L.stateAt : /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(S.updatedAt) ? S.updatedAt : NaN), today = wrote.toDateString() === new Date(Date.now()).toDateString(); // on the summary's stub: the clock's time, and the day when it is another
++  const wroteAt = isNaN(wrote) ? esc(S.updatedAt) : `${today ? "" : `${two(wrote.getMonth() + 1)}/${two(wrote.getDate())} `}${two(wrote.getHours())}:${two(wrote.getMinutes())}`;
+   const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
    const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
 +  // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
 +  // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.
 +  const HK = T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
 +  const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
 +  const hubIs = HS && HK.head[HS.state] + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
-+  const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" ? `<span class="pill watch">${hubIs}</span>` : hubIs;
++  const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" ? `<span class="pill watch">${hubIs}</span>` : HS.state === "working" && hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${hubIs}</span>` : hubIs;
 +  // Late or stalled over a worker message, whose time is then `since` (hubState in sync.cjs), it counts what waits: the subject in `say` is a worker's own
 +  // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
 +  // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
@@ -97,8 +249,8 @@ index 40fe2fd..7bacd7f 100644
 +  const lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
 +  const counts = (late || stalled && !apiErr) && H.count && Date.parse(HS.since) === Date.parse(H.oldestAt), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && esc(HS.say);
 +  const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
-+  const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : S.ask ? [HK.state.you, todo.length ? "" : esc(S.ask)] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
-+  const atSlots = [...S.workers.filter(w => w.tone === "active").map(w => w.item), ...Object.keys(NEW)], used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
++  const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : S.ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
++  const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
 +  const mark = (n, k) => { // n places around the HUB from the top on, the first k filled
 +    const at = Array.from({ length: n }, (_, j) => [Math.cos, Math.sin].map(f => (30 + 22 * f((j * 4 / n - 1) * Math.PI / 2)).toFixed(1)));
 +    return `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${at.map(p => `<path class="sp" d="M30 30L${p.join(" ")}"/>`).join("")}${at.slice(0, k).map(p => `<path class="sg" pathLength="100" d="M30 30L${p.join(" ")}"/>`).join("")}${at.map(([x, y], j) => `<circle class="nd${j < k ? " on" : ""}" cx="${x}" cy="${y}" r="${n <= 4 ? 4.2 : n <= 6 ? 3.6 : 3}"/>`).join("")}<circle class="cr" cx="30" cy="30" r="6.5"/></svg>`;
@@ -108,28 +260,56 @@ index 40fe2fd..7bacd7f 100644
 +  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${lasts && `<span class="hb-time">${lasts}</span>`}</div>`
 +    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span>${HK.load(used, slots)}<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span></span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}${esc(just[2])}</dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<b>${esc(id)}</b>`).join(" ") : HK.none}</dd></div></dl></div></div>`;
    // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
-@@ -926,3 +978,3 @@ function render() {
+@@ -926,3 +966,3 @@ function render() {
    const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
 -  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubAt}</span>${syncErr}</span>`;
 +  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
    const allMerged = merged === prs.length && prs.length;
-@@ -987,3 +1039,3 @@ function render() {
+@@ -987,3 +1027,3 @@ function render() {
  <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 -${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 +${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
  ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
-@@ -994,3 +1046,3 @@ ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="sum"><b clas
+@@ -992,5 +1032,5 @@ ${head ? `<h1>${esc(head)}</h1>` : ""}
+ ${asks}
+-${sec("status", T.statusH, `${know.length || hubLine ? `<div class="sum"><b class="sum-h">${T.summaryH}</b><ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul></div>` : ""}
++${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b><small>${T.asOf(wroteAt)}</small></div>${know.length ? `<div class="tk-body">${know.map(x => `<p>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
  <div class="stages">${stages}</div>`)}
 -${now ? sec("agents", T.rosterH, now, "agents") : ""}
-+${hubCard || now ? sec("agents", T.rosterH, hubCard + now, "agents") : ""}
++${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
  ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
-@@ -1026,3 +1078,3 @@ function fitIds() {
+@@ -1026,3 +1066,3 @@ function fitIds() {
    // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
 -  for (const b of app.querySelectorAll(".figs .pct")) {
 +  for (const b of app.querySelectorAll(".figs .pct, .hb .tk-stub b")) {
      b.style.fontSize = "";
-@@ -1082,2 +1134,10 @@ document.addEventListener("click", e => {
- });
+@@ -1030,6 +1070,6 @@ function fitIds() {
+   }
+-  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b")) {
++  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b")) {
+     Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
+-    const size = Math.floor(36 * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
+-    if (size < 36) b.style.fontSize = Math.max(12, size) + "px";
++    const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
++    if (size < full) b.style.fontSize = Math.max(12, size) + "px";
+     if (size < 12) Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "1.3" });
+@@ -1067,9 +1107,4 @@ setInterval(clock, 1000);
+ tick();
+-// The dot of a row stands over the link that covers the row.
+-document.addEventListener("click", e => {
+-  const d = e.target && e.target.closest ? e.target.closest(".wn-dot") : null, a = d && d.nextElementSibling;
+-  if (a && a.matches("a")) a.click();
+-});
+-// "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
+-// until the next draw, and beside a card's id or title, which stays.
++// A worker's session on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the id, or beside
++// a card's id or title, until the next draw.
+ document.addEventListener("click", e => {
+@@ -1080,3 +1115,11 @@ document.addEventListener("click", e => {
+     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
+-    .catch(() => { if (b.matches && b.matches(".sess")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
++    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); });
++});
 +// The HUB's stub asks for the hub's own session, with a request of its own: an item can be named HUB.
 +document.addEventListener("click", e => {
 +  const b = e.target && e.target.closest ? e.target.closest("button[data-hub]") : null, f = focusAt();
@@ -137,8 +317,7 @@ index 40fe2fd..7bacd7f 100644
 +  fetch(`http://127.0.0.1:${f.port}/focus-hub?t=${f.token}`, { method: "POST" })
 +    .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
 +    .catch(() => { b.dataset.fail = T.openFail; b.setAttribute("aria-label", `HUB, ${T.openFail}`); });
-+});
- // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
+ });
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
 index e4ca323..ed4da4d 100644
 --- a/skills/hub/templates/state.js
