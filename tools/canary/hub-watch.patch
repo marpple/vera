@@ -57,7 +57,7 @@ index a6adbb4..7c7c8ac 100644
 +- **A free place.** While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check ("Starts once N6 is merged"): write it again when that changes.
  - **Backpressure.** Count the items waiting for the developer: status `walk`, plus `ready` items on `<baseBranch>` whose merge they have not approved yet (the Walkthrough and Merge rows of the dashboard's to-do list), plus, at `very-low`, items with an open `CODE-<item-id>` decision ([code-review.md](code-review.md)). When that count reaches the cap, start no new worker; log once that new workers wait for n items the developer must check ("New workers held: <n> items wait for the developer"). Workers already running carry on. Start the next item when the count drops below the cap. Below that, waiting items never hold back an independent item.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 40fe2fd..747e992 100644
+index 40fe2fd..3586820 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -44,17 +44,19 @@ h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3
@@ -107,7 +107,7 @@ index 40fe2fd..747e992 100644
 -@media (max-width: 720px) { .wn { grid-template-columns: auto auto minmax(0, 1fr) auto auto; } .wn-tool { display: none; } }
 +/* The HUB card, first in the agents section: a stub that opens the hub's session, what the hub does, and a dashed foot. The
 +   tone is its state's, and what does not fit beside something wraps under it. */
-+.tk, .tree { --tone: var(--band); } .tk { --stub: clamp(84px, 15vw, 150px); display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
++.tk, .tree { --tone: var(--band); } .tk { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
 +.tk-stub { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 6px; background: var(--tone); color: var(--on-solid); }
 +.tk-body { min-width: 0; padding: 18px clamp(14px, 2.4vw, 22px) 16px; } .tk-foot { min-width: 0; margin-right: 2px; padding: 12px clamp(14px, 2.4vw, 22px) 14px; border-top: 1px dashed var(--perf); font-size: 13px; color: var(--text-2); }
 +/* a stub that opens a session shows a corner mark at its bottom left under the pointer and with the focus; what failed stands there until the next draw */
@@ -126,7 +126,7 @@ index 40fe2fd..747e992 100644
 +.mk { width: 60px; height: 60px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
 +.mk .sg { stroke-width: 3; stroke-dasharray: 5 45; opacity: 0; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
  .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
-@@ -184,12 +201,2 @@ html { scroll-padding-top: 72px; } /* a jump inside the page lands below that ba
+@@ -184,15 +201,5 @@ html { scroll-padding-top: 72px; } /* a jump inside the page lands below that ba
  h1 { font-size: 17px; margin: 16px 0; }
 -.wn { border: 0; }
 -.wn-row { padding: 12px var(--pad); }
@@ -139,11 +139,33 @@ index 40fe2fd..747e992 100644
 -  .wn-open { grid-row: 3; grid-column: 2 / -1; justify-self: start; margin-top: 6px; }
 -}
  ol.todo { display: grid; gap: 8px; }
-@@ -349,2 +356,3 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
+-ol.todo li { position: relative; display: grid; grid-template-columns: 80px minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 600; }
+-ol.todo .stub { width: 80px; padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold 36px/1 var(--display); }
++ol.todo li { position: relative; display: grid; grid-template-columns: var(--col) minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 600; }
++ol.todo .stub { width: var(--col); padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold 36px/1 var(--display); }
+ ol.todo .request-body { padding: 14px 12px; }
+@@ -277,2 +284,4 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
+ :root { --pad: 16px; --gap: 12px; }
++/* One first column for the to-dos, the empty ticket, the summary and the HUB card, so that their edges stand on one line. */
++:root { --col: 124px; } @media (max-width: 460px) { :root { --col: 80px; } }
+ .sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
+@@ -345,3 +354,3 @@ ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go)
+ ol.todo .opts > button.opt.go { color: var(--on-solid); opacity: 1; } ol.todo .opts > button.opt.rec.go { color: var(--clay); }
+-ol.todo li.busy::after { content: ""; position: absolute; left: 80px; right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
++ol.todo li.busy::after { content: ""; position: absolute; left: var(--col); right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
+ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
+@@ -349,7 +358,8 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
  .sec-b:has(> .none) { display: grid; }
 +.sec-b:has(> ol.todo) { display: grid; }
  .none { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--card); color: var(--text-2); }
-@@ -357,7 +365,5 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
+-.none .cup { position: relative; display: grid; place-items: center; width: 124px; border-right: 1px dashed var(--perf); }
++.none .cup { position: relative; display: grid; place-items: center; width: var(--col); border-right: 1px dashed var(--perf); }
+ .none .cup::before, .none .cup::after { content: ""; position: absolute; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .none .cup::before { top: -6px; } .none .cup::after { bottom: -6px; }
+ .none > div { display: grid; align-content: center; gap: 6px; padding: 16px 24px; font-size: 15px; line-height: 1.5; } .none b { font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--text); letter-spacing: -.01em; }
+-@media (max-width: 460px) { .none .cup { width: 80px; } .none .art { width: 52px; height: 52px; } .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
++@media (max-width: 460px) { .none .art { width: 52px; height: 52px; } .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
+ .art { width: 76px; height: 76px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@@ -357,7 +367,5 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
  @keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
 -/* What to know now opens the status section: a card with its name on a stub, like every card on the page. */
 -.sum { display: grid; grid-template-columns: 80px minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); }
@@ -154,7 +176,7 @@ index 40fe2fd..747e992 100644
 +.sum { --tone: var(--line); } .sum .tk-stub { gap: 8px; background: var(--idle-bg); color: var(--text); text-align: center; } .sum .tk-stub b { font: 800 clamp(17px, 2.4vw, 22px)/1 var(--sans); letter-spacing: -.02em; } .sum .tk-stub small { font-size: 12px; color: var(--text-3); }
 +.sum .tk-body { font-size: 15px; } .sum p { margin: 0; text-wrap: pretty; } .sum p + p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } .sum .tk-stub + .tk-foot { border-top: 0; align-self: center; }
  /* The checkpoint table: a row per PR and a column per checkpoint, so the eight columns always fit the width. Every mark and
-@@ -407,7 +413,9 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+@@ -407,7 +415,9 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
    html { scroll-behavior: smooth; }
 -  .wn-row, .wn-open, .node a, .node .sess, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
 -  .wn-open:active, .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
@@ -167,12 +189,12 @@ index 40fe2fd..747e992 100644
 +  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .sg { opacity: 1; animation: mk-send 1.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; }
 +  @keyframes mk-send { to { stroke-dashoffset: -50; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
    /* a quantity grows from what it was */
-@@ -424,3 +432,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+@@ -424,3 +434,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
    /* a row that is new keeps a mark at its edge for a moment */
 -  li.fresh, .wn-row.fresh { animation: m-fresh 2.4s ease-out; } @keyframes m-fresh { from, 60% { box-shadow: inset 3px 0 0 var(--clay); } to { box-shadow: inset 3px 0 0 transparent; } }
 +  li.fresh, .wn-row.fresh .wn-main { animation: m-fresh 2.4s ease-out; } @keyframes m-fresh { from, 60% { box-shadow: inset 3px 0 0 var(--clay); } to { box-shadow: inset 3px 0 0 transparent; } }
    /* a checkpoint just passed: its mark is drawn, and the ring of the one in progress arrives at the next */
-@@ -500,4 +508,7 @@ const L10N = {
+@@ -500,4 +510,7 @@ const L10N = {
      progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
 -    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
 -    toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
@@ -182,7 +204,7 @@ index 40fe2fd..747e992 100644
 +    workersH: n => `작업자 ${n}`, workersAt: (on, wait) => `${on}명 작업 중${wait ? ` · ${wait}명 대기` : ""}`, asOf: t => `${t} 기준`,
 +    openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
      pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
-@@ -546,4 +557,7 @@ const L10N = {
+@@ -546,4 +559,7 @@ const L10N = {
      progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
 -    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
 -    toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
@@ -192,7 +214,7 @@ index 40fe2fd..747e992 100644
 +    workersH: n => `Workers ${n}`, workersAt: (on, wait) => `${on} working${wait ? ` · ${wait} waiting` : ""}`, asOf: t => `as of ${t}`,
 +    openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
      pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
-@@ -591,8 +605,7 @@ const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude
+@@ -591,8 +607,7 @@ const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude
  const focusAt = () => { const f = L && L.focus; return f && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
 -// The id and the title of a card open the session too (cls "sess", with their own text as body and as the name read aloud).
 -// "Open session" on a working-now row. On the Claude app a link the app handles itself; on Orca a button that asks the
@@ -205,12 +227,12 @@ index 40fe2fd..747e992 100644
 -  const says = name && ` aria-label="${T.sessionOf(name)}" data-tip="${T.openSession}"`;
 +  const says = ` aria-label="${T.sessionOf(name)}"${cls === "sess" ? ` data-tip="${T.openSession}"` : ""}`;
    if (S.runtime === "claude-app") return APP_SESSION.test(String(sw.session || "")) ? `<a class="${cls}" href="claude://code/continue?session=${sw.session}" title="${T.openTip.app}"${says}>${body}</a>` : "";
-@@ -803,3 +816,3 @@ function render() {
+@@ -803,3 +818,3 @@ function render() {
      const i = items[id], rows = S.workers.filter(x => x && String(x.item) === id);
 -    const sw = rows.find(x => x.tone !== "done") || rows[0]; // a replacement worker's row, not the cleaned-up one before it
 +    const sw = rows.find(x => x.tone !== "done") || (fresh(id) ? undefined : rows[0]); // a replacement worker's row, not the cleaned-up one before it; none while only the sync knows it
      const inReview = !!i && i.status === "review";
-@@ -825,4 +838,8 @@ function render() {
+@@ -825,4 +840,8 @@ function render() {
    const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
 -  const idCellOf = id => okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
 -  const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
@@ -221,7 +243,7 @@ index 40fe2fd..747e992 100644
 +  const rowOf = (id, sw, tone, say, tool, age) => ({ id, tone, on: onIt(id), html: `<div class="wn-row t-${tone}${onIt(id) ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
 +  const rank = r => r.tone === "bad" ? 0 : (r.on ? 1 : 3) + (r.tone !== "watch"); // a prompt wait first, then who is at work, and in each what to watch
    const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
-@@ -834,6 +851,4 @@ function render() {
+@@ -834,6 +853,4 @@ function render() {
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
 -    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
 -  }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
@@ -230,7 +252,7 @@ index 40fe2fd..747e992 100644
 +    return rowOf(id, sw, tone, say, (tone !== "bad" && w && w.tool) || "", age);
 +  }).sort((a, b) => rank(a) - rank(b));
    // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
-@@ -842,5 +857,6 @@ function render() {
+@@ -842,5 +859,6 @@ function render() {
      const id = String(w.item);
 -    return `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>`;
 +    return rowOf(id, w, "idle", w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), "", "");
@@ -239,18 +261,18 @@ index 40fe2fd..747e992 100644
 +  const listed = [...nowRows, ...restRows], onN = listed.filter(r => r.on).length;
 +  const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${T.workersAt(onN, listed.length - onN)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
    const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
-@@ -906,3 +922,4 @@ function render() {
+@@ -906,3 +924,4 @@ function render() {
    // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
 -  const logLi = x => { const m = /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x)); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
 +  const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
 +  const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
    const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
-@@ -911,3 +928,3 @@ function render() {
+@@ -911,3 +930,3 @@ function render() {
    const mine = rest.filter(d => d.status === "answered"), other = rest.filter(d => d.status !== "answered");
 -  const hubLine = LEVEL === "high" && hubDec.length ? `<li><a href="#decided">${T.hubDecLine(hubDec.length)}</a></li>` : "";
 +  const hubLine = LEVEL === "high" && hubDec.length ? `<div class="tk-foot"><a href="#decided">${T.hubDecLine(hubDec.length)}</a></div>` : "";
    const refs = [refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc), ...(Array.isArray(S.refs) ? S.refs : []).filter(r => r && r.label).map(r => safeRef(r.href) ? refLink(r.href, r.label) : `<span>${esc(r.label)}</span>`)];
-@@ -919,4 +936,36 @@ function render() {
+@@ -919,4 +938,36 @@ function render() {
    const wroteM = !stale && !S.closed && L && L.stateAt ? mins(L.stateAt) : null;
 +  const wrote = new Date(wroteM !== null ? L.stateAt : /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(S.updatedAt) ? S.updatedAt : NaN), today = wrote.toDateString() === new Date(Date.now()).toDateString(); // on the summary's stub: the clock's time, and the day when it is another
 +  const wroteAt = isNaN(wrote) ? esc(S.updatedAt) : `${today ? "" : `${two(wrote.getMonth() + 1)}/${two(wrote.getDate())} `}${two(wrote.getHours())}:${two(wrote.getMinutes())}`;
@@ -287,17 +309,17 @@ index 40fe2fd..747e992 100644
 +  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${lasts && `<span class="hb-time">${lasts}</span>`}</div>`
 +    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span>${HK.load(used, slots)}<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span></span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}${esc(just[2])}</dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<b>${esc(id)}</b>`).join(" ") : HK.none}</dd></div>${ahead}</dl></div></div>`;
    // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
-@@ -926,3 +975,3 @@ function render() {
+@@ -926,3 +977,3 @@ function render() {
    const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
 -  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubAt}</span>${syncErr}</span>`;
 +  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
    const allMerged = merged === prs.length && prs.length;
-@@ -987,3 +1036,3 @@ function render() {
+@@ -987,3 +1038,3 @@ function render() {
  <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 -${H.count && lagM >= HUB_LAG_MIN && !S.closed ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
 +${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
  ${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
-@@ -992,5 +1041,5 @@ ${head ? `<h1>${esc(head)}</h1>` : ""}
+@@ -992,5 +1043,5 @@ ${head ? `<h1>${esc(head)}</h1>` : ""}
  ${asks}
 -${sec("status", T.statusH, `${know.length || hubLine ? `<div class="sum"><b class="sum-h">${T.summaryH}</b><ul class="know">${know.map(x => `<li>${esc(x)}</li>`).join("")}${hubLine}</ul></div>` : ""}
 +${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b><small>${T.asOf(wroteAt)}</small></div>${know.length ? `<div class="tk-body">${know.map(x => `<p>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
@@ -305,12 +327,12 @@ index 40fe2fd..747e992 100644
 -${now ? sec("agents", T.rosterH, now, "agents") : ""}
 +${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
  ${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${esc(S.flowSummary)}</div>` : ""}
-@@ -1026,3 +1075,3 @@ function fitIds() {
+@@ -1026,3 +1077,3 @@ function fitIds() {
    // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
 -  for (const b of app.querySelectorAll(".figs .pct")) {
 +  for (const b of app.querySelectorAll(".figs .pct, .hb .tk-stub b")) {
      b.style.fontSize = "";
-@@ -1030,6 +1079,6 @@ function fitIds() {
+@@ -1030,6 +1081,6 @@ function fitIds() {
    }
 -  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b")) {
 +  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b")) {
@@ -320,7 +342,7 @@ index 40fe2fd..747e992 100644
 +    const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
 +    if (size < full) b.style.fontSize = Math.max(12, size) + "px";
      if (size < 12) Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "1.3" });
-@@ -1067,9 +1116,4 @@ setInterval(clock, 1000);
+@@ -1067,9 +1118,4 @@ setInterval(clock, 1000);
  tick();
 -// The dot of a row stands over the link that covers the row.
 -document.addEventListener("click", e => {
@@ -332,7 +354,7 @@ index 40fe2fd..747e992 100644
 +// A worker's session on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the id, or beside
 +// a card's id or title, until the next draw.
  document.addEventListener("click", e => {
-@@ -1080,3 +1124,11 @@ document.addEventListener("click", e => {
+@@ -1080,3 +1126,11 @@ document.addEventListener("click", e => {
      .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
 -    .catch(() => { if (b.matches && b.matches(".sess")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
 +    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); });

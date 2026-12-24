@@ -69,7 +69,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .wn-row.t-watch .wn-age:not(:empty) { background: var(--amber); color: var(--on-amber); padding: 1px 8px; border-radius: var(--r-ctl); font-weight: 600; }
 /* The HUB card, first in the agents section: a stub that opens the hub's session, what the hub does, and a dashed foot. The
    tone is its state's, and what does not fit beside something wraps under it. */
-.tk, .tree { --tone: var(--band); } .tk { --stub: clamp(84px, 15vw, 150px); display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
+.tk, .tree { --tone: var(--band); } .tk { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
 .tk-stub { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 6px; background: var(--tone); color: var(--on-solid); }
 .tk-body { min-width: 0; padding: 18px clamp(14px, 2.4vw, 22px) 16px; } .tk-foot { min-width: 0; margin-right: 2px; padding: 12px clamp(14px, 2.4vw, 22px) 14px; border-top: 1px dashed var(--perf); font-size: 13px; color: var(--text-2); }
 /* a stub that opens a session shows a corner mark at its bottom left under the pointer and with the focus; what failed stands there until the next draw */
@@ -200,8 +200,8 @@ html { scroll-padding-top: 72px; } /* a jump inside the page lands below that ba
 .fold:hover { border-color: var(--clay); color: var(--clay); } .fold::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); } .fold[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
 h1 { font-size: 17px; margin: 16px 0; }
 ol.todo { display: grid; gap: 8px; }
-ol.todo li { position: relative; display: grid; grid-template-columns: 80px minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 600; }
-ol.todo .stub { width: 80px; padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold 36px/1 var(--display); }
+ol.todo li { position: relative; display: grid; grid-template-columns: var(--col) minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 600; }
+ol.todo .stub { width: var(--col); padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold 36px/1 var(--display); }
 ol.todo .request-body { padding: 14px 12px; }
 ol.todo .stub b { display: inline-block; vertical-align: top; font: inherit; line-height: 36px; white-space: nowrap; } /* every id in one size; fitIds shrinks one that is wider than its column */
 ol.todo .stub small { display: block; font: 600 11px/1.4 var(--sans); margin-top: 6px; }
@@ -282,6 +282,8 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 .box.now { border: 4px solid var(--bg); outline: 1px solid; }
 /* One inset for a section on every side, and one gap between the blocks in it. */
 :root { --pad: 16px; --gap: 12px; }
+/* One first column for the to-dos, the empty ticket, the summary and the HUB card, so that their edges stand on one line. */
+:root { --col: 124px; } @media (max-width: 460px) { :root { --col: 80px; } }
 .sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
 .sec-b > :last-child { margin-bottom: 0; }
 :not(.sec) + .sec { margin-top: 16px; }
@@ -360,16 +362,16 @@ ol.todo .opts > button.opt::after { content: ""; position: absolute; z-index: -1
 ol.todo .opts > button.opt.rec::after { background: var(--on-solid); box-shadow: inset 0 0 0 2px var(--clay); }
 ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go) > button.opt:not(.go) { opacity: .35; }
 ol.todo .opts > button.opt.go { color: var(--on-solid); opacity: 1; } ol.todo .opts > button.opt.rec.go { color: var(--clay); }
-ol.todo li.busy::after { content: ""; position: absolute; left: 80px; right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
+ol.todo li.busy::after { content: ""; position: absolute; left: var(--col); right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
 ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 /* Nothing to do: a ticket like the others in place of the cards, a drawing on its stub, as high as the strip beside it. */
 .sec-b:has(> .none) { display: grid; }
 .sec-b:has(> ol.todo) { display: grid; }
 .none { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--card); color: var(--text-2); }
-.none .cup { position: relative; display: grid; place-items: center; width: 124px; border-right: 1px dashed var(--perf); }
+.none .cup { position: relative; display: grid; place-items: center; width: var(--col); border-right: 1px dashed var(--perf); }
 .none .cup::before, .none .cup::after { content: ""; position: absolute; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .none .cup::before { top: -6px; } .none .cup::after { bottom: -6px; }
 .none > div { display: grid; align-content: center; gap: 6px; padding: 16px 24px; font-size: 15px; line-height: 1.5; } .none b { font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--text); letter-spacing: -.01em; }
-@media (max-width: 460px) { .none .cup { width: 80px; } .none .art { width: 52px; height: 52px; } .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
+@media (max-width: 460px) { .none .art { width: 52px; height: 52px; } .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
 .art { width: 76px; height: 76px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .art .hi { stroke: var(--clay); stroke-width: 2.6; animation: art-steam 3s ease-in-out infinite; } .art .hi:nth-of-type(5) { animation-delay: -1s; } .art .hi:nth-of-type(6) { animation-delay: -2s; }
 @keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }

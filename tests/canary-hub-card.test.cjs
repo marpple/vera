@@ -285,6 +285,24 @@ test("the to-dos fill the height of their strip, with none, one and many", async
   assert.match(PAGE_CSS, /\n\.sec-b:has\(> ol\.todo\) \{ display: grid; \}/, "the list is as high as the strip, and its tickets share that");
 });
 
+test("the empty ticket, the to-dos, the summary and the HUB card take their first column from one width, the cup's, on a wide and on a narrow page", () => {
+  // Every rule of the page with the blocks it stands in, so that a number in a media query counts too.
+  const rules = [], open = [];
+  for (const [, text, brace] of PAGE_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)([{}])/g)) {
+    if (brace === "{") { open.push(text.trim()); continue; }
+    const name = open.pop();
+    if (!name.startsWith("@")) for (const d of text.split(";")) rules.push({ name, at: open.join(" "), prop: d.split(":")[0].trim(), value: d.slice(d.indexOf(":") + 1).trim() });
+  }
+  const columns = { "the cup": [/\.cup$/, "width"], "a to-do": [/^ol\.todo (> )?li[\w.:()-]*$/, "grid-template-columns"], "its stub": [/^ol\.todo .*\.stub$/, "width"],
+    "its line": [/\.busy::after$/, "left"], "the two cards": [/(^|[ ,])[\w.-]*\.(tk|hb|sum)[\w.-]*$/, "grid-template-columns"] };
+  const said = Object.entries(columns).map(([what, [name, prop]]) => [what, [...new Set(rules.filter(r => name.test(r.name) && r.prop === prop).map(r => r.value.split(/\s/)[0]))].join(" and ")]);
+  const width = (said[0][1].match(/^var\((--[\w-]+)\)$/) || [])[1];
+  assert.deepEqual(said, Object.keys(columns).map(what => [what, `var(${width})`]), "a number of its own");
+  const set = rules.filter(r => r.prop === width), at = px => set.filter(r => !r.at || px <= Number((r.at.match(/^@media \(max-width: (\d+)px\)$/) || [])[1])).pop().value;
+  assert.deepEqual(set.map(r => r.name).filter(name => name !== ":root"), [], "nothing on the page has another width under the same name");
+  assert.deepEqual([340, 460, 461, 1440].map(at), ["80px", "80px", "124px", "124px"]);
+});
+
 test("a hub that wrote nothing for 30 minutes while a worker works keeps the header's amber mark on its words", async () => {
   const N1 = { state: "working", at: ago(1) }, head = async (state, live, more) => headOf(await draw(more, { workers: { N1 }, ...session(state), ...live }));
   assert.match(await head("working", { stateAt: ago(45) }), /^<span class="pill watch" title="A worker is at work and the hub has not written its state\.[^"]*">HUB working<\/span>$/);
