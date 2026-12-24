@@ -1,7 +1,8 @@
 name: sandbox
 
 # Holds a pull request that changes skills/ or hooks/ until its body names a sandbox run of that same change
-# or, when it is not risky, puts the run off to the release (AGENTS.md, "Check"). It runs on pull_request with a read-only token, as ci.yml does: GitHub blocks
+# or puts the run off to the release where it may (AGENTS.md, "Check").
+# It runs on pull_request with a read-only token, as ci.yml does: GitHub blocks
 # pull_request_target in public repositories unless an Actions policy allows it. So, as with the tests, a pull
 # request that changes this file or the script is judged by its own copy, and its reviewer reads that change. The
 # script reads the body from the event file, never from the text of a run line, and edits re-run it.

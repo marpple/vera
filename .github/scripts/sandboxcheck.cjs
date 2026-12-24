@@ -120,12 +120,15 @@ function bodyOf(env) {
 const RAN = /^\s*Ran on:\s*`?([0-9a-f]+)`?\s*$/i;
 const LATER = /^Run at release:(.*)$/;
 const TEMPLATE_REASON = "why none of the five applies, and what the release's run has to reach";
-// The reason on a "Run at release:" line, or "" when it holds no word of its own.
-const reasonOf = (text) => (/[\p{L}\p{N}]/u.test(text.replace(/<[^>]*>/g, "").replace(TEMPLATE_REASON, "")) ? text.trim() : "");
+// The reason on a "Run at release:" line, or "" when it holds no word of its own that a reader sees.
+const reasonOf = (text) => {
+  const own = text.replace(/<[^>]*>|&#?\w+;|\p{Default_Ignorable_Code_Point}/gu, "").replace(/\u2019/g, "'").toLowerCase().replace(TEMPLATE_REASON, "");
+  return /[\p{L}\p{N}]/u.test(own) ? text.trim() : "";
+};
 const how = (section) => `Under "## Verification", add a "${section}" part: a line Ran on: <full 40-character hash> naming the commit of ` +
   "this pull request that the sandbox hub ran, then what the hub did and which cases the run did not reach. " +
   "See \"Trying a change in a real hub\" in tests/AGENTS.md. Without access to the sandbox repo, say so in that part: " +
-  "a maintainer runs the hub and fills it in. Where the change is not risky (AGENTS.md, \"Check\"), one line at the start of a line, " +
+  "a maintainer runs the hub and fills it in. Where this is no release and no promotion and none of the five points in AGENTS.md, \"Check\", applies, one line at the start of a line, " +
   "outside a comment and a code block, puts the run off instead: \"Run at release: <reason>\".";
 
 function main(env, say) {
@@ -172,7 +175,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     const why = mustRun(channel, release, from, HEAD_SHA);
     if (why) return fail(say, `${changed} It may not put its run off to the release: ${why}. Run a real hub on it before the merge, and name the run in that part with a line Ran on: <full 40-character hash> (tests/AGENTS.md, "Trying a change in a real hub").`);
     const reason = later.map(reasonOf).find(Boolean);
-    if (!reason) return fail(say, `${changed} The "Run at release:" line of its "${section}" part gives no reason. Say on that line why none of the five points in AGENTS.md, "Check", applies, and what the release's run has to reach.`);
+    if (!reason) return fail(say, `${changed} The "Run at release:" line of its "${section}" part gives no reason. Say on that line, without angle brackets, why none of the five points in AGENTS.md, "Check", applies, and what the release's run has to reach.`);
     say(`${changed} Its "${section}" is put off to the next release: ${reason}`);
     return 0;
   }

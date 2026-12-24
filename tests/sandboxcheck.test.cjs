@@ -577,7 +577,9 @@ test("the line needs a reason of its own, where a reader sees it, and never coun
   const [, asked] = fs.readFileSync(path.join(__dirname, "..", ".github", "PULL_REQUEST_TEMPLATE.md"), "utf8").match(/^Run at release: (.+)$/m) || [];
   assert.ok(asked, "the template has no Run at release line");
   const run = (...lines) => r.run(body(...lines, ...later("Canary sandbox run")));
-  for (const why of ["", "<!-- later -->", "...", asked, asked.replace(/[<>]/g, ""), `\`${asked}\`.`]) fails(run(...later("Sandbox run", why)), /gives no reason/, why);
+  const said = asked.replace(/[<>]/g, "");
+  for (const why of ["", "<!-- later -->", "...", "&nbsp;&#8203;", "\u3164", "<only its look changes>", asked, said, said.replace("why", "Why").replace("'", "\u2019"), `\`${asked}\`.`])
+    fails(run(...later("Sandbox run", why)), /gives no reason[^]*without angle brackets/, why);
   const [heading, line] = later("Sandbox run");
   for (const lines of [["<!--", line, "-->"], ["```", line, "```"], [`    ${line}`], []]) fails(run(heading, ...lines), /"Run at release: <reason>"/, lines.join(" / "));
   const held = run(...evidence("Sandbox run", r.head), line);

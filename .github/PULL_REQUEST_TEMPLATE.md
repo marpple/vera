@@ -16,7 +16,7 @@
 ### Sandbox run
 Ran on: <the full hash of this pull request's commit that the sandbox hub ran>
 What the hub did and printed, and which cases the run did not reach.
-Or, when none of the five points in AGENTS.md, "Check", applies, this one line in place of both:
+Or, when this is no release and no promotion and none of the five points in AGENTS.md, "Check", applies, this one line in place of both:
 Run at release: <why none of the five applies, and what the release's run has to reach>
 -->
 
@@ -24,7 +24,7 @@ Run at release: <why none of the five applies, and what the release's run has to
 ### Canary sandbox run
 Ran on: <full commit hash>
 What the preview hub did and printed, and which cases the run did not reach.
-Or, when none of the five points in AGENTS.md, "Check", applies, this one line in place of both:
+Or, when this is no release and no promotion and none of the five points in AGENTS.md, "Check", applies, this one line in place of both:
 Run at release: <why none of the five applies, and what the release's run has to reach>
 -->
 
@@ -32,7 +32,7 @@ Run at release: <why none of the five applies, and what the release's run has to
 
 - [ ] This pull request has one concern.
 - [ ] I ran `node --test` from the repo root and every test passed.
-- [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo and `### Sandbox run` names that commit, or none of the five points in `AGENTS.md`, "Check", applies and its `Run at release:` line says why.
+- [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo and `### Sandbox run` names that commit, or this is no release and no promotion and none of the five points in `AGENTS.md`, "Check", applies, and its `Run at release:` line says why.
 - [ ] Where the packaged Canary runtime changed, `### Canary sandbox run` records the separate preview run, or puts it off the same way.
 - [ ] Where I reworded a sentence a test quotes, I changed the test here and said why above.
 - [ ] Where I added, renamed, or removed a template, I updated all four copy lists.
