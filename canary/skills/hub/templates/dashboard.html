@@ -55,7 +55,7 @@ a.wn-id { color: inherit; text-decoration: none; } a.wn-id::after { content: "";
 .wn-row.t-idle .wn-say { color: var(--text-2); }
 .wn-open:hover { color: var(--clay); border-color: currentColor; } .wn-open:disabled { cursor: default; opacity: .6; }
 /* whether something moves: green and fast while the worker runs, yellow and slow while it waits for a result, a hollow ring that stands still for the rest. The checkpoints of a card ping the same way, in the card's colour. */
-.wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--d); position: relative; z-index: 1; /* over the row's link, so that its tooltip shows */ }
+.wn-dot { width: .7rem; height: .7rem; border-radius: var(--r-full); background: var(--d); position: relative; z-index: 1; /* over the row's link, so that its tooltip shows; the script passes a click on it to that link */ }
 .wn-dot.run { --d: var(--good); } .wn-dot.wait { --d: var(--clay); } .wn-dot.rest { background: none; box-shadow: inset 0 0 0 2px var(--text-3); }
 :is(.wn-dot, .rail i):is(.run, .wait)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--d); pointer-events: none; animation: wn-ping 1.6s var(--ease) infinite; }
 :is(.wn-dot, .rail i).wait::after { animation-duration: 3.2s; }
@@ -251,10 +251,10 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 .node .hd a, .node .id span { display: block; font: 600 12px/1.5 var(--sans); padding: 4px 0; color: var(--text); }
 .node .hd a:hover, .node .hd a:focus-visible { color: var(--clay); }
 /* the id and the title open the worker's session: they look as they do without one until the pointer is on them. What a press does, or why it failed, stands over the id and after the title */
-.node :is(.id, .t) .go { position: relative; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit; text-decoration: none; cursor: pointer; } .node .go:disabled { cursor: default; }
-.node .go:is(:hover, :focus-visible) { color: var(--clay); } .node .id .go { display: block; width: 100%; } .node .t .go:hover { text-decoration: underline; text-underline-offset: 4px; }
-.node .id .go::after { content: attr(data-tip); position: absolute; left: 50%; top: -11px; transform: translateX(-50%); font: 700 10px/1 var(--sans); letter-spacing: 0; color: var(--clay); white-space: nowrap; opacity: 0; } .node .id .go:is(:hover, :focus-visible, :disabled)::after { opacity: 1; }
-.node .t .go[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
+.node :is(.id, .t) .sess { position: relative; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit; text-decoration: none; cursor: pointer; } .node .sess:disabled { cursor: default; }
+.node .sess:is(:hover, :focus-visible) { color: var(--clay); } .node .id .sess { display: block; width: 100%; } .node .t .sess:hover { text-decoration: underline; text-underline-offset: 4px; }
+.node .id .sess::after { content: attr(data-tip); position: absolute; left: 50%; top: -11px; transform: translateX(-50%); font: 700 10px/1 var(--sans); letter-spacing: 0; color: var(--clay); white-space: nowrap; opacity: 0; } .node .id .sess:is(:hover, :focus-visible, :disabled)::after { opacity: 1; }
+.node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
 .node .links { display: grid; gap: 6px; border-top: 1px dashed var(--perf); margin-top: 8px; padding: 10px 6px 0; }
 .node .links a { padding: .125rem .25rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); font-size: 12px; line-height: 1.4; text-decoration: none; } .node .links a:hover, .node .links a:focus-visible { color: var(--clay); border-color: currentColor; }
 .node .bd { min-width: 0; padding: 12px var(--pad); }
@@ -394,9 +394,9 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
 :root { --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms; --t4: 600ms; }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
-  .wn-row, .wn-open, .node a, .node .go, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
+  .wn-row, .wn-open, .node a, .node .sess, .fold, .docs, .docs-list > *, .tablewrap th a, .stage a, .repo { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), text-decoration-color var(--t1) var(--ease), transform var(--t1) var(--ease); }
   .wn-open:active, .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
-  .node .id .go::after { transition: opacity var(--t1) var(--ease); }
+  .node .id .sess::after { transition: opacity var(--t1) var(--ease); }
   .fold::after { transition: transform var(--t2) var(--ease); }
   .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
   /* a quantity grows from what it was */
@@ -584,7 +584,7 @@ const okId = id => /^[A-Za-z0-9_-]+$/.test(String(id || ""));
 const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude app takes in claude://code/continue?session=
 // live.js focus: where the sync takes "Open session" on an Orca hub (sync.cjs, POST /focus). Null when no sync serves it.
 const focusAt = () => { const f = L && L.focus; return f && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
-// The id and the title of a card open the session too (cls "go", with their own text as body and as the name read aloud).
+// The id and the title of a card open the session too (cls "sess", with their own text as body and as the name read aloud).
 // "Open session" on a working-now row. On the Claude app a link the app handles itself; on Orca a button that asks the
 // sync, which runs one fixed orca command with the path state.js holds. Empty when the row has no live worker to show.
 const openSession = (id, sw, cls = "wn-open", body = T.openSession, name = "") => {
@@ -807,6 +807,7 @@ function render() {
   // Whether something moves, for the dot of a row and the checkpoints of a card: "run", "wait" (a result will wake the worker),
   // "rest", or "" at a prompt, where the row says it. A worker that waits for the hub's answer or watches CI does so inside
   // a command, so live.js says that it works: an open ask and running checks come first. A stopped sync leaves what state.js says.
+  // An item in review stands for its reviewer (agentOf), so it waits also while its own worker does something else.
   const paceOf = id => {
     const { w } = agentOf(id), i = items[id] || {}, on = !stale && syncM !== null, p = prOf(i), last = on && HI[id] && HI[id].last ? HI[id].last.type : "";
     if (w && w.wait) return "";
@@ -871,7 +872,7 @@ function render() {
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
     const done = i.status === "merged", at = Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => done && k === 7 ? `<i class="on fin">${check}</i>` : `<i class="${[done || k < i.phases ? "on" : "", k === at ? pace : ""].filter(Boolean).join(" ")}"></i>`).join("");
-    const session = (body, name) => openSession(i.id, agentOf(String(i.id)).sw, "go", body, name) || body;
+    const session = (body, name) => openSession(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
     const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${stateBand(kind, label, lane)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))} ${prLink(i)}</span>${docs ? `<div class="links">${docs}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
@@ -1010,7 +1011,7 @@ function spotOf(e) {
   for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
   const sec = e.closest("section");
   return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
-    e.dataset.open || e.dataset.focus || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .go")]); // a card's id and its title do the same
+    e.dataset.open || e.dataset.focus || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
 }
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
@@ -1057,6 +1058,11 @@ function clock() {
 }
 setInterval(clock, 1000);
 tick();
+// The dot of a row stands over the link that covers the row.
+document.addEventListener("click", e => {
+  const d = e.target && e.target.closest ? e.target.closest(".wn-dot") : null, a = d && d.nextElementSibling;
+  if (a && a.matches("a")) a.click();
+});
 // "Open session" on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the button
 // until the next draw, and beside a card's id or title, which stays.
 document.addEventListener("click", e => {
@@ -1065,7 +1071,7 @@ document.addEventListener("click", e => {
   b.disabled = true;
   fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}`, { method: "POST" })
     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
-    .catch(() => { if (b.matches && b.matches(".go")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
+    .catch(() => { if (b.matches && b.matches(".sess")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
 });
 // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 // was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").

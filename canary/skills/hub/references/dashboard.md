@@ -26,10 +26,10 @@ When the sync stops, the page says so in a banner, keeps what `live.js` last sai
 **What moves.** The dot of an agent's line and the reached checkpoint of a card say the same thing, from `status`, `hold`, `askId`, `waiting`, and `live.js`:
 
 - Running (green on a line, a fast ping): `live.js` says that the worker works.
-- Waiting for a result (yellow on a line, a slow ping): an open ask, or CI that runs, also while the worker watches for it inside a command; else `waiting`, a review, `walk`, `pr`, `ready`, a background command, or a message you have not read.
+- Waiting for a result (yellow on a line, a slow ping): an open ask, or CI that runs, also while the worker watches for it inside a command; else `waiting`, a review, `walk`, `pr`, `ready`, a background command, or a message other than a status that you have not read.
 - Not moving (a hollow ring on a line, no ping on a card): on hold, blocked, or stopped with none of the above. While the sync is stopped, only what `state.js` says counts.
 
-So keep `askId` and `waiting` true: one left behind after your answer shows a working agent as waiting. A merged card's row ends in a check mark. The id and the title of a card open its worker's session, where its line has **Open session**.
+So clear `askId` and `waiting` when you answer: an `askId` left behind shows a working agent as waiting, and a `waiting` left behind hides that an agent stopped. A merged card's row ends in a check mark. The id and the title of a card open its worker's session, where its line has **Open session**.
 
 **A page left open.** A page that was open while you copied the templates (a resume, an upgrade) keeps the script it loaded, which may not read what the new `sync.cjs` writes: it can leave out what GitHub says about a PR and offer a merge that cannot go. So when the copy changed `dashboard.html` or `walkthrough.html`, or you cannot tell (a resume cut short), load that page again once the sync runs, and say so in one line:
 

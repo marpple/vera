@@ -70,7 +70,7 @@ test("a redraw of the preview dashboard keeps the focus on the same button, and 
   // A few buttons and links as the page would find them: in a section or the bar, on a row, by text, link, or data.
   const el = ({ section = "requests", label, bar, row, first, text = "", href, open, focus, title }) => {
     const e = { dataset: { ...(open && { open }), ...(focus && { focus }) }, textContent: text, focused: 0, focus() { e.focused++; }, getAttribute: () => href,
-      matches: sel => sel === "a[href], button" || (sel === "a[href]" && !!href) || (sel === ".t .go" && !!title),
+      matches: sel => sel === "a[href], button" || (sel === "a[href]" && !!href) || (sel === ".t .sess" && !!title),
       closest: sel => sel === ".mini" ? (bar ? {} : null) : sel === "section" ? (label ? { id: "", getAttribute: () => label } : { id: section }) : row ? { querySelector: q => /\.stub b/.test(q) ? { textContent: row } : first ? { childNodes: [].concat(first).map(textContent => ({ textContent })).concat({ textContent: "2 min ago", matches: sel => sel === ".opts" }) } : null } : null };
     return e;
   };
@@ -497,7 +497,7 @@ const CASES = [
   ["an open ask", { askId: "msg_1" }, idle, "wait"], ["an ask the hub has not read", {}, idle, "wait", "wait", unread({ type: "ask" })],
   ["working inside an open ask", { askId: "msg_1" }, works, "wait"], ["working inside an ask the hub has not read", {}, works, "wait", "wait", unread({ type: "question" })],
   ["working while CI runs", { pr: 7 }, works, "wait", "wait", ci("pending")], ["working on a failed CI", { pr: 7 }, works, "run", "run", ci("fail")], ["CI running in an old entry", { pr: 7 }, works, "run", "run", ci("pending", { stale: true })], ["CI running on another pull request", { pr: 8 }, works, "run", "run", ci("pending")],
-  ["a review", { status: "review" }, idle, "wait"], ["the walkthrough", { status: "walk" }, idle, "wait"], ["pr", { status: "pr" }, idle, "wait"], ["ready", { status: "ready" }, idle, "wait"],
+  ["a review", { status: "review" }, idle, "wait"], ["a review while its worker works", { status: "review" }, works, "wait"], ["the walkthrough", { status: "walk" }, idle, "wait"], ["pr", { status: "pr" }, idle, "wait"], ["ready", { status: "ready" }, idle, "wait"],
   ["a background command", {}, { ...idle, background: 1 }, "wait"], ["a wait for the developer", { waiting: "Decision: colour" }, idle, "wait"],
   ["held", { status: "pr", hold: "until Friday" }, idle, "rest"], ["held while its worker runs", { hold: "until Friday" }, works, "rest"], ["held with an open ask", { hold: "until Friday", askId: "msg_1" }, works, "rest"], ["blocked", { status: "blocked" }, idle, "rest"],
   ["stopped for 14 minutes", {}, { ...idle, at: before(14) }, "rest"], ["stopped after a status the hub has not read", {}, { ...idle, at: before(14) }, "rest", "", unread({ type: "status" })], ["no reading of the worker", {}, undefined, "rest"],
@@ -515,6 +515,10 @@ test("the dot of a worker's row on the preview dashboard says whether it runs, w
   const page = hub("templates/dashboard.html");
   assert.match(page, /\.wn-dot\.run \{ --d: var\(--good\); \} \.wn-dot\.wait \{ --d: var\(--clay\); \}/);
   assert.match(page, /\.wn-dot\.rest \{ background: none; box-shadow: inset 0 0 0 2px var\(--text-3\); \}/, "still: another shape, not only another colour");
+  // The dot stands over the row's link, for its tooltip: a click on it follows that link, and does nothing where the row has none.
+  let jumps = 0;
+  for (const link of [true, false]) await drawPage(quiet({}), { at: before(0), workers: {}, prs: {} }, [], false, { click: { closest: q => q === ".wn-dot" ? { nextElementSibling: { matches: q => q === "a" && link, click: () => { jumps++; } } } : null } });
+  assert.equal(jumps, 1);
 });
 
 const railOf = html => html.match(/<div class="rail" aria-hidden="true">(.*?)<\/div>/)[1];
@@ -549,10 +553,10 @@ test("the id and the title of a card on the preview dashboard open its worker's 
   };
   const T1 = "Rows &lt;b&gt;&quot;x&quot;&lt;/b&gt;", plain = ["<b>N1</b>", T1];
   for (const [lang, open, tip] of [["en", "Open session", "Shows this worker's worktree in Orca"], ["ko", "세션 열기", "Orca 에서 이 작업자의 워크트리를 엽니다"]]) {
-    const b = (name, body) => `<button type="button" class="go" data-focus="N1" title="${tip}" aria-label="${name}, ${open.toLowerCase()}" data-tip="${open}">${body}</button>`;
+    const b = (name, body) => `<button type="button" class="sess" data-focus="N1" title="${tip}" aria-label="${name}, ${open.toLowerCase()}" data-tip="${open}">${body}</button>`;
     assert.deepEqual(await card({}, {}, {}, lang), [b("N1", "<b>N1</b>"), b(T1, T1)], lang);
   }
-  const app = (name, body) => `<a class="go" href="claude://code/continue?session=local_n1" title="Opens this worker's session in the Claude app" aria-label="${name}, open session" data-tip="Open session">${body}</a>`;
+  const app = (name, body) => `<a class="sess" href="claude://code/continue?session=local_n1" title="Opens this worker's session in the Claude app" aria-label="${name}, open session" data-tip="Open session">${body}</a>`;
   assert.deepEqual(await card({ runtime: "claude-app" }), [app("N1", "<b>N1</b>"), app(T1, T1)]);
   for (const [why, o, live] of [["no worker", { none: true }], ["cleaned up", { worker: { tone: "done" } }], ["cleaned up, Claude app", { worker: { tone: "done" }, runtime: "claude-app" }], ["no sync", {}, { focus: undefined }], ["no path", { worker: { path: "" } }]])
     assert.deepEqual(await card(o, live), plain, why);
@@ -560,13 +564,13 @@ test("the id and the title of a card on the preview dashboard open its worker's 
 
   // The click asks the sync; a refusal shows beside the name, which stays.
   for (const [ok, tip, name, off] of [[true, "Open session", "N1, open session", false], [false, "Could not open", "N1, Could not open", true]]) {
-    const calls = [], b = { dataset: { focus: "N1", tip: "Open session" }, label: "N1, open session", textContent: "N1", matches: q => q === ".go", setAttribute(k, v) { if (k === "aria-label") this.label = v; } };
+    const calls = [], b = { dataset: { focus: "N1", tip: "Open session" }, label: "N1, open session", textContent: "N1", matches: q => q === ".sess", setAttribute(k, v) { if (k === "aria-label") this.label = v; } };
     await drawPage(quiet({}), { at: before(0), workers: {}, prs: {}, focus: { port: 4321, token: TOKEN } }, [], false, { click: { closest: q => q === "button[data-focus]" ? b : null }, fetch: async (url, init) => { calls.push([url, init.method]); return { ok, status: ok ? 204 : 404 }; } });
     assert.deepEqual([calls, b.textContent, b.dataset.tip, b.dataset.fail, b.label, b.disabled], [[[`http://127.0.0.1:4321/focus/N1?t=${TOKEN}`, "POST"]], "N1", tip, ok ? undefined : tip, name, off]);
   }
   // #PR took its plain colour from a rule after the hover rule of the same weight, so it never answered the pointer.
   const page = hub("templates/dashboard.html"), at = re => page.search(re), base = at(/\.node \.hd a, \.node \.id span \{[^}]*color: var\(--text\); \}/);
   assert.ok(base > 0 && at(/\.node \.hd a:hover, \.node \.hd a:focus-visible \{ color: var\(--clay\); \}/) > base);
-  assert.match(page, /\.node \.t \.go\[data-fail\]::after \{ content: attr\(data-fail\);/, "words after the title only once it failed: they move its line");
-  assert.doesNotMatch(page, /\.go[^{}]*\{[^}]*outline: (0|none)/, "the focus ring stays");
+  assert.match(page, /\.node \.t \.sess\[data-fail\]::after \{ content: attr\(data-fail\);/, "words after the title only once it failed: they move its line");
+  assert.doesNotMatch(page, /\.sess[^{}]*\{[^}]*outline: (0|none)/, "the focus ring stays");
 });
