@@ -1,6 +1,7 @@
 # Vera Canary
 
 A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests today; the dashboard tickets and the interactive walkthroughs it tested before are in Stable.
+`to-top` puts a button at the bottom right of a long dashboard or walkthrough that leads back to the top, its edge filled as far as the page was scrolled.
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 

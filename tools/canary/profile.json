@@ -1,4 +1,4 @@
 {
   "version": "0.1.14",
-  "features": ["hub-watch", "update-notice"]
+  "features": ["to-top", "hub-watch", "update-notice"]
 }
