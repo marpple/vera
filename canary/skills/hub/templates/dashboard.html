@@ -21,15 +21,15 @@
 /* a section is a strip of one long ticket: its name stands on the stub at the left and stays in view while the section scrolls past */
 .sec { --rail: 54px; /* even, so that its middle, less the 1px edge, falls on the middle of the line and of the dots, which are odd */ display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
 :not(.sec) + .sec { margin-top: 18px; }
-.rail-h { position: relative; padding-bottom: 30px; background: var(--rail-bg); color: var(--bg); border-right: 1px dashed var(--perf); --rail-bg: var(--band); --dot: var(--clay); }
-.rail-h::before { content: ""; position: absolute; top: 40px; bottom: 20px; left: calc(var(--rail) / 2 - 1px); width: 1px; background: var(--bg); }
+.rail-h { position: relative; padding-bottom: 30px; background: var(--rail-bg); color: var(--bg); border-right: 1px dashed var(--perf); --rail-bg: #a9aba1; --dot: var(--clay); }
+.rail-h::before { content: ""; position: absolute; top: 40px; bottom: 20px; left: calc(var(--rail) / 2 - 1px); width: 1px; background: var(--bg); opacity: .3; }
 .rail-h::after, .rail-h h2::after { content: ""; box-sizing: border-box; position: absolute; left: calc(var(--rail) / 2 - 6px); bottom: 14px; width: 11px; height: 11px; border: 2px solid var(--bg); border-radius: 50%; background: var(--bg); }
 .rail-h h2::after { bottom: 0; }
-.rail-h h2 { position: sticky; z-index: 1; top: 60px; margin: 0; padding: 15px 1px 20px; background: var(--rail-bg); font: 800 11px/1.3 var(--sans); letter-spacing: -.02em; text-align: center; }
-.rail-h svg { display: block; width: 22px; height: 22px; margin: 0 auto 6px; } .rail-h h2 b { display: block; margin-top: 7px; font: bold 32px/.8 var(--display); letter-spacing: 0; }
+.rail-h h2 { position: sticky; z-index: 1; top: 60px; margin: 0; padding: 15px 1px 20px; background: var(--rail-bg); font: 700 11px/1.3 var(--sans); letter-spacing: -.02em; text-align: center; }
+.rail-h svg { display: block; width: 22px; height: 22px; margin: 0 auto 6px; } .rail-h h2 b { display: block; margin-top: 7px; font: bold 26px/.8 var(--display); letter-spacing: 0; }
 @media (max-width: 460px) { /* a narrow stub: the name runs down it */
   .sec { --rail: 42px; } .rail-h h2 { display: flex; align-items: center; gap: 8px; width: 100%; writing-mode: vertical-rl; padding: 13px 0 21px; font-size: 17px; line-height: 1; white-space: nowrap; }
-  .rail-h svg { width: 20px; height: 20px; margin: 0; } .rail-h h2 b { writing-mode: horizontal-tb; margin: 0; font-size: 24px; } .sec .sec-b { padding-left: 12px; }
+  .rail-h svg { width: 20px; height: 20px; margin: 0; } .rail-h h2 b { writing-mode: horizontal-tb; margin: 0; } .sec .sec-b { padding-left: 12px; }
 }
 .sec-b { min-width: 0; padding: var(--pad) 0 var(--pad) var(--pad); } .sec:first-of-type > .sec-b { padding-top: 0; } .sec:last-of-type > .sec-b { padding-bottom: 0; }
 .sec + .sec > * { border-top: 1px dashed var(--perf); }
@@ -48,7 +48,9 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .wn-row { position: relative; display: grid; grid-template-columns: clamp(52px, 8vw, 68px) minmax(0, 1fr); background: var(--card); } .wn-row + .wn-row { margin-top: 6px; }
 .wn-id { position: relative; display: grid; align-items: center; min-width: 0; min-height: 58px; padding: 4px 2px 0; background: var(--idle-bg); color: var(--text-2); text-align: center; text-decoration: none; } .wn-id b { justify-self: center; white-space: nowrap; font: bold clamp(24px, 3.4vw, 30px)/1 var(--display); letter-spacing: .01em; }
 .wn-id[data-fail] { padding-bottom: 48px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
-.wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .4rem; } .wn-tool { grid-column: 2; }
+.wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .4rem; } .wn-say { grid-column: 2; } .wn-tool { grid-column: 2; }
+/* the item's title on one line, and under it what happens now */
+.wn-what { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .wn-what + .wn-say { font-size: 13px; color: var(--text-2); }
 .wn-row.t-idle .wn-say { color: var(--text-2); } .wn-row.t-bad .wn-say { color: var(--bad); font-weight: 600; } .wn-row.t-bad .wn-dot { background: var(--bad); }
 /* the trunk comes down from the card in the hub's tone, and each branch leaves it at a right angle: grey, yellow to a worker at work, red to one at a prompt */
 .tree { --in: 26px; margin-top: calc(-1 * var(--gap)); padding-left: var(--in); } .tree .wn-h { position: relative; padding: 13px 0 9px; margin: 0; }
@@ -70,23 +72,29 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 /* The HUB card, first in the agents section: a stub that opens the hub's session, what the hub does, and a dashed foot. The
    tone is its state's, and what does not fit beside something wraps under it. */
 .tk, .tree { --tone: var(--band); } .tk { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); margin-bottom: var(--gap); background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); } .s-working { --tone: var(--clay); } .s-late { --tone: var(--amber); } .s-stalled { --tone: var(--bad); }
-.tk-stub { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 6px; background: var(--tone); color: var(--on-solid); }
+.tk-stub { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 2px; background: var(--tone); color: var(--on-solid); }
 .tk-body { min-width: 0; padding: 18px clamp(14px, 2.4vw, 22px) 16px; } .tk-foot { min-width: 0; margin-right: 2px; padding: 12px clamp(14px, 2.4vw, 22px) 14px; border-top: 1px dashed var(--perf); font-size: 13px; color: var(--text-2); }
 /* a stub that opens a session shows a corner mark at its bottom left under the pointer and with the focus; what failed stands there until the next draw */
 .opens { position: relative; border: 0; font: inherit; cursor: pointer; } .opens:disabled { cursor: default; } .opens:is(:hover, :focus-visible) { filter: brightness(1.08); } .opens:focus-visible { outline-color: var(--text); }
 .opens::after { content: ""; position: absolute; bottom: 7px; left: 7px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; opacity: 0; transform: translate(3px, -3px); } .opens:is(:hover, :focus-visible, [data-fail])::after { opacity: 1; transform: none; }
 .opens[data-fail]::after { content: attr(data-fail); right: 7px; width: auto; height: auto; border: 0; font: 700 11px/1.2 var(--sans); }
-.tk-stub > b { max-width: 100%; white-space: nowrap; } .hb .tk-stub > b { font: bold clamp(34px, 6vw, 40px)/1 var(--display); letter-spacing: .01em; } .hb .tk-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
+.tk-stub > b { max-width: 100%; white-space: nowrap; } .hb .tk-stub > b { font: bold calc(var(--col) * .5)/1 var(--display); letter-spacing: .01em; } .hb .tk-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
 .hb-text { flex: 1 1 26ch; min-width: 0; } .hb-state { font: 800 clamp(20px, 2.6vw, 24px)/1.2 var(--sans); letter-spacing: -.02em; } .hb:is(.s-late, .s-stalled) :is(.hb-state, .hb-time b) { color: var(--tone); }
-.hb-say { margin-top: 5px; font-size: 15px; color: var(--text-2); text-wrap: pretty; } .hb-woke { margin-top: 3px; font-size: 13px; color: var(--text-3); }
+.hb-say { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 5px; font-size: 15px; color: var(--text-2); text-wrap: pretty; } .hb-woke { margin-top: 3px; font-size: 13px; color: var(--text-3); }
 .hb-time { flex: none; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 13px; color: var(--text-2); } .hb-time b { font: bold clamp(38px, 5vw, 50px)/1 var(--display); color: var(--text); } @supports (text-box: trim-both cap alphabetic) { .hb .tk-stub > b, .hb-time b { text-box: trim-both cap alphabetic; } }
 .foot-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 10px; font-weight: 800; color: var(--text-3); } .load { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 6px; } .load i { width: 14px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--text-3); } .load i.on { background: var(--clay); box-shadow: none; }
 .plan { display: flex; flex-wrap: wrap; gap: 10px 0; margin: 0; } .plan > div { flex: 1 1 11ch; min-width: 0; padding: 0 14px; border-left: 2px solid var(--line); } .plan dt { font-weight: 800; color: var(--text-3); } .plan dd { margin: 2px 0 0; color: var(--text); font-weight: 600; }
 .plan dd b { margin-right: 4px; font: bold 20px/1.1 var(--display); letter-spacing: .02em; } .plan .cur { border-color: var(--clay); } .plan .cur dt { color: var(--clay); } .plan .past { border-left-style: dashed; } .plan .past dd { font-weight: 400; color: var(--text-2); } .plan time { margin-right: 6px; font: 12px var(--mono); color: var(--text-3); }
 ol.todo button.stub { display: flex; flex-direction: column; align-items: center; } /* the ticket of a hub that does not answer: its words stay at the top, as on the others */
 .plan .past { flex: 4 1 23ch; } .plan .soon { flex: 2 1 32ch; } .plan .soon div + div { margin-top: 5px; } .plan small { font-size: 13px; font-weight: 400; color: var(--text-2); } .plan .gap { color: var(--text-3); }
+/* a narrow card: each part of the foot is a row, its label in a column of its own and a thin rule over it */
+.hb .tk-foot { container-type: inline-size; }
+@container (max-width: 470px) {
+  .hb .foot-h { margin-bottom: 4px; } .hb .plan { display: block; } .hb .plan > div { display: grid; grid-template-columns: 3em minmax(0, 1fr); gap: 0 10px; align-items: baseline; padding: 8px 0 7px; border-left: 0; border-top: 1px solid var(--line); }
+  .hb .plan dd { margin: 0; } .hb .plan time { display: block; }
+}
 /* its mark: the HUB, and a place around it for each worker the cap allows, filled for each one at work */
-.mk { width: 48px; height: 48px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
+.mk { width: calc(var(--col) * .6); height: calc(var(--col) * .6); overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; transform-origin: 30px 30px; }
 .mk .sg { stroke-width: 3; stroke-dasharray: 5 45; opacity: 0; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
 .num { font-size: 40px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .pill { display: inline-block; border-radius: var(--r-ctl); padding: 2px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -117,7 +125,6 @@ ol.todo .opts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
 .warnbar { border-color: var(--bad); background: var(--bad-bg); }
 .node .sofar { font-size: 13px; line-height: 1.5; color: var(--text-2); margin-top: 6px; }
 /* checklist */
-.tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 15px; }
 th, td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: center; }
 th { font-size: 13px; font-weight: 600; border-bottom: 2px solid var(--text); }
@@ -203,9 +210,9 @@ html { scroll-padding-top: 72px; } /* a jump inside the page lands below that ba
 h1 { font-size: 17px; margin: 16px 0; }
 ol.todo { display: grid; gap: 8px; }
 ol.todo li { position: relative; display: grid; grid-template-columns: var(--col) minmax(0,1fr); border: 0; background: var(--card); padding: 0; min-height: 90px; font-weight: 600; }
-ol.todo .stub { width: var(--col); padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold 36px/1 var(--display); }
+ol.todo .stub { width: var(--col); padding: 16px 2px; background: var(--idle-bg); text-align: center; border-right: 1px dashed var(--perf); font: bold var(--id)/1 var(--display); }
 ol.todo .request-body { padding: 14px 12px; }
-ol.todo .stub b { display: inline-block; vertical-align: top; font: inherit; line-height: 36px; white-space: nowrap; } /* every id in one size; fitIds shrinks one that is wider than its column */
+ol.todo .stub b { display: inline-block; vertical-align: top; font: inherit; line-height: var(--id); white-space: nowrap; } /* every id in one size; fitIds shrinks one that is wider than its column */
 ol.todo .stub small { display: block; font: 600 11px/1.4 var(--sans); margin-top: 6px; }
 /* A question says what it is by its id and its text: the word under the id is left out, by the mark its text carries. */
 ol.todo li:has(.q > .ask-q) .stub small { display: none; }
@@ -246,8 +253,8 @@ ul.items li { padding: 8px 0; font-size: 13px; line-height: 1.5; }
 li.dec { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
 li.dec > div:only-child { grid-column: 1 / -1; } li.dec b { color: var(--text); }
 li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 600; }
-li.logrow { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
-li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowrap; }
+li.logrow { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0 12px; align-items: baseline; color: var(--text-2); }
+li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: center; }
 .flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(330px,100%),1fr)); gap: 12px; }
 /* a card names its state in a band across its top. Each kind has its own colour, icon, and fill, so none rests on colour
    alone: filled moves or waits for someone now, outlined is still to come, striped is stuck. */
@@ -257,12 +264,12 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 .k-stop .st { background: repeating-linear-gradient(-45deg, var(--stop) 0 9px, #ff7a6c 9px 18px); }
 :is(.k-soon,.k-ready) .st { background: none; color: var(--s); box-shadow: inset 0 0 0 2px var(--s); }
 .k-wait .st { background: var(--idle-bg); color: var(--text-2); }
-.node { display: grid; grid-template-columns: 80px 1fr; grid-template-rows: auto auto 1fr; max-width: none; min-width: 0; padding: 0; background: var(--card); }
+.node { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); grid-template-rows: auto auto 1fr; max-width: none; min-width: 0; padding: 0; background: var(--card); }
 .node.k-wait { background: none; outline: 1px dashed var(--perf); outline-offset: -1px; }
 .node > .st { grid-column: 1 / -1; padding: 7px 12px; font-size: 13px; flex-wrap: wrap; }
 .node .hd { grid-row: 2 / 4; text-align: center; padding: 14px 4px; border-right: 1px dashed var(--perf); }
-.node .id { display: block; font: bold 36px/1 var(--display); }
-.node .id b { display: inline-block; font: inherit; line-height: 36px; white-space: nowrap; } /* fitIds shrinks one that is wider than its column, as in the to-do list */
+.node .id { display: block; font: bold var(--id)/1 var(--display); }
+.node .id b { display: inline-block; font: inherit; line-height: var(--id); white-space: nowrap; } /* fitIds shrinks one that is wider than its column, as in the to-do list */
 .node .hd a, .node .id span { display: block; font: 600 12px/1.5 var(--sans); padding: 4px 0; color: var(--text); }
 .node .hd a:hover, .node .hd a:focus-visible { color: var(--clay); }
 /* the id and the title open the worker's session: they look as they do without one until the pointer is on them. What a press does, or why it failed, stands over the id and after the title */
@@ -270,8 +277,8 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 .node .sess:is(:hover, :focus-visible) { color: var(--clay); } .node .id .sess { display: block; width: 100%; } .node .t .sess:hover { text-decoration: underline; text-underline-offset: 4px; }
 .node .id .sess::after { content: attr(data-tip); position: absolute; left: 50%; top: -11px; transform: translateX(-50%); font: 700 10px/1 var(--sans); letter-spacing: 0; color: var(--clay); white-space: nowrap; opacity: 0; } .node .id .sess:is(:hover, :focus-visible, :disabled)::after { opacity: 1; }
 .node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
-.node .links { display: grid; gap: 6px; border-top: 1px dashed var(--perf); margin-top: 8px; padding: 10px 6px 0; }
-.node .links a { padding: .125rem .25rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); font-size: 12px; line-height: 1.4; text-decoration: none; } .node .links a:hover, .node .links a:focus-visible { color: var(--clay); border-color: currentColor; }
+.node .links { display: grid; gap: 6px; border-top: 1px dashed var(--perf); margin-top: 8px; padding: 10px 1px 0; }
+.node .links a { padding: .125rem 1px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--text-2); font-size: min(12px, calc(var(--col) * .19)); letter-spacing: -.03em; line-height: 1.4; text-decoration: none; } .node .links a:hover, .node .links a:focus-visible { color: var(--clay); border-color: currentColor; }
 .node .bd { min-width: 0; padding: 12px var(--pad); }
 .node .t { font-size: 17px; font-weight: 800; line-height: 1.4; }
 .node .foot { margin: 0 var(--pad) 12px; align-self: start; }
@@ -283,14 +290,16 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); white-space: nowr
 .rail { background: linear-gradient(var(--line),var(--line)) center / 100% 1px no-repeat; }
 .tablewrap table { min-width: 0; }
 .tablewrap th, .tablewrap td { padding: 7px 4px; border-bottom: 1px solid var(--line); min-width: 42px; }
-.tablewrap th:first-child { position: sticky; left: 0; background: var(--bg); min-width: 88px; max-width: 130px; text-align: left; }
 .box { border-radius: 50%; width: 18px; height: 18px; border-width: 1px; }
 .box.on { background: var(--clay); border-color: var(--clay); }
 .box.now { border: 4px solid var(--bg); outline: 1px solid; }
 /* One inset for a section on every side, and one gap between the blocks in it. */
 :root { --pad: 16px; --gap: 12px; }
-/* One first column for the to-dos, the empty ticket, the summary and the HUB card, as wide as the item cards' own, so that their edges stand on one line. */
-:root { --col: 80px; }
+/* One first column for the whole page, so that every edge stands on one line: the to-dos, the empty ticket, the summary, the HUB card, the item cards, the
+   checkpoint table, the decisions and the log. It grows with the page in steps, and what stands in it is a share of it. */
+:root { --col: 56px; --id: calc(var(--col) * .46); } @media (min-width: 601px) { :root { --col: 64px; } } @media (min-width: 901px) { :root { --col: 72px; } }
+/* One band for the title of a group, and the height of the bar at the top of the window, under which it stays while its group scrolls by. */
+:root { --gh-bg: var(--idle-bg); --gh-ink: var(--band); --gh-edge: inset 0 0 0 1px #4a4d45; --bar: 68px; }
 .sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
 .sec-b > :last-child { margin-bottom: 0; }
 :not(.sec) + .sec { margin-top: 16px; }
@@ -393,26 +402,26 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .none .cup::before, .none .cup::after { content: ""; position: absolute; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .none .cup::before { top: -6px; } .none .cup::after { bottom: -6px; }
 .none > div { display: grid; align-content: center; gap: 6px; padding: 16px 24px; font-size: 15px; line-height: 1.5; } .none b { font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--text); letter-spacing: -.01em; }
 @media (max-width: 460px) { .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
-.art { width: 52px; height: 52px; overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.art { width: calc(var(--col) * .62); height: calc(var(--col) * .62); overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .art .hi { stroke: var(--clay); stroke-width: 2.6; animation: art-steam 3s ease-in-out infinite; } .art .hi:nth-of-type(5) { animation-delay: -1s; } .art .hi:nth-of-type(6) { animation-delay: -2s; }
 @keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
 /* The summary opens the status section in the HUB card's shape, with the time of its writing on the stub, and each of its sentences starts at a rule of its own. */
-.sum .tk-stub > b { font: 800 clamp(20px, 3.4vw, 24px)/1 var(--sans); letter-spacing: -.04em; }
-.sum small { display: grid; justify-items: center; gap: 3px; width: calc(100% - 8px); padding-top: 10px; border-top: 1px solid var(--perf); font: 600 11px/1.2 var(--sans); text-align: center; } .sum small b { font: bold 20px/1 var(--display); letter-spacing: .02em; }
+.sum .tk-stub > b { font: 800 calc(var(--col) * .3)/1 var(--sans); letter-spacing: -.04em; }
+.sum small { display: grid; justify-items: center; gap: 3px; width: calc(100% - 8px); padding-top: 10px; border-top: 1px solid var(--perf); font: 600 11px/1.2 var(--sans); text-align: center; } .sum small b { font: bold calc(var(--col) * .26)/1 var(--display); letter-spacing: .02em; }
 .sum .tk-body { display: grid; align-content: center; gap: 12px; padding-top: 16px; } .sum p { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); font-size: 15px; color: var(--text-2); text-wrap: pretty; }
 .sum .lead { border-left-color: var(--band); font: 800 clamp(16px, 1.9vw, 18px)/1.45 var(--sans); letter-spacing: -.015em; color: var(--text); } .sum .tk-stub + .tk-foot { grid-row: 1 / span 2; border-top: 0; align-self: center; }
 /* The checkpoint table: a row per PR and a column per checkpoint, so the eight columns always fit the width. Every mark and
-   every column name share the middle of their column; the ids and "PR" share the left edge. */
+   every column name share the middle of their column, the ids and "PR" too. The head row is a band that stays under the top bar, so nothing around it may scroll. */
 .tablewrap table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.tablewrap th:first-child { position: static; width: 80px; min-width: 0; max-width: none; padding-left: 2px; text-align: left; }
-.tablewrap thead th { min-width: 0; padding: 0 2px 8px; border-bottom: 2px solid var(--text); font: 600 11px/1.3 var(--sans); color: var(--text-2); vertical-align: bottom; text-align: center; }
-.tablewrap thead th:first-child { font: bold 20px/1 var(--display); letter-spacing: .01em; color: var(--text); padding-bottom: 6px; }
+.tablewrap th:first-child { width: var(--col); padding-inline: 0; text-align: center; }
+.tablewrap thead th { position: sticky; top: var(--bar); z-index: 2; min-width: 0; padding: 10px 2px 8px; border-bottom: 0; background: var(--gh-bg); box-shadow: 0 -10px 0 var(--bg); font: 600 11px/1.3 var(--sans); color: var(--gh-ink); vertical-align: bottom; text-align: center; }
+.tablewrap thead th:first-child { font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-bottom: 6px; }
 .tablewrap .ph { display: inline-block; }
 .tablewrap:lang(ko) .ph { width: 2.1em; word-break: break-all; } /* two characters to a line: the names are made of words of two */
 .tablewrap tbody th, .tablewrap tbody td { min-width: 0; height: 38px; padding: 0 2px; vertical-align: middle; text-align: center; line-height: 0; }
 .tablewrap tbody tr:last-child > * { border-bottom: 0; } .tablewrap tbody tr:hover > * { background: var(--soft); }
 .tablewrap th a { color: inherit; text-decoration: none; } .tablewrap th a:hover { color: var(--clay); }
-.tablewrap .pid { display: inline-block; font: bold 20px/1 var(--display); letter-spacing: .01em; padding-top: 4px; white-space: nowrap; } /* the face sits high in its line */
+.tablewrap .pid { display: inline-block; font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-top: 4px; white-space: nowrap; } /* the face sits high in its line */
 @supports (text-box: trim-both cap alphabetic) { .tablewrap .pid { padding-top: 0; text-box: trim-both cap alphabetic; } }
 .tablewrap td > a { display: inline-flex; }
 /* a checkpoint in progress: white, as the part of the progress bar that is reached and not merged, with a ring that spreads */
@@ -420,14 +429,13 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out infinite; }
 @keyframes now-ping { from { transform: scale(.75); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
 /* Decided so far: a small card for each question and what was decided; its id, when it has one, on the stub. */
-.sec-b h3 { display: flex; align-items: baseline; gap: 8px; margin: calc(var(--gap) + 8px) 0 8px; font-size: 13px; font-weight: 800; color: var(--text); }
-.sec-b h3:first-child { margin-top: 0; }
-.sec-b h3 i { font: bold 17px/1 var(--display); color: var(--clay); font-style: normal; }
-.sec-b h3::after { content: ""; flex: 1; border-top: 1px dashed var(--line); transform: translateY(-3px); }
+.grp + .grp { margin-top: calc(var(--gap) + 10px); }
+.sec-b h3 { position: sticky; top: var(--bar); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0; padding: 9px 14px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 -10px 0 var(--bg); font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: .01em; }
+.sec-b h3 i { flex: none; padding-top: 4px; font: bold 22px/1 var(--display); } @supports (text-box: trim-both cap alphabetic) { .sec-b h3 i { padding-top: 0; text-box: trim-both cap alphabetic; } }
 ul.decs { display: grid; gap: 6px; } .unfold > div > ul.decs { border: 0; padding-top: 6px; }
-ul.decs li.dec { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; border: 0; background: var(--card); }
+ul.decs li.dec { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; border: 0; background: var(--card); }
 ul.decs li.dec:has(.did:empty) { grid-template-columns: minmax(0, 1fr); } ul.decs .did:empty { display: none; }
-ul.decs .did { display: grid; place-items: center; padding: 12px 4px 8px; border-right: 1px dashed var(--perf); font: bold 20px/1 var(--display); color: var(--text); text-align: center; overflow-wrap: anywhere; }
+ul.decs .did { display: grid; place-items: center; padding: 12px 4px 8px; border-right: 1px dashed var(--perf); font: bold calc(var(--col) * .3)/1 var(--display); color: var(--text); text-align: center; overflow-wrap: anywhere; }
 ul.decs .db { padding: 12px var(--pad); } ul.decs .db .pill { margin-bottom: 4px; }
 ul.decs .dq { font-size: 13px; line-height: 1.5; color: var(--text-2); }
 ul.decs .da { position: relative; margin-top: 4px; padding-left: 20px; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--text); }
@@ -919,14 +927,14 @@ function render() {
   // At work here and on the HUB card: whoever takes a place under the cap, from its start to its worker_done, also while it waits for the review
   // or CI. One that is reopened after that (tone support) may run a command too, and takes none.
   const atSlots = [...new Set([...S.workers.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(NEW).filter(atWork)])], onIt = id => atSlots.includes(id);
-  const rowOf = (id, sw, tone, say, tool, age) => ({ id, tone, on: onIt(id), html: `<div class="wn-row t-${tone}${onIt(id) ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
+  const rowOf = (id, sw, tone, say, tool, age, what = items[id] && items[id].title) => ({ id, tone, on: onIt(id), html: `<div class="wn-row t-${tone}${onIt(id) ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}${what ? `<b class="wn-what">${esc(what)}</b>` : ""}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
   const rank = r => r.tone === "bad" ? 0 : (r.on ? 1 : 3) + (r.tone !== "watch"); // a prompt wait first, then who is at work, and in each what to watch
   const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
     const { i, sw, w, inReview } = agentOf(id);
     const started = fresh(id) && (!i || i.status === "todo"); // found running before the hub recorded it
     const sig = w ? signal(w, started ? { ...i, status: "active" } : i) : null;
     const tone = sig ? sig[0] : inReview ? "watch" : "clay";
-    const say = sig && sig[0] === "bad" ? sig[1] : inReview ? T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
+    const say = sig && sig[0] === "bad" ? sig[1] : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
     const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
     return rowOf(id, sw, tone, say, (tone !== "bad" && w && w.tool) || "", age);
   }).sort((a, b) => rank(a) - rank(b));
@@ -1124,8 +1132,9 @@ function render() {
   // What is still being checked is current, so it stands in front and never folds.
   const hubLi = decLi;
   const checking = other.length ? `<ul class="items decs">${other.map(decLi).join("")}</ul>` : "";
+  const grp = (name, n, list) => `<div class="grp"><h3>${name}<i>${n}</i></h3>${list}</div>`;
   const decided = hubDec.length
-    ? `${checking && `<h3>${T.watchDecH}<i>${other.length}</i></h3>${checking}`}<h3>${T.hubDecH}<i>${hubDec.length}</i></h3>${fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs")}${mine.length ? `<h3>${T.yourDecH(esc(S.owner))}<i>${mine.length}</i></h3>${fold("dec", mine.map(decLi), " decs")}` : ""}`
+    ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   const asks = todoN
     ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
@@ -1181,7 +1190,7 @@ function fitIds() {
     b.style.fontSize = "";
     if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
   }
-  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b")) {
+  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b, .tablewrap .pid")) {
     Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
     const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
     if (size < full) b.style.fontSize = Math.max(12, size) + "px";

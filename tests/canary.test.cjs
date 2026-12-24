@@ -213,7 +213,7 @@ both("the dashboard names the feature once and lines its reference lists up in c
   // Decisions and log: the answer on a line of its own, the time apart from the event.
   for (const row of ['<li class="dec">', '<div class="da">', '<li class="logrow"><time>'])
     assert.ok(page.includes(row), row);
-  assert.match(page, /li\.logrow \{ display: grid; grid-template-columns: 3\.4em minmax\(0, 1fr\);/);
+  assert.match(page, /li\.logrow \{ display: grid; grid-template-columns: (3\.4em|var\(--col\)) minmax\(0, 1fr\);/);
 });
 
 test("each compaction hook sees only its own open hubs in the same repository", t => {
