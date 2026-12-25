@@ -33,7 +33,7 @@ function hub(t, name = "", beside = null) {
     const running = k => k.pid && k.exitCode === null && k.signalCode === null;
     for (const k of kids.filter(running)) k.kill("SIGKILL");
     await until("the hub processes to exit before cleanup", () => !kids.some(running));
-    fs.rmSync(top, { recursive: true, force: true });
+    fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // a tool the killed sync started can still write in the folder
   });
   const start = (cycle = "100", env = {}, via = dir) => {
     // VERA_UPDATE_CHECK: the preview's loop asks the repository for a newer version, and no test here asks the network.
@@ -527,4 +527,28 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     // A new worker opened a pull request of its own for N1, and gh cannot read it yet.
     write(8);
     assert.deepStrictEqual(says(await until("the new number", () => at(l => l.errors.some(e => e.startsWith("gh pr view 8 (N1): "))))), [undefined, ["DIRTY", true]], "nothing of the old pull request");
+  });
+
+// While Orca does not answer, live.js keeps what the workers did last, under the time of the new cycle: only a mark tells the page that it is old.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`live.js marks the workers it kept while orca worktree ps fails, and drops the mark once it answers again (${channel})`, { timeout: 120000 }, async t => {
+    const h = hub(t), bin = path.join(h.dir, "bin"), ok = path.join(h.dir, "ps.json"), at = o => { const l = readLive(h.dir); return l && o(l) ? l : null; };
+    fs.copyFileSync(path.join(__dirname, "..", folder, "hub", "templates", "sync.cjs"), path.join(h.dir, "sync.cjs"));
+    fs.mkdirSync(bin);
+    const answer = tool => { fs.writeFileSync(ok + ".tmp", JSON.stringify({ result: { worktrees: [{ path: "/w/n1", agents: [{ state: "working", updatedAt: Date.now(), toolName: tool }] }] } })); fs.renameSync(ok + ".tmp", ok); };
+    fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\n[ "$1 $2" = "worktree ps" ] || { echo '{}'; exit; }\ncat "$PS_OK" 2>/dev/null || { echo "runtime unavailable" >&2; exit 1; }\n`, { mode: 0o755 });
+    answer("Read");
+    fs.writeFileSync(path.join(h.dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", lanes: [{ items: [{ id: "N1", status: "active" }] }], workers: [{ item: "N1", tone: "active", path: "/w/n1" }] })};\n`);
+    h.start("60", { PATH: bin + path.delimiter + process.env.PATH, PS_OK: ok });
+    const first = await until("the worker in live.js", () => at(l => l.workers.N1));
+    assert.deepStrictEqual([first.workers.N1.state, first.workers.N1.tool, first.workersStale], ["working", "Read", undefined]);
+
+    fs.rmSync(ok); // ps fails from here on
+    const failed = await until("a cycle whose ps failed", () => at(l => l.errors.some(e => e.startsWith("orca worktree ps: "))));
+    assert.strictEqual(failed.workersStale, true, "the reading is marked as an old one");
+    assert.strictEqual(JSON.stringify(failed.workers), JSON.stringify(first.workers), "and is the last good one");
+
+    answer("Bash"); // and answers again
+    const back = await until("a new reading", () => at(l => l.workers.N1.tool === "Bash"));
+    assert.strictEqual(back.workersStale, undefined, "a new reading is no old one");
   });

@@ -1230,10 +1230,12 @@ function render() {
   const cut = String(S.title) + ": ", bare = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
   const head = bare.charAt(0).toUpperCase() + bare.slice(1);
   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
+  // Orca did not answer the last orca worktree ps: the entries are what it said before (sync.cjs). What the workers do now is not known.
+  const psOld = !!(L && L.workersStale), isWorking = w => !!w && w.state === "working" && !psOld;
   // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
   const signal = (w, item) => {
     if (w.wait) return ["bad", waitLabel(w)];
-    if (stale) return null; // the age below would be the sync's, not the worker's
+    if (stale || psOld) return null; // the age below would be the sync's, not the worker's
     if (item && item.waiting) return null; // the hub marked a legitimate wait; node() shows it
     if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return null; // it reported; the hub has not read it yet
     const m = mins(w.at);
@@ -1256,7 +1258,7 @@ function render() {
   const atWork = id => {
     const { i, sw, w, inReview } = agentOf(id);
     if ((i && i.status === "merged") || (sw && sw.tone === "done" && !inReview) || !(i || fresh(id))) return false; // a row without its item is stale
-    return !!(fresh(id) || (sw && sw.tone === "active") || inReview || (w && (w.wait || w.state === "working")));
+    return !!(fresh(id) || (sw && sw.tone === "active") || inReview || (w && (w.wait || isWorking(w))));
   };
   // Whether something moves, for the dot of a row and the checkpoints of a card: "run", "wait" (a result will wake the worker),
   // "rest", or "" at a prompt, where the row says it. A worker that waits for the hub's answer or watches CI does so inside
@@ -1267,7 +1269,7 @@ function render() {
     if (w && w.wait) return "";
     if (S.closed || i.hold || i.status === "blocked") return "rest";
     if (i.askId || ["ask", "question"].includes(last) || (p && !oldPr(p) && p.ci === "pending" && i.status !== "merged")) return "wait";
-    if (on && w && w.state === "working") return "run";
+    if (on && isWorking(w)) return "run";
     return i.waiting || ["review", "walk", "pr", "ready"].includes(i.status) || (last && last !== "status") || (on && w && w.background) ? "wait" : "rest";
   };
   const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
@@ -1380,7 +1382,7 @@ function render() {
   // The summary's mark: a dot for each PR item, in rows, as many filled as are merged.
   const cols = Math.ceil(Math.sqrt(prs.length)), gap = Math.min(18, 48 / cols), dotAt = (k, n) => (30 + (k - (n - 1) / 2) * gap).toFixed(1);
   const dots = prs.length ? `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${prs.map((_, k) => `<circle class="nd${k < merged ? " on" : ""}" cx="${dotAt(k % cols, cols)}" cy="${dotAt(Math.floor(k / cols), Math.ceil(prs.length / cols))}" r="${Math.min(4.2, gap * .26).toFixed(1)}"/>`).join("")}</svg>` : "";
-  const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
+  const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(isWorking);
   const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
   // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
   // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.

@@ -193,11 +193,11 @@ for (const [where, texts] of Object.entries(prose)) for (const t of texts) if (t
   for (const [w] of t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(CODE)) if (!known.has(w) && !Object.hasOwn(terms, w)) unexplained.set(w, (unexplained.get(w) || new Set()).add(where));
 for (const [w, at] of unexplained) problems.push(`terms: ${w} (in ${[...at].join(", ")}) is not explained: add terms["${w}"] = { name, means }, write what it stands for instead, or put it in backticks when it is code`);
 
-// 8. files equals the diff against the base, path by path and count by count.
+// 8. files equals the diff against the base, path by path and count by count. -z gives each path as it is on disk, never quoted.
 const diff = new Map();
-for (const row of gitWith(DIFF_CONF, ...DIFF, "--numstat", `${base}...HEAD`).trim().split("\n").filter(Boolean)) {
-  const [a, r, p] = row.split("\t");
-  diff.set(p, { a: a === "-" ? 0 : Number(a), r: r === "-" ? 0 : Number(r) });
+for (const row of gitWith(DIFF_CONF, ...DIFF, "--numstat", "-z", `${base}...HEAD`).split("\0").filter(Boolean)) {
+  const [a, r, ...p] = row.split("\t"); // a path may hold a tab
+  diff.set(p.join("\t"), { a: a === "-" ? 0 : Number(a), r: r === "-" ? 0 : Number(r) });
 }
 const listed = new Map(objs(D.files, "files").map(f => [f.path, f]));
 for (const [p, { a, r }] of diff) {
@@ -211,14 +211,15 @@ if (problems.length) { console.log(problems.join("\n")); process.exit(1); }
 
 // 9. The per-file diff, from git and never by hand. A file with more than MAX_LINES diff lines is listed without its lines.
 const MAX_LINES = 800;
-const raw = gitWith(DIFF_CONF, ...DIFF, ...PATCH, `${base}...HEAD`);
-const diffFiles = raw.split(/^(?=diff --git )/m).filter(Boolean).map(chunk => {
-  const ls = chunk.replace(/\n$/, "").split("\n");
-  // The path from "+++ b/<path>" (or "--- a/<path>" for a deleted file); a binary or mode-only change has neither, so the
-  // header "diff --git a/<path> b/<path>" is split in half (no renames: both halves are the same path).
-  const plus = ls.find(l => l.startsWith("+++ b/")), minus = ls.find(l => l.startsWith("--- a/"));
-  const rest = ls[0].slice("diff --git a/".length);
-  const path = (plus ? plus.slice(6) : minus ? minus.slice(6) : rest.slice(0, (rest.length - 3) / 2)).replace(/\t$/, ""); // git ends a path with a space in a tab
+// Only a header follows a line feed with "diff --git ": git starts each line of a file with a sign, and \r or U+2028 ends no line of git's.
+const chunks = gitWith(DIFF_CONF, ...DIFF, ...PATCH, `${base}...HEAD`).split(/(?<=\n)(?=diff --git )/).filter(Boolean).map(chunk => chunk.replace(/\n$/, "").split("\n"));
+// A header quotes an odd path, so the path comes from the counts, which name the same files in the same order. A file that
+// became a link has two patches under one header, and one row there.
+const headers = [...new Set(chunks.map(ls => ls[0]))], paths = [...diff.keys()];
+if (headers.length !== paths.length) cannot(`git names ${headers.length} files in the patch and ${paths.length} in the counts of ${base}...HEAD`);
+const pathOf = new Map(headers.map((h, i) => [h, paths[i]]));
+const diffFiles = chunks.map(ls => {
+  const path = pathOf.get(ls[0]);
   const at = ls.findIndex(l => l.startsWith("@@"));
   if (at < 0) return { path, note: ls.some(l => l.startsWith("Binary files")) ? "binary" : "mode" };
   const lines = ls.slice(at);

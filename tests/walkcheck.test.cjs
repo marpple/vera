@@ -7,6 +7,7 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 
 const WALKCHECK = path.join(__dirname, "..", "skills", "hub", "templates", "walkcheck.cjs");
+const CANARY = path.join(__dirname, "..", "canary", "skills", "hub", "templates", "walkcheck.cjs");
 // Ignore the machine's git config (signing, hooks, default branch) so the run is the same locally and on CI.
 const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
@@ -40,11 +41,11 @@ function setup(t) {
   return { root, wt, data };
 }
 
-function walkcheck({ root, wt }, data, base = "origin/main", conf = {}) {
+function walkcheck({ root, wt, script = WALKCHECK }, data, base = "origin/main", conf = {}) {
   const file = path.join(root, "walks", "S9-w1.js");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, "window.HUB_WALK = " + JSON.stringify(data) + ";\n");
-  const r = spawnSync(process.execPath, [WALKCHECK, file, wt, base], { env: { ...env, ...conf }, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [script, file, wt, base], { env: { ...env, ...conf }, encoding: "utf8" });
   return { code: r.status, out: r.stdout, err: r.stderr, diff: path.join(root, "walks", "S9-w1.diff.js") };
 }
 
@@ -370,3 +371,52 @@ test("the command that the walkthrough template gives the worker counts as walkc
   s.data.files = rows.map(([a, r, p]) => ({ path: p, added: Number(a), removed: Number(r) }));
   assert.strictEqual(walkcheck(s, s.data, "origin/main", conf).out, "ok\n");
 });
+
+// git quotes a name with a quote, a backslash or a tab in what it prints, and a patch may hold any text. `files` lists each
+// file by its name on disk, and the diff file gives each file its own lines under that name.
+const added = (name, line = "x") => ({ name, line, diff: { path: name, lines: ["@@ -0,0 +1 @@", `+${line}`] } });
+const ODD = [
+  ["a name with a quote", [added('a"b.txt')]], ["a name with a backslash", [added("a\\b.txt")]], ["a name with a tab", [added("a\tb.txt")]],
+  ["a last name that ends in a space", [added("z ")]], ["a name that ends in a space before another", [added("m "), added("z")]],
+  ["CR-only line ends before a line that starts as a header", [added("cr.txt", "x\rdiff --git a/q b/q\ry")]],
+  ["U+2028 before text that starts as a header", [added("ls.txt", "x\u2028diff --git a/q b/q")]], ["Hangul and an inner space", [added("가 나.txt")]],
+];
+function setupOdd(t, script, files) {
+  const s = { ...setup(t), script };
+  for (const f of files) fs.writeFileSync(path.join(s.wt, f.name), f.line + "\n");
+  git(s.wt, "add", "."); git(s.wt, "commit", "-qm", "odd files");
+  s.data.head = git(s.wt, "rev-parse", "--short", "HEAD").trim();
+  s.data.files.push(...files.map(f => ({ path: f.name, added: 1, removed: 0 })));
+  return s;
+}
+for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
+  for (const [what, files] of ODD) test(`${channel}: walkcheck takes a file by its name on disk and shows all its lines: ${what}`, t => {
+    const s = setupOdd(t, script, files), r = walkcheck(s, s.data);
+    assert.strictEqual(r.out, "ok\n");
+    assert.deepStrictEqual(diffFiles(r.diff).filter(f => !["app.js", "lib.js"].includes(f.path)), files.map(f => f.diff));
+  });
+
+  test(`${channel}: walkcheck refuses a name as git quotes it`, t => {
+    const s = setupOdd(t, script, [added('a"b.txt')]);
+    s.data.files[2].path = '"a\\"b.txt"';
+    assert.strictEqual(walkcheck(s, s.data).out, 'files: a"b.txt changed (+1 −0) but is not listed\nfiles: "a\\"b.txt" is listed but did not change\n');
+  });
+
+  // git shows a file that became a link as two patches, the file removed and the link added, and counts it in one row.
+  test(`${channel}: walkcheck shows a file that became a link, and the file after it, each under its own name`, t => {
+    const s = { ...setup(t), script };
+    fs.rmSync(path.join(s.wt, "app.js")); fs.symlinkSync("lib.js", path.join(s.wt, "app.js"));
+    git(s.wt, "add", "."); git(s.wt, "commit", "-qm", "a link");
+    Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", flow: [], guide: [], files: [{ path: "app.js", added: 1, removed: 2 }, { path: "lib.js", added: 1, removed: 0 }] });
+    const r = walkcheck(s, s.data);
+    assert.strictEqual(r.out, "ok\n");
+    assert.deepStrictEqual(diffFiles(r.diff).map(f => [f.path, f.lines[0]]), [["app.js", "@@ -1,2 +0,0 @@"], ["app.js", "@@ -0,0 +1 @@"], ["lib.js", "@@ -0,0 +1 @@"]]);
+  });
+
+  test(`${channel}: walkcheck says it cannot check when git's patches and its counts name different files`, t => {
+    const s = { ...setup(t), script }, bin = path.join(s.root, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\nPATH="$REAL_PATH" git "$@" || exit\ncase " $* " in *" --unified=3 "*) echo "diff --git a/ghost b/ghost";; esac\n`, { mode: 0o755 });
+    assertCannotCheck(walkcheck(s, s.data, "origin/main", { PATH: bin + path.delimiter + env.PATH, REAL_PATH: env.PATH }), /3 files in the patch and 2 in the counts/);
+  });
+}
