@@ -88,8 +88,8 @@ test("the ticket that comes back after a to-do carries the next drawing, however
 });
 
 const SAY = {
-  en: { how: "The hub carries on with the work. It calls you here when it needs a decision or an approval.", t: ["Go get a coffee", "Put a record on", "Have a good stretch", "Take a long soak", "Go for a run", "Laze about like a cat", "Time for a chat"] },
-  ko: { how: "일은 허브가 이어 갑니다. 결정이나 승인이 필요해지면 여기로 부를게요.", t: ["커피 한 잔 하고 오세요", "한 곡 틀어 두셔도 됩니다", "기지개 한번 켜고 오세요", "느긋하게 몸을 풀어 두세요", "한 바퀴 뛰고 와도 됩니다", "고양이처럼 늘어져도 좋습니다", "수다 떨 시간이 났습니다"] } };
+  en: { how: "The hub works on by itself, so rest easy. The moment it needs a decision or an approval, it calls you right here.", t: ["Go get a coffee", "Put a record on", "Have a good stretch", "Take a long soak", "Go for a run", "Laze about like a cat", "Time for a chat"] },
+  ko: { how: "허브가 알아서 일을 진행하고 있으니 마음 편히 계세요. 결정이나 승인이 필요해지면 바로 여기서 부르겠습니다.", t: ["커피 한 잔 하고 오세요", "한 곡 틀어 두셔도 됩니다", "기지개 한번 켜고 오세요", "느긋하게 몸을 풀어 두세요", "한 바퀴 뛰고 와도 됩니다", "고양이처럼 늘어져도 좋습니다", "수다 떨 시간이 났습니다"] } };
 
 test("each drawing has a line of its own, in both locales, and a run that is over keeps the plain one", async () => {
   for (const lang of ["en", "ko"]) for (let n = 0; n < 7; n++) {

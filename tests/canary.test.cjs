@@ -400,7 +400,7 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   // experiment idle-art has a line for each of its drawings: tests/canary-idle-art.test.cjs reads them.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub carries on[ .]/);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub (?:carries on\.|works on by itself,)/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
