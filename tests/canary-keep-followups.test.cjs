@@ -39,8 +39,11 @@ test("the preview's hub sends the worker no finding that did not block: not afte
   assert.match(page, /^7\. \*\*Only the walkthrough\.\*\*/);
   assert.ok(page.includes("Of the findings, `FIX-DOC` carries only the page's blocking ones (step 3)"), "step 7");
   assert.ok(page.includes("the `FIX-DOC` names its SHA"), "step 7 still names a held rebase");
+  // The step ends with "write each finding's `fix`": said of a kept finding too, the page would show it as handled.
+  assert.ok(page.includes("Once the page is right, the `fix` you write is that of each blocking finding: what you checked. A non-blocking finding of the same round keeps its `fix` empty (step 3)"), "step 7: whose fix the hub writes");
   // Each is a bullet of its own, so no long line of the steps grows by it.
-  for (const first of ["   - Either way the non-blocking findings are follow-ups", "   - Of the findings, the message carries only the blocking ones", "   - Of the findings, `FIX-DOC` carries only the page's blocking ones"]) {
+  for (const first of ["   - Either way the non-blocking findings are follow-ups", "   - Of the findings, the message carries only the blocking ones", "   - Of the findings, `FIX-DOC` carries only the page's blocking ones",
+    "   - Once the page is right, the `fix` you write is that of each blocking finding"]) {
     const line = RULES.split("\n").find(l => l.startsWith(first));
     assert.ok(line && line.length < 900, `a bullet of its own: ${first}`);
   }

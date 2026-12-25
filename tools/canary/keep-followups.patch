@@ -1,5 +1,5 @@
 diff --git a/skills/hub/references/review.md b/skills/hub/references/review.md
-index 15f4c8c..726c64c 100644
+index 15f4c8c..e6221e5 100644
 --- a/skills/hub/references/review.md
 +++ b/skills/hub/references/review.md
 @@ -62,4 +62,6 @@ A reviewer that answers with the whole answer could not write the file (a sandbo
@@ -9,9 +9,10 @@ index 15f4c8c..726c64c 100644
     - A held rebase goes out in the same message, after `$body` ([merging.md](merging.md), "A held rebase"). After a resume or a compaction, look first whether it has gone out: [dashboard.md](dashboard.md), "Cut off between 2 and 3".
 +   - Of the findings, the message carries only the blocking ones. Add no non-blocking finding to it and send none after it, though the worker is changing the code anyway: they are follow-ups (step 3).
  5. You may overrule a finding you judge wrong on technical grounds: log why, add it to the item's `overruled` ("<finding> — <why>"), write the reason into that finding's `fix`, and say it in a PR comment once the PR exists. The walkthrough page and the merge approval message show it, so the developer sees what you set aside. A finding that is really a product question goes to the developer; at `high`, decide it by your recommendation and record it as a decision taken alone. The answer then decides the finding: one it upholds goes to the worker (step 4), and you `send` the worker the answer after it; one it sets aside is overruled as this step says. At `high` your answer never sets aside a severe finding (reviewer.md, "What blocks"): it goes to the worker (step 4), and once step 6 applies, a severe one that blocks again sets the item `blocked`.
-@@ -72 +74,2 @@ A reviewer that answers with the whole answer could not write the file (a sandbo
+@@ -72 +74,3 @@ A reviewer that answers with the whole answer could not write the file (a sandbo
     - A held rebase stays held, and the `FIX-DOC` names its SHA ("Changed-lines hash").
 +   - Of the findings, `FIX-DOC` carries only the page's blocking ones (step 3). A non-blocking finding sent with it has the worker change code: the head moves, and the round this step saves comes after all.
++   - Once the page is right, the `fix` you write is that of each blocking finding: what you checked. A non-blocking finding of the same round keeps its `fix` empty (step 3): with one written, the page shows it as handled, and nobody handled it.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
 index b21cefc..9b6af70 100644
 --- a/skills/hub/references/walkthrough.md
