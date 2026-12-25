@@ -33,7 +33,9 @@ async function hub(t, s) {
   t.after(async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
     await until("the sync to exit before cleanup", () => kid.exitCode !== null || kid.signalCode !== null);
-    fs.rmSync(top, { recursive: true, force: true });
+    // A gh the sync had started may still write its call here. A failed removal would skip the hooks after this one, and with
+    // them the end of a test's second sync, which keeps the run from ending.
+    fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   const live = () => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); } catch { return null; } };
   await until("live.js to offer answers", () => Array.isArray(live()?.answers) && live().walk);
@@ -63,7 +65,7 @@ async function open(h, { files, page = read(CANARY, "templates/dashboard.html") 
   await settle();
   const row = id => app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.startsWith(`<span class="stub"><b>${id}</b>`)) || "";
   const buttons = id => [...row(id).matchAll(/<button type="button" class="opt ([a-z]*)" data-ans="(\d+)" data-opt="(\d+)"[^>]*><span>([^<]*)<\/span>/g)].map(m => ({ cls: m[1], ans: m[2], opt: m[3], text: m[4] }));
-  return { row, buttons, type: (ans, value) => { for (const fn of on.input) fn({ type: "input", target: { closest: q => q === "form.say[data-ans]" ? { dataset: { ans }, elements: { t: { value } } } : null } }); }, drafts: () => vm.runInContext("Object.keys(DRAFT).length", ctx), press: (ans, opt) => { for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans, opt }, classList: { add() {} }, closest: () => null } : null } }); return settle(); }, html: () => app.innerHTML, cycle: () => { for (const fn of ticks) fn(); return settle(); },
+  return { row, buttons, type: (ans, value) => { for (const fn of on.input) fn({ type: "input", target: { closest: q => q === "form.say[data-ans]" ? { dataset: { ans }, elements: { t: { value } } } : null } }); }, drafts: () => vm.runInContext("Object.keys(DRAFT).length", ctx), press: (ans, opt) => { const b = { dataset: { ans, opt }, classList: { add() {} }, closest: () => null }; for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? b : null } }); return settle().then(() => b); }, html: () => app.innerHTML, cycle: () => { for (const fn of ticks) fn(); return settle(); },
     click: (id, k) => { const b = buttons(id)[k]; for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans: b.ans, opt: b.opt }, classList: { add() {} }, closest: () => null } : null } }); return settle(); } };
 }
 
@@ -161,7 +163,8 @@ test("what stands in the field goes with not yet and explain, and stays when the
   for (const [k, kind, text] of [[1, "note", "Wait for QA"], [2, "note", "Wait for QA"], [0, "merge", undefined]]) {
     const h = await hub(t, both()), page = await open(h), all = [...page.row("N3").matchAll(/data-ans="(\d+)" data-opt="(\d+)"/g)];
     page.type(all[k][1], "  Wait for QA ");
-    await page.press(all[k][1], all[k][2]);
+    const pressed = await page.press(all[k][1], all[k][2]);
+    assert.strictEqual(pressed.disabled, true, "the button they pressed is off while its answer is on its way");
     const [a] = await until("the answer", () => { const f = h.feedback(); return f.length && f; });
     assert.deepStrictEqual([a.kind, a.text], [kind, text]);
     assert.strictEqual(page.drafts(), kind === "merge" ? 1 : 0);

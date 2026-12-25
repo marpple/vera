@@ -11,7 +11,7 @@ index c0bad4e..0e3a87e 100644
 +- **A note beside an approval.** For an approval that is also in Plannotator, a `no` and a `text` that objects, asks for a change or asks to wait are the chat message that beats Approve ([approvals.md](approvals.md)): run `approval.cjs read` first, `void` a decision that says `approved`, and end a page that is still open only for a change they ask for. An `explain` or a question leaves the page as it is. An approval sent from the walkthrough page (`proceed`) can be listed beside a note, and not in order of time: the later `at` holds.
  - **The dashboard first.** As for every answer ([dashboard.md](dashboard.md), "When an answer arrives"): the check below, then the `state.js` edit, then the reply, the merge, or the workers it sets off. That edit closes the to-do, so its row leaves the page and a later `--feedback` no longer lists the answer: from then on `state.js` is the record.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index be5f5c1..729a05e 100644
+index be5f5c1..cc2317a 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -299,2 +299,3 @@ ol.todo.todo .opts > button.opt { --k: #8b8d84; --kt: var(--text-2); } ol.todo.t
@@ -23,14 +23,13 @@ index be5f5c1..729a05e 100644
 +L10N.ko.ansNo = { walk: "아직 승인 안 함", merge: "아직 병합 안 함", need: "지금은 못 함" }; L10N.en.ansNo = { walk: "Do not approve yet", merge: "Do not merge yet", need: "Cannot do it now" };
 +L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.ansAsk = "Not sure. Explain it more simply"; L10N.ko.ansSayWhy = "이유나 질문 적기"; L10N.en.ansSayWhy = "Say why, or ask";
  // What a to-do asks for, as the class that colours its stub. The card of a hub that does not answer is a problem too.
-@@ -1288,5 +1291,14 @@ function render() {
+@@ -1288,5 +1291,13 @@ function render() {
      if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
 +    // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
 +    // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
 +    if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
 +      const no = T.ansNo[kind], ask = T.ansExplain || T.ansAsk;
-+      const said = () => (DRAFT[key] || "").trim() || undefined; // what stands in the field goes with either of the two
-+      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no", get text() { return said(); } } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true, get text() { return said(); } } }];
++      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
 +      say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
 +    }
      // An answer that is out counts for what it answered: another question can come back under the same id.
@@ -39,7 +38,12 @@ index be5f5c1..729a05e 100644
 +    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
 +    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] + (note.text ? `: ${note.text}` : "") } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
      const sent = live || mine;
-@@ -1827,3 +1839,3 @@ async function sendAnswer(n, body, label, el) {
+@@ -1824,6 +1835,7 @@ async function sendAnswer(n, body, label, el) {
+     const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+-      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...body }) });
++      // What stands in the field goes with a note's button; body itself keeps only what tells the pressed button from the field.
++      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...(a.extra.kind === "note" && !body.kind && (DRAFT[a.key] || "").trim() ? { text: DRAFT[a.key].trim() } : {}), ...body }) });
+     if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
      // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
 -    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; delete DRAFT[a.key]; }
 +    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if (!body.kind) delete DRAFT[a.key]; } // an approval does not carry what stands in the field beside it: that stays
