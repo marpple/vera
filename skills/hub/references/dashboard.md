@@ -21,7 +21,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 | Checkpoint table: a row per PR with one column per checkpoint, linked to the walkthrough and the PR | `phases` | nothing more |
 | What was decided, and the log under its own heading: the newest 5 of each, the rest behind a button. What you are still checking (`watching`) always shows. The page takes the last decision in the array as the newest, so add each new one at the end | answered `decisions`, `log` | `answer`, `log` |
 
-When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. Neither needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
+When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. When Orca does not answer `orca worktree ps`, what the workers did last stays, and none counts as running, stopped, or long on one step because of it. None of these needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
 
 **What moves.** The dot of an agent's line and the reached checkpoint of a card say the same thing, from `status`, `hold`, `askId`, `waiting`, and `live.js`:
 

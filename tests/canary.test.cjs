@@ -55,6 +55,13 @@ test("nothing that Stable ships names Canary", () => {
   assert.deepEqual(found, []);
 });
 
+// And the other way: a sentence of Canary that names Stable's folder beside its own sends the hub to a place that is not there.
+test("nothing that Canary ships names the hub folder of Stable", () => {
+  const files = ["canary/skills/hub", "canary/hooks"].flatMap(dir => fs.readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })).filter(e => e.isFile()).map(e => path.relative(root, path.join(e.parentPath, e.name)));
+  assert.ok(files.includes("canary/skills/hub/references/staging.md") && files.includes("canary/hooks/hooks.json"), "it reads both trees");
+  assert.deepEqual(files.flatMap(file => [...read(file).matchAll(/.{0,40}_hub(?!-canary).{0,40}/g)].map(m => `${file}: ${m[0]}`)), []);
+});
+
 const quiet = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [], ask: "",
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "A", title: "Title A", status: "merged", phases: 8, pr: 1 }, { id: "B", title: "Title B", status: "active", phases: 2 }] }], ...o });
 
@@ -574,6 +581,7 @@ const cases = () => [
   ["held", { status: "pr", hold: "until Friday" }, idle, "rest"], ["held while its worker runs", { hold: "until Friday" }, works, "rest"], ["held with an open ask", { hold: "until Friday", askId: "msg_1" }, works, "rest"], ["blocked", { status: "blocked" }, idle, "rest"],
   ["stopped for 14 minutes", {}, { ...idle, at: before(14) }, "rest"], ["stopped after a status the hub has not read", {}, { ...idle, at: before(14) }, "rest", "", unread({ type: "status" })], ["no reading of the worker", {}, undefined, "rest"],
   ["a prompt", {}, { ...works, wait: "Allow push?" }, "", ""], ["a stale sync", {}, works, "rest", "", { at: before(20) }], ["a stale sync, CI running", { pr: 7 }, works, "rest", "", { ...ci("pending"), at: before(20) }], ["a stale sync, PR open", { status: "pr" }, works, "wait", "wait", { at: before(20) }], ["a stale sync, an open ask", { askId: "msg_1" }, works, "wait", "wait", { at: before(20) }],
+  ["an old reading of a worker", {}, works, "rest", "", { workersStale: true }], ["an old reading, CI running", { pr: 7 }, works, "wait", "wait", { ...ci("pending"), workersStale: true }],
 ];
 const drawCase = ([, item, worker, , , live], lang) => drawPage(quiet({ lang, workers: [{ item: "N1", tone: ["pr", "ready", "walk"].includes(item.status) ? "support" : "active", state: "At it" }],
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Rows", status: "active", phases: 5, ...item }] }] }), { at: before(0), workers: worker ? { N1: worker } : {}, prs: {}, ...live });
@@ -610,6 +618,21 @@ both("the reached checkpoint of a card on the dashboard pings while the item mov
   assert.match(page, /:is\(\.wn-dot, \.rail i\)\.wait::after \{ animation-duration: 3\.2s; \}/);
   for (const x of [".wn-dot::after", ".rail i::after"]) assert.ok(less.includes(x), `${x} moves for who asked for less motion`);
   assert.doesNotMatch(page, /\.rail i\.on:last-child|\.wn-dot\.live/, "no ring, and no second rule for the dot");
+});
+
+// While orca worktree ps fails, the sync keeps the last reading of the workers under a fresh time and marks it (workersStale).
+both("the dashboard takes no worker for working, or for stopped, from a reading that orca worktree ps no longer renews", async () => {
+  const page = (worker, live, tone = "active") => drawPage(quiet({ autonomy: "high", workers: [{ item: "N1", tone, state: "At it" }], lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Rows", status: "active", phases: 5 }] }] }),
+    { at: before(0), stateAt: before(40), workers: { N1: worker }, prs: {}, ...live }), old = { workersStale: true };
+  const quietHub = "A worker is at work and the hub has not written its state", long = { ...works, at: before(40) }, stopped = { ...idle, at: before(14) };
+  for (const [what, worker, said] of [["the same step", long, "Same step for 40 min"], ["a quiet hub", long, quietHub], ["a stopped worker", stopped, "Worker stopped 14 min"]]) {
+    assert.ok((await page(worker, {})).includes(said), `${what}: said of a new reading`);
+    assert.ok(!(await page(worker, old)).includes(said), `${what}: not of an old one`);
+  }
+  assert.match(await page(long, old), /<span class="wn-age">40 min ago</, "its age stays");
+  assert.match(await page({ ...works, say: "Starts over" }, {}, "support"), /<span class="wn-say">Starts over</, "a resting worker that runs again is at work");
+  assert.match(await page({ ...works, say: "Starts over" }, old, "support"), /<span class="wn-say">At it</, "from an old reading it rests, as state.js says");
+  assert.match(await page({ ...works, wait: "Allow push?" }, old), /Allow push\?/, "a prompt is still a to-do");
 });
 
 both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {

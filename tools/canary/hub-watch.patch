@@ -658,7 +658,7 @@ index 40fe2fd..243b537 100644
 +  // The summary's mark: a dot for each PR item, in rows, as many filled as are merged.
 +  const cols = Math.ceil(Math.sqrt(prs.length)), gap = Math.min(18, 48 / cols), dotAt = (k, n) => (30 + (k - (n - 1) / 2) * gap).toFixed(1);
 +  const dots = prs.length ? `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${prs.map((_, k) => `<circle class="nd${k < merged ? " on" : ""}" cx="${dotAt(k % cols, cols)}" cy="${dotAt(Math.floor(k / cols), Math.ceil(prs.length / cols))}" r="${Math.min(4.2, gap * .26).toFixed(1)}"/>`).join("")}</svg>` : "";
-   const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
+   const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(isWorking);
    const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
 +  // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
 +  // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.

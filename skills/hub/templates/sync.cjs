@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Live sync for the hub dashboard. Copied into the hub folder; never edited there.
    Every cycle (15 s after the previous one started, never overlapping) it runs, in parallel:
-   - `orca worktree ps --agent-wait` (what each worker is doing, prompt waits),
+   - `orca worktree ps --agent-wait` (what each worker is doing, prompt waits); while it fails, its last answer stays, marked workersStale,
    - `orca orchestration worker-list`, `task-list`, and `inbox` for the hub's Run, so it sees workers the hub has not
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
    - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
@@ -1081,7 +1081,7 @@ async function syncOnce(withGh) {
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
-  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
+  prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
   return S;

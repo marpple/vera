@@ -329,6 +329,12 @@ test("a row says the worker's sentence, command and age beside its dot, and its 
   }
 });
 
+test("a worker on the HUB card does not run, or stay on one step, from a reading that orca worktree ps no longer renews", async () => {
+  const row = async o => (await draw({ workers: [worker("N1", "active")], lanes: [{ name: "Lane", items: [item("N1", "active")] }] }, { ...session("working"), discovered: {}, workers: { N1: { state: "working", at: ago(40), say: "Writes the test" } }, ...o })).match(/<span class="wn-dot (\w+)"[^>]*>.*?<span class="wn-say">(.*?)<\/span>.*?<span class="wn-age">(.*?)<\/span>/).slice(1);
+  assert.deepEqual(await row({}), ["run", "Writes the test", "Same step for 40 min"]);
+  assert.deepEqual(await row({ workersStale: true }), ["rest", "Writes the test", "40 min ago"]);
+});
+
 test("a row names its item's work in short and under it what happens now: the hub's own sentence while the item is in review", async () => {
   const said = async (items, live = {}, lang = "en", workers = items.map(i => worker(i.id, "active"))) => [...(await draw({ lang, workers, lanes: [lane(...items)] }, { ...session("working"), discovered: {}, ...live })).matchAll(/<div class="wn-text"><span class="wn-dot[^>]*><\/span>(.*?)<span class="wn-tool/g)].map(m => m[1]);
   const row = (title, does) => (title && `<b class="wn-what">${title}</b>`) + `<span class="wn-say">${does}</span>`, N3 = o => ({ ...item("N3", "review"), ...o }), prompt = { workers: { N3: { state: "working", at: ago(1), wait: "Allow push?" } } };
