@@ -125,13 +125,29 @@ for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "cana
     const passed = { hash: item.reviewedDiff, diff: "b.txt", check: "ok: 1 commit, each approved" };
     Object.assign(item, { status: "ready", phases: 7, pr: 2, hold: "until the demo" });
     moves.merged();
-    if (!/\n {3}- Any child in `review` or `walk`, or with a `hold`, with or without a PR: hold its command /.test(stack)) send();
+    if (!/\n {3}- Any child in `review` or `walk`,[^\n]* or with a `hold`, with or without a PR: hold its command /.test(stack)) send();
     assert.deepStrictEqual([git(b, "rev-parse", "HEAD"), item.base], [head, "feat/a"], "its worker gets nothing while the developer holds it");
     assert.deepStrictEqual(state(), passed, "while it is held, against the SHA in the command");
     delete item.hold;
     if (/When the hold is lifted, send it at once/.test(held) && /\n\| They lift a hold \|[^\n]*"A held rebase"/.test(part("dashboard.md", "When an answer arrives"))) send();
     assert.deepStrictEqual([item.pendingRebase, item.base], [undefined, trunk], "once the hold is lifted");
     assert.deepStrictEqual(state(), passed, "after the rebase, against the new base");
+  });
+
+  // At very-low its change waits for its commit in that ask, so no rebase runs yet; and what goes through `reply` takes the ask's id with it (dashboard.md, step 4).
+  if (trunk === "main") test(`${channel}: a child whose worker waits on an ask when its hold is lifted gets its rebase after the reply to that ask, which is not lost`, t => {
+    const { b, item, files, moves, send } = setup(t);
+    Object.assign(item, { status: "active", askId: "msg_1", hold: "until the demo" });
+    fs.writeFileSync(path.join(b, "b.txt"), "b2\n");
+    moves.merged();
+    delete item.hold;
+    const waits = /\n {5}- Its worker waits on another ask \(the item's `askId` is set\): right after your reply to that ask, still in a message of its own, /.test(held), ran = waits || send();
+    if (!waits) delete item.askId;
+    assert.deepStrictEqual([ran, item.askId], [true, "msg_1"], "the command ran, and the ask can still be answered");
+    git(b, "commit", "-qam", "the reply was COMMIT");
+    delete item.askId;
+    assert.ok(send(), "the rebase after the reply");
+    assert.deepStrictEqual([item.base, files()], [trunk, "b.txt"]);
   });
 
   // The hash of protocol rule 6f, as the worker takes it: against the base in its task, until something it was told names another.
@@ -147,7 +163,7 @@ for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "cana
 
   if (trunk === "main") test(`${channel}: a push refused because GitHub's branch moved ahead goes out after the protocol's two commands, and keeps the update`, t => {
     const line = under9.find(l => l.startsWith("   PUSH REFUSED. ")) || "";
-    assert.match(line, /and you rewrote no pushed commit since your last push, the hub or <the developer> updated your branch on GitHub: `git fetch origin && git rebase origin\/<your branch>`, re-verify \(rule 5\), then the same push again\. Never `--force-with-lease` for it: that drops the update\.$/, "a line of its own under rule 9");
+    assert.match(line, /^ {3}PUSH REFUSED\. When git refuses a `git push` to a branch you pushed before, as `non-fast-forward` or `fetch first`, and you rewrote no pushed commit since your last push, the hub or <the developer> updated your branch on GitHub: `git fetch origin && git rebase origin\/<your branch>`, re-verify \(rule 5\), then the same push again\. Never `--force-with-lease` for it: that drops the update\. A first push refused that way means that the branch name is taken on GitHub: push nothing, and `ask` the hub for another name \(rule 8\)\.$/, "a line of its own under rule 9");
     const { main, b } = setup(t), push = () => spawnSync("git", ["push"], { cwd: b, env: { ...env, LC_ALL: "C" }, encoding: "utf8" });
     git(b, "push", "-q", "-u", "origin", "HEAD");
     for (const [word, own] of [["fetch first", false], ["non-fast-forward", true]]) {
