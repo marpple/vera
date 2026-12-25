@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, fakeOrca, fakeGh } = require("./helpers.cjs");
+const { sleep, until, wholeFetch, fakeOrca, fakeGh } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
@@ -75,7 +75,7 @@ async function openPage(h, file, search = "", edit = x => x) {
   const on = {}, ticks = [], el = () => { const kids = {}; return { innerHTML: "", textContent: "", querySelector: q => q === "textarea" || q[0] === "." ? null : kids[q] ||= el(), querySelectorAll: () => [], contains: () => false, append() {}, after() {}, close() {}, showModal() {} }; };
   const parts = { app: el(), reviewDock: el(), composer: el() }, listen = (type, fn) => (on[type] ||= []).push(fn);
   parts.app.querySelector = () => null;
-  const ctx = { console, performance, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), fetch: (...a) => track(fetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
+  const ctx = { console, performance, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), fetch: (...a) => track(wholeFetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
   const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => parts[k] || null, addEventListener: listen,
     head: { appendChild: s => track(sleep(ctx.slow || 0)).then(() => { try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
   Object.assign(ctx, { window: ctx, document });
@@ -203,6 +203,16 @@ test("an answer that is not posted leaves no mark, and its button stays free", a
   await page.click("CODE-N2", button);
   await page.send("CODE-N3", "Rename the helper", form);
   assert.deepStrictEqual([marks(), posts, !!button.disabled], [[], 0, false]);
+});
+
+// What openPage waits for. The page reads why an answer was refused from the body, after the headers: a test that went on in between found the mark still there.
+test("a page under test has its reply only once the body is here", async t => {
+  let sent = false;
+  const server = http.createServer((req, res) => { res.writeHead(409, { "content-type": "application/json" }); res.flushHeaders(); setTimeout(() => { sent = true; res.end(JSON.stringify({ why: "changed" })); }, 300); });
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const r = await wholeFetch(`http://127.0.0.1:${server.address().port}/answer`, { method: "POST", body: "{}" });
+  assert.deepStrictEqual([sent, r.status, r.ok, await r.json()], [true, 409, false, { why: "changed" }]);
 });
 
 // The page marks an answer as on its way until its row is drawn again. A refused one kept the mark when no redraw came, beside controls that were open again.
