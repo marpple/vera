@@ -9,7 +9,7 @@ const path = require("node:path");
 const { GIT_SETTINGS, gitLab } = require("./helpers.cjs");
 
 const refs = (skill) => (f) => fs.readFileSync(path.join(__dirname, "..", skill, "references", f), "utf8");
-const commands = (text) => [...text.matchAll(/`((?:git|test|mv) [^`]+)`/g)].map((m) => m[1]);
+const commands = (text) => [...text.matchAll(/`((?:git|test|mv|node) [^`]+)`/g)].map((m) => m[1]);
 // What each place gives. Where it gives several commands, a test runs each of them whether or not the one before failed:
 // only an && inside a command holds anything back.
 function given(skill) {
@@ -23,15 +23,16 @@ function given(skill) {
     aside: four.find((c) => c.includes("<files>")), back: four.find((c) => /^git (apply|stash pop)/.test(c)),
     split: fourteen.filter((c) => c.includes("--cached --binary") || c.startsWith("git apply -R")),
     status: three[0], leftover: three.find((c) => c.includes("--cached --binary")), older: three.find((c) => c.startsWith("mv ")),
-    inside: three.find((c) => c.includes(" submodule ")),
+    inside: three.find((c) => c.includes("/scripts/nested.cjs ")),
+    loose: three.find((c) => c.includes(" rev-list ")), keep: three.find((c) => c.includes(" branch ")),
   };
 }
 const { text, ...cmd } = given("skills/hub");
 // Runs a command of the text with its <slots> filled in.
-const runIn = (lab, files = "app.txt book.nb end.txt gone.txt logo.bin run.sh src", dir = lab.wt, branch = "feat-a") => (command) => {
+const runIn = (lab, files = "app.txt book.nb end.txt gone.txt logo.bin run.sh src", dir = lab.wt, branch = "feat-a", skill = "skills/hub") => (command) => {
   const slots = { path: dir, files, patch: `${lab.hub}/handoff/feat-next.patch`, aside: `${lab.hub}/handoff/${branch}-aside-1.patch`,
-    hub: lab.hub, "branch-slug": branch, n: 1 };
-  return lab.sh(command.replace(/<([^<>]+)>/g, (slot, name) => slots[name] || assert.fail(`${command}: no value for ${slot}`)), dir);
+    hub: lab.hub, "branch-slug": branch, branch, n: 1, "skill folder": path.join(__dirname, "..", skill) };
+  return lab.sh(command.replace(/^node /, `"${process.execPath}" `).replace(/<([^<>]+)>/g, (slot, name) => slots[name] || assert.fail(`${command}: no value for ${slot}`)), dir);
 };
 const clear = (lab) => lab.sh("git reset -q --hard HEAD && git clean -fdxq");
 const back = (lab, run) => run(cmd.back);
@@ -182,8 +183,120 @@ test("the cleanup stops before it deletes files inside a submodule or a nested r
   nested.sh("git init -q && git add -A && git commit -qm a", path.join(nested.wt, "nested"));
   assert.strictEqual(runIn(nested)(cmd.leftover).code, 0);
   assert.match(fs.readFileSync(path.join(nested.hub, "handoff/feat-next.patch"), "utf8"), /^\+Subproject commit /m);
-  assert.match(text.cleanup, /Also when there was nothing to save[^.]* `git -C <path> submodule [^\n]* Stop before step 4[^.]* `Subproject commit`[^.]* `M` in the second column/);
+  assert.match(text.cleanup, /Also when there was nothing to save, run `node <skill folder>\/scripts\/nested\.cjs <path>`[^\n]* Stop before step 4[^.]* `Subproject commit`[^.]* `M` in the second column/);
 });
+
+// Step 3 of the cleanup as the text gives it, in the worktree dir: what the hub does next. A command the text does not give is not run.
+function stepThree(lab, dir, skill) {
+  const c = given(skill), run = runIn(lab, "", dir, "feat-a", skill), dirty = run(c.status).out !== "";
+  const inside = dirty && run(c.leftover).code !== 0 ? null : run(c.inside);
+  if (!inside || inside.code !== 0 || inside.out !== "" || /^.M /m.test(run(c.status).out)) return "stop";
+  const loose = c.loose ? run(c.loose) : { code: 0, out: "" };
+  if (loose.code !== 0 || (loose.out !== "" && run(c.keep).code !== 0)) return "stop";
+  return dirty ? "go on, with --force" : "go on";
+}
+const CHANNELS = ["skills/hub", "canary/skills/hub"];
+// A linked worktree of the lab's repo on the branch feat-a, as a worker has it.
+const linked = (lab) => { const dir = path.join(lab.root, "linked"); lab.sh(`git worktree add -q -b feat-a ${dir}`); return dir; };
+const heads = (lab, commit) => lab.sh(`git for-each-ref --format='%(refname:short)' --contains ${commit} refs/heads`).out.split("\n").filter(Boolean);
+
+// A worktree that a rebase onto main stopped: at its first conflict; after that one's resolution was committed; or, "continued", at the second conflict.
+function stopped(t, how) {
+  const lab = gitLab(t), dir = linked(lab), both = (word, where) => {
+    for (const f of ["app.txt", "other.txt"]) { lab.write({ [f]: `${word}\n` }, where); lab.sh(`git commit -qam "${word} ${f}"`, where); }
+  };
+  both("feature", dir);
+  both("main", lab.wt);
+  assert.notStrictEqual(lab.sh("git rebase main", dir).code, 0, "the rebase stops");
+  if (how === "first") return { lab, dir, head: lab.sh("git rev-parse HEAD", dir).out.trim() };
+  lab.write({ "app.txt": "resolved\n" }, dir);
+  lab.sh("git add app.txt && git -c core.editor=true commit -q", dir);
+  if (how === "continued") assert.notStrictEqual(lab.sh("git rebase --continue", dir).code, 0, "it stops again");
+  const head = lab.sh("git rev-parse HEAD", dir).out.trim();
+  assert.strictEqual(lab.sh(`git show ${head}:app.txt`).out, "resolved\n");
+  assert.deepStrictEqual(heads(lab, head), [], "the resolution is on no branch");
+  return { lab, dir, head };
+}
+
+for (const skill of CHANNELS) {
+  for (const [how, name, next] of [["continued", "at its second conflict", "go on, with --force"], ["committed", "after its resolution was committed", "go on"]])
+    test(`the cleanup of a worktree a rebase stopped ${name} keeps the resolution on a branch (${skill})`, (t) => {
+      const { lab, dir, head } = stopped(t, how);
+      assert.strictEqual(stepThree(lab, dir, skill), next);
+      assert.strictEqual(lab.sh(`git worktree remove ${next === "go on" ? "" : "--force"} ${dir}`).code, 0);
+      lab.sh("git branch -D feat-a"); // step 5 for a merged pull request
+      assert.deepStrictEqual(heads(lab, head), ["feat-a-detached-1"]);
+      lab.sh("git checkout -q --detach && git commit -q --allow-empty -m later");
+      assert.strictEqual(stepThree(lab, lab.wt, skill), "stop", "a name that is taken is refused");
+      assert.strictEqual(lab.sh("git rev-parse feat-a-detached-1").out.trim(), head, "and keeps its commits");
+    });
+
+  test(`the cleanup keeps no branch for a worktree whose commits are all on one (${skill})`, (t) => {
+    const { lab, dir } = stopped(t, "first");
+    assert.strictEqual(stepThree(lab, dir, skill), "go on, with --force", "stopped before it committed anything");
+    lab.sh("git rebase --abort", dir);
+    assert.strictEqual(stepThree(lab, dir, skill), "go on", "on its branch");
+    assert.deepStrictEqual(heads(lab, "main~2"), ["feat-a", "main"]);
+  });
+
+  test(`the cleanup goes on past a gitlink .gitmodules does not name, and stops for what only a nested repo holds (${skill})`, (t) => {
+    const lab = gitLab(t), wrong = [], nested = path.join(lab.wt, "nested"), submodule = "git -c protocol.file.allow=always submodule --quiet update --init --recursive vendor";
+    assert.strictEqual(stepThree(lab, linked(lab), skill), "go on", "a plain repo");
+    lab.vendor(); // comes after the stray gitlink in the index
+    lab.write({ "a.txt": "a\n" }, nested);
+    lab.sh("git init -q -b main && git add -A && git commit -qm a", nested);
+    lab.sh("git add nested && git commit -qm stray");
+    assert.match(lab.sh("git ls-files -s nested vendor").out, /^160000 .*\tnested\n160000 .*\tvendor\n$/);
+    const clone = `git clone -q ${nested} nested`, own = "git -C nested commit -q --allow-empty -m own && git commit -qam own";
+    for (const [name, work, next] of [
+      ["both folders empty", "true", "go on"],
+      ["no folder, in a sparse checkout", "git update-index --skip-worktree nested && rmdir nested", "go on"],
+      ["a clean nested repo whose commits are on its remote", clone, "go on"],
+      ["a new file in the nested repo", `${clone} && echo x > nested/new.txt`, "stop"],
+      ["a commit only the nested repo holds, recorded in the branch", `${clone} && ${own}`, "stop"],
+      ["a stash in the nested repo", `${clone} && echo x > nested/a.txt && git -C nested stash -q`, "stop"],
+      ["a nested repo git cannot read", "echo 'gitdir: gone' > nested/.git", "stop"],
+      ["a file in the folder of the gitlink, which is no repo", "echo x > nested/new.txt", "stop"],
+      ["a clean submodule", submodule, "go on"],
+      ["a changed file in the submodule after the stray gitlink", `${submodule} && echo x > vendor/file.txt`, "stop"],
+      ["a new file in a submodule of that submodule", `${submodule} && echo x > vendor/inner/new.txt`, "stop"],
+      ["a file in the folder of a submodule of that submodule, not initialised", `${submodule.replace(" --recursive", "")} && echo x > vendor/inner/new.txt`, "stop"],
+    ]) {
+      lab.use("no setting");
+      lab.sh("git worktree remove --force ../linked; git branch -D feat-a; rm -f ../hub/handoff/*");
+      const dir = linked(lab), made = lab.sh(work, dir);
+      assert.strictEqual(made.code, 0, `${name}: ${made.err}`);
+      lab.use("status.showUntrackedFiles=no");
+      const did = stepThree(lab, dir, skill);
+      if (did !== next) wrong.push(`${name}: ${did}`);
+    }
+    assert.deepStrictEqual(wrong, []);
+  });
+
+  test(`the cleanup stops for a file in the folder of a submodule that is not initialised (${skill})`, (t) => {
+    const lab = gitLab(t);
+    lab.vendor();
+    const dir = linked(lab);
+    assert.strictEqual(stepThree(lab, dir, skill), "go on", "its folder is empty");
+    lab.write({ "vendor/new.txt": "x\n" }, dir);
+    assert.strictEqual(stepThree(lab, dir, skill), "stop");
+    const { inside } = given(skill), run = runIn(lab, "", dir, "feat-a", skill), gone = run(inside.replace("<path>", "gone"));
+    assert.strictEqual(run(inside).out, "left: vendor: no repo, but it holds new.txt\n", "not what git says of the worktree around it");
+    assert.match(`${gone.code} ${gone.err}`, /^2 cannot check: /, "a worktree it cannot read is no worktree with nothing left");
+  });
+
+  test(`the cleanup says when a clean worktree with a submodule is removed with --force (${skill})`, (t) => {
+    const lab = gitLab(t);
+    lab.vendor();
+    const dir = linked(lab);
+    lab.sh("git -c protocol.file.allow=always submodule --quiet update --init", dir);
+    assert.strictEqual(stepThree(lab, dir, skill), "go on");
+    const refused = lab.sh(`git worktree remove ${dir}`).err.trim().replace("fatal: ", "");
+    const four = refs(skill)("cleanup.md").match(/^4\. \*\*Worktree\.\*\* [\s\S]*?(?=^5\. )/m)[0];
+    assert.ok(four.includes(`\`${refused}\``), `step 4 names git's refusal: ${refused}`);
+    assert.strictEqual(lab.sh(`git worktree remove --force ${dir}`).code, 0);
+  });
+}
 
 test("the leftover patch of the cleanup gives back the identical tree under any git setting", (t) => {
   assert.deepStrictEqual(lost(t, (lab, run) => { run(cmd.leftover); clear(lab); }, next), []);
