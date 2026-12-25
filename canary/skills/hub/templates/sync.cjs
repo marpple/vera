@@ -1224,6 +1224,8 @@ const optionsOf = d => {
 // The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
 // item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// What a page shows of a blocked item, or of a merge, beside its title: the item's `ext`, as a short hash. The same words as the two pages' extHash.
+const extHash = i => { const t = JSON.stringify(i.ext || null); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
 const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
@@ -1252,6 +1254,8 @@ function staleWhy(s, a, t) {
   if (a.kind === "decision" && !sameChange(a, t.d)) return "the change that waits for its commit is another one";
   if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
+  // One stored before the pages sent the hash has none, and is read as it was.
+  if (["merge", "blocked"].includes(a.kind) && a.extHash != null && a.extHash !== extHash(t.i)) return "the item's ext, which the page showed, changed";
   return "";
 }
 const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));
@@ -1413,6 +1417,9 @@ function answerRequest(req, res) {
         if (b.ref === "PLAN") { if (b.plan !== planOf(s)) return end(409, { why: "changed" }); a.plan = b.plan; } // the plan the page showed is the one state.js holds now
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
+        if (b.extHash == null) return end(400, { why: "old" }); // as above
+        if (b.extHash !== extHash(t.i)) return end(409, { why: "changed" }); // they answered another reason
+        a.extHash = b.extHash;
         a.text = text;
       } else if (b.kind === "update") {
         // Only the version this sync read from the repository itself: the page names it, and never a command to run.
@@ -1430,9 +1437,11 @@ function answerRequest(req, res) {
         if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
         Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
       } else if (b.kind === "merge") {
-        // The head the page showed must be the one state.js holds now; the hub checks the PR itself before it merges.
+        // The head, the PR and what the merge sets off, as the page showed them, must be what state.js holds now; the hub checks the PR itself before it merges.
         if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
-        Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null });
+        if (b.extHash == null) return end(400, { why: "old" }); // as above
+        if (b.pr !== t.i.pr || b.extHash !== extHash(t.i)) return end(409, { why: "changed" });
+        Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null, extHash: b.extHash });
       }
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
       const tmp = path.join(ANSWERS, a.id);
