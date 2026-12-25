@@ -117,14 +117,13 @@ each("the button has its name in both locales, also when a redraw changes the la
   }
 });
 
-each("the button stands in the free margin or at the corner, under what floats, over nothing at the end of the page, and still for who asked for less motion", file => {
+each("the button stands in the free margin or at the corner, under what floats, and still for who asked for less motion; the page keeps no room for it", file => {
   const css = cssOf(file), own = rule(css, "#toTop"), px = (body, prop) => Number(body.match(new RegExp(`(?:^|[ ;])${prop}: (\\d+)`))[1]);
   assert.match(own, /position: fixed;/);
   assert.match(own, /right: max\(16px, calc\(50% - 668px\)\);/, "beside the 1200 px of the content: 600, a gap of 20, and its own 48");
   assert.deepStrictEqual([px(own, "width"), px(own, "height")], [48, 48]);
-  const room = css.lastIndexOf("main { padding-bottom:");
-  assert.ok(room > css.lastIndexOf("main { padding: "), "no later rule takes the room away");
-  assert.ok(px(css.slice(room).match(/\{([^}]*)\}/)[1], "padding-bottom") >= px(own, "bottom") + 48, "the page ends above the button");
+  // It floats over the end of the page: the page ends where its last section ends, with no band left empty under it.
+  assert.doesNotMatch(css, /main \{ padding-bottom:/);
   for (const over of [".mini", ".sb", ...(file === "walkthrough.html" ? ["#tip"] : [])]) assert.ok(px(own, "z-index") < px(rule(css, over), "z-index"), over);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ #toTop, #toTop \* \{ transform: none !important; transition: none !important; \} \}/);
 });

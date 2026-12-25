@@ -1212,6 +1212,11 @@ function walkRequest(req, res) {
 // for a decision, that they ask the hub to explain it again (explain).
 const ANSWERS = path.join(HUB, "answers");
 const KINDS = ["decision", "walk", "merge", "need", "blocked", "update"];
+// A note on a to-do that has an approval or "done": they say not yet (option "no"), ask the hub to explain it (explain), or
+// write their own words (text). Its ref is "<kind>:<ref>" of that to-do. It is a kind of its own so that nothing that reads
+// a walk, a merge or a need as the approval it is can take a note for one.
+KINDS.push("note");
+const noted = ref => /^(walk|merge|need):([\s\S]+)$/.exec(ref) || [];
 const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
 // Without a row the hub kept for the chat (chat): the page shows no button there.
 const needsOf = s => (Array.isArray(s.needs) ? s.needs : typeof s.needs === "string" && s.needs ? [s.needs] : [])
@@ -1248,6 +1253,7 @@ const levelOf = s => LEVELS.includes(s.autonomy) ? s.autonomy : "low";
 KINDS.push("level");
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
+  if (kind === "note") { const [, about, to] = noted(ref); return about ? todoFor(s, about, to) : null; } // open as long as the to-do it is about
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
   if (kind === "level") return LEVELS.includes(ref) && ref !== level ? {} : null;
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
@@ -1268,6 +1274,8 @@ function todoFor(s, kind, ref) {
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.
 function staleWhy(s, a, t) {
+  if (a.kind === "note") return a.round != null && (a.round !== t.i.walkthrough || a.diff !== t.i.reviewedDiff) ? "the walkthrough round or the reviewed code changed"
+    : a.shownHash != null && a.shownHash !== shownHash(s, "merge", t.i) ? "what the merge row showed changed" : "";
   // Once stale, for good: a level that comes back to the one the page showed does not make an overtaken request theirs again.
   if (a.kind === "level" && (marked(a.id, "stale") || a.from !== levelOf(s))) { mark(a.id, "stale"); return "the level changed after they asked"; }
   if (a.kind === "decision" && a.option != null && !optionsOf(t.d).includes(a.option)) return "the decision's options changed";
@@ -1418,10 +1426,14 @@ function answerRequest(req, res) {
       const s = readState(), app = s.runtime === "claude-app";
       // As POST /walk: an Orca page is a file: tab, whose Origin is "null" or absent; an app page is this server's own.
       if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
-      if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > 2000) return end(400);
+      if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > (b.kind === "note" ? 2010 : 2000)) return end(400);
       const t = todoFor(s, b.kind, b.ref);
       if (!t) return end(409, { why: "gone" });
       const open = openAnswers(s);
+      // A to-do holds one answer at a time, its approval or a note on it: the other waits until the hub handled this one.
+      // An approval sent from the walkthrough page is in the other inbox: beside a note the hub follows the later of the two.
+      const twin = b.kind === "note" ? noted(b.ref).slice(1) : ["note", `${b.kind}:${b.ref}`];
+      if (open.some(a => !a.stale && a.kind === twin[0] && a.ref === twin[1])) return end(409, { why: "sent" });
       // They take back the level they asked for, before the hub read it: the answer goes, and the hub hears nothing of it.
       if (b.kind === "level" && b.cancel === true) {
         const out = open.find(a => a.kind === "level" && a.ref === b.ref);
@@ -1451,6 +1463,16 @@ function answerRequest(req, res) {
         else if (text) a.text = text;
         else return end(400);
         if (b.ref === "PLAN") { if (b.plan !== planOf(s)) return end(409, { why: "changed" }); a.plan = b.plan; } // the plan the page showed is the one state.js holds now
+      } else if (b.kind === "note") {
+        if (b.option != null && b.option !== "no") return end(400);
+        if (b.explain === true) a.explain = true;
+        else if (b.option === "no") a.option = "no";
+        else if (!text) return end(400);
+        if (text) a.text = text; // their own words, alone or with either of the two
+        // As the approval beside it, it counts only for what the row showed: the round and the code, or the merge's hash.
+        const [, about] = noted(b.ref);
+        if (about === "walk") { if (b.round !== t.i.walkthrough || b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" }); Object.assign(a, { round: b.round, diff: b.diff }); }
+        if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
         a.text = text;
@@ -1487,6 +1509,7 @@ function answerRequest(req, res) {
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });
       fs.renameSync(tmp, tmp + ".json");
       for (const old of open) if (old.stale && old.kind === a.kind && (old.ref === a.ref || a.kind === "level")) setAside(old.id); // the new answer replaces the one the to-do changed under
+      for (const old of open) if (old.stale && old.kind === twin[0] && old.ref === twin[1]) setAside(old.id); // and an approval or a note that went stale: it never comes back over the later word
       end(201, { id: a.id });
       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
       wakeHub();

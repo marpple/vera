@@ -85,7 +85,7 @@ async function openPage(h, file, search = "", edit = x => x) {
   vm.runInContext(edit(html.match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
   await settle();
   const fire = (type, sel, target) => { for (const fn of on[type]) fn({ type, preventDefault() {}, target: { closest: q => q === sel ? target : null } }); };
-  const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
+  const row = id => parts.app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
     click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
@@ -1154,8 +1154,9 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
     if (sent.length) return app.innerHTML.match(/<div class="sent" role="status">([^<]*)</)[1];
     return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>(?:<span>)?([^<]*)</g)].filter(m => !m[0].includes('class="opt unsure"')).map(m => m[1]); // the buttons that answer
   };
-  assert.deepStrictEqual(await drawn("en"), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
-  assert.deepStrictEqual(await drawn("ko"), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
+  // Canary's todo-options puts a button that says not yet beside an approval: tests/canary-todo-options.test.cjs.
+  assert.deepStrictEqual((await drawn("en")).filter(w => !/^Do not .* yet$/.test(w)), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
+  assert.deepStrictEqual((await drawn("ko")).filter(w => !/^아직 .* 안 함$/.test(w)), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
   // The answer that was sent reads as the button did.
   const sent = [{ kind: "decision", ref: "CODE-N1", option: "Approve", unit: 1, at: Date.now() }];
   assert.match(await drawn("ko", sent), /승인/); assert.match(await drawn("en", sent), /Approve/);

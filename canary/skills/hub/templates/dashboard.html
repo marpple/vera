@@ -50,7 +50,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .wn-id[data-fail] { padding-bottom: 48px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
 .wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .4rem; } .wn-say { grid-column: 2; } .wn-tool { grid-column: 2; }
 /* the item's title on one line, and under it what happens now */
-.wn-what { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .wn-what + .wn-say { font-size: 13px; color: var(--text-2); }
+.wn-what { min-width: 0; overflow-wrap: anywhere; } .wn-what + .wn-say { font-size: 13px; color: var(--text-2); }
 .wn-row.t-idle .wn-say { color: var(--text-2); } .wn-row.t-bad .wn-say { color: var(--bad); font-weight: 600; } .wn-row.t-bad .wn-dot { background: var(--bad); }
 /* the trunk comes down from the card in the hub's tone, and each branch leaves it at a right angle: grey, yellow to a worker at work, red to one at a prompt */
 .tree { --in: 26px; margin-top: calc(-1 * var(--gap)); padding-left: var(--in); } .tree .wn-h { position: relative; padding: 13px 0 9px; margin: 0; }
@@ -76,8 +76,9 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .tk-body { min-width: 0; padding: 18px clamp(14px, 2.4vw, 22px) 16px; } .tk-foot { min-width: 0; margin-right: 2px; padding: 12px clamp(14px, 2.4vw, 22px) 14px; border-top: 1px dashed var(--perf); font-size: 13px; color: var(--text-2); }
 /* a stub that opens a session shows a corner mark at its bottom left under the pointer and with the focus; what failed stands there until the next draw */
 .opens { position: relative; border: 0; font: inherit; cursor: pointer; } .opens:disabled { cursor: default; } .opens:is(:hover, :focus-visible) { filter: brightness(1.08); } .opens:focus-visible { outline-color: var(--text); }
-.opens::after { content: ""; position: absolute; bottom: 7px; left: 7px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; opacity: 0; transform: translate(3px, -3px); } .opens:is(:hover, :focus-visible, [data-fail])::after { opacity: 1; transform: none; }
-.opens[data-fail]::after { content: attr(data-fail); right: 7px; width: auto; height: auto; border: 0; font: 700 11px/1.2 var(--sans); }
+/* What opens a session shows it with two corners, at its lower left and its upper right, under the pointer or the focus. */
+.opens::after { content: ""; position: absolute; inset: 7px; --c: linear-gradient(currentColor 0 0) no-repeat; background: var(--c) left bottom / 9px 2px, var(--c) left bottom / 2px 9px, var(--c) right top / 9px 2px, var(--c) right top / 2px 9px; opacity: 0; transform: scale(.88); pointer-events: none; } .opens:is(:hover, :focus-visible, [data-fail])::after { opacity: 1; transform: none; }
+.opens[data-fail]::after { content: attr(data-fail); top: auto; background: none; font: 700 11px/1.2 var(--sans); }
 .tk-stub > b { max-width: 100%; white-space: nowrap; } .hb .tk-stub > b { font: bold calc(var(--col) * .5)/1 var(--display); letter-spacing: .01em; } .hb .tk-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; }
 .hb-text { flex: 1 1 26ch; min-width: 0; } .hb-state { font: 800 clamp(20px, 2.6vw, 24px)/1.2 var(--sans); letter-spacing: -.02em; } .hb:is(.s-late, .s-stalled) :is(.hb-state, .hb-time b) { color: var(--tone); }
 .hb-say { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 5px; font-size: 15px; color: var(--text-2); text-wrap: pretty; } .hb-woke { margin-top: 3px; font-size: 13px; color: var(--text-3); }
@@ -176,11 +177,14 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .docs svg { width: 13px; height: 13px; fill: none; stroke: var(--clay); stroke-width: 2.4; } .docs:hover, .docs[aria-expanded="true"] { border-color: var(--clay); }
 .docs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); background: var(--soft); border: 1px solid var(--clay); }
 .docs-list > * { border: solid var(--line); border-width: 0 1px 1px 0; color: var(--text); padding: 9px 13px; font-size: 13px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; } .docs-list a:hover { color: var(--clay); }
-/* overall progress: checkpoints reached over 8 per PR; merged in green, as on the cards, and reached but not merged in yellow, as in the checkpoint table */
-.prog { height: 11px; margin: 10px 3px 0; background: #3a3617; display: flex; transform: skew(-22deg); mask: repeating-linear-gradient(90deg,#000 0 11px,transparent 11px 13px); }
+/* overall progress: checkpoints reached over 8 per PR; merged in green, as on the cards, and reached but not merged in yellow, as in the checkpoint table.
+   It is the bar code on the ticket's lower edge, lit as far as the work went: three rows of bars of their own widths and steps, one over the other, so that no stretch of it looks like the next.
+   It lies over the notch that ends the perforation, so the ticket shows only the half of the notch that is cut into its own edge. */
+:root { --bars: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 5px), repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 7px), repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 11px); }
+.prog { position: relative; z-index: 1; height: 16px; background: #33352f; display: flex; mask: var(--bars); }
 .prog-done { background: var(--good); }
 .prog-move { background: var(--clay); }
-.mprog { display: flex; height: 7px; margin: 0 4px 3px; background: #3a3617; transform: skew(-28deg); mask: repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 12px); }
+.mprog { display: flex; height: 6px; background: #33352f; mask: var(--bars); }
 .mini { position: fixed; z-index: 5; top: 0; left: 0; right: 0; background: var(--card); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); }
 .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
 .mini > .line { display: flex; align-items: center; gap: 14px; height: 58px; max-width: 1200px; margin: 0 auto; padding-right: 20px; }
@@ -250,8 +254,9 @@ ul.items li { padding: 8px 0; font-size: 13px; line-height: 1.5; }
 li.dec { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: baseline; color: var(--text-2); }
 li.dec > div:only-child { grid-column: 1 / -1; } li.dec b { color: var(--text); }
 li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 600; }
-li.logrow { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0 12px; align-items: baseline; color: var(--text-2); }
-li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: center; }
+/* A line of the log is a card as a decision is: its time on the stub, behind the dashed line, and its words beside it. */
+ul.items li.logrow { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; border: 0; background: var(--card); color: var(--text-2); font-size: 14px; } ul.items li.logrow + li { margin-top: 6px; }
+li.logrow time { display: grid; place-items: center; padding: 12px 4px; border-right: 1px dashed var(--perf); font: 12px var(--mono); color: var(--text-2); text-align: center; } li.logrow span { padding: 12px var(--pad); } .unfold > div > ul.items:has(.logrow) { border: 0; padding-top: 6px; }
 /* The development flow: its order as a headline, then a band for each lane with the lane's cards under it. The band stays under the one-line bar while
    its own cards pass, and the next lane's pushes it out. */
 :root { --still: #7d8077; }
@@ -271,10 +276,45 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: cente
 /* the id and the title open the worker's session: they look as they do without one until the pointer is on them. What a press does, or why it failed, stands over the id and after the title */
 .node :is(.id, .t) .sess { position: relative; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit; text-decoration: none; cursor: pointer; } .node .sess:disabled { cursor: default; }
 .node .sess:is(:hover, :focus-visible) { color: var(--clay); } .node .id .sess { display: block; width: 100%; } .node .t .sess:hover { text-decoration: underline; text-underline-offset: 4px; }
-.node .id .sess::after { content: attr(data-tip); position: absolute; left: 50%; top: -11px; transform: translateX(-50%); font: 700 10px/1 var(--sans); letter-spacing: 0; color: var(--clay); white-space: nowrap; opacity: 0; } .node .id .sess:is(:hover, :focus-visible, :disabled)::after { opacity: 1; }
+/* A card's id shows the same corners, in place of the words that stood over it: they left the id no room. The words come only when the session did not open. */
+.node .id .sess::after { content: ""; position: absolute; inset: -6px -4px; --c: linear-gradient(currentColor 0 0) no-repeat; background: var(--c) left bottom / 9px 2px, var(--c) left bottom / 2px 9px, var(--c) right top / 9px 2px, var(--c) right top / 2px 9px; color: var(--clay); opacity: 0; pointer-events: none; } .node .id .sess:is(:hover, :focus-visible)::after { opacity: 1; }
+.node .id .sess:disabled::after { content: attr(data-tip); inset: -11px auto auto 50%; transform: translateX(-50%); background: none; font: 700 10px/1 var(--sans); letter-spacing: 0; white-space: nowrap; opacity: 1; }
 .node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
 .node .links { display: grid; gap: 6px; border-top: 1px dashed var(--perf); margin-top: 8px; padding: 10px 1px 0; }
 .node .links > * { padding: .125rem 0; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--text-2); font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; } .node .links a:is(:hover, :focus-visible) { color: var(--clay); border-color: currentColor; }
+/* a to-do's pull request and walkthrough stand in its stub, in the boxes the work flow's items have, and not in its title */
+ol.todo .stub .links { display: grid; gap: 6px; margin: 10px 6px 0; padding-top: 10px; border-top: 1px dashed var(--edge, var(--perf)); }
+ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
+ol.todo .stub .links a:is(:hover, :focus-visible) { border-color: currentColor; text-decoration: underline; text-underline-offset: 3px; }
+/* Every to-do is the developer's turn alike, so each has the stub in the colour the status list gives that turn, and none is
+   lit for standing first: the order says which comes first. The class twice and :nth-child(n) hold these against the rules of the first ticket, wherever they stand. */
+ol.todo.todo > li:nth-child(n) { background: var(--card); color: var(--text); --ink: var(--text); --mute: #8b8d84; --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; }
+ol.todo.todo > li:nth-child(n) > .stub { background: var(--bad); color: var(--on-solid); border-right-color: var(--bg); --edge: #9c4a40; }
+ol.todo.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo.todo > li:nth-child(n) .request-body a:not(.to) { color: var(--clay-strong); }
+/* The stub says by its colour what the to-do asks for: something is blocked (the red of the base rule), a press lets the
+   work go on (yellow), a question waits for an answer (blue), or the developer does something outside the page (grey). */
+ol.todo.todo > li:nth-child(n).busy::after { bottom: 0; color: var(--clay); } /* an answer on its way: the first to-do has the ground of the others now */
+ol.todo.todo > li.tn-go > .stub { background: var(--clay); --edge: #7a6a00; } ol.todo.todo > li:is(.tn-ask, .tn-ok) > .stub { background: var(--check); --edge: #3f6690; } ol.todo.todo > li.tn-do > .stub { background: var(--text-3); --edge: #55574f; }
+/* The options stand in the frame the field has. The box of each letter is a line in the option's colour (--k): green for the
+   one that approves or says done, yellow for the hub's choice, grey for the others, and a dashed grey for the one that asks
+   to explain. Under the pointer or the focus every row takes the same ground, and its box fills with that colour. */
+ol.todo.todo .opts:has(button) { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo .opts > button.opt + button.opt { border-top: 1px solid var(--line); }
+ol.todo.todo .opts > button.opt { --k: #8b8d84; --kt: var(--text-2); } ol.todo.todo .opts > button.opt.rec { --k: var(--clay); --kt: var(--clay); } ol.todo.todo .opts > button.opt.unsure { --k: var(--text-3); --kt: var(--text-3); }
+ol.todo.todo > li:is(.tn-go, .tn-do, .tn-ok) .opts > button.opt:first-child:not(.unsure) { --k: var(--good); --kt: var(--good); }
+ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:nth-child(2):not(.unsure) { --k: var(--bad); --kt: var(--bad); } /* the one that says not yet */
+ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure { background: none; color: var(--text); } ol.todo.todo .opts > button.opt.rec .tag { background: none; border: 1px solid currentColor; }
+ol.todo.todo .opts > button.opt::before, ol.todo.todo .opts > button.opt.rec::before, ol.todo.todo .opts > button.opt.unsure::before { border: 1px solid var(--k); background: none; color: var(--kt); }
+ol.todo.todo .opts > button.opt.unsure::before { border-style: dashed; }
+ol.todo.todo .opts > button.opt:is(:hover, :focus-visible), ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible) { background: var(--hover); border-color: var(--line); }
+ol.todo.todo .opts > button.opt:is(:hover, :focus-visible)::before, ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible)::before { border-style: solid; background: var(--k); color: var(--on-solid); }
+ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; background: none; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
+ol.todo.todo .opts > button.opt.rec::after { background: var(--clay); box-shadow: none; } ol.todo.todo .opts > button.opt.go .tag { color: inherit; } /* the hub's choice is pressed as the others are */
+/* The stub is narrow, and an English word under the id is long: there the narrow face of the id holds it on one line. */
+:lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; } @media (max-width: 600px) { :lang(en) ol.todo .stub .links { margin-inline: 0; } :lang(en) ol.todo .stub .links > * { letter-spacing: 0; } }
+ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
+/* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
+ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
+ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(n) form.say button.opt:hover { background: var(--clay); border-color: var(--clay); color: var(--on-solid); }
 .node .bd { min-width: 0; padding: 12px var(--pad); }
 .node .t { padding-right: 6.4em; font-size: 17px; font-weight: 800; line-height: 1.4; } @media (max-width: 600px) { .node .t { padding-top: 14px; padding-right: 0; } } /* narrow: under the badge, over the whole width */
 .node .foot { margin: 0 var(--pad) 12px; align-self: start; }
@@ -317,9 +357,8 @@ ol.todo { margin: 0; gap: var(--gap); }
 .sb.on { opacity: .5; pointer-events: auto; transition-duration: .12s, .15s, .15s, .15s; }
 .sb.on:hover, .sb.drag { opacity: .85; }
 .sb-x.on:hover, .sb-x.drag { height: 6px; margin-top: -3px; } .sb-y.on:hover, .sb-y.drag { width: 6px; margin-left: -3px; }
-/* Back to the top: in the margin beside the content where the window has one, else at the corner. The page ends with room for it. Its edge fills as far as
+/* Back to the top: in the margin beside the content where the window has one, else at the corner. It stands over the page: the page keeps no room for it. Its edge fills as far as
    the page was scrolled (the script at the end of the page). */
-main { padding-bottom: 84px; }
 #app:focus { outline: none; } /* it takes the focus of the button that went, and is nothing to press */
 #toTop { position: fixed; z-index: 4; bottom: 20px; right: max(16px, calc(50% - 668px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
 #toTop[inert] { visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity var(--t2), transform var(--t2), visibility 0s var(--t2); }
@@ -340,6 +379,31 @@ main { padding-bottom: 84px; }
 @keyframes i-nudge { 0%, 28%, 100% { transform: none; } 40% { transform: translateY(-2px); } 52% { transform: none; } }
 @keyframes i-cell { 0% { transform: none; } 16.6% { transform: translate(6px, 0); } 33.3% { transform: translate(12px, 0); } 50% { transform: translate(12px, 7px); } 66.6% { transform: translate(6px, 7px); } 83.3% { transform: translate(0, 7px); } }
 @keyframes i-turn { to { transform: rotate(360deg); } }
+/* The drawings of the empty to-do ticket (ARTS in the script): a part names one of these movements in its class, and holds its
+   own centre, angle, way and time in its style. A yellow part that names none drifts up as the cup's steam does (.art .hi),
+   and .st holds it still. A drawing that is new on the ticket draws its lines once (.in). */
+.art [class] { transform-origin: var(--o, 32px 32px); }
+svg.art .st { animation: none; }
+svg.art .rot { animation: art-rot var(--d, 2s) ease-in-out var(--w, 0s) infinite alternate; } @keyframes art-rot { from { transform: rotate(calc(var(--a) * -1)); } to { transform: rotate(var(--a)); } }
+svg.art .hold { animation: art-hold var(--d, 4s) ease-in-out infinite; } @keyframes art-hold { 0%, 12%, 100% { transform: rotate(var(--b, 0deg)) translateY(0); } 45%, 62% { transform: rotate(var(--a, 0deg)) translateY(var(--y, 0)); } }
+svg.art .hold[data-lift] { --y: -9px; }
+svg.art .spin { animation: art-spin var(--d, 2s) linear infinite; } @keyframes art-spin { to { transform: rotate(360deg); } }
+svg.art .mvy { animation: art-y var(--d, 2s) var(--e, ease-in-out) var(--w, 0s) infinite alternate; } @keyframes art-y { to { transform: translateY(var(--y)); } }
+svg.art .mvx { animation: art-x var(--d, 2s) ease-in-out infinite alternate; } @keyframes art-x { to { transform: translateX(var(--x)); } }
+svg.art .pop { animation: art-pop var(--d, 2s) ease-in-out var(--w, 0s) infinite alternate; } @keyframes art-pop { to { transform: scale(var(--s)); } }
+svg.art .blink { animation: art-blink var(--d, .6s) ease-in-out var(--w, 0s) infinite alternate; } @keyframes art-blink { from { opacity: .15; } }
+svg.art .wind { animation: art-wind 1.3s linear infinite; } @keyframes art-wind { 0% { transform: translateX(9px); opacity: 0; } 35% { opacity: 1; } 100% { transform: translateX(-7px); opacity: 0; } }
+svg.art .fall { animation: art-fall 1.5s ease-in var(--w, 0s) infinite; } @keyframes art-fall { 0% { transform: translateY(-4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
+svg.art .read { stroke-dasharray: 12; animation: art-read 4.5s ease-out var(--w, 0s) infinite both; } @keyframes art-read { 0% { stroke-dashoffset: 12; } 12%, 100% { stroke-dashoffset: 0; } }
+svg.art .scr { animation: art-scr 3s ease-in-out infinite; } @keyframes art-scr { 22% { transform: rotate(170deg); } 32% { transform: rotate(110deg); } 42% { transform: rotate(190deg); } 52% { transform: rotate(130deg); } to { transform: rotate(360deg); } }
+svg.art .twitch { animation: art-twitch 4s ease-in-out infinite; } @keyframes art-twitch { 87% { transform: rotate(14deg); } 92% { transform: rotate(-4deg); } 0%, 82%, 100% { transform: none; } }
+svg.art .thigh, svg.art .arm { transform: rotate(var(--r)); } /* still, the runner stands in a stride */
+svg.art .thigh { animation: art-thigh .8s ease-in-out var(--w, 0s) infinite; } @keyframes art-thigh { 0%, 100% { transform: rotate(-48deg); } 50% { transform: rotate(32deg); } }
+svg.art .shin { animation: art-shin .8s ease-in-out var(--w, 0s) infinite; } @keyframes art-shin { 0%, 100% { transform: rotate(18deg); } 25% { transform: rotate(4deg); } 50% { transform: rotate(40deg); } 75% { transform: rotate(92deg); } }
+svg.art .arm { animation: art-arm .8s ease-in-out var(--w, 0s) infinite; } @keyframes art-arm { 0%, 100% { transform: rotate(-42deg); } 50% { transform: rotate(38deg); } }
+svg.art .hop { animation: art-hop .7s cubic-bezier(.3, 0, .7, 1) infinite; } @keyframes art-hop { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(6px); } }
+svg.art .rope { --o: 32px 30px; animation: art-rope .7s ease-in-out infinite; } @keyframes art-rope { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(-1.05); } }
+.art.in :is(path, circle, rect):not(.hi) { animation: art-draw .9s cubic-bezier(.2, .7, .2, 1) backwards; } @keyframes art-draw { from { stroke-dasharray: 150; stroke-dashoffset: 150; } to { stroke-dasharray: 150; stroke-dashoffset: 0; } }
 /* The question of a to-do: its controls take the colours of the card they stand on, and the options are the lettered rows of one list. */
 ol.todo li { --ink: var(--text); --mute: var(--text-3); --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; font-weight: 400; }
 ol.todo li:first-child { --ink: var(--bg); --mute: #55574f; --edge: #a3a49b; --field: #fffffa; --hover: #1011100f; }
@@ -538,20 +602,19 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
 .lv-b i { font-style: normal; } .lv-car { color: var(--text-2); font-size: 11px; margin-left: -1px; } .lv-arr { color: var(--text-3); } .lv-b .lv-to { color: var(--clay); }
 .lv-dot, .lv-note > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--clay); animation: lv-wait 1.2s ease-in-out infinite; }
 @keyframes lv-wait { 50% { opacity: .25; } }
-.lv-pop { position: absolute; z-index: 6; top: calc(100% + 8px); left: 0; display: block; width: min(476px, calc(100vw - 24px)); background: var(--soft); border: 1px solid var(--clay); border-radius: var(--r-ctl); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 13px/1.45 var(--sans); white-space: normal; text-align: left; }
-.lv-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; height: 9px; } /* the pointer crosses the gap to the button without leaving */
+.lv-pop { position: absolute; z-index: 6; top: calc(100% + 8px); left: -7px; display: block; width: min(420px, calc(100vw - 24px)); background: var(--soft); border: 1px solid var(--clay); border-radius: var(--r-ctl); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 13px/1.45 var(--sans); white-space: normal; text-align: left; }
 .lv-pop b { color: inherit; } .lv-pop svg { width: 13px; height: 13px; fill: none; stroke: var(--on-solid); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .lv-pop svg .f { fill: var(--on-solid); stroke: none; }
 .lv-pop h4 { margin: 0; padding: 9px 13px 8px; display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--perf); font: 800 11px/1.3 var(--sans); letter-spacing: .06em; color: var(--text-3); } .lv-pop h4 b { color: var(--clay); letter-spacing: 0; }
 .lv-note { display: flex; align-items: flex-start; gap: 8px; padding: 9px 13px; border-bottom: 1px dashed var(--perf); background: var(--clay-bg); color: var(--text-2); font-size: 12px; } .lv-note > i { margin-top: 5px; } .lv-note b { color: var(--text); } .lv-note > span { flex: 1; min-width: 0; } .lv-note .lv-btn { padding: 4px 9px; background: var(--soft); }
 .lv-leg { display: flex; align-items: center; gap: 10px; padding: 9px 13px 0; font: 800 12px/1 var(--sans); } .lv-leg > span { display: inline-flex; align-items: center; gap: 7px; } .lv-leg .me { color: var(--me); } .lv-leg .hub { color: var(--hub); }
 .lv-leg > i { flex: 1; height: 2px; background: linear-gradient(90deg, var(--me), var(--hub)); opacity: .55; }
 .lv-leg em { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; } .lv-leg .me em { background: var(--me); } .lv-leg .hub em { background: var(--hub); }
-.lv-t { position: relative; display: grid; grid-template-columns: minmax(0, 124px) repeat(4, minmax(0, 1fr)); padding-bottom: 6px; font-size: 12px; }
+.lv-t { position: relative; display: grid; grid-template-columns: minmax(0, 116px) repeat(4, minmax(0, 1fr)); padding-bottom: 6px; font-size: 12px; }
 .lv-t > * { position: relative; z-index: 1; min-width: 0; }
-.lv-band { grid-row: 1 / -1; z-index: 0; pointer-events: none; } .lv-band.c-cur { background: #ffffff12; } .lv-band.c-sel { z-index: 2; background: #ffdc0010; box-shadow: inset 0 0 0 2px var(--clay); }
+.lv-band { grid-row: 1 / -1; z-index: 0; pointer-events: none; } .lv-band.c-cur { z-index: 2; background: #ffffff0d; box-shadow: inset 0 0 0 2px var(--text); } .lv-band.c-sel { z-index: 2; background: #ffdc0010; box-shadow: inset 0 0 0 2px var(--clay); }
 .lv-h { all: unset; box-sizing: border-box; display: block; margin-bottom: 8px; padding: 9px 4px 7px; border-bottom: 1px dashed var(--perf); text-align: center; font: 800 12px/1.2 var(--sans); color: var(--text-3); }
-button.lv-h { cursor: pointer; } button.lv-h:hover, button.lv-h:focus-visible { color: var(--text); } button.lv-h:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
-.lv-h.c-cur { color: var(--text); } .lv-h.c-sel, button.lv-h.c-sel:hover { background: var(--clay); color: var(--on-solid); }
+button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); text-underline-offset: 4px; } button.lv-h:hover, button.lv-h:focus-visible { color: var(--text); background: #ffffff14; text-decoration-color: currentColor; } button.lv-h:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
+.lv-h.c-cur { background: var(--text); color: var(--on-solid); } .lv-h.c-sel, button.lv-h.c-sel:hover { background: var(--clay); color: var(--on-solid); }
 .lv-h i { display: block; min-height: 10px; margin-top: 3px; font: 600 10px/1 var(--mono); font-style: normal; }
 .lv-k { display: flex; align-items: center; min-height: 28px; padding-left: 13px; color: var(--text-2); font-weight: 600; overflow-wrap: anywhere; }
 .lv-bar { display: flex; align-items: center; height: 22px; margin: 3px 0; padding: 0 7px; }
@@ -582,6 +645,47 @@ button.lv-h { cursor: pointer; } button.lv-h:hover, button.lv-h:focus-visible { 
 let BAR = false; // the one-line bar is showing: a redraw then draws it in place, so it does not slide in again
 const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
 let lastBeat = "";
+// What the empty to-do ticket shows: things to rest with, to play with and to move with, by turns. Each is drawn on a square
+// of 64 in lines of one width, the part that moves in yellow, and has a group of its own kind but the cup, which is Stable's.
+const ART_MS = 60000, ARTS = [
+  `<path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/>`,
+  `<g class="a-dj"><path d="M10 58h44"/><rect x="8" y="18" width="48" height="32" rx="5"/><circle cx="27" cy="34" r="11.5"/><circle cx="27" cy="34" r="2"/><g class="scr" style="--o:27px 34px;"><path d="M27 27.5a6.5 6.5 0 0 1 6.5 6.5"/><path d="M27 40.5a6.5 6.5 0 0 1-6.5-6.5"/></g><circle cx="47" cy="25" r="2.5"/><g class="rot" style="--o:47px 25px;--a:3deg;--d:1.5s"><path d="M47 27.5v9l-8 4"/></g><path class="hi" d="M51 12a2 2 0 1 1-2-2h2V4l4 1.5"/><path class="hi" style="animation-delay:-1.5s" d="M19 12a2 2 0 1 1-2-2h2V5"/></g>`,
+  `<g class="a-pil"><rect x="8" y="55" width="48" height="4" rx="2"/><g class="hold" style="--o:30px 53px;--b:-20deg;--a:4deg;--d:4.4s"><path d="M30 53L21 38"/><circle cx="18" cy="32.5" r="4.5"/><path d="M22 40l15-4"/></g><g class="hold" style="--o:30px 53px;--b:18deg;--a:-4deg;--d:4.4s"><path d="M30 53L50 39"/><circle class="hi st" cx="53.5" cy="36.5" r="3.6"/></g></g>`,
+  `<g class="a-bath"><path d="M10 58h44"/><path d="M6 38h52"/><path d="M10 38v6a10 10 0 0 0 10 10h24a10 10 0 0 0 10-10v-6"/><path d="M19 54l-2 4"/><path d="M45 54l2 4"/><path class="hi" d="M37 30q-3-4 0-8"/><path class="hi" style="animation-delay:-1s" d="M44.5 30q-3-4 0-8"/><path class="hi" style="animation-delay:-2s" d="M52 30q-3-4 0-8"/><g class="mvy" style="--y:2px;--d:3.2s"><circle cx="20" cy="27" r="6.5"/><rect x="13.5" y="14.5" width="13" height="5.5" rx="1.5"/><path d="M25 32.5q5 1 6 5.5"/></g></g>`,
+  `<g class="a-run"><path d="M10 58h44"/><path class="hi wind" d="M6 24h9"/><path class="hi wind" style="animation-delay:-.45s" d="M3 34h11"/><path class="hi wind" style="animation-delay:-.9s" d="M8 44h8"/><g class="mvy" style="--y:-1.8px;--d:.4s"><circle cx="38" cy="13" r="4.5"/><path d="M36 19l-5 16"/><g class="thigh" style="--o:31px 35px;--w:0s;--r:-34deg"><path d="M31 35v11"/><g class="shin" style="--o:31px 46px;--w:0s"><path d="M31 46v11"/></g></g><g class="thigh" style="--o:31px 35px;--w:-.4s;--r:26deg"><path d="M31 35v11"/><g class="shin" style="--o:31px 46px;--w:-.4s"><path d="M31 46v11"/></g></g><g class="arm" style="--o:35.5px 21px;--w:-.4s;--r:30deg"><path d="M35.5 21v8l6-3"/></g><g class="arm" style="--o:35.5px 21px;--w:0s;--r:-34deg"><path d="M35.5 21v8l6-3"/></g></g></g>`,
+  `<g class="a-cat"><path d="M10 58h44"/><g class="pop" style="--o:40px 58px;--s:1.035;--d:2.6s"><path d="M28 50c2-6 7-10 13-10 8 0 11 8 11 18"/></g><circle cx="19" cy="48" r="8.5"/><path d="M12.5 42.5L12 35l5.5 4.2"/><g class="twitch" style="--o:25px 42px;"><path d="M25.5 42.5L26 35l-5.5 4.2"/></g><path d="M14.5 48q1.5 1.6 3 0"/><path d="M20.5 48q1.5 1.6 3 0"/><path class="hi st rot" style="--o:52px 56px;--a:14deg;--d:1.8s" d="M52 55q8 0 6-9"/><path class="hi" d="M32 30h5l-5 6h5"/><path class="hi" style="animation-delay:-1.5s" d="M43 21h4l-4 5h4"/></g>`,
+  `<g class="a-bird"><path d="M10 58h44"/><path d="M32 46v12"/><path d="M18 46h28"/><path d="M31 45l-3-4"/><path d="M35 45l1-4"/><g class="rot" style="--o:33px 45px;--a:5deg;--d:1.3s"><path d="M33 10c5 0 8 4 8 9 3 5 3 11 1 16-1 3-2 5-4 7h-8c-4-4-6-9-6-15 0-9 4-17 9-17z"/><circle cx="36.5" cy="17" r=".9"/><path d="M29 26c5 3 7 8 5 14"/><path class="hi st" d="M41 16q7 0 6 7-3 1-5-2"/><g class="pop" style="--o:33px 10px;--s:1.3;--d:1.3s"><path class="hi st" d="M30.5 10.5q-3-3-2-7"/><path class="hi st" d="M33 9.5q-1-4 1-7.5"/><path class="hi st" d="M35.5 10q1-4 4-6"/></g></g><path class="hi st blink" d="M53 13l4-3"/><path class="hi st blink" style="--w:-.2s" d="M54 20h5"/><path class="hi st blink" style="--w:-.4s" d="M53 27l4 3"/></g>`,
+  `<g class="a-ham"><path d="M10 58h44"/><path d="M11 58V24"/><path d="M53 58V24"/><g class="rot" style="--o:32px 26px;--a:5deg;--d:2.8s"><path d="M11 28q21 26 42 0"/><path d="M11 28q21 13 42 0"/><circle cx="22" cy="31" r="3.5"/><path d="M44 35l4-6"/></g><g class="pop" style="--o:32px 11px;--s:1.2;--d:2s"><circle class="hi st" cx="32" cy="11" r="4"/></g><path class="hi st blink" style="--d:2s" d="M32 2v2M23 11h-2M43 11h-2M25.5 4.5l1.5 1.5M38.5 4.5l-1.5 1.5"/></g>`,
+  `<g class="a-pad"><path d="M10 58h44"/><g class="rot" style="--o:32px 36px;--a:4deg;--d:.9s"><path d="M22 22h20a12 12 0 0 1 12 11l1 10a5 5 0 0 1-9 3l-4-6H22l-4 6a5 5 0 0 1-9-3l1-10a12 12 0 0 1 12-11z"/><path d="M19 32h8M23 28v8"/><g class="pop" style="--o:42px 29px;--s:1.5;--d:.45s"><circle class="hi st" cx="42" cy="29" r="1.8"/></g><g class="pop" style="--o:47px 34px;--s:1.5;--d:.45s;--w:-.45s"><circle class="hi st" cx="47" cy="34" r="1.8"/></g></g><path class="hi" d="M14 14l-3-4"/><path class="hi" style="animation-delay:-1.5s" d="M50 14l3-4"/></g>`,
+  `<g class="a-bike"><path d="M8 57h48"/><g class="mvy" style="--y:-1px;--d:.3s"><circle cx="18" cy="44" r="10"/><circle cx="46" cy="44" r="10"/><path d="M18 44l8-16h15l5 16"/><path d="M26 28l5 16H18"/><path d="M41 28L31 44"/><path d="M22 25h8"/><path d="M41 28l-1-5h5"/><g class="spin" style="--o:18px 44px;--d:1.2s"><path class="hi st" d="M18 38v12M12 44h12"/></g><g class="spin" style="--o:46px 44px;--d:1.2s"><path class="hi st" d="M46 38v12M40 44h12"/></g></g></g>`,
+  `<g class="a-nap"><g class="rot" style="--o:34px 34px;--a:5deg;--d:3.6s"><path d="M40 14a18 18 0 1 0 14 28 15 15 0 0 1-14-28z"/></g><path class="hi st blink" style="--d:1.6s" d="M14 12v8M10 16h8"/><path class="hi st blink" style="--d:1.6s;--w:-.8s" d="M52 8v6M49 11h6"/><path class="hi" d="M44 30h5l-5 6h5"/></g>`,
+  `<g class="a-uke"><path d="M10 58h44"/><g class="rot" style="--o:24px 42px;--a:3deg;--d:.8s"><circle cx="24" cy="42" r="12"/><circle cx="24" cy="42" r="3.5"/><path d="M33 33L51 14"/><path d="M48 11l6 6"/><path d="M47 15l-3-3M51 19l3 3"/><g class="mvx" style="--x:.8px;--d:.09s"><path class="hi st" d="M27 39L49 16"/></g></g><path class="hi" d="M51 44a2 2 0 1 1-2-2h2v-6l4 1.5"/><path class="hi" style="animation-delay:-1.5s" d="M14 20a2 2 0 1 1-2-2h2v-5"/></g>`,
+  `<g class="a-rope"><path d="M10 58h44"/><g class="hop"><circle cx="32" cy="13" r="4.5"/><path d="M32 19v16"/><path d="M32 35l-4 15"/><path d="M32 35l4 15"/><path d="M32 23l-9 7"/><path d="M32 23l9 7"/></g><path class="hi st rope" d="M23 30C13 30 15 56 32 56s19-26 9-26"/></g>`,
+  `<g class="a-book"><path d="M10 58h44"/><path d="M32 20c-6-4-14-4-22-2v32c8-2 16-2 22 2"/><path d="M32 20c6-4 14-4 22-2v32c-8-2-16-2-22 2"/><path d="M32 20v32"/><path class="hi st read" d="M16 27h10"/><path class="hi st read" style="--w:.5s" d="M16 33h10"/><path class="hi st read" style="--w:1s" d="M16 39h7"/><path class="hi st read" style="--w:1.5s" d="M38 27h10"/><path class="hi st read" style="--w:2s" d="M38 33h10"/><path class="hi st read" style="--w:2.5s" d="M38 39h7"/></g>`,
+  `<g class="a-kite"><g class="mvy" style="--y:-3px;--d:2.2s"><g class="rot" style="--o:38px 22px;--a:6deg;--d:1.7s"><path d="M38 6l11 14-11 18-11-18z"/><path d="M38 6v32M27 20h22"/><path class="hi st rot" style="--o:38px 38px;--a:14deg;--d:.9s" d="M38 38q5 4 1 8t3 8"/></g></g><path d="M38 38Q22 44 10 60"/></g>`,
+  `<g class="a-bell"><path d="M10 58h44"/><g class="hold" style="--o:32px 32px;--d:2.4s" data-lift><path d="M21 30h22"/><rect x="14" y="21" width="7" height="18" rx="2.5"/><rect x="43" y="21" width="7" height="18" rx="2.5"/><path d="M10 26v8M54 26v8"/></g><path class="hi" d="M24 52v-5"/><path class="hi" style="animation-delay:-1s" d="M32 54v-5"/><path class="hi" style="animation-delay:-2s" d="M40 52v-5"/></g>`,
+  `<g class="a-zen"><rect x="10" y="55" width="44" height="4" rx="2"/><g class="pop" style="--o:32px 55px;--s:1.03;--d:3.4s"><circle cx="32" cy="18" r="5"/><path d="M32 24v15"/><path d="M32 28c-6 2-11 8-13 15"/><path d="M32 28c6 2 11 8 13 15"/><path d="M16 46c7 8 25 8 32 0"/><path d="M25 50h14"/></g><g class="pop" style="--o:32px 14px;--s:1.25;--d:3.4s"><path class="hi st" d="M22 9a11 11 0 0 1 20 0"/></g></g>`,
+  `<g class="a-fish"><path d="M12 54L44 8"/><circle cx="19" cy="44" r="3"/><path d="M44 8v28"/><g class="mvy" style="--y:3px;--d:1.4s"><circle class="hi st" cx="44" cy="40" r="3.5"/></g><g class="mvx" style="--x:4px;--d:2.4s"><path d="M24 50q4-3 8 0t8 0 8 0 8 0"/></g><g class="mvx" style="--x:-4px;--d:2.4s"><path d="M30 57q4-3 8 0t8 0 8 0"/></g></g>`,
+  `<g class="a-hoop"><path d="M10 58h44"/><path d="M53 58V12"/><path d="M53 15h-7"/><path d="M46 8v15"/><path class="hi st" d="M33 21h13"/><path d="M34.5 21l2 9h6l2-9"/><g class="mvy" style="--y:-22px;--d:.62s;--e:cubic-bezier(0, 0, .4, 1)"><g class="spin" style="--o:19px 50px;--d:1.6s"><circle cx="19" cy="50" r="7"/><path d="M12 50h14M19 43v14"/></g></g></g>`,
+  `<g class="a-pot"><path d="M10 58h44"/><path d="M21 42h22l-3 16H24z"/><g class="rot" style="--o:32px 42px;--a:4deg;--d:2.6s"><path d="M32 42V26"/><path d="M32 36c-7 0-10-4-10-10 7 0 10 4 10 10z"/><path d="M32 30c0-7 4-10 10-10 0 7-4 10-10 10z"/></g><path class="hi st fall" d="M12 10v5"/><path class="hi st fall" style="--w:-.5s" d="M18 6v5"/><path class="hi st fall" style="--w:-1s" d="M50 12v5"/></g>`,
+  `<g class="a-dice"><path d="M10 58h44"/><g class="mvy" style="--y:-9px;--d:.55s;--e:cubic-bezier(0, 0, .4, 1)"><g class="spin" style="--o:32px 38px;--d:2.2s"><rect x="18" y="24" width="28" height="28" rx="6"/><circle class="hi st" cx="25.5" cy="31.5" r="1.6"/><circle class="hi st" cx="32" cy="38" r="1.6"/><circle class="hi st" cx="38.5" cy="44.5" r="1.6"/></g></g></g>`,
+  `<g class="a-swim"><circle cx="37" cy="31" r="4.5"/><g class="spin" style="--o:30px 37px;--d:1.5s"><path class="hi st" d="M30 37l-9-10"/></g><g class="mvx" style="--x:4px;--d:2s"><path d="M8 42q6-4 12 0t12 0 12 0 12 0"/></g><g class="mvx" style="--x:-4px;--d:2s"><path d="M8 52q6-4 12 0t12 0 12 0 12 0"/></g></g>`,
+  `<g class="a-plane"><g class="mvy" style="--y:-4px;--d:2.4s"><g class="rot" style="--o:32px 30px;--a:4deg;--d:3.1s"><path d="M6 29l52-17-21 38-7-15z"/><path d="M58 12L30 35"/><path d="M30 35v11l4.500-5"/></g></g><path class="hi wind" style="animation-duration:2s" d="M8 44h10"/><path class="hi wind" style="animation-duration:2s;animation-delay:-1s" d="M14 52h12"/></g>`,
+  `<g class="a-dog"><path d="M10 58h44"/><g class="mvy" style="--y:-1.2px;--d:.3s"><rect x="15" y="30" width="27" height="13" rx="6.5"/><circle cx="46" cy="25" r="6.5"/><path d="M52 27h4"/><circle cx="47.5" cy="23.5" r=".9"/><path class="hi st" d="M43 19.5l-3 7"/><path class="hi st rot" style="--o:15px 34px;--a:22deg;--d:.22s" d="M15 34q-6-2-5-10"/><g class="rot" style="--o:20px 43px;--a:20deg;--d:.3s;--w:0s"><path d="M20 43v13"/></g><g class="rot" style="--o:25px 43px;--a:20deg;--d:.3s;--w:-.3s"><path d="M25 43v13"/></g><g class="rot" style="--o:33px 43px;--a:20deg;--d:.3s;--w:-.3s"><path d="M33 43v13"/></g><g class="rot" style="--o:38px 43px;--a:20deg;--d:.3s;--w:0s"><path d="M38 43v13"/></g></g></g>`
+];
+// What the ticket says with each drawing, in the order of ARTS, and the line under it: the hub works by itself, so the developer may rest.
+const ART_SAY = {
+  ko: { how: "허브가 알아서 일을 진행하고 있으니 마음 편히 계세요. 결정이나 승인이 필요해지면 바로 여기서 부르겠습니다.", t: ["커피 한 잔 하고 오세요", "한 곡 틀어 두셔도 됩니다", "기지개 한번 켜고 오세요", "느긋하게 몸을 담그고 오세요", "한 바퀴 뛰고 와도 됩니다", "고양이처럼 늘어져도 좋습니다", "수다 떨 시간이 났습니다", "해먹에 누워 쉬어도 좋습니다", "게임 한 판 하고 오세요", "자전거 한 바퀴 돌고 오세요", "눈 좀 붙이고 오세요", "한 곡 퉁겨 보세요", "줄넘기 백 개만 하고 오세요", "읽던 책을 펼쳐 보세요", "연 날리기 좋은 날입니다", "덤벨 몇 번 들고 오세요", "숨 한번 깊게 쉬어 보세요", "낚싯대를 드리워도 좋습니다", "슛 몇 개 던지고 오세요", "화분에 물 줄 시간입니다", "주사위 한번 굴려 보세요", "물살 한번 가르고 오세요", "종이비행기 한 대 날려 보세요", "강아지와 산책 다녀오세요"] },
+  en: { how: "The hub works on by itself, so rest easy. The moment it needs a decision or an approval, it calls you right here.", t: ["Go get a coffee", "Put a record on", "Have a good stretch", "Take a long soak", "Go for a run", "Laze about like a cat", "Time for a chat", "Swing in a hammock", "Play a round", "Take the bike out", "Take a nap", "Strum a tune", "Skip some rope", "Open that book", "Go fly a kite", "Lift a few", "Take a deep breath", "Cast a line", "Shoot some hoops", "Water the plants", "Roll the dice", "Go for a swim", "Fly a paper plane", "Walk the dog"] } };
+let artN = Math.floor(Math.random() * ARTS.length), artT = 0, artOn = false, artNew = false;
+// The drawing of this redraw: the next one when the ticket comes, or stood for ART_MS. artNew: it is new, and draws its lines.
+function art(none) {
+  const now = Date.now();
+  artNew = none && (!artOn || now - artT >= ART_MS);
+  if (artNew) { artN = (artN + 1) % ARTS.length; artT = now; }
+  artOn = none;
+  return ARTS[artN];
+}
 const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
 /* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
    Arguments arrive already escaped. A new language is one more table with the same keys. */
@@ -724,7 +828,7 @@ Object.assign(L10N.ko, {
   lvToHub: n => `<b>${n}</b> 허브가 진행`, lvToMe: n => `<b>${n}</b> 나에게 묻기`, lvPermTo: p => `워커 권한 <b>${p}</b>`,
   lvSent: n => `허브에 <b>${n}</b> 변경을 요청했습니다. 허브가 반영하면 이 표시가 바뀌고, 실행 중인 워커는 허브가 규칙과 권한을 다시 쓰는 대로 따릅니다.`,
   lvUndo: "요청 취소", lvRead: "허브가 이미 이 요청을 읽었습니다. 허브 채팅에서 말하세요.",
-  lvChat: "단계를 바꾸려면 허브 채팅에서 말하세요.", lvChanged: "그 사이 단계가 바뀌었습니다. 다시 확인하고 고르세요.",
+  lvChat: "실시간 동기화가 켜져 있으면 여기서 단계를 바꿀 수 있습니다. 지금은 허브 채팅에서 말하세요.", lvChanged: "그 사이 단계가 바뀌었습니다. 다시 확인하고 고르세요.",
   lvHighQ: "높음으로 올릴까요?", lvCancel: "취소", lvHighGo: "높음으로 변경", lvHighMore: "허브가 변경을 확인하면서 전체 범위를 채팅에서 알려 줍니다.",
   lvHigh: ["Claude 워커는 명령과 편집을 묻지 않고 실행합니다. 병합, main 푸시, 강제 푸시는 거부되고, Codex 워커는 자신의 승인 설정을 따릅니다.", "검증, 리뷰, 사전 점검을 통과한 PR 은 허브가 스스로 병합합니다.", "제품 결정은 허브가 자신의 추천안으로 정하고 기록합니다.", "데이터 삭제, 비용 지출, 시크릿과 권한 변경 앞에서는 계속 멈춥니다."]
 });
@@ -736,7 +840,7 @@ Object.assign(L10N.en, {
   lvToHub: n => `<b>${n}</b> hub goes on`, lvToMe: n => `<b>${n}</b> asks you`, lvPermTo: p => `worker prompts <b>${p}</b>`,
   lvSent: n => `Asked the hub for <b>${n}</b>. This changes once the hub has taken it, and running workers follow as the hub rewrites their rules and permissions.`,
   lvUndo: "Take it back", lvRead: "The hub has read this request already. Say so in the hub chat.",
-  lvChat: "To change the level, say so in the hub chat.", lvChanged: "The level changed meanwhile. Look again and choose.",
+  lvChat: "While the live sync runs, the level changes here. For now, say so in the hub chat.", lvChanged: "The level changed meanwhile. Look again and choose.",
   lvHighQ: "Raise the level to high?", lvCancel: "Cancel", lvHighGo: "Change to high", lvHighMore: "The hub tells you all of it in the chat as it confirms the change.",
   lvHigh: ["Claude workers run commands and edits without asking; a merge, a push to main and a plain force push are refused, and a Codex worker follows its own approval settings.", "The hub merges each PR whose verification, review, and preflight pass.", "The hub answers product decisions by its own recommendation and records them.", "It still stops before deleting data, spending money, and changing secrets or permissions."]
 });
@@ -773,6 +877,17 @@ const held = i => T.heldHow(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
 // [what the state is called, its tone, its key in T.badge]
 const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch", "hold"] : hubLed(i) ? [T.hubGoes, "clay", "hub"] : asked(i) ? [T.walkAsked, "bad", "sent"] : waitsApproval(i) ? [T.waitsMerge, "bad", "merge"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad", "reread"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad", "rereview"]
   : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
+// What a to-do leads to, for its stub: its refs, or its links when it names none (a walkthrough to-do holds only its page there).
+L10N.ko.ansNo = { walk: "아직 승인 안 함", merge: "아직 병합 안 함", need: "지금은 못 함" }; L10N.en.ansNo = { walk: "Do not approve yet", merge: "Do not merge yet", need: "Cannot do it now" };
+L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.ansAsk = "Not sure. Explain it more simply"; L10N.ko.ansSayWhy = "이유나 질문 적기"; L10N.en.ansSayWhy = "Say why, or ask";
+// What a to-do asks for, as the class that colours its stub. The card of a hub that does not answer is a problem too.
+const toneOf = t => t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind !== T.kDec ? "do" : String(t.id).startsWith("CODE-") || t.id === "PLAN" ? "ok" : "ask"; // ok: a question whose first option approves a plan or a change
+const refsOf = t => (t.refs || [t.links]).filter(Boolean);
+// A to-do's title without the id its stub already holds: the title itself leads to the item's card.
+const titleOf = t => { const own = t.id ? jump(t.id) + " " : ""; return own && t.text.startsWith(own) ? (own.startsWith("<a ") ? `<a class="to" href="#i-${t.id}">${t.text.slice(own.length)}</a>` : t.text.slice(own.length)) : t.text; };
+// Under the id a walkthrough to-do says "approve" alone, and its line says in a few words what approving does.
+L10N.ko.kWalk = "승인"; L10N.ko.walkHow = "워크스루를 읽고 허브 대화에서 승인하거나 질문하세요. 승인하면 PR 이 열립니다."; L10N.en.walkHow = "Read the walkthrough, then approve or ask in the hub chat. The PR opens once you approve.";
+L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 허브 대화에서 승인하거나 질문하세요."; L10N.en.walkHowPr = "The PR is open already. Read the walkthrough, then approve or ask in the hub chat.";
 const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
 // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
 const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
@@ -996,7 +1111,7 @@ function load(file, global) {
 
 // A redraw replaces the text field and would cut a word being composed: it waits while one is in use, two minutes at most.
 // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
-const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + Enter" : "Ctrl + Enter";
+const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + ↵" : "Ctrl + ↵";
 const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
@@ -1024,8 +1139,8 @@ const LV_ME = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8
 const LV_HUB = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 9V5.5M9.5 13.6 6 15.7M14.5 13.6 18 15.7"/><circle class="f" cx="12" cy="3.6" r="1.9"/><circle class="f" cx="4.4" cy="16.7" r="1.9"/><circle class="f" cx="19.6" cy="16.7" r="1.9"/></svg>';
 const LV_SENT_MS = 20000; // how long the page's own record of a request, or of one taken back, stands in for live.js
 const LV_STEP_MS = 800;   // how long the second step for high takes no press: a double press on the first must not answer it
-let lvOpen = false, lvPin = false, lvQuiet = false, lvSel = "", lvConfirm = false, lvBusy = false, lvFail = "", lvSent = null, lvGone = null, lvTimer = 0, lvStep = 0, lvH = 0, lvReq = "", lvIn = false;
-const lvClose = () => { lvOpen = lvPin = lvConfirm = false; lvSel = lvFail = ""; };
+let lvOpen = false, lvSel = "", lvConfirm = false, lvBusy = false, lvFail = "", lvSent = null, lvGone = null, lvStep = 0, lvH = 0, lvReq = "", lvIn = false;
+const lvClose = () => { lvOpen = lvConfirm = false; lvSel = lvFail = ""; };
 const lvShown = () => S && LV.includes(S.autonomy) ? S.autonomy : "low";
 // A sync that takes answers runs, as for the to-dos' own buttons.
 const lvCan = () => { const m = L ? mins(L.at) : null; return !!S && !!answerAt() && !liveMissing && !stateBroken && !S.closed && !(m !== null && m >= SYNC_STALE_MIN); };
@@ -1058,6 +1173,15 @@ function levelHtml() {
     : `<span class="lv-act"><span class="lv-sum">${sum || T.lvPick}</span><button type="button" class="lv-btn lv-go" data-lv="apply"${t && !lvBusy ? "" : " disabled"}>${t ? T.lvGo(name(t)) : T.lvGoNone}</button></span>${fail}`;
   return `<span class="lv" id="lv">${chip}<span class="lv-pop" id="lv-pop" role="group" aria-label="${T.lvHead}">${head}${note}<span class="lv-leg" aria-hidden="true"><span class="me"><em>${LV_ME}</em>${T.lvMe}</span><i></i><span class="hub">${T.lvHub}<em>${LV_HUB}</em></span></span><span class="lv-t" style="grid-template-rows:repeat(${R}, auto)">${bands}<span class="lv-h" style="grid-row:1;grid-column:1"></span>${heads}${rows}${perm}</span>${foot}</span></span>`;
 }
+// The table stays inside the window: it opens under the button's left edge, and stands left of that by what would be outside,
+// also when the window gets narrower while it is open.
+function lvFit(pop = document.getElementById("lv-pop")) {
+  if (!pop || !pop.getBoundingClientRect) return;
+  pop.style.left = "";
+  const r = pop.getBoundingClientRect(), over = r.right - (document.documentElement.clientWidth - 12);
+  if (over > 0) pop.style.left = -7 - Math.min(over, Math.max(0, r.left - 12)) + "px";
+}
+addEventListener("resize", () => lvFit());
 // Puts the button in the place of the level in the line of facts, or draws it anew. The keyboard stays in it when it was
 // there: on the control it was on, on the one named by `to`, or on the button itself.
 function drawLevel(to) {
@@ -1069,12 +1193,7 @@ function drawLevel(to) {
   const inside = held || (lvIn && (!had || had === document.body));
   old.outerHTML = levelHtml();
   const lv = app.querySelector("#lv"), find = q => lv && lv.querySelector ? lv.querySelector(q) : null, pop = find("#lv-pop");
-  // The table stays inside the window: it opens under the button, and moves left by what would stand outside.
-  if (pop && pop.getBoundingClientRect) {
-    pop.style.left = "0px";
-    const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
-    if (over > 0) pop.style.left = -Math.min(over, Math.max(0, lv.getBoundingClientRect().left - 12)) + "px";
-  }
+  lvFit(pop);
   if (!inside) return;
   const next = (to && find(to)) || (d.lvSel && find(`[data-lv-sel="${d.lvSel}"]`)) || (d.lv && find(`[data-lv="${d.lv}"]:not([disabled])`)) || find('[data-lv="open"]');
   if (next && next.focus) next.focus({ preventScroll: true });
@@ -1101,7 +1220,7 @@ async function sendLevel(ref, cancel) {
     else fail = T.ansFail;
   } catch { fail = T.ansFail; }
   lvBusy = false; lvFail = fail; lvConfirm = false;
-  if (fail) lvOpen = lvPin = true; // a request that failed is not lost behind a closed table
+  if (fail) lvOpen = true; // a request that failed is not lost behind a closed table
   else lvSel = "";
   if (again) { lastKey = ""; await tick().catch(e => console.error(e)); }
   drawLevel('[data-lv="open"]');
@@ -1176,9 +1295,17 @@ function render() {
   const answerOf = (kind, ref, { buttons = [], say = "", extra = {} }) => {
     if (!canAnswer) return null;
     if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
+    // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
+    // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
+    if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
+      const no = T.ansNo[kind], ask = T.ansExplain || T.ansAsk;
+      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
+      say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
+    }
     // An answer that is out counts for what it answered: another question can come back under the same id.
     const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === JSON.stringify(extra) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
-    const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
+    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
+    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] + (note.text ? `: ${note.text}` : "") } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
@@ -1201,8 +1328,8 @@ function render() {
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
       act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
-    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
-    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
+    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), refs: [prLink(i), walkLink(i)], links: changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
+    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
   // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.
@@ -1438,7 +1565,7 @@ function render() {
   const icons = {
     ask: part("M3 3h18v18H3z") + part("M7 12l4 4 6-8", "i-draw"), status: part("M5 3h14v18H5z") + part("M9 8h6", "i-draw") + part("M9 12h6", "i-draw") + part("M9 16h3", "i-draw"),
     agents: part("M2 21v-3a6 6 0 0 1 12 0v3") + part("M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0") + part("M16 4q7 4 0 7m1 3q5 1 5 7", "i-peer"),
-    flow: part("M6 3v18") + part("M6 15Q18 15 18 3", "i-draw") + part("M14 7l4-4 4 4", "i-nudge"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
+    flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3", "i-draw") + part("M6.7 18H11q3 0 3-3", "i-draw") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0", "i-peer"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
     decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6", "i-draw"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6", "i-hand") + part("M12 12l4 2", "i-hand slow"),
   };
   const sec = (icon, title, body, id, full = title) => `<section class="sec"${id ? ` id="${id}"` : ""} aria-label="${full}"><div class="rail-h"><i></i><i></i><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icons[icon]}</svg>${title}</h2></div><div class="sec-b">${body}</div></section>`;
@@ -1488,10 +1615,11 @@ function render() {
   const decided = hubDec.length
     ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
+  const drawing = art(!todoN), said = ART_SAY[S.lang] || ART_SAY.ko, over = allMerged || S.closed; // a run that is over invites to no rest
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
-    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
+    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art${artNew ? " in" : ""}" viewBox="0 0 64 64" aria-hidden="true">${drawing}</svg></span><div><b>${over ? T.todoNone : said.t[artN]}</b>${over ? "" : `<span>${said.how}</span>`}</div></div>`, "requests", T.todoH);
 
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
   const was = seen();
@@ -1647,18 +1775,16 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if (UP && upOpen && e.key === "Escape") { upOpen = false; upFail = null; redrawUpdate(); } });
 
-// The level's button: the pointer over it opens the table, and a press keeps it open, so that a choice made in it does not go
-// when the pointer leaves. A press elsewhere and Escape close it. After a press closed it, the pointer has to leave the button
-// before it opens the table again.
+// The level's button: a press opens the table, and the pointer over it opens nothing. A second press, a press elsewhere and
+// Escape close it.
 document.addEventListener("click", e => {
   const el = e.target && e.target.closest ? e.target : null, b = el && el.closest("[data-lv], [data-lv-sel]");
   if (!S) return;
   if (!b) { if (lvOpen && !(el && el.closest("#lv"))) { lvClose(); drawLevel(); } return; }
   const d = b.dataset || {};
   let to = "";
-  if (d.lv === "open") { if (lvOpen && lvPin) { lvClose(); lvQuiet = true; } else lvOpen = lvPin = true; }
+  if (d.lv === "open") { if (lvOpen) lvClose(); else lvOpen = true; }
   else {
-    lvPin = true;
     if (d.lvSel) { if (lvCan() && !lvReq && LV.includes(d.lvSel)) { lvSel = lvSel === d.lvSel ? "" : d.lvSel; lvFail = ""; } }
     else if (d.lv === "cancel") { lvConfirm = false; to = '[data-lv="apply"]'; }
     else if (d.lv === "apply" && lvSel === "high") {
@@ -1671,13 +1797,7 @@ document.addEventListener("click", e => {
   }
   drawLevel(to);
 });
-document.addEventListener("mouseover", e => {
-  const inside = !!(e.target && e.target.closest && e.target.closest("#lv"));
-  if (!inside) lvQuiet = false;
-  if (inside) { clearTimeout(lvTimer); lvTimer = 0; if (!lvOpen && !lvQuiet && S) { lvOpen = true; drawLevel(); } }
-  else if (lvOpen && !lvPin && !lvTimer) lvTimer = setTimeout(() => { lvTimer = 0; if (lvOpen && !lvPin && !lvBusy) { lvClose(); drawLevel(); } }, 300);
-});
-document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); lvQuiet = true; drawLevel('[data-lv="open"]'); } });
+document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); drawLevel('[data-lv="open"]'); } });
 document.addEventListener("focusin", e => { lvIn = !!(e.target && e.target.closest && e.target.closest("#lv")); });
 
 // How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.
@@ -1719,10 +1839,11 @@ async function sendAnswer(n, body, label, el) {
   let why = "";
   try {
     const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
-      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...body }) });
+      // What stands in the field goes with a note's button; body itself keeps only what tells the pressed button from the field.
+      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...(a.extra.kind === "note" && !body.kind && (DRAFT[a.key] || "").trim() ? { text: DRAFT[a.key].trim() } : {}), ...body }) });
     if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
     // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
-    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; delete DRAFT[a.key]; }
+    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if (!body.kind) delete DRAFT[a.key]; } // an approval does not carry what stands in the field beside it: that stays
     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
   } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
   const { li } = sending;

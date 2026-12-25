@@ -162,7 +162,7 @@ async function page(s, live, o = {}) {
       const r = o.answer ? o.answer(posts.length) : { status: 201 };
       return { status: r.status, json: async () => r.body || {} };
     } };
-  const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }),
+  const document = { title: "", activeElement: null, documentElement: { style: {}, clientWidth: o.width || 1200 }, querySelector: () => null, createElement: () => ({ remove() {} }),
     getElementById: id => id === "app" ? app : null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
     head: { appendChild(el) {
       const [global, v] = files[el.src.split("?")[0]] || [];
@@ -175,7 +175,7 @@ async function page(s, live, o = {}) {
   const fire = (type, e) => { for (const fn of on[type] || []) fn({ type, preventDefault() {}, ...e }); return settle(); };
   const inside = dataset => ({ closest: q => q === "#lv" ? {} : q === "[data-lv], [data-lv-sel]" && dataset ? { dataset } : null });
   const lv = () => (html.match(LV_AT) || [""])[0];
-  return { app, posts, lv, settle, draws: () => draws, rest: () => html.replace(LV_AT, ""),
+  return { app, posts, lv, settle, fit: pop => ctx.lvFit(pop), draws: () => draws, rest: () => html.replace(LV_AT, ""),
     button: () => (lv().match(/<button type="button" class="lv-b"[^>]*>.*?<\/button>/) || [""])[0],
     over: () => fire("mouseover", { target: inside() }),
     away: () => fire("mouseover", { target: { closest: () => null } }),
@@ -192,11 +192,13 @@ const heads = html => [...html.matchAll(/<(button|span) (?:type="button" )?class
 const bars = html => [...html.matchAll(/<span class="lv-k" style="grid-row:\d+;grid-column:1">([^<]*)<\/span><span class="lv-bar me( full)?" style="grid-row:\d+;grid-column:2 \/ span (\d)" role="img" aria-label="([^"]*)">.*?<\/span>(?:<span class="lv-bar hub" style="grid-row:\d+;grid-column:(\d) \/ span (\d)" role="img" aria-label="([^"]*)">)?/g)]
   .map(m => [m[1], Number(m[3]), m[6] ? Number(m[6]) : 0]);
 
-test("the header names the level on a button, and the pointer over it opens who does what at each level, in both locales", async () => {
+test("the header names the level on a button, and a press on it opens who does what at each level, in both locales", async () => {
   const p = await page(state(), liveWith());
   assert.strictEqual(p.button(), `<button type="button" class="lv-b" data-lv="open" aria-expanded="false" aria-controls="lv-pop" title="AUTONOMY LEVEL">${GAUGE}Autonomy <b>low</b><i class="lv-car" aria-hidden="true">▾</i></button>`);
   assert.doesNotMatch(p.lv(), /lv-pop" id=/, "closed until asked for");
   await p.over();
+  assert.doesNotMatch(p.lv(), /lv-pop" id=/, "the pointer over the button opens nothing");
+  await p.press("open");
   assert.match(p.button(), /aria-expanded="true" aria-controls="lv-pop">/);
   assert.match(p.lv(), /<span class="lv-pop" id="lv-pop" role="group" aria-label="AUTONOMY LEVEL"><h4><span>AUTONOMY LEVEL<\/span><span>now <b>low<\/b><\/span><\/h4>/);
   assert.deepStrictEqual(heads(p.lv()), [["button", "", "very-low", "very low", ""], ["span", "c-cur", "", "low", "now"], ["button", "", "medium", "medium", ""], ["button", "", "high", "high", ""]], "the level that holds is no button");
@@ -209,43 +211,46 @@ test("the header names the level on a button, and the pointer over it opens who 
   // None of it draws the page again: a draw inside a press would replace the to-do button that press was on.
   const drawn = p.draws(), rest = p.rest();
   assert.match(rest, /class="ticket/);
-  // The pointer leaves: it closes, unless a press holds it open.
-  await p.away();
-  await until("the table to close", () => !/id="lv-pop"/.test(p.lv()));
-  await p.press("open");
+  // The pointer that leaves closes nothing: a press or Escape does.
   await p.away();
   await new Promise(r => setTimeout(r, 450));
-  assert.match(p.lv(), /id="lv-pop"/, "a press keeps it");
+  assert.match(p.lv(), /id="lv-pop"/, "it stays when the pointer leaves");
   await p.key("Escape");
   assert.doesNotMatch(p.lv(), /id="lv-pop"/, "Escape closes it");
   await p.over();
-  assert.doesNotMatch(p.lv(), /id="lv-pop"/, "and the pointer that is still on the button does not open it again");
-  await p.away();
+  assert.doesNotMatch(p.lv(), /id="lv-pop"/, "and the pointer on the button does not open it again");
   await p.press("open");
   await p.elsewhere();
   assert.doesNotMatch(p.lv(), /id="lv-pop"/, "and so does a press elsewhere");
   await p.press("open");
   await p.press("open");
   assert.doesNotMatch(p.lv(), /id="lv-pop"/, "a second press on the button closes it");
-  await p.over();
-  assert.doesNotMatch(p.lv(), /id="lv-pop"/, "and the pointer that is still on it does not open it again");
-  await p.away();
-  await p.over();
-  assert.match(p.lv(), /id="lv-pop"/, "until it left once");
+  await p.press("open");
+  assert.match(p.lv(), /id="lv-pop"/, "and a third opens it again");
   await p.choose("medium");
   await p.elsewhere();
   assert.deepStrictEqual([p.draws(), p.rest()], [drawn, rest], "the page around the button stayed as it was drawn");
   const ko = await page(state({ lang: "ko", autonomy: "very-low" }), liveWith());
-  await ko.over();
+  await ko.press("open");
   assert.match(ko.button(), /자율 <b>매우 낮음<\/b>/);
   assert.deepStrictEqual(heads(ko.lv()).map(h => [h[0], h[3], h[4]]), [["span", "매우 낮음", "현재"], ["button", "낮음", ""], ["button", "중간", ""], ["button", "높음", ""]]);
   assert.deepStrictEqual(bars(ko.lv()).map(r => r[0]), ["커밋 승인", "작업 계획", "워크스루", "제품 결정", "병합", "배포 단계", "되돌릴 수 없는 작업"]);
   assert.match(ko.lv(), /aria-label="나에게 묻기: 매우 낮음">/);
 });
 
+test("the table stands inside a window that is narrower than the place under the button", async () => {
+  // A table that is 420 wide, 300 from the left when it stands under the button: its left edge moves by what would be outside.
+  const pop = base => ({ style: { left: "" }, getBoundingClientRect() { const left = base + (this.style.left ? parseFloat(this.style.left) + 7 : 0); return { left, right: left + 420 }; } });
+  const at = async width => { const p = await page(state(), liveWith(), { width }), el = pop(300); p.fit(el); return [el.style.left, el.getBoundingClientRect().left]; };
+  assert.deepStrictEqual(await at(1200), ["", 300], "wide: under the button");
+  assert.deepStrictEqual(await at(580), ["-159px", 148], "narrow: its right edge 12 from the window's");
+  assert.deepStrictEqual(await at(440), ["-295px", 12], "narrower than the table: its left edge 12 from the window's, never outside");
+  assert.match(preview("templates", "dashboard.html"), /addEventListener\("resize", \(\) => lvFit\(\)\);/, "and again when the window changes while the table is open");
+});
+
 test("choosing a level says what would change, and only the button asks the hub, once", async () => {
   const p = await page(state(), liveWith());
-  await p.over();
+  await p.press("open");
   await p.choose("medium");
   assert.deepStrictEqual(heads(p.lv()).map(h => [h[1], h[3]]), [["", "very low"], ["c-cur", "low"], ["c-sel", "medium"], ["", "high"]]);
   assert.match(p.lv(), /<span class="lv-band c-cur" style="grid-column:3"><\/span><span class="lv-band c-sel" style="grid-column:4"><\/span>/);
@@ -253,7 +258,7 @@ test("choosing a level says what would change, and only the button asks the hub,
   assert.deepStrictEqual(p.posts, [], "choosing asks for nothing");
   await p.away();
   await new Promise(r => setTimeout(r, 450));
-  assert.match(p.lv(), /Ask for medium/, "a choice holds the table open when the pointer leaves");
+  assert.match(p.lv(), /Ask for medium/, "the table and the choice stay when the pointer leaves");
   await p.choose("very-low");
   assert.match(p.lv(), /<span class="lv-sum"><b>Commit approval<\/b> asks you<\/span>/, "a lower level: what comes back to the developer");
   await p.choose("very-low");
@@ -338,14 +343,14 @@ test("a request that is out can be taken back in the header until the hub read i
 test("a level asked for in another tab shows here, late when the hub could not be told, and without a sync the table only shows", async () => {
   const other = await page(state({ lang: "ko" }), liveWith({ answers: [{ id: "x", at: 1, kind: "level", ref: "high", late: true }] }));
   assert.match(other.button(), /자율 <b>낮음<\/b><i class="lv-arr" aria-hidden="true">→<\/i><b class="lv-to">높음<\/b><i class="lv-dot" title="요청됨"><\/i>/);
-  await other.over();
+  await other.press("open");
   assert.match(other.lv(), /<span class="lv-note"><i><\/i><span>저장했지만 허브에 아직 알리지 못했습니다\./);
   assert.doesNotMatch(other.lv(), /data-lv-sel=|data-lv="apply"/);
   for (const [name, s, live] of [["no sync", state(), undefined], ["a sync that takes no answers", state(), { ...liveWith(), answers: undefined }], ["a closed run", state({ closed: true }), liveWith()]]) {
     const p = await page(s, live);
-    await p.over();
+    await p.press("open");
     assert.deepStrictEqual(heads(p.lv()).map(h => h[0]), ["span", "span", "span", "span"], name);
-    assert.match(p.lv(), /<span class="lv-foot">To change the level, say so in the hub chat\.<\/span>/, name);
+    assert.match(p.lv(), /<span class="lv-foot">While the live sync runs, the level changes here\. For now, say so in the hub chat\.<\/span>/, name);
     await p.choose("medium");
     await p.press("apply");
     assert.deepStrictEqual(p.posts, [], name);
@@ -354,18 +359,18 @@ test("a level asked for in another tab shows here, late when the hub could not b
 
 test("a request the sync refuses says why, and one that cannot be sent stays to be sent again", async () => {
   const changed = await page(state(), liveWith(), { answer: () => ({ status: 409, body: { why: "changed" } }) });
-  await changed.over();
+  await changed.press("open");
   await changed.choose("medium");
   await changed.press("apply");
   assert.match(changed.lv(), /<span class="lv-fail" role="alert">The level changed meanwhile\. Look again and choose\.<\/span>/);
   assert.match(changed.button(), /Autonomy <b>low<\/b><i class="lv-car"/, "nothing is shown as asked for");
   const sent = await page(state(), liveWith(), { answer: () => ({ status: 409, body: { why: "sent" } }) });
-  await sent.over();
+  await sent.press("open");
   await sent.choose("medium");
   await sent.press("apply");
   assert.doesNotMatch(sent.lv(), /lv-fail/, "another tab's request is the one live.js names at the next read");
   const off = await page(state(), liveWith(), { answer: "offline" });
-  await off.over();
+  await off.press("open");
   await off.choose("medium");
   await off.press("apply");
   assert.match(off.lv(), /<span class="lv-fail" role="alert">[^<]+<\/span>/);
@@ -381,7 +386,10 @@ test("the labels are in both locales, the two parts have a colour each, and the 
   assert.match(html, /const LV = \["very-low", "low", "medium", "high"\], LV_FROM = \[1, 2, 2, 3, 3, 3, 4\];/, "a row per label, in the order the hub takes them over");
   assert.match(html, /\.lv \{ position: relative; --me: var\(--bad\); --hub: var\(--check\); \}/);
   assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.lv-dot, \.lv-note > i \{ animation: none; \} \}/);
-  assert.match(html, /\.lv-pop \{[^}]*width: min\(476px, calc\(100vw - 24px\)\);/, "the table fits a narrow pane");
+  assert.match(html, /\.lv-pop \{[^}]*left: -7px;[^}]*width: min\(420px, calc\(100vw - 24px\)\);/, "the table opens under the left edge of the button's frame, and fits a narrow pane");
+  assert.match(html, /\.lv-band\.c-cur \{ z-index: 2; background: #ffffff0d; box-shadow: inset 0 0 0 2px var\(--text\); \}/, "a frame down the column of the level that holds");
+  assert.match(html, /\.lv-h\.c-cur \{ background: var\(--text\); color: var\(--on-solid\); \}/, "and its name on a light field");
+  assert.doesNotMatch(html.match(/<script>([\s\S]*?)<\/script>/)[1], /lvPin|lvQuiet|lvTimer/, "nothing opens or closes the table but a press and Escape");
 });
 
 test("the instructions say what the hub does with a level answer", () => {

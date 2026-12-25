@@ -188,7 +188,7 @@ const LEVELS = ["low", "medium", "high"];
 const renderAuto = (autonomy, lang, s = AUTO) =>
   render(current(), { states: [{ ...s, lang, ...(autonomy === undefined ? {} : { autonomy }) }], live: AUTO_LIVE });
 // Each to-do row as "<kind> <item id or ->".
-const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small><\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
+const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small><\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
 // A card's kind and the label in its band.
 const card = (html, id) => { const m = html.match(new RegExp(`<div class="node k-(\\w+)" id="i-${id}"><div class="st"><span class="ln">[^<]*</span><span class="sk"><svg [^>]*>.*?</svg>([^<]*)</span>`)); return m && m.slice(1); };
@@ -552,10 +552,12 @@ for (const channel of [".", "canary"]) {
       const unknown = await render(page, { states: [state], live });
       assert.ok(unknown.html.includes(ask), "missing observation does not clear a request");
     }
-    assert.ok(html.includes(t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
+    // The empty ticket: Canary's experiment idle-art says a line of its drawing there, in place of todoNone.
+    const none = (h, words) => h.includes('<div class="none">') && (channel === "canary" || h.includes(words));
+    assert.ok(none(html, t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
     assert.ok(!html.match(/id="requests"[\s\S]*?<\/section>/)[0].includes(ask));
     const ko = await draw(null, { lang: "ko", ask: "검토자 터미널에서 권한 요청을 확인해 주세요." });
-    assert.ok(ko.html.includes(ko.table.ko.todoNone));
+    assert.ok(none(ko.html, ko.table.ko.todoNone));
     for (const other of ["Log in to staging.", "Choose the reviewer permission policy.", "Check the terminal logs.", "권한 설정 방식을 결정해 주세요.",
       "Check the terminal permission settings.", "Edit the terminal permission prompt.", "Check the terminal permission request logs.",
       "검토자 터미널에서 권한 요청 문구를 확인해 주세요.", "터미널에서 권한을 확인하고 로그인해 주세요.", ask + " Log in to staging."]) {
@@ -631,7 +633,7 @@ test("a click on Open session asks the sync with a POST, and a refusal shows on 
 // What GitHub says about a PR (live.js prs: state, merge, review) shows when it is out of the ordinary, and a merge
 // approval that cannot go as asked says why in place of how to approve.
 const cardOf = (html, id) => html.split('<div class="node ').find(c => c.includes(`id="i-${id}"`)) || "";
-const todoLis = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("<li>").slice(1);
+const todoLis = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split(/<li(?: class="tn-[a-z]+")?>/).slice(1);
 const ready = (id, pr) => item(id, "ready", { base: "main", pr, phases: 7 });
 const GH_STATE = { ...SAMPLE, ask: "", needs: [], decisions: [], workers: [], lanes: [{ name: "b", countsAsPr: true, items: [
   ready("G1", 1), ready("G2", 2), item("G3", "pr", { pr: 3 }), item("G4", "pr", { pr: 4 }), ready("G5", 5), ready("G6", 6), item("G7", "merged", { pr: 7 }), ready("G8", 8)] }] };
