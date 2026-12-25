@@ -656,17 +656,19 @@ function walkAsked(S) {
 }
 function feedback(wait) {
   const s = readState();
-  if (s.closed) { // the click before the close woke the hub already: it learns here, once, what they answered
-    const left = [...answerMail().filter(a => !marked(a.id, "read")).map(a => ({ ...a, closed: "the hub closed before you read this answer" })), ...unhandled(s)];
-    console.log(JSON.stringify(left));
-    return left.forEach(a => mark(a.id, "read"));
-  }
   voidHeld(s);
+  if (s.closed) { // sent between the hub's last look and the close: listed once, whatever a notice or a wait said of it
+    const unread = (dir, list) => list.filter(m => !marked(m.id, "read", dir)).map(m => ({ ...m, closed: "the hub closed before you read it" }));
+    const walk = unread(MAIL, outstanding()), answers = [...unread(ANSWERS, answerMail()), ...unhandled(s)];
+    console.log(JSON.stringify([...walk, ...answers]));
+    for (const m of walk) mark(m.id, "read", MAIL);
+    return answers.forEach(a => mark(a.id, "read"));
+  }
   const walk = outstanding(), answers = unhandled(s);
   if (!wait || freshWalks(s).length || freshAnswers(s).length) {
     console.log(JSON.stringify([...walk, ...answers]));
     notice(answers); noticeWalks(s, walk);
-    for (const m of walk) hear(MAIL, m.id);
+    for (const m of walk) { hear(MAIL, m.id); mark(m.id, "read", MAIL); }
     return answers.forEach(a => { hear(ANSWERS, a.id); mark(a.id, "read"); });
   }
   setTimeout(() => feedback(true), 1500);
@@ -853,8 +855,8 @@ function staleWhy(s, a, t) {
   if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
   return "";
 }
-const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));
-const mark = (id, how) => { if (!marked(id, how)) try { fs.writeFileSync(path.join(ANSWERS, `${id}.${how}`), ""); } catch {} };
+const marked = (id, how, dir = ANSWERS) => fs.existsSync(path.join(dir, `${id}.${how}`));
+const mark = (id, how, dir = ANSWERS) => { if (!marked(id, how, dir)) try { fs.writeFileSync(path.join(dir, `${id}.${how}`), ""); } catch {} };
 function answerMail(end = ".json", want = () => true) {
   if (!fs.existsSync(ANSWERS)) return [];
   return fs.readdirSync(ANSWERS).filter(f => f.endsWith(end) && /^[a-f0-9-]{36}$/.test(f.slice(0, -end.length)) && want(f.slice(0, 36))).flatMap(f => {
