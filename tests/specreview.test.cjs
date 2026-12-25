@@ -136,7 +136,7 @@ test("start runs plannotator annotate on spec.md, gated, as JSON, into r1.json, 
   assert.strictEqual(starts(ctx).length, 1);
   const st = await run(ctx, ["stop", ctx.hub]);
   assert.strictEqual(st.out, "stopped: round 1");
-  assert.ok(!alive(s.pid));
+  await until("the stopped page to end", () => !alive(s.pid)); // stop returns once the page no longer answers; its process leaves a moment later
   assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: no spec review page is open");
 });
 
@@ -213,7 +213,7 @@ test("start after spec.md changed ends the open page and opens the new text as t
   fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G2: search by tag.\n");
   const p = await opened(ctx);
   assert.strictEqual(p.round, 2);
-  assert.ok(!alive(o.pid), "round 1's page ended");
+  await until("round 1's page to end", () => !alive(o.pid));
   assert.deepStrictEqual(sigterms(ctx), [], "through its own exit");
   assert.strictEqual(starts(ctx).length, 2);
   await run(ctx, ["stop", ctx.hub]);
@@ -254,7 +254,7 @@ test("a Plannotator with no ready file is found by the address line in its log",
   const o = await opened(ctx, [], { FAKE_PN_NOREADY: "1" });
   assert.notStrictEqual(o.url, "http://localhost:1");
   await run(ctx, ["stop", ctx.hub]);
-  assert.ok(!alive(o.pid));
+  await until("the stopped page to end", () => !alive(o.pid));
 });
 
 test("read after a session that ended without a decision says none and quotes its log", async () => {
@@ -377,9 +377,9 @@ test("without ps, as in a sandbox that refuses it, start, read, and stop still w
   fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G2.\n");
   const q = await opened(ctx);
   assert.strictEqual(q.round, 3);
-  assert.ok(!alive(p.pid), "a changed spec.md ends the old page");
+  await until("the old page to end after spec.md changed", () => !alive(p.pid));
   assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "stopped: round 3");
-  assert.ok(!alive(q.pid));
+  await until("the stopped page to end", () => !alive(q.pid));
   assert.deepStrictEqual(sigterms(ctx), [], "no signal is sent without ps to confirm the process");
 });
 
@@ -397,7 +397,7 @@ test("without ps, a stale open.json whose page shows another spec.md is never as
   assert.match((await run(ctx, ["read", ctx.hub])).out, /^decision: none \(round 1\): the session ended without a decision/);
   assert.ok(alive(theirs.pid));
   await run(other, ["stop", other.hub]);
-  assert.ok(!alive(theirs.pid));
+  await until("the other hub's page to end", () => !alive(theirs.pid));
 });
 
 test("without ps, a plannotator that prints no address is still ended", async () => {

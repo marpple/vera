@@ -71,7 +71,7 @@ async function hub(t, s, given = {}) {
     kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: all, stdio: "ignore" });
     await until("live.js to offer answers", () => Array.isArray(live()?.answers) && live().walk);
   };
-  t.after(async () => { await stop(); fs.rmSync(top, { recursive: true, force: true }); });
+  t.after(async () => { await stop(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }); // a tool the killed sync started can still write its line in the folder
   await start();
   const post = (body, headers = {}) => new Promise((resolve, reject) => {
     const { port, token } = live().walk;
