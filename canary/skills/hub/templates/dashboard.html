@@ -751,13 +751,13 @@ const optName = (d, o) => o === "Approve" && !(Array.isArray(d.options) ? d.opti
 const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 // The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
 const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-// What a merge row and a blocked row show beside the title, as a short hash. A click carries it, so it never answers a text the hub changed meanwhile (sync.cjs, extHash).
-const extHash = i => { const t = JSON.stringify(i.ext || null); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// What a row shows of its to-do, as a short hash. An answer carries it, so it never counts for something the hub wrote meanwhile (sync.cjs, shownHash).
+const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+const asksOf = (extra, buttons) => JSON.stringify([extra, buttons.map(b => b.body)]); // what a row asks: that hash, and what each control sends
 let ACTS = [], sending = null, lastInput = 0, movedAt = 0; // sending: the answer that is out, with its to-do, what was sent and its row on the page; movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
 // Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
 const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
-const ASKS = {};                               // by the same key: what the row asks in this draw, a question's text and what each control sends
 const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
@@ -985,11 +985,10 @@ function render() {
   ACTS = [];
   const answerOf = (kind, ref, { buttons = [], say = "", extra = {} }) => {
     if (!canAnswer) return null;
-    // The page's own record counts for the question it answered: another one can come back under the same id.
-    const key = `${kind}:${ref}`, q = kind === "decision" && openDecisions.find(d => decRef(d) === ref);
-    ASKS[key] = JSON.stringify([q && q.text, extra, buttons.map(b => b.body)]);
-    const mine = SENT[key] && SENT[key].of === ASKS[key] && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
-    const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit);
+    if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
+    // An answer that is out counts for what it answered: another question can come back under the same id.
+    const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === asksOf(extra, buttons) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
+    const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.option == null || buttons.some(b => b.label === a.option)));
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
@@ -1012,8 +1011,8 @@ function render() {
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
       act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough, diff: i.reviewedDiff }) }) : null })),
-    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head, pr: i.pr, extHash: extHash(i) }) }) : null })),
-    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked, extra: { extHash: extHash(i) } }) : null })),
+    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
+    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
   // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.
@@ -1486,7 +1485,7 @@ document.addEventListener("click", e => {
 // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 // was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").
 async function sendAnswer(n, body, label, el) {
-  const f = answerAt(), a = ACTS[n], of = a && ASKS[a.key]; // read now: a redraw while the answer is out can put another question under the key
+  const f = answerAt(), a = ACTS[n];
   if (!f || !a || sending) return;
   sending = { a, body };
   onItsWay(el);
@@ -1497,7 +1496,7 @@ async function sendAnswer(n, body, label, el) {
       body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...body }) });
     if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
     // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
-    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of }; delete DRAFT[a.key]; }
+    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: asksOf(a.extra, a.buttons) }; delete DRAFT[a.key]; }
     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
   } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
   const { li } = sending;

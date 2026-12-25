@@ -834,12 +834,12 @@ function shut(sent) {
   shutT = setTimeout(() => { composer.classList.add("out"); shutT = setTimeout(() => { shutT = 0; composer.classList.remove("out"); composer.close(); }, 120); }, plane ? 160 : 0);
 }
 const shake = () => { if (!lessMotion()) composer.querySelector("form")?.animate?.([{ transform: "translateX(-5px)", offset: .2 }, { transform: "translateX(4px)", offset: .45 }, { transform: "translateX(-2px)", offset: .7 }], { duration: 360, easing: EASE }); };
-let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
+let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0, sentFor; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval; sentFor: for which merge (shownHash)
 const prOf = i => { const p = i?.pr && prs[i.id]; return p && p.pr === i.pr ? p : null; }; // the item's own PR, as on the dashboard
 // baseBranch (state.js): the branch the hub's pull requests merge into, main when it names none. As on the dashboard.
 const onBase = i => i.base === (typeof S?.baseBranch === "string" && S.baseBranch || "main");
-// What the merge dialog shows of the item's `ext`, as a short hash. The approval carries it, as the dashboard's Merge button does (sync.cjs, extHash).
-const extHash = i => { const t = JSON.stringify(i.ext || null); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// What the merge dialog shows, as a short hash: the head, the PR, the round and the item's `ext`. The approval carries it, as the dashboard's Merge button does (sync.cjs, shownHash).
+const shownHash = i => { const t = JSON.stringify([i.head, i.pr, i.walkthrough, i.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
 async function request(action, target = {}, text = "") {
   const response = await fetch("http://127.0.0.1:" + bridge.port + "/walk", {
@@ -863,8 +863,10 @@ function updateDock() {
     i.walkthrough === id && !!i.head && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff);
   // What stops the merge on GitHub, as on the dashboard; the sync refuses the click for the same reasons.
   const p = canMerge && prOf(i), stop = !p ? "" : p.state === "MERGED" ? t.stopMerged : p.state === "CLOSED" ? t.stopClosed : p.merge === "DIRTY" ? t.stopConflict : p.ci === "fail" ? t.stopCi : "";
-  const late = inbox.mail.some(m => m.late) || !!i && arr(answers).some(a => a && a.kind === "merge" && a.ref === i.id && a.late);
-  const merging = canMerge && (answers.some(a => a && a.kind === "merge" && a.ref === i.id) || Date.now() - mergeSent < 40000);
+  // The approval that is out, when it is for the merge this page shows now.
+  const shows = i && shownHash(i), out = i && arr(answers).find(a => a && a.kind === "merge" && a.ref === i.id && (a.shownHash == null || a.shownHash === shows));
+  const late = inbox.mail.some(m => m.late) || !!out?.late;
+  const merging = canMerge && (!!out || sentFor === shows && Date.now() - mergeSent < 40000);
   // Between the approval of the round and the merge there is nothing to press: the page says so, and that the button comes back.
   const between = !!i && i.walkthrough === id && i.walkApproved === id && ["walk","active","review","pr"].includes(i.status) && onBase(i) && inbox.level !== "high" && !inbox.ready;
   const last = arr(D.qa).filter(q => q.feedbackId).at(-1);
@@ -885,8 +887,8 @@ async function act(b, a, target) {
       finally { b.disabled = false; }
       return;
     }
-    // The approval is for the merge this dialog shows, whatever state.js holds by the time it is sent.
-    const merge = () => { const i = me() || {}; return { kind: "merge", ref: i.id, head: i.head, pr: i.pr, extHash: extHash(i) }; }, shown = merge();
+    // The approval is for the merge this dialog shows on this round, whatever state.js holds by the time it is sent.
+    const i = me() || {}, shown = { kind: "merge", ref: i.id, head: i.head, shownHash: shownHash({ ...i, walkthrough: id }) };
     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
     if (shutT) clearTimeout(shutT);
     shutT = 0; composer.classList?.remove("out");
@@ -907,13 +909,14 @@ async function act(b, a, target) {
       }
       sending = true;
       try {
-        if (a === "merge" && JSON.stringify(merge()) !== JSON.stringify(shown)) throw Error("changed");
+        if (a === "merge" && shownHash(me() || {}) !== shown.shownHash) throw Error("changed");
         if (broken || !inbox || D.head !== head || diff !== me()?.reviewedDiff || level !== inbox.level) throw Error();
         if (a === "merge") {
           // The item's merge approval goes where the dashboard's goes: POST /answer, checked against state.js by the sync.
           const r = await fetch("http://127.0.0.1:" + bridge.port + "/answer", { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
             body: JSON.stringify({ token: bridge.token, ...shown }) });
           if (r.status !== 201) throw Error((await r.json().catch(() => ({}))).why || r.status);
+          sentFor = shown.shownHash;
           mergeSent = Date.now();
           shut();
           updateDock();
@@ -922,7 +925,7 @@ async function act(b, a, target) {
         await request(a, a === "proceed" ? {} : to, !plain && about ? about + "\n" + text : text);
         shut(!plain);
         await refreshMail();
-      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : e.message === "changed" ? t.moved : t.failed; shake(); }
+      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
       finally { sending = false; }
     };
     composer.showModal();

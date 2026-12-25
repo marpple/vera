@@ -815,8 +815,9 @@ const optionsOf = d => {
 // The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
 // item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-// What a page shows of a blocked item, or of a merge, beside its title: the item's `ext`, as a short hash. The same words as the two pages' extHash.
-const extHash = i => { const t = JSON.stringify(i.ext || null); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// What a page showed of a to-do, as a short hash: of a decision its text, and with PLAN the plan; of a merge its head, its PR, its round and
+// what it sets off (ext); of a blocked item the reason (ext). The same words as the two pages' shownHash.
+const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
 const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
@@ -843,7 +844,7 @@ function staleWhy(s, a, t) {
   if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
   // One stored before the pages sent the hash has none, and is read as it was.
-  if (["merge", "blocked"].includes(a.kind) && a.extHash != null && a.extHash !== extHash(t.i)) return "the item's ext, which the page showed, changed";
+  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text changed" : "the item's ext, which the page showed, changed";
   return "";
 }
 const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));
@@ -914,6 +915,11 @@ function answerRequest(req, res) {
       const text = typeof b.text === "string" ? b.text.trim() : "";
       if (text.length > 2000) return end(400);
       const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
+      if (["decision", "merge", "blocked"].includes(b.kind)) {
+        if (b.shownHash == null) return end(400, { why: "old" }); // a tab from before the update cannot say what it showed: it sends them to the chat
+        if (b.shownHash !== shownHash(s, b.kind, t.d || t.i)) return end(409, { why: "changed" }); // they answered something else
+        a.shownHash = b.shownHash;
+      }
       if (b.kind === "decision") {
         if (isCode(t.d) && b.unit == null) return end(400, { why: "old" }); // a tab from before the update has no way to show the new number: it sends them to the chat
         if (!sameChange(b, t.d)) return end(409, { why: "changed" });
@@ -924,9 +930,6 @@ function answerRequest(req, res) {
         if (b.ref === "PLAN") { if (b.plan !== planOf(s)) return end(409, { why: "changed" }); a.plan = b.plan; } // the plan the page showed is the one state.js holds now
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
-        if (b.extHash == null) return end(400, { why: "old" }); // as above
-        if (b.extHash !== extHash(t.i)) return end(409, { why: "changed" }); // they answered another reason
-        a.extHash = b.extHash;
         a.text = text;
       } else if (b.kind === "walk") {
         const d = roundData(t.i.walkthrough);
@@ -938,11 +941,9 @@ function answerRequest(req, res) {
         if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
         Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
       } else if (b.kind === "merge") {
-        // The head, the PR and what the merge sets off, as the page showed them, must be what state.js holds now; the hub checks the PR itself before it merges.
+        // The head the page showed must be the one state.js holds now; the hub checks the PR itself before it merges.
         if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
-        if (b.extHash == null) return end(400, { why: "old" }); // as above
-        if (b.pr !== t.i.pr || b.extHash !== extHash(t.i)) return end(409, { why: "changed" });
-        Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null, extHash: b.extHash });
+        Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null });
       }
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
       const tmp = path.join(ANSWERS, a.id);
@@ -1029,7 +1030,7 @@ function writeLive(live) {
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
-    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     lastLive = live;
   }
   const tmp = `${LIVE}.${process.pid}.tmp`;

@@ -26,6 +26,15 @@ async function until(what, fn, ms = 30000) {
   }
 }
 
+// What a page that shows the state.js of this folder as it is now sends with an answer: a hash of what the to-do says (sync.cjs, shownHash).
+function shownNow(dir, { kind, ref, plan }) {
+  const ctx = { window: {} };
+  require("node:vm").runInNewContext(require("node:fs").readFileSync(require("node:path").join(dir, "state.js"), "utf8"), ctx);
+  const { decisions = [], lanes = [] } = ctx.window.HUB_STATE, d = decisions.find(x => x.id === ref || x.text === ref), i = lanes.flatMap(l => l.items).find(x => x.id === ref);
+  const says = kind === "decision" ? d && [d.text, plan || null] : kind === "merge" ? i && [i.head, i.pr, i.walkthrough, i.ext || null] : i && [i.ext || null];
+  return says && JSON.stringify(says).split("").reduce((h, c) => (h * 31 + c.charCodeAt()) >>> 0, 0).toString(16);
+}
+
 // A fake review page polls for the decision and parses it immediately. Never expose a partial file.
 function publishDecision(file, decision) {
   const fs = require("node:fs");
@@ -235,4 +244,4 @@ function fakeOrca(bin) {
   return { mode: m => fs.writeFileSync(file("mode"), JSON.stringify(m)), tries: () => rows("tries"), stored: () => rows("stored") };
 }
 
-module.exports = { sleep, until, wholeFetch, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, fakeGh, GIT_SETTINGS, gitLab };
+module.exports = { sleep, until, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, fakeGh, GIT_SETTINGS, gitLab };
