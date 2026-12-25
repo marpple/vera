@@ -8,10 +8,15 @@
 //
 // The change is what differs from the merge base with <base> (origin/main by default), committed or not, and each file
 // git does not track yet. It picks:
-// - each test file that changed;
-// - each test that names a changed file by its base name: a test reads or runs the files it names, and a file of
-//   canary/ has the name of the root file it was made from;
+// - each test file that changed, and each test that names it: one test file runs another for the preview;
+// - each test that names a changed file: its base name and, for a file in a folder, the top folder of its path. A test
+//   reads or runs the files it names, and reaches a file of canary/ or .github/ only by naming that folder. What a test
+//   requires from this folder (helpers.cjs) counts as its own text;
+// - for a change under tools/canary/, each test that names the packager, which builds the preview from that folder;
 // - the tests that read the repo as a whole, since a file added, removed or renamed is theirs to see.
+// For a file of either runtime this is a first pass. A test also reads files it never names, through a script that loads
+// another one or through the packager: in one traced run on 2026-12-25 the tests read repo files 1,111 times, and this
+// picked the reading test for 505 of them.
 // --list prints the picked files and runs nothing. It exits as `node --test` does, and 0 when it picked nothing.
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -20,21 +25,32 @@ const path = require("node:path");
 // What these read is every guide, every template and the size of the skill: they run in a second or two.
 const ALWAYS = ["agents-md", "repo-setup", "readme", "size-budget", "template-copies"].map((name) => `tests/${name}.test.cjs`);
 
+const PACKAGER = "tools/package-canary.cjs", PACKAGER_READS = "tools/canary/";
+
 // tests: [[path, text]] of every test file. Returns { run: the picked paths in order, unnamed: the changed files that
-// no test names }.
+// no test names }. tests/ is where the tests are, so it is no folder a test has to name.
 function pick(changed, tests) {
   const picked = new Set(), unnamed = [];
   const isTest = (file) => /^tests\/[^/]+\.test\.cjs$/.test(file);
+  const names = (text, file) => { const top = file.includes("/") ? file.split("/")[0] : ""; return text.includes(path.posix.basename(file)) && (!top || top === "tests" || text.includes(top)); };
   for (const file of changed) {
-    if (isTest(file)) { picked.add(file); continue; }
-    const name = path.posix.basename(file);
-    const naming = tests.filter(([, text]) => text.includes(name)).map(([test]) => test);
-    if (naming.length) for (const test of naming) picked.add(test);
-    else unnamed.push(file);
+    if (isTest(file)) picked.add(file);
+    // The packager reads its folder: a patch there changes what each test that builds the preview gets.
+    const read = file.startsWith(PACKAGER_READS) ? [file, PACKAGER] : [file];
+    const naming = tests.filter(([test, text]) => test !== file && read.some((f) => names(text, f))).map(([test]) => test);
+    for (const test of naming) picked.add(test);
+    if (!naming.length && !isTest(file)) unnamed.push(file);
   }
   if (changed.length) for (const test of ALWAYS) picked.add(test);
   const known = new Set(tests.map(([test]) => test));
   return { run: [...picked].filter((test) => known.has(test)).sort(), unnamed };
+}
+
+// A test file's text with the text of what it requires from its own folder.
+function textOf(file) {
+  const text = fs.readFileSync(file, "utf8");
+  const local = [...text.matchAll(/require\("(\.\/[\w./-]+)"\)/g)].map((m) => path.join(path.dirname(file), m[1])).filter((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+  return [text, ...local.map((p) => fs.readFileSync(p, "utf8"))].join("\n");
 }
 
 function main(argv) {
@@ -46,7 +62,7 @@ function main(argv) {
   try { [from] = git("merge-base", base, "HEAD"); }
   catch { console.error(`test-changed: no merge base with ${base}. Fetch it, or name another base.`); return 2; }
   const changed = [...new Set([...git("diff", "--name-only", "--no-renames", from), ...git("ls-files", "--others", "--exclude-standard")])];
-  const tests = fs.readdirSync(path.join(root, "tests")).filter((f) => f.endsWith(".test.cjs")).map((f) => [`tests/${f}`, fs.readFileSync(path.join(root, "tests", f), "utf8")]);
+  const tests = fs.readdirSync(path.join(root, "tests")).filter((f) => f.endsWith(".test.cjs")).map((f) => [`tests/${f}`, textOf(path.join(root, "tests", f))]);
   const { run, unnamed } = pick(changed, tests);
   if (unnamed.length) console.error(`test-changed: no test names ${unnamed.join(", ")}`);
   if (!run.length) { console.error(`test-changed: nothing changed since ${base}`); return 0; }
@@ -57,4 +73,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { pick, ALWAYS };
+module.exports = { pick, textOf, ALWAYS };
