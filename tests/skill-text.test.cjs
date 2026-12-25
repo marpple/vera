@@ -1270,7 +1270,8 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   assert.match(arrives, /for a `COMMIT: <tree>` whether that tree is in `git -C <worktree path> log --format=%T origin\/<base>\.\.HEAD`[^\n]*Never look with `codereview\.cjs start`/);
   assert.match(arrives, /- \*\*`askId` is set, with no `reply`\*\*, and nothing of the item waits for the developer/);
   assert.match(arrives, /- \*\*An item in the on-hold lane whose worker row is not `done`\*\*/);
-  assert.match(arrives, /\| How to unblock an item \| the item in the status it goes on in/);
+  // With `pr` the next read took a pull request that they wanted to wait on out of the queue.
+  assert.match(arrives, /\| How to unblock an item \| the item in the status it goes on in \(`active`, `pr`\), and an `ext` that says what you do now; `blocked` again when that did not work\. One that waits on in GitHub's queue, or whose GitHub answers again: `ready`, its `ext` as it is\. /);
   const ref = (name) => read(path.join(refDir, name));
   assert.match(ref("merging.md"), /\*\*Taken back\.\*\*[^\n]*Before you do anything else, `approval\.cjs void` included, remove `mergeApproved` and write their words into the item's `hold`[^\n]*At `high`, where no approval is recorded, `hold` alone stops the merge\.[^\n]*below `high` only what still has `mergeApproved`/);
   // One order for both kinds of page: a cut after the void must not leave the recorded answer standing.
@@ -1366,20 +1367,21 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   });
 
   // Rules that each stood in a bullet of their own set one item's status without knowing of each other: a hub blocked what the developer had parked, and
-  // called a pull request dropped by the queue that was never in one. So this walks every item through every order of answers, by the words of the table.
-  test(`${channel}: every state of a merge has one answer, in one table, through every order of what GitHub says`, () => {
+  // called a pull request dropped by the queue that was never in one. So this walks every item through every order of answers and stops, by the words of
+  // the instructions: the cells of the table, who falls under which column, what a stop writes, and which marks a compaction leaves.
+  test(`${channel}: every state of a merge has one answer, in one table, through every order of what GitHub says and of a stop`, () => {
     const says = section(dashboard, "What GitHub says of a merge"), [head, ...rows] = says.split("\n").filter((l) => l.startsWith("| ")).map((l) => l.slice(2, -2).split(" | "));
-    assert.deepStrictEqual([head, rows.map((r) => r[0])], [["GitHub says", "Stopped", "Sent", "Not sent"], ["`MERGED`", "`OPEN`, `waits`", "`OPEN`, `over`", "`CLOSED`", "Nothing, twice a minute apart"]]);
-    assert.match(says, /\n- \*\*Stopped\*\*: the item has a `hold`, or is neither `ready` nor `blocked`\. The developer stopped it, and only `MERGED` changes the status it has\.\n- \*\*Sent\*\*: nobody stopped it, and you ran the merge command, or its `ext` says that it waits, or may wait, in GitHub's queue\.\n- \*\*Not sent\*\*: every other item\.\n/);
-    assert.match(says, / A call that fails you ask again a minute later: the last row holds only when it fails again\. /);
-    assert.match(says, /\nAfter the last row go on with the other items, and read GitHub again on each wake\. Once it answers, an item that this row made `blocked` is `ready` again, and the row of the answer holds\.\n/);
-    const column = (i) => i.hold || !["ready", "blocked"].includes(i.status) ? "Stopped" : i.ran || i.ext === "waits" ? "Sent" : "Not sent";
+    assert.deepStrictEqual([head, rows.length], [["GitHub says", "Stopped", "Sent", "Not sent"], 5]);
+    const words = (text, re) => (text.match(re) || ["", ""])[1], NAMES = { waits: "it waits", may: "may wait", unread: "GitHub could not be read" }, names = (clause, ext) => !!NAMES[ext] && clause.includes(NAMES[ext]);
+    const sentBy = words(says, /\n- \*\*Sent\*\*:[^\n]* its `ext` says that ([^\n]*)\.\n/), heldMark = words(arrives, /also at one with a `hold` whose `ext` says that ([^\n]*):\n/), mark = words(arrives, /\n(- \*\*The merge command may have run\*\*:[^\n]*)\n/), anyMark = words(mark, /any item not yet `merged` whose `ext` says that (.*?)\. /);
+    const column = (i) => i.hold || !["ready", "blocked"].includes(i.status) ? "Stopped" : i.ran || names(sentBy, i.ext) ? "Sent" : "Not sent";
     const cell = (row, col) => { const text = rows[row][head.indexOf(col)]; return text.startsWith("As Sent") ? cell(row, "Sent") : text.startsWith("As `waits`") ? cell(1, col) : text; };
-    const marked = (i) => (i.status === "ready" && !i.hold && (i.high || i.approved)) || ["waits", "unread"].includes(i.ext);
+    const marked = (i) => i.hold ? names(heldMark, i.ext) : names(anyMark, i.ext) || (i.status === "ready" && ((i.high && mark.includes("at `high` any `ready` item")) || (i.approved && mark.includes("a `ready` item with `mergeApproved`"))));
     const [MERGED, WAITS, OVER, CLOSED, FAILS] = rows.keys(), seen = new Set();
-    // What the words of a cell do to the item. `ran` is what the hub remembers of its own command: a compaction takes it, and leaves the `ext`.
+    // `sent` is the truth, and `ran` what the hub remembers of its own command: a compaction takes that and leaves the `ext`.
+    const keeps = (next) => (assert.ok(!next.sent || marked(next), "a compaction loses it: " + JSON.stringify(next)), next);
     const step = (i, row) => {
-      const before = i.failed && row !== FAILS && !i.hold && i.status === "blocked" ? "ready" : i.status, col = column({ ...i, status: before }), text = cell(row, col), what = JSON.stringify([i, rows[row][0], col]);
+      const before = i.failed && row !== FAILS && i.status === "blocked" ? "ready" : i.status, col = column({ ...i, status: before }), text = cell(row, col), what = JSON.stringify([i, rows[row][0], col]);
       assert.ok(text && text.length > 10, "no answer: " + what);
       seen.add(row + col);
       if (col !== "Stopped" && !i.high && !i.approved && [WAITS, OVER].includes(row)) return null; // "No approval that holds", in place of the row: they are asked again
@@ -1387,36 +1389,45 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
       assert.ok(sets.length <= 1, "two answers: " + what);
       if (col === "Stopped" && row !== MERGED) assert.deepStrictEqual(sets, [], "the developer's word: " + what);
       if (/queue dropped it/.test(text)) assert.ok(i.sent, "never in a queue: " + what);
-      if (/go on with that merge/.test(text)) assert.ok(!i.sent && col !== "Stopped", "merged a second time, or against their word: " + what);
+      if (/go on with that merge/.test(text)) assert.strictEqual(col, "Not sent", "merged a second time, or against their word: " + what);
       if (row === WAITS && col !== "Stopped") assert.match(text, /Run no second merge command: go on by "The wait" of \[merging\.md\]\(merging\.md\)$/);
-      const ext = /`ext`[^.]*(?:that it waits|it may wait) in GitHub's queue/.test(text) ? "waits" : /no longer says that it waits/.test(text) ? "out" : /that GitHub could not be read/.test(text) ? "unread" : i.ext;
-      const next = { ...i, ran: false, sent: i.sent || row === WAITS, status: sets[0] || before, ext: row === WAITS && col === "Stopped" ? i.ext : ext, failed: row === FAILS && col !== "Stopped" };
-      if (row === OVER && col === "Not sent") return null; // the merge command goes out: a new start
-      if (["merged"].includes(next.status) || [OVER, CLOSED].includes(row)) return null;
-      assert.ok(marked(next), "a compaction loses it: " + JSON.stringify(next));
-      return next;
+      if ([MERGED, OVER, CLOSED].includes(row)) return null; // merged, blocked with its reason, held, or the merge command goes out: a new start
+      const ext = col === "Stopped" ? i.ext : /`ext`[^.]* that it waits in GitHub's queue/.test(text) ? "waits" : /`ext`[^.]* it may wait in GitHub's queue/.test(text) ? "may" : /that GitHub could not be read/.test(text) ? "unread" : i.ext;
+      return keeps({ ...i, ran: false, sent: i.sent || row === WAITS, status: sets[0] || before, ext, failed: row === FAILS && col !== "Stopped" });
     };
-    const items = [["ready", "", true], ["ready", "waits", false], ["ready", "", false], ["blocked", "waits", false], ["blocked", "unread", false]].map(([status, ext, ran]) => ({ status, ext, ran, sent: ran || ext === "waits", failed: ext === "unread", approved: true }));
-    // Stopped while it waits: a hold, a change they want first, parked or dropped. The edit of the answer makes an item that the wait blocked `ready`.
-    for (const stop of [{ status: "ready", hold: "until the demo" }, { status: "pr" }, { status: "todo" }]) items.push({ ext: "waits", ran: false, sent: true, failed: false, ...stop });
+    // They stop it: what the edit of their answer writes, before anything is read. Parking writes its reason over an `ext` that nothing protects.
+    const edit = words(arrives, /\n\*\*Stopped in GitHub's queue\.\*\* ([^\n]*)\n/), whatever = /was `ready` or `blocked` before their answer/.test(says) && /writes into its `ext` that it may wait in GitHub's queue, unless it says already that it waits/.test(edit);
+    const stop = (i, how) => column(i) === "Stopped" ? null : keeps({ ...i, ran: false, failed: false, approved: false,
+      status: how.status || (i.status === "blocked" && (names("it waits, or may wait", i.ext) || /or a failed read of GitHub had `blocked` `ready` again/.test(edit)) ? "ready" : i.status), hold: how.hold,
+      ext: i.ext === "waits" ? "waits" : whatever || i.ext === "may" ? "may" : how.status === "todo" ? "" : i.ext });
+    const STOPS = [{ hold: "until the demo" }, { status: "pr" }, { status: "todo" }];
+    // A `ready` item whose command never ran, one whose command ran right before a cut, one that the hub just ran, and those that the wait or a failed read left.
+    const items = [["ready", "", false, false], ["ready", "", true, false], ["ready", "", true, true], ["ready", "waits", true, false], ["blocked", "waits", true, false], ["blocked", "may", true, false], ["blocked", "unread", true, false], ["blocked", "unread", false, false]]
+      .map(([status, ext, sent, ran]) => ({ status, ext, sent, ran, failed: ["may", "unread"].includes(ext) }));
     // At `high` no item has an approval; below it, one that was taken back may still wait.
-    let now = items.flatMap((i) => [{ ...i, high: false }, { ...i, high: true, approved: false }, ...(i.ext === "waits" ? [{ ...i, high: false, approved: false }] : [])]);
-    for (let depth = 0; depth < 4; depth++) now = now.flatMap((i) => [MERGED, WAITS, OVER, CLOSED, FAILS].map((row) => step(i, row))).filter(Boolean);
+    let now = items.flatMap((i) => [{ ...i, high: false, approved: true }, { ...i, high: true, approved: false }, ...(i.ext === "waits" ? [{ ...i, high: false, approved: false }] : [])]);
+    for (let depth = 0; depth < 4; depth++) now = now.flatMap((i) => [...[MERGED, WAITS, OVER, CLOSED, FAILS].map((row) => step(i, row)), ...STOPS.map((how) => stop(i, how))]).filter(Boolean);
     assert.strictEqual(seen.size, 15, "each cell answers some state");
-    // No other sentence gives the item a status, but the hour of the wait and the developer's answer.
-    assert.deepStrictEqual([...after.matchAll(/`(merged|blocked|ready)`/g)].map((m) => m[1]), ["merged", "blocked", "ready"]);
-    assert.match(cell(MERGED, "Sent"), /^Only now is it `merged`, with the `oid` of its `mergeCommit` as its `mergeSha`\. What follows a merge comes now, the children's rebases included$/);
-    assert.match(cell(WAITS, "Sent"), /^It keeps its status and its `mergeApproved`, and its `ext` says that it waits in GitHub's queue\. /);
-    assert.match(cell(OVER, "Sent"), /^Ask again a minute later\. Still `over`: the queue dropped it, `blocked`, with the reason$/);
-    // At `high` nobody approved it, and a hit of the stop list waits on a `ready` item too.
-    assert.match(cell(OVER, "Not sent"), /^No merge waits\. At `high` check the stop list first: an item with an open decision about its merge waits for that answer\. Then go on with that merge as \[merging\.md\]\(merging\.md\) says, the preflight first, with no new question$/);
-    assert.match(cell(CLOSED, "Sent"), /^`blocked`, with the reason$/);
-    assert.match(cell(FAILS, "Sent"), /^`blocked`, its `ext` giving the error and saying that it may wait in GitHub's queue\. Where the runtime reports its end, start the loop of the wait all the same$/);
-    assert.match(cell(FAILS, "Not sent"), /^`blocked`, its `ext` giving the error and saying that GitHub could not be read$/);
+
+    // The words that the walk went by, and no other: a status that the prose around the table, or merging.md, gave an item was a second answer.
+    const prose = says.split("\n").filter((l) => !l.startsWith("|")).join("\n"), statuses = (text) => [...text.matchAll(/`(merged|blocked|ready|pr|todo)`/g)].map((m) => m[1]);
+    assert.deepStrictEqual([statuses(after), statuses(prose)], [["merged", "blocked", "ready"], ["ready", "blocked", "ready", "blocked", "blocked", "ready"]]);
+    assert.match(says, /^\n*This table alone says what an item becomes by GitHub's answer: right after the merge command, when the loop of its wait ends, on a later wake, and after a resume\. Read the `state` and ask the queue as \[merging\.md\]\(merging\.md\), "After the merge command", does\. A call that fails, or `MERGED` with no merge commit, is no answer: ask again a minute later\. The last row holds when there is none again\. The columns:\n/);
+    assert.match(says, /\n- \*\*Stopped\*\*: the item has a `hold`, or is neither `ready` nor `blocked`\. The developer stopped it, and only `MERGED` changes the status it has\. When its PR is open and it was `ready` or `blocked` before their answer, it may be in GitHub's queue whatever its `ext` says, since a cut can come before the `ext`: read GitHub for it\. Any other needs no read, unless its `ext` says that it waits, or may wait, there\.\n- \*\*Sent\*\*: nobody stopped it, and you ran the merge command, or its `ext` says that it waits, or may wait, in GitHub's queue\.\n- \*\*Not sent\*\*: every other item\.\n/);
+    assert.match(says, /\nAfter the last row go on with the other items, and read GitHub again on each wake\. Once it answers, an item that this row made `blocked` is `ready` again, and the row of the answer holds\.\n/);
+    const quoted = { [MERGED]: ["`MERGED`, with a merge commit", "It was too late: say so. Then go on as Sent, but ask before you run a deploy step for it", "Only now is it `merged`, with the `oid` of its `mergeCommit` as its `mergeSha`. What follows a merge comes now, the children's rebases included", "As Sent"],
+      [WAITS]: ["`OPEN`, `waits`", "It is not held yet: do step 2 of \"Stopped in GitHub's queue\", and read again. When a second try changes nothing, tell the developer that GitHub may merge it, say so in the `ext`, beside the wait, and do both steps again on each wake and when the loop of the wait ends", "It keeps its status and its `mergeApproved`, and its `ext` says that it waits in GitHub's queue. Run no second merge command: go on by \"The wait\" of [merging.md](merging.md)", "As Sent: the command ran, and a cut came before the `ext`"],
+      // The state and the queue are two calls: a pull request that merges between them prints `over` too. The loop of the wait ends with `over` as well, so they hear it once.
+      [OVER]: ["`OPEN`, `over`", "Read the `state` once more. Still `OPEN`: both are off. Only now say that it is held, once, and write the `ext`, which no longer says that it waits", "Ask again a minute later. Still `over`: the queue dropped it, `blocked`, with the reason",
+        // At `high` nobody approved it, and a hit of the stop list waits on a `ready` item too.
+        "No merge waits. At `high` check the stop list first: an item with an open decision about its merge waits for that answer. Then go on with that merge as [merging.md](merging.md) says, the preflight first, with no new question"],
+      [CLOSED]: ["`CLOSED`", "Nothing can merge it now: say that it is held and that its PR is closed, and write both into the `ext`, which no longer says that it waits", "`blocked`, with the reason", "As Sent"],
+      [FAILS]: ["Nothing, twice a minute apart", "As `waits`: GitHub may still merge it", "`blocked`, its `ext` giving the error and saying that it may wait in GitHub's queue. Where the runtime reports its end, start the loop of the wait all the same", "`blocked`, its `ext` giving the error and saying that GitHub could not be read"] };
+    assert.deepStrictEqual(rows, Object.values(quoted));
   });
 
   test(`${channel}: a hold says that GitHub merges a queued pull request all the same, in both documents`, () => {
-    assert.match(section(merging, "Approval"), /\*\*Taken back\.\*\*[^\n]*`hold` alone stops the merge\. Neither stops a PR that waits in GitHub's queue: take it out \(\[dashboard\.md\]\(dashboard\.md\), "Stopped in GitHub's queue"\)\. Read `state\.js` again/);
+    assert.match(section(merging, "Approval"), /\*\*Taken back\.\*\*[^\n]*`hold` alone stops the merge\. Neither stops a PR in GitHub's queue: look, and take it out \(\[dashboard\.md\]\(dashboard\.md\), "Stopped in GitHub's queue"\)\. Read `state\.js` again/);
     assert.match(arrives, /\*\*`hold` stops the item\*\*[^\n]*say that the merge ran\. A merge that waits in GitHub's queue has not run: stop it as below\.\n\n\*\*Stopped in GitHub's queue\.\*\*/);
   });
 

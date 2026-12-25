@@ -191,27 +191,21 @@ else for (const [, field, input] of (a.at(-1) === "id=PR_7" ? all : "").matchAll
 }
 fs.writeFileSync(${JSON.stringify(pr)}, JSON.stringify(pr));
 `, { mode: 0o755 });
-    const gh = command => spawnSync("sh", ["-c", command.replace(/<(\w+)>/g, (_, slot) => ({ n: "7", id: "PR_7" })[slot] || "x")], { env: { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: "utf8" }).stdout.trim();
+    const gh = command => spawnSync("sh", ["-c", command.replace(/<(\w+)>/g, (_, slot) => ({ n: "7" })[slot] || "x")], { env: { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: "utf8" }).stdout.trim();
     const ask = part("merging.md", "After the merge command").match(/`(gh api graphql [^`]*)`/)[1];
     for (const was of [{ queue: true, auto: false }, { queue: false, auto: true }, { queue: true, auto: true }]) {
       fs.writeFileSync(pr, JSON.stringify({ state: "OPEN", ...was }));
       assert.strictEqual(gh(ask), "waits");
       assert.doesNotMatch(cell(gh(ask)) || "", /say that it is held/, "the hub says held, and GitHub still has it");
-      for (const [, command] of says.matchAll(/`(gh [^`]+)`/g)) gh(command);
+      let id = "";
+      for (const [, command] of says.matchAll(/`(gh [^`]+)`/g)) id = gh(command.replace("<id>", id));
       assert.deepStrictEqual([JSON.parse(fs.readFileSync(pr, "utf8")), gh(ask)], [{ state: "OPEN", queue: false, auto: false }, "over"], `the hub says held, and GitHub had it as ${JSON.stringify(was)}`);
     }
     // A cut between the two must leave the mark of the wait: cleanup.md writes the reason for parking into the `ext` in that same edit.
-    assert.match(says, /when the developer stops an item whose `ext` says that it waits, or may wait, in GitHub's queue \(a hold, an approval taken back, a change they want first, parking, dropping\), the edit of step 2 leaves that `ext` as it is, so that a cut leaves the mark below\. For an item you park or drop this holds in place of what \[cleanup\.md\]\(cleanup\.md\) says: the reason goes into the `ext` only once the PR is out\. /);
-    assert.match(says, / With a `hold`, the same edit makes an item that the wait had `blocked` `ready` again: the page shows no `hold` of a `blocked` item\. Step 3 starts with these:\n/);
+    assert.match(says, /^GitHub merges a PR that is in its queue, or has auto-merge on, whatever `state\.js` says\. So when the developer stops an item that may be there \("What GitHub says of a merge" below, "Stopped"\), by a hold, an approval taken back, a change they want first, parking, or dropping, the edit of step 2 writes into its `ext` that it may wait in GitHub's queue, unless it says already that it waits: a cut then leaves the mark below\. For an item you park or drop this holds in place of what \[cleanup\.md\]\(cleanup\.md\) says: the reason goes into the `ext` only once the PR is out\. /);
+    assert.match(says, / With a `hold`, the same edit makes an item that the wait or a failed read of GitHub had `blocked` `ready` again: the page shows no `hold` of a `blocked` item\. Step 3 starts with these:\n\n1\. Read GitHub, and go on by the column "Stopped" there\.\n2\. When that sends you here, read the PR's id with `gh /);
     // The fake exits 1 for the one that was not on, as gh does: almost every time.
-    assert.match(says, /`\. It reports an error for the one that was not on, which is no failure: step 2 tells\.\n2\. Read GitHub again, and go on by the column "Stopped" of "What GitHub says of a merge" below\.$/);
-    assert.match(cell("waits"), /^It is not held yet: do both steps of "Stopped in GitHub's queue" again\. When a second try changes nothing, tell the developer that GitHub may merge it, say so in the `ext`, beside the wait, and do both steps again on each wake and when the loop of the wait ends$/);
-    // The loop asks the same question, so it ends with `over` here too: they hear it once.
-    assert.match(cell("over"), /^Both are off\. Only now say that it is held, once, and write the `ext`, which no longer says that it waits$/);
-    const table = part("dashboard.md", "What GitHub says of a merge");
-    assert.match(table, /\n\| `MERGED` \| It was too late: say so\. Then go on as Sent, but ask before you run a deploy step for it \|/);
-    assert.match(table, /\n\| `CLOSED` \| Nothing can merge it now: say that it is held and that its PR is closed, and write both into the `ext`, which no longer says that it waits \|/);
-    assert.match(table, /\n\| Nothing, twice a minute apart \| As `waits`: GitHub may still merge it \|/);
+    assert.match(says, /`, and turn both off: `gh api graphql [^`]*`\. It reports an error for the one that was not on, which is no failure\. Then do step 1 again\.$/);
   });
 
   // The hash of protocol rule 6f, as the worker takes it: against the base in its task, until something it was told names another.
