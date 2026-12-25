@@ -17,6 +17,8 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 `todo-options` lets no to-do offer one button alone. Beside the approval of a walkthrough or a merge, and beside "done" on a task of your own, stand a button that says not yet, one that asks the hub to explain, and a field for your own words. None of the three approves anything.
 `page-marks` tidies signs on both pages: two corners on what opens a session, log lines as cards, an icon for the work flow, and a walkthrough page whose last section and narrow layout line up.
 
+`keep-followups` keeps a review finding that did not block as a follow-up: the hub sends the worker none, after a PASS or with the blocking ones, unless you ask for the fix, so a passed review is not opened again for them. The walkthrough page counts as open only what blocks, says in one line how many it keeps, and the final report lists them.
+
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
