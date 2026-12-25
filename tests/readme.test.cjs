@@ -146,7 +146,7 @@ test("README's release steps ask for the checks and no approval, as the ruleset 
   assert.ok(start > 0, "README has no Releasing section");
   const section = text.slice(start, text.indexOf("\n## ", start + 1));
   assert.doesNotMatch(section, /reviewer has approved/);
-  for (const check of ["`test (18)`", "`test (26)`", "`sandbox`"]) assert.ok(section.includes(check), `Releasing section does not name ${check}`);
+  for (const check of ["`test`", "`sandbox`"]) assert.ok(section.includes(check), `Releasing section does not name ${check}`);
   assert.ok(section.includes("run a real hub from the release branch in the sandbox repo"), "Releasing section does not ask for a sandbox run of the release");
   assert.match(section, /An approval is not required/);
 });
@@ -217,8 +217,8 @@ test("README says what a hub does not support", () => {
 test("README says what to do when a hub is stuck, and restarts the sync without ending a process", () => {
   const stuck = section(readme(), "When something is stuck");
   const lines = stuck.split("\n").filter((l) => l.startsWith("- "));
-  assert.strictEqual(lines.length, 7, "When something is stuck section does not have one line for each of seven cases");
-  for (const needle of ["`missing:`", "inside the sandbox", "hub not updated", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
+  assert.strictEqual(lines.length, 8, "When something is stuck section does not have one line for each of eight cases");
+  for (const needle of ["`missing:`", "inside the sandbox", "hub not updated", "`ghUser`", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
     assert.ok(stuck.includes(needle), `When something is stuck section does not mention ${needle}`);
   }
   const one = (needle) => {

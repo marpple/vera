@@ -102,7 +102,7 @@ Run `node --test` from the repo root. The tests that read these files are listed
 
 ### Common Patterns
 
-- Scripts are CommonJS (`.cjs`), use only Node's standard library, and run on Node 18.
+- Scripts are CommonJS (`.cjs`), use only Node's standard library, and run on Node 22, the oldest the preflight allows.
 - A script prints a fixed first word the hub acts on (`ok:`, `missing:`, `cannot hash:`, `refused:`, `problem:`, `warn:`, `update:`, and `specreview.cjs`'s and `approval.cjs`'s `open:`, `decided:`, `skipped:`, `failed:`, `decision:`, `feedback:`, `stopped:`, `voided:`, `nothing open:`, and `codereview.cjs`'s `chat:`, `nothing:`, `approved:`, `commit:`, `annotated:`, `pending:`, `closed:`, `changed:`, `held:`, `unapproved:`, `cannot check:`, and `mergecheck.cjs`'s `note:`, `merge:`, and `checkswait.cjs`'s `behind:`, `failed:`, `waiting:`, and `findhub.cjs`'s `open:`, `saved:`, `prepared:`, `unreadable:`, `project:`, `past-project:`, `closed:`, `none:`); keep those words when you change a message.
 - Page labels live in per-language tables inside the two HTML templates (`ko`, `en`); a new label goes into both.
 
@@ -115,7 +115,7 @@ Run `node --test` from the repo root. The tests that read these files are listed
 
 ### External
 
-- Node 18 or newer, `git` 2.38 or newer, `gh`, and either the Orca app with its `orca` CLI or the Claude desktop app. No packages.
+- Node 22 or newer, `git` 2.38 or newer, `gh`, and either the Orca app with its `orca` CLI or the Claude desktop app. No packages.
 
 ## Manual Notes
 

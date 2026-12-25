@@ -243,6 +243,34 @@ test("git 2.38 and newer pass, with what a build adds to its version, and so doe
   }
 });
 
+// The oldest Node is the oldest release line Node.js still maintains; MIN_NODE in the script holds the number. The script
+// runs on the Node that runs the tests, with the version it reads replaced by the one AS_NODE names.
+function asNode(version) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "as-node-"));
+  const file = path.join(dir, "as.cjs");
+  fs.writeFileSync(file, 'Object.defineProperty(process, "version", { value: "v" + process.env.AS_NODE });\n'
+    + 'Object.defineProperty(process, "versions", { value: { ...process.versions, node: process.env.AS_NODE } });\n');
+  const r = run({}, { NODE_OPTIONS: `--require "${file}"`, AS_NODE: version });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return r;
+}
+const MIN_NODE = Number((fs.readFileSync(SCRIPT, "utf8").match(/^const MIN_NODE = (\d+);$/m) || [])[1]);
+
+test("a node older than the oldest maintained line is refused, with the version found and the one to install", () => {
+  assert.ok(MIN_NODE >= 22, "preflight.cjs holds the oldest Node as MIN_NODE");
+  for (const version of [`${MIN_NODE - 1}.99.9`, `${MIN_NODE - 2}.20.8`, "9.11.2"]) {
+    const r = asNode(version);
+    assert.deepStrictEqual(r.lines, [`missing: node v${version} is older than ${MIN_NODE} — install node ${MIN_NODE} or newer: https://nodejs.org`]);
+    assert.strictEqual(r.code, 1);
+  }
+});
+
+test("the oldest maintained node and newer ones pass", () => {
+  for (const version of [`${MIN_NODE}.0.0`, `${MIN_NODE + 1}.2.3`, `${MIN_NODE + 4}.0.0`, "100.0.0"]) {
+    assert.deepStrictEqual(asNode(version), { code: 0, lines: [`ok: orca 1.4.256, gh octo, node v${version}, git 2.40.0`] });
+  }
+});
+
 test("two failures: both lines in one run", () => {
   const r = run({ orca: null, gh: null });
   assert.strictEqual(r.code, 1);

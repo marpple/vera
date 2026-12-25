@@ -11,7 +11,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 
 | File | Description |
 |------|-------------|
-| `agents-md.test.cjs` | The root `AGENTS.md` and the directory guides: the paths they name exist, and they name the check command and CI's Node versions |
+| `agents-md.test.cjs` | The root `AGENTS.md` and the directory guides: the paths they name exist, they name the check command and CI's Node versions, and every place that repeats the oldest supported Node names `MIN_NODE` of `preflight.cjs` |
 | `repo-setup.test.cjs` | The issue forms, the pull request template, the rulesets on record, the workflows, the sandbox rule in the rule documents, and the Language rule |
 | `sandboxcheck.test.cjs` | `.github/scripts/sandboxcheck.cjs` (git 2.40 or newer), in a temp repo: a pull request that changes neither runtime passes; each affected channel fails without its own sandbox section, with the part only in a comment or a code block, without a full `Ran on:` hash, with nothing said of the run, or naming a commit that cannot be found, shares no history, conflicts, or differs (a line moved, spaces, a mode, a link, a binary file); it passes naming one whose change replays to the head's files, after a clean rebase, a merge of `main`, a rename, delete, or add on `main`, or a run on a newer `main`; a release passes only on a run of its head's files; a `Run at release:` line with a reason passes in place of a run, and is refused for a release, a changed Canary profile, a file on the script's always risky list, and beside a run that does not hold; the body comes from the event file; a named commit or the head is fetched from `origin` |
 | `answers.test.cjs` | The answers from the pages, on Stable: `POST /answer` on `sync.cjs`, the `answers/` inbox with `--feedback` and `--answered`, a notice Orca refused is sent again until it goes through and one it stored is not, an open walkthrough request ends `--wait` once in a hub session, a plan, a round, or a change before its commit that changed since the click is stale, an answer whose to-do closed first is listed once, a round is approved once from either page, a merge goes by the item's own pull request also when another repo has the same number, and is offered and taken only on the hub's base branch, no control takes an answer from a refusal until a second after its redraw, only an answer that is posted looks sent, a refused one does not go on looking so and says why in its row, and the pages' controls in both locales; and a hub folder that version 0.20.0 built, resumed on this version, and a new one: both pages draw, the approvals stand, and an answer from each page arrives |
@@ -37,7 +37,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `worker-model.test.cjs` | The instructions name no model, and the model rule in `worker-model.md` stays; a new worker of an item starts with no approval and no review of the old worker's code, also when the session is cut off in the middle, its rounds go on, it starts from the hub's base branch once its parent merged, and each channel's dashboard then asks for the new walkthrough |
 | `resume-protocol.test.cjs` | `protocolhash.cjs` and the resume step that sends a changed protocol to live workers |
 | `claude-app.test.cjs` | The Claude desktop app runtime: preflight, `sync.cjs` reading transcripts, and `sync.cjs --wait` |
-| `preflight.test.cjs` | `preflight.cjs`: one `ok:` line, or a `missing:` line per missing prerequisite, the cause when the hub's own `gh` account cannot do its work, no stop for another account or host, the oldest git, and what it says inside Codex's sandbox and in a Codex session whose commands lack `ORCA_TERMINAL_HANDLE` |
+| `preflight.test.cjs` | `preflight.cjs`: one `ok:` line, or a `missing:` line per missing prerequisite, the cause when the hub's own `gh` account cannot do its work, no stop for another account or host, the oldest git, the oldest Node (the script runs with the version it reads replaced), and what it says inside Codex's sandbox and in a Codex session whose commands lack `ORCA_TERMINAL_HANDLE` |
 | `latest.test.cjs` | `latest.cjs`, against a local server standing in for `main`: one `update:` line with the commands for a Claude Code, Codex, or `npx skills` install when a newer version is out; nothing, exit 0, when the copy is current or ahead, the lookup fails or times out, or `VERA_UPDATE_CHECK=0`, which makes no request |
 | `specreview.test.cjs` | `specreview.cjs`, with a fake `plannotator`: `skipped:` without it; one detached `annotate` of `spec.md`, gated, into `r<n>.json`, with no browser of its own, and its address again rather than a second page; `read` gives each decision with the developer's words, waits for one still on its way, and leaves a page with no decision open; a changed `spec.md` opens the next round; no decision is lost to an exit asked at the same moment; a page is ended through its own exit or a signal, and never a process that is not the round's; and all of it without `ps` |
 | `approval.test.cjs` | `approval.cjs`, with a fake `plannotator` and a fake `orca`: `skipped:` without Plannotator; rounds of its own for each key; an approval counts only while the file holds the text the page showed; a decision or a closed page wakes the hub once, and a page the hub ended does not; the stages of a project open from a folder that `findhub.cjs` offers to nobody; `void` takes a decision back; `stop` ends every open page. Also what `approvals.md` and the steps that point to it say: asked once, what opens where, and what never does |
@@ -88,7 +88,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 node --test
 ```
 
-Every test must pass on Node 18 and on Node 26, which is what CI runs on Linux. CI also runs them on macOS with Node 26. To run one file: `node --test tests/<name>.test.cjs`.
+Every test must pass on Node 22 and on Node 26, on macOS: that is what the check a merge needs, `test`, stands for, and CI runs the tests on no other system. CI runs the files in two halves, so a test must not need a file of the other half to have run. To run one file: `node --test tests/<name>.test.cjs`.
 
 ### Common Patterns
 
@@ -106,7 +106,7 @@ Every test must pass on Node 18 and on Node 26, which is what CI runs on Linux. 
 
 ### External
 
-- Node 18 or newer and `git`. No packages.
+- Node 22 or newer and `git`. No packages.
 - The repo's full history: `answers.test.cjs` reads version 0.20.0 from it. In a shallow clone, run `git fetch --unshallow` first.
 
 ## Manual Notes

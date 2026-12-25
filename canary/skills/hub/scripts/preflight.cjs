@@ -72,9 +72,13 @@ function codexTerminal() {
 const missing = [];
 const found = {};
 
+// The oldest Node a hub runs on is the oldest release line Node.js still maintains: the first line whose "end" has not
+// passed in schedule.json of https://github.com/nodejs/Release. 22 ends on 2027-04-30, and then this is 24. The number is
+// written here; tests/agents-md.test.cjs names every other place that repeats it and fails until each one follows.
+const MIN_NODE = 22;
 const major = Number(process.versions.node.split(".")[0]);
-if (major >= 18) found.node = process.version;
-else missing.push(`node ${process.version} is older than 18 — install node 18 or newer: https://nodejs.org`);
+if (major >= MIN_NODE) found.node = process.version;
+else missing.push(`node ${process.version} is older than ${MIN_NODE} — install node ${MIN_NODE} or newer: https://nodejs.org`);
 
 // The merge preflight and codereview.cjs run `git merge-tree --write-tree`, which git has since this version. A version
 // that cannot be read passes.
