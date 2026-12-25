@@ -407,7 +407,7 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   // What a merge sets off stands in its ticket, beside the button.
   assert.match(await page([own("G", "ready", { pr: 5, ext: "Merging starts the production deploy; the stage check is not done." })], { ask: "Hidden." }),
     // Canary's experiment todo-refs holds the pull request in the stub, under the kind, and not after the title.
-    folder === CANARY ? /<ol class="todo">.*<span class="links"><span>#5<\/span><\/span><\/span><div class="request-body"><div class="q">[^·]*Title G<\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/
+    folder === CANARY ? /<ol class="todo">.*<span class="links"><span>#5<\/span><\/span><\/span><div class="request-body"><div class="q">[^·]*Title G(?:<\/a>)?<\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/
     : /<ol class="todo">.*Title G · <span>#5<\/span><\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
   assert.match(hub("references/dashboard.md"), /for a merge approval, what the merge sets off \(a deploy, a release, nothing\) and any required step not done or line `unknown`/);
   // So a to-do that no status shows needs a ticket of its own: a decision for a stop-list step, a `needs` row for a message only the chat takes.
@@ -501,14 +501,14 @@ both("the dashboard says that an approval sent from the walkthrough page is with
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
   const said = [/<small>Approval sent<\/small>/, folder === CANARY ? /<span class="sk"><svg [^>]*>.*?<\/svg>Sent<\/span><\/div>/ : /<span class="sk"><svg [^>]*>.*?<\/svg>Approval sent<\/span><\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
   const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
-  assert.match(plain, /approve or ask in the hub chat/);
+  assert.match(plain, /approve or ask[ .]/);
   for (const re of said) assert.doesNotMatch(plain, re);
   const asked = await draw("en", walkItem(), live("A4-w1"));
   for (const re of said) assert.match(asked, re);
-  assert.doesNotMatch(asked, /approve or ask in the hub chat/);
+  assert.doesNotMatch(asked, /approve or ask[ .]/);
   assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
   assert.match(await draw("ko", walkItem(), live("A4-w1")), folder === CANARY ? /<span class="sk"><svg [^>]*>.*?<\/svg>승인보냄<\/span><\/div>/ : /<span class="sk"><svg [^>]*>.*?<\/svg>승인 보냄<\/span><\/div>/);
-  assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
+  assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask[ .]/);
   // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");
   assert.match(page, /\(m\.action === "proceed" && !m\.late \? t\.waitChat : t\.wait\)/);

@@ -282,6 +282,15 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: cente
 ol.todo .stub .links { display: grid; gap: 6px; margin: 10px 6px 0; padding-top: 10px; border-top: 1px dashed var(--edge, var(--perf)); }
 ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
 ol.todo .stub .links a:is(:hover, :focus-visible) { border-color: currentColor; text-decoration: underline; text-underline-offset: 3px; }
+/* Every to-do is the developer's turn alike, so each has the stub in the colour the status list gives that turn, and none is
+   lit for standing first: the order says which comes first. :nth-child(n) holds these against the rules of the first ticket. */
+ol.todo > li:nth-child(n) { background: var(--card); color: var(--text); --ink: var(--text); --mute: #8b8d84; --edge: var(--perf); --field: #ffffff0a; --hover: #ffffff14; }
+ol.todo > li:nth-child(n) > .stub { background: var(--bad); color: var(--on-solid); border-right-color: var(--bg); --edge: #9c4a40; }
+ol.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo > li:nth-child(n) .request-body a:not(.to) { color: var(--clay-strong); }
+ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
+/* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
+ol.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); } ol.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
+ol.todo > li:nth-child(n) form.say button.opt, ol.todo > li:nth-child(n) form.say button.opt:hover { background: var(--clay); border-color: var(--clay); color: var(--on-solid); }
 .node .bd { min-width: 0; padding: 12px var(--pad); }
 .node .t { padding-right: 6.4em; font-size: 17px; font-weight: 800; line-height: 1.4; } @media (max-width: 600px) { .node .t { padding-top: 14px; padding-right: 0; } } /* narrow: under the badge, over the whole width */
 .node .foot { margin: 0 var(--pad) 12px; align-self: start; }
@@ -847,6 +856,11 @@ const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.o
   : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
 // What a to-do leads to, for its stub: its refs, or its links when it names none (a walkthrough to-do holds only its page there).
 const refsOf = t => (t.refs || [t.links]).filter(Boolean);
+// A to-do's title without the id its stub already holds: the title itself leads to the item's card.
+const titleOf = t => { const own = t.id ? jump(t.id) + " " : ""; return own && t.text.startsWith(own) ? (own.startsWith("<a ") ? `<a class="to" href="#i-${t.id}">${t.text.slice(own.length)}</a>` : t.text.slice(own.length)) : t.text; };
+// Under the id a walkthrough to-do says "approve" alone, and its line says in a few words what approving does.
+L10N.ko.kWalk = "승인"; L10N.ko.walkHow = "워크스루를 읽고 승인하거나 질문하세요. 승인하면 PR 이 열립니다."; L10N.en.walkHow = "Read the walkthrough, then approve or ask. The PR opens once you approve.";
+L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 승인하거나 질문하세요."; L10N.en.walkHowPr = "The PR is open already. Read the walkthrough, then approve or ask.";
 const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
 // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
 const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
@@ -1529,7 +1543,7 @@ function render() {
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   const drawing = art(!todoN), said = ART_SAY[S.lang] || ART_SAY.ko, over = allMerged || S.closed; // a run that is over invites to no rest
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${t.text}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
     : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art${artNew ? " in" : ""}" viewBox="0 0 64 64" aria-hidden="true">${drawing}</svg></span><div><b>${over ? T.todoNone : said.t[artN]}</b>${over ? "" : `<span>${said.how}</span>`}</div></div>`, "requests", T.todoH);
 

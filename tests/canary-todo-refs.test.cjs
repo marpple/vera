@@ -1,7 +1,8 @@
 "use strict";
 // The Canary experiment todo-refs: a to-do's pull request and walkthrough stand in its stub, under the id and the kind, in the
-// boxes the items of the work flow carry them in, and no more as links after its title. The dashboard's own script runs here
-// in a stand-in window; how the boxes look is checked in a real browser.
+// boxes the items of the work flow carry them in, and no more as links after its title. Its title does not repeat the id, and
+// every to-do has one look: the stub in the colour of the developer's turn, none lit for standing first. The dashboard's own
+// script runs here in a stand-in window; how the tickets look is checked in a real browser.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -43,7 +44,8 @@ test("a to-do's pull request and walkthrough stand in its stub, and its title ho
     ["N3", `<span class="links"><span>#13</span></span>`], // a pull request without an address is a box that leads nowhere
     ["N4", ""]], "no box and no rule under the kind for an item without either");
   for (const [id, , title] of got) assert.doesNotMatch(title, /#1[23]|Walkthrough|walkthrough\.html| · /, `${id}: ${title}`);
-  assert.match(got[1][2], /Item N2 <span class="pill watch">[^<]+<\/span>$/, "what changed after the approval stays beside the title");
+  // The title leads to the item's card, and does not say the id the stub holds.
+  assert.deepStrictEqual(got.map(r => r[2]), ["N1", "N2", "N3", "N4"].map(id => `<a class="to" href="#i-${id}">Item ${id}</a>${id === "N2" ? ' <span class="pill watch">Changed after OK</span>' : ""}`), "what changed after the approval stays beside the title");
   assert.deepStrictEqual(rows(await draw(CANARY, "ko")).map(r => r[1])[1], `<span class="links">${PR}${walk("N2-w2", "워크스루")}</span>`);
 });
 
@@ -56,10 +58,28 @@ test("the boxes are the work flow's, in the colour of the stub they stand in", (
   assert.deepStrictEqual(todo.slice(1), ["color-mix(in srgb, currentColor 40%, transparent)", "inherit"], "the first to-do's stub has another colour than the others: the box takes the one it stands in");
 });
 
+test("every to-do has one look, and the first is not lit", () => {
+  const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
+  // Stable lights the first ticket: these rules stand before its own in the sheet and hold against them by :nth-child(n).
+  assert.ok(css.includes("ol.todo li:first-child { background: var(--text); color: var(--bg); }"), "the rule they replace is still Stable's");
+  assert.match(css, /^ol\.todo > li:nth-child\(n\) \{ background: var\(--card\); color: var\(--text\); --ink: var\(--text\);/m);
+  assert.match(css, /^ol\.todo > li:nth-child\(n\) > \.stub \{ background: var\(--bad\); color: var\(--on-solid\);/m, "the colour of the developer's turn in the status list");
+  assert.match(css, /ol\.todo > li:nth-child\(n\) form\.say button\.opt, ol\.todo > li:nth-child\(n\) form\.say button\.opt:hover \{ background: var\(--clay\); border-color: var\(--clay\); color: var\(--on-solid\); \}/, "the arrow is dark on the yellow button");
+  assert.match(css, /ol\.todo > li:nth-child\(n\) form\.say textarea \{ border: 1px solid var\(--line\); \}/);
+});
+
+test("a walkthrough to-do says approve under its id in Korean, and its line is short in both locales", async () => {
+  const ko = await draw(CANARY, "ko"), en = await draw();
+  assert.match(ko, /<b>N1<\/b><small>승인<\/small>/);
+  assert.ok(ko.includes('<div class="how">워크스루를 읽고 승인하거나 질문하세요. 승인하면 PR 이 열립니다.</div>'));
+  assert.ok(en.includes('<div class="how">Read the walkthrough, then approve or ask. The PR opens once you approve.</div>'));
+  assert.match(await draw("skills/hub", "ko"), /<small>워크스루 승인<\/small>/);
+});
+
 test("Stable keeps them after the title", async () => {
   const got = rows(await draw("skills/hub"));
   assert.deepStrictEqual(got.map(r => r[1]), ["", "", "", ""]);
-  assert.ok(got[1][2].includes(` · ${PR} · ${walk("N2-w2")}`), got[1][2]);
+  assert.ok(got[1][2].startsWith('<a href="#i-N2">N2</a> Item N2') && got[1][2].includes(` · ${PR} · ${walk("N2-w2")}`), got[1][2]);
   assert.doesNotMatch(page("skills/hub"), /ol\.todo \.stub \.links/);
 });
 

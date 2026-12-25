@@ -13,7 +13,7 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 `idle-art` draws one of 24 things on the ticket of an empty to-do list, where the cup alone stood, by turns something to rest with, to play with and to move with: the cup, a turntable, pilates, a bath, a runner, a cat, a parrot and 17 more. One that is new on the ticket draws its lines once. The next one comes each time that ticket comes, and after each minute it stayed. Each has a line of its own in place of "Nothing for you to do now", such as "Go get a coffee"; a run that is over keeps the plain line.
 `code-bar` makes the dashboard's overall progress the bar code on the lower edge of the header's ticket, lit as far as the work went, in place of the slanted bar under it.
 
-`todo-refs` moves a to-do's pull request and walkthrough links out of its title into its stub, under the id and the kind, in the boxes the items of the work flow carry them in.
+`todo-refs` moves a to-do's pull request and walkthrough links out of its title into its stub, under the id and the kind, in the boxes the items of the work flow carry them in. Its title does not repeat the id, and every to-do has one look: the stub in the colour of your turn, none lit for standing first, with a field to write in that the ticket's own colours frame.
 
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
