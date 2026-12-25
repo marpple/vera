@@ -31,7 +31,7 @@ const { text, ...cmd } = given("skills/hub");
 // Runs a command of the text with its <slots> filled in.
 const runIn = (lab, files = "app.txt book.nb end.txt gone.txt logo.bin run.sh src", dir = lab.wt, branch = "feat-a", skill = "skills/hub") => (command) => {
   const slots = { path: dir, files, patch: `${lab.hub}/handoff/feat-next.patch`, aside: `${lab.hub}/handoff/${branch}-aside-1.patch`,
-    hub: lab.hub, "branch-slug": branch, branch, base: "main", n: 1, "skill folder": path.join(__dirname, "..", skill) };
+    hub: lab.hub, "branch-slug": branch, branch, n: 1, "skill folder": path.join(__dirname, "..", skill) };
   return lab.sh(command.replace(/^node /, `"${process.execPath}" `).replace(/<([^<>]+)>/g, (slot, name) => slots[name] || assert.fail(`${command}: no value for ${slot}`)), dir);
 };
 const clear = (lab) => lab.sh("git reset -q --hard HEAD && git clean -fdxq");
@@ -183,7 +183,7 @@ test("the cleanup stops before it deletes files inside a submodule or a nested r
   nested.sh("git init -q && git add -A && git commit -qm a", path.join(nested.wt, "nested"));
   assert.strictEqual(runIn(nested)(cmd.leftover).code, 0);
   assert.match(fs.readFileSync(path.join(nested.hub, "handoff/feat-next.patch"), "utf8"), /^\+Subproject commit /m);
-  assert.match(text.cleanup, /Also when there was nothing to save, run `node <skill folder>\/scripts\/nested\.cjs <path> origin\/<base>`[^\n]* Stop before step 4[^.]* `Subproject commit`[^.]* `M` in the second column/);
+  assert.match(text.cleanup, /Also when there was nothing to save, run `node <skill folder>\/scripts\/nested\.cjs <path>`[^\n]* Stop before step 4[^.]* `Subproject commit`[^.]* `M` in the second column/);
 });
 
 // Step 3 of the cleanup as the text gives it, in the worktree dir: what the hub does next. A command the text does not give is not run.
@@ -265,7 +265,7 @@ for (const skill of CHANNELS) {
     lab.sh("git init -q -b main && git add -A && git commit -qm a", nested);
     lab.sh("git add nested && git commit -qm stray");
     assert.match(lab.sh("git ls-files -s nested vendor").out, /^160000 .*\tnested\n160000 .*\tvendor\n$/);
-    lab.sh("git update-ref refs/remotes/origin/main main"); // the base branch as GitHub has it
+    const merged = "git update-ref refs/remotes/origin/main HEAD"; // the branch, merged with a merge commit or fast-forward, and fetched
     const clone = `git clone -q ${nested} nested`, own = "git -C nested commit -q --allow-empty -m own && git commit -qam own";
     for (const [name, work, next] of [
       ["both folders empty", "true", "go on"],
@@ -279,8 +279,15 @@ for (const skill of CHANNELS) {
       ["a clean submodule", submodule, "go on"],
       ["a commit only the submodule holds, recorded in the branch", `${submodule} && git -C vendor commit -q --allow-empty -m own && git commit -qam own`, "stop"],
       ["a commit only the submodule of the submodule holds, recorded in both", `${submodule} && git -C vendor/inner commit -q --allow-empty -m own && git -C vendor commit -qam own && git -C vendor push -q origin HEAD:refs/heads/own-${skill.length} && git commit -qam own`, "stop"],
+      ["the same, and its pull request is merged", `${submodule} && git -C vendor commit -q --allow-empty -m own && git commit -qam own && ${merged}`, "stop"],
+      ["a repo with no remote that became a gitlink, merged", `rmdir nested && git init -q nested && ${own} && ${merged}`, "stop"],
+      ["a commit the branch records and git submodule update moved away from", `${submodule} && git -C vendor commit -q --allow-empty -m own && git commit -qam own && git -C vendor checkout -q --detach HEAD~1 && git commit -qam back`, "stop"],
+      ["a commit in a submodule that was deinitialised after it", `${submodule} && git -C vendor commit -q --allow-empty -m own && git submodule --quiet deinit -f vendor`, "stop"],
+      ["a commit in a submodule that was removed after it", `${submodule} && git -C vendor commit -q --allow-empty -m own && git rm -qf vendor && git commit -qm removed`, "stop"],
+      ["a commit in a submodule whose name holds a slash", `git clone -q ${lab.root}/inner more && git -C more commit -q --allow-empty -m own && git submodule --quiet add --name libs/more ./more && git submodule --quiet absorbgitdirs more && git commit -qm more`, "stop"],
+      ["a clean submodule that was removed", `${submodule} && git rm -qf vendor && git commit -qm removed`, "go on"],
       ["a stash in the submodule", `${submodule} && echo x > vendor/file.txt && git -C vendor stash -q`, "stop"],
-      ["a submodule at the commit the base branch records, on no remote branch any more", `${submodule} && for r in vendor vendor/inner; do git -C $r for-each-ref --format='delete %(refname)' refs/remotes | git -C $r update-ref --no-deref --stdin || exit 1; done`, "go on"],
+      ["a submodule at a commit that is on no remote branch any more, which a tag may name", `${submodule} && git -C vendor tag v1 && git -C vendor for-each-ref --format='delete %(refname)' refs/remotes | git -C vendor update-ref --no-deref --stdin`, "stop"],
       ["a linked worktree of a repo that stays", `git init -q ../stays && git -C ../stays commit -q --allow-empty -m a && git -C ../stays worktree add -q -b own "$PWD/nested" && git commit -qam own`, "go on"],
       ["a changed file in the submodule after the stray gitlink", `${submodule} && echo x > vendor/file.txt`, "stop"],
       ["a new file in a submodule of that submodule", `${submodule} && echo x > vendor/inner/new.txt`, "stop"],
