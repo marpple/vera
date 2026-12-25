@@ -153,6 +153,10 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(line("references/merging.md", "- No check in `statusCheckRollup`"), /`mergeStateStatus: BLOCKED`[^\n]*"A required check that never reports"/);
   });
 
+  test(`${channel}: a merge through the queue is only queued, and merged once GitHub says so`, () => {
+    assert.match(part("No CI runs here"), /names the queue in place of `--admin`\. A merge through it is only queued at first: the item is `merged` once GitHub says so \(\[merging\.md\]\(merging\.md\), "After the merge command"\)\./);
+  });
+
   test(`${channel}: a check that has not started is waited for, and one that runs only after the parent merged comes before the merge question`, () => {
     assert.match(part("Not started yet"), /`gh pr close <n> && gh pr reopen <n>`[^\n]*checkswait\.cjs[^\n]*60 minutes after the reopening[^\n]*`blocked`/);
     assert.match(part("Runs after its parent"), /item `ready`[^\n]*Never ask for its merge[^\n]*decide again[^\n]*\*\*Not started yet\*\*[^\n]*needs green CI/);

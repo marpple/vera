@@ -1302,6 +1302,57 @@ test("a stacked child's base becomes the hub's base branch together with the mes
   assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `<baseBranch>`/);
 });
 
+// For a base with a merge queue, `gh pr merge` exits 0 with the pull request only queued, or with auto-merge turned on. The hub
+// then recorded an empty mergeSha, removed the worktree, and sent the children a rebase onto a merge that had not happened.
+for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
+  const merging = read(path.join(dir, "references", "merging.md")), after = section(merging, "After the merge command");
+
+  test(`${channel}: an item is merged only once GitHub says MERGED, at both places that run the merge`, () => {
+    assert.match(after, /Right after it, read `gh pr view <n> --json state,mergeCommit`/);
+    assert.match(after, /\n- `MERGED`, with a merge commit: only now is the item `merged`, with that commit's `oid` as its `mergeSha`/);
+    assert.doesNotMatch(merging, /Record `mergeSha` from/, "a mergeSha recorded on the exit code alone");
+    assert.match(section(merging, "Merging a PR with nothing stacked on it"), /"After the merge command" above\), and clean up the item only once it is `merged`\./);
+    assert.match(section(merging, "Merging the bottom of a stack"), /\n2\. `gh pr merge A [^\n]*"After the merge command" above\): steps 3 to 5 come only once A is `merged`\.\n/);
+  });
+
+  test(`${channel}: while GitHub shows the pull request open after the merge command, nothing that follows a merge runs`, () => {
+    assert.match(after, /\n- `OPEN`: nothing that follows a merge runs: no cleanup, no rebase or new `base` for a child, no deploy step at `high`\./);
+    // gh pr view shows a queued pull request as OPEN with no autoMergeRequest, so it cannot say whether the queue still holds it.
+    assert.match(after, /`gh api graphql [^`]*\{state isInMergeQueue autoMergeRequest\{enabledAt\}\}[^`]*`/);
+    assert.match(after, /it waits\. The item stays `ready` and keeps its `mergeApproved`, its `ext` says that it waits in GitHub's queue, and you do not run the merge command again\./);
+    assert.match(after, /Still waiting when the loop ends: leave the item as it is, and read again on your next wake\./);
+    assert.match(after, /\n- `CLOSED`, or `OPEN` with neither `isInMergeQueue` nor an `autoMergeRequest`, also a minute later \(the queue dropped it\): the item is `blocked`, with the reason\./);
+    assert.doesNotMatch(merging, /lookAgain/, "Stable has no such field, and its sync wakes no hub for it");
+  });
+
+  test(`${channel}: the loop that waits for GitHub's queue ends at the merge, and after an hour without one`, (t) => {
+    const os = require("node:os"), { spawnSync } = require("node:child_process");
+    const loop = (after.match(/`(for i in [^`]+; done)`/) || [])[1];
+    assert.ok(loop, "merging.md gives no loop that waits for the queue");
+    // A fake gh answers with the next word each time, and with the last one from then on; "fails" is a call that fails.
+    const reads = (...answers) => {
+      const bin = fs.mkdtempSync(path.join(os.tmpdir(), "vera-queue-"));
+      t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+      fs.writeFileSync(path.join(bin, "answers"), answers.join("\n") + "\n");
+      fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncd "$(dirname "$0")"; echo "$*" >> calls\na=$(sed -n "$(wc -l < calls | tr -d ' ')p" answers); a=\${a:-$(tail -1 answers)}\n[ "$a" = fails ] && exit 1; echo "$a"\n`, { mode: 0o755 });
+      fs.writeFileSync(path.join(bin, "sleep"), '#!/bin/sh\necho "$1" >> "$(dirname "$0")/sleeps"\n', { mode: 0o755 });
+      const r = spawnSync("sh", ["-c", loop.replace("<n>", "7")], { env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: "utf8", timeout: 60000 });
+      assert.strictEqual(r.status, 0, r.stderr);
+      const lines = (n) => fs.existsSync(path.join(bin, n)) ? read(path.join(bin, n)).trim().split("\n") : [];
+      assert.deepStrictEqual([...new Set(lines("calls"))], ["pr view 7 --json state -q .state"]);
+      return [lines("calls").length, lines("sleeps").reduce((sum, n) => sum + Number(n), 0)];
+    };
+    assert.deepStrictEqual(reads("OPEN", "fails", "OPEN", "MERGED"), [4, 180], "a read that fails does not end it");
+    assert.deepStrictEqual(reads("CLOSED"), [1, 0]);
+    assert.deepStrictEqual(reads("OPEN"), [60, 3600]);
+  });
+
+  test(`${channel}: a merge cut off by a resume is not run again for a pull request that waits in GitHub's queue`, () => {
+    const mark = section(read(path.join(dir, "references", "dashboard.md")), "When an answer arrives").split("\n").find((l) => l.startsWith("- **`mergeApproved` is set**"));
+    assert.match(mark, /record it and clean up\. While it is `OPEN` and waits in GitHub's queue or for auto-merge, only read it again \(\[merging\.md\]\(merging\.md\), "After the merge command"\)\. Otherwise go on with that merge/);
+  });
+}
+
 // In a repo whose pull requests merge into `develop`, a command that named main failed, or answered about the wrong branch,
 // and a `ready` item was never asked about, since its base had to be `main`.
 for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
