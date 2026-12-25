@@ -126,6 +126,236 @@ function readHub() {
   return S;
 }
 
+// Only Orca's stop reports identify permission requests. Other mail, the tool name, a status string,
+// and a worktree path never authorize a response. Unknown report formats retain terminal navigation.
+function approvalFor(messages, target) {
+  const { dispatchId, taskId, terminal, runId, since } = target;
+  const current = new Map();
+  for (const m of rows(messages)) {
+    if (m.run_id !== runId || m.from_handle !== terminal || !Number.isSafeInteger(m.sequence)) continue;
+    let p;
+    try { p = JSON.parse(m.payload); } catch { continue; }
+    const a = p?.approval, w = a?.worker;
+    if (a?.v !== 1 || !/^apr_[0-9a-f]{16}$/.test(a.approvalId) || a.fromHelper ||
+        w?.handle !== terminal || w.dispatchId !== dispatchId || w.taskId !== taskId ||
+        p.dispatchId !== dispatchId || p.taskId !== taskId || p.handle !== terminal) continue;
+    // The reserved message id is the one Orca 1.4.320 uses to distinguish its reports from worker mail.
+    const key = "approval:" + a.approvalId;
+    const report = suffix => "msg_stop_" + crypto.createHash("sha256").update(JSON.stringify([dispatchId, key + suffix])).digest("hex").slice(0, 24);
+    const open = a.state === "open";
+    if (open ? m.id !== report("") || m.type !== "escalation" : ![report(":closed"), report(":refined")].includes(m.id)) continue;
+    if ((current.get(key)?.m.sequence ?? -1) < m.sequence) current.set(key, { a, m });
+  }
+  const latest = [...current.values()].sort((x, y) => y.m.sequence - x.m.sequence);
+  const first = latest[0];
+  if (!first || latest.slice(1).some(x => x.a.state === "open")) return null;
+  const { a, m } = first;
+  if (a.state !== "open" && a.outcome?.by !== "terminal-only") return null;
+  if (a.outcome?.decision || !Number.isFinite(m.created_at) || m.created_at < since - 5000) return null;
+  // An open report also lists allow when coordinator approvals are disabled. Only Orca's
+  // generated instruction advertises that capability. Orca rechecks it atomically on use.
+  const actions = [];
+  if (a.state === "open" && !a.outcome && (a.expiresAt == null || Date.parse(a.expiresAt) > Date.now())) {
+    const hint = (verb, reason) => "\x60orchestration " + verb + " --dispatch " + dispatchId + " --prompt " + a.approvalId + " --reason '<" + reason + ">'\x60";
+    const allow = hint("approve", "reason"), deny = hint("deny", "what to do instead");
+    // The screen is worker-controlled. Only inspect Orca's instructions ahead of it.
+    const footer = "\nFull output: orchestration worker-read --dispatch " + dispatchId;
+    const screen = "\nWorker's screen:\n", raw = String(m.body).trimEnd();
+    const body = raw.endsWith(footer) && ![a.summary?.detail, a.summary?.title, a.summary?.reason].some(x => String(x).includes(screen))
+      ? raw.slice(0, -footer.length).split(screen, 1)[0] : "";
+    const tail = "\nOr leave it for the user and carry on with other work.";
+    const canDeny = arr(a.allowedActions).includes("deny");
+    if (arr(a.allowedActions).includes("allow") && !a.personOnly && body.endsWith(allow + (canDeny ? "\n" + deny : "") + tail)) actions.push("allow");
+    if (canDeny && (body.endsWith(deny + tail) || body.endsWith("deny it with a reason so the worker continues another way: " + deny + "."))) actions.push("deny");
+  }
+  return { id: a.approvalId, summary: a.summary, actions, closed: a.state !== "open" };
+}
+
+// A hook's toolInput is a flattened preview (160 characters on Orca 1.4.320). Only a matching,
+// outstanding structured call from the exact transcript can supply an original command. Admit a
+// small grammar of file operations, never evaluate shell syntax or pass this text to a process.
+function describeCommand(read, target, summary) {
+  if (read.source !== "transcript" || !read.sourceExact || read.dispatchId !== target.dispatchId ||
+      summary?.tool !== target.tool || !["Bash", "exec", "exec_command"].includes(target.tool) ||
+      arr(read.clipping).includes("transcript_payload") || !target.preview) return {};
+  const message = rows(read.transcript?.messages).at(-1);
+  if (message?.role !== "assistant") return {};
+  const call = rows(message.blocks).at(-1);
+  if (call?.type !== "tool-call" || call.name !== target.tool || !call.callId) return {};
+  let input;
+  try { input = typeof call.input === "string" ? JSON.parse(call.input) : call.input; } catch { return {}; }
+  const command = input?.command ?? input?.cmd;
+  if (typeof command !== "string" || !command || command.length > 2048 ||
+      (summary.detail !== target.preview && summary.detail !== command) || !command.replace(/[\r\n]/g, " ").startsWith(target.preview) ||
+      (target.preview.length < 160 && command.replace(/[\r\n]/g, " ") !== target.preview) ||
+      /(?:password|passwd|token|secret|bearer|credential|api[-_]?key|private[-_]?key|\.env|\.ssh|\.pem|[a-z0-9_-]{32}|[^\x20-\x7e\n])/i.test(command)) return {};
+  const effects = [], vars = new Map();
+  const operand = word => {
+    if (word.startsWith('"') && word.endsWith('"')) word = word.slice(1, -1);
+    const variable = /^\$(?:\{([A-Z_]+)\}|([A-Z_]+))(?=\/|$)/.exec(word);
+    if (variable) {
+      const value = vars.get(variable[1] || variable[2]);
+      if (!value) return null;
+      word = value + word.slice(variable[0].length);
+    }
+    return /^(?!-)[a-zA-Z0-9._/-]+$/.test(word) && !word.includes("...") ? word : null;
+  };
+  for (const part of command.split(/&&|;|\n/)) {
+    const assign = /^([A-Z_]+)=(\/(?:private\/)?tmp\/[a-zA-Z0-9._/-]+)$/.exec(part.trim());
+    if (assign) { vars.set(assign[1], assign[2]); continue; }
+    const [op, ...args] = part.trim().split(/ +/);
+    let recursive = false;
+    if (op === "cp" || op === "rm") {
+      const flag = op === "cp" ? /^-[Raprfv]+$/ : /^-[fRrivd]+$/;
+      while (flag.test(args[0])) recursive = /[rR]/.test(args.shift()) || recursive;
+      if (args[0] === "--") args.shift();
+      if (args.length < (op === "cp" ? 2 : 1)) return {};
+    } else if (!["node", "bash", "sh", "python", "python3", "bun", "ruby"].includes(op) || args.length !== 1) return {};
+    const paths = args.map(operand);
+    if (paths.some(p => !p)) return {};
+    effects.push({ op, paths, ...(op === "rm" && recursive && { recursive }) });
+  }
+  if (!effects.length || effects.length > 8) return {};
+  // Translate only explicit, recognised descriptions. Do not guess intent from a file name.
+  const purpose = /^(?:validate|check|test) (?:the )?(?:database|db)(?: schema)?$/i.test(input.description) ? "db"
+    : /^(?:test|check|verify) (?:a |the )?worktree copy$/i.test(input.description) ? "copy" : null;
+  return { command, effects, purpose };
+}
+
+const targets = new Map(), attempted = new Set();
+async function inspectWait(w, runId, worktree, agents, messages) {
+  const { dispatchId, taskId, terminal } = w;
+  if (!/^ctx_[\w-]+$/.test(dispatchId) || !/^term_[\w-]+$/.test(terminal) || !taskId || pathOf(w.workspace) !== worktree) return;
+  const show = result(await run("orca", ["orchestration", "worker-show", "--dispatch", dispatchId, "--json", "--full"]));
+  const { dispatch: d, terminal: t, observation: o, worker, terminalResource: resource } = show;
+  if (d?.id !== dispatchId || d.runId !== runId || d.taskId !== taskId || d.status !== "dispatched" ||
+      !d.processIncarnation || d.assigneeHandle !== terminal || t?.handle !== terminal || !t.incarnationId ||
+      !t.connected || t.orphaned !== false || t.worktreePath !== worktree || t.worktreeId !== w.workspace ||
+      !t.tabId || !t.leafId || d.assigneePaneKey !== `${t.tabId}:${t.leafId}` ||
+      worker?.dispatchId !== dispatchId || worker.agentTerminalHandle !== terminal || worker.worktreeId !== w.workspace ||
+      resource?.ownerDispatchId !== dispatchId || resource.terminalHandle !== terminal ||
+      resource.ownershipState !== "owned" || resource.releaseState !== "retained" ||
+      o?.status !== "live" || !o.exactWorker) return;
+  const matches = agents.filter(a => a.paneKey === d.assigneePaneKey);
+  if (matches.length !== 1 || matches[0].address !== terminal || agents.filter(a => a.address === terminal).length !== 1) return;
+  const { agentWait: wait, toolName: tool, toolInput: preview } = matches[0];
+  if (!wait?.source || !Number.isSafeInteger(wait.since) || ![o.agentWait, t.agentWait].every(a => a?.since === wait.since && a.source === wait.source)) return;
+  const target = { runId, dispatchId, terminal, taskId, since: wait.since, source: wait.source, worktree,
+    incarnation: t.incarnationId, process: d.processIncarnation, pane: d.assigneePaneKey, tool, preview };
+  const report = approvalFor(messages, target);
+  const detail = report?.summary?.detail;
+  const consistent = report && tool && report.summary?.tool === tool && typeof preview === "string" && preview &&
+    (detail === preview || (preview.length === 160 && typeof detail === "string" && detail.replace(/[\r\n]/g, " ").startsWith(preview)));
+  const approval = consistent ? report : null;
+  const identity = JSON.stringify([target, approval]);
+  const prompt = { terminal, permission: !!approval, actions: approval?.actions || [], closed: approval?.closed || false };
+  if (approval) {
+    prompt.dangerous = approval.summary.reason === "Dangerous rm operation not ruled out";
+    if (tool === "Bash" || tool === "exec" || tool === "exec_command") {
+      try {
+        const read = result(await run("orca", ["orchestration", "worker-read", "--dispatch", dispatchId, "--source", "transcript", "--limit", "8", "--json", "--full"]));
+        Object.assign(prompt, describeCommand(read, target, approval.summary));
+      } catch {} // The transcript is optional. No raw preview as a substitute.
+    }
+  }
+  return { target, approval, identity: JSON.stringify([identity, prompt]), prompt };
+}
+
+async function workerPrompts(S, workers, ps, workerList, inbox, discovered) {
+  const next = new Map();
+  const entries = rows(result(workerList).workers);
+  await Promise.all(Object.entries(workers).map(async ([item, entry]) => {
+    if (!entry.wait) return;
+    const owner = arr(S.workers).find(w => w.item === item && w.tone !== "done") || discovered[item];
+    const worktree = owner?.path;
+    const agents = rows(rows(result(ps).worktrees).find(r => r.path === worktree)?.agents);
+    const candidates = !S.runId || S.closed ? [] : entries.filter(w => pathOf(w.workspace) === worktree &&
+      agents.some(a => a.agentWait && a.address === w.terminal) && !["released", "stopped", "failed", "succeeded", "abandoned"].includes(w.state));
+    const found = await Promise.all(candidates.map(w => inspectWait(w, S.runId, worktree, agents, result(inbox).messages).catch(() => null)));
+    const prompts = [];
+    for (const match of found.filter(Boolean)) {
+      if (candidates.filter(w => w.terminal === match.target.terminal || w.dispatchId === match.target.dispatchId).length !== 1) continue;
+      const before = [...targets.values()].find(v => v.identity === match.identity && v.item === item && v.owner === owner?.dispatch);
+      const key = before?.key || crypto.randomBytes(16).toString("hex");
+      const once = JSON.stringify([S.runId, match.target.dispatchId, match.approval?.id]);
+      next.set(key, { ...match, key, item, once, owner: owner?.dispatch });
+      prompts.push({ ...match.prompt, key, ...(attempted.has(once) && { actions: [], attempted: true }) });
+    }
+    // When the shared sync already lists every wait, decorate those same rows. Preserve
+    // unmatched input waits but never assign another agent's capabilities to them.
+    if (entry.waits) for (const row of entry.waits) {
+      const agent = agents.find(a => a.address === row.terminal);
+      if (["Bash", "exec", "exec_command"].includes(agent?.toolName)) {
+        row.tool = agent.toolName;
+        row.wait = { source: row.wait.source, since: row.wait.since };
+      }
+      const prompt = prompts.find(p => p.terminal === row.terminal);
+      if (prompt) row.prompts = [prompt];
+    }
+    if (prompts.length) entry.prompts = agents.filter(a => a.agentWait).map(a =>
+      prompts.find(p => p.terminal === a.address) || {
+        terminal: /^term_[\w-]+$/.test(a.address) ? a.address : "", permission: false, actions: []
+      });
+  }));
+  targets.clear();
+  for (const [key, target] of next) targets.set(key, target);
+}
+
+// This endpoint is independent of the developer's plan, walkthrough, commit and merge inboxes.
+// Only a file page holding both the loop token and a current opaque target may request a single action.
+const busy = new Set();
+function workerAction(req, res) {
+  const end = (code, status) => res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store",
+    "access-control-allow-origin": "null" }).end(JSON.stringify({ status }));
+  if (req.method !== "POST" || req.headers.origin !== "null" || req.headers.host !== `127.0.0.1:${myPort}`) return end(403);
+  let input = "";
+  req.setEncoding("utf8");
+  req.on("data", chunk => { if (input.length <= 8192) input += chunk; });
+  req.on("end", async () => {
+    let b;
+    try { if (input.length > 8192) return end(413); b = JSON.parse(input); } catch { return end(400); }
+    if (b?.token !== TOKEN) return end(403);
+    const { key, action } = b, pin = targets.get(key), focus = action === "focus";
+    if (typeof action !== "string" || !pin || busy.has(key) || !focus && (!pin.prompt.actions.includes(action) || attempted.has(pin.once))) return end(409);
+    const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+    if (!focus && (!reason || reason.length > 500 || /^-|[\u0000-\u001f]/.test(reason))) return end(400);
+    busy.add(key);
+    const { runId, terminal, dispatchId, worktree } = pin.target;
+    const current = () => {
+      const S = readState();
+      const owner = arr(S.workers).find(w => w.item === pin.item && w.tone !== "done") || prev.discovered?.[pin.item];
+      return S.runtime !== "claude-app" && !S.closed && S.runId === runId && owner?.path === worktree && owner.dispatch === pin.owner && targets.has(key);
+    };
+    try {
+      if (!current()) return end(409);
+      const [ps, workers, mail] = await Promise.all([
+        run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]),
+        run("orca", ["orchestration", "worker-list", "--run", runId, "--json"]),
+        run("orca", ["orchestration", "inbox", "--terminal", `run:${runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])
+      ]);
+      const agents = rows(rows(result(ps).worktrees).find(r => r.path === worktree)?.agents);
+      const matches = rows(result(workers).workers).filter(w => w.terminal === terminal || w.dispatchId === dispatchId);
+      if (matches.length !== 1 || ["released", "stopped", "failed", "succeeded", "abandoned"].includes(matches[0].state)) return end(409);
+      const live = await inspectWait(matches[0], runId, worktree, agents, result(mail).messages);
+      if (!live || live.identity !== pin.identity || !current()) return end(409);
+      if (focus) {
+        const r = result(await run("orca", ["terminal", "switch", "--terminal", terminal, "--json"]));
+        return r.focus?.navigated === true && r.focus.handle === terminal ? end(200, "focused") : end(409);
+      }
+      if (attempted.has(pin.once) || !live.prompt.actions.includes(action)) return end(409);
+      attempted.add(pin.once); // No retry on a timeout, malformed receipt, second tab, or ambiguous error.
+      const id = pin.approval.id;
+      try {
+        const r = result(await run("orca", ["orchestration", action === "allow" ? "approve" : "deny", "--dispatch", dispatchId,
+          "--prompt", id, "--reason", reason, "--json", "--full"]));
+        if (r.dispatchId === dispatchId && r.approvalId === id && r.decision === action) return end(200, "confirmed");
+      } catch {}
+      return end(202, "unconfirmed");
+    } catch { return end(409); }
+    finally { busy.delete(key); }
+  });
+}
+
 function lastAssistantText(read) {
   const msgs = (read && read.transcript && read.transcript.messages) || [];
   const texts = msgs.filter(m => m.role === "assistant")
@@ -238,6 +468,7 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
   };
 }
 
+const readAgents = () => run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]);
 const toolOf = a => a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null;
 async function syncWorkers(S, ps, discovered, errors) {
   const watched = [
@@ -250,9 +481,9 @@ async function syncWorkers(S, ps, discovered, errors) {
   await Promise.all(watched.map(async w => {
     const row = byPath.get(w.path);
     if (!row) return;
-    const agents = row.agents || [];
-    // An agent waiting on a prompt matters most, then one that is working (a worktree can hold several agents).
-    const a = agents.find(x => x.agentWait) || agents.find(x => x.state === "working") || agents[0] || {};
+    const agents = rows(row.agents), waiting = agents.filter(x => x.agentWait);
+    // The item has one activity line, but a reviewer can prompt alongside the implementer in the same worktree.
+    const a = waiting[0] || agents.find(x => x.state === "working") || agents[0] || {};
     const entry = {
       at: iso(Math.max(a.updatedAt || 0, row.lastActivityAt || 0)),
       state: a.state || row.status || null,
@@ -260,9 +491,16 @@ async function syncWorkers(S, ps, discovered, errors) {
       tool: toolOf(a),
       wait: a.agentWait || null
     };
-    if (!["done", "idle"].includes(entry.state) && w.dispatch) { // working or waiting on a prompt: show its latest sentence
+    if (waiting.length) {
+      entry.waits = waiting.map(x => ({ terminal: x.address || null, wait: x.agentWait, tool: toolOf(x) }));
+    } else if (!["done", "idle"].includes(entry.state) && w.dispatch) { // worker-read may belong to a different agent from a prompt
       try { entry.say = lastAssistantText(result(await run("orca", ["orchestration", "worker-read", "--dispatch", w.dispatch, "--limit", "8", "--json"]))) || entry.say; }
       catch (e) { errors.push(errLine(`orca worker-read ${w.item}`, e)); }
+    }
+    if (entry.wait && ["Bash", "exec", "exec_command"].includes(a.toolName)) {
+      entry.tool = a.toolName;
+      entry.say = null;
+      entry.wait = { source: entry.wait.source, since: entry.wait.since };
     }
     out[w.item] = entry;
   }));
@@ -715,9 +953,8 @@ function waitForWorkers(now) {
 
 // ---- end of the Claude app runtime ----
 
-// Dashboard action: show a worker's worktree in Orca (the dashboard's "Open session").
-// The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
-// request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
+// Open the item's worktree, or a specific terminal only while it has a prompt in that worktree.
+// The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
 // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
 const TOKEN = crypto.randomBytes(16).toString("hex");
 let focusing = false;
@@ -735,6 +972,17 @@ function focusWorker(req, res, id, token) { // id: an item, or null for the hub 
   } catch {}
   if (!w || typeof w.path !== "string" || !path.isAbsolute(w.path)) return end(404);
   if (focusing) return end(429); // one at a time: clicks cannot pile commands up
+  const terminal = new URL(req.url, "http://localhost").searchParams.get("terminal");
+  if (terminal !== null) {
+    if (!id || !/^term_[A-Za-z0-9_-]+$/.test(terminal)) return end(404);
+    focusing = true;
+    return readAgents().then(ps => {
+      const row = rows(result(ps).worktrees).find(r => r.path === w.path);
+      const agent = rows(row?.agents).find(a => a.address === terminal && a.agentWait);
+      if (!agent) return end(404); // stale click: never fall back to another tab
+      return run("orca", ["terminal", "switch", "--terminal", agent.address, "--json"]).then(() => end(204));
+    }).catch(() => end(502)).finally(() => { focusing = false; });
+  }
   focusing = true;
   // execFile throws at once for an argument it cannot pass (a NUL in the path): that must not end the sync.
   try { execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { timeout: 15000 }, err => { focusing = false; end(err ? 502 : 204); }); }
@@ -1240,6 +1488,7 @@ function serve() {
     let rel, url;
     try { url = new URL(`http://x${req.url}`); rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "dashboard.html"; }
     catch { res.writeHead(400).end(); return; }
+    if (rel === "worker-action") return workerAction(req, res);
     if (rel === "walk") return walkRequest(req, res);
     if (rel === "answer") return answerRequest(req, res);
     const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
@@ -1338,7 +1587,7 @@ async function syncOnce(withGh) {
   const soft = (what, p) => p.catch(e => { errors.push(errLine(what, e)); return null; });
   const runArgs = S.runId ? ["--run", S.runId, "--json"] : null;
   const [ps, workerList, taskList, inbox, prs, runShow] = await Promise.all([
-    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]).then(r => { psAt = Date.now(); return r; })),
+    soft("orca worktree ps", readAgents().then(r => { psAt = Date.now(); return r; })),
     runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
     runArgs ? soft("orca task-list", run("orca", ["orchestration", "task-list", ...runArgs])) : null,
     S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,
@@ -1348,6 +1597,7 @@ async function syncOnce(withGh) {
   if (runShow) hubHandle = (result(runShow).run || {}).coordinator_handle || "";
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
+  await workerPrompts(S, workers, ps, workerList, inbox, discovered);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
   prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)

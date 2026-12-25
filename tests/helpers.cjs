@@ -4,6 +4,14 @@
 // machine then makes the test slower, not red.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// fetch for a page under test: the reply it gives has its body already. A page reads the body after the headers (r.json()), and a
+// test that counts its requests to know when the page is calm saw none in between: with a body that took 60 ms the test went on while
+// the page still waited, and found the page as it was before the reply.
+async function wholeFetch(...args) {
+  const r = await fetch(...args), body = await r.arrayBuffer();
+  return new Response([204, 205, 304].includes(r.status) ? null : body, { status: r.status, statusText: r.statusText, headers: r.headers });
+}
+
 // Waits until fn() gives a truthy value and returns that value; after ms, throws an error that names what it waited for.
 // 30 s by default. It returns as soon as fn() holds, so the bound costs a passing test nothing: it is how long a test
 // that fails takes to say so. 8 s was too short beside other test runs: at a load average of 76, 20 waits of one full
@@ -227,4 +235,4 @@ function fakeOrca(bin) {
   return { mode: m => fs.writeFileSync(file("mode"), JSON.stringify(m)), tries: () => rows("tries"), stored: () => rows("stored") };
 }
 
-module.exports = { sleep, until, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, fakeGh, GIT_SETTINGS, gitLab };
+module.exports = { sleep, until, wholeFetch, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, fakeGh, GIT_SETTINGS, gitLab };

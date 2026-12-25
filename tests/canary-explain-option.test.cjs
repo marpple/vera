@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until } = require("./helpers.cjs");
+const { sleep, until, wholeFetch } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -53,7 +53,7 @@ async function open(h, { files, page = read(CANARY, "templates/dashboard.html") 
   let busy = 0;
   const track = p => { const done = () => { busy--; }; busy++; p.then(done, done); return p; }, settle = async () => { for (let calm = 0; calm < 3; calm = busy ? 0 : calm + 1) await sleep(20); };
   const on = {}, ticks = [], el = () => ({ innerHTML: "", textContent: "", querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {} }), app = el();
-  const ctx = { console, performance, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout, fetch: (...a) => track(fetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search: "", hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
+  const ctx = { console, performance, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout, fetch: (...a) => track(wholeFetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search: "", hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
   const source = name => files ? files[name] : fs.readFileSync(path.join(h.dir, name), "utf8");
   ctx.document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => k === "app" ? app : null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
     head: { appendChild: s => track(sleep(0)).then(() => { try { const text = source(s.src.split("?")[0]); if (text == null) throw 0; vm.runInContext(text, ctx); } catch { return s.onerror(); } s.onload(); }) } };

@@ -101,6 +101,8 @@ test("a hub that does not answer is the first to-do: for how long and why, what 
   }
   const alone = rows(await draw({}, { ...stalled(), focus: undefined }));
   assert.deepEqual(alone, [ticket('<span class="stub">', "Check the hub", "The hub has not answered for 1 h 29 min", TYPE, "")], "no message waits, and no sync serves the stub");
+  const stale = await draw({ ask: "Check the reviewer terminal for permission.", workers: [worker("N3", "support")] }, { ...stalled(), workers: { N3: { state: "working", wait: null } } });
+  assert.deepEqual([rows(stale).length, next(stale)[1]], [1, "1"], "the stalled hub does not turn a closed terminal prompt into a second task");
   const asks = await draw({ ask: "Approve N3 first" }, stalled());
   assert.deepEqual([rows(asks).length, count(rows(asks)[1], '<div class="q">Approve N3 first</div>'), next(asks)[1]], [2, 1, "2"], "what the hub asks for without a row of its own still stands");
   for (const [why, state, live] of [["late", {}, session("late")], ["waiting", {}, session("waiting")], ["working", {}, session("working")], ["a sync that stopped", {}, { ...stalled(), at: ago(20) }], ["closed", { closed: true }, stalled()], ["the Claude app", { runtime: "claude-app" }, { hubSession: null }]]) {
@@ -211,6 +213,8 @@ test("with no session to trust the card shows what state.js holds, with no durat
     assert.equal(headOf(html), "Hub updated " + at, why + ": the header");
     assert.deepEqual(bodyOf(await draw({ ...state, ask: "Approve N3 first" }, live)), ["s-none", body("Waiting for your answer", "")], why);
   }
+  const cleared = await draw({ ask: "Check the reviewer terminal for permission.", workers: [worker("N3", "support")] }, { hubSession: null, workers: { N3: { state: "working", wait: null } } });
+  assert.deepEqual(bodyOf(cleared), ["s-none", body("Last updated 4 min ago", "")], "the closed prompt does not imply the hub is waiting for an answer");
   for (const [ask, decisions, words, times] of [["N3 먼저", [], "개발자의 답을 기다리는 중", 1], ["N3 먼저", [{ id: "Q1", status: "open", text: "순서?" }], "개발자의 답을 기다리는 중", 0], ["", [], "마지막 갱신 4분 전", 0]]) {
     const html = await draw({ lang: "ko", ask, decisions }, { hubSession: null });
     assert.deepEqual([bodyOf(html), count(html, "N3 먼저")], [["s-none", body(words, "")], times], "the to-do section shows the question, the card never repeats it");

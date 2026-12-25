@@ -352,6 +352,21 @@ ol.todo button.opt, ol.todo form.say textarea { border: 1.5px solid var(--edge);
 ol.todo button.opt { display: inline-flex; align-items: center; gap: 8px; text-align: left; } ol.todo button.opt > span { min-width: 0; }
 ol.todo button.opt:hover, ol.todo button.opt:focus-visible { background: var(--hover); border-color: var(--ink); }
 ol.todo button.opt.rec, ol.todo button.opt.rec:hover { background: var(--clay); color: var(--on-solid); }
+ol.todo .stub:has(.terminal) { position: relative; }
+ol.todo button.terminal { color: inherit; font: inherit; padding: 0; background: none; border: none; cursor: pointer; }
+ol.todo button.terminal::after { position: absolute; inset: 0; content: ""; }
+ol.todo button.terminal span { display: block; margin-top: 5px; font-weight: 800; }
+ol.todo button.terminal:is(:hover,:focus-visible)::after { background: #80808026; box-shadow: inset 0 0 0 2px currentColor; }
+ol.todo .prompt-info { display: grid; gap: 8px; font: 400 13px/1.5 var(--sans); color: var(--mute); }
+ol.todo .prompt-info summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+ol.todo .prompt-info pre { white-space: pre-wrap; padding: 9px; margin: 6px 0 0; background: var(--field); border-radius: var(--r-ctl); color: var(--ink); }
+ol.todo :is(.prompt-info, .q, .how) :is(pre, code) { overflow-wrap: anywhere; font-size: .92em; }
+ol.todo .prompt-info [role=status]:empty { display: none; }
+ol.todo .requests-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+ol.todo .requests-choice input { flex: 1 1 155px; min-width: 0; border: 1.5px solid var(--edge); border-radius: var(--r-ctl); background: var(--field); padding: 7px; color: var(--ink); font: inherit; }
+ol.todo .requests-choice input::placeholder { color: var(--mute); }
+ol.todo .requests-choice button { cursor: pointer; }
+ol.todo .requests-choice button:disabled { cursor: wait; opacity: .6; }
 ol.todo .tag { margin-left: auto; font: 800 11px/1.5 var(--sans); padding: 0 6px; border-radius: var(--r-ctl); background: var(--on-solid); color: var(--clay); white-space: nowrap; }
 ol.todo .opts:has(button) { display: grid; gap: 0; border: 1.5px solid var(--edge); border-radius: var(--r-ctl); counter-reset: o; overflow: hidden; }
 ol.todo .opts > button.opt { border: 0; border-radius: 0; padding: 9px 12px; counter-increment: o; }
@@ -590,6 +605,8 @@ const L10N = {
     ansExplain: "잘 모르겠음. 더 자세히 쉽게 설명해줘",
     kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", nextDec: "결정해야 할 것", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
     waitText: (id, w) => `작업자 ${id} 가 터미널에서 답을 기다립니다 (${w}).`, waitHow: "Orca 사이드바에서 그 작업자를 열어 답합니다.", waitHowApp: "앱 사이드바에서 그 작업자 세션을 열어 답합니다.",
+    waitAt: terminal => `Orca 터미널 ${terminal}에서 요청을 확인해 주세요.`,
+    promptReminder: s => /터미널|term_[\w-]+/.test(s) && /권한\s*(?:요청|승인|프롬프트)?(?:을|에|이|를)?\s*(?:확인|응답|승인|대기|처리)(?:해\s*주세요|하세요| 중)?[.!]?$/.test(s),
     ansOk: "승인", mergeChanged: "워크스루를 승인한 뒤에 코드가 바뀌었습니다. 바뀐 내용은 워크스루에서 확인합니다.",
     upMoving: "인수 대기", upStuck: "인수 미확인", upReload: "새로고침",
     upMoveNoteApp: "설치는 끝났습니다. 허브 대화에서 허브를 옮기라고 말하면 새 세션에서 이어 갑니다.",
@@ -651,6 +668,9 @@ const L10N = {
     ansExplain: "Not sure. Explain it more simply",
     kWait: "Input", kNeed: "Your task", kDec: "Decision", nextDec: "Decision to make", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
     waitText: (id, w) => `Worker ${id} waits for an answer in its terminal (${w}).`, waitHow: "Open that worker in the Orca sidebar and answer.", waitHowApp: "Open that worker's session in the app sidebar and answer.",
+    waitAt: terminal => `Check the prompt in Orca terminal ${terminal}.`,
+    promptReminder: s => /\bterminal\b|term_[\w-]+/i.test(s) && (/\bwaiting for permission[.!]?$/i.test(s)
+      || /^(?:please )?(?:check|answer|respond to|review) .*?\bpermission(?: request| prompt)?(?: (?:in|on|at) .*(?:terminal|term_[\w-]+))?[.!]?$/i.test(s)),
     ansOk: "Approve", mergeChanged: "The code changed after you approved the walkthrough: the walkthrough lists what changed.",
     upMoving: "Awaiting takeover", upStuck: "Takeover unconfirmed", upReload: "Reload",
     upMoveNoteApp: "Installed. The hub moves to a new session once you tell it to in its chat.",
@@ -807,6 +827,103 @@ const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? 
 const ago = iso => { const m = mins(iso); return m === null ? "" : m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
 // Orca's agentWait (worktree ps --agent-wait) is e.g. { source: "hook", since: <ms> }; a reason, when present, is shown.
 // Takes a live worker entry; without a reason it names the command the worker is stopped on.
+const WAIT = {
+  ko: {
+    open: "터미널 열기", original: "명령 원문", permission: "권한 요청", input: "이 터미널에서 입력을 기다립니다.",
+    unknown: "명령 전체를 확인할 수 없어 작업 대상과 영향을 알 수 없습니다. 터미널에서 확인하세요.",
+    purpose: { db: "작업자가 데이터베이스를 검증하려고 합니다.", copy: "작업자가 작업트리 사본에서 테스트하려고 합니다." },
+    missing: "작업 목적을 확인할 수 없습니다.", why: "Orca가 요청 사유를 제공하지 않았거나 표시할 수 없습니다.",
+    danger: "도구가 위험한 삭제 가능성을 배제하지 못했습니다.", terminal: "이 요청은 터미널에서만 답할 수 있습니다.",
+    help: "이 요청 한 건에만 적용됩니다. 사유가 작업자에게 전달될 수 있습니다.", partial: "표시되지 않은 선택은 터미널에서 확인하세요.",
+    allow: "승인", deny: "거절", reason: "승인 또는 거절 사유를 입력하세요.", reasonLabel: "사유 (필수)",
+    here: "현재 폴더", copy: (a, b) => `${a} 내용을 ${b} 경로로 복사합니다.`,
+    remove: (p, recursive) => recursive ? `${p} 및 하위 항목을 모두 삭제합니다.` : `${p} 경로를 삭제합니다.`,
+    run: (op, p) => `${p} 스크립트를 ${op} 명령으로 실행합니다. 스크립트 내부의 변경 사항은 알 수 없습니다.`,
+    working: "Orca에서 요청을 확인하고 있습니다.", confirmed: "Orca에서 결정을 확인했습니다.",
+    unconfirmed: "결정이 적용됐는지 확인할 수 없습니다. 터미널에서 확인하세요.",
+    failed: "대기 중인 터미널이나 요청을 다시 확인할 수 없습니다. 최신 상태를 확인하세요.", focused: "해당 터미널을 열었습니다."
+  },
+  en: {
+    open: "Open terminal", original: "Original command", permission: "Access", input: "This terminal is waiting for input.",
+    unknown: "The full command, target and effects are unknown. Check the terminal.",
+    purpose: { db: "The worker wants to validate the database.", copy: "The worker wants to test a copy of the worktree." },
+    missing: "The purpose is unknown.", why: "The reason for this prompt is unavailable.",
+    danger: "The tool could not rule out a dangerous deletion.", terminal: "Answer this request in the terminal.",
+    help: "Applies once. The worker may receive your reason.", partial: "Check the terminal for other options.",
+    allow: "Approve", deny: "Deny", reason: "Enter a reason for approving or denying.", reasonLabel: "Reason (required)",
+    here: "the current folder", copy: (a, b) => `Copy ${a} to ${b}.`, remove: (p, recursive) => recursive ? `Delete ${p} and all its contents.` : `Delete ${p}.`,
+    run: (op, p) => `Run ${p} with ${op}. Changes inside the script are unknown.`,
+    working: "Checking with Orca…", confirmed: "Orca confirmed the decision.",
+    unconfirmed: "Decision unconfirmed. Check the terminal before doing anything else.",
+    failed: "Could not verify the waiting terminal or request. Check the latest status.", focused: "Opened the waiting terminal."
+  }
+};
+const waitUI = new Map();
+function promptRow(id, p, enabled) {
+  const t = WAIT[T.lang], key = p.key, target = esc(p.terminal), label = `${t.open} · ${esc(id)} · ${target}`;
+  const status = waitUI.get(key) || {}, active = enabled && focusAt() && /^[a-f0-9]{32}$/.test(key);
+  const kind = p.permission ? t.permission : T.kWait;
+  const trigger = active ? `<button type="button" class="terminal" data-worker="focus" data-key="${key}" title="${label}" aria-label="${label}">${kind}<span>${t.open} ↗</span></button>` : kind;
+  const actions = active && !status.done ? ["allow", "deny"].filter(a => p.actions.includes(a)) : [];
+  const path = s => s === "." ? t.here : `<code>${esc(s)}</code>`;
+  const explain = (p.effects || []).map(({ op, paths, recursive }) => {
+    const names = paths.map(path);
+    return op === "cp" ? t.copy(names.slice(0, -1).join(", "), names.at(-1)) : op === "rm" ? t.remove(names.join(", "), recursive) : t.run(esc(op), names[0]);
+  }).join(" ");
+  const text = !p.permission ? t.input : [Object.hasOwn(t.purpose, p.purpose) ? t.purpose[p.purpose] : "", explain || t.unknown].filter(Boolean).join(" ");
+  const why = p.permission ? [p.purpose ? "" : t.missing, p.dangerous ? t.danger : t.why].filter(Boolean).join(" ") : "";
+  const details = p.command ? `<details data-command="${esc(key)}"${status.open ? " open" : ""}><summary>${t.original}</summary><pre>${esc(p.command)}</pre></details>` : "";
+  const buttons = actions.map(a => `<button class="opt" type="button" data-worker="${a}" data-key="${key}"${status.busy ? " disabled" : ""}>${t[a]}</button>`).join("");
+  const controls = !buttons ? "" : `<div class="requests-choice"><input type="text" autocomplete="off" required maxlength="500" data-reason="${key}" aria-label="${t.reasonLabel}" placeholder="${t.reasonLabel}" value="${esc(status.reason)}">${buttons}</div>`;
+  const reply = status.message || (p.attempted && "unconfirmed") || (!key && "failed");
+  const help = !p.permission || reply ? "" : actions.length ? t.help + (actions.length < 2 ? ` ${t.partial}` : "") : t.terminal;
+  return { id, waitKind: kind, kind: trigger, text, note: `<div class="prompt-info">${why}${details}${controls}<div role="status" data-receipt="${esc(key)}">${reply ? t[reply] : ""}</div></div>`,
+    how: `${help} <code>${target}</code>` };
+}
+function promptStatus(key) {
+  if (!waitUI.has(key)) waitUI.set(key, {});
+  return waitUI.get(key);
+}
+document.addEventListener("toggle", e => {
+  if (e.target.dataset?.command) promptStatus(e.target.dataset.command).open = e.target.open;
+}, true);
+for (const type of ["focusin", "input"]) document.addEventListener(type, e => {
+  if (!e.target.dataset?.reason) return;
+  lastInput = Date.now();
+  promptStatus(e.target.dataset.reason).reason = e.target.value;
+});
+document.addEventListener("click", async e => {
+  const button = e.target.closest?.("button[data-worker]"), f = focusAt();
+  if (!button || !e.isTrusted || !f || button.disabled) return;
+  const { key, worker: action } = button.dataset, status = promptStatus(key), focus = action === "focus";
+  if (status.busy || !focus && status.done) return;
+  const row = button.closest("li"), reason = row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
+  const say = name => {
+    status.message = name;
+    const receipt = app.querySelector(`[data-receipt="${key}"]`);
+    if (receipt) receipt.textContent = t[name];
+  };
+  if (!focus && !reason) { say("reason"); row.querySelector("[data-reason]").focus(); return; }
+  status.busy = true;
+  for (const b of row.querySelectorAll("[data-worker]")) b.disabled = true;
+  say("working");
+  try {
+    const r = await fetch(`http://127.0.0.1:${f.port}/worker-action`, { method: "POST", redirect: "error",
+      body: JSON.stringify({ token: f.token, key, action, ...(!focus && { reason }) }) });
+    const result = r.ok && (await r.json()).status;
+    say(result === "focused" || result === "confirmed" || result === "unconfirmed" ? result : "failed");
+  } catch { say(focus ? "failed" : "unconfirmed"); }
+  finally {
+    status.busy = false;
+    if (!focus) { status.done = true; delete status.reason; }
+    const current = app.querySelector(`[data-receipt="${key}"]`)?.closest("li");
+    if (current) {
+      for (const b of current.querySelectorAll("[data-worker]")) b.disabled = b.dataset.worker !== "focus" && status.done;
+      if (status.done) current.querySelector(".requests-choice")?.remove();
+    }
+  }
+});
+
 const waitLabel = e => {
   const w = e.wait;
   const reason = typeof w === "string" ? w : w && (w.reason || w.summary);
@@ -845,7 +962,7 @@ function load(file, global) {
 // A redraw replaces the text field and would cut a word being composed: it waits while one is in use, two minutes at most.
 // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
 const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + Enter" : "Ctrl + Enter";
-const typing = () => { const e = document.activeElement; return !!(e && e.matches && e.matches("form.say textarea")) && Date.now() - lastInput < 120000; };
+const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
   if (s) { raw = s; stateBroken = false; } else stateBroken = true;
@@ -986,7 +1103,15 @@ function render() {
   const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
   const active = S.workers.filter(w => w.tone === "active").length;
   const openDecisions = S.decisions.filter(d => d.status === "open");
-  const waiting = Object.entries(W).filter(([, w]) => w && w.wait);
+  // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
+  const waiting = Object.entries(W).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
+  const promptHow = (id, terminal) => {
+    if (S.runtime === "claude-app") return T.waitHowApp;
+    if (!/^term_[A-Za-z0-9_-]+$/.test(terminal)) return T.waitHow;
+    const how = T.waitAt(`<code>${esc(terminal)}</code>`);
+    if (!focusAt() || !okId(id) || !S.workers.some(w => String(w.item) === id && w.tone !== "done" && String(w.path).startsWith("/"))) return how;
+    return `${how} <button type="button" class="wn-open" data-focus="${id}" data-terminal="${esc(terminal)}" aria-label="${T.sessionOf(esc(terminal))}">${T.openSession}</button>`;
+  };
   const started = new Set(S.workers.map(w => w.item));
   // What live.js holds about the item's own PR: nothing while it still has the PR before that one (sync.cjs, lastPr).
   const prOf = i => { const p = i.pr && P[i.id]; return p && p.pr === i.pr ? p : null; };
@@ -1032,7 +1157,7 @@ function render() {
   const heldCode = d => S.lanes.flatMap(l => l.items).find(i => i.hold && d.id === "CODE-" + i.id);
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
-    ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: S.runtime === "claude-app" ? T.waitHowApp : T.waitHow })),
+    ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
     ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => n.text).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
@@ -1042,9 +1167,26 @@ function render() {
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
+  // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
+  // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.
+  const waitsCleared = L?.workers && !liveMissing && syncM !== null && !stale && !waiting.length
+    && !list(L.errors).some(e => String(e).startsWith("orca worktree ps:"))
+    && S.workers.every(w => w.tone === "done" || W[w.item]?.wait === null);
+  const promptNote = waitsCleared && S.runtime !== "claude-app" && S.ask && !/[.!?;]\s*\S|\?|\n|\b(?:and|then)\b/i.test(S.ask)
+    && Object.values(L10N).some(t => t.promptReminder(String(S.ask).trim()));
+  const ask = promptNote ? "" : S.ask;
   // The held items whose words a to-do row above shows. The card of any other held item shows them itself.
+  // Worker reads complete in parallel. Keep the same targets under the pointer across polls.
+  if (waiting.some(([, w]) => w.prompts?.length)) {
+    const active = !stateBroken && !stale && !liveMissing && !S.closed && S.runtime !== "claude-app";
+    const tickets = waiting.flatMap(([id, w], i) => w.prompts?.length
+      ? w.prompts.map(p => ({ id, terminal: p.terminal, row: promptRow(id, p, active) }))
+      : [{ id, terminal: w.terminal || "", row: todo[i] }]);
+    tickets.sort((a, b) => a.id.localeCompare(b.id) || a.terminal.localeCompare(b.terminal));
+    todo.splice(0, waiting.length, ...tickets.map(t => t.row));
+  }
   const rowSays = new Set([...walks, ...approvals, ...openDecisions.map(heldCode)]);
-  let todoN = todo.length || (S.ask ? 1 : 0);
+  let todoN = todo.length || (ask ? 1 : 0);
   // The page has one headline, once everything is merged. Before that the to-do list says what there is to do, and its
   // absence that there is nothing. The header names the feature on its first line, so the headline leaves it out.
   const headline = merged === prs.length && prs.length ? T.headAllMerged(S.title, prs.length) : "";
@@ -1216,7 +1358,7 @@ function render() {
   const lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
   const counts = (late || stalled && !apiErr) && H.count && (Date.parse(HS.since) === Date.parse(H.oldestAt) || stalled && !!H.oldest && String(HS.say).startsWith(H.oldest.subject)), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && esc(HS.say);
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
-  const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : S.ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
+  const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
   const mark = (n, k) => { // n places around the HUB from the top on, the first k filled
     const at = Array.from({ length: n }, (_, j) => [Math.cos, Math.sin].map(f => (30 + 22 * f((j * 4 / n - 1) * Math.PI / 2)).toFixed(1)));
@@ -1226,7 +1368,7 @@ function render() {
   // A hub that does not answer is the developer's first to-do, for as long as live.js says so. It takes no answer here: what helps happens in the
   // session its stub opens. An `ask` that had the list to itself becomes a row under it.
   if (stalled) {
-    if (S.ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(S.ask), how: T.needHow });
+    if (ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
     const why = Object.hasOwn(HK.cause, HS.cause) ? HS.cause : "";
     todoN = todo.unshift({ id: "HUB", kind: HK.check, opens: hubOpens, text: HK.mute(lasts.replace(/<\/?b>/g, ""), why ? HK.cause[why] : esc(apiErr)), how: HK.help[why || "type"], tail: H.count ? HK.waits(...waits) : "" });
   }
@@ -1267,7 +1409,7 @@ function render() {
   const identity = String((typeof S.project === "string" && S.project) || S.repo || ""), full = String(S.title);
   const feature = identity && full.startsWith(identity) && CUT.test(full.slice(identity.length)) ? full.slice(identity.length).replace(CUT, "") : full;
   const staged = identity === S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages;
-  const first = todo[0];
+  const first = todo[0]?.waitKind ? { id: todo[0].id, kind: todo[0].waitKind } : todo[0];
   // The three figures of the run. The label table joins "Merged" to its count, so the count's markup goes in through the two arguments.
   // The repository is a link only when its name has GitHub's own form; the start comes from the sync's reading (live.js).
   const repoUrl = /^[\w.-]+\/[\w.-]+$/.test(S.repo || "") ? `https://github.com/${S.repo}` : "", began = new Date(Date.parse((L && L.startedAt) || ""));
@@ -1308,7 +1450,7 @@ function render() {
     ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
     : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
 
@@ -1347,6 +1489,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
 // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
 // next to-do's button could stand there by now, and Enter would approve that one.
 function spotOf(e) {
+  if (e.dataset.worker) return JSON.stringify(["worker", e.dataset.key, e.dataset.worker]);
   const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
   // All that the to-do says above its buttons: the next change that waits under the same name is another question.
   for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
@@ -1513,7 +1656,8 @@ document.addEventListener("click", e => {
   const b = e.target && e.target.closest ? e.target.closest("button[data-focus]") : null, f = focusAt();
   if (!b || !f || !okId(b.dataset.focus)) return;
   b.disabled = true;
-  fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}`, { method: "POST" })
+  const terminal = b.dataset.terminal ? "&terminal=" + encodeURIComponent(b.dataset.terminal) : "";
+  fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}${terminal}`, { method: "POST" })
     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
     .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); });
 });

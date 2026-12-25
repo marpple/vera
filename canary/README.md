@@ -7,6 +7,7 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 `explain-option` ends the answer buttons of a decision with **Not sure. Explain it more simply**: it chooses nothing, and the hub explains in the chat what is asked, what each option costs and why it recommends one, then the row takes your choice again.
 `sent-ticket` shows an answer that is out as a punched ticket: the stub changes its tone and takes a mark (sent, a question to explain it, or saved but not told yet), and the answer stands in place of the options.
 `header-now` fills the foot of the dashboard's header while there is no to-do: the item in progress, the next one to start and why it waits, and the workers at work.
+`worker-actions` opens the waiting terminal from the ticket stub. A verified Orca prompt can offer one-time approval or denial with a reason. Check the terminal if the command is incomplete or the decision is unconfirmed.
 `level-switch` makes the autonomy level in the dashboard's header a button: behind it, two bars per row show at which levels the hub asks you and at which it goes on, and a press on another level asks the hub to change to it; `high` takes a second press, and the hub changes the level as for the same words in the chat.
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.

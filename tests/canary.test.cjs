@@ -649,3 +649,32 @@ both("the id and the title of a card on the dashboard open its worker's session 
   assert.match(page, /\.node \.t \.sess\[data-fail\]::after \{ content: attr\(data-fail\);/, "words after the title only once it failed: they move its line");
   assert.doesNotMatch(page, /\.sess[^{}]*\{[^}]*outline: (0|none)/, "the focus ring stays");
 });
+
+test("waiting tickets open the exact session, explain effects in both locales and keep decisions separate", async () => {
+  const token = "a".repeat(32), at = new Date().toISOString(), terminal = "term_review", command = 'cp -R . /tmp/copy; rm -f /tmp/copy/.git';
+  const prompts = [{ terminal, key: token, permission: true, actions: [], closed: true, command, purpose: "copy",
+    effects: [{ op: "cp", paths: [".", "/tmp/copy"] }, { op: "rm", paths: ["/tmp/copy/.git"] }] },
+    { terminal: "term_other", key: "b".repeat(32), permission: true, actions: ["allow", "deny"] }];
+  const live = { at, stateAt: at, focus: { token, port: 50001 }, workers: { B: { wait: { since: Date.now() }, prompts } } };
+  for (const [lang, expected] of [["en", ["Copy", "Delete", "Approve", "Deny", "Open terminal", "Original command", "unknown"]],
+    ["ko", ["복사", "삭제", "승인", "거절", "터미널 열기", "명령 원문", "확인할 수 없"]]]) {
+    const html = await drawPage(quiet({ lang }), live);
+    for (const label of expected) assert.ok(html.includes(label), lang + " " + label);
+    assert.ok(html.includes(command) && html.includes(terminal));
+    assert.equal((html.match(/data-worker="focus"/g) || []).length, 2);
+    assert.equal((html.match(/data-worker="allow"/g) || []).length, 1);
+    assert.equal((html.match(/data-worker="deny"/g) || []).length, 1);
+    assert.match(html, /<button [^>]*class="terminal"[^>]*data-worker="focus"[^>]*aria-label=/);
+  }
+});
+
+test("permission targets keep their positions when worker scans finish in a different order", async () => {
+  const at = new Date().toISOString(), focus = { port: 50001, token: "a".repeat(32) };
+  const worker = n => ({ wait: { since: Date.now() }, prompts: [{ terminal: "term_" + n, key: String(n).repeat(32), permission: true, actions: ["deny"] }] });
+  const positions = async workers => [...(await drawPage(quiet({}), { at, stateAt: at, focus, workers }))
+    .matchAll(/data-worker="focus" data-key="([^"]+)"/g)].map(m => m[1]);
+  const A3C = worker(1), B3 = worker(2);
+  const first = await positions({ A3C, B3 });
+  assert.equal(first.length, 2);
+  assert.deepEqual(await positions({ B3, A3C }), first);
+});

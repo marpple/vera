@@ -471,6 +471,8 @@ const L10N = {
     waitReason: r => `입력 대기: ${r}`, wait: "입력 대기", waitMin: m => `입력 대기 ${m}분`,
     kWait: "입력 대기", kNeed: "직접 할 일", kDec: "결정", nextDec: "결정해야 할 것", kWalk: "워크스루 승인", kMerge: "병합 승인", kBlocked: "막힘",
     waitText: (id, w) => `작업자 ${id} 가 터미널에서 답을 기다립니다 (${w}).`, waitHow: "Orca 사이드바에서 그 작업자를 열어 답합니다.", waitHowApp: "앱 사이드바에서 그 작업자 세션을 열어 답합니다.",
+    waitAt: terminal => `Orca 터미널 ${terminal}에서 요청을 확인해 주세요.`,
+    promptReminder: s => /터미널|term_[\w-]+/.test(s) && /권한\s*(?:요청|승인|프롬프트)?(?:을|에|이|를)?\s*(?:확인|응답|승인|대기|처리)(?:해\s*주세요|하세요| 중)?[.!]?$/.test(s),
     ansOk: "승인", mergeChanged: "워크스루를 승인한 뒤에 코드가 바뀌었습니다. 바뀐 내용은 워크스루에서 확인합니다.",
     startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
     ansSent: (a, t) => `허브에 보냄: ${a}${t ? ` · ${t}` : ""}`, ansWait: "허브가 이 답을 처리하고 있습니다. 바꾸려면 허브 대화에서 말합니다.", ansSaved: (a, t) => `저장함: ${a}${t ? ` · ${t}` : ""}`, ansLate: "저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", ansFail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", ansGone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", ansQuestions: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.", ansApproved: "이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다.", unit: n => `${n}번째 변경`,
@@ -517,6 +519,9 @@ const L10N = {
     waitReason: r => `Waiting for input: ${r}`, wait: "Waiting for input", waitMin: m => `Waiting for input ${m} min`,
     kWait: "Input", kNeed: "Your task", kDec: "Decision", nextDec: "Decision to make", kWalk: "Walkthrough", kMerge: "Merge", kBlocked: "Blocked",
     waitText: (id, w) => `Worker ${id} waits for an answer in its terminal (${w}).`, waitHow: "Open that worker in the Orca sidebar and answer.", waitHowApp: "Open that worker's session in the app sidebar and answer.",
+    waitAt: terminal => `Check the prompt in Orca terminal ${terminal}.`,
+    promptReminder: s => /\bterminal\b|term_[\w-]+/i.test(s) && (/\bwaiting for permission[.!]?$/i.test(s)
+      || /^(?:please )?(?:check|answer|respond to|review) .*?\bpermission(?: request| prompt)?(?: (?:in|on|at) .*(?:terminal|term_[\w-]+))?[.!]?$/i.test(s)),
     ansOk: "Approve", mergeChanged: "The code changed after you approved the walkthrough: the walkthrough lists what changed.",
     startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
     ansSent: (a, t) => `Sent to the hub: ${a}${t ? ` · ${t}` : ""}`, ansWait: "The hub is handling this answer. To change it, say so in the hub chat.", ansSaved: (a, t) => `Saved: ${a}${t ? ` · ${t}` : ""}`, ansLate: "Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", ansFail: "Could not send it. Answer in the hub chat.", ansGone: "This to-do just changed or was already handled. Check what the page shows now.", ansQuestions: "A question you sent from the walkthrough is still open. Approve after the hub answers it.", ansApproved: "This round was approved already. The hub is handling it.", unit: n => `Change ${n}`,
@@ -720,7 +725,15 @@ function render() {
   const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
   const active = S.workers.filter(w => w.tone === "active").length;
   const openDecisions = S.decisions.filter(d => d.status === "open");
-  const waiting = Object.entries(W).filter(([, w]) => w && w.wait);
+  // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
+  const waiting = Object.entries(W).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
+  const promptHow = (id, terminal) => {
+    if (S.runtime === "claude-app") return T.waitHowApp;
+    if (!/^term_[A-Za-z0-9_-]+$/.test(terminal)) return T.waitHow;
+    const how = T.waitAt(`<code>${esc(terminal)}</code>`);
+    if (!focusAt() || !okId(id) || !S.workers.some(w => String(w.item) === id && w.tone !== "done" && String(w.path).startsWith("/"))) return how;
+    return `${how} <button type="button" class="wn-open" data-focus="${id}" data-terminal="${esc(terminal)}" aria-label="${T.sessionOf(esc(terminal))}">${T.openSession}</button>`;
+  };
   const started = new Set(S.workers.map(w => w.item));
   // What live.js holds about the item's own PR: nothing while it still has the PR before that one (sync.cjs, lastPr).
   const prOf = i => { const p = i.pr && P[i.id]; return p && p.pr === i.pr ? p : null; };
@@ -763,7 +776,7 @@ function render() {
   const heldCode = d => S.lanes.flatMap(l => l.items).find(i => i.hold && d.id === "CODE-" + i.id);
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
-    ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: S.runtime === "claude-app" ? T.waitHowApp : T.waitHow })),
+    ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
     ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => n.text).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `${d.id ? `<b>${esc(d.id)}</b> ` : ""}${esc(d.text)}${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
@@ -773,9 +786,17 @@ function render() {
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
+  // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
+  // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.
+  const waitsCleared = L?.workers && !liveMissing && syncM !== null && !stale && !waiting.length
+    && !list(L.errors).some(e => String(e).startsWith("orca worktree ps:"))
+    && S.workers.every(w => w.tone === "done" || W[w.item]?.wait === null);
+  const promptNote = waitsCleared && S.runtime !== "claude-app" && S.ask && !/[.!?;]\s*\S|\?|\n|\b(?:and|then)\b/i.test(S.ask)
+    && Object.values(L10N).some(t => t.promptReminder(String(S.ask).trim()));
+  const ask = promptNote ? "" : S.ask;
   // The held items whose words a to-do row above shows. The card of any other held item shows them itself.
   const rowSays = new Set([...walks, ...approvals, ...openDecisions.map(heldCode)]);
-  const todoN = todo.length || (S.ask ? 1 : 0);
+  const todoN = todo.length || (ask ? 1 : 0);
   // The page has one headline, once everything is merged. Before that the to-do list says what there is to do, and its
   // absence that there is nothing. The header names the feature on its first line, so the headline leaves it out.
   const headline = merged === prs.length && prs.length ? T.headAllMerged(S.title, prs.length) : "";
@@ -975,7 +996,7 @@ function render() {
     ? `${checking && `<h3>${T.watchDecH}<i>${other.length}</i></h3>${checking}`}<h3>${T.hubDecH}<i>${hubDec.length}</i></h3>${fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs")}${mine.length ? `<h3>${T.yourDecH(esc(S.owner))}<i>${mine.length}</i></h3>${fold("dec", mine.map(decLi), " decs")}` : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${S.ask && !todo.length ? `<div>${esc(S.ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li><span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span><div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
     : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
 
@@ -1076,7 +1097,8 @@ document.addEventListener("click", e => {
   const b = e.target && e.target.closest ? e.target.closest("button[data-focus]") : null, f = focusAt();
   if (!b || !f || !okId(b.dataset.focus)) return;
   b.disabled = true;
-  fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}`, { method: "POST" })
+  const terminal = b.dataset.terminal ? "&terminal=" + encodeURIComponent(b.dataset.terminal) : "";
+  fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}${terminal}`, { method: "POST" })
     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
     .catch(() => { if (b.matches && b.matches(".sess")) { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); } else b.textContent = T.openFail; });
 });
