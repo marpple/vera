@@ -287,6 +287,18 @@ ol.todo .stub .links a:is(:hover, :focus-visible) { border-color: currentColor; 
 ol.todo.todo > li:nth-child(n) { background: var(--card); color: var(--text); --ink: var(--text); --mute: #8b8d84; --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; }
 ol.todo.todo > li:nth-child(n) > .stub { background: var(--bad); color: var(--on-solid); border-right-color: var(--bg); --edge: #9c4a40; }
 ol.todo.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo.todo > li:nth-child(n) .request-body a:not(.to) { color: var(--clay-strong); }
+/* The stub says by its colour what the to-do asks for: something is blocked (the red of the base rule), a press lets the
+   work go on (yellow), a question waits for an answer (blue), or the developer does something outside the page (grey). */
+ol.todo.todo > li.tn-go > .stub { background: var(--clay); --edge: #7a6a00; } ol.todo.todo > li.tn-ask > .stub { background: var(--check); --edge: #3f6690; } ol.todo.todo > li.tn-do > .stub { background: var(--text-3); --edge: #55574f; }
+/* The options stand in the frame the field has. The box of each letter is drawn in a line, never filled: green for the one
+   that approves or says done, yellow for the hub's choice, amber for the one that asks to explain, grey for the others. */
+ol.todo.todo .opts:has(button) { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo .opts > button.opt + button.opt { border-top: 1px solid var(--line); }
+ol.todo.todo .opts > button.opt::before { border: 1px solid #8b8d84; color: var(--text-2); }
+ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure { background: none; color: var(--text); } ol.todo.todo .opts > button.opt.rec .tag { background: none; border: 1px solid currentColor; }
+ol.todo.todo .opts > button.opt.rec::before { border-color: var(--clay); color: var(--clay); } ol.todo.todo .opts > button.opt.unsure::before { border-color: var(--watch); background: none; color: var(--watch); }
+ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure)::before { border-color: var(--good); color: var(--good); }
+ol.todo.todo .opts > button.opt:is(:hover, :focus-visible) { background: var(--hover); }
+ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
 ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 /* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
 ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
@@ -855,6 +867,8 @@ const held = i => T.heldHow(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
 const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch", "hold"] : hubLed(i) ? [T.hubGoes, "clay", "hub"] : asked(i) ? [T.walkAsked, "bad", "sent"] : waitsApproval(i) ? [T.waitsMerge, "bad", "merge"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad", "reread"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad", "rereview"]
   : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
 // What a to-do leads to, for its stub: its refs, or its links when it names none (a walkthrough to-do holds only its page there).
+// What a to-do asks for, as the class that colours its stub. The card of a hub that does not answer is a problem too.
+const toneOf = t => t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind === T.kDec ? "ask" : "do";
 const refsOf = t => (t.refs || [t.links]).filter(Boolean);
 // A to-do's title without the id its stub already holds: the title itself leads to the item's card.
 const titleOf = t => { const own = t.id ? jump(t.id) + " " : ""; return own && t.text.startsWith(own) ? (own.startsWith("<a ") ? `<a class="to" href="#i-${t.id}">${t.text.slice(own.length)}</a>` : t.text.slice(own.length)) : t.text; };
@@ -1049,7 +1063,7 @@ function load(file, global) {
 
 // A redraw replaces the text field and would cut a word being composed: it waits while one is in use, two minutes at most.
 // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
-const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + Enter" : "Ctrl + Enter";
+const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + ↵" : "Ctrl + ↵";
 const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
@@ -1543,7 +1557,7 @@ function render() {
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   const drawing = art(!todoN), said = ART_SAY[S.lang] || ART_SAY.ko, over = allMerged || S.closed; // a run that is over invites to no rest
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
     : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art${artNew ? " in" : ""}" viewBox="0 0 64 64" aria-hidden="true">${drawing}</svg></span><div><b>${over ? T.todoNone : said.t[artN]}</b>${over ? "" : `<span>${said.how}</span>`}</div></div>`, "requests", T.todoH);
 

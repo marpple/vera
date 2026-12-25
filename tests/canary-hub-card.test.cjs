@@ -82,7 +82,7 @@ test("the card says in words and in colour whether the hub works, waits, is late
 test("a hub that does not answer is the first to-do: for how long and why, what helps in each case, and how many messages wait; its stub opens the session", async () => {
   const rows = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("</li>").slice(0, -1), Q1 = { id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] };
   const next = html => (html.match(/<a class="next" href="#requests"><span>(.*?)<\/span><b[^>]*>(\d+)<\/b>/) || []).slice(1), inBar = html => (html.match(/<a class="todo" href="#requests">(.*?) ↘/) || [])[1];
-  const ticket = (stub, kind, q, how, tail) => `<li>${stub}<b>HUB</b><small>${kind}</small></${stub.slice(1).split(" ")[0]}><div class="request-body"><div class="q">${q}</div><div class="how">${how}${tail && `<span class="tail">${tail}</span>`}</div></div>`;
+  const ticket = (stub, kind, q, how, tail) => `<li class="tn-bad">${stub}<b>HUB</b><small>${kind}</small></${stub.slice(1).split(" ")[0]}><div class="request-body"><div class="q">${q}</div><div class="how">${how}${tail && `<span class="tail">${tail}</span>`}</div></div>`;
   const button = (title, name) => `<button type="button" class="stub opens" data-hub title="${title}" aria-label="${name}">`, en = button("Shows the hub's worktree in Orca", "HUB, open session"), ko = button("Orca 에서 HUB 의 워크트리를 엽니다", "HUB, 세션 열기");
   const TYPE = 'Open its session and type "continue": it goes on from there.', GOON = 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.';
   const stalled = o => session("stalled", { since: ago(89), say: "N4: ci-green", wakes: { count: 2, at: ago(81) }, ...o }), bad = 'API Error: <img src=x onerror="1">', safe = "API Error: &lt;img src=x onerror=&quot;1&quot;&gt;";
@@ -469,7 +469,7 @@ test("a chip whose item changed its stage moves from its old station to the new 
 test("the to-dos fill the height of their strip, with none, one and many", async () => {
   const need = n => Array.from({ length: n }, (_, k) => ({ text: `Thing ${k}` })), body = async n => (await draw({ needs: need(n) })).match(/<section class="sec" id="requests"[\s\S]*?<div class="sec-b"><(\w+) class="(\w+)">([\s\S]*?)<\/section>/).slice(1);
   assert.deepEqual((await body(0)).slice(0, 2), ["div", "none"]);
-  for (const n of [1, 7]) { const [tag, name, html] = await body(n); assert.deepEqual([tag, name, count(html, "<li>")], ["ol", "todo", n]); }
+  for (const n of [1, 7]) { const [tag, name, html] = await body(n); assert.deepEqual([tag, name, html.split(/<li(?: class="tn-[a-z]+")?>/).length - 1], ["ol", "todo", n]); }
   assert.match(PAGE_CSS, /\n\.sec-b:has\(> ol\.todo\) \{ display: grid; \}/, "the list is as high as the strip, and its tickets share that");
 });
 

@@ -26,7 +26,7 @@ async function draw(s, hub = "canary/skills/hub") {
   vm.createContext(ctx);
   vm.runInContext(page(hub).match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
-  const rows = app.innerHTML.split("<li>").slice(1).map(r => r.split("</li>")[0]).filter(r => r.startsWith('<span class="stub">'));
+  const rows = app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).slice(1).map(r => r.split("</li>")[0]).filter(r => r.startsWith('<span class="stub">'));
   return { html: app.innerHTML, rows, row: id => rows.find(r => r.startsWith(`<span class="stub"><b>${id}</b>`)) || "" };
 }
 // The word under the id stays in the row's markup, which another experiment draws: a question's text carries a mark, and this

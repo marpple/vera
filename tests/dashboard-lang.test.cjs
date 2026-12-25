@@ -188,7 +188,7 @@ const LEVELS = ["low", "medium", "high"];
 const renderAuto = (autonomy, lang, s = AUTO) =>
   render(current(), { states: [{ ...s, lang, ...(autonomy === undefined ? {} : { autonomy }) }], live: AUTO_LIVE });
 // Each to-do row as "<kind> <item id or ->".
-const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small><\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
+const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small><\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
 // A card's kind and the label in its band.
 const card = (html, id) => { const m = html.match(new RegExp(`<div class="node k-(\\w+)" id="i-${id}"><div class="st"><span class="ln">[^<]*</span><span class="sk"><svg [^>]*>.*?</svg>([^<]*)</span>`)); return m && m.slice(1); };
@@ -633,7 +633,7 @@ test("a click on Open session asks the sync with a POST, and a refusal shows on 
 // What GitHub says about a PR (live.js prs: state, merge, review) shows when it is out of the ordinary, and a merge
 // approval that cannot go as asked says why in place of how to approve.
 const cardOf = (html, id) => html.split('<div class="node ').find(c => c.includes(`id="i-${id}"`)) || "";
-const todoLis = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("<li>").slice(1);
+const todoLis = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split(/<li(?: class="tn-[a-z]+")?>/).slice(1);
 const ready = (id, pr) => item(id, "ready", { base: "main", pr, phases: 7 });
 const GH_STATE = { ...SAMPLE, ask: "", needs: [], decisions: [], workers: [], lanes: [{ name: "b", countsAsPr: true, items: [
   ready("G1", 1), ready("G2", 2), item("G3", "pr", { pr: 3 }), item("G4", "pr", { pr: 4 }), ready("G5", 5), ready("G6", 6), item("G7", "merged", { pr: 7 }), ready("G8", 8)] }] };

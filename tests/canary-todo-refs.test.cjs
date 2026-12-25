@@ -1,8 +1,9 @@
 "use strict";
 // The Canary experiment todo-refs: a to-do's pull request and walkthrough stand in its stub, under the id and the kind, in the
 // boxes the items of the work flow carry them in, and no more as links after its title. Its title does not repeat the id, and
-// every to-do has one look: the stub in the colour of the developer's turn, none lit for standing first. The dashboard's own
-// script runs here in a stand-in window; how the tickets look is checked in a real browser.
+// every to-do has one look, none lit for standing first: the stub says by its colour what the to-do asks for, the options stand
+// in the frame of the field, and the send key is a sign. The dashboard's own script runs here in a stand-in window; how the
+// tickets look is checked in a real browser.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -20,10 +21,10 @@ const URL = "https://github.com/acme/app/pull/";
 const ITEMS = [item("N1", "walk", { walkthrough: "N1-w1" }), item("N2", "ready", { pr: 12, prUrl: URL + 12, walkthrough: "N2-w2", walkApproved: "N2-w1" }),
   item("N3", "blocked", { pr: 13 }), item("N4", "blocked")];
 
-async function draw(hub = CANARY, lang = "en") {
+async function draw(hub = CANARY, lang = "en", more = {}, platform = "") {
   const el = () => ({ innerHTML: "", textContent: "", querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {} }), app = el();
-  const s = { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang, title: "T", owner: "D", updatedAt: "2026-12-24 10:00", lanes: [{ name: "Lane", countsAsPr: true, items: ITEMS }], workers: [], decisions: [], needs: [], log: [] };
-  const ctx = { console, performance, setTimeout() {}, clearTimeout() {}, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search: "", hash: "" }, addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: true }) };
+  const s = { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang, title: "T", owner: "D", updatedAt: "2026-12-24 10:00", lanes: [{ name: "Lane", countsAsPr: true, items: ITEMS }], workers: [], decisions: [], needs: [], log: [], ...more };
+  const ctx = { console, performance, setTimeout() {}, clearTimeout() {}, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform }, location: { search: "", hash: "" }, addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: true }) };
   ctx.document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => k === "app" ? app : null, addEventListener() {},
     head: { appendChild: e => queueMicrotask(() => { if (e.src.split("?")[0] !== "state.js") return e.onerror(); ctx.HUB_STATE = structuredClone(s); e.onload(); }) } };
   ctx.window = ctx;
@@ -33,7 +34,7 @@ async function draw(hub = CANARY, lang = "en") {
   return (app.innerHTML.match(/<ol class="todo">[\s\S]*?<\/ol>/) || [""])[0];
 }
 // Each to-do: its id, what its stub holds after the kind, and its title line.
-const rows = html => [...html.matchAll(/<li><span class="stub"><b>([^<]*)<\/b><small>[^<]*<\/small>(.*?)<\/span><div class="request-body"><div class="q">(.*?)<\/div>/g)].map(m => [m[1], m[2], m[3]]);
+const rows = html => [...html.matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>([^<]*)<\/b><small>[^<]*<\/small>(.*?)<\/span><div class="request-body"><div class="q">(.*?)<\/div>/g)].map(m => [m[1], m[2], m[3]]);
 const PR = `<a href="${URL}12" target="_blank" rel="noopener">#12</a>`, walk = (w, text = "Walkthrough") => `<a href="walkthrough.html?w=${w}#1" target="_blank" rel="noopener">${text}</a>`;
 
 test("a to-do's pull request and walkthrough stand in its stub, and its title holds neither", async () => {
@@ -78,6 +79,34 @@ test("a walkthrough to-do says approve under its id in Korean, and its line is s
   assert.match(await draw("skills/hub", "ko"), /<small>워크스루 승인<\/small>/);
 });
 
+test("the stub names what the to-do asks for: a problem, an approval, a question, or a task of the developer's own", async () => {
+  const more = { needs: ["Log in to the staging database"], decisions: [{ id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] }] };
+  const tones = html => [...html.matchAll(/<li class="tn-([a-z]+)"><span class="stub"><b>([^<]*)<\/b>/g)].map(m => [m[2], m[1]]);
+  for (const lang of ["en", "ko"]) assert.deepEqual(tones(await draw(CANARY, lang, more)).sort(), [["01", "do"], ["N1", "go"], ["N2", "go"], ["N3", "bad"], ["N4", "bad"], ["Q1", "ask"]], lang);
+  const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
+  // The red of a problem is the rule every stub has: the three others stand after it and weigh more.
+  assert.match(css, /^ol\.todo\.todo > li\.tn-go > \.stub \{ background: var\(--clay\); --edge: #7a6a00; \} ol\.todo\.todo > li\.tn-ask > \.stub \{ background: var\(--check\); --edge: #3f6690; \} ol\.todo\.todo > li\.tn-do > \.stub \{ background: var\(--text-3\); --edge: #55574f; \}$/m);
+  assert.ok(css.indexOf("li.tn-go > .stub") > css.indexOf("ol.todo.todo > li:nth-child(n) > .stub"));
+  assert.doesNotMatch(page("skills/hub"), /tn-go|toneOf/);
+});
+
+test("the options stand in the field's frame, and the box of a letter is a line that is never filled", () => {
+  const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1], rule = sel => (css.split("\n").find(l => l.includes(sel + " {")) || "").split(sel + " {")[1].split("}")[0];
+  assert.match(rule("ol.todo.todo .opts:has(button)"), /border: 1px solid var\(--line\); background: #ffffff0a;/);
+  for (const [sel, colour] of [["ol.todo.todo .opts > button.opt.rec::before", "clay"], ["ol.todo.todo .opts > button.opt.unsure::before", "watch"], ["ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure)::before", "good"]]) {
+    assert.match(rule(sel), new RegExp(`border-color: var\\(--${colour}\\);.* color: var\\(--${colour}\\);`), sel);
+    assert.doesNotMatch(rule(sel), new RegExp(`background: var\\(--${colour}\\)`), sel);
+  }
+  // The row of the hub's choice and of the button that asks to explain is not filled either.
+  assert.match(rule("ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure"), /background: none;/);
+});
+
+test("the field names the key that sends it with the sign of Enter", async () => {
+  const sign = async platform => (page(CANARY).match(/const SEND_KEY = [^\n]*/)[0].match(platform ? /\? "([^"]+)"/ : /: "([^"]+)";/) || [])[1];
+  assert.deepEqual([await sign("MacIntel"), await sign("")], ["⌘ + ↵", "Ctrl + ↵"]);
+  assert.match(page("skills/hub"), /"⌘ \+ Enter" : "Ctrl \+ Enter"/);
+});
+
 test("Stable keeps them after the title", async () => {
   const got = rows(await draw("skills/hub"));
   assert.deepStrictEqual(got.map(r => r[1]), ["", "", "", ""]);
@@ -85,10 +114,11 @@ test("Stable keeps them after the title", async () => {
   assert.doesNotMatch(page("skills/hub"), /ol\.todo \.stub \.links/);
 });
 
-// It changes the line that draws a to-do, which question-card and explain-option change before it: it applies from there on.
-test("the experiment applies after explain-option and each later one, and is in the profile after them", t => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME), from = others.indexOf("explain-option");
-  assert.ok(features.indexOf(NAME) > features.indexOf("explain-option") && from >= 0);
+// It changes the line that draws a to-do, which question-card and explain-option change before it, and the line of the send
+// key, which stands beside one of worker-actions: it applies from there on.
+test("the experiment applies after worker-actions and each later one, and is in the profile after them", t => {
+  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME), from = others.indexOf("worker-actions");
+  assert.ok(features.indexOf(NAME) > features.indexOf("worker-actions") && from >= 0);
   const apply = names => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

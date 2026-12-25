@@ -84,7 +84,7 @@ async function openPage(h, file, search = "", edit = x => x) {
   vm.runInContext(edit(html.match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
   await settle();
   const fire = (type, sel, target) => { for (const fn of on[type]) fn({ type, preventDefault() {}, target: { closest: q => q === sel ? target : null } }); };
-  const row = id => parts.app.innerHTML.split("<li>").find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
+  const row = id => parts.app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
     click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
