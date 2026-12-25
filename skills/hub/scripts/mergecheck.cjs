@@ -182,8 +182,9 @@ if (no.length) say(1, "refused", no);
 // 5. A conflict with the base: exit 1, and the files after the tree's line. These settings, the user's or the clone's, change what
 // merge-tree calls a conflict, so each has git's default here: how renames are found (diff.renames and diff.renameLimit count only
 // where merge's own are not set), and the merge of a file's lines, by default or by the user's own attributes file, since a union
-// merge never conflicts. What the repo's .gitattributes says still holds.
-const MERGE = ["merge.renames=true", "merge.renameLimit=7000", "merge.directoryRenames=conflict", "merge.default=text", "core.attributesFile=/dev/null"].flatMap(c => ["-c", c]);
+// merge never conflicts. merge.default is empty and not text: by that name git would first take the user's merge.text.driver. What
+// the repo's .gitattributes says still holds.
+const MERGE = ["merge.renames=true", "merge.renameLimit=7000", "merge.directoryRenames=conflict", "merge.default=", "core.attributesFile=/dev/null"].flatMap(c => ["-c", c]);
 const merged = git("git merge-tree --write-tree (it needs git 2.38 or newer)", [...MERGE, "merge-tree", "--write-tree", "--name-only", "--no-messages", `origin/${it.base}`, S], [0, 1]);
 if (merged.code === 1) no.push(`${S} conflicts with origin/${it.base} in: ${merged.out.split("\n").slice(1).join(", ")}`);
 if (no.length) say(1, "refused", no);

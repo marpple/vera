@@ -157,11 +157,12 @@ test("a conflict with the base names the files", t => {
 
 // `git merge-tree` reads these: without renames, a file that the pull request moved and main changed is a conflict,
 // merge.directoryRenames says whether a file that main adds to a folder the pull request moved is one, and with a union merge, as the
-// default or by an attributes file of the user, no line is.
+// default or by an attributes file of the user, no line is. A driver of the user that is named text replaces git's own where
+// merge.default asks for text by name.
 test("git's merge settings change no answer, for a clean pull request and for conflicting ones", t => {
   const long = (name, n) => Array.from({ length: 30 }, (_, i) => `${name} ${i}${i === n ? " changed" : ""}\n`).join("");
   const settings = [["diff.renames", "false"], ["merge.renames", "false"], ["merge.directoryRenames", "false"], ["merge.directoryRenames", "true"],
-    ["merge.directoryRenames", "conflict"], ["diff.renameLimit", "1"], ["merge.renameLimit", "1"], ["merge.default", "union"], ["core.attributesFile", "union"]], wrong = [];
+    ["merge.directoryRenames", "conflict"], ["diff.renameLimit", "1"], ["merge.renameLimit", "1"], ["merge.default", "union"], ["merge.text.driver", "true"], ["core.attributesFile", "union"]], wrong = [];
   for (const [main, re] of [[{ "lib/one.txt": long("one", 3), "lib/two.txt": long("two", 3) }, /^ok: /], [{ "lib/three.txt": "three\n" }, /^refused: [0-9a-f]{40} conflicts with origin\/main in: docs\/three\.txt$/m],
     [{ "lib/one.txt": long("one", 15).replace("changed", "changed too") }, /^refused: [0-9a-f]{40} conflicts with origin\/main in: docs\/one\.md$/m]]) {
     const h = setup(t), union = path.join(h.root, "attributes");
