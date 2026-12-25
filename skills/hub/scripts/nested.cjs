@@ -8,13 +8,14 @@
 // that is not initialised. A folder that is missing or empty holds no file.
 // Commits: in each repo that is deleted with the worktree, every commit of a branch, a stash, HEAD or a reflog that is on none
 // of the repo's remote branches is left. Those repos are the ones under modules/ in the git folder of the worktree, also when
-// the submodule's folder is empty or gone, and a nested repo whose .git is a folder.
+// the submodule's folder is empty or gone, and a nested repo whose git folder is anywhere in the worktree.
 //   left: <path>: <a line of git status>    a changed or new file; ignored files are not named, as in the worktree itself
 //   left: <path>: no repo, but it holds <names>    no git status shows a file in there, not even the worktree's
-//   left: <path>: <n> commit(s) on no remote branch    a remote may hold one all the same, under a tag or without a name: git
-//                               cannot tell here, so the developer does, as for one that an amend replaced. A submodule
-//                               goes by its name
-//   left: <path>: cannot check: <reason>    also when git status only warns, as for a folder it cannot open
+//   left: <path>: <n> commit(s) on no remote branch    a submodule goes by its name. A remote may hold the commit all the same,
+//                               and git cannot tell here, so the developer does: one under a tag, one that an amend or
+//                               the remote itself replaced, or one behind the tip in "(a shallow clone)"
+//   left: <path>: cannot check: <reason>    also when git status only warns, as for a folder it cannot open, and for a repo
+//                               without a reflog, where a commit that no branch holds would go unseen
 // It writes nothing. Exit 0 and no output: nothing is left. Exit 1: it printed a line. Exit 2: the usage, or the worktree
 // itself cannot be read.
 const fs = require("node:fs");
@@ -48,14 +49,17 @@ function inside(dir, name) {
   const status = run(dir, ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"]);
   for (const line of (status.stdout || "").split("\n").filter(Boolean)) left(name, line);
   if (status.status !== 0 || status.stderr) left(name, `cannot check: ${status.error ? status.error.message : status.stderr.trim().split("\n")[0]}`);
-  if (fs.lstatSync(path.join(dir, ".git")).isDirectory()) commits(path.join(dir, ".git"), name);
+  const store = fs.realpathSync(git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir").trim());
+  if (store.startsWith(fs.realpathSync(root) + path.sep)) commits(store, name);
   files(dir, `${name}/`);
 }
 
 function commits(gitDir, name) {
-  // The folder core.worktree names may be gone, so git gets another one.
-  const own = git(gitDir, "--git-dir=.", "--work-tree=.", "rev-list", "--exclude=refs/tags/*", "--all", "--reflog", "--not", "--remotes");
-  if (own) left(name, `${own.trim().split("\n").length} commit(s) on no remote branch`);
+  const here = ["--git-dir=.", "--work-tree=."]; // the folder that core.worktree names may be gone
+  if (run(gitDir, [...here, "reflog", "exists", "HEAD"]).status !== 0) left(name, "cannot check: no reflog");
+  const own = git(gitDir, ...here, "rev-list", "--exclude=refs/tags/*", "--all", "--reflog", "--not", "--remotes");
+  const shallow = own && git(gitDir, ...here, "rev-parse", "--is-shallow-repository").trim() === "true";
+  if (own) left(name, `${own.trim().split("\n").length} commit(s) on no remote branch${shallow ? " (a shallow clone)" : ""}`);
   modules(path.join(gitDir, "modules"), `${name}/`);
 }
 
@@ -69,6 +73,6 @@ function modules(dir, above) {
 }
 
 try {
-  modules(path.join(git(root, "rev-parse", "--absolute-git-dir").trim(), "modules"), "");
+  modules(path.join(fs.realpathSync(git(root, "rev-parse", "--absolute-git-dir").trim()), "modules"), "");
   files(root, "");
 } catch (e) { console.error(`cannot check: ${e.message}`); process.exitCode = 2; }

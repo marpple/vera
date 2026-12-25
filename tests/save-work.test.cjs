@@ -265,6 +265,7 @@ for (const skill of CHANNELS) {
     lab.sh("git init -q -b main && git add -A && git commit -qm a", nested);
     lab.sh("git add nested && git commit -qm stray");
     assert.match(lab.sh("git ls-files -s nested vendor").out, /^160000 .*\tnested\n160000 .*\tvendor\n$/);
+    lab.sh("git checkout -q --detach && git commit -q --allow-empty -m release && git tag v0 && git checkout -q main", path.join(lab.root, "lib")); // on no branch
     const merged = "git update-ref refs/remotes/origin/main HEAD"; // the branch, merged with a merge commit or fast-forward, and fetched
     const clone = `git clone -q ${nested} nested`, own = "git -C nested commit -q --allow-empty -m own && git commit -qam own";
     for (const [name, work, next] of [
@@ -285,6 +286,9 @@ for (const skill of CHANNELS) {
       ["a commit in a submodule that was deinitialised after it", `${submodule} && git -C vendor commit -q --allow-empty -m own && git submodule --quiet deinit -f vendor`, "stop"],
       ["a commit in a submodule that was removed after it", `${submodule} && git -C vendor commit -q --allow-empty -m own && git rm -qf vendor && git commit -qm removed`, "stop"],
       ["a commit in a submodule whose name holds a slash", `git clone -q ${lab.root}/inner more && git -C more commit -q --allow-empty -m own && git submodule --quiet add --name libs/more ./more && git submodule --quiet absorbgitdirs more && git commit -qm more`, "stop"],
+      ["a repo whose git folder is elsewhere in the worktree", `rmdir nested && echo store >> "$(git rev-parse --git-common-dir)/info/exclude" && git init -q --separate-git-dir "$PWD/store" nested && ${own}`, "stop"],
+      ["a repo whose .git is a link into the worktree", `${clone} && ${own} && mv nested/.git store && ln -s ../store nested/.git`, "stop"],
+      ["a submodule without a reflog", `${submodule} && rm -r "$(git -C vendor rev-parse --absolute-git-dir)/logs"`, "stop"],
       ["a clean submodule that was removed", `${submodule} && git rm -qf vendor && git commit -qm removed`, "go on"],
       ["a stash in the submodule", `${submodule} && echo x > vendor/file.txt && git -C vendor stash -q`, "stop"],
       ["a submodule at a commit that is on no remote branch any more, which a tag may name", `${submodule} && git -C vendor tag v1 && git -C vendor for-each-ref --format='delete %(refname)' refs/remotes | git -C vendor update-ref --no-deref --stdin`, "stop"],
@@ -314,6 +318,17 @@ for (const skill of CHANNELS) {
     const { inside } = given(skill), run = runIn(lab, "", dir, "feat-a", skill), gone = run(inside.replace("<path>", "gone"));
     assert.strictEqual(run(inside).out, "left: vendor: no repo, but it holds new.txt\n", "not what git says of the worktree around it");
     assert.match(`${gone.code} ${gone.err}`, /^2 cannot check: /, "a worktree it cannot read is no worktree with nothing left");
+  });
+
+  test(`the cleanup says that a submodule it stops for is a shallow clone (${skill})`, (t) => {
+    const lab = gitLab(t);
+    lab.vendor();
+    lab.sh("git commit -q --allow-empty -m later", path.join(lab.root, "lib"));
+    lab.sh(`git config submodule.vendor.url file://${lab.root}/lib`);
+    const dir = linked(lab), made = lab.sh("git -c protocol.file.allow=always submodule --quiet update --init --depth 1", dir);
+    assert.strictEqual(made.code, 0, made.err);
+    assert.strictEqual(stepThree(lab, dir, skill), "stop");
+    assert.strictEqual(runIn(lab, "", dir, "feat-a", skill)(given(skill).inside).out, "left: vendor: 1 commit(s) on no remote branch (a shallow clone)\n");
   });
 
   test(`the cleanup stops when git cannot look into a folder of a submodule (${skill})`, (t) => {
