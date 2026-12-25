@@ -8,7 +8,7 @@ index b5e8e1c..3a3d98d 100644
 +
  Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 40fe2fd..448ca8e 100644
+index e23f977..d6a3a90 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -321,2 +321,17 @@ ol.todo button.opt:hover, ol.todo button.opt:focus-visible { background: var(--h
@@ -29,7 +29,7 @@ index 40fe2fd..448ca8e 100644
 +ol.todo .requests-choice button { cursor: pointer; }
 +ol.todo .requests-choice button:disabled { cursor: wait; opacity: .6; }
  ol.todo .tag { margin-left: auto; font: 800 11px/1.5 var(--sans); padding: 0 6px; border-radius: var(--r-ctl); background: var(--on-solid); color: var(--clay); white-space: nowrap; }
-@@ -638,2 +653,99 @@ const ago = iso => { const m = mins(iso); return m === null ? "" : m < 1 ? T.jus
+@@ -643,2 +658,132 @@ const ago = iso => { const m = mins(iso); return m === null ? "" : m < 1 ? T.jus
  // Takes a live worker entry; without a reason it names the command the worker is stopped on.
 +const WAIT = {
 +  ko: {
@@ -96,12 +96,45 @@ index 40fe2fd..448ca8e 100644
 +  lastInput = Date.now();
 +  promptStatus(e.target.dataset.reason).reason = e.target.value;
 +});
-+document.addEventListener("click", async e => {
-+  const button = e.target.closest?.("button[data-worker]"), f = focusAt();
-+  if (!button || !e.isTrusted || !f || button.disabled) return;
-+  const { key, worker: action } = button.dataset, status = promptStatus(key), focus = action === "focus";
++const waitingRows = workers => Object.entries(workers).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
++// Only mouse movement starts a dwell. A poll can put a different ticket under a stationary pointer.
++let hoverKey = "", hoverTimer;
++const cancelHover = () => clearTimeout(hoverTimer);
++// Switching terminals can blur the page. Only leaving the ticket starts a new visit.
++document.addEventListener("pointerleave", e => {
++  if (e.target.dataset?.worker !== "focus") return;
++  cancelHover();
++  hoverKey = "";
++}, true);
++for (const type of ["pointerdown", "pointercancel", "visibilitychange"]) document.addEventListener(type, cancelHover);
++addEventListener("blur", cancelHover);
++document.addEventListener("pointermove", e => {
++  if (!e.isTrusted || e.pointerType !== "mouse" || e.buttons) return;
++  const button = e.target.closest?.('button[data-worker="focus"]'), key = button?.dataset.key || "";
++  if (key === hoverKey) return;
++  cancelHover();
++  hoverKey = key;
++  if (!key || button.disabled) return;
++  hoverTimer = setTimeout(() => {
++    // While someone types, the visible ticket can be older than live.js. The sync checks again with Orca.
++    if (document.hidden || stateBroken || liveMissing || raw.closed || raw.runtime === "claude-app" || (mins(L.at) ?? Infinity) >= SYNC_STALE_MIN) return;
++    if (!waitingRows(L.workers || {}).some(([, w]) => w.prompts?.some(p => p.key === key))) return;
++    const current = app.querySelector(`button[data-worker="focus"][data-key="${key}"]:hover`);
++    if (current) workerAction(current, "focus");
++  }, 400);
++});
++document.addEventListener("click", e => {
++  const button = e.target.closest?.("button[data-worker]");
++  if (!button || !e.isTrusted) return;
++  cancelHover();
++  return workerAction(button, button.dataset.worker);
++});
++async function workerAction(button, action) {
++  const f = focusAt();
++  if (!f || button.disabled) return;
++  const { key } = button.dataset, status = promptStatus(key), focus = action === "focus";
 +  if (status.busy || !focus && status.done) return;
-+  const row = button.closest("li"), reason = row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
++  const row = button.closest("li"), reason = !focus && row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
 +  const say = name => {
 +    status.message = name;
 +    const receipt = app.querySelector(`[data-receipt="${key}"]`);
@@ -126,15 +159,20 @@ index 40fe2fd..448ca8e 100644
 +      if (status.done) current.querySelector(".requests-choice")?.remove();
 +    }
 +  }
-+});
++}
 +
  const waitLabel = e => {
-@@ -676,3 +788,3 @@ function load(file, global) {
+@@ -681,3 +826,3 @@ function load(file, global) {
  const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + Enter" : "Ctrl + Enter";
 -const typing = () => { const e = document.activeElement; return !!(e && e.matches && e.matches("form.say textarea")) && Date.now() - lastInput < 120000; };
 +const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
  async function tick() {
-@@ -776,2 +888,11 @@ function render() {
+@@ -728,3 +873,3 @@ function render() {
+   // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
+-  const waiting = Object.entries(W).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
++  const waiting = waitingRows(W);
+   const promptHow = (id, terminal) => {
+@@ -797,2 +942,11 @@ function render() {
    // The held items whose words a to-do row above shows. The card of any other held item shows them itself.
 +  // Worker reads complete in parallel. Keep the same targets under the pointer across polls.
 +  if (waiting.some(([, w]) => w.prompts?.length)) {
@@ -146,12 +184,12 @@ index 40fe2fd..448ca8e 100644
 +    todo.splice(0, waiting.length, ...tickets.map(t => t.row));
 +  }
    const rowSays = new Set([...walks, ...approvals, ...openDecisions.map(heldCode)]);
-@@ -948,3 +1069,3 @@ function render() {
+@@ -969,3 +1123,3 @@ function render() {
    const staged = identity === S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages;
 -  const first = todo[0];
 +  const first = todo[0]?.waitKind ? { id: todo[0].id, kind: todo[0].waitKind } : todo[0];
    // The three figures of the run. The label table joins "Merged" to its count, so the count's markup goes in through the two arguments.
-@@ -1015,2 +1136,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -1036,2 +1190,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
  function spotOf(e) {
 +  if (e.dataset.worker) return JSON.stringify(["worker", e.dataset.key, e.dataset.worker]);
    const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];

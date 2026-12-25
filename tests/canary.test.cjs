@@ -351,7 +351,7 @@ both("the hub asks product decisions one way, as the last message of the turn", 
 // the button of each list named, which must change that list in place, and resolves what the page's next own draw shows. With
 // `again`, it draws once more over the same two files.
 // `page`: { had, after }, what has the focus and what the redraw finds; { scroll: { bottom } }, where the ticket ends before a scroll takes it out of view;
-// or { click, fetch }, what a click lands on and what the page's fetch does.
+// { click, fetch }, what a click lands on and what the page's fetch does, or setup for a sequence of events.
 async function drawPage(state, live, press = [], again = false, page = {}) {
   const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
   const on = {}, bar = page.scroll;
@@ -365,6 +365,7 @@ async function drawPage(state, live, press = [], again = false, page = {}) {
       queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[file === "state.js" ? "HUB_STATE" : "HUB_LIVE"] = structuredClone(v); el.onload(); });
     } } };
   const vm = require("node:vm"), settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
+  if (page.setup) page.setup(ctx, app);
   vm.createContext(ctx);
   vm.runInContext(hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
@@ -677,4 +678,123 @@ test("permission targets keep their positions when worker scans finish in a diff
   const first = await positions({ A3C, B3 });
   assert.equal(first.length, 2);
   assert.deepEqual(await positions({ B3, A3C }), first);
+});
+
+// Two tickets can have the same item and path. Only the opaque key distinguishes their waiting terminals.
+async function waitingPage(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const at = new Date().toISOString(), focus = { port: 50001, token: "a".repeat(32) };
+  const prompts = [1, 2].map(n => ({ terminal: "term_" + n, key: String(n).repeat(32), permission: true, actions: ["allow", "deny"] }));
+  const live = { at, stateAt: at, focus, workers: { B3: { waits: prompts.map(p => ({ wait: { since: Date.now() }, terminal: p.terminal, prompts: [p] })) } } };
+  const posts = [], on = {}, listen = (type, fn) => (on[type] ||= []).push(fn);
+  let over, ctx;
+  const html = await drawPage(quiet({ workers: [{ item: "B3", path: "/work", tone: "active" }] }), live, [], false, {
+    setup(window, app) {
+      ctx = window;
+      Object.assign(ctx, { setTimeout, clearTimeout, addEventListener: listen });
+      ctx.document.addEventListener = listen;
+      app.querySelector = q => over && q.includes(`[data-key="${over.dataset.key}"]`) && q.includes(":hover") ? over : null;
+    },
+    fetch: async (url, init) => {
+      posts.push([url, init.method, JSON.parse(init.body)]);
+      return { ok: true, json: async () => ({ status: "focused" }) };
+    }
+  });
+  const buttons = [...html.matchAll(/<span class="stub"><b>B3<\/b><small><button type="button" class="terminal" data-worker="focus" data-key="(\w+)"[^>]*aria-label="([^"]+)"/g)].map(([, key, label]) => {
+    const row = { querySelector: () => ({ value: "a private draft" }), querySelectorAll: () => [] };
+    const button = { dataset: { worker: "focus", key }, label, closest: q => q === "li" ? row : q === "button[data-worker]" || q === 'button[data-worker="focus"]' ? button : null };
+    return button;
+  });
+  assert.deepEqual(buttons.map(b => b.label), ["Open terminal · B3 · term_1", "Open terminal · B3 · term_2"]);
+  const fire = (type, target, event = {}) => {
+    if (type === "pointermove") over = target;
+    if (type === "pointerleave") over = null;
+    if (type === "focusin") ctx.document.activeElement = target;
+    for (const fn of on[type] || []) fn({ type, target, isTrusted: true, pointerType: "mouse", buttons: 0, ...event });
+  };
+  const pass = async ms => { t.mock.timers.tick(ms); await new Promise(r => setImmediate(r)); };
+  const expected = n => ["http://127.0.0.1:50001/worker-action", "POST", { token: focus.token, key: prompts[n].key, action: "focus" }];
+  return { buttons, posts, fire, pass, expected, live, tick: () => ctx.tick() };
+}
+
+test("a deliberate hover opens only the second waiting terminal on the same worktree, once", async t => {
+  const { buttons: [, second], posts, fire, pass, expected } = await waitingPage(t);
+  fire("pointermove", second);
+  await pass(399);
+  assert.deepEqual(posts, [], "passing over a number is not enough");
+  await pass(1);
+  assert.deepEqual(posts, [expected(1)]);
+  fire("blur", second); // Switching to Orca itself takes focus away from the page.
+  fire("focus", second);
+  fire("pointermove", second);
+  await pass(1000);
+  assert.deepEqual(posts, [expected(1)], "staying on the number does not switch again");
+});
+
+test("leaving a waiting ticket cancels the dwell even when the mouse comes straight back", async t => {
+  const { buttons: [first, second], posts, fire, pass, expected } = await waitingPage(t);
+  fire("pointermove", first);
+  await pass(250);
+  fire("pointerleave", first);
+  fire("pointermove", first);
+  await pass(200);
+  assert.deepEqual(posts, [], "the first visit must not count toward the second");
+  fire("pointerleave", first);
+  fire("pointermove", second);
+  await pass(500);
+  assert.deepEqual(posts, [expected(1)]);
+  fire("pointerleave", second);
+  fire("pointermove", second);
+  await pass(500);
+  assert.deepEqual(posts, [expected(1), expected(1)], "a new deliberate visit can switch again");
+});
+
+test("a click or keyboard activation opens the terminal immediately and consumes a pending hover", async t => {
+  const { buttons, posts, fire, pass, expected } = await waitingPage(t);
+  for (const [i, button] of buttons.entries()) {
+    fire("pointermove", button);
+    await pass(100);
+    if (!i) fire("pointerdown", button, { buttons: 1 });
+    fire("click", button, { detail: i ? 0 : 1 });
+    const sent = buttons.slice(0, i + 1).map((_, n) => expected(n));
+    assert.deepEqual(posts, sent, "native click, including Enter or Space");
+    await pass(100);
+    fire("pointermove", button);
+    await pass(700);
+    assert.deepEqual(posts, sent, "the same visit has no second switch");
+    fire("pointerleave", button);
+  }
+});
+
+test("a cancelled gesture, a held press or leaving the dashboard stops a pending switch", async t => {
+  const { buttons: [first], posts, fire, pass } = await waitingPage(t);
+  for (const type of ["pointercancel", "pointerdown", "blur", "visibilitychange"]) {
+    fire("pointermove", first);
+    await pass(200);
+    fire(type, first);
+    await pass(500);
+    assert.deepEqual(posts, [], type);
+    fire("pointerleave", first);
+  }
+});
+
+test("only trusted mouse movement starts a hover, never a touch, drag or synthetic event", async t => {
+  const { buttons: [first], posts, fire, pass } = await waitingPage(t);
+  for (const event of [{ pointerType: "touch" }, { buttons: 1 }, { isTrusted: false }]) {
+    fire("pointermove", first, event);
+    await pass(500);
+    assert.deepEqual(posts, []);
+    fire("pointerleave", first);
+  }
+});
+
+test("a newer wait on the same terminal invalidates a hover even when typing delays a redraw", async t => {
+  const { buttons: [first], posts, fire, pass, live, tick } = await waitingPage(t);
+  fire("focusin", { dataset: { reason: first.dataset.key }, value: "draft", matches: q => q === "input[data-reason]" });
+  fire("pointermove", first);
+  await pass(200);
+  live.workers.B3.waits[0].prompts[0].key = "c".repeat(32);
+  await tick();
+  await pass(500);
+  assert.deepEqual(posts, [], "neither the old nor the replacement prompt");
 });

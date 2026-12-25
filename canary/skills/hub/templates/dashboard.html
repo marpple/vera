@@ -892,12 +892,45 @@ for (const type of ["focusin", "input"]) document.addEventListener(type, e => {
   lastInput = Date.now();
   promptStatus(e.target.dataset.reason).reason = e.target.value;
 });
-document.addEventListener("click", async e => {
-  const button = e.target.closest?.("button[data-worker]"), f = focusAt();
-  if (!button || !e.isTrusted || !f || button.disabled) return;
-  const { key, worker: action } = button.dataset, status = promptStatus(key), focus = action === "focus";
+const waitingRows = workers => Object.entries(workers).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
+// Only mouse movement starts a dwell. A poll can put a different ticket under a stationary pointer.
+let hoverKey = "", hoverTimer;
+const cancelHover = () => clearTimeout(hoverTimer);
+// Switching terminals can blur the page. Only leaving the ticket starts a new visit.
+document.addEventListener("pointerleave", e => {
+  if (e.target.dataset?.worker !== "focus") return;
+  cancelHover();
+  hoverKey = "";
+}, true);
+for (const type of ["pointerdown", "pointercancel", "visibilitychange"]) document.addEventListener(type, cancelHover);
+addEventListener("blur", cancelHover);
+document.addEventListener("pointermove", e => {
+  if (!e.isTrusted || e.pointerType !== "mouse" || e.buttons) return;
+  const button = e.target.closest?.('button[data-worker="focus"]'), key = button?.dataset.key || "";
+  if (key === hoverKey) return;
+  cancelHover();
+  hoverKey = key;
+  if (!key || button.disabled) return;
+  hoverTimer = setTimeout(() => {
+    // While someone types, the visible ticket can be older than live.js. The sync checks again with Orca.
+    if (document.hidden || stateBroken || liveMissing || raw.closed || raw.runtime === "claude-app" || (mins(L.at) ?? Infinity) >= SYNC_STALE_MIN) return;
+    if (!waitingRows(L.workers || {}).some(([, w]) => w.prompts?.some(p => p.key === key))) return;
+    const current = app.querySelector(`button[data-worker="focus"][data-key="${key}"]:hover`);
+    if (current) workerAction(current, "focus");
+  }, 400);
+});
+document.addEventListener("click", e => {
+  const button = e.target.closest?.("button[data-worker]");
+  if (!button || !e.isTrusted) return;
+  cancelHover();
+  return workerAction(button, button.dataset.worker);
+});
+async function workerAction(button, action) {
+  const f = focusAt();
+  if (!f || button.disabled) return;
+  const { key } = button.dataset, status = promptStatus(key), focus = action === "focus";
   if (status.busy || !focus && status.done) return;
-  const row = button.closest("li"), reason = row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
+  const row = button.closest("li"), reason = !focus && row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
   const say = name => {
     status.message = name;
     const receipt = app.querySelector(`[data-receipt="${key}"]`);
@@ -922,7 +955,7 @@ document.addEventListener("click", async e => {
       if (status.done) current.querySelector(".requests-choice")?.remove();
     }
   }
-});
+}
 
 const waitLabel = e => {
   const w = e.wait;
@@ -1104,7 +1137,7 @@ function render() {
   const active = S.workers.filter(w => w.tone === "active").length;
   const openDecisions = S.decisions.filter(d => d.status === "open");
   // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
-  const waiting = Object.entries(W).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
+  const waiting = waitingRows(W);
   const promptHow = (id, terminal) => {
     if (S.runtime === "claude-app") return T.waitHowApp;
     if (!/^term_[A-Za-z0-9_-]+$/.test(terminal)) return T.waitHow;
