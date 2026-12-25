@@ -268,6 +268,7 @@ for (const skill of CHANNELS) {
     lab.sh("git checkout -q --detach && git commit -q --allow-empty -m release && git tag v0 && git checkout -q main", path.join(lab.root, "lib")); // on no branch
     const merged = "git update-ref refs/remotes/origin/main HEAD"; // the branch, merged with a merge commit or fast-forward, and fetched
     const clone = `git clone -q ${nested} nested`, own = "git -C nested commit -q --allow-empty -m own && git commit -qam own";
+    const side = (dir) => `git -C vendor worktree add -q --detach "$PWD/${dir}" && git -C ${dir} -c protocol.file.allow=always submodule --quiet update --init`;
     for (const [name, work, next] of [
       ["both folders empty", "true", "go on"],
       ["no folder, in a sparse checkout", "git update-index --skip-worktree nested && rmdir nested", "go on"],
@@ -289,6 +290,9 @@ for (const skill of CHANNELS) {
       ["a repo whose git folder is elsewhere in the worktree", `rmdir nested && echo store >> "$(git rev-parse --git-common-dir)/info/exclude" && git init -q --separate-git-dir "$PWD/store" nested && ${own}`, "stop"],
       ["a repo whose .git is a link into the worktree", `${clone} && ${own} && mv nested/.git store && ln -s ../store nested/.git`, "stop"],
       ["a submodule without a reflog", `${submodule} && rm -r "$(git -C vendor rev-parse --absolute-git-dir)/logs"`, "stop"],
+      ["a clean submodule in a linked worktree of a submodule", `${submodule} && ${side("side")} && git add -A && git commit -qm side`, "go on"],
+      ["a stash in a submodule in a linked worktree of a submodule", `${submodule} && ${side("side")} && echo x > side/inner/deep.txt && git -C side/inner stash -qu && git add -A && git commit -qm side`, "stop"],
+      ["the same with a commit, and the linked worktree is elsewhere", `${submodule} && ${side("../stays")} && git -C ../stays/inner commit -q --allow-empty -m own`, "stop"],
       ["a clean submodule that was removed", `${submodule} && git rm -qf vendor && git commit -qm removed`, "go on"],
       ["a stash in the submodule", `${submodule} && echo x > vendor/file.txt && git -C vendor stash -q`, "stop"],
       ["a submodule at a commit that is on no remote branch any more, which a tag may name", `${submodule} && git -C vendor tag v1 && git -C vendor for-each-ref --format='delete %(refname)' refs/remotes | git -C vendor update-ref --no-deref --stdin`, "stop"],

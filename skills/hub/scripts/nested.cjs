@@ -6,9 +6,11 @@
 // Files: it looks into the folder of each gitlink of the index, and of the gitlinks of the repo it finds there, whether
 // .gitmodules names them or not: `git submodule foreach` dies at the first one that it does not name, and skips a submodule
 // that is not initialised. A folder that is missing or empty holds no file.
-// Commits: in each repo that is deleted with the worktree, every commit of a branch, a stash, HEAD or a reflog that is on none
-// of the repo's remote branches is left. Those repos are the ones under modules/ in the git folder of the worktree, also when
-// the submodule's folder is empty or gone, and a nested repo whose git folder is anywhere in the worktree.
+// Commits: in each repo it asks, every commit of a branch, a stash, HEAD or a reflog that is on none of the repo's remote
+// branches is left. It asks the repos under modules/ in the git folder of the worktree, those of a submodule's linked
+// worktrees included, also when the submodule's folder is empty or gone, and a nested repo that a gitlink of the index leads
+// to, when its git folder is anywhere in the worktree. It does not look for a repo in an ignored folder, or for one that
+// `git init` made in a folder whose files the worktree tracks: no gitlink leads there.
 //   left: <path>: <a line of git status>    a changed or new file; ignored files are not named, as in the worktree itself
 //   left: <path>: no repo, but it holds <names>    no git status shows a file in there, not even the worktree's
 //   left: <path>: <n> commit(s) on no remote branch    a submodule goes by its name. A remote may hold the commit all the same,
@@ -69,6 +71,8 @@ function commits(gitDir, name) {
   const shallow = own && git(gitDir, ...here, "rev-parse", "--is-shallow-repository").trim() === "true";
   if (own) left(name, `${own.trim().split("\n").length} commit(s) on no remote branch${shallow ? " (a shallow clone)" : ""}`);
   modules(path.join(gitDir, "modules"), `${name}/`);
+  const trees = path.join(gitDir, "worktrees"); // a linked worktree of the repo keeps the repos of its submodules there
+  if (fs.existsSync(trees)) for (const tree of fs.readdirSync(trees)) modules(path.join(trees, tree, "modules"), `${name}/${tree}/`);
 }
 
 // A submodule's name can hold a slash: a folder without a HEAD is only a part of it.
