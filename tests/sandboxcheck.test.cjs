@@ -1,6 +1,7 @@
 // .github/scripts/sandboxcheck.cjs, the sandbox check: a pull request that changes a file under skills/ or hooks/
-// passes only when its body names, under "### Sandbox run", a commit whose changes there are the pull request's own, or
-// puts the run of a change that is not risky off (AGENTS.md, "Check"). Each test builds a git repo in a temp folder and runs the script in it as the workflow does.
+// needs a run before its merge when it is a release, a promotion or changes what is always risky: then it passes only when
+// its body names, under "### Sandbox run", a commit whose changes there are the pull request's own. Any other change runs
+// at the next release, with or without a part (AGENTS.md, "Check"). Each test builds a git repo in a temp folder and runs the script in it as the workflow does.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -10,6 +11,9 @@ const { execFileSync, spawnSync } = require("node:child_process");
 
 const script = path.join(__dirname, "..", ".github", "scripts", "sandboxcheck.cjs");
 const RISKY = require(script).RISKY || [];
+// A file whose change always runs before the merge: the tests of how a part is read change it, since a change that is not
+// risky passes without a part.
+const ALLOW = "skills/hub/scripts/allow.cjs";
 // No git config of the machine reaches the fixtures or the script, as in the other tests that build repos.
 const gitEnv = { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
@@ -54,14 +58,29 @@ test("a pull request that changes nothing under skills/ or hooks/ passes without
   assert.match(res.out, /no sandbox run is needed/);
 });
 
-test("a change under skills/ or hooks/ fails without a Sandbox run part, and says what to add", () => {
-  for (const rel of ["skills/hub/SKILL.md", "hooks/hooks.json"]) {
+test("a change that is not risky passes without a part, and its run waits for the release", () => {
+  for (const rel of ["skills/hub/SKILL.md", "skills/hub/scripts/preflight.cjs", "canary/skills/hub/templates/dashboard.html", "canary/.claude-plugin/plugin.json"]) {
+    const r = repo();
+    r.write(rel, "changed\n");
+    r.commit(`change ${rel}`);
+    for (const text of [body("`node --test` → pass"), ""]) {
+      const res = r.run(text);
+      assert.strictEqual(res.code, 0, res.out);
+      assert.ok(res.out.includes(rel), `the output does not name ${rel}: ${res.out}`);
+      assert.match(res.out, /its body names no run: the run waits for the next release of this channel\. Run it before the merge all the same when one of the five points/);
+    }
+  }
+});
+
+test("a change to what is always risky fails without a Sandbox run part, and says what to add", () => {
+  for (const rel of [ALLOW, "hooks/hooks.json"]) {
     const r = repo();
     r.write(rel, "changed\n");
     r.commit(`change ${rel}`);
     const res = r.run(body("`node --test` → pass"));
     assert.strictEqual(res.code, 1, res.out);
     assert.ok(res.out.includes(rel), `the output does not name ${rel}: ${res.out}`);
+    assert.match(res.out, /It needs a run before the merge: it changes what is always risky/);
     assert.match(res.out, /### Sandbox run/);
     assert.match(res.out, /Ran on: /);
   }
@@ -69,7 +88,7 @@ test("a change under skills/ or hooks/ fails without a Sandbox run part, and say
 
 test("a Sandbox run part inside an HTML comment, as the template leaves it, does not count", () => {
   const r = repo();
-  r.write("skills/hub/SKILL.md", "changed\n");
+  r.write(ALLOW, "changed\n");
   const head = r.commit("change");
   const res = r.run(body("<!--", "### Sandbox run", `Ran on: ${head}`, "What the hub did.", "-->"));
   assert.strictEqual(res.code, 1, res.out);
@@ -239,7 +258,7 @@ test("a release names a run of its head's files: the same version change on an o
 
 test("the body comes from the event file when PR_BODY is not set, and an empty body has no part", () => {
   const r = repo();
-  r.write("skills/hub/SKILL.md", "changed\n");
+  r.write(ALLOW, "changed\n");
   const head = r.commit("change");
   let res = r.run({ event: { pull_request: { body: null } } });
   assert.strictEqual(res.code, 1, res.out);
@@ -250,7 +269,7 @@ test("the body comes from the event file when PR_BODY is not set, and an empty b
 
 test("a part GitHub hides behind an unclosed comment does not count, and a level 4 heading inside the part does not end it", () => {
   const r = repo();
-  r.write("skills/hub/SKILL.md", "changed\n");
+  r.write(ALLOW, "changed\n");
   const head = r.commit("change");
   let res = r.run(body("<!-- a note never closed", "### Sandbox run", `Ran on: ${head}`, "The hub merged it."));
   assert.strictEqual(res.code, 1, res.out);
@@ -356,12 +375,12 @@ test("a folder named Skills counts as skills, a head the clone lacks is fetched,
   const r = repo();
   // Through the index, since a case-insensitive file system would write Skills/ into the skills/ folder.
   const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: r.dir, encoding: "utf8", input: "a folder a case-insensitive checkout merges into skills/\n", env: { ...process.env, ...gitEnv } }).trim();
-  r.git("update-index", "--add", "--cacheinfo", `100644,${blob},Skills/hub/SKILL.md`);
+  r.git("update-index", "--add", "--cacheinfo", `100644,${blob},Skills/hub/Scripts/allow.cjs`);
   r.git("commit", "-q", "-m", "change");
   const head = r.git("rev-parse", "HEAD");
   let res = r.run(body("`node --test` → pass"));
   assert.strictEqual(res.code, 1, res.out);
-  assert.match(res.out, /Skills\/hub\/SKILL\.md/);
+  assert.match(res.out, /Skills\/hub\/Scripts\/allow\.cjs/);
   res = r.run(body("### Sandbox run", `Ran on: ${"b".repeat(40)}`, `Ran on: ${"b".repeat(40)}`, "The hub merged it."));
   assert.strictEqual(res.code, 1, res.out);
   assert.strictEqual(res.out.split("b".repeat(40)).length - 1, 1, `the hash is judged twice: ${res.out}`);
@@ -380,7 +399,7 @@ test("a folder named Skills counts as skills, a head the clone lacks is fetched,
 
 test("a comment opened inside a line is text, a part inside a code block is not a part, and output in a code block says what the hub did", () => {
   const r = repo();
-  r.write("skills/hub/SKILL.md", "changed\n");
+  r.write(ALLOW, "changed\n");
   const head = r.commit("change");
   let res = r.run(body("The template's `<!--` marks stay.", "", "### Sandbox run", `Ran on: ${head}`, "The hub merged it."));
   assert.strictEqual(res.code, 0, res.out);
@@ -452,8 +471,8 @@ test("when more than ten commits are named, the output says that only ten were j
 
 const evidence = (heading, hash) => [`### ${heading}`, `Ran on: ${hash}`, "The hub resumed. No workers started."];
 
-test("Canary runtime changes require visible Canary evidence, not a Stable run or the template", () => {
-  for (const file of ["Canary/Skills/hub/a", "canary/hooks/hooks.json", "canary/.claude-plugin/plugin.json"]) {
+test("risky Canary runtime changes require visible Canary evidence, not a Stable run or the template", () => {
+  for (const file of ["Canary/Skills/hub/Scripts/allow.cjs", "canary/hooks/hooks.json"]) {
     const r = repo();
     r.write(file, "preview");
     const head = r.commit("package");
@@ -464,20 +483,58 @@ test("Canary runtime changes require visible Canary evidence, not a Stable run o
   }
 });
 
-test("shared changes need both runs; a later Canary edit invalidates only the Canary run", () => {
+// The packager copies a shared script as it is: the run of the Stable part ran the same bytes.
+test("the Stable run stands for Canary files that are the root files the pull request changes, and for no other", () => {
   const r = repo();
-  r.write("skills/hub/a", "shared");
-  r.write("canary/skills/hub/a", "shared");
+  r.write(ALLOW, "shared");
+  r.write(`canary/${ALLOW}`, "shared");
+  r.write("skills/hub/gone", "");
+  r.write("canary/skills/hub/gone", "");
   const first = r.commit("shared");
   const stable = evidence("Sandbox run", first);
   const preview = evidence("Canary sandbox run", first);
-  assert.strictEqual(r.run(body(...preview)).code, 1);
-  assert.strictEqual(r.run(body(...stable)).code, 1);
-  assert.strictEqual(r.run(body(...stable, ...preview)).code, 0);
-  r.write("canary/skills/hub/a", "changed");
+  const stood = r.run(body(...stable));
+  assert.strictEqual(stood.code, 0, stood.out);
+  assert.match(stood.out, /changes 2 file\(s\) of the packaged preview, each the same as the root file it changes: "### Sandbox run" stands for them\.\n/);
+  assert.strictEqual(r.run(body(...stable, ...preview)).code, 0, "a part of its own is judged as before");
+  assert.strictEqual(r.run(body(...stable, "### Canary sandbox run", "Not run.")).code, 1, "a part that is there names a run");
+  const none = r.run(body("Tests passed."));
+  assert.strictEqual(none.code, 1, none.out);
+  assert.match(none.out, /"### Sandbox run" stands for them once it passes\./);
+  assert.strictEqual((none.out.match(/::error|It needs a run before the merge/g) || []).length, 1, "one failure, for Stable");
+  assert.strictEqual(r.run(body(...preview)).code, 1, "the Canary run does not stand for Stable");
+  // Both copies deleted are the same too.
+  r.git("rm", "-q", "skills/hub/gone", "canary/skills/hub/gone");
+  const gone = r.commit("both gone");
+  assert.strictEqual(r.run(body(...evidence("Sandbox run", gone))).code, 0);
+  // A Canary file that differs from the root's needs its own run, and the Stable run still holds.
+  r.write(`canary/${ALLOW}`, "changed");
   const next = r.commit("preview only");
-  assert.strictEqual(r.run(body(...stable, ...preview)).code, 1);
-  assert.strictEqual(r.run(body(...stable, ...evidence("Canary sandbox run", next))).code, 0);
+  const differs = r.run(body(...evidence("Sandbox run", gone)));
+  assert.strictEqual(differs.code, 1, differs.out);
+  assert.match(differs.out, /no "### Canary sandbox run" part/);
+  assert.strictEqual(r.run(body(...evidence("Sandbox run", gone), ...preview)).code, 1, "the Canary run came before the edit");
+  assert.strictEqual(r.run(body(...evidence("Sandbox run", gone), ...evidence("Canary sandbox run", next))).code, 0);
+});
+
+test("a Canary file the root already held, a file of the preview alone, and a promotion keep the Canary part", () => {
+  const unchanged = repo();
+  unchanged.git("checkout", "-q", "main");
+  unchanged.write(ALLOW, "shared");
+  unchanged.commit("the root file is on main");
+  unchanged.git("checkout", "-q", "-B", "pr");
+  unchanged.write(`canary/${ALLOW}`, "shared");
+  unchanged.commit("the copy alone");
+  assert.match(unchanged.run(body("Tests passed.")).out, /no "### Canary sandbox run" part/);
+  for (const [name, change] of [["a file of the preview alone", (r) => r.write("canary/hooks/only.cjs", "x")], ["a promotion", (r) => r.write("tools/canary/profile.json", "{}")]]) {
+    const r = repo();
+    r.write(ALLOW, "shared");
+    r.write(`canary/${ALLOW}`, "shared");
+    change(r);
+    const res = r.run(body(...evidence("Sandbox run", r.commit(name))));
+    assert.strictEqual(res.code, 1, name);
+    assert.match(res.out, /no "### Canary sandbox run" part/, name);
+  }
 });
 
 test("Canary releases check the actual packaged files, including changes from main", () => {
@@ -516,20 +573,80 @@ const pages = (change = () => {}) => {
   return { ...r, head: r.commit("change") };
 };
 
-test("a change that is not risky passes with a Run at release line, and each changed channel needs its own part", () => {
+test("a change that is not risky passes with a Run at release line, with a part for one channel, and with none", () => {
   const r = pages();
   const res = r.run(BOTH);
   assert.strictEqual(res.code, 0, res.out);
   assert.match(res.out, /put off to the next release: one page's look; the release's run opens it\./);
   assert.strictEqual(r.run(body(...evidence("Sandbox run", r.head), ...later("Canary sandbox run"))).code, 0, "a run and a line, one for each channel");
-  fails(r.run(body(...later("Sandbox run"))), /no "### Canary sandbox run" part/);
-  fails(r.run(body(...later("Canary sandbox run"))), /no "### Sandbox run" part/);
-  for (const [file, heading] of [[PAGE, "Sandbox run"], [`canary/${PAGE}`, "Canary sandbox run"]]) {
-    const one = repo();
-    one.write(file, "page");
-    one.commit(heading);
-    assert.strictEqual(one.run(body(...later(heading))).code, 0, heading);
+  for (const text of [body(...later("Sandbox run")), body(...later("Canary sandbox run")), body("Tests passed.")]) {
+    const one = r.run(text);
+    assert.strictEqual(one.code, 0, one.out);
+    assert.match(one.out, /the run waits for the next release of this channel|"### Sandbox run" stands for them/);
   }
+});
+
+// main: a release, then pull requests #12 and #15 into Stable, #13 into Canary alone and #14 into neither. The release
+// under test follows them.
+const released = (subjects = ["Change the skill (#12)", "Change the preview (#13)", "Change a test (#14)", "Change a hook (#15)"]) => {
+  const r = repo();
+  r.git("checkout", "-q", "main");
+  r.write("skills/hub/VERSION", "1.0.0");
+  r.write("canary/skills/hub/VERSION", "0.1.0");
+  r.commit("Release 1.0.0 (#11)");
+  for (const [k, subject] of subjects.entries()) {
+    r.write(["skills/hub/SKILL.md", "canary/skills/hub/SKILL.md", "tests/a.test.cjs", "hooks/hooks.json"][k % 4], `${k}\n`);
+    r.commit(subject);
+  }
+  r.git("checkout", "-q", "-B", "pr");
+  return r;
+};
+
+test("a release whose part names every pull request since the last release of its channel needs no run of its own", () => {
+  const r = released();
+  r.write("skills/hub/VERSION", "1.1.0");
+  const head = r.commit("Release 1.1.0");
+  const part = (...lines) => r.run(body("### Sandbox run", ...lines));
+  const ok = part("Each ran: #12 and #15, each before its merge.");
+  assert.strictEqual(ok.code, 0, ok.out);
+  assert.match(ok.out, /names each of the 2 pull request\(s\) merged into this channel since its last release as run before its merge: passed\. A reader checks each of them\./);
+  assert.strictEqual(part("Each ran: #15", "Each ran: #12").code, 0, "on two lines");
+  fails(part("Each ran: #12"), /leaves out #15, merged into this channel since its last release/, "one left out");
+  fails(part("Each ran: 12, 15"), /leaves out #1[25], #1[25]/, "numbers without the mark");
+  fails(part("Each ran: #120, #150"), /leaves out/, "other numbers that begin the same");
+  fails(part("```", "Each ran: #12 #15", "```"), /names no commit by its full 40-character hash/, "in a code block");
+  fails(r.run(body("Each ran: #12 #15")), /a release always runs its own files[^]*no "### Sandbox run" part/, "outside the part");
+  // With a run named, the run decides.
+  assert.match(part(`Ran on: ${head}`, "The hub merged a feature.", "Each ran: #12").out, /The sandbox run named in its body/);
+  // The line is a release's: a risky change still names its run.
+  const risky = released();
+  risky.write(ALLOW, "changed");
+  risky.commit("risky");
+  fails(risky.run(body("### Sandbox run", "Each ran: #12 #15")), /names no commit by its full 40-character hash/, "no release");
+});
+
+test("Each ran is read for each channel apart, and refused where the history cannot say which pull requests to name", () => {
+  const r = released();
+  r.write("canary/skills/hub/VERSION", "0.2.0");
+  r.commit("Release Vera Canary 0.2.0");
+  const res = r.run(body("### Canary sandbox run", "Each ran: #13"));
+  assert.strictEqual(res.code, 0, res.out);
+  fails(r.run(body("### Canary sandbox run", "Each ran: #12 #15")), /leaves out #13/, "Stable's pull requests");
+  assert.strictEqual(r.run(body("### Canary sandbox run", "Each ran: #13")).code, 0, "the version and the manifest are the release");
+  r.write("canary/.claude-plugin/plugin.json", "{}");
+  r.commit("the manifest");
+  assert.strictEqual(r.run(body("### Canary sandbox run", "Each ran: #13")).code, 0, "the version and the manifest are the release");
+  r.write("canary/skills/hub/templates/dashboard.html", "regenerated with the release");
+  r.commit("a page");
+  fails(r.run(body("### Canary sandbox run", "Each ran: #13")), /is for a release that changes only its version, and this one changes canary\/skills\/hub\/templates\/dashboard\.html/, "a file of its own");
+  const direct = released(["Change the skill (#12)", "Change the preview (#13)", "Change a test (#14)", "A push without a pull request"]);
+  direct.write("skills/hub/VERSION", "1.1.0");
+  direct.commit("Release 1.1.0");
+  fails(direct.run(body("### Sandbox run", "Each ran: #12")), /1 commit\(s\) name none: A push without a pull request[^]*Ran on: <full 40-character hash>/, "a commit without a number");
+  const first = repo();
+  first.write("skills/hub/VERSION", "0.1.0");
+  first.commit("The first release");
+  fails(first.run(body("### Sandbox run", "Each ran: none before it")), /No earlier release of this channel is in the history/, "no release before it");
 });
 
 test("a release, a promotion, and a risky file renamed away, deleted, or in another case may not put the run off", () => {
@@ -578,8 +695,8 @@ test("the line needs a reason of its own, where a reader sees it, and never coun
   assert.ok(asked, "the template has no Run at release line");
   const run = (...lines) => r.run(body(...lines, ...later("Canary sandbox run")));
   const said = asked.replace(/[<>]/g, "");
-  for (const why of ["", "<!-- later -->", "...", "&nbsp;&#8203;", "\u3164", "<only its look changes>", asked, said, said.replace("why", "Why").replace("'", "\u2019"), `\`${asked}\`.`])
-    fails(run(...later("Sandbox run", why)), /gives no reason[^]*without angle brackets/, why);
+  for (const why of ["", "<!-- later -->", "...", "&nbsp;&#8203;", "\u3164", "<only its look changes>", asked, said, said.replace("what", "What").replace("'", "\u2019"), `\`${asked}\`.`])
+    fails(run(...later("Sandbox run", why)), /says nothing[^]*without angle brackets/, why);
   const [heading, line] = later("Sandbox run");
   for (const lines of [["<!--", line, "-->"], ["```", line, "```"], [`    ${line}`], []]) fails(run(heading, ...lines), /"Run at release: <reason>"/, lines.join(" / "));
   const held = run(...evidence("Sandbox run", r.head), line);
