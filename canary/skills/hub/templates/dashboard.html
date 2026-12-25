@@ -352,6 +352,21 @@ ol.todo button.opt, ol.todo form.say textarea { border: 1.5px solid var(--edge);
 ol.todo button.opt { display: inline-flex; align-items: center; gap: 8px; text-align: left; } ol.todo button.opt > span { min-width: 0; }
 ol.todo button.opt:hover, ol.todo button.opt:focus-visible { background: var(--hover); border-color: var(--ink); }
 ol.todo button.opt.rec, ol.todo button.opt.rec:hover { background: var(--clay); color: var(--on-solid); }
+ol.todo .stub:has(.terminal) { position: relative; }
+ol.todo button.terminal { color: inherit; font: inherit; padding: 0; background: none; border: none; cursor: pointer; }
+ol.todo button.terminal::after { position: absolute; inset: 0; content: ""; }
+ol.todo button.terminal span { display: block; margin-top: 5px; font-weight: 800; }
+ol.todo button.terminal:is(:hover,:focus-visible)::after { background: #80808026; box-shadow: inset 0 0 0 2px currentColor; }
+ol.todo .prompt-info { display: grid; gap: 8px; font: 400 13px/1.5 var(--sans); color: var(--mute); }
+ol.todo .prompt-info summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+ol.todo .prompt-info pre { white-space: pre-wrap; padding: 9px; margin: 6px 0 0; background: var(--field); border-radius: var(--r-ctl); color: var(--ink); }
+ol.todo :is(.prompt-info, .q, .how) :is(pre, code) { overflow-wrap: anywhere; font-size: .92em; }
+ol.todo .prompt-info [role=status]:empty { display: none; }
+ol.todo .requests-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+ol.todo .requests-choice input { flex: 1 1 155px; min-width: 0; border: 1.5px solid var(--edge); border-radius: var(--r-ctl); background: var(--field); padding: 7px; color: var(--ink); font: inherit; }
+ol.todo .requests-choice input::placeholder { color: var(--mute); }
+ol.todo .requests-choice button { cursor: pointer; }
+ol.todo .requests-choice button:disabled { cursor: wait; opacity: .6; }
 ol.todo .tag { margin-left: auto; font: 800 11px/1.5 var(--sans); padding: 0 6px; border-radius: var(--r-ctl); background: var(--on-solid); color: var(--clay); white-space: nowrap; }
 ol.todo .opts:has(button) { display: grid; gap: 0; border: 1.5px solid var(--edge); border-radius: var(--r-ctl); counter-reset: o; overflow: hidden; }
 ol.todo .opts > button.opt { border: 0; border-radius: 0; padding: 9px 12px; counter-increment: o; }
@@ -748,6 +763,103 @@ const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? 
 const ago = iso => { const m = mins(iso); return m === null ? "" : m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
 // Orca's agentWait (worktree ps --agent-wait) is e.g. { source: "hook", since: <ms> }; a reason, when present, is shown.
 // Takes a live worker entry; without a reason it names the command the worker is stopped on.
+const WAIT = {
+  ko: {
+    open: "터미널 열기", original: "명령 원문", permission: "권한 요청", input: "이 터미널에서 입력을 기다립니다.",
+    unknown: "명령 전체를 확인할 수 없어 작업 대상과 영향을 알 수 없습니다. 터미널에서 확인하세요.",
+    purpose: { db: "작업자가 데이터베이스를 검증하려고 합니다.", copy: "작업자가 작업트리 사본에서 테스트하려고 합니다." },
+    missing: "작업 목적을 확인할 수 없습니다.", why: "Orca가 요청 사유를 제공하지 않았거나 표시할 수 없습니다.",
+    danger: "도구가 위험한 삭제 가능성을 배제하지 못했습니다.", terminal: "이 요청은 터미널에서만 답할 수 있습니다.",
+    help: "이 요청 한 건에만 적용됩니다. 사유가 작업자에게 전달될 수 있습니다.", partial: "표시되지 않은 선택은 터미널에서 확인하세요.",
+    allow: "승인", deny: "거절", reason: "승인 또는 거절 사유를 입력하세요.", reasonLabel: "사유 (필수)",
+    here: "현재 폴더", copy: (a, b) => `${a} 내용을 ${b} 경로로 복사합니다.`,
+    remove: (p, recursive) => recursive ? `${p} 및 하위 항목을 모두 삭제합니다.` : `${p} 경로를 삭제합니다.`,
+    run: (op, p) => `${p} 스크립트를 ${op} 명령으로 실행합니다. 스크립트 내부의 변경 사항은 알 수 없습니다.`,
+    working: "Orca에서 요청을 확인하고 있습니다.", confirmed: "Orca에서 결정을 확인했습니다.",
+    unconfirmed: "결정이 적용됐는지 확인할 수 없습니다. 터미널에서 확인하세요.",
+    failed: "대기 중인 터미널이나 요청을 다시 확인할 수 없습니다. 최신 상태를 확인하세요.", focused: "해당 터미널을 열었습니다."
+  },
+  en: {
+    open: "Open terminal", original: "Original command", permission: "Access", input: "This terminal is waiting for input.",
+    unknown: "The full command, target and effects are unknown. Check the terminal.",
+    purpose: { db: "The worker wants to validate the database.", copy: "The worker wants to test a copy of the worktree." },
+    missing: "The purpose is unknown.", why: "The reason for this prompt is unavailable.",
+    danger: "The tool could not rule out a dangerous deletion.", terminal: "Answer this request in the terminal.",
+    help: "Applies once. The worker may receive your reason.", partial: "Check the terminal for other options.",
+    allow: "Approve", deny: "Deny", reason: "Enter a reason for approving or denying.", reasonLabel: "Reason (required)",
+    here: "the current folder", copy: (a, b) => `Copy ${a} to ${b}.`, remove: (p, recursive) => recursive ? `Delete ${p} and all its contents.` : `Delete ${p}.`,
+    run: (op, p) => `Run ${p} with ${op}. Changes inside the script are unknown.`,
+    working: "Checking with Orca…", confirmed: "Orca confirmed the decision.",
+    unconfirmed: "Decision unconfirmed. Check the terminal before doing anything else.",
+    failed: "Could not verify the waiting terminal or request. Check the latest status.", focused: "Opened the waiting terminal."
+  }
+};
+const waitUI = new Map();
+function promptRow(id, p, enabled) {
+  const t = WAIT[T.lang], key = p.key, target = esc(p.terminal), label = `${t.open} · ${esc(id)} · ${target}`;
+  const status = waitUI.get(key) || {}, active = enabled && focusAt() && /^[a-f0-9]{32}$/.test(key);
+  const kind = p.permission ? t.permission : T.kWait;
+  const trigger = active ? `<button type="button" class="terminal" data-worker="focus" data-key="${key}" title="${label}" aria-label="${label}">${kind}<span>${t.open} ↗</span></button>` : kind;
+  const actions = active && !status.done ? ["allow", "deny"].filter(a => p.actions.includes(a)) : [];
+  const path = s => s === "." ? t.here : `<code>${esc(s)}</code>`;
+  const explain = (p.effects || []).map(({ op, paths, recursive }) => {
+    const names = paths.map(path);
+    return op === "cp" ? t.copy(names.slice(0, -1).join(", "), names.at(-1)) : op === "rm" ? t.remove(names.join(", "), recursive) : t.run(esc(op), names[0]);
+  }).join(" ");
+  const text = !p.permission ? t.input : [Object.hasOwn(t.purpose, p.purpose) ? t.purpose[p.purpose] : "", explain || t.unknown].filter(Boolean).join(" ");
+  const why = p.permission ? [p.purpose ? "" : t.missing, p.dangerous ? t.danger : t.why].filter(Boolean).join(" ") : "";
+  const details = p.command ? `<details data-command="${esc(key)}"${status.open ? " open" : ""}><summary>${t.original}</summary><pre>${esc(p.command)}</pre></details>` : "";
+  const buttons = actions.map(a => `<button class="opt" type="button" data-worker="${a}" data-key="${key}"${status.busy ? " disabled" : ""}>${t[a]}</button>`).join("");
+  const controls = !buttons ? "" : `<div class="requests-choice"><input type="text" autocomplete="off" required maxlength="500" data-reason="${key}" aria-label="${t.reasonLabel}" placeholder="${t.reasonLabel}" value="${esc(status.reason)}">${buttons}</div>`;
+  const reply = status.message || (p.attempted && "unconfirmed") || (!key && "failed");
+  const help = !p.permission || reply ? "" : actions.length ? t.help + (actions.length < 2 ? ` ${t.partial}` : "") : t.terminal;
+  return { id, waitKind: kind, kind: trigger, text, note: `<div class="prompt-info">${why}${details}${controls}<div role="status" data-receipt="${esc(key)}">${reply ? t[reply] : ""}</div></div>`,
+    how: `${help} <code>${target}</code>` };
+}
+function promptStatus(key) {
+  if (!waitUI.has(key)) waitUI.set(key, {});
+  return waitUI.get(key);
+}
+document.addEventListener("toggle", e => {
+  if (e.target.dataset?.command) promptStatus(e.target.dataset.command).open = e.target.open;
+}, true);
+for (const type of ["focusin", "input"]) document.addEventListener(type, e => {
+  if (!e.target.dataset?.reason) return;
+  lastInput = Date.now();
+  promptStatus(e.target.dataset.reason).reason = e.target.value;
+});
+document.addEventListener("click", async e => {
+  const button = e.target.closest?.("button[data-worker]"), f = focusAt();
+  if (!button || !e.isTrusted || !f || button.disabled) return;
+  const { key, worker: action } = button.dataset, status = promptStatus(key), focus = action === "focus";
+  if (status.busy || !focus && status.done) return;
+  const row = button.closest("li"), reason = row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
+  const say = name => {
+    status.message = name;
+    const receipt = app.querySelector(`[data-receipt="${key}"]`);
+    if (receipt) receipt.textContent = t[name];
+  };
+  if (!focus && !reason) { say("reason"); row.querySelector("[data-reason]").focus(); return; }
+  status.busy = true;
+  for (const b of row.querySelectorAll("[data-worker]")) b.disabled = true;
+  say("working");
+  try {
+    const r = await fetch(`http://127.0.0.1:${f.port}/worker-action`, { method: "POST", redirect: "error",
+      body: JSON.stringify({ token: f.token, key, action, ...(!focus && { reason }) }) });
+    const result = r.ok && (await r.json()).status;
+    say(result === "focused" || result === "confirmed" || result === "unconfirmed" ? result : "failed");
+  } catch { say(focus ? "failed" : "unconfirmed"); }
+  finally {
+    status.busy = false;
+    if (!focus) { status.done = true; delete status.reason; }
+    const current = app.querySelector(`[data-receipt="${key}"]`)?.closest("li");
+    if (current) {
+      for (const b of current.querySelectorAll("[data-worker]")) b.disabled = b.dataset.worker !== "focus" && status.done;
+      if (status.done) current.querySelector(".requests-choice")?.remove();
+    }
+  }
+});
+
 const waitLabel = e => {
   const w = e.wait;
   const reason = typeof w === "string" ? w : w && (w.reason || w.summary);
@@ -786,7 +898,7 @@ function load(file, global) {
 // A redraw replaces the text field and would cut a word being composed: it waits while one is in use, two minutes at most.
 // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
 const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + Enter" : "Ctrl + Enter";
-const typing = () => { const e = document.activeElement; return !!(e && e.matches && e.matches("form.say textarea")) && Date.now() - lastInput < 120000; };
+const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
   if (s) { raw = s; stateBroken = false; } else stateBroken = true;
@@ -906,6 +1018,15 @@ function render() {
     && Object.values(L10N).some(t => t.promptReminder(String(S.ask).trim()));
   const ask = promptNote ? "" : S.ask;
   // The held items whose words a to-do row above shows. The card of any other held item shows them itself.
+  // Worker reads complete in parallel. Keep the same targets under the pointer across polls.
+  if (waiting.some(([, w]) => w.prompts?.length)) {
+    const active = !stateBroken && !stale && !liveMissing && !S.closed && S.runtime !== "claude-app";
+    const tickets = waiting.flatMap(([id, w], i) => w.prompts?.length
+      ? w.prompts.map(p => ({ id, terminal: p.terminal, row: promptRow(id, p, active) }))
+      : [{ id, terminal: w.terminal || "", row: todo[i] }]);
+    tickets.sort((a, b) => a.id.localeCompare(b.id) || a.terminal.localeCompare(b.terminal));
+    todo.splice(0, waiting.length, ...tickets.map(t => t.row));
+  }
   const rowSays = new Set([...walks, ...approvals, ...openDecisions.map(heldCode)]);
   let todoN = todo.length || (ask ? 1 : 0);
   // The page has one headline, once everything is merged. Before that the to-do list says what there is to do, and its
@@ -1130,7 +1251,7 @@ function render() {
   const identity = String((typeof S.project === "string" && S.project) || S.repo || ""), full = String(S.title);
   const feature = identity && full.startsWith(identity) && CUT.test(full.slice(identity.length)) ? full.slice(identity.length).replace(CUT, "") : full;
   const staged = identity === S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages;
-  const first = todo[0];
+  const first = todo[0]?.waitKind ? { id: todo[0].id, kind: todo[0].waitKind } : todo[0];
   // The three figures of the run. The label table joins "Merged" to its count, so the count's markup goes in through the two arguments.
   // The repository is a link only when its name has GitHub's own form; the start comes from the sync's reading (live.js).
   const repoUrl = /^[\w.-]+\/[\w.-]+$/.test(S.repo || "") ? `https://github.com/${S.repo}` : "", began = new Date(Date.parse((L && L.startedAt) || ""));
@@ -1209,6 +1330,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
 // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
 // next to-do's button could stand there by now, and Enter would approve that one.
 function spotOf(e) {
+  if (e.dataset.worker) return JSON.stringify(["worker", e.dataset.key, e.dataset.worker]);
   const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
   // All that the to-do says above its buttons: the next change that waits under the same name is another question.
   for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
