@@ -18,7 +18,7 @@ function given(skill) {
   const cleanup = refs(skill)("cleanup.md").match(/^3\. \*\*Uncommitted work\.\*\* [\s\S]*?(?=^4\. )/m)[0];
   const [two, four, fourteen, three] = [rule(2), rule(4), rule(14), cleanup].map(commands);
   return {
-    text: { two: rule(2), four: rule(4), cleanup, task: spec.split("\n").find((l) => l.startsWith("<If continuing a split:>")) },
+    text: { two: rule(2), four: rule(4), fourteen: rule(14).split("then ask about the part that stays")[0], cleanup, task: spec.split("\n").find((l) => l.startsWith("<If continuing a split:>")) },
     handoff: two.filter((c) => !c.startsWith("git apply")), apply: two.find((c) => c.startsWith("git apply")),
     aside: four.find((c) => c.includes("<files>")), back: four.find((c) => /^git (apply|stash pop)/.test(c)),
     split: fourteen.filter((c) => c.includes("--cached --binary") || c.startsWith("git apply -R")),
@@ -74,6 +74,17 @@ test("the hand-off of rule 2 saves what nobody staged, and a patch an older hub'
 test("the split of rule 14 takes out what remains and gives it back under any git setting", (t) => {
   assert.deepStrictEqual(lost(t, (lab, run) => { lab.sh("git reset -q && git add -A"); cmd.split.forEach(run); }, next), []);
 });
+
+// From a subfolder git apply skips each path outside it and exits 0: the apply runs where rule 14 says, and else where the worker is.
+for (const [channel, skill] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]])
+  test(`${channel}: the split of rule 14 by a worker in a subfolder takes what remains out of the index and the worktree`, (t) => {
+    const { text: { fourteen }, split: [save, apply] } = given(skill), lab = gitLab(t), before = lab.tree(), sub = path.join(lab.wt, "src");
+    lab.work();
+    lab.sh("git add -A");
+    assert.strictEqual(runIn(lab, "", sub)(save).code, 0);
+    assert.strictEqual(runIn(lab, "", fourteen.includes("then at the root of your worktree `git apply -R ") ? lab.wt : sub)(apply).code, 0);
+    assert.deepStrictEqual([lab.sh("git diff-index --cached --name-only HEAD").out, lab.tree()], ["", before]);
+  });
 
 test("the recovery of rule 4 gives back a changed and a new file under any git setting", (t) => {
   assert.deepStrictEqual(lost(t, (lab, run) => run(cmd.aside), back), []);
@@ -415,7 +426,7 @@ test("each patch has the name other steps look for", () => {
 test("every place that brings a patch back gives the command of rule 2, at the root, where git apply skips nothing", () => {
   assert.ok(text.task.includes(`\`${cmd.apply.replace("<patch>", "<hub>/handoff/<branch-slug>.patch")}\``), text.task);
   assert.ok(commands(text.cleanup).includes(cmd.apply), "cleanup.md, step 3");
-  for (const where of ["two", "four", "cleanup"]) assert.match(text[where], /at the root of (its|your|a) worktree/, where);
+  for (const where of ["two", "four", "fourteen", "cleanup"]) assert.match(text[where], /at the root of (its|your|a) worktree/, where);
 });
 
 test("a worker that stashed under the old rule 4 takes back its own entry", () => {
