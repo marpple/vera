@@ -290,15 +290,18 @@ ol.todo.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo.todo > 
 /* The stub says by its colour what the to-do asks for: something is blocked (the red of the base rule), a press lets the
    work go on (yellow), a question waits for an answer (blue), or the developer does something outside the page (grey). */
 ol.todo.todo > li.tn-go > .stub { background: var(--clay); --edge: #7a6a00; } ol.todo.todo > li.tn-ask > .stub { background: var(--check); --edge: #3f6690; } ol.todo.todo > li.tn-do > .stub { background: var(--text-3); --edge: #55574f; }
-/* The options stand in the frame the field has. The box of each letter is drawn in a line, never filled: green for the one
-   that approves or says done, yellow for the hub's choice, amber for the one that asks to explain, grey for the others. */
+/* The options stand in the frame the field has. The box of each letter is a line in the option's colour (--k): green for the
+   one that approves or says done, yellow for the hub's choice, grey for the others, and a dashed grey for the one that asks
+   to explain. Under the pointer or the focus every row takes the same ground, and its box fills with that colour. */
 ol.todo.todo .opts:has(button) { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo .opts > button.opt + button.opt { border-top: 1px solid var(--line); }
-ol.todo.todo .opts > button.opt::before { border: 1px solid #8b8d84; color: var(--text-2); }
+ol.todo.todo .opts > button.opt { --k: #8b8d84; --kt: var(--text-2); } ol.todo.todo .opts > button.opt.rec { --k: var(--clay); --kt: var(--clay); } ol.todo.todo .opts > button.opt.unsure { --k: var(--text-3); --kt: var(--text-3); }
+ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure) { --k: var(--good); --kt: var(--good); }
 ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure { background: none; color: var(--text); } ol.todo.todo .opts > button.opt.rec .tag { background: none; border: 1px solid currentColor; }
-ol.todo.todo .opts > button.opt.rec::before { border-color: var(--clay); color: var(--clay); } ol.todo.todo .opts > button.opt.unsure::before { border-color: var(--watch); background: none; color: var(--watch); }
-ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure)::before { border-color: var(--good); color: var(--good); }
-ol.todo.todo .opts > button.opt:is(:hover, :focus-visible) { background: var(--hover); }
-ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
+ol.todo.todo .opts > button.opt::before, ol.todo.todo .opts > button.opt.rec::before, ol.todo.todo .opts > button.opt.unsure::before { border: 1px solid var(--k); background: none; color: var(--kt); }
+ol.todo.todo .opts > button.opt.unsure::before { border-style: dashed; }
+ol.todo.todo .opts > button.opt:is(:hover, :focus-visible), ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible) { background: var(--hover); }
+ol.todo.todo .opts > button.opt:is(:hover, :focus-visible)::before, ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible)::before { border-style: solid; background: var(--k); color: var(--on-solid); }
+ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; background: none; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
 ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 /* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
 ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }

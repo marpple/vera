@@ -90,15 +90,21 @@ test("the stub names what the to-do asks for: a problem, an approval, a question
   assert.doesNotMatch(page("skills/hub"), /tn-go|toneOf/);
 });
 
-test("the options stand in the field's frame, and the box of a letter is a line that is never filled", () => {
+test("the options stand in the field's frame, and the box of a letter is a line that fills under the pointer", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1], rule = sel => (css.split("\n").find(l => l.includes(sel + " {")) || "").split(sel + " {")[1].split("}")[0];
   assert.match(rule("ol.todo.todo .opts:has(button)"), /border: 1px solid var\(--line\); background: #ffffff0a;/);
-  for (const [sel, colour] of [["ol.todo.todo .opts > button.opt.rec::before", "clay"], ["ol.todo.todo .opts > button.opt.unsure::before", "watch"], ["ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure)::before", "good"]]) {
-    assert.match(rule(sel), new RegExp(`border-color: var\\(--${colour}\\);.* color: var\\(--${colour}\\);`), sel);
-    assert.doesNotMatch(rule(sel), new RegExp(`background: var\\(--${colour}\\)`), sel);
-  }
-  // The row of the hub's choice and of the button that asks to explain is not filled either.
+  // Each option names its colour once, and the box draws its line and its letter in it.
+  for (const [sel, colour] of [["ol.todo.todo .opts > button.opt.rec", "clay"], ["ol.todo.todo .opts > button.opt.unsure", "text-3"], ["ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure)", "good"]])
+    assert.equal(rule(sel).trim(), `--k: var(--${colour}); --kt: var(--${colour});`, sel);
+  const box = "ol.todo.todo .opts > button.opt::before, ol.todo.todo .opts > button.opt.rec::before, ol.todo.todo .opts > button.opt.unsure::before";
+  assert.equal(rule(box).trim(), "border: 1px solid var(--k); background: none; color: var(--kt);");
+  assert.equal(css.split("\n").find(l => l.startsWith("ol.todo.todo .opts > button.opt.unsure::before {")), "ol.todo.todo .opts > button.opt.unsure::before { border-style: dashed; }");
+  // The row of the hub's choice and of the button that asks to explain is not filled, and under the pointer every row,
+  // that button's too, takes one ground while its box fills with its colour under dark words.
   assert.match(rule("ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure"), /background: none;/);
+  const over = "ol.todo.todo .opts > button.opt:is(:hover, :focus-visible), ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible)";
+  assert.equal(rule(over).trim(), "background: var(--hover);");
+  assert.equal(rule(over.replaceAll(":focus-visible)", ":focus-visible)::before")).trim(), "border-style: solid; background: var(--k); color: var(--on-solid);");
 });
 
 test("the field names the key that sends it with the sign of Enter", async () => {
