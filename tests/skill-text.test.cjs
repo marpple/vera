@@ -772,8 +772,15 @@ test("the Loop has a row for a permission wait that checks the worker before an 
   const escalationAt = skill.indexOf("| `escalation` with `stopReason`");
   assert.ok(escalationAt > loopAt && skill.indexOf(row) > escalationAt, "the row comes after the escalation row");
   assert.match(row, /Closed "without an answer Orca can name": not proof the worker moved on\./);
-  assert.match(row, /Run `orca worktree ps --agent-wait --json` now and read `agentWait`/);
-  assert.match(row, /when no agent has one, the wait is over; when one has, keep the worker's `state` and tell the developer/);
+  assert.match(row, /Worker permission prompts/);
+  const prompts = read(path.join(refDir, "dashboard.md")).split("## Worker permission prompts")[1]?.split("\n## ")[0] || "";
+  assert.match(prompts, /orca worktree ps --agent-wait --json/);
+  assert.match(prompts, /`terminal`.*`agents\[\]\.address`/);
+  assert.match(prompts, /`terminal-only`.*`decision: none`/);
+  assert.match(prompts, /orca terminal read --terminal <handle> --screen --json/);
+  assert.match(prompts, /Never infer approval or denial/);
+  assert.match(prompts, /only that prompt.*`ask`.*unrelated/);
+  assert.match(prompts, /next event.*resume/);
   assert.match(row, /`send` the worker nothing, and answer or deny the prompt only when the developer says so\./);
   assert.match(row, /at `high` too/);
   assert.match(row, /this row, not the one above/);

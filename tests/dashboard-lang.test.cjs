@@ -536,6 +536,52 @@ const openState = (more = {}) => {
 };
 const opens = html => Object.fromEntries(nowRows(html).map(x => [x.id, x.open]));
 
+for (const channel of [".", "canary"]) {
+  const page = fs.readFileSync(path.join(ROOT, channel, REL), "utf8");
+  test(`${channel}: the last live wait can clear before another task without resurrecting a copied prompt`, async () => {
+    const ask = "Check the reviewer terminal for permission.";
+    const state = openState({ ask, workers: openState().workers.slice(0, 1) });
+    const draw = (wait, more) => render(page, { states: [{ ...state, ...more }], live: { at: ago(0), workers: { P1: { state: "working", wait } } } });
+    const waiting = await draw({ source: "hook" }), t = waiting.table.en;
+    assert.deepStrictEqual(todoRows(waiting.html), [`${t.kWait} P1`], "working alone cannot clear a hook wait");
+    const other = await draw(null, { needs: ["Log in"], decisions: [AUTO.decisions[0]] });
+    assert.deepStrictEqual(todoRows(other.html), [`${t.kNeed} -`, `${t.kDec} -`]);
+    const { html } = await draw(null);
+    for (const live of [undefined, { at: ago(0), workers: {}, errors: ["orca worktree ps: failed"] }, { at: ago(0), workers: {} },
+      { at: ago(0), workers: { P2: { wait: null } } }, { at: ago(60), workers: { P1: { wait: null } } }]) {
+      const unknown = await render(page, { states: [state], live });
+      assert.ok(unknown.html.includes(ask), "missing observation does not clear a request");
+    }
+    assert.ok(html.includes(t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
+    assert.ok(!html.match(/id="requests"[\s\S]*?<\/section>/)[0].includes(ask));
+    const ko = await draw(null, { lang: "ko", ask: "검토자 터미널에서 권한 요청을 확인해 주세요." });
+    assert.ok(ko.html.includes(ko.table.ko.todoNone));
+    for (const other of ["Log in to staging.", "Choose the reviewer permission policy.", "Check the terminal logs.", "권한 설정 방식을 결정해 주세요.",
+      "Check the terminal permission settings.", "Edit the terminal permission prompt.", "Check the terminal permission request logs.",
+      "검토자 터미널에서 권한 요청 문구를 확인해 주세요.", "터미널에서 권한을 확인하고 로그인해 주세요.", ask + " Log in to staging."]) {
+      const legacy = await draw(null, { ask: other });
+      assert.ok(legacy.html.includes(other) && legacy.html.includes('class="next"'), other + " remains actionable");
+    }
+  });
+
+  test(`${channel}: each live prompt on a shared worktree opens only its own terminal`, async () => {
+    const prompts = ["term_reviewer", "term_impl"].map(terminal => ({ terminal, wait: { source: "hook", reason: "Check " + terminal } }));
+    const calls = [];
+    const draw = waits => render(page, { states: [openState()], live: { at: ago(0), focus: FOCUS, workers: { P1: { wait: waits[0].wait, waits } } },
+      fetch: (url, init) => { calls.push([url, init.method]); return Promise.resolve({ ok: true }); } });
+    const r = await draw(prompts);
+    assert.deepStrictEqual(todoRows(r.html), prompts.map(() => `${r.table.en.kWait} P1`));
+    for (const { terminal } of prompts) {
+      assert.ok(r.html.includes(`data-focus="P1" data-terminal="${terminal}"`));
+      r.click({ closest: sel => sel === "button[data-focus]" ? { dataset: { focus: "P1", terminal } } : null });
+      await r.settle();
+    }
+    assert.deepStrictEqual(calls, prompts.map(p => [`http://127.0.0.1:4321/focus/P1?t=${TOKEN}&terminal=${p.terminal}`, "POST"]));
+    const left = (await draw(prompts.slice(1))).html;
+    assert.ok(!left.includes("term_reviewer") && left.includes("term_impl"));
+  });
+}
+
 test("on Orca a working-now line offers its worker's session only when the sync can be asked and the worker has a path", async () => {
   for (const lang of ["ko", "en"]) {
     const r = await render(current(), { states: [openState({ lang })], live: { at: ago(0.2), focus: FOCUS } }), t = r.table[lang];
