@@ -41,7 +41,7 @@ async function hub(t, s, mode, fill) {
   t.after(async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
     await until("the sync to exit before cleanup", () => kid.exitCode !== null || kid.signalCode !== null);
-    fs.rmSync(top, { recursive: true, force: true });
+    fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // a tool the killed sync started can still write its line in the folder
   });
   const live = () => {
     try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); } // plain objects of this realm

@@ -385,13 +385,21 @@ test("a pull request with no check gets a merge line only when the hub says that
 // Each fake ignores SIGTERM, so only a SIGKILL ends it at the timeout; without one, h.run's own bound ends the run red. The
 // timeout leaves room for the real git calls before the hanging one on a busy machine.
 test("a git or gh call that hangs ends at the timeout with cannot check", t => {
-  const h = setup(t), prompt = path.join(h.root, "prompt");
-  Object.assign(h.env, { MERGECHECK_TIMEOUT_MS: "3000", GIT_TERMINAL_PROMPT: "1" });
+  const h = setup(t);
+  h.env.MERGECHECK_TIMEOUT_MS = "3000";
   h.fake("gh", "trap '' TERM\nexec sleep 60");
   cannot(h.run(), /^cannot check: gh pr view 41 failed: no answer within 3000 ms\n$/);
-  h.fake("git", `case " $* " in *" fetch "*) echo "$GIT_TERMINAL_PROMPT" > "${prompt}"; trap '' TERM; exec sleep 60;; esac\nexec "${REAL_GIT}" "$@"`);
+  h.fake("git", `case " $* " in *" fetch "*) trap '' TERM; exec sleep 60;; esac\nexec "${REAL_GIT}" "$@"`);
   cannot(h.run(), /^cannot check: git fetch origin failed: no answer within 3000 ms\n$/);
-  assert.strictEqual(fs.readFileSync(prompt, "utf8"), "0\n", "git runs with GIT_TERMINAL_PROMPT=0");
+});
+
+// Read from a fetch that answers: one that hangs can be killed at the timeout before its shell has written anything.
+test("git runs with GIT_TERMINAL_PROMPT=0, whatever the hub's own environment holds", t => {
+  const h = setup(t), prompt = path.join(h.root, "prompt");
+  h.env.GIT_TERMINAL_PROMPT = "1";
+  h.fake("git", `case " $* " in *" fetch "*) echo "$GIT_TERMINAL_PROMPT" > "${prompt}";; esac\nexec "${REAL_GIT}" "$@"`);
+  okWith(h.run());
+  assert.strictEqual(fs.readFileSync(prompt, "utf8"), "0\n");
 });
 
 test("it runs no merge and writes nothing in the hub folder but codereview.cjs's object store, at very-low and at another level", t => {

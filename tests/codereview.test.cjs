@@ -49,6 +49,8 @@ setInterval(() => {
 `;
 const FAKE_ORCA = `#!/usr/bin/env node
 require("fs").appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ orca: process.argv.slice(2) }) + "\\n");
+// FAKE_ORCA_HOLD names a file: the answer waits until the test writes it.
+for (const hold = process.env.FAKE_ORCA_HOLD; hold && !require("fs").existsSync(hold);) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
 if (process.env.FAKE_ORCA_FAILS) process.exit(1);
 `;
 
@@ -337,12 +339,14 @@ test("on Orca a decision wakes the hub; a page the hub ended does not", async ()
 });
 
 test("a wake Orca refuses is not tried again once the hub has read the decision", async () => {
-  const ctx = setup(), sent = () => records(ctx).filter(x => x.orca).length;
+  const ctx = setup(), sent = () => records(ctx).filter(x => x.orca).length, hold = path.join(ctx.bin, "answer-now");
   write(ctx, "b.txt", "b\n");
-  await start(ctx, ["--run", "run_1"], { FAKE_ORCA_FAILS: "1", VERA_WAKE_RETRY_MS: "700" });
+  // Orca keeps its refusal back until the hub has read: on a busy machine the read took longer than any wait between two tries.
+  await start(ctx, ["--run", "run_1"], { FAKE_ORCA_FAILS: "1", FAKE_ORCA_HOLD: hold, VERA_WAKE_RETRY_MS: "20" });
   decide(ctx, { decision: "approved", message: "ok" });
   await until("the first try", sent);
   assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+  fs.writeFileSync(hold, "");
   await sleep(1200);
   assert.strictEqual(sent(), 1);
 });
