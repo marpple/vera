@@ -978,9 +978,15 @@ const optionsOf = d => {
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
 const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
+// The autonomy levels the header of the dashboard offers, the one state.js holds now (absent or unknown: low), and the kind of
+// the answer that asks for another: no to-do of the list, and open until state.js holds that level or the hub marks it.
+const LEVELS = ["very-low", "low", "medium", "high"];
+const levelOf = s => LEVELS.includes(s.autonomy) ? s.autonomy : "low";
+KINDS.push("level");
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
+  if (kind === "level") return LEVELS.includes(ref) && ref !== level ? {} : null;
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
   // An update they asked for stays open until the hub runs a copy that is not older than it: by this copy's own version, never
@@ -999,6 +1005,8 @@ function todoFor(s, kind, ref) {
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.
 function staleWhy(s, a, t) {
+  // Once stale, for good: a level that comes back to the one the page showed does not make an overtaken request theirs again.
+  if (a.kind === "level" && (marked(a.id, "stale") || a.from !== levelOf(s))) { mark(a.id, "stale"); return "the level changed after they asked"; }
   if (a.kind === "decision" && a.option != null && !optionsOf(t.d).includes(a.option)) return "the decision's options changed";
   if (a.kind === "decision" && a.ref === "PLAN" && a.plan !== planOf(s)) return "the plan changed";
   if (a.kind === "decision" && !sameChange(a, t.d)) return "the change that waits for its commit is another one";
@@ -1149,7 +1157,17 @@ function answerRequest(req, res) {
       const t = todoFor(s, b.kind, b.ref);
       if (!t) return end(409, { why: "gone" });
       const open = openAnswers(s);
-      if (open.some(a => !a.stale && a.kind === b.kind && a.ref === b.ref)) return end(409, { why: "sent" }); // one answer per to-do until the hub handled it
+      // They take back the level they asked for, before the hub read it: the answer goes, and the hub hears nothing of it.
+      if (b.kind === "level" && b.cancel === true) {
+        const out = open.find(a => a.kind === "level" && a.ref === b.ref);
+        if (!out) return end(409, { why: "gone" });
+        if (marked(out.id, "read")) return end(409, { why: "read" });
+        mark(out.id, "read"); retire(out.id, "gone");
+        end(200);
+        try { if (lastLive) writeLive(lastLive); } catch {}
+        return;
+      }
+      if (open.some(a => !a.stale && a.kind === b.kind && (a.ref === b.ref || b.kind === "level"))) return end(409, { why: "sent" }); // one answer per to-do until the hub handled it, and one level asked for at a time
       if (open.length >= 30) return end(429);
       const text = typeof b.text === "string" ? b.text.trim() : "";
       if (text.length > 2000) return end(400);
@@ -1186,11 +1204,19 @@ function answerRequest(req, res) {
         if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
         Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null });
       }
+      if (b.kind === "level") {
+        // The level the page showed must be the one state.js holds now. High is asked for only from the page's second step,
+        // which says what it allows: a tab from before that step is refused. As for every answer, the token is what says
+        // that the request comes from this hub's own page.
+        if (b.from !== levelOf(s)) return end(409, { why: "changed" });
+        if (b.ref === "high" && b.confirm !== true) return end(400, { why: "old" });
+        a.from = b.from;
+      }
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
       const tmp = path.join(ANSWERS, a.id);
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });
       fs.renameSync(tmp, tmp + ".json");
-      for (const old of open) if (old.stale && old.kind === a.kind && old.ref === a.ref) setAside(old.id); // the new answer replaces the one the to-do changed under
+      for (const old of open) if (old.stale && old.kind === a.kind && (old.ref === a.ref || a.kind === "level")) setAside(old.id); // the new answer replaces the one the to-do changed under
       end(201, { id: a.id });
       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
       wakeHub();

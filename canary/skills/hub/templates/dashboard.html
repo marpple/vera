@@ -515,6 +515,44 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
   @keyframes m-drop { from { opacity: 0; transform: translateY(-8px); } } @keyframes m-lift { from { opacity: 0; transform: translateY(10px); } } @keyframes m-grow { from { transform: scaleY(0); } }
   .boot .prog { animation: m-wipe var(--t4) var(--ease) 120ms backwards; } @keyframes m-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 }
+/* The level in the header's line of facts is a button: behind it, who does what at each of the four levels, as two bars that share
+   a row (the developer's part and the hub's), and the way to ask the hub for another level. */
+.lv { position: relative; --me: var(--bad); --hub: var(--check); }
+.lv-b { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; margin: -2px -6px; border-radius: var(--r-ctl); outline: 1px solid transparent; cursor: pointer; }
+.lv-b:hover, .lv-b:focus-visible, .lv-b[aria-expanded="true"] { outline-color: var(--line); background: var(--soft); } .lv-b[aria-expanded="true"], .lv-b:focus-visible { outline-color: var(--clay); }
+.lv-b i { font-style: normal; } .lv-car { color: var(--text-2); font-size: 11px; margin-left: -1px; } .lv-arr { color: var(--text-3); } .lv-b .lv-to { color: var(--clay); }
+.lv-dot, .lv-note > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--clay); animation: lv-wait 1.2s ease-in-out infinite; }
+@keyframes lv-wait { 50% { opacity: .25; } }
+.lv-pop { position: absolute; z-index: 6; top: calc(100% + 8px); left: 0; display: block; width: min(476px, calc(100vw - 24px)); background: var(--soft); border: 1px solid var(--clay); border-radius: var(--r-ctl); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 13px/1.45 var(--sans); white-space: normal; text-align: left; }
+.lv-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; height: 9px; } /* the pointer crosses the gap to the button without leaving */
+.lv-pop b { color: inherit; } .lv-pop svg { width: 13px; height: 13px; fill: none; stroke: var(--on-solid); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .lv-pop svg .f { fill: var(--on-solid); stroke: none; }
+.lv-pop h4 { margin: 0; padding: 9px 13px 8px; display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--perf); font: 800 11px/1.3 var(--sans); letter-spacing: .06em; color: var(--text-3); } .lv-pop h4 b { color: var(--clay); letter-spacing: 0; }
+.lv-note { display: flex; align-items: flex-start; gap: 8px; padding: 9px 13px; border-bottom: 1px dashed var(--perf); background: var(--clay-bg); color: var(--text-2); font-size: 12px; } .lv-note > i { margin-top: 5px; } .lv-note b { color: var(--text); } .lv-note > span { flex: 1; min-width: 0; } .lv-note .lv-btn { padding: 4px 9px; background: var(--soft); }
+.lv-leg { display: flex; align-items: center; gap: 10px; padding: 9px 13px 0; font: 800 12px/1 var(--sans); } .lv-leg > span { display: inline-flex; align-items: center; gap: 7px; } .lv-leg .me { color: var(--me); } .lv-leg .hub { color: var(--hub); }
+.lv-leg > i { flex: 1; height: 2px; background: linear-gradient(90deg, var(--me), var(--hub)); opacity: .55; }
+.lv-leg em { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; } .lv-leg .me em { background: var(--me); } .lv-leg .hub em { background: var(--hub); }
+.lv-t { position: relative; display: grid; grid-template-columns: minmax(0, 124px) repeat(4, minmax(0, 1fr)); padding-bottom: 6px; font-size: 12px; }
+.lv-t > * { position: relative; z-index: 1; min-width: 0; }
+.lv-band { grid-row: 1 / -1; z-index: 0; pointer-events: none; } .lv-band.c-cur { background: #ffffff12; } .lv-band.c-sel { z-index: 2; background: #ffdc0010; box-shadow: inset 0 0 0 2px var(--clay); }
+.lv-h { all: unset; box-sizing: border-box; display: block; margin-bottom: 8px; padding: 9px 4px 7px; border-bottom: 1px dashed var(--perf); text-align: center; font: 800 12px/1.2 var(--sans); color: var(--text-3); }
+button.lv-h { cursor: pointer; } button.lv-h:hover, button.lv-h:focus-visible { color: var(--text); } button.lv-h:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
+.lv-h.c-cur { color: var(--text); } .lv-h.c-sel, button.lv-h.c-sel:hover { background: var(--clay); color: var(--on-solid); }
+.lv-h i { display: block; min-height: 10px; margin-top: 3px; font: 600 10px/1 var(--mono); font-style: normal; }
+.lv-k { display: flex; align-items: center; min-height: 28px; padding-left: 13px; color: var(--text-2); font-weight: 600; overflow-wrap: anywhere; }
+.lv-bar { display: flex; align-items: center; height: 22px; margin: 3px 0; padding: 0 7px; }
+.lv-bar.me { margin-left: 6px; background: var(--me); } .lv-bar.me:not(.full) { clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); } .lv-bar.full { margin-right: 6px; }
+.lv-bar.hub { margin: 3px 6px 3px -6px; justify-content: flex-end; background: var(--hub); clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%); }
+.lv-pm { margin-top: 5px; padding: 8px 2px 4px; border-top: 1px dashed var(--perf); text-align: center; color: var(--text-2); font-weight: 600; font-size: 11px; } .lv-k.lv-pm { text-align: left; padding-left: 13px; font-size: 12px; }
+.lv-act { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 13px 12px; border-top: 1px dashed var(--perf); }
+.lv-sum { min-width: 0; font-size: 12px; line-height: 1.5; color: var(--text-3); } .lv-sum b { color: var(--text); font-weight: 800; }
+.lv-foot { display: block; padding: 9px 13px 11px; border-top: 1px dashed var(--perf); font-size: 12px; color: var(--text-3); } .lv-fail { display: block; padding: 6px 13px 11px; font-size: 12px; font-weight: 600; color: var(--bad); } .lv-confirm .lv-fail { padding: 0; }
+.lv-btn { flex: none; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text); font: 800 12px/1.2 var(--sans); white-space: nowrap; cursor: pointer; }
+.lv-btn:hover { border-color: var(--text-3); } .lv-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; } .lv-btn.lv-go { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } .lv-btn.warn { background: var(--bad); border-color: var(--bad); color: var(--on-solid); }
+.lv-btn[disabled] { opacity: .4; cursor: default; }
+.lv-confirm { display: grid; gap: 10px; padding: 12px 13px 13px; } .lv-confirm strong { font-size: 14px; font-weight: 800; color: var(--bad); }
+.lv-confirm ul { display: grid; gap: 4px; margin: 0; padding-left: 17px; font-size: 12px; color: var(--text-2); } .lv-more { font-size: 12px; color: var(--text-3); } .lv-two { display: flex; gap: 8px; }
+@media (max-width: 460px) { .lv-t { grid-template-columns: minmax(0, 92px) repeat(4, minmax(0, 1fr)); font-size: 11px; } .lv-k { padding-left: 9px; } .lv-h { font-size: 11px; } .lv-act { flex-wrap: wrap; } }
+@media (prefers-reduced-motion: reduce) { .lv-dot, .lv-note > i { animation: none; } }
 /* last, so that it holds against every rule above */
 @media (prefers-reduced-motion: reduce) { .wn-dot::after, .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
 </style>
@@ -656,6 +694,32 @@ const L10N = {
     pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
   }
 };
+// The labels of the level behind the header's button. Its rows say what the developer or the hub does, in the order the hub
+// takes it over as the level rises (LV_FROM), and the last line a worker's permission prompts at each level.
+Object.assign(L10N.ko, {
+  lvHead: "자율 단계", lvNow: "현재", lvAsked: "요청됨", lvMe: "나에게 묻기", lvHub: "허브가 진행",
+  lvRows: ["커밋 승인", "작업 계획", "워크스루", "제품 결정", "병합", "배포 단계", "되돌릴 수 없는 작업"],
+  lvPermL: "워커 권한 프롬프트", lvPerm: ["묻기", "묻기", "일부 허용", "전부 허용"],
+  lvPick: "단계 이름을 눌러 고르세요.", lvGoNone: "변경 요청", lvGo: n => `${n}으로 변경 요청`,
+  lvToHub: n => `<b>${n}</b> 허브가 진행`, lvToMe: n => `<b>${n}</b> 나에게 묻기`, lvPermTo: p => `워커 권한 <b>${p}</b>`,
+  lvSent: n => `허브에 <b>${n}</b> 변경을 요청했습니다. 허브가 반영하면 이 표시가 바뀌고, 실행 중인 워커는 허브가 규칙과 권한을 다시 쓰는 대로 따릅니다.`,
+  lvUndo: "요청 취소", lvRead: "허브가 이미 이 요청을 읽었습니다. 허브 채팅에서 말하세요.",
+  lvChat: "단계를 바꾸려면 허브 채팅에서 말하세요.", lvChanged: "그 사이 단계가 바뀌었습니다. 다시 확인하고 고르세요.",
+  lvHighQ: "높음으로 올릴까요?", lvCancel: "취소", lvHighGo: "높음으로 변경", lvHighMore: "허브가 변경을 확인하면서 전체 범위를 채팅에서 알려 줍니다.",
+  lvHigh: ["Claude 워커는 명령과 편집을 묻지 않고 실행합니다. 병합, main 푸시, 강제 푸시는 거부되고, Codex 워커는 자신의 승인 설정을 따릅니다.", "검증, 리뷰, 사전 점검을 통과한 PR 은 허브가 스스로 병합합니다.", "제품 결정은 허브가 자신의 추천안으로 정하고 기록합니다.", "데이터 삭제, 비용 지출, 시크릿과 권한 변경 앞에서는 계속 멈춥니다."]
+});
+Object.assign(L10N.en, {
+  lvHead: "AUTONOMY LEVEL", lvNow: "now", lvAsked: "asked", lvMe: "Asks you", lvHub: "Hub goes on",
+  lvRows: ["Commit approval", "Work plan", "Walkthrough", "Product decisions", "Merge", "Deploy steps", "Steps nobody can undo"],
+  lvPermL: "Worker permission prompts", lvPerm: ["asks", "asks", "some allowed", "all allowed"],
+  lvPick: "Press a level's name to choose it.", lvGoNone: "Ask for the change", lvGo: n => `Ask for ${n}`,
+  lvToHub: n => `<b>${n}</b> hub goes on`, lvToMe: n => `<b>${n}</b> asks you`, lvPermTo: p => `worker prompts <b>${p}</b>`,
+  lvSent: n => `Asked the hub for <b>${n}</b>. This changes once the hub has taken it, and running workers follow as the hub rewrites their rules and permissions.`,
+  lvUndo: "Take it back", lvRead: "The hub has read this request already. Say so in the hub chat.",
+  lvChat: "To change the level, say so in the hub chat.", lvChanged: "The level changed meanwhile. Look again and choose.",
+  lvHighQ: "Raise the level to high?", lvCancel: "Cancel", lvHighGo: "Change to high", lvHighMore: "The hub tells you all of it in the chat as it confirms the change.",
+  lvHigh: ["Claude workers run commands and edits without asking; a merge, a push to main and a plain force push are refused, and a Codex worker follows its own approval settings.", "The hub merges each PR whose verification, review, and preflight pass.", "The hub answers product decisions by its own recommendation and records them.", "It still stops before deleting data, spending money, and changing secrets or permissions."]
+});
 let T = L10N.ko;
 const REVIEW = 3, WALK = 4, PR = 5; // T.phases indexes that link somewhere
 const ST = { todo: "idle", active: "clay", walk: "bad", pr: "clay", review: "watch", ready: "good", merged: "good", blocked: "bad" }; // status → tone
@@ -796,6 +860,100 @@ async function tick() {
   drawUpdate();
 }
 
+// The level in the header, and what is behind it. The page only asks: the click is an answer of the kind "level" to the sync
+// (POST /answer), and the hub changes the level as for the same words in the chat (SKILL.md, "Choosing and changing"). Until
+// the hub took it the button names both levels. LV_FROM: for each row of T.lvRows, the first level at which the hub goes on
+// without asking; 4: at none.
+// render() draws the line of facts with the level as plain text, and drawLevel() puts the button in its place. What the button
+// and its table do never draws the page again: a draw inside a press would replace the to-do button that press was on.
+const LV = ["very-low", "low", "medium", "high"], LV_FROM = [1, 2, 2, 3, 3, 3, 4];
+const LV_GAUGE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>';
+const LV_ME = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+const LV_HUB = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 9V5.5M9.5 13.6 6 15.7M14.5 13.6 18 15.7"/><circle class="f" cx="12" cy="3.6" r="1.9"/><circle class="f" cx="4.4" cy="16.7" r="1.9"/><circle class="f" cx="19.6" cy="16.7" r="1.9"/></svg>';
+const LV_SENT_MS = 20000; // how long the page's own record of a request, or of one taken back, stands in for live.js
+const LV_STEP_MS = 800;   // how long the second step for high takes no press: a double press on the first must not answer it
+let lvOpen = false, lvPin = false, lvQuiet = false, lvSel = "", lvConfirm = false, lvBusy = false, lvFail = "", lvSent = null, lvGone = null, lvTimer = 0, lvStep = 0, lvH = 0, lvReq = "", lvIn = false;
+const lvClose = () => { lvOpen = lvPin = lvConfirm = false; lvSel = lvFail = ""; };
+const lvShown = () => S && LV.includes(S.autonomy) ? S.autonomy : "low";
+// A sync that takes answers runs, as for the to-dos' own buttons.
+const lvCan = () => { const m = L ? mins(L.at) : null; return !!S && !!answerAt() && !liveMissing && !stateBroken && !S.closed && !(m !== null && m >= SYNC_STALE_MIN); };
+function levelHtml() {
+  const shown = lvShown(), can = lvCan(), at = LV.indexOf(shown), name = l => T.levelName[l], now = Date.now();
+  if (lvGone && now - lvGone.at > LV_SENT_MS) lvGone = null;
+  const out = L && Array.isArray(L.answers) ? L.answers.find(a => a && a.kind === "level" && LV.includes(a.ref) && a.ref !== shown && !(lvGone && lvGone.ref === a.ref)) : null;
+  if (lvSent && (out || lvSent.from !== shown || now - lvSent.at > LV_SENT_MS)) lvSent = null;
+  const req = lvReq = out ? out.ref : lvSent ? lvSent.ref : "", pick = can && !req;
+  if (!pick || lvSel === shown) lvSel = "";
+  if (lvSel !== "high") lvConfirm = false;
+  const t = req || lvSel, ti = LV.indexOf(t);
+  const chip = `<button type="button" class="lv-b" data-lv="open" aria-expanded="${lvOpen}" aria-controls="lv-pop"${lvOpen ? "" : ` title="${esc(T.levelTip[shown] || T.lvHead)}"`}>${LV_GAUGE}${T.levelL} <b>${name(shown)}</b>${req ? `<i class="lv-arr" aria-hidden="true">→</i><b class="lv-to">${name(req)}</b><i class="lv-dot" title="${T.lvAsked}"></i>` : '<i class="lv-car" aria-hidden="true">▾</i>'}</button>`;
+  if (!lvOpen) return `<span class="lv" id="lv">${chip}</span>`;
+  const head = `<h4><span>${T.lvHead}</span><span>${T.lvNow} <b>${name(shown)}</b></span></h4>`, fail = lvFail ? `<span class="lv-fail" role="alert">${lvFail}</span>` : "";
+  // As tall as the table it replaces, with its buttons at the top: a second press where the table's button was meets nothing.
+  if (lvConfirm) return `<span class="lv" id="lv">${chip}<span class="lv-pop" id="lv-pop" role="group" aria-label="${T.lvHighQ}"${lvH ? ` style="min-height:${lvH}px"` : ""}>${head}<span class="lv-confirm"><strong>${T.lvHighQ}</strong><span class="lv-two"><button type="button" class="lv-btn" data-lv="cancel">${T.lvCancel}</button><button type="button" class="lv-btn warn" data-lv="send"${lvBusy ? " disabled" : ""}>${T.lvHighGo}</button></span><ul>${T.lvHigh.map(x => `<li>${x}</li>`).join("")}</ul><span class="lv-more">${T.lvHighMore}</span>${fail}</span></span></span>`;
+  const c = l => l === t ? " c-sel" : l === shown ? " c-cur" : "", tag = l => l === req ? T.lvAsked : l === shown ? T.lvNow : "", R = T.lvRows.length + 2;
+  const span = (from, to) => LV.slice(from, to).map(name).join(", ");
+  const bands = LV.map((l, n) => c(l) ? `<span class="lv-band${c(l)}" style="grid-column:${n + 2}"></span>` : "").join("");
+  const heads = LV.map((l, n) => { const inner = `${name(l)}<i>${tag(l)}</i>`, place = `class="lv-h${c(l)}" style="grid-row:1;grid-column:${n + 2}"`; return pick && l !== shown ? `<button type="button" ${place} data-lv-sel="${l}" aria-pressed="${l === t}">${inner}</button>` : `<span ${place}>${inner}</span>`; }).join("");
+  const rows = T.lvRows.map((k, r) => { const from = LV_FROM[r], row = `grid-row:${r + 2};`; return `<span class="lv-k" style="${row}grid-column:1">${k}</span><span class="lv-bar me${from === 4 ? " full" : ""}" style="${row}grid-column:2 / span ${from}" role="img" aria-label="${T.lvMe}: ${span(0, from)}">${LV_ME}</span>${from < 4 ? `<span class="lv-bar hub" style="${row}grid-column:${2 + from} / span ${4 - from}" role="img" aria-label="${T.lvHub}: ${span(from, 4)}">${LV_HUB}</span>` : ""}`; }).join("");
+  const perm = `<span class="lv-k lv-pm" style="grid-row:${R};grid-column:1">${T.lvPermL}</span>${T.lvPerm.map((p, n) => `<span class="lv-pm" style="grid-row:${R};grid-column:${n + 2}">${p}</span>`).join("")}`;
+  // What the chosen level changes against the one that holds: the rows that pass to the hub, or back to the developer.
+  const toHub = T.lvRows.filter((_, r) => LV_FROM[r] > at && LV_FROM[r] <= ti), toMe = T.lvRows.filter((_, r) => LV_FROM[r] <= at && LV_FROM[r] > ti);
+  const sum = t ? [toHub.length ? T.lvToHub(toHub.join(", ")) : "", toMe.length ? T.lvToMe(toMe.join(", ")) : "", T.lvPerm[ti] !== T.lvPerm[at] ? T.lvPermTo(T.lvPerm[ti]) : ""].filter(Boolean).join(" · ") : "";
+  // A request that is out can be taken back here until the hub read it.
+  const note = req ? `<span class="lv-note"><i></i><span>${out && out.late ? T.ansLate : T.lvSent(name(req))}</span>${can ? `<button type="button" class="lv-btn" data-lv="undo"${lvBusy ? " disabled" : ""}>${T.lvUndo}</button>` : ""}</span>${fail}` : "";
+  const foot = req ? "" : !can ? `<span class="lv-foot">${T.lvChat}</span>`
+    : `<span class="lv-act"><span class="lv-sum">${sum || T.lvPick}</span><button type="button" class="lv-btn lv-go" data-lv="apply"${t && !lvBusy ? "" : " disabled"}>${t ? T.lvGo(name(t)) : T.lvGoNone}</button></span>${fail}`;
+  return `<span class="lv" id="lv">${chip}<span class="lv-pop" id="lv-pop" role="group" aria-label="${T.lvHead}">${head}${note}<span class="lv-leg" aria-hidden="true"><span class="me"><em>${LV_ME}</em>${T.lvMe}</span><i></i><span class="hub">${T.lvHub}<em>${LV_HUB}</em></span></span><span class="lv-t" style="grid-template-rows:repeat(${R}, auto)">${bands}<span class="lv-h" style="grid-row:1;grid-column:1"></span>${heads}${rows}${perm}</span>${foot}</span></span>`;
+}
+// Puts the button in the place of the level in the line of facts, or draws it anew. The keyboard stays in it when it was
+// there: on the control it was on, on the one named by `to`, or on the button itself.
+function drawLevel(to) {
+  if (!S || !app.querySelector) return;
+  const plain = app.querySelector('.ticket .facts path[d="M4 18a9 9 0 1 1 16 0"]'), old = app.querySelector("#lv") || (plain && plain.closest ? plain.closest(".facts > span") : null);
+  if (!old) return;
+  const had = document.activeElement, held = !!(had && old.contains && old.contains(had)), d = held && had.dataset ? had.dataset : {};
+  // A draw of the whole page took the button the keyboard was on: it comes back to the new one.
+  const inside = held || (lvIn && (!had || had === document.body));
+  old.outerHTML = levelHtml();
+  const lv = app.querySelector("#lv"), find = q => lv && lv.querySelector ? lv.querySelector(q) : null, pop = find("#lv-pop");
+  // The table stays inside the window: it opens under the button, and moves left by what would stand outside.
+  if (pop && pop.getBoundingClientRect) {
+    pop.style.left = "0px";
+    const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
+    if (over > 0) pop.style.left = -Math.min(over, Math.max(0, lv.getBoundingClientRect().left - 12)) + "px";
+  }
+  if (!inside) return;
+  const next = (to && find(to)) || (d.lvSel && find(`[data-lv-sel="${d.lvSel}"]`)) || (d.lv && find(`[data-lv="${d.lv}"]:not([disabled])`)) || find('[data-lv="open"]');
+  if (next && next.focus) next.focus({ preventScroll: true });
+}
+// One request to the sync about the level: to ask for it, or with `cancel` to take back the one that is out.
+async function sendLevel(ref, cancel) {
+  const f = answerAt(), from = lvShown();
+  if (!f || lvBusy || !lvCan()) return;
+  lvBusy = true; lvFail = "";
+  drawLevel();
+  let fail = "", again = false;
+  try {
+    const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000), body: JSON.stringify({ token: f.token, kind: "level", ref, from, ...(cancel ? { cancel: true } : ref === "high" ? { confirm: true } : {}) }) });
+    let why = "";
+    if (r.status !== 200 && r.status !== 201) { try { why = (await r.json()).why; } catch {} }
+    if (cancel) {
+      if (r.status === 200 || why === "gone") { lvSent = null; lvGone = { ref, at: Date.now() }; } // "gone": it is out no more
+      else fail = why === "read" ? T.lvRead : T.ansFail;
+    }
+    // "sent": the hub already holds a request for a level, from another tab: live.js names it at the next read.
+    else if (r.status === 201) { lvSent = { ref, from, at: Date.now() }; lvGone = null; }
+    else if (why === "sent") again = true;
+    else if (r.status === 409) { fail = T.lvChanged; again = true; } // "changed" or "gone": state.js holds another level than this page showed
+    else fail = T.ansFail;
+  } catch { fail = T.ansFail; }
+  lvBusy = false; lvFail = fail; lvConfirm = false;
+  if (fail) lvOpen = lvPin = true; // a request that failed is not lost behind a closed table
+  else lvSel = "";
+  if (again) { lastKey = ""; await tick().catch(e => console.error(e)); }
+  drawLevel('[data-lv="open"]');
+}
 function render() {
   T = (S && L10N[S.lang]) || L10N.ko;
   document.documentElement.lang = T.lang;
@@ -1180,6 +1338,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   placeMini();
   fitIds();
   fitSay();
+  drawLevel();
   clock();
   inPhase();
   moved(was);
@@ -1305,6 +1464,39 @@ document.addEventListener("click", e => {
   redrawUpdate();
 });
 document.addEventListener("keydown", e => { if (UP && upOpen && e.key === "Escape") { upOpen = false; upFail = null; redrawUpdate(); } });
+
+// The level's button: the pointer over it opens the table, and a press keeps it open, so that a choice made in it does not go
+// when the pointer leaves. A press elsewhere and Escape close it. After a press closed it, the pointer has to leave the button
+// before it opens the table again.
+document.addEventListener("click", e => {
+  const el = e.target && e.target.closest ? e.target : null, b = el && el.closest("[data-lv], [data-lv-sel]");
+  if (!S) return;
+  if (!b) { if (lvOpen && !(el && el.closest("#lv"))) { lvClose(); drawLevel(); } return; }
+  const d = b.dataset || {};
+  let to = "";
+  if (d.lv === "open") { if (lvOpen && lvPin) { lvClose(); lvQuiet = true; } else lvOpen = lvPin = true; }
+  else {
+    lvPin = true;
+    if (d.lvSel) { if (lvCan() && !lvReq && LV.includes(d.lvSel)) { lvSel = lvSel === d.lvSel ? "" : d.lvSel; lvFail = ""; } }
+    else if (d.lv === "cancel") { lvConfirm = false; to = '[data-lv="apply"]'; }
+    else if (d.lv === "apply" && lvSel === "high") {
+      const pop = document.getElementById("lv-pop");
+      lvH = pop && pop.offsetHeight || 0; lvStep = performance.now(); lvConfirm = true; to = '[data-lv="cancel"]';
+    }
+    else if (d.lv === "apply" && lvSel) return void sendLevel(lvSel);
+    else if (d.lv === "send") { if (lvSel === "high" && lvConfirm && performance.now() - lvStep >= LV_STEP_MS) sendLevel("high"); return; }
+    else if (d.lv === "undo") { if (lvReq) sendLevel(lvReq, true); return; }
+  }
+  drawLevel(to);
+});
+document.addEventListener("mouseover", e => {
+  const inside = !!(e.target && e.target.closest && e.target.closest("#lv"));
+  if (!inside) lvQuiet = false;
+  if (inside) { clearTimeout(lvTimer); lvTimer = 0; if (!lvOpen && !lvQuiet && S) { lvOpen = true; drawLevel(); } }
+  else if (lvOpen && !lvPin && !lvTimer) lvTimer = setTimeout(() => { lvTimer = 0; if (lvOpen && !lvPin && !lvBusy) { lvClose(); drawLevel(); } }, 300);
+});
+document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); lvQuiet = true; drawLevel('[data-lv="open"]'); } });
+document.addEventListener("focusin", e => { lvIn = !!(e.target && e.target.closest && e.target.closest("#lv")); });
 
 // How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.
 const two = n => String(n).padStart(2, "0");
