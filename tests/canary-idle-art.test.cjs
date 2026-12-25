@@ -54,7 +54,7 @@ test("the list holds the cup and 23 more, each in a group of its own with a part
     assert.match(art, /<(?:path|circle) class="hi[ "]/, "a part in the yellow of the page");
     assert.doesNotMatch(art, /<svg|fill=|stroke=|<text|[^\x20-\x7e]/, "lines alone, in the colours of the style sheet");
     // A style holds only what a movement of the style sheet asks for: its centre, angle, way and time.
-    for (const [, style] of art.matchAll(/ style="([^"]*)"/g)) for (const d of style.split(";").filter(Boolean)) assert.match(d, /^(--[oabdwsxye]|animation-delay|animation-duration):[^:]+$/, d);
+    for (const [, style] of art.matchAll(/ style="([^"]*)"/g)) for (const d of style.split(";").filter(Boolean)) assert.match(d, /^(--[oabdwsxyer]|animation-delay|animation-duration):[^:]+$/, d);
     for (const tag of art.match(/<[a-z]+ /g)) assert.ok(["<path ", "<circle ", "<rect ", "<g "].includes(tag), tag);
     assert.strictEqual((art.match(/<g /g) || []).length, (art.match(/<\/g>/g) || []).length, "every group closes");
   }
@@ -119,6 +119,9 @@ test("every part that moves names a movement of the style sheet, and none of it 
   for (const name of new Set(css.match(/animation(?:-name)?: art-[a-z]+/g).map(a => a.split(" ")[1]))) assert.ok(css.includes(`@keyframes ${name} {`), `${name} has its frames`);
   assert.ok(css.includes(".art [class] { transform-origin: var(--o, 32px 32px); }"), "a part turns about the centre its style names");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.art \*[^{]*\{ animation: none !important; \}/);
+  // Still, the runner stands in a stride: each leg and arm holds its own angle without the swing.
+  assert.ok(css.includes("svg.art .thigh, svg.art .arm { transform: rotate(var(--r)); }"));
+  assert.deepStrictEqual([...html.matchAll(/<g class="(thigh|arm)" style="[^"]*--r:(-?\d+)deg"/g)].map(m => m[1] + m[2]), ["thigh-34", "thigh26", "arm30", "arm-34"]);
   // The drawings loop, so a redraw puts each of them back in phase with the page, as the page's other loops.
   assert.match(html, /function inPhase\(\) \{ if \(app\.getAnimations\) for \(const a of app\.getAnimations\(\{ subtree: true \}\)\)/);
   // A drawing that is new on the ticket draws its lines once: the redraws of its minute do not draw them again.
