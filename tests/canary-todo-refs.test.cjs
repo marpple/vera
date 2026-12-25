@@ -130,9 +130,9 @@ test("Stable keeps them after the title", async () => {
 });
 
 // It changes the line that draws a to-do, which question-card and explain-option change before it, and the line of the send
-// key, which stands beside one of worker-actions: it applies from there on.
-test("the experiment applies after worker-actions and each later one, and is in the profile after them", t => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME), from = others.indexOf("worker-actions");
+// key, which stands beside one of worker-actions: it applies from there on. What stands after it in the profile builds on it.
+test("the experiment applies after worker-actions and each one up to its place in the profile", t => {
+  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.slice(0, features.indexOf(NAME)), from = others.indexOf("worker-actions");
   assert.ok(features.indexOf(NAME) > features.indexOf("worker-actions") && from >= 0);
   const apply = names => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));

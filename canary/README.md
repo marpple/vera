@@ -14,6 +14,8 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 `code-bar` makes the dashboard's overall progress the bar code on the lower edge of the header's ticket, lit as far as the work went, in place of the slanted bar under it.
 
 `todo-refs` moves a to-do's pull request and walkthrough links out of its title into its stub, under the id and the kind, in the boxes the items of the work flow carry them in. Its title does not repeat the id, and every to-do has one look, none lit for standing first. The stub says by its colour what the to-do asks for: red for a problem, yellow for an approval, blue for a question, grey for a task of your own. The options stand in the frame of the field you write in, the box of each letter is a line that fills under the pointer (green for the one that approves, yellow for the hub's choice, a dashed grey for the one that asks to explain), and the field names its key as ⌘ + ↵.
+`todo-options` lets no to-do offer one button alone. Beside the approval of a walkthrough or a merge, and beside "done" on a task of your own, stand a button that says not yet, one that asks the hub to explain, and a field for your own words. None of the three approves anything.
+`page-marks` tidies signs on both pages: two corners on what opens a session, log lines as cards, an icon for the work flow, and a walkthrough page whose last section and narrow layout line up.
 
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.

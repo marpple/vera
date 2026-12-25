@@ -1202,6 +1202,11 @@ function walkRequest(req, res) {
 // for a decision, that they ask the hub to explain it again (explain).
 const ANSWERS = path.join(HUB, "answers");
 const KINDS = ["decision", "walk", "merge", "need", "blocked", "update"];
+// A note on a to-do that has an approval or "done": they say not yet (option "no"), ask the hub to explain it (explain), or
+// write their own words (text). Its ref is "<kind>:<ref>" of that to-do. It is a kind of its own so that nothing that reads
+// a walk, a merge or a need as the approval it is can take a note for one.
+KINDS.push("note");
+const noted = ref => /^(walk|merge|need):([\s\S]+)$/.exec(ref) || [];
 const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
 const needsOf = s => (Array.isArray(s.needs) ? s.needs : typeof s.needs === "string" && s.needs ? [s.needs] : [])
   .map(n => typeof n === "string" ? n : n && n.text).filter(n => typeof n === "string" && n);
@@ -1233,6 +1238,7 @@ const levelOf = s => LEVELS.includes(s.autonomy) ? s.autonomy : "low";
 KINDS.push("level");
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
+  if (kind === "note") { const [, about, to] = noted(ref); return about ? todoFor(s, about, to) : null; } // open as long as the to-do it is about
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
   if (kind === "level") return LEVELS.includes(ref) && ref !== level ? {} : null;
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
@@ -1405,6 +1411,9 @@ function answerRequest(req, res) {
       const t = todoFor(s, b.kind, b.ref);
       if (!t) return end(409, { why: "gone" });
       const open = openAnswers(s);
+      // A to-do holds one answer at a time, its approval or a note on it: the other waits until the hub handled this one.
+      const twin = b.kind === "note" ? noted(b.ref).slice(1) : ["note", `${b.kind}:${b.ref}`];
+      if (open.some(a => !a.stale && a.kind === twin[0] && a.ref === twin[1])) return end(409, { why: "sent" });
       // They take back the level they asked for, before the hub read it: the answer goes, and the hub hears nothing of it.
       if (b.kind === "level" && b.cancel === true) {
         const out = open.find(a => a.kind === "level" && a.ref === b.ref);
@@ -1429,6 +1438,11 @@ function answerRequest(req, res) {
         else if (text) a.text = text;
         else return end(400);
         if (b.ref === "PLAN") { if (b.plan !== planOf(s)) return end(409, { why: "changed" }); a.plan = b.plan; } // the plan the page showed is the one state.js holds now
+      } else if (b.kind === "note") {
+        if (b.explain === true) a.explain = true;
+        else if (b.option === "no") a.option = "no";
+        else if (text) a.text = text;
+        else return end(400);
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
         a.text = text;
