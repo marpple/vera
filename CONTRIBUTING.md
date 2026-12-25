@@ -11,7 +11,7 @@ Write issues, pull requests, commits, and review comments in English.
 | 1. Issue | Open an [issue](https://github.com/marpple/vera/issues/new/choose) for the problem or the proposal | Every required field of the form is filled |
 | 2. Branch | Branch from `origin/main`, or from your fork | One concern per pull request |
 | 3. Change and test | Make the change and run `node --test` | Every test passes |
-| 4. Pull request | Open it with the template filled | The `test (macos, 22)`, `test (macos, 26)`, and `sandbox` checks pass |
+| 4. Pull request | Open it with the template filled | The `test` and `sandbox` checks pass |
 | 5. Review | Ask for one when the change is risky or you want a second reader | Every review conversation is resolved |
 | 6. Merge | A maintainer squash-merges it | The branch is up to date with `main` |
 
@@ -41,7 +41,7 @@ Before editing, use [Maintaining Stable and Canary](docs/maintaining-channels.md
 node --test
 ```
 
-- There is no build step. CI runs the same command on macOS with Node 22 and Node 26, and both checks are required. No check runs on Linux.
+- There is no build step. CI runs the same command on macOS with Node 22 and Node 26, each in two halves at the same time, and the required check `test` passes when all four passed. No test runs on Linux.
 - Many tests read the instruction text itself. When you reword a sentence a test quotes, change the test in the same pull request.
 - A change to a file under `skills/` or `hooks/` also needs a run of a real hub in the sandbox repo, written up under `### Sandbox run` in the pull request; the `sandbox` check waits for it. A release, a promotion, and a change to one of the five points in [AGENTS.md](AGENTS.md#check) run before they merge. Any other change may put the run off to the next release with the line `Run at release: <reason>` in that part. The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in.
 - For changes to `canary/skills/`, `canary/hooks/` or `canary/.claude-plugin/plugin.json`, run the packaged preview separately and report it under `### Canary sandbox run` with the same format and the same rule for putting it off. A change to both runtimes needs both sections, including for releases.

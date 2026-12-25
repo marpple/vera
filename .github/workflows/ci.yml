@@ -8,12 +8,17 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request ends the run of the push before it: the macOS runners are few. A run on main has a
+# group of its own, so it is never ended.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
-  test:
-    # The suite runs on macOS alone, where the developers work, and the main ruleset requires both jobs: test (macos, 22)
-    # and test (macos, 26). A job's name is the context the ruleset names, so a change here needs the same change in
-    # .github/rulesets/main.json and in the GitHub settings.
-    name: test (macos, ${{ matrix.node }})
+  suite:
+    # The suite runs on macOS alone, where the developers work. Each Node runs it in two halves at the same time,
+    # because a macOS runner runs two test files at once and the whole suite took about 8 minutes on one.
+    name: suite (macos, ${{ matrix.node }}, ${{ matrix.half }}/2)
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -21,6 +26,7 @@ jobs:
         # The oldest release line Node.js still maintains, which is the oldest the README allows (MIN_NODE in
         # skills/hub/scripts/preflight.cjs says when it moves), and the newest LTS line.
         node: ["22", "26"]
+        half: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,4 +34,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - run: node --test
+      - run: node --test --test-shard=${{ matrix.half }}/2
+
+  test:
+    # The main ruleset requires this check by its name, test: it passes only when every job of the suite passed, so the
+    # matrix above can change without a change to the ruleset. It runs no test and needs no macOS runner.
+    name: test
+    if: always()
+    needs: suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$SUITE" = success
+        env:
+          SUITE: ${{ needs.suite.result }}

@@ -10,7 +10,7 @@ Vera ships the hub skill for Claude Code and Codex as the stable plugin and a se
 
 ## Check
 
-- Run `node --test` from the repo root before you push. CI runs the same command on macOS, where the developers work, with Node 22 (the oldest `README.md` allows) and Node 26, and there is no build step. Both checks are required, and no check runs on Linux.
+- Run `node --test` from the repo root before you push. CI runs the same command on macOS, where the developers work, with Node 22 (the oldest `README.md` allows) and Node 26, each in two halves at the same time (`node --test --test-shard`), and there is no build step. The required check, `test`, passes when all four passed. No test runs on Linux.
 - The oldest Node Vera supports is the oldest release line Node.js still maintains, and CI's other version is the newest LTS line. `MIN_NODE` in `skills/hub/scripts/preflight.cjs` holds the number and says when it moves; `tests/agents-md.test.cjs` fails until every place that repeats it follows.
 - Many tests read the instruction text itself (`tests/skill-text.test.cjs`, `tests/readme.test.cjs`). When you reword a sentence a test quotes, change the test in the same commit and say why in the PR.
 - `tests/size-budget.test.cjs` holds a ceiling for the bytes of `skills/hub/SKILL.md` and of the largest reference, for the characters of the longest line, and for the number of lines over 1,500 characters in them. A pull request that adds text there moves it to a reference, puts a new sentence in a paragraph or bullet of its own in place of the end of a long line, or raises the number in the same pull request with the reason under `## What`. It is a ceiling and not a ratchet: a pull request that only cuts never edits a number.
@@ -59,7 +59,7 @@ The steps a person follows are in `CONTRIBUTING.md`. These are the rules, and Gi
 - **An issue first.** A bug, a wrong instruction, or a check that fails on `main` gets an issue from the bug form in `.github/ISSUE_TEMPLATE/` before the fix, and a new behaviour gets one from the feature form before the work. A change that needs no explaining, such as a typo, may go straight to a pull request that says so under its issue heading.
 - **A security problem is never a public issue.** Follow `SECURITY.md`.
 - **`main` takes no direct push.** Every change reaches it through a pull request from a branch.
-- **A pull request merges by squash only**, with `test (macos, 22)`, `test (macos, 26)`, and `sandbox` green, the branch up to date with `main`, and every review conversation resolved. Nobody bypasses this, admins included.
+- **A pull request merges by squash only**, with `test` and `sandbox` green, the branch up to date with `main`, and every review conversation resolved. Nobody bypasses this, admins included.
 - **An approval is not required to merge.** Ask for a review when the change is risky or you want a second reader, and resolve what the reviewer raises before the merge.
 - **As an agent, never approve a pull request, and never merge one unless the developer asks you to in this conversation.** When a rule blocks a merge, say which one and stop: do not use `--admin`, change the ruleset, or push to `main` another way.
 - **Only a maintainer merges**: an MCO developer with write access. Anyone else opens a pull request from a fork.

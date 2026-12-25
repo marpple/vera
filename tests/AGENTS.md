@@ -88,7 +88,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 node --test
 ```
 
-Every test must pass on Node 22 and on Node 26, on macOS: those are the checks a merge needs, and CI runs on no other system. To run one file: `node --test tests/<name>.test.cjs`.
+Every test must pass on Node 22 and on Node 26, on macOS: that is what the check a merge needs, `test`, stands for, and CI runs the tests on no other system. CI runs the files in two halves, so a test must not need a file of the other half to have run. To run one file: `node --test tests/<name>.test.cjs`.
 
 ### Common Patterns
 

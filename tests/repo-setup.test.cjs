@@ -56,12 +56,17 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   assert.strictEqual(checks.strict_required_status_checks_policy, true);
   const agents = read("AGENTS.md");
   const ci = read(".github/workflows/ci.yml");
-  // A job's name is the context. The suite runs on macOS alone, and each of its jobs is required.
-  assert.ok(ci.includes("name: test (macos, ${{ matrix.node }})\n    runs-on: macos-latest\n"), "ci.yml runs on macOS and names a job by its Node");
-  assert.doesNotMatch(ci, /ubuntu|windows/, "ci.yml runs on no other system");
-  const nodes = [...ci.match(/node: \[([^\]]+)\]/)[1].matchAll(/"(\d+)"/g)].map((m) => `test (macos, ${m[1]})`);
-  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), [...nodes, "sandbox"], "the required checks are the jobs of the CI matrix and sandbox");
-  for (const name of [...nodes, "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
+  // The suite runs on macOS alone, in a matrix. The one job the ruleset names passes only when every job of the matrix did:
+  // it runs whatever became of them, and reads their result.
+  const [suite, gate] = ci.slice(ci.indexOf("\njobs:\n")).split("\n  test:\n");
+  assert.match(suite, /^  suite:\n/m);
+  assert.deepStrictEqual([...suite.matchAll(/runs-on: (.+)/g)].map((m) => m[1]), ["macos-latest"], "the suite runs on macOS and on no other system");
+  assert.match(suite, /^        half: \[1, 2\]$/m);
+  assert.ok(suite.includes("- run: node --test --test-shard=${{ matrix.half }}/2\n"), "each job of the suite runs its half of the files");
+  for (const line of ["    name: test", "    if: always()", "    needs: suite", '      - run: test "$SUITE" = success', "          SUITE: ${{ needs.suite.result }}"]) assert.ok(gate.split("\n").includes(line), `the test job has no line: ${line}`);
+  assert.match(ci, /^concurrency:\n  group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n  cancel-in-progress: true$/m, "a new push ends the run before it, and a run on main stands alone");
+  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), ["test", "sandbox"], "the required checks are test and sandbox");
+  for (const name of ["test", "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
 });
 
 // The sandbox check holds a change to the hub until a real hub ran it (#137). It runs on pull_request with a read-only
@@ -103,9 +108,9 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "so a change pushed after the run needs a new run", "A passing `node --test` is not this step.",
     "Without access to the sandbox repo, a contributor says so in that part, and a maintainer runs the hub and fills it in."])
     assert.ok(check.includes(needle), `AGENTS.md, "Check", does not say: ${needle}`);
-  assert.ok(agents.includes("with `test (macos, 22)`, `test (macos, 26)`, and `sandbox` green"), "AGENTS.md does not merge on the sandbox check");
+  assert.ok(agents.includes("with `test` and `sandbox` green"), "AGENTS.md does not merge on the sandbox check");
   const contributing = read("CONTRIBUTING.md");
-  assert.ok(contributing.includes("| 4. Pull request | Open it with the template filled | The `test (macos, 22)`, `test (macos, 26)`, and `sandbox` checks pass |"));
+  assert.ok(contributing.includes("| 4. Pull request | Open it with the template filled | The `test` and `sandbox` checks pass |"));
   assert.ok(contributing.includes("The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in."));
   const guide = read("tests/AGENTS.md");
   const section = guide.slice(guide.indexOf("### Trying a change in a real hub"));

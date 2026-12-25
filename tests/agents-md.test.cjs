@@ -23,7 +23,7 @@ test("every repo path AGENTS.md names exists", () => {
 test("AGENTS.md names the check command and the Node versions CI uses", () => {
   const ci = fs.readFileSync(path.join(root, ".github", "workflows", "ci.yml"), "utf8");
   const runs = [...ci.matchAll(/- run: (.+)/g)].map(m => m[1].trim());
-  assert.deepStrictEqual(runs, ["node --test"], "ci.yml runs one command; AGENTS.md says which");
+  assert.deepStrictEqual(runs, ["node --test --test-shard=${{ matrix.half }}/2", 'test "$SUITE" = success'], "ci.yml runs one command on the repo, in halves, and one that reads how the halves ended; AGENTS.md says which");
   assert.ok(agents.includes("`node --test`"), "AGENTS.md names node --test");
   const matrix = ci.match(/node: \[([^\]]+)\]/);
   assert.ok(matrix && ci.includes("node-version: ${{ matrix.node }}"), "ci.yml runs a matrix of Node versions");
@@ -47,13 +47,13 @@ test("every place that names the oldest supported Node names the one preflight.c
   const newest = Math.max(...nodes);
   const places = [
     ["README.md", `- \`node\` ${min} or newer`],
-    ["AGENTS.md", `with Node ${min} (the oldest \`README.md\` allows) and Node ${newest}`],
-    ["CONTRIBUTING.md", `on macOS with Node ${min} and Node ${newest}`],
+    ["AGENTS.md", `with Node ${min} (the oldest \`README.md\` allows) and Node ${newest}, each in two halves`],
+    ["CONTRIBUTING.md", `on macOS with Node ${min} and Node ${newest}, each in two halves`],
     ["skills/AGENTS.md", `run on Node ${min}, the oldest the preflight allows.`],
     ["skills/AGENTS.md", `- Node ${min} or newer, \`git\``],
     ["tests/AGENTS.md", `Every test must pass on Node ${min} and on Node ${newest}, on macOS`],
     ["tests/AGENTS.md", `- Node ${min} or newer and \`git\``],
-    [".github/AGENTS.md", `on macOS with Node ${min} and ${newest}`],
+    [".github/AGENTS.md", `on macOS with Node ${min} and ${newest}, each in two halves`],
   ];
   for (const [file, says] of places) assert.ok(read(...file.split("/")).includes(says), `${file} does not say: ${says}`);
   // No guide still names an older line as one a script or a test runs on.
