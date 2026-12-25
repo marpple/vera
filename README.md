@@ -37,7 +37,7 @@ For one small PR all of it is overhead, which is why the hub offers to do that w
 
 - One place to run workers: the [Orca](https://orca.dev) app with its `orca` CLI and its `orchestration` skill, or the [Claude desktop app](https://claude.ai/download) (Code tab)
 - `git` 2.38 or newer
-- `gh`, logged in to an account with access to your repo; its other accounts and hosts do not matter
+- `gh`, logged in to an account with access to your repo. It need not be gh's active account ([below](#another-gh-account)), and its other accounts and hosts do not matter
 - `node` 18 or newer
 
 The skill installs nothing. It checks these itself before a hub starts, with one command you can also run in your repo's folder:
@@ -47,6 +47,14 @@ node <skill folder>/scripts/preflight.cjs
 ```
 
 It prints one `missing:` line per problem. A missing `orchestration` skill comes with the command that installs it: `orca skills install --skill orchestration`. In the Claude desktop app the hub adds `--runtime claude-app`, which checks the app instead of Orca.
+
+#### Another gh account
+
+With several accounts logged in to `gh`, the active one may not be the one that can see your repo. The hub does not switch it. It tells you that the active account has no access, asks which of the accounts `gh auth status` lists to use, and records that login as `ghUser` in its `state.js`: the login, never a token. The check takes the same login as `--gh-user <login>`, which needs `gh` 2.40 or newer.
+
+From then on the dashboard's sync, the check before a merge, the hub's own `gh` commands, and its workers' all ask GitHub as that account, and every other session on the machine keeps the active one. A resumed hub goes on with the same account. To change it while a hub runs, tell the hub or edit `ghUser` in `state.js`: the sync reads it in its next cycle, with no restart.
+
+Two limits: at Medium and High, a worker of a hub with `ghUser` is asked for permission for each `gh` command, because the command starts with the account's token; and a repo on a host other than github.com is written `HOST/OWNER/NAME` in `state.js`.
 
 Optional: with [Plannotator](https://github.com/backnotprop/plannotator) installed, the hub asks once, at its start, whether to open everything that needs your approval there: the scope and the stages of a large project, the spec, the work plan, each walkthrough, each merge, and at the Very low level each change before its commit. Each opens as a page you approve or annotate line by line, and in Orca your decision there reaches the hub by itself, except for the stages and the spec, where you also answer in the chat. You can answer in the chat all the same, and change the choice at any time. Without Plannotator, or when you choose the chat, you approve in the chat or, while the live sync runs, with the buttons on the dashboard and the walkthrough page. When Plannotator is missing, the hub asks once whether to install it, at every level but High, where nothing waits for your approval: on your yes it runs Plannotator's installer with `--minimal`, which puts the binary into `~/.local/bin` and adds no hook, skill, or setting to any agent, and on a no you approve in the chat or with those buttons instead.
 
@@ -128,13 +136,99 @@ Every PR passes the same eight checkpoints, and the dashboard ticks each one off
 
 Both pictures show the default level, Low. At Very low each commit of a worker also waits for your approval. At Medium and High the hub approves the walkthrough itself, and at High it also merges: see [Autonomy levels](#autonomy-levels).
 
-Each walkthrough is one page of six sections: what to look at first, the promises with the tests that prove them, the execution flow, the code explained in chapters, the review and the risks, and the questions you asked. At Low the hub explains it before the PR opens, and you approve it or ask, on the page or in the hub chat, until it is clear.
+Each walkthrough is one page of six sections: what to look at first, the promises with the tests that prove them, the execution flow, the code explained in chapters, the review and the risks, and the questions you asked. At Low the hub explains it before the PR opens. Below High, while the live sync runs, you ask about a line, request a change, or approve on the page itself, and the hub's answers appear on the same page; the hub chat takes the same questions and the approval at any time.
 
-![A PR walkthrough shown one section at a time, from what to look at first to Q&A](docs/walkthrough.gif)
+The pictures show the page as most people keep it, in a narrow pane beside the hub's chat, one section each:
 
-The dashboard opens in an Orca tab, or in the Claude desktop app's browser pane, and reads the hub's state again every few seconds. From the top, it shows what you need to do now, most blocking first; how many PRs sit at each stage; the lanes of PRs, with what each worker is doing right now; and one box per checkpoint for every PR, where the review and walkthrough boxes open the PR's walkthrough and the PR-open box opens the PR. While the live sync runs, a to-do carries its answers as buttons: a click is your answer to the hub, a merge approval included. A decision about an irreversible data change, spending money, or secrets and permission scopes is still answered in the chat.
+<table>
+<tr>
+<td width="50%" valign="top">
 
-![The Vera hub dashboard with to-dos, the stage strip, the lanes, and the checkpoint table](docs/dashboard.png)
+**1 · Look first**
+
+![The top of a PR walkthrough: the item A3, why it exists and what is true after it, its round, files and lines, the buttons Ask, Request changes, and Approve - open the PR, and the one thing left for you to judge](docs/walkthrough-look.png)
+
+</td>
+<td width="50%" valign="top">
+
+**2 · Promises and proof**
+
+![Three promises of the spec, each with the test that proves it and whether that test failed when the code was broken, then the full check on the final head](docs/walkthrough-proof.png)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**3 · Flow**
+
+![The execution flow as three numbered steps through two files, each with the chapter that explains it, and an edge case handled elsewhere](docs/walkthrough-flow.png)
+
+</td>
+<td width="50%" valign="top">
+
+**4 · The code, explained**
+
+![Why the code is built this way, then the first of two chapters with its excerpt and a numbered comment on one line, and the list of all three changed files](docs/walkthrough-code.png)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**5 · Review and risks**
+
+![The review rounds with their findings, the risky area and its guard, and one follow-up for later](docs/walkthrough-review.png)
+
+</td>
+<td width="50%" valign="top">
+
+**6 · Q&A**
+
+![One question that was asked, with its answer and the rule it rests on, and the button Ask about this PR](docs/walkthrough-qa.png)
+
+</td>
+</tr>
+</table>
+
+The dashboard opens in an Orca tab, or in the Claude desktop app's browser pane, and reads the hub's state again every few seconds. From the top, it shows a header with the share of steps done, the PRs merged, the autonomy level, and the branch the hub merges into; what you need to do now, most blocking first; how many PRs sit at each stage; what each worker is doing right now, green while it works, yellow while it waits, and gray while it stands still, with **Open session** to bring that worker's session up; the lanes of PRs, one card per PR; and one box per checkpoint for every PR, where the review and walkthrough boxes open the PR's walkthrough and the PR-open box opens the PR. While the live sync runs, a to-do carries its answers as buttons, for the work plan, a decision, a walkthrough, and a merge alike: a click is your answer to the hub, and a decision also takes an answer in your own words. The page shows the answer as sent, and says why when the hub could not take it. A decision about an irreversible data change, spending money, or secrets and permission scopes is still answered in the chat.
+
+One dashboard, at 40% of its steps, from top to bottom at the same narrow width:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**The header and your to-dos**
+
+![The header with 40% of the steps done, no PR merged yet, the autonomy level Low and the branch main, then three to-dos with their buttons: a decision with two options and a box for an answer in your own words, a walkthrough to approve, and a merge to approve](docs/dashboard.png)
+
+</td>
+<td width="50%" valign="top">
+
+**Where the PRs stand, and the workers**
+
+![The hub's summary, the count of PRs at each of seven stages with their ids, and three workers: one green and running the tests, two yellow and waiting for you, each with an Open session button](docs/dashboard-status.png)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**The lanes**
+
+![Four PR cards in three lanes: A1 waits for the merge approval, A2 is at work and stacked on A1, A3 waits for its walkthrough, and A4 starts after A3 merges](docs/dashboard-flow.png)
+
+</td>
+<td width="50%" valign="top">
+
+**The checkpoints**
+
+![The checkpoint table: one row per PR and one column for each of the eight checkpoints, ticked up to where each PR stands](docs/dashboard-steps.png)
+
+</td>
+</tr>
+</table>
 
 When something new lands on that to-do list, such as a walkthrough to approve, a merge to approve, a decision, or a worker's permission prompt, the hub's message about it starts with a line such as "Waiting for you: N1 walkthrough approval". Orca shows a notification when the hub's turn ends, with the start of that message as its text, and a click on it opens Orca. The hub shows no notification of its own, so each one comes from the app the hub runs in.
 
@@ -198,6 +292,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 - **In Codex, the hub says a command ran inside the sandbox.** Orca and GitHub do not answer in there. Allow the hub's request to run it outside, or start the hub in a session whose settings let `orca`, `gh`, and `git` run outside the sandbox.
 - **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet. It may be asking you something, and their messages wait until you answer; or it may still be busy with other work.
 - **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume (`<hub>` is the hub folder, as in [Language](#language)).
+- **The dashboard says that a gh account cannot see the repo.** gh's active account is not the one with access, or the one the hub uses lost it. Tell the hub which of the accounts `gh auth status` lists to use: it records that login as `ghUser` in `state.js` and does not switch gh ([Another gh account](#another-gh-account)).
 - **A worker waits at a permission prompt.** It comes first, in red, under **Working now** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
 - **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): it resumes on the new version.
 - **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.

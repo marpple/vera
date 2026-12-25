@@ -1,12 +1,17 @@
 "use strict";
 // Makes the images README.md shows, from the hub's own templates and one sample feature, "Saved searches":
-//   docs/dashboard.gif    the dashboard as the feature moves from its first workers to its last merge
-//   docs/dashboard.png    the dashboard with three kinds of to-do at once: a decision, a walkthrough, and a merge
-//   docs/walkthrough.gif  the six sections of one PR walkthrough
-//   docs/hub-flow.png     who does what: you, the hub, and the workers
-//   docs/checkpoints.png  the eight checkpoints every PR passes
+//   docs/dashboard.gif         the dashboard as the feature moves from its first workers to its last merge
+//   docs/dashboard.png         the top of the dashboard with three kinds of to-do at once: a decision, a walkthrough, and a merge
+//   docs/dashboard-status.png  the same dashboard further down: the PRs at each stage, and what each worker does
+//   docs/dashboard-flow.png    its lanes of PR cards
+//   docs/dashboard-steps.png   its checkpoint table
+//   docs/walkthrough-*.png     the six sections of one PR walkthrough, one picture each: look, proof, flow, code, review, qa
+//   docs/hub-flow.png          who does what: you, the hub, and the workers
+//   docs/checkpoints.png       the eight checkpoints every PR passes
+// The pages are drawn `W` CSS pixels wide, the width of a pane beside the agent's chat, where most people keep them: a part
+// of a page per picture, so that README.md can set them side by side.
 // Run `node docs/render.cjs` after a change that a user would see in dashboard.html or walkthrough.html, or in what the
-// diagrams draw (SKILL.md's autonomy levels, references/review.md), and commit the images. It replaces the five only
+// diagrams draw (SKILL.md's autonomy levels, references/review.md), and commit the images. It replaces them only
 // when all of them were made. It needs Google Chrome or Chromium (set CHROME to its path when it is not found) and
 // ImageMagick (`magick` or `convert`). The pages use the system's own fonts, so the images differ a little from one
 // machine to the next. A Chromium installed as a snap cannot read the system temp folder: set TMPDIR to a folder in your home.
@@ -14,13 +19,16 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 
 const ROOT = path.join(__dirname, "..");
 const TEMPLATES = path.join(ROOT, "skills", "hub", "templates");
 const DOCS = __dirname;
-const IMAGES = ["dashboard.gif", "dashboard.png", "walkthrough.gif", "hub-flow.png", "checkpoints.png"];
+const WALK_PARTS = ["look", "proof", "flow", "code", "review", "qa"]; // the walkthrough's six sections, in the page's order
+const IMAGES = ["dashboard.gif", "dashboard.png", "dashboard-status.png", "dashboard-flow.png", "dashboard-steps.png",
+  ...WALK_PARTS.map(p => `walkthrough-${p}.png`), "hub-flow.png", "checkpoints.png"];
+const W = 640; // CSS pixels: the width of the pages in every picture
 
 const onPath = names => names.find(n => { try { execFileSync("which", [n], { stdio: "ignore" }); return true; } catch { return false; } });
 const CHROME = process.env.CHROME
@@ -33,7 +41,7 @@ if (!MAGICK) throw new Error("ImageMagick not found: install it so that `magick`
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), "vera-docs-"));
 const HUB = path.join(WORK, "hub");
 const FRAMES_DIR = path.join(WORK, "frames");
-const OUT = path.join(WORK, "out"); // the five images, copied into docs/ only when all of them were made
+const OUT = path.join(WORK, "out"); // the images, copied into docs/ only when all of them were made
 // Remove the temp folder however the run ends, including a throw before the first image.
 process.on("exit", () => fs.rmSync(WORK, { recursive: true, force: true, maxRetries: 3 }));
 
@@ -212,7 +220,7 @@ const PHASE = literal("phases", "the `en` phases list");   // the eight checkpoi
 const ST = literal("st", "the `en` status labels");          // the status in the band of each card
 need(PHASE.length === 8 || null, "eight phases");
 const BG = need(TOKENS.match(/--bg: (#[0-9a-f]{6});/), "a --bg colour")[1];
-need(DASH.includes('<div class="tablewrap">') || null, 'the <div class="tablewrap"> of the checkpoint table, where the still ends');
+need(DASH.includes('<div class="tablewrap">') || null, 'the <div class="tablewrap"> of the checkpoint table, which a still of its own shows');
 const page = (css, body, script = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <style>${TOKENS}
 * { box-sizing: border-box; }
@@ -347,45 +355,66 @@ svg.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.8" stro
   + '<text x="' + (xb + 14) + '" y="' + (y1 + 18) + '">Changes requested: the worker fixes them, and the review runs again</text>';
 </script>`);
 
-// Run: dashboard frames, the still, the walkthrough's sections, the diagrams. All five go to OUT first.
+// Run: dashboard frames, the stills, the walkthrough's sections, the diagrams. All of them go to OUT first.
 // A copy of a hub's page with rules of its own, for a picture that leaves a part out.
 function styled(name, css) {
   const file = path.join(HUB, `styled-${name}`);
   fs.writeFileSync(file, fs.readFileSync(path.join(HUB, name), "utf8").replace("</style>", `${css}\n</style>`));
   return file;
 }
-function showDashboard(frame, out, extraCss = "") {
+// The sync a page asks, stood in for: a walkthrough shows its buttons (ask, request changes, approve) only when the sync
+// answers its POST /walk, and a page opened from a file never reaches one otherwise. It answers every request as the sync
+// answers "read" for a walkthrough that waits at Low with nothing sent yet (templates/sync.cjs), and ends with this run.
+function standIn() {
+  const portFile = path.join(WORK, "port");
+  const child = spawn(process.execPath, ["-e", `const s = require("node:http").createServer((q, r) => { q.resume(); r.writeHead(200, { "access-control-allow-origin": "null", "cache-control": "no-store", connection: "close", "content-type": "application/json" }).end(JSON.stringify({ mail: [], canOpen: false, ready: true, level: "low" })); });
+s.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(process.argv[1], String(s.address().port)));`, portFile], { stdio: "ignore" });
+  child.unref(); // this run ends without waiting for it
+  process.on("exit", () => child.kill());
+  for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  if (!fs.existsSync(portFile)) throw new Error("the stand-in for the sync did not start");
+  return { port: Number(fs.readFileSync(portFile, "utf8")), token: "0".repeat(32) };
+}
+function showDashboard(frame, out, { css = "", scale = 1, walk = { port: 4321, token: "0".repeat(32) } } = {}) {
   write("state.js", "HUB_STATE", base({ updatedAt: `2026-11-13 ${frame.at}`, ...frame.s }));
   const workers = Object.fromEntries(Object.entries(frame.live || {}).map(([id, v]) => [id, { at: iso(1), state: "working", ...v }]));
   const prs = Object.fromEntries(Object.entries(frame.prs || {}).map(([id, v]) => [id, { pr: pr[id], ...v }]));
   const at = { port: 4321, token: "0".repeat(32) }; // a running sync: a worker's row shows "Open session", and the to-dos their buttons
-  write("live.js", "HUB_LIVE", { at: iso(0.5), stateAt: iso(1), workers, prs, hub: { count: 0, items: {} }, focus: at, walk: at, answers: [], walkReady: ["A1", "A3"] });
-  shot(styled("dashboard.html", extraCss), out, { w: 1280, h: 2600 });
+  write("live.js", "HUB_LIVE", { at: iso(0.5), stateAt: iso(1), workers, prs, hub: { count: 0, items: {} }, focus: at, walk, answers: [], walkReady: ["A1", "A3"] });
+  if (out) shot(styled("dashboard.html", css), out, { w: W, h: 3200, scale });
 }
 const frame = name => path.join(FRAMES_DIR, name);
 const gif = (frames, out, delay) => magick(["-delay", String(delay), "-loop", "0", ...frames.slice(0, -1), "-delay", "450", frames[frames.length - 1],
   "+dither", "-colors", "96", "-layers", "OptimizePlus", out]);
-const fit = (src, h, out) => magick([src, "-crop", `1280x${h}+0+0`, "+repage", "-resize", "960x", out]);
+const fit = (src, h, out) => magick([src, "-crop", `${W}x${h}+0+0`, "+repage", out]);
 const trim = (src, out) => magick([src, "-fuzz", "1%", "-trim", "+repage", "-bordercolor", BG, "-border", "40", "-strip", out]);
+// A part of a page, at twice the size for a sharp picture: the empty rest of the tall window is cut off, and the width stays W.
+const part = (src, out) => magick([src, "-fuzz", "1%", "-trim", "+repage", "-background", BG, "-gravity", "north", "-extent", `${2 * W}x`, "-bordercolor", BG, "-border", "0x24", "-strip", out]);
 
 const out = name => path.join(OUT, name);
 for (const dir of [path.join(HUB, "walkthroughs"), FRAMES_DIR, OUT]) fs.mkdirSync(dir, { recursive: true });
 for (const f of ["dashboard.html", "walkthrough.html", "highlight.min.js"]) fs.copyFileSync(path.join(TEMPLATES, f), path.join(HUB, f));
 
-FRAMES.forEach((f, i) => { showDashboard(f, frame(`dash-${i}.png`)); fit(frame(`dash-${i}.png`), 1080, frame(`dash-${i}-s.png`)); });
+FRAMES.forEach((f, i) => { showDashboard(f, frame(`dash-${i}.png`)); fit(frame(`dash-${i}.png`), 1040, frame(`dash-${i}-s.png`)); });
 gif(FRAMES.map((_, i) => frame(`dash-${i}-s.png`)), out("dashboard.gif"), 260);
-showDashboard(STILL, frame("still.png"), ".sec:has(.tablewrap) ~ .sec { display: none; }"); // the still ends at the checkpoint table
-magick([frame("still.png"), "-fuzz", "1%", "-trim", "+repage", "-background", BG, "-gravity", "north", "-extent", "1280x", "-bordercolor", BG, "-border", "0x24", "-strip", out("dashboard.png")]);
+// The still, one part of the page per picture: everything else in <main> is hidden.
+const only = keep => `#app > :not(${keep}) { display: none; }`;
+for (const [name, keep] of [["dashboard.png", "header.top, .sec:has(.todo)"], ["dashboard-status.png", ".sec:has(.stages), #agents"],
+  ["dashboard-flow.png", ".sec:has(.lane)"], ["dashboard-steps.png", ".sec:has(.tablewrap)"]]) {
+  showDashboard(STILL, frame(name), { css: only(keep), scale: 2 });
+  part(frame(name), out(name));
+}
 
-write("state.js", "HUB_STATE", base({ updatedAt: `2026-11-13 ${STILL.at}`, ...STILL.s }));
+showDashboard(STILL, null, { walk: standIn() }); // state.js and live.js for the walkthrough, with a sync that answers
 write("walkthroughs/A3-w1.js", "HUB_WALK", WALK);
 write("walkthroughs/A3-w1.diff.js", "HUB_DIFF", DIFF);
-const sections = [1, 2, 3, 4, 5, 6];
-for (const s of sections) { // one section at a time under the header: a page this long does not fit a frame. The window is taller than the frame: Chrome may leave the lowest part of a window undrawn
-  shot(styled("walkthrough.html", `.sec:not(#s${s}) { display: none; }`), frame(`walk-${s}.png`), { w: 1280, h: 2600, query: "?w=A3-w1" });
-  fit(frame(`walk-${s}.png`), 1100, frame(`walk-${s}-s.png`));
-}
-gif(sections.map(s => frame(`walk-${s}-s.png`)), out("walkthrough.gif"), 300);
+// One section per picture: a page this long does not fit one. The first keeps the page's header, with the buttons the sync
+// gives it. The window is taller than the page: Chrome may leave the lowest part of a window undrawn.
+WALK_PARTS.forEach((p, k) => {
+  const name = `walkthrough-${p}.png`;
+  shot(styled("walkthrough.html", `.sec:not(#s${k + 1})${k ? ", header.ticket, #reviewDock" : ""} { display: none; }`), frame(name), { w: W, h: 3200, scale: 2, query: "?w=A3-w1" });
+  part(frame(name), out(name));
+});
 
 for (const [name, html] of [["hub-flow", HUB_FLOW], ["checkpoints", CHECKPOINTS]]) {
   const file = path.join(WORK, `${name}.html`);
