@@ -198,9 +198,15 @@ fs.writeFileSync(${JSON.stringify(pr)}, JSON.stringify(pr));
       for (const [, command] of before.matchAll(/`(gh [^`]+)`/g)) gh(command);
       assert.deepStrictEqual([JSON.parse(fs.readFileSync(pr, "utf8")), gh(ask)], [{ state: "OPEN", queue: false, auto: false }, "over"], `the hub says held, and GitHub had it as ${JSON.stringify(was)}`);
     }
-    // A cut between the two must leave the mark of the wait, and GitHub may have been faster.
-    assert.match(says, /the edit of step 2 leaves its `ext` as it is, so that a cut leaves the mark below, and step 3 starts with these:\n/);
-    assert.match(says, /\n {3}- `OPEN` with `over`: both are off\. Only now say that it is held, and write the `ext`\.\n {3}- `waits`, or a read that fails: it is not held yet\. Do both steps again, and when it still waits tell the developer that GitHub may merge it\.\n {3}- `MERGED`: it was too late\. Say so, record the merge, and ask before you run a deploy step for it\.$/);
+    // A cut between the two must leave the mark of the wait: cleanup.md writes the reason for parking into the `ext` in that same edit.
+    assert.match(says, /the edit of step 2 leaves its `ext` as it is, so that a cut leaves the mark below\. For an item you park or drop this holds in place of what \[cleanup\.md\]\(cleanup\.md\) says: the reason goes into the `ext` only once the PR is out\. Step 3 starts with these:\n/);
+    // The fake exits 1 for the one that was not on, as gh does: almost every time.
+    assert.match(before, /`\. It reports an error for the one that was not on, which is no failure: step 2 tells\.\n/);
+    // The loop of the wait asks the same question, so it ends with `over` here too, and merging.md took that for a PR that the queue dropped.
+    assert.match(says, /\n {3}- `OPEN` with `over`: both are off\. Only now say that it is held, and write the `ext`\. The loop of the wait now ends with `over` too\. The queue did not drop this PR, you took it out: the last bullet of that section does not hold for it, and its status stays as the answer set it\. An item that is still `blocked` by the wait, after its 60 minutes or a failed call, becomes `ready` again, or the page does not show its `hold`\.\n/);
+    assert.match(says, /\n {3}- `waits`, or a read that fails: it is not held yet\. Do both steps again\. When it still waits or cannot be read, tell the developer that GitHub may merge it, and say so in the `ext`, beside the wait\.\n/);
+    // GitHub may have been faster.
+    assert.match(says, /\n {3}- `MERGED`: it was too late\. Say so, and go on by the `MERGED` bullet of that section, but ask before you run a deploy step for it\.$/);
   });
 
   // The hash of protocol rule 6f, as the worker takes it: against the base in its task, until something it was told names another.

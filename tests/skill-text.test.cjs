@@ -1269,7 +1269,7 @@ test("an answer goes into state.js before anything it sets off, and one cut off 
   // `start` opens a review of the work the worker has begun since, so it cannot tell whether the commit was made.
   assert.match(arrives, /for a `COMMIT: <tree>` whether that tree is in `git -C <worktree path> log --format=%T origin\/<base>\.\.HEAD`[^\n]*Never look with `codereview\.cjs start`/);
   assert.match(arrives, /- \*\*`askId` is set, with no `reply`\*\*, and nothing of the item waits for the developer/);
-  assert.match(arrives, /First `gh pr view <n> --json state,mergeCommit`[^\n]*\n(?: {2}- [^\n]*\n)* {2}- `MERGED`: the merge ran\. Record it and clean up\.\n/);
+  assert.match(arrives, /First `gh pr view <n> --json state,mergeCommit`[^\n]*\n(?: {2}- [^\n]*\n)* {2}- `MERGED`: the merge ran\. Go on by the `MERGED` bullet of that section: what follows a merge comes now, the children's rebases included\.\n/);
   assert.match(arrives, /- \*\*An item in the on-hold lane whose worker row is not `done`\*\*/);
   assert.match(arrives, /\| How to unblock an item \| the item in the status it goes on in/);
   const ref = (name) => read(path.join(refDir, name));
@@ -1327,8 +1327,9 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
     // gh pr view shows a queued pull request and one the queue dropped alike: OPEN, no merge commit, no autoMergeRequest.
     assert.ok(queue.endsWith(`-f o=<owner> -f r=<repo> -F n=<n> --jq '.data.repository.pullRequest | if .state == "OPEN" and (.isInMergeQueue or .autoMergeRequest) then "waits" else "over" end'`), `the question to the queue: ${queue}`);
     assert.match(after, /`waits`: it is in the queue, or auto-merge is on\. The item stays `ready` and keeps its `mergeApproved`, its `ext` says that it waits in GitHub's queue, and you do not run the merge command again\./);
-    assert.match(after, /do not run the merge command again\. Neither word: it failed, so ask again before anything else\.\n/);
-    assert.match(after, /\n- `CLOSED`, or `OPEN` with `over`, and the same a minute later \(the queue dropped it\): the item is `blocked`, with the reason\./);
+    // An expired login fails every time: without an end the hub asked again in one turn for ever.
+    assert.match(after, /do not run the merge command again\.\n- No `state`, or neither word: the call failed\. Ask again before anything else\. After a second failure in a row set the item `blocked`, its `ext` giving the error and saying that it may wait in GitHub's queue, go on with the other items, and ask again on each wake\. Once it answers, the item is `ready` again and goes on by the answer\.\n/);
+    assert.match(after.trimEnd(), /\n- `CLOSED`, or `OPEN` with `over`, and the same a minute later \(the queue dropped it\): the item is `blocked`, with the reason\. One that the developer stopped keeps its status: you took it out yourself \(\[dashboard\.md\]\(dashboard\.md\), "Stopped in GitHub's queue"\)\.$/);
     assert.doesNotMatch(merging, /lookAgain/, "Stable has no such field, and its sync wakes no hub for it");
   });
 
@@ -1358,22 +1359,24 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   // Stable has nothing that wakes a hub with no worker left, so "on your next wake" could be never.
   test(`${channel}: a wait for GitHub's queue starts its loop again, and after an hour in all the developer hears of it, counted from the log`, () => {
     assert.match(after, /\n- \*\*The wait\.\*\* Log when it began, with the date\. In the same turn start `for i in /);
-    assert.match(after, /Still `waits`: start it again\. Once that log line is 60 minutes old, set the item `blocked` first, its `ext` saying since when it waits in GitHub's queue, and tell the developer; then start it only where the runtime reports its end\.\n/);
-    assert.doesNotMatch(after, /on your next wake/);
+    assert.match(after, /Still `waits`: start it again\. Once that log line is 60 minutes old, set the item `blocked` first, its `ext` saying since when it waits in GitHub's queue, and tell the developer, once\. After that, start it again only where the runtime reports its end, and elsewhere read it again on each wake\.\n/);
   });
 
   const dashboard = read(path.join(dir, "references", "dashboard.md")), arrives = section(dashboard, "When an answer arrives");
   test(`${channel}: a merge cut off by a resume is read at every level before a merge command runs, and each answer has one way on, the one of merging.md`, () => {
     const [mark, ...ways] = (arrives.split("\n- ").find((l) => l.startsWith("**The merge command may have run**")) || "").trim().split("\n  - ");
     // At `high` no item has `mergeApproved`, and a hub cut off right after the merge command has written no `ext` yet.
-    assert.match(mark, /^\*\*The merge command may have run\*\*: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits in GitHub's queue\. First `gh pr view <n> --json state,mergeCommit`, and for `OPEN` ask GitHub's queue as \[merging\.md\]\(merging\.md\), "After the merge command", does\. While either call fails, ask again and run no merge command\. The first of these that fits holds:$/);
-    assert.deepStrictEqual(ways.map((w) => w.split(/[:.] /)[0]), ["It has a `hold`, or is neither `ready` nor `blocked` any more", "`MERGED`", "It has a `mergeApproved` that is not its `reviewedDiff`", "`waits`, whatever its `ext` says", "`CLOSED`, or `over` while its `ext` says that it waits in the queue", "`over` on any other item"], "one way for each answer");
+    assert.match(mark, /^\*\*The merge command may have run\*\*: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits in GitHub's queue\. First `gh pr view <n> --json state,mergeCommit`, and for `OPEN` ask GitHub's queue as \[merging\.md\]\(merging\.md\), "After the merge command", does\. The first of these that fits holds:$/);
+    assert.deepStrictEqual(ways.map((w) => w.split(/[:.] /)[0]), ["It has a `hold`, or is neither `ready` nor `blocked` any more", "Either call failed", "`MERGED`", "It has a `mergeApproved` that is not its `reviewedDiff`", "`waits`, whatever its `ext` says", "`CLOSED`, or `over` while its `ext` says that it waits in the queue", "`over` on any other item"], "one way for each answer");
     assert.match(ways[0], /: the developer stopped it\. Go on by "Stopped in GitHub's queue" above\.$/);
-    assert.match(ways[3], /: go on by that section, with no second merge command\.$/);
+    assert.match(ways[1], /: run no merge command, and do what that section says for a failed call\.$/);
+    // Read from the top, that section logs a new beginning, and the hour starts again after each compaction.
+    assert.match(ways[4], /: go on by that section, with no second merge command\. Its 60 minutes run from the log line that is there already; where there is none, the wait begins now\.$/);
     // merging.md blocks an item that was closed, or that the queue dropped, and this mark merged both again.
-    assert.match(ways[4], /: the last bullet of that section holds\.$/);
-    assert.match(after.trimEnd().split("\n").pop(), /^- `CLOSED`, or `OPEN` with `over`, [^\n]*: the item is `blocked`, with the reason\.$/);
-    assert.match(ways[5], /: no merge waits\. Go on with that merge as \[merging\.md\]\(merging\.md\) says, the preflight first, with no new question\.$/);
+    assert.match(ways[5], /: the last bullet of that section holds\.$/);
+    assert.match(after.trimEnd().split("\n").pop(), /^- `CLOSED`, or `OPEN` with `over`, [^\n]*: the item is `blocked`, with the reason\. /);
+    // At `high` nobody approved it, and a hit of the stop list waits on a `ready` item too.
+    assert.match(ways[6], /: no merge waits\. At `high` check the stop list first: an item with an open decision about its merge waits for that answer\. Then go on with that merge as \[merging\.md\]\(merging\.md\) says, the preflight first, with no new question\.$/);
     assert.strictEqual(arrives.split(/go on with that merge/i).length, 2, "one place goes on with a merge, and it has read the queue");
   });
 
@@ -1382,14 +1385,15 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
     assert.match(arrives, /\*\*`hold` stops the item\*\*[^\n]*say that the merge ran\. A merge that waits in GitHub's queue has not run: stop it as below\.\n\n\*\*Stopped in GitHub's queue\.\*\*/);
   });
 
-  test(`${channel}: each gh api command of the merge asks the repo's own host once --hostname stands in it`, (t) => {
+  test(`${channel}: each gh api command of the instructions asks the repo's own host once --hostname stands in it`, (t) => {
     const os = require("node:os"), { spawnSync } = require("node:child_process"), bin = fs.mkdtempSync(path.join(os.tmpdir(), "vera-host-"));
     t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
-    assert.match(merging, /\nIn a repo on another host \(\[start\.md\]\(start\.md\), "Another host"\), each `gh api` command here and in \[dashboard\.md\]\(dashboard\.md\) gets `--hostname <host>`, or `gh` asks github\.com\.\n/);
+    assert.match(merging, /\nIn a repo on another host \(\[start\.md\]\(start\.md\), "Another host"\), each `gh api` command of this skill gets `--hostname <host>`, or `gh` asks github\.com\.\n/);
     // As gh reads its arguments: a flag anywhere after `api`, and github.com without it.
     fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nhost=github.com; [ "$1" = api ] || exit 1\nwhile [ $# -gt 0 ]; do [ "$1" = --hostname ] && host=$2; shift; done; echo "$host"\n', { mode: 0o755 });
-    const commands = [merging, dashboard].flatMap((d) => [...d.matchAll(/`(gh api [^`]+)`/g)].map((m) => m[1])), on = (c) => spawnSync("sh", ["-c", c.replace(/<[^>]+>/g, "x")], { env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: "utf8" }).stdout.trim();
-    assert.strictEqual(commands.length, 6, "the rules, the protection twice, the threads, the queue, and the way out of it");
+    const docs = ["SKILL.md", ...fs.readdirSync(path.join(dir, "references")).map((n) => "references/" + n)].map((n) => read(path.join(dir, n)));
+    const commands = docs.flatMap((d) => [...d.matchAll(/(?:`|^)(gh api [^`\n]+)/gm)].map((m) => m[1])), on = (c) => spawnSync("sh", ["-c", c.replace(/<[^>]+>/g, "x")], { env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: "utf8" }).stdout.trim();
+    assert.strictEqual(commands.length, 7, "the rules twice, the protection twice, the threads, the queue, and the way out of it: " + commands.join("\n"));
     for (const c of commands) assert.deepStrictEqual([on(c), on(c.replace("gh api", "gh api --hostname ghe.example.com"))], ["github.com", "ghe.example.com"], c);
   });
 }
