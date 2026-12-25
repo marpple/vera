@@ -65,7 +65,9 @@ test("every to-do has one look, and the first is not lit", () => {
   assert.match(css, /^ol\.todo\.todo > li:nth-child\(n\) \{ background: var\(--card\); color: var\(--text\); --ink: var\(--text\);/m);
   assert.match(css, /^ol\.todo\.todo > li:nth-child\(n\) > \.stub \{ background: var\(--bad\); color: var\(--on-solid\);/m, "the colour of the developer's turn in the status list");
   assert.match(css, /ol\.todo\.todo > li:nth-child\(n\) form\.say button\.opt, ol\.todo\.todo > li:nth-child\(n\) form\.say button\.opt:hover \{ background: var\(--clay\); border-color: var\(--clay\); color: var\(--on-solid\); \}/, "the arrow is dark on the yellow button");
-  assert.match(css, /ol\.todo\.todo > li:nth-child\(n\) form\.say textarea \{ border: 1px solid var\(--line\); \}/);
+  assert.match(css, /ol\.todo\.todo > li:nth-child\(n\) form\.say textarea \{ border: 1px solid var\(--line\); background: #ffffff0a; \}/);
+  // --field is also the colour of the mark on the button that asks to explain: it stays the page's dark.
+  assert.match(css, /^ol\.todo\.todo > li:nth-child\(n\) \{[^}]*--field: var\(--bg\);/m);
 });
 
 test("a walkthrough to-do says approve under its id in Korean, and its line is short in both locales", async () => {
