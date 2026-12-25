@@ -110,7 +110,7 @@ async function working(t) {
 }
 const IS_WORKING = { state: "working", since: "2026-12-24T08:02:00.000Z", say: null, wakes: NO_WAKES };
 
-test("of the agents in the hub's workspace the Run's coordinator is the hub, and another one once the hub was resumed there", { timeout: 30000 }, async t => {
+test("of the agents in the hub's workspace the Run's coordinator is the hub, and another one once the hub was resumed there", { timeout: 120000 }, async t => {
   const h = await working(t);
   h.orca("run-show", coordinator("term_other"));
   const resumed = { state: "waiting", since: "2026-12-24T08:03:00.000Z", say: null, wakes: NO_WAKES };
@@ -121,7 +121,7 @@ test("of the agents in the hub's workspace the Run's coordinator is the hub, and
   assert.deepStrictEqual(failed.errors, ["orca run-show: runtime unavailable"]);
 });
 
-test("hubSession is null for a closed session, without a runId, and on the Claude app", { timeout: 30000 }, async t => {
+test("hubSession is null for a closed session, without a runId, and on the Claude app", { timeout: 120000 }, async t => {
   const h = await working(t);
   h.orca("ps", worktrees(OTHER));
   assert.strictEqual((await h.next()).hubSession, null, "the hub's session is closed");
@@ -140,7 +140,7 @@ test("hubSession is null while Orca names no coordinator, beside agents it lists
   assert.strictEqual(h.once().hubSession, null);
 });
 
-test("a ps that failed keeps what the hub did last", { timeout: 30000 }, async t => {
+test("a ps that failed keeps what the hub did last", { timeout: 120000 }, async t => {
   const h = await working(t);
   h.orca("ps", null);
   const failed = await h.next();
@@ -148,7 +148,7 @@ test("a ps that failed keeps what the hub did last", { timeout: 30000 }, async t
   assert.deepStrictEqual(failed.errors, ["orca worktree ps: runtime unavailable"]);
 });
 
-test("the turn that ends shows within two cycles, and for all of this the sync only reads: state.js stays as it is, and Orca gets no message", { timeout: 30000 }, async t => {
+test("the turn that ends shows within two cycles, and for all of this the sync only reads: state.js stays as it is, and Orca gets no message", { timeout: 120000 }, async t => {
   const h = await working(t), file = path.join(h.dir, "state.js"), was = () => [fs.readFileSync(file, "utf8"), fs.statSync(file).mtimeMs, fs.statSync(file).ino], before = was();
   const states = [];
   for (const ps of [worktrees(agent("term_hub", { state: "done", stateStartedAt: min(5) })), null, worktrees(OTHER)]) { h.orca("ps", ps); states.push((await h.next()).hubSession?.state); }
@@ -197,7 +197,7 @@ async function undone(t, session = IDLE, state = STATE) {
   return { ...h, is, see, wakes, within, page };
 }
 
-test("an idle hub is woken 3 minutes after a message it did not handle, 5 minutes later, then after 10, 20, 40, 60 and 60 more, and never a second before", { timeout: 60000 }, async t => {
+test("an idle hub is woken 3 minutes after a message it did not handle, 5 minutes later, then after 10, 20, 40, 60 and 60 more, and never a second before", { timeout: 180000 }, async t => {
   const h = await undone(t), file = path.join(h.dir, "state.js"), was = () => [fs.readFileSync(file, "utf8"), fs.statSync(file).mtimeMs, fs.statSync(file).ino], before = was();
   let count = 0, last = 0;
   for (const m of [3, 8, 18, 38, 78, 138, 198]) {
@@ -210,7 +210,7 @@ test("an idle hub is woken 3 minutes after a message it did not handle, 5 minute
   assert.deepStrictEqual(was(), before, "state.js stays as it is");
 });
 
-test("the wake says what is overdue, since when, and what to do, and counts as no worker's message", { timeout: 30000 }, async t => {
+test("the wake says what is overdue, since when, and what to do, and counts as no worker's message", { timeout: 120000 }, async t => {
   const h = await undone(t);
   await h.see(3);
   const [, body] = /^orchestration send --to run:run_1 --type question --subject hub: overdue --body (.*) --retry-request [0-9a-f-]{36}$/.exec(h.wakes()[0]) || [];
@@ -220,7 +220,7 @@ test("the wake says what is overdue, since when, and what to do, and counts as n
   assert.deepStrictEqual([(await h.see(20)).state, h.live().hub.count, h.wakes().length], ["waiting", 0, 1]);
 });
 
-test("no wake goes to a hub in a turn, at a prompt or a question, not listed, on the Claude app or without a Run; one goes out once its turn is over", { timeout: 30000 }, async t => {
+test("no wake goes to a hub in a turn, at a prompt or a question, not listed, on the Claude app or without a Run; one goes out once its turn is over", { timeout: 120000 }, async t => {
   const h = await undone(t), agentWait = { source: "hook", since: min(1) };
   let m = 10;
   h.write(HANDLED);
@@ -245,7 +245,7 @@ test("no wake goes to a hub in a turn, at a prompt or a question, not listed, on
   assert.deepStrictEqual([await h.see(m), h.wakes().length], [late(1, m), 1]);
 });
 
-test("a message handled in time wakes no one, and a hub that is closed is not late", { timeout: 30000 }, async t => {
+test("a message handled in time wakes no one, and a hub that is closed is not late", { timeout: 120000 }, async t => {
   const h = await undone(t);
   await h.see(2, 59);
   h.orca("inbox", null);
@@ -260,7 +260,7 @@ test("a message handled in time wakes no one, and a hub that is closed is not la
   assert.deepStrictEqual([h.live().hubSession.state, h.wakes().length], ["waiting", 0]);
 });
 
-test("a message the hub handles while a cycle runs wakes no one, though that cycle read state.js before", { timeout: 30000 }, async t => {
+test("a message the hub handles while a cycle runs wakes no one, though that cycle read state.js before", { timeout: 120000 }, async t => {
   const h = await undone(t);
   await h.see(2, 59);
   await h.within("worktree ps");
@@ -270,7 +270,7 @@ test("a message the hub handles while a cycle runs wakes no one, though that cyc
   assert.deepStrictEqual([(await h.next()).hubSession.state, h.wakes().length], ["waiting", 0]);
 });
 
-test("an answer to a to-do that the hub wrote while a cycle ran stays open, though that cycle read state.js before", { timeout: 30000 }, async t => {
+test("an answer to a to-do that the hub wrote while a cycle ran stays open, though that cycle read state.js before", { timeout: 120000 }, async t => {
   const h = await undone(t, IDLE, HANDLED);
   await h.within("worktree ps");
   h.write({ ...HANDLED, ...decision("Q0") });
@@ -279,7 +279,7 @@ test("an answer to a to-do that the hub wrote while a cycle ran stays open, thou
   assert.deepStrictEqual([h.live().answers.map(a => a.ref), fs.readdirSync(path.join(h.dir, "answers")).filter(f => f.endsWith(".json"))], [["Q0"], [ID(1) + ".json"]]);
 });
 
-test("a hub that began a turn while a cycle ran gets no wake from what Orca said of it before", { timeout: 30000 }, async t => {
+test("a hub that began a turn while a cycle ran gets no wake from what Orca said of it before", { timeout: 120000 }, async t => {
   const at9 = { path: "/w/n9", agents: [agent("term_n9", { state: "working", stateStartedAt: min(1) })] }; // a worker in its turn: the cycle reads it after ps
   const ps = session => ({ result: { worktrees: [at9, { path: "/w/hub", agents: [session] }] } });
   const h = await undone(t, IDLE, { ...STATE, workers: [{ item: "N9", path: at9.path, dispatch: "ctx_9", tone: "run" }] });
@@ -292,7 +292,7 @@ test("a hub that began a turn while a cycle ran gets no wake from what Orca said
   assert.deepStrictEqual([(await h.next()).hubSession.state, h.wakes().length], ["working", 0]);
 });
 
-test("a hub that says it works and gave no sign for 3 minutes, or for 15 with a tool named, is late and gets no wake; one at a question is not, and one whose session is gone is", { timeout: 30000 }, async t => {
+test("a hub that says it works and gave no sign for 3 minutes, or for 15 with a tool named, is late and gets no wake; one at a question is not, and one whose session is gone is", { timeout: 120000 }, async t => {
   const works = o => agent("term_hub", { state: "working", stateStartedAt: at(0) }, { updatedAt: at(1), lastAssistantMessage: "Reading the review.", ...o });
   const h = await undone(t, works());
   assert.strictEqual((await h.see(3, 59)).state, "working", "its last sign is 2:59 old");
@@ -314,7 +314,7 @@ test("a hub that says it works and gave no sign for 3 minutes, or for 15 with a 
   assert.strictEqual(h.wakes().length, 0);
 });
 
-test("a turn after the wake shows as working; once nothing is overdue the hub waits, its wakes are back at 0, and the next message has a clock of its own", { timeout: 30000 }, async t => {
+test("a turn after the wake shows as working; once nothing is overdue the hub waits, its wakes are back at 0, and the next message has a clock of its own", { timeout: 120000 }, async t => {
   const h = await undone(t);
   await h.see(3);
   h.is(agent("term_hub", { state: "working", stateStartedAt: at(3, 5) }, { updatedAt: at(4), toolName: "Bash" }));
@@ -328,14 +328,14 @@ test("a turn after the wake shows as working; once nothing is overdue the hub wa
   assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, { since: isoAt(7), say: "N2: pr-open" }), 2]);
 });
 
-test("a hub whose last turn ended in an API error is woken, and is late with that error", { timeout: 30000 }, async t => {
+test("a hub whose last turn ended in an API error is woken, and is late with that error", { timeout: 120000 }, async t => {
   const h = await undone(t, done(-5, { programStatus: { state: "error" }, lastAssistantMessage: "API Error: Unable to connect.\nCheck the network." }));
   assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(1, 3, { say: "N1: pr-open · API Error: Unable to connect." }), 1]);
   h.is(done(-5, { programStatus: { state: "error" }, lastAssistantMessage: null }));
   assert.strictEqual((await h.see(4)).say, "N1: pr-open", "an error that left no text");
 });
 
-test("things overdue together give one message that names them all, on the clock of the oldest; the page's things have a clock of their own once it is handled", { timeout: 30000 }, async t => {
+test("things overdue together give one message that names them all, on the clock of the oldest; the page's things have a clock of their own once it is handled", { timeout: 120000 }, async t => {
   const state = { ...STATE, ...decision("Q1") };
   const h = await undone(t, IDLE, state);
   await h.see(3);
@@ -355,7 +355,7 @@ test("things overdue together give one message that names them all, on the clock
   assert.strictEqual((await h.see(14)).say, "N1: pr-open", "a request that cannot be read hides no message");
 });
 
-test("a wake that Orca refused is tried again in the next cycle under the same request id, and counts once, from when it went through", { timeout: 30000 }, async t => {
+test("a wake that Orca refused is tried again in the next cycle under the same request id, and counts once, from when it went through", { timeout: 120000 }, async t => {
   const h = await undone(t), ids = () => new Set(h.wakes().map(c => c.split(" ").pop()));
   h.orca("send", null);
   assert.deepStrictEqual(await h.see(3), late(0));
@@ -381,7 +381,7 @@ test("a wake that Orca refused is tried again in the next cycle under the same r
   assert.deepStrictEqual([await h.see(9), ids().size], [late(2, 9), 2]);
 });
 
-test("a wake whose fate Orca does not know goes out under a new id, one it stored before counts, and an Orca without request ids gets it without one", { timeout: 30000 }, async t => {
+test("a wake whose fate Orca does not know goes out under a new id, one it stored before counts, and an Orca without request ids gets it without one", { timeout: 120000 }, async t => {
   const h = await undone(t), sent = () => h.wakes().map(c => (/ --retry-request (\S+)$/.exec(c) || [])[1]);
   h.orca("send", null, "error: operation_unknown: Orca quit in between");
   assert.deepStrictEqual(await h.see(3), late(0));
@@ -393,7 +393,7 @@ test("a wake whose fate Orca does not know goes out under a new id, one it store
   assert.strictEqual((await h.see(5)).wakes.count, 1);
 });
 
-test("a wake that cannot be started at all is a refused one: the sync goes on, and tries it again", { timeout: 30000 }, async t => {
+test("a wake that cannot be started at all is a refused one: the sync goes on, and tries it again", { timeout: 120000 }, async t => {
   const h = await undone(t);
   h.throws("hub: overdue");
   h.clock(at(3));
@@ -404,7 +404,7 @@ test("a wake that cannot be started at all is a refused one: the sync goes on, a
   assert.deepStrictEqual([await h.see(4), h.wakes().length], [late(1, 4), 1]);
 });
 
-test("a sync that starts again neither repeats a wake nor starts the count over", { timeout: 30000 }, async t => {
+test("a sync that starts again neither repeats a wake nor starts the count over", { timeout: 120000 }, async t => {
   const h = await undone(t);
   assert.deepStrictEqual(await h.see(3), late(1, 3));
   await h.ended("SIGTERM");
@@ -414,7 +414,7 @@ test("a sync that starts again neither repeats a wake nor starts the count over"
 });
 
 // ---- A hub that does not answer ----
-test("an idle hub is stalled 5 minutes after the second wake and stays so through the later ones, until a turn; one that failed is no answer, one that ended well and left the thing makes it late", { timeout: 60000 }, async t => {
+test("an idle hub is stalled 5 minutes after the second wake and stays so through the later ones, until a turn; one that failed is no answer, one that ended well and left the thing makes it late", { timeout: 180000 }, async t => {
   const h = await undone(t);
   await h.see(3);
   await h.see(8);
@@ -434,7 +434,7 @@ test("an idle hub is stalled 5 minutes after the second wake and stays so throug
   assert.strictEqual((await h.see(24)).state, "waiting", "nothing is overdue");
 });
 
-test("a hub that answers its wakes and leaves the thing stays late, also after a sync that starts again; once a later wake gets no answer for 5 minutes it is stalled", { timeout: 60000 }, async t => {
+test("a hub that answers its wakes and leaves the thing stays late, also after a sync that starts again; once a later wake gets no answer for 5 minutes it is stalled", { timeout: 180000 }, async t => {
   const h = await undone(t);
   await h.see(3);
   await h.see(8);
@@ -449,7 +449,7 @@ test("a hub that answers its wakes and leaves the thing stays late, also after a
   assert.deepStrictEqual([await h.see(23), h.wakes().length], [stalled(3, 18, { ...ERR, since: isoAt(9) }), 3], "and has not answered since that turn");
 });
 
-test("a hub that no wake can reach is stalled 13 minutes after the thing became its own, with the cause and no wake", { timeout: 60000 }, async t => {
+test("a hub that no wake can reach is stalled 13 minutes after the thing became its own, with the cause and no wake", { timeout: 180000 }, async t => {
   for (const [cause, session] of [[GONE, OTHER], [SILENT, silent(0)]]) {
     const h = await undone(t, session);
     await h.see(0);
@@ -462,7 +462,7 @@ test("a hub that no wake can reach is stalled 13 minutes after the thing became 
   assert.deepStrictEqual([await h.see(20, 59), await h.see(21), h.wakes().length], [late(2, 8, SILENT), stalled(2, 8, SILENT), 2], "the second wake began a turn that gives no sign");
 });
 
-test("the 13 minutes count from the silence: a hub that thinks beside an old message, or whose session starts again, is late and gives no notification", { timeout: 60000 }, async t => {
+test("the 13 minutes count from the silence: a hub that thinks beside an old message, or whose session starts again, is late and gives no notification", { timeout: 180000 }, async t => {
   const h = await undone(t, TOOL(13), TITLED);
   assert.strictEqual((await h.see(14)).state, "working");
   h.is(silent(14));
@@ -477,7 +477,7 @@ test("the 13 minutes count from the silence: a hub that thinks beside an old mes
   await until("the notification", h.tried);
 });
 
-test("a cycle whose run-show failed or named no coordinator says nothing new of the session, and gives no notification", { timeout: 60000 }, async t => {
+test("a cycle whose run-show failed or named no coordinator says nothing new of the session, and gives no notification", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, TITLED);
   await h.see(3);
   await h.see(8);
@@ -494,7 +494,7 @@ test("a cycle whose run-show failed or named no coordinator says nothing new of 
   await until("the notification", h.tried);
 });
 
-test("a hub that is stalled stays so when its silent turn fails, and as soon as the next one is silent, with one notification, until a turn that ended well", { timeout: 60000 }, async t => {
+test("a hub that is stalled stays so when its silent turn fails, and as soon as the next one is silent, with one notification, until a turn that ended well", { timeout: 180000 }, async t => {
   for (const wake of [0, 1]) {
     const h = await undone(t, wake ? IDLE : silent(0), TITLED), m = 3 * wake;
     if (wake) await h.see(3);
@@ -511,7 +511,7 @@ test("a hub that is stalled stays so when its silent turn fails, and as soon as 
   }
 });
 
-test("a hub whose every wake Orca refuses is stalled 10 minutes after the first was due", { timeout: 60000 }, async t => {
+test("a hub whose every wake Orca refuses is stalled 10 minutes after the first was due", { timeout: 180000 }, async t => {
   const h = await undone(t);
   h.orca("send", null);
   await h.see(3);
@@ -522,7 +522,7 @@ test("a hub whose every wake Orca refuses is stalled 10 minutes after the first 
   assert.deepStrictEqual(await h.see(14), stalled(1, 14), "one that goes out is no answer");
 });
 
-test("a wake that goes out ends the refusals before it, and so does a hub with nothing overdue", { timeout: 60000 }, async t => {
+test("a wake that goes out ends the refusals before it, and so does a hub with nothing overdue", { timeout: 180000 }, async t => {
   const h = await undone(t), send = async (m, answer) => { h.clock(at(m)); await h.next(); h.orca("send", answer); };
   h.orca("send", null);
   await h.see(3);
@@ -540,7 +540,7 @@ test("a wake that goes out ends the refusals before it, and so does a hub with n
   assert.strictEqual((await other.see(23)).state, "late", "the next message has a clock of its own");
 });
 
-test("a hub that worked off its things in a turn that failed is late first over the next one, and one more notification goes out once it is stalled; an inbox that a new sync cannot read ends nothing", { timeout: 60000 }, async t => {
+test("a hub that worked off its things in a turn that failed is late first over the next one, and one more notification goes out once it is stalled; an inbox that a new sync cannot read ends nothing", { timeout: 180000 }, async t => {
   const h = await undone(t, silent(0), TITLED);
   await h.see(0);
   assert.strictEqual((await h.see(13)).state, "stalled");
@@ -563,7 +563,7 @@ test("a hub that worked off its things in a turn that failed is late first over 
   assert.deepStrictEqual(await h.notices(), [notice("The hub does not answer. Look at its session: it goes on by itself once its connection is back."), notice(TYPE)]);
 });
 
-test("the 5 and the 13 minutes start again after a computer that slept, and not in a sync whose cycles go on; a hub that was stalled before stays so", { timeout: 60000 }, async t => {
+test("the 5 and the 13 minutes start again after a computer that slept, and not in a sync whose cycles go on; a hub that was stalled before stays so", { timeout: 180000 }, async t => {
   for (const [session, last, minutes, says, then] of [[silent(0), 4, 13, late(0, 0, SILENT), stalled(0, 0, SILENT)], [OTHER, 4, 13, late(0, 0, GONE), stalled(0, 0, GONE)], [IDLE, 8, 5, late(3, 480), stalled(3, 480)]]) {
     const h = await undone(t, session, TITLED), walk = async (from, to) => { for (let m = from; m < to; m += 2) await h.see(m); };
     await h.ended("SIGTERM");
@@ -586,7 +586,7 @@ test("the 5 and the 13 minutes start again after a computer that slept, and not 
 const notice = (text, title = "Night hours") => ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", text, "Vera HUB · " + title];
 const TYPE = 'The hub does not answer. Open its session and type "continue".';
 
-test("a hub that turns stalled gives one notification, none while it is late or stays stalled, none again from a new sync, and one more only after a turn that ended well", { timeout: 60000 }, async t => {
+test("a hub that turns stalled gives one notification, none while it is late or stays stalled, none again from a new sync, and one more only after a turn that ended well", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, TITLED);
   await h.see(3);
   await h.see(8);
@@ -613,7 +613,7 @@ test("a hub that turns stalled gives one notification, none while it is late or 
   assert.deepStrictEqual(await h.notices(), [notice(TYPE), notice(TYPE)]);
 });
 
-test("the notification says what helps in the hub's language, and a title with quotes and a backslash reaches osascript as an argument", { timeout: 60000 }, async t => {
+test("the notification says what helps in the hub's language, and a title with quotes and a backslash reaches osascript as an argument", { timeout: 180000 }, async t => {
   const title = 'Night "quiet" \\ hours\' & (beep)';
   for (const [lang, session, text] of [
     ["en", OTHER, "The hub's session is closed. Open a new one and start the hub again."], [undefined, OTHER, "HUB 세션이 닫혔습니다. 새 세션을 열어 허브를 다시 시작해 주세요."],
@@ -626,7 +626,7 @@ test("the notification says what helps in the hub's language, and a title with q
   }
 });
 
-test("no notification goes out on another platform, at a prompt or a question, on the Claude app, from one cycle, or on what Orca said before", { timeout: 60000 }, async t => {
+test("no notification goes out on another platform, at a prompt or a question, on the Claude app, from one cycle, or on what Orca said before", { timeout: 180000 }, async t => {
   const h = await undone(t, OTHER, HANDLED), agentWait = { source: "hook", since: at(1) };
   for (const [why, session, state, says] of [
     ["at a prompt", agent("term_hub", { state: "waiting", stateStartedAt: at(1) }, { agentWait }), STATE, "waiting"],
@@ -658,7 +658,7 @@ test("no notification goes out on another platform, at a prompt or a question, o
   await until("the notification that was due all along", h.tried);
 });
 
-test("a notification that fails, or that cannot be started, is logged once and not tried again", { timeout: 60000 }, async t => {
+test("a notification that fails, or that cannot be started, is logged once and not tried again", { timeout: 180000 }, async t => {
   for (const [why, breaks, tries] of [["execution error: not allowed", h => h.fail("execution error: not allowed\n"), 1], ["spawn E2BIG", h => h.throws("osascript"), 0]]) {
     const h = await undone(t, OTHER, TITLED), logged = () => h.said().split("\n").filter(l => l.includes("the notification that the hub does not answer failed"));
     breaks(h);
@@ -676,7 +676,7 @@ test("a notification that fails, or that cannot be started, is logged once and n
 const local = m => { const d = new Date(at(m)), two = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
 const looks = (m, why = "CI of #41") => ({ ...HANDLED, lookAgain: { at: local(m), why } });
 
-test("a hub that wrote lookAgain is woken at that time, once, and not before, also when the field still stands after its turn", { timeout: 60000 }, async t => {
+test("a hub that wrote lookAgain is woken at that time, once, and not before, also when the field still stands after its turn", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, looks(10)), LOOK = { since: isoAt(10), say: "CI of #41" };
   assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
   assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, LOOK), 1]);
@@ -694,7 +694,7 @@ test("a hub that wrote lookAgain is woken at that time, once, and not before, al
   assert.deepStrictEqual([await h.see(70), h.wakes().length], [late(1, 70, { since: isoAt(70), say: "CI of #41" }), 3], "the next time it writes");
 });
 
-test("a lookAgain gets its wake at its time beside an older message too, and the next one is on the clock again", { timeout: 30000 }, async t => {
+test("a lookAgain gets its wake at its time beside an older message too, and the next one is on the clock again", { timeout: 120000 }, async t => {
   const h = await undone(t);
   await h.see(3);
   await h.see(8);
@@ -706,7 +706,7 @@ test("a lookAgain gets its wake at its time beside an older message too, and the
   assert.deepStrictEqual([await h.see(30), h.wakes().length], [stalled(4, 30), 4]);
 });
 
-test("where no wake can go out, a lookAgain makes the hub late 3 minutes after its time", { timeout: 30000 }, async t => {
+test("where no wake can go out, a lookAgain makes the hub late 3 minutes after its time", { timeout: 120000 }, async t => {
   const h = await undone(t, OTHER, looks(10)), LOOK = { since: isoAt(10), say: "CI of #41" };
   assert.strictEqual(await h.see(12, 59), null);
   assert.deepStrictEqual(await h.see(13), late(0, 0, { ...LOOK, ...GONE }), "its session is gone");
@@ -715,7 +715,7 @@ test("where no wake can go out, a lookAgain makes the hub late 3 minutes after i
   assert.deepStrictEqual([(await h.see(22, 59)).state, await h.see(23), h.wakes().length], ["working", late(0, 0, { ...LOOK, ...SILENT, since: isoAt(20) }), 0], "no sign of it for long");
 });
 
-test("a walkthrough request is over once the hub took a turn after its wake, as it may wait for a worker's answer; the next message has its own 3 minutes", { timeout: 30000 }, async t => {
+test("a walkthrough request is over once the hub took a turn after its wake, as it may wait for a worker's answer; the next message has its own 3 minutes", { timeout: 120000 }, async t => {
   const h = await undone(t, IDLE, HANDLED), WALK = { say: "N1-w1: walkthrough feedback" };
   h.page("walk-feedback", 1, 0, ASK);
   assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(1, 3, WALK), 1]);
@@ -728,7 +728,7 @@ test("a walkthrough request is over once the hub took a turn after its wake, as 
   assert.deepStrictEqual([await h.see(42), h.wakes().length], [late(1, 42, { since: isoAt(39), say: "N2: pr-open" }), 3]);
 });
 
-test("a lookAgain that cannot be read as a time is ignored, and one without a reason is named by its field", { timeout: 30000 }, async t => {
+test("a lookAgain that cannot be read as a time is ignored, and one without a reason is named by its field", { timeout: 120000 }, async t => {
   const h = await undone(t, IDLE, HANDLED);
   let m = 10;
   for (const lookAgain of ["2026-12-24 08:00", null, { why: "CI" }, { at: "soon" }, { at: "08:10" }, { at: 5 }, { at: "2026-13-24 25:61" }]) {
@@ -746,7 +746,7 @@ const job = (id, status, o) => ({ id, status, base: "main", ...o }), lane = (...
 const plan = (n1, n2, o) => ({ ...HANDLED, lang: "en", workerCap: 2, workers: [{ item: "N1", tone: "active" }], lanes: [lane(job("N1", "active", n1), job("N2", "todo", { title: "Reason", ext: "Reason: after N1", ...n2 }))], ...o });
 const ROOM = { say: "There is room for 1 more worker, and N2 waits" }, names = h => (/ while your session is idle: (.*?)\. This is a local notice /.exec(h.wakes().at(-1)) || [])[1];
 
-test("a place that stays free for 10 minutes while an item waits wakes the hub, with the number and the ids alone; after a good turn no more, until what it waits for is ready or merged", { timeout: 60000 }, async t => {
+test("a place that stays free for 10 minutes while an item waits wakes the hub, with the number and the ids alone; after a good turn no more, until what it waits for is ready or merged", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, plan());
   await h.see(0);
   assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
@@ -770,7 +770,7 @@ test("a place that stays free for 10 minutes while an item waits wakes the hub, 
   }
 });
 
-test("the 10 minutes start again when another item waits or the place was taken, and neither when a status moves nor with a new sync", { timeout: 60000 }, async t => {
+test("the 10 minutes start again when another item waits or the place was taken, and neither when a status moves nor with a new sync", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, HANDLED);
   await h.see(0);
   h.write(plan()); // now the clock is all that this cycle has to write into wakes.json
@@ -808,7 +808,7 @@ const lasting = h => { // [state, wakes sent] after 10 minutes of each state it 
     return [(await h.see(m += 10))?.state, h.wakes().length];
   };
 };
-test("no wake for a place that is not free, for an item that cannot start, or while the hub may not be woken", { timeout: 60000 }, async t => {
+test("no wake for a place that is not free, for an item that cannot start, or while the hub may not be woken", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, HANDLED), lasts = lasting(h);
   const found = [{ result: { workers: [{ dispatchId: "ctx_3", taskId: "task_3", state: "running" }] } }, { result: { tasks: [{ id: "task_3", title: "N3: Quiet hours" }] } }];
   for (const [k, name] of ["worker-list", "task-list"].entries()) h.orca(name, found[k]);
@@ -827,7 +827,7 @@ test("no wake for a place that is not free, for an item that cannot start, or wh
   ]) assert.deepStrictEqual(await lasts(state, session || IDLE), [says ?? undefined, 0], why); // one clock for all: a wrong wake only comes sooner
 });
 
-test("a worker that reported, another owner's item and what the hub approves itself hold no wake back, and a closed hub gets none", { timeout: 60000 }, async t => {
+test("a worker that reported, another owner's item and what the hub approves itself hold no wake back, and a closed hub gets none", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, HANDLED), lasts = lasting(h);
   let count = 0; // of the wakes; the item is another one each time, so the clock starts anew
   for (const [why, o] of [["nothing else", {}], ["at high the hub approves both itself", { autonomy: "high", ...more(job("N3", "walk"), job("N4", "ready")) }], ["a worker that reported takes no place", { workerCap: 1, workers: [{ item: "N1", tone: "support" }] }],
@@ -843,7 +843,7 @@ test("a worker that reported, another owner's item and what the hub approves its
   assert.strictEqual(h.wakes().length, count, "closed");
 });
 
-test("a free place and an unhandled message go into one wake", { timeout: 30000 }, async t => {
+test("a free place and an unhandled message go into one wake", { timeout: 120000 }, async t => {
   const h = await undone(t, IDLE, plan());
   h.orca("inbox", inbox(mail(1, 0), mail(2, 7)));
   await h.see(0);
@@ -851,7 +851,7 @@ test("a free place and an unhandled message go into one wake", { timeout: 30000 
   assert.deepStrictEqual([await h.see(10), h.wakes().length, names(h)], [late(1, 10, ROOM), 1, "1 free place for N2 since 2026-12-24T08:00:00.000Z; 1 worker message, the oldest since 2026-12-24T08:07:00.000Z"]);
 });
 
-test("a decision that opens or is answered asks for nothing anew, and an item that was started and put back into todo does", { timeout: 60000 }, async t => {
+test("a decision that opens or is answered asks for nothing anew, and an item that was started and put back into todo does", { timeout: 180000 }, async t => {
   const both = (n2, o) => plan({}, {}, { lanes: [...plan({}, n2).lanes, lane(job("N3", "todo"))], ...o }), q = open({ id: "Q1", items: ["N3"] }), h = await undone(t, IDLE, both({}, q));
   await h.see(0);
   await h.see(10);
@@ -869,7 +869,7 @@ test("a decision that opens or is answered asks for nothing anew, and an item th
   assert.deepStrictEqual([h.wakes().length, names(h)], [2, "1 free place for N2, N3 since 2026-12-24T08:48:00.000Z"]);
 });
 
-test("a free place changes no clock of what was due before it, and a closed session is stalled 10 minutes after the place was due", { timeout: 60000 }, async t => {
+test("a free place changes no clock of what was due before it, and a closed session is stalled 10 minutes after the place was due", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, plan()), gone = await undone(t, OTHER, plan());
   h.orca("inbox", inbox(mail(1, 0), mail(2, 1)));
   for (const [m, state, count] of [[0, "waiting", 0], [4, "late", 1], [9, "late", 2], [10, "late", 2], [14, "stalled", 2], [19, "stalled", 3]]) {
@@ -918,7 +918,7 @@ test("the instructions tell the hub what to do with the wake, when to write look
   assert.match(skill.join("\n"), /`sync\.cjs` shows no notification of its own, except when you do not answer: /);
 });
 
-test("a wake that takes longer than a cycle is not sent again meanwhile, and without a coordinator's name nobody is late", { timeout: 30000 }, async t => {
+test("a wake that takes longer than a cycle is not sent again meanwhile, and without a coordinator's name nobody is late", { timeout: 120000 }, async t => {
   const h = await undone(t);
   h.slow("send");
   await h.see(3);

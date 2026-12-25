@@ -5,9 +5,10 @@
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Waits until fn() gives a truthy value and returns that value; after ms, throws an error that names what it waited for.
-// 8 s by default: under the 30 s that a test gives itself, so a test that waits two or three times fails with this
-// message, not with the runner's timeout.
-async function until(what, fn, ms = 8000) {
+// 30 s by default. It returns as soon as fn() holds, so the bound costs a passing test nothing: it is how long a test
+// that fails takes to say so. 8 s was too short beside other test runs: at a load average of 76, 20 waits of one full
+// run ended at it, in tests whose scripts were right. A test that bounds itself does so with a longer time than this.
+async function until(what, fn, ms = 30000) {
   const end = Date.now() + ms;
   for (;;) {
     const v = await fn();

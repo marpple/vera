@@ -94,7 +94,7 @@ function hub(t, m, name, s) {
 }
 const NO_ACCESS = "gh pr view 38 (N1): the active gh account cannot see joy/chalk: gh auth status lists the accounts; name one that can as ghUser in state.js";
 
-test("the active account cannot see the repo: the line says how to see the accounts and where the hub names its own, and the last answer stays, marked", { timeout: 60000 }, async t => {
+test("the active account cannot see the repo: the line says how to see the accounts and where the hub names its own, and the last answer stays, marked", { timeout: 180000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 38, { ghUser: "joy" }));
   m.pr("joy/chalk", 38);
   h.start();
@@ -108,7 +108,7 @@ test("the active account cannot see the repo: the line says how to see the accou
   assert.ok(m.asked().includes("dd none joy/chalk"), "asked as the active account, with no token");
 });
 
-test("the named account is used from the next cycle on, with no restart, and by a sync started again from another environment", { timeout: 90000 }, async t => {
+test("the named account is used from the next cycle on, with no restart, and by a sync started again from another environment", { timeout: 240000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 38));
   m.pr("joy/chalk", 38);
   h.start();
@@ -129,7 +129,7 @@ test("the named account is used from the next cycle on, with no restart, and by 
   }
 });
 
-test("a named account that cannot see the repo, one that is not logged in, and a name that is no login: each has its line", { timeout: 90000 }, async t => {
+test("a named account that cannot see the repo, one that is not logged in, and a name that is no login: each has its line", { timeout: 240000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 38, { ghUser: "bot" }));
   m.pr("joy/chalk", 38);
   h.start();
@@ -149,7 +149,7 @@ test("a named account that cannot see the repo, one that is not logged in, and a
   await clean();
 });
 
-test("the login of an Enterprise Managed User, with its underscore, is a login", { timeout: 60000 }, async t => {
+test("the login of an Enterprise Managed User, with its underscore, is a login", { timeout: 180000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 38, { ghUser: "joy_corp" }));
   m.pr("joy/chalk", 38);
   h.start();
@@ -158,7 +158,7 @@ test("the login of an Enterprise Managed User, with its underscore, is a login",
   assert.deepStrictEqual([...new Set(m.asked())], ["joy_corp GH_TOKEN joy/chalk"]);
 });
 
-test("a rate limit, which GitHub answers with 403 too, is not taken for a missing access: gh's own words stand", { timeout: 60000 }, async t => {
+test("a rate limit, which GitHub answers with 403 too, is not taken for a missing access: gh's own words stand", { timeout: 180000 }, async t => {
   const m = lab(t), hubs = [hub(t, m, "hub-a", state("joy/chalk", 38)), hub(t, m, "hub-b", state("joy/chalk", 38, { ghUser: "joy" }))];
   m.pr("joy/chalk", 38);
   m.limit(LIMIT);
@@ -175,7 +175,7 @@ test("a rate limit, which GitHub answers with 403 too, is not taken for a missin
   assert.deepStrictEqual([...new Set(m.asked())].sort(), ["dd none joy/chalk", "joy GH_TOKEN joy/chalk"]);
 });
 
-test("two hubs at once, each with its account: neither sees the other's repo, nothing switches the active account, and no token is written", { timeout: 60000 }, async t => {
+test("two hubs at once, each with its account: neither sees the other's repo, nothing switches the active account, and no token is written", { timeout: 180000 }, async t => {
   const m = lab(t), a = hub(t, m, "hub-a", state("joy/chalk", 38, { ghUser: "joy" })), b = hub(t, m, "hub-b", state("acme/app", 7, { ghUser: "bot" })), c = hub(t, m, "hub-c", state("acme/app", 7));
   m.pr("joy/chalk", 38, { headRefOid: "aaa" });
   m.pr("acme/app", 7, { headRefOid: "bbb" });
@@ -193,7 +193,7 @@ test("two hubs at once, each with its account: neither sees the other's repo, no
   assert.match(m.argv(), /^auth token --hostname github\.com --user joy$/m);
 });
 
-test("a repo on another host takes that host's login, in the variable gh reads for it", { timeout: 60000 }, async t => {
+test("a repo on another host takes that host's login, in the variable gh reads for it", { timeout: 180000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("ghe.example.com/team/app", 3, { ghUser: "corp" }));
   m.pr("ghe.example.com/team/app", 3);
   h.start({ GH_TOKEN: tokenOf("dd") });
@@ -203,7 +203,7 @@ test("a repo on another host takes that host's login, in the variable gh reads f
   assert.match(m.argv(), /^auth token --hostname ghe\.example\.com --user corp$/m);
 });
 
-test("a repo written without a host is on GH_HOST, where gh asks for it, and a host written in the repo wins over GH_HOST", { timeout: 60000 }, async t => {
+test("a repo written without a host is on GH_HOST, where gh asks for it, and a host written in the repo wins over GH_HOST", { timeout: 180000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("team/app", 3, { ghUser: "corp" }));
   m.pr("team/app", 3, { headRefOid: "ghe" });
   m.pr("github.com/joy/chalk", 38, { headRefOid: "dotcom" });
@@ -221,7 +221,7 @@ test("a repo written without a host is on GH_HOST, where gh asks for it, and a h
   assert.deepStrictEqual(tokens().slice(1), ["auth token --hostname github.com --user joy"]);
 });
 
-test("a token GitHub stopped taking is asked for again at once, not after its five minutes", { timeout: 60000 }, async t => {
+test("a token GitHub stopped taking is asked for again at once, not after its five minutes", { timeout: 180000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 38, { ghUser: "joy" }));
   m.pr("joy/chalk", 38, { headRefOid: "one" });
   h.start();
@@ -246,7 +246,7 @@ function preflight(m, args = [], extra = {}, remote = "git@github.com:joy/chalk.
   return { code: r.status, lines: r.stdout.trim().split("\n").filter(Boolean), all: r.stdout + r.stderr };
 }
 
-test("the preflight says how to see the accounts, and checks as the one it is given, without a switch", { timeout: 60000 }, t => {
+test("the preflight says how to see the accounts, and checks as the one it is given, without a switch", { timeout: 180000 }, t => {
   const m = lab(t);
   const OTHER = "see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and the hub uses that account without switching gh";
   const said = "GraphQL: Could not resolve to a Repository with the name 'joy/chalk'. (repository)";
@@ -268,7 +268,7 @@ test("the preflight says how to see the accounts, and checks as the one it is gi
   assert.strictEqual(fs.readFileSync(path.join(m.D, "active"), "utf8"), "dd\n");
 });
 
-test("the preflight asks for the token of the host behind an ssh remote: an alias of ssh's config, or GitHub's ssh host for port 443", { timeout: 60000 }, t => {
+test("the preflight asks for the token of the host behind an ssh remote: an alias of ssh's config, or GitHub's ssh host for port 443", { timeout: 180000 }, t => {
   for (const [remote, ssh] of [["git@github.com-work:joy/chalk.git", "-G github.com-work\n"], ["ssh://git@ssh.github.com:443/joy/chalk.git", "-G ssh.github.com\n"], ["https://github.com/joy/chalk.git", ""]]) {
     const m = lab(t), r = preflight(m, ["--gh-user", "joy"], {}, remote);
     assert.deepStrictEqual([r.code, r.lines.length], [0, 1], `${remote}: ${r.lines.join(" | ")}`);
@@ -278,7 +278,7 @@ test("the preflight asks for the token of the host behind an ssh remote: an alia
   }
 });
 
-test("the merge preflight asks as the hub's account, its git fetch too and no other git call, and says where the account is named when the one in use cannot see the repo", { timeout: 60000 }, t => {
+test("the merge preflight asks as the hub's account, its git fetch too and no other git call, and says where the account is named when the one in use cannot see the repo", { timeout: 180000 }, t => {
   const m = lab(t), origin = path.join(m.root, "origin"), wt = path.join(m.root, "wt"), dir = path.join(m.root, "hub");
   const env = { ...m.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
   const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" }).trim();

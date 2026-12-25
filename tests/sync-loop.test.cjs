@@ -63,7 +63,7 @@ function get(port, urlPath, headers = {}, method = "GET") {
   });
 }
 
-test("a sync.pid left by a process that is not a sync does not stop the sync from starting", { timeout: 30000 }, async t => {
+test("a sync.pid left by a process that is not a sync does not stop the sync from starting", { timeout: 120000 }, async t => {
   const h = hub(t);
   fs.writeFileSync(path.join(h.dir, "sync.pid"), String(h.other().pid)); // a reboot gave the old pid to another program
   const k = h.start();
@@ -71,7 +71,7 @@ test("a sync.pid left by a process that is not a sync does not stop the sync fro
   assert.strictEqual(k.code, undefined, `the sync exited: ${k.out}`);
 });
 
-test("a second sync exits while the first one runs", { timeout: 30000 }, async t => {
+test("a second sync exits while the first one runs", { timeout: 120000 }, async t => {
   const h = hub(t);
   const first = h.start();
   await until("the first sync to write sync.pid", () => h.pid() === first.pid);
@@ -82,7 +82,7 @@ test("a second sync exits while the first one runs", { timeout: 30000 }, async t
   assert.strictEqual(first.code, undefined, "the first sync keeps running");
 });
 
-test("a sync that no longer owns sync.pid exits and leaves the file to its owner", { timeout: 30000 }, async t => {
+test("a sync that no longer owns sync.pid exits and leaves the file to its owner", { timeout: 120000 }, async t => {
   const h = hub(t);
   const k = h.start();
   await until("the sync to write sync.pid", () => h.pid() === k.pid);
@@ -92,7 +92,7 @@ test("a sync that no longer owns sync.pid exits and leaves the file to its owner
   assert.strictEqual(h.pid(), owner);
 });
 
-test("the sync keeps running when state.js is missing for a moment, and exits when it stays missing", { timeout: 30000 }, async t => {
+test("the sync keeps running when state.js is missing for a moment, and exits when it stays missing", { timeout: 120000 }, async t => {
   const h = hub(t);
   const k = h.start("250"); // it leaves after 4 cycles (1 s) without state.js: room for a slow machine
   await until("the first cycle", () => fs.existsSync(path.join(h.dir, "live.js")));
@@ -106,7 +106,7 @@ test("the sync keeps running when state.js is missing for a moment, and exits wh
   assert.strictEqual(h.pid(), 0, "sync.pid is removed");
 });
 
-test("the sync exits and removes sync.pid once state.js has closed: true", { timeout: 30000 }, async t => {
+test("the sync exits and removes sync.pid once state.js has closed: true", { timeout: 120000 }, async t => {
   const h = hub(t);
   const k = h.start();
   await until("the sync to write sync.pid", () => h.pid() === k.pid);
@@ -115,7 +115,7 @@ test("the sync exits and removes sync.pid once state.js has closed: true", { tim
   assert.strictEqual(h.pid(), 0);
 });
 
-test("the page server gives only this machine the hub folder's own pages", { timeout: 30000 }, async t => {
+test("the page server gives only this machine the hub folder's own pages", { timeout: 120000 }, async t => {
   const h = hub(t);
   const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-outside-")));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
@@ -150,7 +150,7 @@ function readLive(dir) {
 
 // The one request that makes the sync run a command: it names an item, and the sync runs one fixed orca command with
 // the path state.js holds for that item's live worker.
-test("POST /focus shows a live worker's worktree in Orca, and nothing a request could choose", { timeout: 30000 }, async t => {
+test("POST /focus shows a live worker's worktree in Orca, and nothing a request could choose", { timeout: 120000 }, async t => {
   const h = hub(t);
   const bin = path.join(h.dir, "bin"), log = path.join(h.dir, "orca.log"), wt = path.join(h.dir, "wt n1");
   fs.mkdirSync(bin);
@@ -195,7 +195,7 @@ test("POST /focus shows a live worker's worktree in Orca, and nothing a request 
 
 // Codex ends every process a command leaves behind when the command ends, nohup and & included, so a sync started that way
 // never wrote a cycle there. --start puts the loop in a session of its own, which ending the command's group does not reach.
-test("--start leaves the loop running after the command and its process group are gone, and logs to sync.log", { timeout: 30000 }, async t => {
+test("--start leaves the loop running after the command and its process group are gone, and logs to sync.log", { timeout: 120000 }, async t => {
   const h = hub(t);
   const env = { ...process.env, VERA_CYCLE_MS: "100", VERA_TRANSCRIPTS: path.join(h.dir, "transcripts") };
   const command = spawn("sh", ["-c", `"${process.execPath}" "${path.join(h.dir, "sync.cjs")}" --start; sleep 60`], { env, detached: true });
@@ -221,7 +221,7 @@ test("--start leaves the loop running after the command and its process group ar
   assert.strictEqual(h.pid(), 0);
 });
 
-test("--start says so and exits 1 when the loop ends before it runs, and points to its log", { timeout: 30000 }, async t => {
+test("--start says so and exits 1 when the loop ends before it runs, and points to its log", { timeout: 120000 }, async t => {
   const h = hub(t);
   fs.mkdirSync(path.join(h.dir, "sync.pid")); // the loop cannot write its pid there
   const r = spawnSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--start"], { encoding: "utf8" });
@@ -230,7 +230,7 @@ test("--start says so and exits 1 when the loop ends before it runs, and points 
   assert.match(fs.readFileSync(path.join(h.dir, "sync.log"), "utf8"), /EISDIR/);
 });
 
-test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { timeout: 30000 }, async t => {
+test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { timeout: 120000 }, async t => {
   const h = hub(t);
   const stop = () => require("node:child_process").execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--stop"], { encoding: "utf8" });
   const k = h.start();
@@ -251,7 +251,7 @@ test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { 
 // Issue #139: the first cycle of a sync with a hubWorktree asks git for the common dir, a call that blocks the sync, so
 // its SIGTERM handler runs only once git answers. A --stop that returned at once let the start after it find the old
 // sync still in sync.pid and exit as already running, leaving the hub with no sync.
-test("--stop returns once the sync has ended, even while the sync waits on a call that blocks it", { timeout: 30000 }, async t => {
+test("--stop returns once the sync has ended, even while the sync waits on a call that blocks it", { timeout: 120000 }, async t => {
   const h = hub(t);
   const bin = path.join(h.top, "bin"), wt = path.join(h.top, "wt"), asked = path.join(wt, "git-asked");
   fs.mkdirSync(bin);
@@ -274,7 +274,7 @@ test("--stop returns once the sync has ended, even while the sync waits on a cal
   assert.doesNotMatch(next.out, /already running/);
 });
 
-test("--stop says so and exits 1 when the sync has not ended in time, and ends nothing else", { timeout: 30000 }, async t => {
+test("--stop says so and exits 1 when the sync has not ended in time, and ends nothing else", { timeout: 120000 }, async t => {
   const h = hub(t);
   // A sync.cjs that ignores SIGTERM, run as `node sync.cjs` from its own folder, which --stop recognises as a sync.
   const own = path.join(h.top, "stubborn");
@@ -301,7 +301,7 @@ test("--stop says so and exits 1 when the sync has not ended in time, and ends n
 const NO_LOCALE = { LANG: "", LC_ALL: "C" };
 const UTF8 = { LANG: "", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
 
-test("a hub folder with a non-ASCII name and a space: --stop ends its sync and a second sync exits, with no locale set", { timeout: 30000 }, async t => {
+test("a hub folder with a non-ASCII name and a space: --stop ends its sync and a second sync exits, with no locale set", { timeout: 120000 }, async t => {
   const h = hub(t, "허브 h (2)");
   const first = h.start("100", NO_LOCALE);
   await until("the first sync to write sync.pid", () => h.pid() === first.pid);
@@ -315,7 +315,7 @@ test("a hub folder with a non-ASCII name and a space: --stop ends its sync and a
 });
 
 // The sync's own folder is the real path, while ps shows the path it was started with.
-test("a hub folder reached through a link: --stop ends its sync", { timeout: 30000 }, async t => {
+test("a hub folder reached through a link: --stop ends its sync", { timeout: 120000 }, async t => {
   const h = hub(t, "hub");
   const link = path.join(path.dirname(h.dir), "link");
   fs.symlinkSync(h.dir, link);
@@ -327,7 +327,7 @@ test("a hub folder reached through a link: --stop ends its sync", { timeout: 300
 
 // macOS reaches one folder by its name in NFC or in NFD, and a hub may type one form once and the other later. Elsewhere
 // the two forms are two names, so a link stands in.
-test("a hub folder named in NFC by the sync and in NFD by --stop, or the other way: --stop ends its sync", { timeout: 30000 }, async t => {
+test("a hub folder named in NFC by the sync and in NFD by --stop, or the other way: --stop ends its sync", { timeout: 120000 }, async t => {
   for (const from of ["NFC", "NFD"]) {
     const h = hub(t, "허브".normalize("NFC"));
     const nfd = path.join(path.dirname(h.dir), "허브".normalize("NFD"));
@@ -342,7 +342,7 @@ test("a hub folder named in NFC by the sync and in NFD by --stop, or the other w
 
 // The pid in sync.pid can belong to another hub's sync after a reboot. Two names that differ only outside ASCII must
 // still be told apart, whatever locale the hub's shell has.
-test("two hub folders whose names differ only outside ASCII do not take each other's sync for their own, with and without a locale", { timeout: 30000 }, async t => {
+test("two hub folders whose names differ only outside ASCII do not take each other's sync for their own, with and without a locale", { timeout: 120000 }, async t => {
   for (const env of [NO_LOCALE, UTF8]) {
     const a = hub(t, "알림 설정");
     const b = hub(t, "결제 개편", a);
@@ -356,7 +356,7 @@ test("two hub folders whose names differ only outside ASCII do not take each oth
   }
 });
 
-test("a sync.pid that names another hub's sync does not stop this hub's sync from starting", { timeout: 30000 }, async t => {
+test("a sync.pid that names another hub's sync does not stop this hub's sync from starting", { timeout: 120000 }, async t => {
   const a = hub(t), b = hub(t);
   const kb = b.start();
   await until("the other hub's sync", () => b.pid() === kb.pid);
@@ -377,7 +377,7 @@ function repoWithRegistry(t, lines) {
 }
 const OPEN_IN = (repo, closed) => `window.HUB_STATE = { v: 2, runtime: "claude-app", hubWorktree: ${JSON.stringify(repo)}, lanes: []${closed ? ", closed: true" : ""} };\n`;
 
-test("the loop adds its hub folder to vera-hubs, drops folders without a state.js, and takes its line out at closed: true", { timeout: 30000 }, async t => {
+test("the loop adds its hub folder to vera-hubs, drops folders without a state.js, and takes its line out at closed: true", { timeout: 120000 }, async t => {
   const h = hub(t), live = hub(t);
   const stale = path.join(live.dir, "gone");
   const r = repoWithRegistry(t, [stale, live.dir]);
@@ -391,7 +391,7 @@ test("the loop adds its hub folder to vera-hubs, drops folders without a state.j
   assert.deepStrictEqual(fs.readdirSync(path.join(r.repo, ".git")).filter(f => f.includes("vera-hubs")), ["vera-hubs"], "no temp file left");
 });
 
-test("the last hub to close removes vera-hubs, and a hub without hubWorktree writes none", { timeout: 30000 }, async t => {
+test("the last hub to close removes vera-hubs, and a hub without hubWorktree writes none", { timeout: 120000 }, async t => {
   const h = hub(t);
   const r = repoWithRegistry(t, null);
   fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
@@ -411,7 +411,7 @@ test("the last hub to close removes vera-hubs, and a hub without hubWorktree wri
   assert.doesNotMatch(k2.out, /vera-hubs/, "no hubWorktree is not an error");
 });
 
-test("the loop puts its line back when vera-hubs is removed or rewritten without it", { timeout: 30000 }, async t => {
+test("the loop puts its line back when vera-hubs is removed or rewritten without it", { timeout: 120000 }, async t => {
   const h = hub(t), other = hub(t);
   const r = repoWithRegistry(t, null);
   fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
@@ -425,7 +425,7 @@ test("the loop puts its line back when vera-hubs is removed or rewritten without
   assert.deepStrictEqual(r.read(), [other.dir, h.dir], "the other hub's line is kept");
 });
 
-test("the loop drops the line of a hub folder whose state.js reads closed: true, and keeps one it cannot read", { timeout: 30000 }, async t => {
+test("the loop drops the line of a hub folder whose state.js reads closed: true, and keeps one it cannot read", { timeout: 120000 }, async t => {
   const h = hub(t), closed = hub(t), broken = hub(t), live = hub(t);
   fs.writeFileSync(path.join(closed.dir, "state.js"), STATE(true));
   fs.writeFileSync(path.join(broken.dir, "state.js"), "window.HUB_STATE = { closed: ");
@@ -437,7 +437,7 @@ test("the loop drops the line of a hub folder whose state.js reads closed: true,
 });
 
 // live.js beyond the loop's bookkeeping: when state.js was written, and what gh said last when it cannot be asked.
-test("live.js says when state.js was written, and a PR that gh cannot read keeps its last answer and its error until gh runs again", { timeout: 30000 }, async t => {
+test("live.js says when state.js was written, and a PR that gh cannot read keeps its last answer and its error until gh runs again", { timeout: 120000 }, async t => {
   const h = hub(t);
   const bin = path.join(h.dir, "bin"), ok = path.join(h.dir, "gh-ok"), stateFile = path.join(h.dir, "state.js");
   fs.mkdirSync(bin);
@@ -471,7 +471,7 @@ test("live.js says when state.js was written, and a PR that gh cannot read keeps
 
 // One hub can hold an item in the app's repo and one in the infrastructure's, and the two pull requests can have one number.
 for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
-  test(`live.js keeps what gh said of each item's own pull request, in two repos with one number (${channel})`, { timeout: 30000 }, async t => {
+  test(`live.js keeps what gh said of each item's own pull request, in two repos with one number (${channel})`, { timeout: 120000 }, async t => {
     const h = hub(t), bin = path.join(h.dir, "bin"), at = o => { const l = readLive(h.dir); return l && Object.keys(l.prs).length && o(l) ? l : null; };
     fs.copyFileSync(path.join(__dirname, "..", folder, "hub", "templates", "sync.cjs"), path.join(h.dir, "sync.cjs"));
     fs.mkdirSync(bin);
