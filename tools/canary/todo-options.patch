@@ -1,44 +1,51 @@
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
-index c0bad4e..fd4047c 100644
+index c0bad4e..0e3a87e 100644
 --- a/skills/hub/references/walkthrough.md
 +++ b/skills/hub/references/walkthrough.md
-@@ -131,4 +131,6 @@ While the sync runs, each to-do row of the dashboard carries its answer: a butto
+@@ -131,4 +131,7 @@ While the sync runs, each to-do row of the dashboard carries its answer: a butto
  | `blocked` | `text`: how to unblock item `ref` | Act on it as on the same words in the chat |
-+| `note` | A note on the to-do `ref` names: `walk:<item-id>`, `merge:<item-id>`, or `need:<the row's text>`. `option: "no"`: not yet. `explain`: they ask what the row wants of them. `text`: their own words, a reason or a question | It approves nothing and closes nothing: never take it as the walkthrough's approval, the merge approval, or the task done, and start nothing it would set off. `no`: ask in the chat what is missing or what to change, and wait. `explain`: say in the chat in plain words what they are asked to approve or to do, what that sets off, and what waits meanwhile. `text`: act on it as on the same words in the chat about that to-do. An approval page open in Plannotator stays open. Then mark the note: the row takes their answer again |
++| `note` | A note on the to-do `ref` names: `walk:<item-id>`, `merge:<item-id>`, or `need:<the row's text>`. `option: "no"`: not yet. `explain`: they ask what the row wants of them. `text`: their own words, a reason or a question, alone or with either of the two | It approves nothing: never take it as the walkthrough's approval, the merge approval, or the task done, and start nothing it would set off. `no`: wait, and ask in the chat what is missing or what to change unless `text` says it. `explain`: say in the chat in plain words what they are asked to approve or to do, what that sets off, and what waits meanwhile. `text`: act on it as on the same words in the chat about that to-do (words that ask to wait set the item's `hold`), but for words that approve or say done: they do not count here, so ask for the row's first button or for the same in the chat. Then mark the note: the row takes their answer again |
  | `level` | They ask for the autonomy level `ref`, in the table behind the level in the dashboard's header; `from` is the level the page showed them | [SKILL.md](../SKILL.md), "Choosing and changing", as for the same words in the chat, with "dashboard: `from` to `ref`" as their words in the `answered` decision. Until you set `autonomy` in `state.js` or mark the answer, the header names both levels, and they can take the request back there until you read it: then `--feedback` lists nothing. For `high` the page said in four lines what it allows and took a second press: the message that confirms the change still says all of "Telling the developer what High allows". With `stale`, the level changed after they asked: change nothing, and tell them. While the level cannot change yet ([code-review.md](code-review.md), **From `very-low`**, an `unapproved:` commit), say why, mark the answer as every other, and change the level once it can, as for one asked for in the chat; when you will not change it at all, say why |
  
-+- **No button alone.** A row with **Approve · open the PR**, **Merge <id>** or **Done** has two more buttons and a text field: **Do not approve yet** (on a merge row **Do not merge yet**, on a `needs` row **Cannot do it now**) and **Not sure. Explain it more simply**. Each of the three is a `note`: of that row, only its first button approves or says done.
++- **No button alone.** A row with **Approve · open the PR**, **Merge <id>** or **Done** has two more buttons and a text field: **Do not approve yet** (on a merge row **Do not merge yet**, on a `needs` row **Cannot do it now**) and **Not sure. Explain it more simply**. Each of the three is a `note`, also where this file says that a click on a row approves: of that row, only its first button approves or says done.
++- **A note beside an approval.** For an approval that is also in Plannotator, a `no` and a `text` that objects, asks for a change or asks to wait are the chat message that beats Approve ([approvals.md](approvals.md)): run `approval.cjs read` first, `void` a decision that says `approved`, and end a page that is still open only for a change they ask for. An `explain` or a question leaves the page as it is. An approval sent from the walkthrough page (`proceed`) can be listed beside a note, and not in order of time: the later `at` holds.
  - **The dashboard first.** As for every answer ([dashboard.md](dashboard.md), "When an answer arrives"): the check below, then the `state.js` edit, then the reply, the merge, or the workers it sets off. That edit closes the to-do, so its row leaves the page and a later `--feedback` no longer lists the answer: from then on `state.js` is the record.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 6c8b712..08fadb0 100644
+index be5f5c1..729a05e 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -298,2 +298,3 @@ ol.todo.todo .opts > button.opt { --k: #8b8d84; --kt: var(--text-2); } ol.todo.t
+@@ -299,2 +299,3 @@ ol.todo.todo .opts > button.opt { --k: #8b8d84; --kt: var(--text-2); } ol.todo.t
  ol.todo.todo > li:is(.tn-go, .tn-do, .tn-ok) .opts > button.opt:first-child:not(.unsure) { --k: var(--good); --kt: var(--good); }
 +ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:nth-child(2):not(.unsure) { --k: var(--bad); --kt: var(--bad); } /* the one that says not yet */
  ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure { background: none; color: var(--text); } ol.todo.todo .opts > button.opt.rec .tag { background: none; border: 1px solid currentColor; }
-@@ -872,2 +873,4 @@ const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.o
+@@ -873,2 +874,4 @@ const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.o
  // What a to-do leads to, for its stub: its refs, or its links when it names none (a walkthrough to-do holds only its page there).
 +L10N.ko.ansNo = { walk: "아직 승인 안 함", merge: "아직 병합 안 함", need: "지금은 못 함" }; L10N.en.ansNo = { walk: "Do not approve yet", merge: "Do not merge yet", need: "Cannot do it now" };
 +L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.ansAsk = "Not sure. Explain it more simply"; L10N.ko.ansSayWhy = "이유나 질문 적기"; L10N.en.ansSayWhy = "Say why, or ask";
  // What a to-do asks for, as the class that colours its stub. The card of a hub that does not answer is a problem too.
-@@ -1287,5 +1290,13 @@ function render() {
+@@ -1288,5 +1291,14 @@ function render() {
      if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
 +    // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
 +    // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
 +    if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
 +      const no = T.ansNo[kind], ask = T.ansExplain || T.ansAsk;
-+      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
++      const said = () => (DRAFT[key] || "").trim() || undefined; // what stands in the field goes with either of the two
++      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no", get text() { return said(); } } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true, get text() { return said(); } } }];
 +      say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
 +    }
      // An answer that is out counts for what it answered: another question can come back under the same id.
      const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === JSON.stringify(extra) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
 -    const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
 +    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
-+    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
++    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] + (note.text ? `: ${note.text}` : "") } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
      const sent = live || mine;
+@@ -1827,3 +1839,3 @@ async function sendAnswer(n, body, label, el) {
+     // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
+-    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; delete DRAFT[a.key]; }
++    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if (!body.kind) delete DRAFT[a.key]; } // an approval does not carry what stands in the field beside it: that stays
+     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 8757dfb..7aa2274 100644
+index 8757dfb..cb86694 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -1214,2 +1214,7 @@ const ANSWERS = path.join(HUB, "answers");
@@ -58,21 +65,32 @@ index 8757dfb..7aa2274 100644
 +  if (a.kind === "note") return a.round != null && (a.round !== t.i.walkthrough || a.diff !== t.i.reviewedDiff) ? "the walkthrough round or the reviewed code changed"
 +    : a.shownHash != null && a.shownHash !== shownHash(s, "merge", t.i) ? "what the merge row showed changed" : "";
    // Once stale, for good: a level that comes back to the one the page showed does not make an overtaken request theirs again.
-@@ -1424,2 +1432,5 @@ function answerRequest(req, res) {
+@@ -1420,3 +1428,3 @@ function answerRequest(req, res) {
+       if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
+-      if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > 2000) return end(400);
++      if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > (b.kind === "note" ? 2010 : 2000)) return end(400);
+       const t = todoFor(s, b.kind, b.ref);
+@@ -1424,2 +1432,6 @@ function answerRequest(req, res) {
        const open = openAnswers(s);
 +      // A to-do holds one answer at a time, its approval or a note on it: the other waits until the hub handled this one.
++      // An approval sent from the walkthrough page is in the other inbox: beside a note the hub follows the later of the two.
 +      const twin = b.kind === "note" ? noted(b.ref).slice(1) : ["note", `${b.kind}:${b.ref}`];
 +      if (open.some(a => !a.stale && a.kind === twin[0] && a.ref === twin[1])) return end(409, { why: "sent" });
        // They take back the level they asked for, before the hub read it: the answer goes, and the hub hears nothing of it.
-@@ -1453,2 +1464,11 @@ function answerRequest(req, res) {
+@@ -1453,2 +1465,12 @@ function answerRequest(req, res) {
          if (b.ref === "PLAN") { if (b.plan !== planOf(s)) return end(409, { why: "changed" }); a.plan = b.plan; } // the plan the page showed is the one state.js holds now
 +      } else if (b.kind === "note") {
++        if (b.option != null && b.option !== "no") return end(400);
 +        if (b.explain === true) a.explain = true;
 +        else if (b.option === "no") a.option = "no";
-+        else if (text) a.text = text;
-+        else return end(400);
++        else if (!text) return end(400);
++        if (text) a.text = text; // their own words, alone or with either of the two
 +        // As the approval beside it, it counts only for what the row showed: the round and the code, or the merge's hash.
 +        const [, about] = noted(b.ref);
 +        if (about === "walk") { if (b.round !== t.i.walkthrough || b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" }); Object.assign(a, { round: b.round, diff: b.diff }); }
 +        if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
        } else if (b.kind === "blocked") {
+@@ -1489,2 +1511,3 @@ function answerRequest(req, res) {
+       for (const old of open) if (old.stale && old.kind === a.kind && (old.ref === a.ref || a.kind === "level")) setAside(old.id); // the new answer replaces the one the to-do changed under
++      for (const old of open) if (old.stale && old.kind === twin[0] && old.ref === twin[1]) setAside(old.id); // and an approval or a note that went stale: it never comes back over the later word
+       end(201, { id: a.id });

@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 08fadb0..80f01f3 100644
+index 729a05e..da835f2 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -78,4 +78,5 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
@@ -25,7 +25,7 @@ index 08fadb0..80f01f3 100644
 +.node .id .sess::after { content: ""; position: absolute; inset: -6px -4px; --c: linear-gradient(currentColor 0 0) no-repeat; background: var(--c) left bottom / 9px 2px, var(--c) left bottom / 2px 9px, var(--c) right top / 9px 2px, var(--c) right top / 2px 9px; color: var(--clay); opacity: 0; pointer-events: none; } .node .id .sess:is(:hover, :focus-visible)::after { opacity: 1; }
 +.node .id .sess:disabled::after { content: attr(data-tip); inset: -11px auto auto 50%; transform: translateX(-50%); background: none; font: 700 10px/1 var(--sans); letter-spacing: 0; white-space: nowrap; opacity: 1; }
  .node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
-@@ -1560,3 +1564,3 @@ function render() {
+@@ -1562,3 +1566,3 @@ function render() {
      agents: part("M2 21v-3a6 6 0 0 1 12 0v3") + part("M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0") + part("M16 4q7 4 0 7m1 3q5 1 5 7", "i-peer"),
 -    flow: part("M6 3v18") + part("M6 15Q18 15 18 3", "i-draw") + part("M14 7l4-4 4 4", "i-nudge"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
 +    flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3", "i-draw") + part("M6.7 18H11q3 0 3-3", "i-draw") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0", "i-peer"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),

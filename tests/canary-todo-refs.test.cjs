@@ -74,8 +74,8 @@ test("every to-do has one look, and the first is not lit", () => {
 test("a walkthrough to-do says approve under its id in Korean, and its line is short in both locales", async () => {
   const ko = await draw(CANARY, "ko"), en = await draw();
   assert.match(ko, /<b>N1<\/b><small>승인<\/small>/);
-  assert.ok(ko.includes('<div class="how">워크스루를 읽고 승인하거나 질문하세요. 승인하면 PR 이 열립니다.</div>'));
-  assert.ok(en.includes('<div class="how">Read the walkthrough, then approve or ask. The PR opens once you approve.</div>'));
+  assert.ok(ko.includes('<div class="how">워크스루를 읽고 허브 대화에서 승인하거나 질문하세요. 승인하면 PR 이 열립니다.</div>'));
+  assert.ok(en.includes('<div class="how">Read the walkthrough, then approve or ask in the hub chat. The PR opens once you approve.</div>'));
   assert.match(await draw("skills/hub", "ko"), /<small>워크스루 승인<\/small>/);
 });
 
@@ -89,7 +89,7 @@ test("the stub names what the to-do asks for: a problem, an approval, a question
   assert.deepEqual(tones(await draw(CANARY, "en", { decisions: own.decisions, autonomy: "very-low" })).filter(([id]) => /CODE|PLAN/.test(id)).sort(), [["CODE-N1", "ok"], ["PLAN", "ok"]]);
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
   // In English the long word under an id stands in the narrow face of the id, on one line.
-  assert.match(css, /^:lang\(en\) ol\.todo \.stub small, :lang\(en\) ol\.todo \.stub \.links > \* \{ font: 600 12px\/1\.4 var\(--display\); letter-spacing: \.02em; \} :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 2px; \}$/m);
+  assert.match(css, /^:lang\(en\) ol\.todo \.stub small, :lang\(en\) ol\.todo \.stub \.links > \* \{ font: 600 12px\/1\.4 var\(--display\); letter-spacing: \.02em; \} :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 2px; \} @media \(max-width: 600px\) \{ :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 0; \} :lang\(en\) ol\.todo \.stub \.links > \* \{ letter-spacing: 0; \} \}$/m);
   // The red of a problem is the rule every stub has: the three others stand after it and weigh more.
   assert.match(css, /^ol\.todo\.todo > li\.tn-go > \.stub \{ background: var\(--clay\); --edge: #7a6a00; \} ol\.todo\.todo > li:is\(\.tn-ask, \.tn-ok\) > \.stub \{ background: var\(--check\); --edge: #3f6690; \} ol\.todo\.todo > li\.tn-do > \.stub \{ background: var\(--text-3\); --edge: #55574f; \}$/m);
   assert.ok(css.indexOf("li.tn-go > .stub") > css.indexOf("ol.todo.todo > li:nth-child(n) > .stub"));

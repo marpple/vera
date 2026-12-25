@@ -63,7 +63,7 @@ async function open(h, { files, page = read(CANARY, "templates/dashboard.html") 
   await settle();
   const row = id => app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.startsWith(`<span class="stub"><b>${id}</b>`)) || "";
   const buttons = id => [...row(id).matchAll(/<button type="button" class="opt ([a-z]*)" data-ans="(\d+)" data-opt="(\d+)"[^>]*><span>([^<]*)<\/span>/g)].map(m => ({ cls: m[1], ans: m[2], opt: m[3], text: m[4] }));
-  return { row, buttons, press: (ans, opt) => { for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans, opt }, classList: { add() {} }, closest: () => null } : null } }); return settle(); }, html: () => app.innerHTML, cycle: () => { for (const fn of ticks) fn(); return settle(); },
+  return { row, buttons, type: (ans, value) => { for (const fn of on.input) fn({ type: "input", target: { closest: q => q === "form.say[data-ans]" ? { dataset: { ans }, elements: { t: { value } } } : null } }); }, drafts: () => vm.runInContext("Object.keys(DRAFT).length", ctx), press: (ans, opt) => { for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans, opt }, classList: { add() {} }, closest: () => null } : null } }); return settle(); }, html: () => app.innerHTML, cycle: () => { for (const fn of ticks) fn(); return settle(); },
     click: (id, k) => { const b = buttons(id)[k]; for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans: b.ans, opt: b.opt }, classList: { add() {} }, closest: () => null } : null } }); return settle(); } };
 }
 
@@ -91,6 +91,7 @@ test("an approval and the developer's own task have three buttons and a field, i
 test("the row says which of the three is out", async () => {
   const said = async (o, id = "N3", ref = "merge:N3") => ((await open(null, { files: over(both(), { answers: [{ id: "a", at: Date.now(), kind: "note", ref, ...o }] }) })).row(id).match(/<div class="sent" role="status"[^>]*>([^<]*)/) || [])[1];
   assert.match(await said({ option: "no" }), /^Sent to the hub: Do not merge yet/);
+  assert.match(await said({ option: "no", text: "Wait for QA" }), /^Sent to the hub: Do not merge yet: Wait for QA/);
   assert.match(await said({ explain: true }), new RegExp(`^Sent to the hub: ${EN}`));
   assert.match(await said({ text: "Why now?" }), /^Sent to the hub: Why now\?/);
   assert.match(await said({ option: "no" }, "01", "need:" + NEED), /^Sent to the hub: Cannot do it now/);
@@ -100,7 +101,7 @@ test("the row says which of the three is out", async () => {
 test("not yet, explain and their own words reach the hub as a note, never as the approval", { timeout: 120000 }, async t => {
   const h = await hub(t, both()), note = (ref, more) => h.post({ kind: "note", ref, shownHash: SHOWN, ...more }).then(r => [r.status, r.why]);
   assert.deepStrictEqual(await note("merge:N3", {}), [400, undefined], "it says nothing");
-  for (const option of ["yes", "Merge N3", true]) assert.deepStrictEqual(await note("merge:N3", { option }), [400, undefined], String(option));
+  for (const option of ["yes", "Merge N3", true]) assert.deepStrictEqual(await note("merge:N3", { option, text: "Merge it" }), [400, undefined], String(option));
   assert.deepStrictEqual(await note("merge:N9", { option: "no" }), [409, "gone"], "no such to-do");
   for (const ref of ["N3", "merge:", "decision:N3", "blocked:N3", "note:merge:N3"]) assert.deepStrictEqual(await note(ref, { option: "no" }), [409, "gone"], ref);
   assert.deepStrictEqual(await note("merge:N3", { option: "no", shownHash: "0" }), [409, "changed"], "the row showed something else");
@@ -136,6 +137,37 @@ test("a note counts only for what its row showed: a new head, or another walkthr
   await until("live.js to drop the stale one", () => !g.live().answers.length); // so the row of the new round takes an answer
 });
 
+test("an approval or a note that went stale never comes back over the later word", { timeout: 120000 }, async t => {
+  // The hub's text of what the merge sets off changes and comes back, so what went stale would fit the row again.
+  const ready = ext => ({ ...items[0], ext }), put = ext => state({ items: [ready(ext)] }), live = h => h.feedback().filter(a => !a.closed).map(a => [a.kind, a.stale]);
+  const merge = ext => ({ kind: "merge", ref: "N3", head: HEAD, shownHash: hashOf(ready(ext)) }), no = ext => ({ kind: "note", ref: "merge:N3", option: "no", shownHash: hashOf(ready(ext)) });
+  for (const [first, then, kind] of [[merge, no, "note"], [no, merge, "merge"]]) {
+    const h = await hub(t, put("A"));
+    assert.strictEqual((await h.post(first("A"))).status, 201);
+    h.write(put("B"));
+    assert.strictEqual((await h.post(then("B"))).status, 201);
+    assert.deepStrictEqual(live(h), [[kind, undefined]], "the later word alone");
+    h.write(put("A"));
+    assert.deepStrictEqual(live(h).map(a => a[0]), [kind], "and the earlier one stays out");
+  }
+});
+
+test("the longest text of a task takes a note as it takes done", { timeout: 120000 }, async t => {
+  const need = "x".repeat(2000), h = await hub(t, state({ items, top: { needs: [need] } }));
+  assert.strictEqual((await h.post({ kind: "note", ref: "need:" + need, option: "no" })).status, 201);
+});
+
+test("what stands in the field goes with not yet and explain, and stays when they approve", { timeout: 120000 }, async t => {
+  for (const [k, kind, text] of [[1, "note", "Wait for QA"], [2, "note", "Wait for QA"], [0, "merge", undefined]]) {
+    const h = await hub(t, both()), page = await open(h), all = [...page.row("N3").matchAll(/data-ans="(\d+)" data-opt="(\d+)"/g)];
+    page.type(all[k][1], "  Wait for QA ");
+    await page.press(all[k][1], all[k][2]);
+    const [a] = await until("the answer", () => { const f = h.feedback(); return f.length && f; });
+    assert.deepStrictEqual([a.kind, a.text], [kind, text]);
+    assert.strictEqual(page.drafts(), kind === "merge" ? 1 : 0);
+  }
+});
+
 test("a click sends the approval as the approval, and the two others as a note", { timeout: 120000 }, async t => {
   for (const [k, kind, ref, more] of [[0, "merge", "N3", { head: HEAD }], [1, "note", "merge:N3", { option: "no" }], [2, "note", "merge:N3", { explain: true }]]) {
     const h = await hub(t, both()), page = await open(h), all = [...page.row("N3").matchAll(/data-ans="(\d+)" data-opt="(\d+)"/g)];
@@ -149,7 +181,9 @@ test("a click sends the approval as the approval, and the two others as a note",
 test("the hub is told that a note approves nothing", () => {
   const text = read(CANARY, "references/walkthrough.md"), row = text.split("\n").find(l => l.startsWith("| `note` |"));
   assert.match(row, /`walk:<item-id>`, `merge:<item-id>`, or `need:<the row's text>`/);
-  assert.match(row, /It approves nothing and closes nothing: never take it as the walkthrough's approval, the merge approval, or the task done/);
+  assert.match(row, /It approves nothing: never take it as the walkthrough's approval, the merge approval, or the task done/);
+  assert.match(row, /but for words that approve or say done: they do not count here/);
+  assert.match(text, /^- \*\*A note beside an approval\.\*\* .*`void` a decision that says `approved`.*the later `at` holds\.$/m);
   assert.match(text, /^- \*\*No button alone\.\*\* .*of that row, only its first button approves or says done\.$/m);
 });
 

@@ -1426,11 +1426,12 @@ function answerRequest(req, res) {
       const s = readState(), app = s.runtime === "claude-app";
       // As POST /walk: an Orca page is a file: tab, whose Origin is "null" or absent; an app page is this server's own.
       if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
-      if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > 2000) return end(400);
+      if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > (b.kind === "note" ? 2010 : 2000)) return end(400);
       const t = todoFor(s, b.kind, b.ref);
       if (!t) return end(409, { why: "gone" });
       const open = openAnswers(s);
       // A to-do holds one answer at a time, its approval or a note on it: the other waits until the hub handled this one.
+      // An approval sent from the walkthrough page is in the other inbox: beside a note the hub follows the later of the two.
       const twin = b.kind === "note" ? noted(b.ref).slice(1) : ["note", `${b.kind}:${b.ref}`];
       if (open.some(a => !a.stale && a.kind === twin[0] && a.ref === twin[1])) return end(409, { why: "sent" });
       // They take back the level they asked for, before the hub read it: the answer goes, and the hub hears nothing of it.
@@ -1463,10 +1464,11 @@ function answerRequest(req, res) {
         else return end(400);
         if (b.ref === "PLAN") { if (b.plan !== planOf(s)) return end(409, { why: "changed" }); a.plan = b.plan; } // the plan the page showed is the one state.js holds now
       } else if (b.kind === "note") {
+        if (b.option != null && b.option !== "no") return end(400);
         if (b.explain === true) a.explain = true;
         else if (b.option === "no") a.option = "no";
-        else if (text) a.text = text;
-        else return end(400);
+        else if (!text) return end(400);
+        if (text) a.text = text; // their own words, alone or with either of the two
         // As the approval beside it, it counts only for what the row showed: the round and the code, or the merge's hash.
         const [, about] = noted(b.ref);
         if (about === "walk") { if (b.round !== t.i.walkthrough || b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" }); Object.assign(a, { round: b.round, diff: b.diff }); }
@@ -1507,6 +1509,7 @@ function answerRequest(req, res) {
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });
       fs.renameSync(tmp, tmp + ".json");
       for (const old of open) if (old.stale && old.kind === a.kind && (old.ref === a.ref || a.kind === "level")) setAside(old.id); // the new answer replaces the one the to-do changed under
+      for (const old of open) if (old.stale && old.kind === twin[0] && old.ref === twin[1]) setAside(old.id); // and an approval or a note that went stale: it never comes back over the later word
       end(201, { id: a.id });
       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
       wakeHub();

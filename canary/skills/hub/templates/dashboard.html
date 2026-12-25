@@ -293,6 +293,7 @@ ol.todo.todo > li:nth-child(n) > .stub { background: var(--bad); color: var(--on
 ol.todo.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo.todo > li:nth-child(n) .request-body a:not(.to) { color: var(--clay-strong); }
 /* The stub says by its colour what the to-do asks for: something is blocked (the red of the base rule), a press lets the
    work go on (yellow), a question waits for an answer (blue), or the developer does something outside the page (grey). */
+ol.todo.todo > li:nth-child(n).busy::after { bottom: 0; color: var(--clay); } /* an answer on its way: the first to-do has the ground of the others now */
 ol.todo.todo > li.tn-go > .stub { background: var(--clay); --edge: #7a6a00; } ol.todo.todo > li:is(.tn-ask, .tn-ok) > .stub { background: var(--check); --edge: #3f6690; } ol.todo.todo > li.tn-do > .stub { background: var(--text-3); --edge: #55574f; }
 /* The options stand in the frame the field has. The box of each letter is a line in the option's colour (--k): green for the
    one that approves or says done, yellow for the hub's choice, grey for the others, and a dashed grey for the one that asks
@@ -309,7 +310,7 @@ ol.todo.todo .opts > button.opt:is(:hover, :focus-visible)::before, ol.todo.todo
 ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; background: none; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
 ol.todo.todo .opts > button.opt.rec::after { background: var(--clay); box-shadow: none; } ol.todo.todo .opts > button.opt.go .tag { color: inherit; } /* the hub's choice is pressed as the others are */
 /* The stub is narrow, and an English word under the id is long: there the narrow face of the id holds it on one line. */
-:lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; }
+:lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; } @media (max-width: 600px) { :lang(en) ol.todo .stub .links { margin-inline: 0; } :lang(en) ol.todo .stub .links > * { letter-spacing: 0; } }
 ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 /* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
 ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
@@ -885,8 +886,8 @@ const refsOf = t => (t.refs || [t.links]).filter(Boolean);
 // A to-do's title without the id its stub already holds: the title itself leads to the item's card.
 const titleOf = t => { const own = t.id ? jump(t.id) + " " : ""; return own && t.text.startsWith(own) ? (own.startsWith("<a ") ? `<a class="to" href="#i-${t.id}">${t.text.slice(own.length)}</a>` : t.text.slice(own.length)) : t.text; };
 // Under the id a walkthrough to-do says "approve" alone, and its line says in a few words what approving does.
-L10N.ko.kWalk = "승인"; L10N.ko.walkHow = "워크스루를 읽고 승인하거나 질문하세요. 승인하면 PR 이 열립니다."; L10N.en.walkHow = "Read the walkthrough, then approve or ask. The PR opens once you approve.";
-L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 승인하거나 질문하세요."; L10N.en.walkHowPr = "The PR is open already. Read the walkthrough, then approve or ask.";
+L10N.ko.kWalk = "승인"; L10N.ko.walkHow = "워크스루를 읽고 허브 대화에서 승인하거나 질문하세요. 승인하면 PR 이 열립니다."; L10N.en.walkHow = "Read the walkthrough, then approve or ask in the hub chat. The PR opens once you approve.";
+L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 허브 대화에서 승인하거나 질문하세요."; L10N.en.walkHowPr = "The PR is open already. Read the walkthrough, then approve or ask in the hub chat.";
 const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
 // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
 const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
@@ -1298,13 +1299,14 @@ function render() {
     // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
     if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
       const no = T.ansNo[kind], ask = T.ansExplain || T.ansAsk;
-      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
+      const said = () => (DRAFT[key] || "").trim() || undefined; // what stands in the field goes with either of the two
+      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no", get text() { return said(); } } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true, get text() { return said(); } } }];
       say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
     }
     // An answer that is out counts for what it answered: another question can come back under the same id.
     const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === JSON.stringify(extra) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
     const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
-    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
+    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] + (note.text ? `: ${note.text}` : "") } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
@@ -1841,7 +1843,7 @@ async function sendAnswer(n, body, label, el) {
       body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...body }) });
     if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
     // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
-    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; delete DRAFT[a.key]; }
+    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if (!body.kind) delete DRAFT[a.key]; } // an approval does not carry what stands in the field beside it: that stays
     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
   } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
   const { li } = sending;

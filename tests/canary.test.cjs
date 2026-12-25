@@ -408,7 +408,8 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   // experiment idle-art has a line for each of its drawings: tests/canary-idle-art.test.cjs reads them.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub (?:carries on\.|works on by itself,)/);
+  assert.match(none, folder === CANARY ? /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub works on by itself,/
+    : /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
@@ -509,14 +510,14 @@ both("the dashboard says that an approval sent from the walkthrough page is with
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
   const said = [/<small>Approval sent<\/small>/, folder === CANARY ? /<span class="sk"><svg [^>]*>.*?<\/svg>Sent<\/span><\/div>/ : /<span class="sk"><svg [^>]*>.*?<\/svg>Approval sent<\/span><\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
   const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
-  assert.match(plain, /approve or ask[ .]/);
+  assert.match(plain, /approve or ask in the hub chat/);
   for (const re of said) assert.doesNotMatch(plain, re);
   const asked = await draw("en", walkItem(), live("A4-w1"));
   for (const re of said) assert.match(asked, re);
-  assert.doesNotMatch(asked, /approve or ask[ .]/);
+  assert.doesNotMatch(asked, /approve or ask in the hub chat/);
   assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
   assert.match(await draw("ko", walkItem(), live("A4-w1")), folder === CANARY ? /<span class="sk"><svg [^>]*>.*?<\/svg>승인보냄<\/span><\/div>/ : /<span class="sk"><svg [^>]*>.*?<\/svg>승인 보냄<\/span><\/div>/);
-  assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask[ .]/);
+  assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
   // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");
   assert.match(page, /\(m\.action === "proceed" && !m\.late \? t\.waitChat : t\.wait\)/);
