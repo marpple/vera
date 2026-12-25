@@ -18,7 +18,7 @@ Vera is a set of agent skills by ddevkim for work that is verified before it is 
 
 - Use a hub when the work is two or more PRs (more than one outcome, or over the size target of ≤ 15 files / 300 changed lines, counting hand-written code and tests), and at least two of them can run at the same time or stack.
 - Skip it for one small PR, or for work that cannot be split into PRs that merge alone. The hub says so and offers to do the work in your session instead.
-- Work the hub estimates at more than 12 PRs is cut into stages, each run by its own hub in its own session. The hub shows you the stages, with the title of every PR it expects, and waits for your answer, and you may answer that one hub is enough. When a stage closes, the hub names the stage that can start, and you open a new session for it. A project stays in the runtime and on the computer it started on.
+- Work the hub estimates at more than 12 PRs is cut into stages, each run by its own hub in its own session. The hub shows you the stages, with the title of every PR it expects, and waits for your answer, and you may answer that one hub is enough. When a stage closes, the hub names the stage that can start, and you open a new session for it, or ask the hub to open one. A project stays in the runtime and on the computer it started on.
 
 ### What a hub run costs
 
