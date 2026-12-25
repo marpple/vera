@@ -282,6 +282,7 @@ const L10N = {
     unnamedL: "실패한 기록 없음",
     looseH: "위 시험과 연결되지 않은 망가뜨리기",
     wentRed: "실패한 시험",
+    strayRed: "함께 실패했지만 이 회차에 없는 시험",
     thTest: "시험",
     brokenOk: "망가뜨려 확인함",
     otherT: "약속에 연결되지 않은 시험",
@@ -412,6 +413,7 @@ const L10N = {
     unnamedL: "no break recorded",
     looseH: "Breaks tied to no test above",
     wentRed: "Went red",
+    strayRed: "Also went red, no test of this round",
     thTest: "Test",
     brokenOk: "proven by breaking",
     otherT: "Tests of no spec line",
@@ -700,7 +702,9 @@ function secPromise() {
   const v = D.verify || {}, p = D.purpose || {}, spec = arr(p.spec), tests = arr(D.tests), names = [...new Set(tests.map(t => t.test))], inj = arr(D.injections), lanes = arr(S && S.lanes).filter(l => arr(l.items).length);
   // An injection names the tests that went red. A worker often writes the start of a long test name: that counts when the name goes on after a space.
   const cut = (r, n) => typeof r === "string" && !!r.trim() && typeof n === "string" && n.startsWith(r) && /^\s/.test(n.slice(r.length)), by = n => inj.filter(i => arr(i.red).some(r => r === n || cut(r, n))), red = n => tests.some(t => t.test === n && t.red);
-  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(i => say(i.broke)).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
+  // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
+  const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
+  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
   const row = (cls, n, title, id, text, ts) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}</div><span></span></li>`;
   const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
   const one = s => { const ts = specTests(s); return row(ts.length ? "yes" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
@@ -767,7 +771,7 @@ function fileItem(f, told) {
 }
 // The rule a decision follows: a file this PR changed opens on this page, any other file of the repo on GitHub as it stood under the change.
 function ruleRef(rule) {
-  const at = fileIndex(rule), file = /^(?!.*\.\.)[\w-][\w.-]*(?:\/[\w.-]+)*\.\w+$/.test(rule);
+  const at = fileIndex(rule), file = /^(?!.*\.\.)[\w.-]+(?:\/[\w.-]+)*\.\w+$/.test(rule);
   if (at >= 0) return `<a class="mono" href="#4:${at}:0">${esc(rule)}</a>`;
   return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${esc(rule)}</a>` : say(rule);
 }

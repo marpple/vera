@@ -223,6 +223,14 @@ test("an injection whose red names no test is drawn with what was broken and its
   assert.ok(!all.includes("Breaks tied to no test above"), "no heading over nothing");
 });
 
+test("an injection tied to a test shows its other red names, those of no test, beside what was broken", async () => {
+  for (const [lang, label] of [["en", "Also went red, no test of this round"], ["ko", "함께 실패했지만 이 회차에 없는 시험"]]) {
+    const draw = async red => sectionOf(await render(walk(d => { d.injections = [{ broke: "returned zero", red }]; }), { diff: DIFF, state: { ...EN, lang } }), 2);
+    assert.ok((await draw(["adds", "Stable: <adds> D4", "all 23 case tests"])).includes(`<dd>returned zero<span class="d">${label}: Stable: &lt;adds&gt; D4 · all 23 case tests</span></dd>`), lang);
+    assert.ok((await draw(["adds"])).includes("<dd>returned zero</dd>"), `${lang}: nothing beside it when every name is a test's`);
+  }
+});
+
 test("every injection is drawn, however its red names differ from the names of the tests", async () => {
   for (const lang of ["en", "ko"]) {
     const text = plain(await render(walk(broken), { diff: DIFF, state: { ...EN, lang } }));
@@ -247,6 +255,7 @@ test("a decision shows the rule it follows, with a link where the rule is a file
   assert.equal(await rule("docs/rules.md", { ...EN, lang: "ko" }), there);
   assert.equal(await rule("docs/rules.md", EN, "3f9c2e1"), there.replace("/main/", "/3f9c2e1/"), "as it stood under the change");
   assert.equal(await rule("app.js"), '<a class="mono" href="#4:0:0">app.js</a>', "a file this pull request changed opens on the page");
+  for (const dotted of [".github/AGENTS.md", ".claude/rules/api.md"]) assert.equal(await rule(dotted), there.replaceAll("docs/rules.md", dotted), "a folder that starts with a dot");
   assert.equal(await rule("docs/rules.md", { ...EN, repo: "" }), "docs/rules.md", "no address without a repo");
   assert.equal(await rule("sums, as in docs/rules.md"), "sums, as in docs/rules.md");
   assert.equal(await rule("../../x/y.md"), "../../x/y.md");
