@@ -1535,7 +1535,7 @@ if (require.main !== module) {
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     if (serving) wakeHub(); // again for each click whose notice failed
     if (S) lookForUpdate();
-    setTimeout(loop, Math.max(0, CYCLE_MS - (Date.now() - t)));
+    setTimeout(loop, Math.min(CYCLE_MS, Math.max(0, CYCLE_MS - (Date.now() - t)))); // at most one cycle: a clock set back while the cycle ran puts its start ahead
   };
   loop();
 }

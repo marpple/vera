@@ -314,6 +314,17 @@ test("a hub that says it works and gave no sign for 3 minutes, or for 15 with a 
   assert.strictEqual(h.wakes().length, 0);
 });
 
+// A cycle sleeps for what is left of CYCLE_MS since it started, by the clock. With a clock set back while it ran, that was the
+// whole step back: 30 minutes without a cycle here.
+test("a clock set back while a cycle runs does not hold up the next cycle", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  await h.see(61);
+  h.slow("ps"); // from now on a cycle takes a second
+  await h.next();
+  await new Promise(r => setTimeout(r, 400)); // the next cycle runs now
+  assert.strictEqual((await h.see(31)).state, "late", "the cycles go on at the earlier time");
+});
+
 test("a turn after the wake shows as working; once nothing is overdue the hub waits, its wakes are back at 0, and the next message has a clock of its own", { timeout: 120000 }, async t => {
   const h = await undone(t);
   await h.see(3);
