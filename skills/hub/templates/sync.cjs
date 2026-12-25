@@ -210,6 +210,8 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
   };
 }
 
+const readAgents = () => run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]);
+const toolOf = a => a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null;
 async function syncWorkers(S, ps, discovered, errors) {
   const watched = [
     ...arr(S.workers).filter(w => w.tone !== "done" && w.path),
@@ -221,17 +223,19 @@ async function syncWorkers(S, ps, discovered, errors) {
   await Promise.all(watched.map(async w => {
     const row = byPath.get(w.path);
     if (!row) return;
-    const agents = row.agents || [];
-    // An agent waiting on a prompt matters most, then one that is working (a worktree can hold several agents).
-    const a = agents.find(x => x.agentWait) || agents.find(x => x.state === "working") || agents[0] || {};
+    const agents = rows(row.agents), waiting = agents.filter(x => x.agentWait);
+    // The item has one activity line, but a reviewer can prompt alongside the implementer in the same worktree.
+    const a = waiting[0] || agents.find(x => x.state === "working") || agents[0] || {};
     const entry = {
       at: iso(Math.max(a.updatedAt || 0, row.lastActivityAt || 0)),
       state: a.state || row.status || null,
       say: a.lastAssistantMessage ? flat(a.lastAssistantMessage, 200) : null,
-      tool: a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null,
+      tool: toolOf(a),
       wait: a.agentWait || null
     };
-    if (!["done", "idle"].includes(entry.state) && w.dispatch) { // working or waiting on a prompt: show its latest sentence
+    if (waiting.length) {
+      entry.waits = waiting.map(x => ({ terminal: x.address || null, wait: x.agentWait, tool: toolOf(x) }));
+    } else if (!["done", "idle"].includes(entry.state) && w.dispatch) { // worker-read may belong to a different agent from a prompt
       try { entry.say = lastAssistantText(result(await run("orca", ["orchestration", "worker-read", "--dispatch", w.dispatch, "--limit", "8", "--json"]))) || entry.say; }
       catch (e) { errors.push(errLine(`orca worker-read ${w.item}`, e)); }
     }
@@ -541,9 +545,8 @@ function waitForWorkers(now) {
 
 // ---- end of the Claude app runtime ----
 
-// Dashboard action: show a worker's worktree in Orca (the dashboard's "Open session").
-// The request names an item of this hub and nothing else: the path comes from state.js and the command is fixed, so a
-// request cannot choose what runs. The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
+// Open the item's worktree, or a specific terminal only while it has a prompt in that worktree.
+// The dashboard is a file:// page on Orca, and a file:// page's request is cross-site, so
 // the token from live.js, which another site cannot read, stands in for the cross-site check of the pages.
 const TOKEN = crypto.randomBytes(16).toString("hex");
 let focusing = false;
@@ -561,6 +564,17 @@ function focusWorker(req, res, id, token) {
   } catch {}
   if (!w || typeof w.path !== "string" || !path.isAbsolute(w.path)) return end(404);
   if (focusing) return end(429); // one at a time: clicks cannot pile commands up
+  const terminal = new URL(req.url, "http://localhost").searchParams.get("terminal");
+  if (terminal !== null) {
+    if (!id || !/^term_[A-Za-z0-9_-]+$/.test(terminal)) return end(404);
+    focusing = true;
+    return readAgents().then(ps => {
+      const row = rows(result(ps).worktrees).find(r => r.path === w.path);
+      const agent = rows(row?.agents).find(a => a.address === terminal && a.agentWait);
+      if (!agent) return end(404); // stale click: never fall back to another tab
+      return run("orca", ["terminal", "switch", "--terminal", agent.address, "--json"]).then(() => end(204));
+    }).catch(() => end(502)).finally(() => { focusing = false; });
+  }
   focusing = true;
   // execFile throws at once for an argument it cannot pass (a NUL in the path): that must not end the sync.
   try { execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { timeout: 15000 }, err => { focusing = false; end(err ? 502 : 204); }); }
@@ -1036,7 +1050,7 @@ async function syncOnce(withGh) {
   const soft = (what, p) => p.catch(e => { errors.push(errLine(what, e)); return null; });
   const runArgs = S.runId ? ["--run", S.runId, "--json"] : null;
   const [ps, workerList, taskList, inbox, prs] = await Promise.all([
-    soft("orca worktree ps", run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"])),
+    soft("orca worktree ps", readAgents()),
     runArgs ? soft("orca worker-list", run("orca", ["orchestration", "worker-list", ...runArgs])) : null,
     runArgs ? soft("orca task-list", run("orca", ["orchestration", "task-list", ...runArgs])) : null,
     S.runId ? soft("orca inbox", run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"])) : null,

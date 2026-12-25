@@ -148,7 +148,45 @@ function readLive(dir) {
   return ctx.window.HUB_LIVE || null;
 }
 
-// The one request that makes the sync run a command: it names an item, and the sync runs one fixed orca command with
+for (const channel of [".", "canary"]) test(`${channel}: sync follows each prompting terminal in a shared worktree and rechecks it before switching`, { timeout: 120000 }, async t => {
+  const h = hub(t), file = name => path.join(h.dir, name);
+  fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), file("sync.cjs"));
+  const state = { v: 2, lanes: [], ask: "Keep this note", workers: [{ item: "N1", path: "/shared", tone: "active", dispatch: "ctx_impl" }] };
+  const original = `window.HUB_STATE = ${JSON.stringify(state)};\n`;
+  fs.writeFileSync(file("state.js"), original);
+  fs.writeFileSync(file("orca"), `#!/bin/sh
+case "$1 $2" in
+  "worktree ps") cat "$FIXTURE/agents.json" ;;
+  "orchestration worker-read") echo '{"transcript":{"messages":[{"role":"assistant","blocks":[{"type":"text","text":"Implementer"}]}]}}' ;;
+  *) echo "$*" >> "$FIXTURE/calls"; echo '{}' ;;
+esac
+`, { mode: 0o755 });
+  const agent = (address, waits) => ({ address, state: "working", lastAssistantMessage: address, agentWait: waits ? { source: "hook" } : null });
+  const update = (review, impl) => fs.writeFileSync(file("agents.json"), JSON.stringify({ result: { worktrees: [
+    { path: "/elsewhere", agents: [agent("term_other", true)] },
+    { path: "/shared", agents: [agent("term_reviewer", review), agent("term_impl", impl)] }
+  ] } }));
+  update(true, true);
+  h.start("100", { PATH: h.dir + path.delimiter + process.env.PATH, FIXTURE: h.dir });
+  const live = await until("the worker and focus", () => { const l = readLive(h.dir); return l?.workers?.N1 && l.focus && l; });
+  const w = live.workers.N1, { port, token } = live.focus;
+  assert.deepStrictEqual(Array.from(w.waits || [], p => p.terminal), ["term_reviewer", "term_impl"]);
+  assert.strictEqual(w.say, "term_reviewer", "worker-read for the implementer cannot speak for a reviewer");
+  const post = async terminal => (await get(port, `/focus/N1?t=${token}&terminal=${terminal}`, {}, "POST")).status;
+  assert.strictEqual(await post("term_reviewer"), 204);
+  assert.strictEqual(await post("term_other"), 404);
+  update(false, true);
+  assert.strictEqual(await post("term_reviewer"), 404, "a stale click cannot open the implementer");
+  const left = await until("one remaining wait", () => { const n = readLive(h.dir)?.workers?.N1; return n?.waits?.length === 1 && n; });
+  assert.strictEqual(left.waits[0].terminal, "term_impl");
+  assert.strictEqual(await post("term_impl"), 204);
+  update(false, false);
+  await until("both prompts gone", () => readLive(h.dir)?.workers?.N1?.wait === null);
+  assert.strictEqual(fs.readFileSync(file("calls"), "utf8"), "terminal switch --terminal term_reviewer --json\nterminal switch --terminal term_impl --json\n");
+  assert.strictEqual(fs.readFileSync(file("state.js"), "utf8"), original);
+});
+
+// Opening an item runs one fixed Orca command with
 // the path state.js holds for that item's live worker.
 test("POST /focus shows a live worker's worktree in Orca, and nothing a request could choose", { timeout: 120000 }, async t => {
   const h = hub(t);

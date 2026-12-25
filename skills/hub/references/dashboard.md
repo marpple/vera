@@ -37,6 +37,14 @@ So clear `askId` and `waiting` when you answer: an `askId` left behind shows a w
 - On the Claude app: open the page again in the browser pane ([claude-app.md](claude-app.md), "Pages").
 - In the developer's own browser you cannot do it: tell them to reload the pages of this hub there.
 
+## Worker permission prompts
+
+1. On an escalation or close, match the reporting dispatch in `orca orchestration worker-list --run <runId> --json` by its `terminal` to `agents[].address` in a fresh `orca worktree ps --agent-wait --json`. A reviewer can share the implementer's worktree. Check each terminal's own `agentWait`, even when its state says `working`. A sibling's wait says nothing about this one. The dashboard lists each live prompt separately. Its Open session button asks the sync to check that terminal again before running `orca terminal switch` for it.
+2. A named allow or deny ends that prompt. After a deny let the worker report how it proceeds without the command. An unnamed close (including `terminal-only` with `decision: none`) closes the notification only. Never infer approval or denial. If the same terminal's wait is gone, stop asking about it. A hook can linger. If it still reports a wait, check `orca terminal read --terminal <handle> --screen --json`. Only a current screen (`source: screen`) can confirm whether that prompt is still open. If it is, point the developer there. If work has resumed with no prompt, do not repeat the request. Missing terminal, failed read or ambiguous screen: keep the outcome unknown. Recheck any unresolved or lingering wait at the next event and on resume.
+3. Keep prompts in live data only. Never copy one to `ask`, `needs`, a decision or a worker's `state`. On close or resume remove only that prompt's old reminder from `ask` or the worker's `state`, preserving unrelated questions and other waits. Keep a real human task in `needs` or a choice in an open decision if an old hub left it in `ask` alone. Refresh the sidebar from the remaining priorities. Do not change an answer, a hold or an approval.
+
+The page recognizes common English and Korean terminal permission reminders from older hubs when Orca reports worker activity. Other wording can still look like a standalone request. Reconcile the actual text against the reporting terminal even when the page shows no ticket.
+
 ## Sentences
 
 Write every field the way you would say it to a colleague who was not here.
@@ -132,7 +140,7 @@ If a `problem:` line is back on the run right after your fix while you redo that
 Read the page as the developer would (`state.js` top to bottom is enough once you know the page; a merged stub's sentence and links are in `archive.js`):
 
 1. Is everything only the developer can do in the to-do list, and nothing else? An answered decision still `open`, or a blocked item without the reason in its `ext`, fails.
-2. Does `ask` name the one to do first? Is it empty when the list is empty?
+2. Does `ask` name the one to do first? Is it empty when the list is empty? Have you kept terminal prompts out of it?
 3. Can each card explain itself from `status` and `ext` alone, to someone who has not read your chat?
 4. Is `summary` still true and still news? Drop a line once the developer has acted on it.
 5. Does every PR, walkthrough, and cited rule have its link?
