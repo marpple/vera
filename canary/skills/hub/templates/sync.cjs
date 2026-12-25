@@ -52,6 +52,9 @@
                                 already does); exit 1 when it ended at once. The hub starts it this way: an agent's command
                                 tool can end what a command left behind, nohup and & included (Codex does)
    node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
+   node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover
+   node <hub>/sync.cjs --update-failed <id>     release a failed install for retry
+   node <hub>/sync.cjs --update-withdrawn <id>  close a move the developer gave up, also after --update-installed
    node <hub>/sync.cjs --answered <id>...      mark page answers as handled (answers/<id>.json becomes <id>.done.json)
    node <hub>/sync.cjs --once   one cycle, no lock
    node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
@@ -1023,6 +1026,10 @@ function openAnswers(s) {
   try { s = s || readState(); } catch { return []; }
   if (s.closed) return [];
   return answerMail().flatMap(a => {
+    // Resume copies templates before run-use. A copied sync alone cannot settle a move.
+    if (a.kind === "update" && marked(a.id, "installed")) {
+      return [{ ...a, installedAt: installedAt(a.id) }];
+    }
     const t = todoFor(s, a.kind, a.ref);
     if (!t) { setAside(a.id); return []; }
     const stale = staleWhy(s, a, t);
@@ -1031,10 +1038,28 @@ function openAnswers(s) {
 }
 const unhandled = s => [...openAnswers(s), ...answerMail(".gone.json", id => marked(id, "closed") && !marked(id, "read"))
   .map(a => ({ ...a, closed: "its to-do closed, or they answered it again, before you read this answer" }))];
+const installedAt = id => fs.statSync(path.join(ANSWERS, id + ".installed")).mtimeMs;
+function updateResult(how, id) {
+  const fail = why => { console.error(why); process.exit(1); };
+  if (!answerMail().some(a => a.kind === "update" && a.id === id)) fail(`no pending update ${oneLine(String(id), 60)}`);
+  if (how === "installed") {
+    mark(id, "installed");
+    if (!marked(id, "installed")) fail("not recorded: the mark could not be written");
+    return console.log(`recorded ${id}`);
+  }
+  // A move that waits has one way out, which the developer chooses: a failed install is none after the install was recorded.
+  if (how === "failed" && marked(id, "installed")) fail("already installed: check the takeover; --update-withdrawn closes a move the developer gave up");
+  retire(id, "done");
+  if (!marked(id, "done.json")) fail("not closed: the answer could not be moved");
+  console.log(`closed ${id}`);
+}
 function markAnswered(ids) {
   let rc = 0;
   for (const id of ids) {
     const ok = /^[a-f0-9-]{36}$/.test(id), has = how => ok && fs.existsSync(path.join(ANSWERS, id + how + ".json"));
+    if (has("") && answerMail().some(a => a.id === id && a.kind === "update" && (!semver(OWN_VERSION) || newerThanOwn(a.ref)))) {
+      console.error("Update awaits takeover: keep the answer open"); rc = 1; continue;
+    }
     if (has("")) retire(id, "done");
     if (!has(".done") && !has(".gone")) { console.error(`no answer ${oneLine(id, 60)}`); rc = 1; continue; } // one that was retired meanwhile is handled too
     console.log(`answered ${id}`);
@@ -1143,6 +1168,7 @@ function answerRequest(req, res) {
         a.text = text;
       } else if (b.kind === "update") {
         // Only the version this sync read from the repository itself: the page names it, and never a command to run.
+        if (open.some(a => a.installedAt)) return end(409, { why: "gone" });
         if (b.ref !== latest) return end(409, { why: "gone" });
         a.from = OWN_VERSION;
         a.how = UPDATE_HOW;
@@ -1244,6 +1270,7 @@ async function syncPrs(S, errors) {
 const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch { return null; } })();
 function writeLive(live) {
   if (STARTED) live.startedAt = STARTED;
+  live.syncVersion = OWN_VERSION;
   if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
@@ -1251,6 +1278,8 @@ function writeLive(live) {
     live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     lastLive = live;
   }
+  const move = (live.answers || []).find(a => a.kind === "update" && marked(a.id, "installed"));
+  if (move) live.update = { version: move.ref, installedAt: installedAt(move.id) };
   const tmp = `${LIVE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify({ ...live, hubSession }, null, 1)};\n`);
   fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
@@ -1428,6 +1457,8 @@ function unregister(S) {
 
 if (require.main !== module) {
   module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, capacity }; // loaded by tests and scripts/statecheck.cjs: export the pure functions, start nothing
+} else if (["--update-installed", "--update-failed", "--update-withdrawn"].includes(process.argv[2])) {
+  updateResult(process.argv[2].slice("--update-".length), process.argv[3]);
 } else if (process.argv.includes("--answered")) {
   markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
 } else if (process.argv.includes("--feedback")) {
