@@ -719,7 +719,7 @@ const L10N = {
 Object.assign(L10N.ko, {
   lvHead: "자율 단계", lvNow: "현재", lvAsked: "요청됨", lvMe: "나에게 묻기", lvHub: "허브가 진행",
   lvRows: ["커밋 승인", "작업 계획", "워크스루", "제품 결정", "병합", "배포 단계", "되돌릴 수 없는 작업"],
-  lvPermL: "워커 권한 프롬프트", lvPerm: ["묻기", "묻기", "일부 허용", "전부 허용"],
+  lvPermL: "워커 권한 프롬프트", lvPerm: ["rm 만 허용", "rm 만 허용", "일부 허용", "전부 허용"],
   lvPick: "단계 이름을 눌러 고르세요.", lvGoNone: "변경 요청", lvGo: n => `${n}으로 변경 요청`,
   lvToHub: n => `<b>${n}</b> 허브가 진행`, lvToMe: n => `<b>${n}</b> 나에게 묻기`, lvPermTo: p => `워커 권한 <b>${p}</b>`,
   lvSent: n => `허브에 <b>${n}</b> 변경을 요청했습니다. 허브가 반영하면 이 표시가 바뀌고, 실행 중인 워커는 허브가 규칙과 권한을 다시 쓰는 대로 따릅니다.`,
@@ -731,7 +731,7 @@ Object.assign(L10N.ko, {
 Object.assign(L10N.en, {
   lvHead: "AUTONOMY LEVEL", lvNow: "now", lvAsked: "asked", lvMe: "Asks you", lvHub: "Hub goes on",
   lvRows: ["Commit approval", "Work plan", "Walkthrough", "Product decisions", "Merge", "Deploy steps", "Steps nobody can undo"],
-  lvPermL: "Worker permission prompts", lvPerm: ["asks", "asks", "some allowed", "all allowed"],
+  lvPermL: "Worker permission prompts", lvPerm: ["rm only", "rm only", "some allowed", "all allowed"],
   lvPick: "Press a level's name to choose it.", lvGoNone: "Ask for the change", lvGo: n => `Ask for ${n}`,
   lvToHub: n => `<b>${n}</b> hub goes on`, lvToMe: n => `<b>${n}</b> asks you`, lvPermTo: p => `worker prompts <b>${p}</b>`,
   lvSent: n => `Asked the hub for <b>${n}</b>. This changes once the hub has taken it, and running workers follow as the hub rewrites their rules and permissions.`,

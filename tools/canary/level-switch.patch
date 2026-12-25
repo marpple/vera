@@ -1,12 +1,12 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index a6ce895..798f270 100644
+index 0bc86da..d712d46 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -90,2 +90,4 @@ The developer picks a level when the hub starts (default `low`) and may change i
  
 +**The level from the dashboard.** The header of the dashboard names the level on a button. Behind it stands who does what at each level, and while a sync that takes answers runs, the way to ask for another one. That request is a `level` answer ([references/walkthrough.md](references/walkthrough.md), "Answers from the pages"): the developer saying "set the autonomy level to `<ref>`". Change the level for it as "Choosing and changing" says, and ask nothing again.
 +
- **Allow list.** At `medium` and `high`, each worker's worktree gets permission rules for Claude Code and for Codex from `scripts/allow.cjs`, never a mode that skips the checks: read [references/allow-list.md](references/allow-list.md) before every `allow.cjs write` (a worker's start, a level change, a resume).
+ **Allow list.** At every level, each worker's worktree gets permission rules for Claude Code and for Codex from `scripts/allow.cjs`, never a mode that skips the checks: read [references/allow-list.md](references/allow-list.md) before every `allow.cjs write` (a worker's start, a level change, a resume).
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
 index 18c13e9..a70b236 100644
 --- a/skills/hub/references/dashboard.md
@@ -24,7 +24,7 @@ index d8beae5..c0bad4e 100644
 +| `level` | They ask for the autonomy level `ref`, in the table behind the level in the dashboard's header; `from` is the level the page showed them | [SKILL.md](../SKILL.md), "Choosing and changing", as for the same words in the chat, with "dashboard: `from` to `ref`" as their words in the `answered` decision. Until you set `autonomy` in `state.js` or mark the answer, the header names both levels, and they can take the request back there until you read it: then `--feedback` lists nothing. For `high` the page said in four lines what it allows and took a second press: the message that confirms the change still says all of "Telling the developer what High allows". With `stale`, the level changed after they asked: change nothing, and tell them. While the level cannot change yet ([code-review.md](code-review.md), **From `very-low`**, an `unapproved:` commit), say why, mark the answer as every other, and change the level once it can, as for one asked for in the chat; when you will not change it at all, say why |
  
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index f7b4da0..21a1fd6 100644
+index f7b4da0..f2d96b7 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -532,2 +532,40 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
@@ -75,7 +75,7 @@ index f7b4da0..21a1fd6 100644
 +Object.assign(L10N.ko, {
 +  lvHead: "자율 단계", lvNow: "현재", lvAsked: "요청됨", lvMe: "나에게 묻기", lvHub: "허브가 진행",
 +  lvRows: ["커밋 승인", "작업 계획", "워크스루", "제품 결정", "병합", "배포 단계", "되돌릴 수 없는 작업"],
-+  lvPermL: "워커 권한 프롬프트", lvPerm: ["묻기", "묻기", "일부 허용", "전부 허용"],
++  lvPermL: "워커 권한 프롬프트", lvPerm: ["rm 만 허용", "rm 만 허용", "일부 허용", "전부 허용"],
 +  lvPick: "단계 이름을 눌러 고르세요.", lvGoNone: "변경 요청", lvGo: n => `${n}으로 변경 요청`,
 +  lvToHub: n => `<b>${n}</b> 허브가 진행`, lvToMe: n => `<b>${n}</b> 나에게 묻기`, lvPermTo: p => `워커 권한 <b>${p}</b>`,
 +  lvSent: n => `허브에 <b>${n}</b> 변경을 요청했습니다. 허브가 반영하면 이 표시가 바뀌고, 실행 중인 워커는 허브가 규칙과 권한을 다시 쓰는 대로 따릅니다.`,
@@ -87,7 +87,7 @@ index f7b4da0..21a1fd6 100644
 +Object.assign(L10N.en, {
 +  lvHead: "AUTONOMY LEVEL", lvNow: "now", lvAsked: "asked", lvMe: "Asks you", lvHub: "Hub goes on",
 +  lvRows: ["Commit approval", "Work plan", "Walkthrough", "Product decisions", "Merge", "Deploy steps", "Steps nobody can undo"],
-+  lvPermL: "Worker permission prompts", lvPerm: ["asks", "asks", "some allowed", "all allowed"],
++  lvPermL: "Worker permission prompts", lvPerm: ["rm only", "rm only", "some allowed", "all allowed"],
 +  lvPick: "Press a level's name to choose it.", lvGoNone: "Ask for the change", lvGo: n => `Ask for ${n}`,
 +  lvToHub: n => `<b>${n}</b> hub goes on`, lvToMe: n => `<b>${n}</b> asks you`, lvPermTo: p => `worker prompts <b>${p}</b>`,
 +  lvSent: n => `Asked the hub for <b>${n}</b>. This changes once the hub has taken it, and running workers follow as the hub rewrites their rules and permissions.`,
