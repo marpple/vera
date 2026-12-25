@@ -60,12 +60,12 @@ test("the boxes are the work flow's, in the colour of the stub they stand in", (
 
 test("every to-do has one look, and the first is not lit", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
-  // Stable lights the first ticket: these rules stand before its own in the sheet and hold against them by :nth-child(n).
+  // Stable lights the first ticket: these rules stand before its own in the sheet and hold against them by naming the class twice.
   assert.ok(css.includes("ol.todo li:first-child { background: var(--text); color: var(--bg); }"), "the rule they replace is still Stable's");
-  assert.match(css, /^ol\.todo > li:nth-child\(n\) \{ background: var\(--card\); color: var\(--text\); --ink: var\(--text\);/m);
-  assert.match(css, /^ol\.todo > li:nth-child\(n\) > \.stub \{ background: var\(--bad\); color: var\(--on-solid\);/m, "the colour of the developer's turn in the status list");
-  assert.match(css, /ol\.todo > li:nth-child\(n\) form\.say button\.opt, ol\.todo > li:nth-child\(n\) form\.say button\.opt:hover \{ background: var\(--clay\); border-color: var\(--clay\); color: var\(--on-solid\); \}/, "the arrow is dark on the yellow button");
-  assert.match(css, /ol\.todo > li:nth-child\(n\) form\.say textarea \{ border: 1px solid var\(--line\); \}/);
+  assert.match(css, /^ol\.todo\.todo > li:nth-child\(n\) \{ background: var\(--card\); color: var\(--text\); --ink: var\(--text\);/m);
+  assert.match(css, /^ol\.todo\.todo > li:nth-child\(n\) > \.stub \{ background: var\(--bad\); color: var\(--on-solid\);/m, "the colour of the developer's turn in the status list");
+  assert.match(css, /ol\.todo\.todo > li:nth-child\(n\) form\.say button\.opt, ol\.todo\.todo > li:nth-child\(n\) form\.say button\.opt:hover \{ background: var\(--clay\); border-color: var\(--clay\); color: var\(--on-solid\); \}/, "the arrow is dark on the yellow button");
+  assert.match(css, /ol\.todo\.todo > li:nth-child\(n\) form\.say textarea \{ border: 1px solid var\(--line\); \}/);
 });
 
 test("a walkthrough to-do says approve under its id in Korean, and its line is short in both locales", async () => {

@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 8f01bea..84e466a 100644
+index 8f01bea..dc5242f 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -280,2 +280,15 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: cente
@@ -9,14 +9,14 @@ index 8f01bea..84e466a 100644
 +ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
 +ol.todo .stub .links a:is(:hover, :focus-visible) { border-color: currentColor; text-decoration: underline; text-underline-offset: 3px; }
 +/* Every to-do is the developer's turn alike, so each has the stub in the colour the status list gives that turn, and none is
-+   lit for standing first: the order says which comes first. :nth-child(n) holds these against the rules of the first ticket. */
-+ol.todo > li:nth-child(n) { background: var(--card); color: var(--text); --ink: var(--text); --mute: #8b8d84; --edge: var(--perf); --field: #ffffff0a; --hover: #ffffff14; }
-+ol.todo > li:nth-child(n) > .stub { background: var(--bad); color: var(--on-solid); border-right-color: var(--bg); --edge: #9c4a40; }
-+ol.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo > li:nth-child(n) .request-body a:not(.to) { color: var(--clay-strong); }
++   lit for standing first: the order says which comes first. The class twice and :nth-child(n) hold these against the rules of the first ticket, wherever they stand. */
++ol.todo.todo > li:nth-child(n) { background: var(--card); color: var(--text); --ink: var(--text); --mute: #8b8d84; --edge: var(--perf); --field: #ffffff0a; --hover: #ffffff14; }
++ol.todo.todo > li:nth-child(n) > .stub { background: var(--bad); color: var(--on-solid); border-right-color: var(--bg); --edge: #9c4a40; }
++ol.todo.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo.todo > li:nth-child(n) .request-body a:not(.to) { color: var(--clay-strong); }
 +ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 +/* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
-+ol.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); } ol.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
-+ol.todo > li:nth-child(n) form.say button.opt, ol.todo > li:nth-child(n) form.say button.opt:hover { background: var(--clay); border-color: var(--clay); color: var(--on-solid); }
++ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
++ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(n) form.say button.opt:hover { background: var(--clay); border-color: var(--clay); color: var(--on-solid); }
  .node .bd { min-width: 0; padding: 12px var(--pad); }
 @@ -841,2 +854,9 @@ const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.o
    : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
