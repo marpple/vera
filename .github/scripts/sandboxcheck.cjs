@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// Check each changed channel separately. A run proves nothing about the other installed package. In place of a run, a
-// part may put it off to the next release with a reason, unless the change is a release, a promotion or always risky.
+// Check each changed channel separately. A run before the merge is asked of a release, a promotion and a change to what
+// is always risky; any other change runs at the next release of its channel, with or without a part that says so.
+// Two parts may be left out. The Canary part, when every Canary file the pull request changes is the root file it also
+// changes, byte for byte: the Stable part stands for it. A release's run, when its part names every pull request merged
+// since the last release of its channel as one that ran before its merge ("Each ran: #12, #15").
 // The check compares commits; a reader still checks what the hub did (tests/AGENTS.md).
 //
 // It only reads commits with git. Its inputs: BASE_SHA (the base branch's tip, the first parent of GitHub's test
@@ -119,7 +122,8 @@ function bodyOf(env) {
 
 const RAN = /^\s*Ran on:\s*`?([0-9a-f]+)`?\s*$/i;
 const LATER = /^Run at release:(.*)$/;
-const TEMPLATE_REASON = "why none of the five applies, and what the release's run has to reach";
+const EACH = /^Each ran:(.*)$/;
+const TEMPLATE_REASON = "what the release's run has to reach";
 // The reason on a "Run at release:" line, or "" when it holds no word of its own that a reader sees.
 const reasonOf = (text) => {
   const own = text.replace(/<[^>]*>|&#?\w+;|\p{Default_Ignorable_Code_Point}/gu, "").replace(/\u2019/g, "'").toLowerCase().replace(TEMPLATE_REASON, "");
@@ -128,8 +132,31 @@ const reasonOf = (text) => {
 const how = (section) => `Under "## Verification", add a "${section}" part: a line Ran on: <full 40-character hash> naming the commit of ` +
   "this pull request that the sandbox hub ran, then what the hub did and which cases the run did not reach. " +
   "See \"Trying a change in a real hub\" in tests/AGENTS.md. Without access to the sandbox repo, say so in that part: " +
-  "a maintainer runs the hub and fills it in. Where this is no release and no promotion and none of the five points in AGENTS.md, \"Check\", applies, one line at the start of a line, " +
-  "outside a comment and a code block, puts the run off instead: \"Run at release: <reason>\".";
+  "a maintainer runs the hub and fills it in. A release whose every pull request since the last release of its channel ran before its merge names them " +
+  "instead, on one line at the start of a line, outside a comment and a code block: \"Each ran: #<number>, #<number>\". " +
+  "A change that needs no run before the merge needs no part; in a part, the line \"Run at release: <reason>\" says what the release's run has to reach.";
+
+// True when every Canary file the pull request changes is, at its head, the root file of the same path, which the pull
+// request changes too: then the run of the Stable part ran these bytes. The preview's manifest, its VERSION and a file an
+// experiment patches differ from the root's, and a change to the profile is a promotion or a release.
+function repeatsRoot(files, stableFiles, from, head) {
+  if (changedFiles(from, head, icase([PROFILE])).length) return false;
+  const at = (file) => git(["ls-tree", head, "--", file]).replace(/\t.*$/s, "");
+  return files.every((file) => {
+    const root = file.slice(CANARY.root.length);
+    return stableFiles.includes(root) && at(file) === at(root);
+  });
+}
+
+// The pull requests merged into this channel since its last release, by the number the squash merge leaves at the end
+// of a subject, and the subjects that end in none. null when no release is found.
+function sinceRelease(channel, from) {
+  const last = git(["log", "-1", "--format=%H", from, "--", `:(icase)${channel.paths[0]}/hub/VERSION`]).trim();
+  if (!last) return null;
+  const subjects = git(["log", "--format=%s", `${last}..${from}`, "--", ...watched(channel)]).split("\n").filter(Boolean);
+  const numbered = subjects.map((s) => (s.match(/\(#(\d+)\)\s*$/) || [])[1]);
+  return { numbers: [...new Set(numbered.filter(Boolean))], unnamed: subjects.filter((_, i) => !numbered[i]) };
+}
 
 function main(env, say) {
   const { BASE_SHA = "", HEAD_SHA = "" } = env;
@@ -148,7 +175,12 @@ function main(env, say) {
   let body;
   try { body = bodyOf(env); } catch (e) { return fail(say, `The body cannot be read: ${e.message}`); }
   let result = 0;
+  const stable = changes.find((c) => c.channel === STABLE);
   for (const { channel, files } of changes) {
+    if (channel === CANARY && stable && !part(body, CANARY) && repeatsRoot(files, stable.files, from, HEAD_SHA)) {
+      say(`This pull request changes ${files.length} file(s) of the packaged preview, each the same as the root file it changes: "### ${STABLE.heading}" stands for them${result ? " once it passes" : ""}.`);
+      continue;
+    }
     if (checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from)) result = 1;
   }
   return result;
@@ -167,15 +199,34 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const changed = `This pull request changes ${files.length} file(s): ${files.join(", ")}.`;
   const release = files.some((file) => file.toLowerCase() === channel.paths[0] + "/hub/version");
   const lines = part(body, channel);
-  if (!lines) return fail(say, `${changed} Its body has no "${section}" part. ${how(section)}`);
+  if (!lines) {
+    const why = mustRun(channel, release, from, HEAD_SHA);
+    if (why) return fail(say, `${changed} It needs a run before the merge: ${why}. Its body has no "${section}" part. ${how(section)}`);
+    say(`${changed} None of them is on the list of what always runs before the merge, and its body names no run: the run waits for the next release of this channel. Run it before the merge all the same when one of the five points in AGENTS.md, "Check", applies.`);
+    return 0;
+  }
   const said = lines.filter((l) => !l.code);
+  const each = said.map((l) => l.text.match(EACH)).filter(Boolean).map((m) => m[1]);
+  if (release && each.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
+    // Only a release that changes nothing but its version: a file of the runtime it changes has run in no pull request.
+    const own = files.filter((file) => ![`${channel.paths[0]}/hub/version`, `${channel.root}.claude-plugin/plugin.json`].includes(file.toLowerCase()));
+    if (own.length) return fail(say, `${changed} "Each ran:" is for a release that changes only its version, and this one changes ${own.slice(0, MAX_NAMED).join(", ")}. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
+    const since = sinceRelease(channel, from);
+    if (!since) return fail(say, `${changed} No earlier release of this channel is in the history, so "Each ran:" has nothing to be read against. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
+    if (since.unnamed.length) return fail(say, `${changed} "Each ran:" needs every change since the last release to be a pull request, and ${since.unnamed.length} commit(s) name none: ${since.unnamed.slice(0, MAX_NAMED).join("; ")}. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
+    const named = new Set(each.join(" ").match(/#\d+/g) || []);
+    const left = since.numbers.filter((n) => !named.has(`#${n}`));
+    if (left.length) return fail(say, `${changed} Its "Each ran:" line leaves out ${left.map((n) => `#${n}`).join(", ")}, merged into this channel since its last release. Name each one that ran before its merge; when one did not, run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
+    say(`${changed} Its "${section}" names each of the ${since.numbers.length} pull request(s) merged into this channel since its last release as run before its merge: passed. A reader checks each of them.`);
+    return 0;
+  }
   const later = said.map((l) => l.text.match(LATER)).filter(Boolean).map((m) => m[1]);
   const both = later.length ? " With a \"Ran on:\" line the run decides, not the \"Run at release:\" line." : "";
   if (later.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
     const why = mustRun(channel, release, from, HEAD_SHA);
     if (why) return fail(say, `${changed} It may not put its run off to the release: ${why}. Run a real hub on it before the merge, and name the run in that part with a line Ran on: <full 40-character hash> (tests/AGENTS.md, "Trying a change in a real hub").`);
     const reason = later.map(reasonOf).find(Boolean);
-    if (!reason) return fail(say, `${changed} The "Run at release:" line of its "${section}" part gives no reason. Say on that line, without angle brackets, why none of the five points in AGENTS.md, "Check", applies, and what the release's run has to reach.`);
+    if (!reason) return fail(say, `${changed} The "Run at release:" line of its "${section}" part says nothing. Say on that line, without angle brackets, what the release's run has to reach, or take the line out.`);
     say(`${changed} Its "${section}" is put off to the next release: ${reason}`);
     return 0;
   }

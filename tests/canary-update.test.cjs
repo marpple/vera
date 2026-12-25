@@ -18,7 +18,7 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
 const preview = (...p) => read("canary", "skills", "hub", ...p);
 const OWN = preview("VERSION").trim();
 const [MAJOR, MINOR, PATCH] = OWN.split(".").map(Number);
-const NEWER = `${MAJOR}.${MINOR}.${PATCH + 1}`, OLDER = "0.0.1";
+const NEWER = `${MAJOR}.${MINOR}.${PATCH + 1}`, NEXT = `${MAJOR}.${MINOR}.${PATCH + 2}`, OLDER = "0.0.1";
 
 const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00",
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Item N1", status: "active", phases: 2, base: "main" }] }], workers: [], decisions: [], needs: [], log: [], ...o });
@@ -185,8 +185,8 @@ test("the button's answer is saved once for the version the sync read, wakes the
   await until("the hub to be told", () => /orchestration send --to run:run_1 --type question --subject update: page answer /.test(h.calls()));
   await until("the hub's workspace to come to the front", () => h.calls().includes(`worktree activate --worktree path:${h.top} --json`));
   assert.doesNotMatch(h.calls(), /plugin|marketplace|agent launch/, "the sync runs no update and starts no session");
-  // The hub marks it: the button is free again.
-  assert.match(h.run("--answered", list[0].id), /^answered /);
+  // A confirmed installation failure permits a retry.
+  assert.strictEqual(h.run("--update-failed", list[0].id), `closed ${list[0].id}\n`);
   assert.deepStrictEqual(h.feedback(), []);
   assert.strictEqual((await h.post({ kind: "update", ref: NEWER })).status, 201);
 });
@@ -262,7 +262,7 @@ async function page(s, live, o = {}) {
       const r = o.answer ? o.answer(posts.length) : { status: 201 };
       return { status: r.status, json: async () => r.body || {} };
     } };
-  const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }),
+  const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: q => q === "#vc a span" ? { textContent: "PREVIEW " + (o.pageVersion || OWN) } : null, createElement: () => ({ remove() {} }),
     getElementById: id => id === "app" ? app : id === "vera-update" ? mount : null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
     head: { appendChild(el) {
       const [global, v] = files[el.src.split("?")[0]] || [];
@@ -425,12 +425,23 @@ test("the instructions say in which order the hub acts on an update answer", () 
   assert.match(bullets[3], /scripts\/findhub\.cjs <root>\/_hub-canary\/` and keep its `open:` lines other than this hub's for step 4\.$/);
   assert.match(bullets[4], /^Run `latest\.cjs` and keep its `update:` line\.$/);
   assert.doesNotMatch(rest, /<this skill's folder>|statecheck|findhub/, "nothing after the commands runs from the folder they may remove");
-  assert.match(part, /^2\. \*\*Update\.\*\* Run the commands of that line, with the `--scope` repeat of "Asking"\. When `latest\.cjs` printed nothing, [^\n]*mark the answers as step 4 does, say so, and go on as the hub\.$/m);
-  assert.match(part, /^3\. [^\n]*go on as the hub with the copy you have\. Record nothing in `needs`: the button stays on the page\.$/m);
-  assert.match(part, /^4\. \*\*Move\.\*\* Mark every `update` answer that `node <hub>\/sync\.cjs --feedback` lists \(`node <hub>\/sync\.cjs --answered <id>\.\.\.`\)[^\n]*both commands run from the hub folder\. Then launch the new session and check that it took the hub, as "Moving a running hub" says, in every agent\. It loads the new copy as it starts, so nobody runs `\/reload-plugins`[^\n]*In Codex[^\n]*trust Vera's compaction hook again[^\n]*still runs the old copy and has the same button on its own dashboard\.$/m);
-  assert.match(part, /^5\. \*\*When the launch fails\.\*\* You are still the hub\. Give the developer the line to type, as "Launching the session" says\. When this skill's folder is gone by then, say that too, and handle no event until a new session took the hub/m);
-  assert.match(part, /^\*\*When this skill's folder is gone before step 1\.\*\* Another session updated this install while you ran: the new copy is in a folder beside where yours was, named by its version\. Read \[handover\.md\]\(handover\.md\) there and run the scripts of step 1 from there, leave out `latest\.cjs` and step 2, and go to step 4\./m);
-  assert.match(part, /^\*\*On the Claude app\*\* a click starts no turn of the developer's[^\n]*So the move waits for them\. After step 2, mark the answers as step 4 does, record in `needs` that version `<ref>` is installed and that the hub moves once they say "move the hub" in its chat, and tell them so\. That turn takes the entry out and does the rest of step 4\.[^\n]*An `update` answer that comes while `needs` holds the entry runs no command: mark it and say the same again\. When they asked for the update in the chat, that turn is theirs: do step 4 in it\.$/m);
+  assert.match(part, /If .*installedAt.*never install or launch again/);
+  assert.match(part, /^2\. .*only for the requested version.*Verify the installed version/m);
+  assert.match(part, /joins that attempt, and so does a page answer for a version you already launched a session for: record it with `--update-installed <id>` and launch nothing/);
+  assert.match(part, /^2\. .*run `latest\.cjs` once more\. If it still does, close the request with `node <hub>\/sync\.cjs --update-failed <id>`/m, "a request the hub cannot serve does not stay open for ever");
+  assert.match(part, /^3\. .*confirmed failed install.*--update-failed <id>/m);
+  assert.match(part, /still owns the Run.*go on as the hub while this skill's folder is there\. With the old skill gone, pause all hub work, a "hub: overdue" wake included/);
+  assert.match(part, /^When the developer gives the move up in the chat, check again that you own the Run, close the request with `node <hub>\/sync\.cjs --update-withdrawn <id>`/m);
+  assert.match(part, /^\*\*An older `sync\.cjs` in the hub folder\.\*\* Before any `--update-` command, run `grep -c -- --update-installed <hub>\/sync\.cjs`\. At 0 .*leave out `--update-installed`, and close a failed or withdrawn request with `--answered <id>`\.$/m);
+  assert.match(part, /^\*\*Receiving session.*without `installedAt` may already be set aside.*proves no takeover.*your own copy is older than the request/m);
+  assert.match(part, /^\*\*On the Claude app.*Until then go on as the hub while this skill's folder is there\. A request made/m);
+  assert.match(part, /^4\. .*--update-installed <id>.*before launch.*Never run `--answered` in the outgoing session.*Launch once/m);
+  assert.match(part, /^5\. .*run-current --json.*same `runId` means no transfer.*terminal read.*On loss or uncertainty stop.*Never reclaim/m);
+  assert.match(part, /session_pointer_unusable.*Hooks need review.*Never approve or bypass trust.*failed attempt cannot resume/);
+  assert.match(part, /^\*\*Receiving session.*run-current.*after `run-use`.*Only this owner.*--answered <id>.*syncVersion.*old sync still runs.*--stop`, then `--start`.*reload matching tabs.*visible version in the actual tab/m);
+  assert.match(part, /folder is gone before step 1.*installed sibling copy.*skip installation/);
+  assert.match(part, /^\*\*On the Claude app.*keep the answer open.*needs.*Only that developer turn clears the entry and launches once/m);
+  assert.match(walk, /For an `update`, follow \[update.md\]\(update.md\) instead/);
   assert.match(preview("references", "handover.md"), /^\*\*Moving a running hub\.\*\* /m, "the step the update ends with");
   assert.match(preview("references", "handover.md"), /^## Launching the session$/m);
   assert.match(preview("references", "claude-app.md"), /^## Handing the hub over$/m);
@@ -450,4 +461,98 @@ test("the time the hub started is written on a 24-hour clock", async () => {
     assert.strictEqual(await shown(lang, 23, 59), "12/24 23:59", lang);
   }
   assert.doesNotMatch(preview("templates", "dashboard.html"), /toLocaleTimeString|hour12|\b[AP]M\b/, "no clock of the browser's locale");
+});
+
+test("the outgoing sync cannot consume a move or accept a duplicate after launch", async t => {
+  const repo = await repository(t);
+  const h = await hub(t, state(), { VERA_CANARY_LATEST_URL: repo.url });
+  await until("the newer version", () => h.live()?.update);
+  const request = { kind: "update", ref: NEWER };
+  await h.post(request);
+  const [{ id }] = h.feedback();
+  const before = fs.readFileSync(path.join(h.dir, "state.js"));
+  assert.throws(() => h.run("--answered", id), /takeover/);
+  assert.strictEqual(h.run("--update-installed", id), `recorded ${id}\n`);
+  assert.throws(() => h.run("--update-failed", id), /already installed/);
+  assert.throws(() => h.run("--update-installed"), e => /^no pending update undefined\n$/.test(e.stderr), "one line, no stack");
+  await h.stop();
+  repo.says = NEXT;
+  await h.start();
+  await until("the pending move", () => h.live()?.update?.installedAt);
+  assert.strictEqual(h.feedback()[0].id, id);
+  assert.strictEqual((await h.post(request)).status, 409);
+  assert.strictEqual(h.live().update.version, NEWER, "the page shows the move, not the release after it");
+  assert.strictEqual((await h.post({ kind: "update", ref: NEXT })).status, 409, "nor is a still newer release taken while the move waits");
+  assert.deepStrictEqual(h.feedback().map(a => a.id), [id]);
+  assert.deepStrictEqual(fs.readFileSync(path.join(h.dir, "state.js")), before);
+  await h.stop();
+  const file = path.join(h.dir, "sync.cjs");
+  fs.writeFileSync(file, preview("templates", "sync.cjs").replace('const OWN_VERSION = "' + OWN + '"', 'const OWN_VERSION = "' + NEWER + '"'));
+  assert.ok(h.feedback()[0].installedAt, "copying templates alone cannot acknowledge takeover");
+  assert.match(h.run("--answered", id), /^answered /);
+  assert.deepStrictEqual(h.feedback(), []);
+  await h.start();
+  assert.strictEqual(h.live().syncVersion, NEWER);
+  await until("the release after it", () => h.live()?.update);
+  assert.deepStrictEqual(h.live().update, { version: NEXT }, "the move is over: the next release is offered as any other");
+});
+
+test("a stalled move and an old tab never offer another install", async () => {
+  for (const lang of ["en", "ko"]) {
+    const p = await page(state({ lang }), liveWith({ update: { version: NEWER, installedAt: Date.now() - 121000 } }));
+    await p.press("open");
+    assert.match(p.mount.innerHTML, lang === "ko" ? /인수 미확인/ : /Takeover unconfirmed/);
+    assert.match(p.mount.innerHTML, /\/hooks/);
+    assert.doesNotMatch(p.mount.innerHTML, /data-up="go"/);
+    await p.cycle(liveWith({ syncVersion: NEWER, update: undefined }));
+    assert.match(p.mount.innerHTML, lang === "ko" ? /새로고침/ : /Reload/);
+    assert.doesNotMatch(p.mount.innerHTML, /data-up="go"/);
+  }
+});
+
+test("a page of the new copy offers no update to its own version while the old sync still writes live.js", async () => {
+  for (const lang of ["en", "ko"]) {
+    // The receiving session copied the templates, and the sync of the old copy still runs: it names no syncVersion.
+    const p = await page(state({ lang }), liveWith(), { pageVersion: NEWER });
+    assert.strictEqual(p.mount.innerHTML, "", "the page already runs the version the old sync names");
+    await p.cycle(liveWith());
+    assert.strictEqual(p.mount.innerHTML, "");
+    await p.press("go");
+    assert.deepStrictEqual(p.posts, [], "and it sends no request for it");
+    // A pending move still shows on it, and a version newer than the page still asks.
+    await p.cycle(liveWith({ update: { version: NEWER, installedAt: Date.now() } }));
+    assert.match(p.mount.innerHTML, lang === "ko" ? /인수 대기/ : /Awaiting takeover/);
+    await p.cycle(liveWith({ update: { version: NEXT } }));
+    assert.strictEqual(mark(p.mount.innerHTML)[3], NEXT);
+    // The old sync of a copy that names its version: for the moment it runs on, the reloaded page asks for nothing.
+    const q = await page(state({ lang }), liveWith({ syncVersion: OWN }), { pageVersion: NEWER });
+    assert.strictEqual(q.mount.innerHTML, "", "an older sync is no reason to reload, and its version is no update");
+    await q.cycle(liveWith({ syncVersion: NEWER, update: undefined }));
+    assert.strictEqual(q.mount.innerHTML, "");
+    // The move the page showed is confirmed: its mark goes at once, and does not turn into an install button for two minutes.
+    await q.cycle(liveWith({ syncVersion: NEWER, update: { version: NEWER, installedAt: Date.now() } }));
+    assert.match(q.mount.innerHTML, lang === "ko" ? /인수 대기/ : /Awaiting takeover/);
+    await q.cycle(liveWith({ syncVersion: NEWER, update: undefined }));
+    assert.strictEqual(q.mount.innerHTML, "");
+  }
+});
+
+test("a move the developer gave up is closed by its own command, and on the Claude app the page says what it waits for", async t => {
+  const repo = await repository(t);
+  const h = await hub(t, state(), { VERA_CANARY_LATEST_URL: repo.url });
+  await until("the newer version", () => h.live()?.update);
+  await h.post({ kind: "update", ref: NEWER });
+  const [{ id }] = h.feedback();
+  h.run("--update-installed", id);
+  assert.strictEqual(h.run("--update-withdrawn", id), `closed ${id}\n`);
+  assert.deepStrictEqual(h.feedback(), []);
+  await until("the button to come back", () => h.live()?.update && !h.live().update.installedAt);
+  assert.strictEqual((await h.post({ kind: "update", ref: NEWER })).status, 201);
+  for (const lang of ["en", "ko"]) {
+    const p = await page(state({ lang, runtime: "claude-app" }), liveWith({ update: { version: NEWER, installedAt: Date.now() - 3600000 } }));
+    await p.press("open");
+    assert.match(p.mount.innerHTML, lang === "ko" ? /인수 대기/ : /Awaiting takeover/, "hours of waiting for the developer are no fault");
+    assert.match(p.mount.innerHTML, lang === "ko" ? /허브 대화에서 허브를 옮기라고/ : /once you tell it to in its chat/);
+    assert.doesNotMatch(p.mount.innerHTML, /\/hooks|data-up="go"/);
+  }
 });
