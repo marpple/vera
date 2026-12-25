@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { SHOW, COLOURED } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "preflight.cjs");
 
@@ -215,6 +216,12 @@ test("gh's own trace does not take the place of its reason", () => {
     const r = run({ gh: gh({ repo: trace + fail(1, "HTTP 502: Server Error (https://api.github.com/graphql)") }) }, env);
     assert.match(r.lines.join("\n"), /^missing: gh could not ask GitHub \(HTTP 502: /);
   }
+});
+
+// The real gh leaves the one string that --jq asks for plain. This one colours it too, so the test holds what gh is given.
+test("gh gets no variable that makes it colour its answers", () => {
+  const colours = SHOW + gh({ repo: 'show echo "https://github.com/acme/app"', user: "show echo octo" }), plain = run();
+  for (const env of COLOURED) assert.deepStrictEqual(run({ gh: colours }, env), plain, Object.keys(env)[0]);
 });
 
 test("git absent: names git", () => {

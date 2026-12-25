@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { COLOURED } = require("./helpers.cjs");
 
 const CHECKSWAIT = path.join(__dirname, "..", "skills", "hub", "scripts", "checkswait.cjs");
 const HEAD = "a".repeat(40), NEW = "b".repeat(40), T1 = "2026-12-20T10:00:00Z", T2 = "2026-12-20T10:05:00Z";
@@ -129,13 +130,15 @@ test("a check that concluded without passing is named, and only the newest entry
   answer(h.run(), 1, `failed: Release / build (FAILURE), lint (FAILURE); at ${HEAD}, CLEAN`);
 });
 
-// A push run and a pull_request run of one workflow share a name, and the rollup does not say which is which.
-test("of two entries that started together, the one that did not pass counts, whatever the order of the rollup", t => {
-  const h = setup(t), both = (a, b, code, line, env) => { for (const list of [[a, b], [b, a]]) { h.answers(pr("CLEAN", list)); answer(h.run([h.repo, "41"], env), code, line); } };
-  both(run("lint"), run("lint", "FAILURE"), 1, `failed: lint (FAILURE); at ${HEAD}, CLEAN`);
-  both(run("lint", "CANCELLED"), run("lint", "FAILURE"), 1, `failed: lint (FAILURE); at ${HEAD}, CLEAN`);
-  both(running("lint"), run("lint", "FAILURE", T2), 1, `failed: lint (FAILURE); at ${HEAD}, CLEAN`);
-  both(running("lint"), run("lint", "SUCCESS", T2), 3, `waiting: after 1 ms at ${HEAD}: not concluded: lint IN_PROGRESS`, { VERA_CHECKSWAIT_TIMEOUT_MS: "1" });
+// A push run and a pull_request run of one workflow share a name, and the rollup does not say which is which: neither replaces the other.
+test("two entries that started together both count, whatever the order of the rollup", t => {
+  const h = setup(t), both = (a, b, code, line, env) => { for (const list of [[a, b], [b, a]]) { h.answers(pr("CLEAN", list)); answer(h.run([h.repo, "41"], env), code, line(list)); } };
+  const failed = list => `failed: ${list.filter(c => c.conclusion !== "SUCCESS").map(c => `lint (${c.conclusion})`).join(", ")}; at ${HEAD}, CLEAN`;
+  const waiting = () => `waiting: after 1 ms at ${HEAD}: not concluded: lint IN_PROGRESS`, soon = { VERA_CHECKSWAIT_TIMEOUT_MS: "1" };
+  both(run("lint"), run("lint", "FAILURE"), 1, failed);
+  both(run("lint", "CANCELLED"), run("lint", "FAILURE"), 1, failed);
+  both(running("lint"), run("lint", "FAILURE", T2), 3, waiting, soon);
+  both(running("lint"), run("lint", "SUCCESS", T2), 3, waiting, soon);
 });
 
 test("at the timeout it prints waiting with what had not concluded and its status, exit 3", t => {
@@ -160,6 +163,14 @@ test("gh that hangs, fails, or prints no JSON is cannot check with exit 2", t =>
     [[], /no folder at /, [path.join(h.root, "gone"), "41"]]]) {
     h.answers(...answers);
     cannot(h.run(args), re);
+  }
+});
+
+test("gh's answer is read also when a variable makes gh colour it", t => {
+  const h = setup(t);
+  for (const env of COLOURED) {
+    h.answers(pr("CLEAN", [run("test (18)")]));
+    answer(h.run([h.repo, "41"], env), 0, `ok: ${HEAD}, CLEAN`);
   }
 });
 

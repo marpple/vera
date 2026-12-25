@@ -107,21 +107,25 @@ function lastAssistantText(read) {
 }
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"];
-// The newest entry of each check: the same function as in scripts/checkswait.cjs, whose header says which entry that is. This
-// file is copied into the hub folder, so it cannot require the skill's scripts.
+// The entries that count: the same function as in scripts/checkswait.cjs, whose header says which ones do. This file is copied into
+// the hub folder, so it cannot require the skill's scripts.
 function checks(rollup) {
   const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
-  const newest = new Map();
-  rollup.filter(c => c && typeof c === "object").forEach(c => {
+  const runs = new Map(); // the entries of each run of each check, and when the first and the last of them started
+  rollup.filter(c => c && typeof c === "object").forEach((c, i) => {
     const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
     const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
     const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
     const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
-    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
-    const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
-    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
+    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity);
+    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, first: at, last: at, entries: [] };
+    group.entries.push({ name: key, result, status });
+    if (at < group.first) group.first = at;
+    if (at > group.last) group.last = at;
+    runs.set(id, group);
   });
-  return [...newest.values()];
+  const all = [...runs.values()];
+  return all.filter(old => !all.some(later => later.key === old.key && later.first > old.last)).flatMap(group => group.entries);
 }
 function ciOf(rollup) {
   const all = checks(rollup || []), pass = all.filter(c => PASSED.includes(c.result)).length, pending = all.filter(c => !c.result).length;
@@ -1087,7 +1091,9 @@ const ghTokens = new Map(); // "<host> <login>" → { token, at }, in memory onl
 // And the variable whose token gh uses for that host (preflight.cjs, tokenVariables).
 const ghHost = repo => { const p = String(repo || "").split("/"), named = p.length === 3 ? p[0] : process.env.GH_HOST || ""; return GH_HOST.test(named) ? named.toLowerCase() : "github.com"; };
 const ghTokenVar = host => host === "github.com" || host.endsWith(".ghe.com") ? "GH_TOKEN" : "GH_ENTERPRISE_TOKEN";
-const ghBare = () => { const env = { ...process.env }; for (const k of GH_TOKENS) delete env[k]; return env; };
+// With one of these set, gh colours its JSON, into a pipe too, and nothing here could read it: no gh call gets them.
+const ghEnv = () => { const { CLICOLOR_FORCE, GH_FORCE_TTY, ...env } = process.env; return env; };
+const ghBare = () => { const env = ghEnv(); for (const k of GH_TOKENS) delete env[k]; return env; };
 // What gh says when the account in use may not read the repo, or is not who it says: the cases another login answers. A rate
 // limit is none of them, though GitHub answers it with 403 too: gh's own line stands then.
 const ghDenied = e => { const said = String(e && e.stderr || ""); return !/rate limit/i.test(said) && /Could not resolve to a Repository|HTTP 40[13]|Bad credentials|SAML|Resource not accessible|Resource protected by organization/.test(said); };
@@ -1113,7 +1119,7 @@ function ghToken(user, host, fresh) {
 async function gh(args, S, repo) {
   const user = S.ghUser, where = repo ? String(repo) : "this repo";
   if (user === undefined || user === null || user === "") {
-    try { return await run("gh", args); }
+    try { return await run("gh", args, ghEnv()); }
     catch (e) { throw ghDenied(e) ? ghSays(`the active gh account cannot see ${where}: gh auth status lists the accounts; name one that can as ghUser in state.js`) : e; }
   }
   if (typeof user !== "string" || !GH_LOGIN.test(user)) throw ghSays("ghUser in state.js is not a GitHub login: name an account that gh auth status lists");

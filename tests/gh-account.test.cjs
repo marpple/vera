@@ -11,7 +11,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { sleep, until } = require("./helpers.cjs");
+const { sleep, until, SHOW, COLOURED } = require("./helpers.cjs");
 
 const HUB = path.join(__dirname, "..", "skills", "hub");
 const SYNC = path.join(HUB, "templates", "sync.cjs"), PREFLIGHT = path.join(HUB, "scripts", "preflight.cjs"), MERGECHECK = path.join(HUB, "scripts", "mergecheck.cjs"), DIFFHASH = path.join(HUB, "templates", "diffhash.cjs");
@@ -24,7 +24,7 @@ const HOSTS = { dd: "github.com", joy: "github.com", joy_corp: "github.com", bot
 const LIMIT = "HTTP 403: You have exceeded a secondary rate limit. (https://api.github.com/graphql)";
 
 const GH = D => `#!/bin/sh
-D="${D}"
+${SHOW}D="${D}"
 echo "$*" >> "$D/argv"
 set_tokens="$GH_TOKEN$GITHUB_TOKEN$GH_ENTERPRISE_TOKEN$GITHUB_ENTERPRISE_TOKEN"
 if [ "$1 $2" = "auth token" ]; then
@@ -45,8 +45,8 @@ echo "$who \${var:-none} $repo" >> "$D/asked"
 case "$all" in "pr view"*) [ -f "$D/limit" ] && { cat "$D/limit" >&2; exit 1; };; esac
 grep -qx "$repo" "$D/sees/$who" || { echo "GraphQL: Could not resolve to a Repository with the name '$repo'. (repository)" >&2; exit 1; }
 case "$all" in
-  "pr view"*) cat "$D/pr/$(echo "$repo" | tr / -)-$n.json" 2>/dev/null || { echo "HTTP 502" >&2; exit 1; };;
-  "pr list"*) echo "[]";;
+  "pr view"*) show cat "$D/pr/$(echo "$repo" | tr / -)-$n.json" 2>/dev/null || { echo "HTTP 502" >&2; exit 1; };;
+  "pr list"*) show echo "[]";;
   "repo view"*"--jq .url") echo "https://github.com/$repo";;
   "repo view"*) echo '{"nameWithOwner":"'"$repo"'","squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":false}';;
   *) exit 2;;
@@ -90,7 +90,7 @@ function hub(t, m, name, s) {
   const pid = () => { try { return Number(fs.readFileSync(path.join(dir, "sync.pid"), "utf8").trim()); } catch { return 0; } };
   const alive = p => { try { process.kill(p, 0); return true; } catch (e) { return e.code === "EPERM"; } };
   m.stops.push(async () => { const p = pid(); try { run("--stop"); } catch {} for (let k = 0; p && alive(p) && k < 100; k++) await sleep(50); });
-  return { dir, write, live, pid, start: extra => run("--start", extra), stop: () => run("--stop"), log: () => { try { return fs.readFileSync(path.join(dir, "sync.log"), "utf8"); } catch { return ""; } } };
+  return { dir, write, live, pid, start: extra => run("--start", extra), once: extra => run("--once", extra), stop: () => run("--stop"), log: () => { try { return fs.readFileSync(path.join(dir, "sync.log"), "utf8"); } catch { return ""; } } };
 }
 const NO_ACCESS = "gh pr view 38 (N1): the active gh account cannot see joy/chalk: gh auth status lists the accounts; name one that can as ghUser in state.js";
 
@@ -147,6 +147,17 @@ test("a named account that cannot see the repo, one that is not logged in, and a
     assert.ok(!since.some(a => a.includes(String(bad))), `${JSON.stringify(bad)}: ${since.join(" | ")}`);
   }
   await clean();
+});
+
+test("the sync reads what gh answers the named account also when a variable makes gh colour it", { timeout: 180000 }, t => {
+  const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 38, { ghUser: "joy" }));
+  m.pr("joy/chalk", 38);
+  for (const extra of COLOURED) {
+    h.once(extra);
+    const l = h.live();
+    assert.deepStrictEqual([l.errors, l.prs.N1 && l.prs.N1.state], [[], "OPEN"], Object.keys(extra)[0]);
+  }
+  assert.deepStrictEqual([...new Set(m.asked())], ["joy GH_TOKEN joy/chalk"]);
 });
 
 test("the login of an Enterprise Managed User, with its underscore, is a login", { timeout: 180000 }, async t => {
@@ -299,7 +310,7 @@ test("the merge preflight asks as the hub's account, its git fetch too and no ot
     return [r.status, r.stdout.split("\n")[0]];
   };
   const ok = new RegExp(`^ok: N1 \\(#41\\) at ${head}: `);
-  for (const [ghUser, extra] of [["joy", {}], ["joy", { GH_TOKEN: tokenOf("dd") }], ["joy_corp", {}]]) { const [code, line] = check({ ghUser }, extra); assert.strictEqual(code, 0, line); assert.match(line, ok); }
+  for (const [ghUser, extra] of [["joy", {}], ["joy", { GH_TOKEN: tokenOf("dd") }], ["joy_corp", {}], ...COLOURED.map(extra => ["joy", extra])]) { const [code, line] = check({ ghUser }, extra); assert.strictEqual(code, 0, line); assert.match(line, ok); }
   // A git first on PATH that logs each subcommand and whether a token variable is set, never the token, and then runs the real
   // one: over HTTPS the fetch asks GitHub, so it has the account's token, and no other git call has, in this script or its children.
   const real = execFileSync("sh", ["-c", "command -v git"], { env, encoding: "utf8" }).trim();
