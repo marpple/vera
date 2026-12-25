@@ -1,8 +1,8 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 8f01bea..0509960 100644
+index 8f01bea..72b2e58 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -280,2 +280,30 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: cente
+@@ -280,2 +280,33 @@ li.logrow time { font: 12px var(--mono); color: var(--text-3); text-align: cente
  .node .links > * { padding: .125rem 0; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--text-2); font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; } .node .links a:is(:hover, :focus-visible) { color: var(--clay); border-color: currentColor; }
 +/* a to-do's pull request and walkthrough stand in its stub, in the boxes the work flow's items have, and not in its title */
 +ol.todo .stub .links { display: grid; gap: 6px; margin: 10px 6px 0; padding-top: 10px; border-top: 1px dashed var(--edge, var(--perf)); }
@@ -15,29 +15,32 @@ index 8f01bea..0509960 100644
 +ol.todo.todo > li:nth-child(n) div.how { color: var(--text-2); } ol.todo.todo > li:nth-child(n) .request-body a:not(.to) { color: var(--clay-strong); }
 +/* The stub says by its colour what the to-do asks for: something is blocked (the red of the base rule), a press lets the
 +   work go on (yellow), a question waits for an answer (blue), or the developer does something outside the page (grey). */
-+ol.todo.todo > li.tn-go > .stub { background: var(--clay); --edge: #7a6a00; } ol.todo.todo > li.tn-ask > .stub { background: var(--check); --edge: #3f6690; } ol.todo.todo > li.tn-do > .stub { background: var(--text-3); --edge: #55574f; }
++ol.todo.todo > li.tn-go > .stub { background: var(--clay); --edge: #7a6a00; } ol.todo.todo > li:is(.tn-ask, .tn-ok) > .stub { background: var(--check); --edge: #3f6690; } ol.todo.todo > li.tn-do > .stub { background: var(--text-3); --edge: #55574f; }
 +/* The options stand in the frame the field has. The box of each letter is a line in the option's colour (--k): green for the
 +   one that approves or says done, yellow for the hub's choice, grey for the others, and a dashed grey for the one that asks
 +   to explain. Under the pointer or the focus every row takes the same ground, and its box fills with that colour. */
 +ol.todo.todo .opts:has(button) { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo .opts > button.opt + button.opt { border-top: 1px solid var(--line); }
 +ol.todo.todo .opts > button.opt { --k: #8b8d84; --kt: var(--text-2); } ol.todo.todo .opts > button.opt.rec { --k: var(--clay); --kt: var(--clay); } ol.todo.todo .opts > button.opt.unsure { --k: var(--text-3); --kt: var(--text-3); }
-+ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure) { --k: var(--good); --kt: var(--good); }
++ol.todo.todo > li:is(.tn-go, .tn-do, .tn-ok) .opts > button.opt:first-child:not(.unsure) { --k: var(--good); --kt: var(--good); }
 +ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure { background: none; color: var(--text); } ol.todo.todo .opts > button.opt.rec .tag { background: none; border: 1px solid currentColor; }
 +ol.todo.todo .opts > button.opt::before, ol.todo.todo .opts > button.opt.rec::before, ol.todo.todo .opts > button.opt.unsure::before { border: 1px solid var(--k); background: none; color: var(--kt); }
 +ol.todo.todo .opts > button.opt.unsure::before { border-style: dashed; }
-+ol.todo.todo .opts > button.opt:is(:hover, :focus-visible), ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible) { background: var(--hover); }
++ol.todo.todo .opts > button.opt:is(:hover, :focus-visible), ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible) { background: var(--hover); border-color: var(--line); }
 +ol.todo.todo .opts > button.opt:is(:hover, :focus-visible)::before, ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible)::before { border-style: solid; background: var(--k); color: var(--on-solid); }
 +ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; background: none; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
++ol.todo.todo .opts > button.opt.rec::after { background: var(--clay); box-shadow: none; } ol.todo.todo .opts > button.opt.go .tag { color: inherit; } /* the hub's choice is pressed as the others are */
++/* The stub is narrow, and an English word under the id is long: there the narrow face of the id holds it on one line. */
++:lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; }
 +ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 +/* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
 +ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
 +ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(n) form.say button.opt:hover { background: var(--clay); border-color: var(--clay); color: var(--on-solid); }
  .node .bd { min-width: 0; padding: 12px var(--pad); }
-@@ -841,2 +869,11 @@ const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.o
+@@ -841,2 +872,11 @@ const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.o
    : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
 +// What a to-do leads to, for its stub: its refs, or its links when it names none (a walkthrough to-do holds only its page there).
 +// What a to-do asks for, as the class that colours its stub. The card of a hub that does not answer is a problem too.
-+const toneOf = t => t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind === T.kDec ? "ask" : "do";
++const toneOf = t => t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind !== T.kDec ? "do" : String(t.id).startsWith("CODE-") || t.id === "PLAN" ? "ok" : "ask"; // ok: a question whose first option approves a plan or a change
 +const refsOf = t => (t.refs || [t.links]).filter(Boolean);
 +// A to-do's title without the id its stub already holds: the title itself leads to the item's card.
 +const titleOf = t => { const own = t.id ? jump(t.id) + " " : ""; return own && t.text.startsWith(own) ? (own.startsWith("<a ") ? `<a class="to" href="#i-${t.id}">${t.text.slice(own.length)}</a>` : t.text.slice(own.length)) : t.text; };
@@ -45,19 +48,19 @@ index 8f01bea..0509960 100644
 +L10N.ko.kWalk = "승인"; L10N.ko.walkHow = "워크스루를 읽고 승인하거나 질문하세요. 승인하면 PR 이 열립니다."; L10N.en.walkHow = "Read the walkthrough, then approve or ask. The PR opens once you approve.";
 +L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 승인하거나 질문하세요."; L10N.en.walkHowPr = "The PR is open already. Read the walkthrough, then approve or ask.";
  const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
-@@ -1029,3 +1066,3 @@ function load(file, global) {
+@@ -1029,3 +1069,3 @@ function load(file, global) {
  // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
 -const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + Enter" : "Ctrl + Enter";
 +const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + ↵" : "Ctrl + ↵";
  const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
-@@ -1236,4 +1273,4 @@ function render() {
+@@ -1236,4 +1276,4 @@ function render() {
      ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough, diff: i.reviewedDiff }) }) : null })),
 -    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), links: [prLink(i), walkLink(i)].filter(Boolean).join(" · ") + (changedAfter(i) ? ` <span class="pill watch">${T.changed}</span>` : ""), how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
 -    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, links: prLink(i), how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
 +    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), refs: [prLink(i), walkLink(i)], links: changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
 +    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
    ];
-@@ -1523,3 +1560,3 @@ function render() {
+@@ -1523,3 +1563,3 @@ function render() {
    const asks = todoN
 -    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
 +    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)

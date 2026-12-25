@@ -83,9 +83,15 @@ test("the stub names what the to-do asks for: a problem, an approval, a question
   const more = { needs: ["Log in to the staging database"], decisions: [{ id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] }] };
   const tones = html => [...html.matchAll(/<li class="tn-([a-z]+)"><span class="stub"><b>([^<]*)<\/b>/g)].map(m => [m[2], m[1]]);
   for (const lang of ["en", "ko"]) assert.deepEqual(tones(await draw(CANARY, lang, more)).sort(), [["01", "do"], ["N1", "go"], ["N2", "go"], ["N3", "bad"], ["N4", "bad"], ["Q1", "ask"]], lang);
+  // A question whose first option approves, a plan or a change that waits for its commit, has a class of its own: its stub
+  // is a question's, and its first option an approval's.
+  const own = { decisions: [{ id: "CODE-N1", status: "open", text: "N1: adds the rule.", options: ["Approve", "Ask for changes"], items: ["N1"], unit: 3 }, { id: "PLAN", status: "open", text: "Start the plan?", options: ["Approve", "Change"] }] };
+  assert.deepEqual(tones(await draw(CANARY, "en", { decisions: own.decisions, autonomy: "very-low" })).filter(([id]) => /CODE|PLAN/.test(id)).sort(), [["CODE-N1", "ok"], ["PLAN", "ok"]]);
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
+  // In English the long word under an id stands in the narrow face of the id, on one line.
+  assert.match(css, /^:lang\(en\) ol\.todo \.stub small, :lang\(en\) ol\.todo \.stub \.links > \* \{ font: 600 12px\/1\.4 var\(--display\); letter-spacing: \.02em; \} :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 2px; \}$/m);
   // The red of a problem is the rule every stub has: the three others stand after it and weigh more.
-  assert.match(css, /^ol\.todo\.todo > li\.tn-go > \.stub \{ background: var\(--clay\); --edge: #7a6a00; \} ol\.todo\.todo > li\.tn-ask > \.stub \{ background: var\(--check\); --edge: #3f6690; \} ol\.todo\.todo > li\.tn-do > \.stub \{ background: var\(--text-3\); --edge: #55574f; \}$/m);
+  assert.match(css, /^ol\.todo\.todo > li\.tn-go > \.stub \{ background: var\(--clay\); --edge: #7a6a00; \} ol\.todo\.todo > li:is\(\.tn-ask, \.tn-ok\) > \.stub \{ background: var\(--check\); --edge: #3f6690; \} ol\.todo\.todo > li\.tn-do > \.stub \{ background: var\(--text-3\); --edge: #55574f; \}$/m);
   assert.ok(css.indexOf("li.tn-go > .stub") > css.indexOf("ol.todo.todo > li:nth-child(n) > .stub"));
   assert.doesNotMatch(page("skills/hub"), /tn-go|toneOf/);
 });
@@ -94,7 +100,7 @@ test("the options stand in the field's frame, and the box of a letter is a line 
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1], rule = sel => (css.split("\n").find(l => l.includes(sel + " {")) || "").split(sel + " {")[1].split("}")[0];
   assert.match(rule("ol.todo.todo .opts:has(button)"), /border: 1px solid var\(--line\); background: #ffffff0a;/);
   // Each option names its colour once, and the box draws its line and its letter in it.
-  for (const [sel, colour] of [["ol.todo.todo .opts > button.opt.rec", "clay"], ["ol.todo.todo .opts > button.opt.unsure", "text-3"], ["ol.todo.todo > li:is(.tn-go, .tn-do) .opts > button.opt:first-child:not(.unsure)", "good"]])
+  for (const [sel, colour] of [["ol.todo.todo .opts > button.opt.rec", "clay"], ["ol.todo.todo .opts > button.opt.unsure", "text-3"], ["ol.todo.todo > li:is(.tn-go, .tn-do, .tn-ok) .opts > button.opt:first-child:not(.unsure)", "good"]])
     assert.equal(rule(sel).trim(), `--k: var(--${colour}); --kt: var(--${colour});`, sel);
   const box = "ol.todo.todo .opts > button.opt::before, ol.todo.todo .opts > button.opt.rec::before, ol.todo.todo .opts > button.opt.unsure::before";
   assert.equal(rule(box).trim(), "border: 1px solid var(--k); background: none; color: var(--kt);");
@@ -103,7 +109,10 @@ test("the options stand in the field's frame, and the box of a letter is a line 
   // that button's too, takes one ground while its box fills with its colour under dark words.
   assert.match(rule("ol.todo.todo .opts > button.opt.rec, ol.todo.todo .opts > button.opt.unsure"), /background: none;/);
   const over = "ol.todo.todo .opts > button.opt:is(:hover, :focus-visible), ol.todo.todo .opts > button.opt.unsure:is(:hover, :focus-visible)";
-  assert.equal(rule(over).trim(), "background: var(--hover);");
+  // The line between two rows keeps its colour there: the base rule would draw it in the ink, a bright bar across the frame.
+  assert.equal(rule(over).trim(), "background: var(--hover); border-color: var(--line);");
+  // Pressed, the hub's choice is swept in yellow under dark words as every other is, its tag too.
+  assert.match(css, /^ol\.todo\.todo \.opts > button\.opt\.rec::after \{ background: var\(--clay\); box-shadow: none; \} ol\.todo\.todo \.opts > button\.opt\.go \.tag \{ color: inherit; \}/m);
   assert.equal(rule(over.replaceAll(":focus-visible)", ":focus-visible)::before")).trim(), "border-style: solid; background: var(--k); color: var(--on-solid);");
 });
 
