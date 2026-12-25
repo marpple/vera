@@ -114,15 +114,12 @@ A question of theirs is no answer: the to-do stays open while you reply.
 
 **`hold` stops the item** at every level, `high` included: while it is set, send its worker nothing that goes on with the work, and merge nothing of it. An answer that has already gone out cannot be taken back this way: tell the worker, or say that the merge ran. A merge that waits in GitHub's queue has not run: stop it as below.
 
-**Stopped in GitHub's queue.** GitHub merges a PR that is in its queue, or has auto-merge on, whatever `state.js` says. So when the developer stops one (a hold, an approval taken back, a change they want first, parking, dropping), the edit of step 2 leaves its `ext` as it is, so that a cut leaves the mark below. For an item you park or drop this holds in place of what [cleanup.md](cleanup.md) says: the reason goes into the `ext` only once the PR is out. Step 3 starts with these:
+**Stopped in GitHub's queue.** GitHub merges a PR that is in its queue, or has auto-merge on, whatever `state.js` says. So when the developer stops an item whose `ext` says that it waits, or may wait, in GitHub's queue (a hold, an approval taken back, a change they want first, parking, dropping), the edit of step 2 leaves that `ext` as it is, so that a cut leaves the mark below. For an item you park or drop this holds in place of what [cleanup.md](cleanup.md) says: the reason goes into the `ext` only once the PR is out. With a `hold`, the same edit makes an item that the wait had `blocked` `ready` again: the page shows no `hold` of a `blocked` item. Step 3 starts with these:
 
 1. Read its id with `gh pr view <n> --json id --jq .id`, and turn both off: `gh api graphql -f query='mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId} dequeuePullRequest(input:{id:$id}){clientMutationId}}' -f id=<id>`. It reports an error for the one that was not on, which is no failure: step 2 tells.
-2. Read the `state` and ask the queue as [merging.md](merging.md), "After the merge command", does:
-   - `OPEN` with `over`: both are off. Only now say that it is held, and write the `ext`. The loop of the wait now ends with `over` too. The queue did not drop this PR, you took it out: the last bullet of that section does not hold for it, and its status stays as the answer set it. An item that is still `blocked` by the wait, after its 60 minutes or a failed call, becomes `ready` again, or the page does not show its `hold`.
-   - `waits`, or a read that fails: it is not held yet. Do both steps again. When it still waits or cannot be read, tell the developer that GitHub may merge it, and say so in the `ext`, beside the wait.
-   - `MERGED`: it was too late. Say so, and go on by the `MERGED` bullet of that section, but ask before you run a deploy step for it.
+2. Read GitHub again, and go on by the column "Stopped" of "What GitHub says of a merge" below.
 
-**Cut off between 2 and 3.** After a resume or a compaction, look at every item with no `hold` for these marks, and for the mark of a merge also at one with a `hold` whose `ext` says that it waits in GitHub's queue:
+**Cut off between 2 and 3.** After a resume or a compaction, look at every item with no `hold` for these marks, and for the mark of a merge also at one with a `hold` whose `ext` says that it waits, or may wait, in GitHub's queue:
 
 - **No worker of the item is left** (its rows are all `done`, or its worktree is gone): send nothing, act on no saved verdict, and skip the marks of `reply`, `pendingRebase`, and `askId` below. They are about the old worker's code, and go before the item's next worker starts ([worker-model.md](worker-model.md), "A replacement worker").
 - **`reply` sends the work back** (it starts with `CODE-CHANGES` or `CHANGES`): the approval that it took back may still stand. First do what [code-review.md](code-review.md) or [approvals.md](approvals.md) says for it after a resume, then the next bullet.
@@ -130,15 +127,28 @@ A question of theirs is no answer: the to-do stays open while you reply.
 - **`pendingRebase` is set on an item in `review` whose round has a saved `CHANGES` verdict**: the `REVIEW:` that carries the rebase may have gone out. Look as for a `reply`, before you handle that verdict or a new message of its worker. It has the text: make the edit after the send now ([merging.md](merging.md), "A held rebase") and send nothing. It does not: go on with the verdict.
 - **`pendingRebase` is set, with no `reply` and no `askId`, on an item that is `active`, `pr`, or `ready`**: a hold or an ask kept it, or the item was `blocked`, and the command has not gone out. Send it now ([merging.md](merging.md), "A held rebase"), unless the log says that its worker is correcting what a `FIX-DOC`, an `UNCOMMIT:`, or a `CODE-CHANGES` named. A `blocked` item keeps it until it is unblocked.
 - **`askId` is set, with no `reply`**, and nothing of the item waits for the developer (no `waiting`, no open decision that names it, not in `walk`): an answer may be missing. Read the ask and your last log lines about the item, and answer it as they say.
-- **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits in GitHub's queue. First `gh pr view <n> --json state,mergeCommit`, and for `OPEN` ask GitHub's queue as [merging.md](merging.md), "After the merge command", does. The first of these that fits holds:
-  - It has a `hold`, or is neither `ready` nor `blocked` any more: the developer stopped it. Go on by "Stopped in GitHub's queue" above.
-  - Either call failed: run no merge command, and do what that section says for a failed call.
-  - `MERGED`: the merge ran. Go on by the `MERGED` bullet of that section: what follows a merge comes now, the children's rebases included.
-  - It has a `mergeApproved` that is not its `reviewedDiff`: the lines changed after the approval, so it approves nothing. Remove it, take the PR out as above when it `waits`, and ask again.
-  - `waits`, whatever its `ext` says: go on by that section, with no second merge command. Its 60 minutes run from the log line that is there already; where there is none, the wait begins now.
-  - `CLOSED`, or `over` while its `ext` says that it waits in the queue: the last bullet of that section holds.
-  - `over` on any other item: no merge waits. At `high` check the stop list first: an item with an open decision about its merge waits for that answer. Then go on with that merge as [merging.md](merging.md) says, the preflight first, with no new question.
+- **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits, or may wait, in GitHub's queue, or that GitHub could not be read. Before any merge command, go on by "What GitHub says of a merge" below.
 - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
+
+## What GitHub says of a merge
+
+This table alone says what an item becomes by GitHub's answer: right after the merge command, when the loop of its wait ends, on a later wake, and after a resume. Read the `state` and ask the queue as [merging.md](merging.md), "After the merge command", does. A call that fails you ask again a minute later: the last row holds only when it fails again. The columns:
+
+- **Stopped**: the item has a `hold`, or is neither `ready` nor `blocked`. The developer stopped it, and only `MERGED` changes the status it has.
+- **Sent**: nobody stopped it, and you ran the merge command, or its `ext` says that it waits, or may wait, in GitHub's queue.
+- **Not sent**: every other item.
+
+| GitHub says | Stopped | Sent | Not sent |
+|---|---|---|---|
+| `MERGED` | It was too late: say so. Then go on as Sent, but ask before you run a deploy step for it | Only now is it `merged`, with the `oid` of its `mergeCommit` as its `mergeSha`. What follows a merge comes now, the children's rebases included | As Sent |
+| `OPEN`, `waits` | It is not held yet: do both steps of "Stopped in GitHub's queue" again. When a second try changes nothing, tell the developer that GitHub may merge it, say so in the `ext`, beside the wait, and do both steps again on each wake and when the loop of the wait ends | It keeps its status and its `mergeApproved`, and its `ext` says that it waits in GitHub's queue. Run no second merge command: go on by "The wait" of [merging.md](merging.md) | As Sent: the command ran, and a cut came before the `ext` |
+| `OPEN`, `over` | Both are off. Only now say that it is held, once, and write the `ext`, which no longer says that it waits | Ask again a minute later. Still `over`: the queue dropped it, `blocked`, with the reason | No merge waits. At `high` check the stop list first: an item with an open decision about its merge waits for that answer. Then go on with that merge as [merging.md](merging.md) says, the preflight first, with no new question |
+| `CLOSED` | Nothing can merge it now: say that it is held and that its PR is closed, and write both into the `ext`, which no longer says that it waits | `blocked`, with the reason | As Sent |
+| Nothing, twice a minute apart | As `waits`: GitHub may still merge it | `blocked`, its `ext` giving the error and saying that it may wait in GitHub's queue. Where the runtime reports its end, start the loop of the wait all the same | `blocked`, its `ext` giving the error and saying that GitHub could not be read |
+
+After the last row go on with the other items, and read GitHub again on each wake. Once it answers, an item that this row made `blocked` is `ready` again, and the row of the answer holds.
+
+**No approval that holds.** Below `high`, an item under Sent or Not sent whose `mergeApproved` is missing or is not its `reviewedDiff` is not approved: while its PR is `OPEN`, remove what is there, take the PR out as for Stopped when it `waits`, and ask again, in place of the row.
 
 ## archive.js
 
