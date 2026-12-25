@@ -196,7 +196,8 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   // #215 and #230 of this repo merged with a cancelled run of a required check beside a newer one that passed.
   test(`${channel}: a cancelled run holds the merge only while it is the newest of its check`, () => {
     const rule = line("references/merging.md", "`gh run rerun <run-id>`");
-    assert.match(rule, /The newest run of a check counts\. A required check whose newest run is `CANCELLED` blocks the merge[^\n]*An older cancelled run beside a newer one that passed blocks nothing: leave it\./);
+    // "The newest run counts" also hid a failed job behind a later job of the same name and run.
+    assert.match(rule, /^- A run of a check that a newer run replaced does not count\. A required check whose newest run is `CANCELLED` blocks the merge[^\n]*An older cancelled run beside a newer one that passed blocks nothing: leave it\./);
   });
 
   test(`${channel}: walkthrough.md gives the hub the count command that it gives the worker`, () => {
