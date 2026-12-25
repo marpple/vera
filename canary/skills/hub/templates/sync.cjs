@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Live sync for the hub dashboard. Copied into the hub folder; never edited there.
    Every cycle (15 s after the previous one started, never overlapping) it runs, in parallel:
-   - `orca worktree ps --agent-wait` (what each worker is doing, prompt waits),
+   - `orca worktree ps --agent-wait` (what each worker is doing, prompt waits); while it fails, its last answer stays, marked workersStale,
    - `orca orchestration worker-list`, `task-list`, and `inbox` for the hub's Run, so it sees workers the hub has not
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
    - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
@@ -365,21 +365,25 @@ function lastAssistantText(read) {
 }
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"];
-// The newest entry of each check: the same function as in scripts/checkswait.cjs, whose header says which entry that is. This
-// file is copied into the hub folder, so it cannot require the skill's scripts.
+// The entries that count: the same function as in scripts/checkswait.cjs, whose header says which ones do. This file is copied into
+// the hub folder, so it cannot require the skill's scripts.
 function checks(rollup) {
   const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
-  const newest = new Map();
-  rollup.filter(c => c && typeof c === "object").forEach(c => {
+  const runs = new Map(); // the entries of each run of each check, and when the first and the last of them started
+  rollup.filter(c => c && typeof c === "object").forEach((c, i) => {
     const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
     const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
     const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
     const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
-    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
-    const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
-    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
+    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity);
+    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, first: at, last: at, entries: [] };
+    group.entries.push({ name: key, result, status });
+    if (at < group.first) group.first = at;
+    if (at > group.last) group.last = at;
+    runs.set(id, group);
   });
-  return [...newest.values()];
+  const all = [...runs.values()];
+  return all.filter(old => !all.some(later => later.key === old.key && later.first > old.last)).flatMap(group => group.entries);
 }
 function ciOf(rollup) {
   const all = checks(rollup || []), pass = all.filter(c => PASSED.includes(c.result)).length, pending = all.filter(c => !c.result).length;
@@ -1064,13 +1068,19 @@ function walkAsked(S) {
 }
 function feedback(wait) {
   const s = readState();
-  if (s.closed) return console.log("[]");
   voidHeld(s);
+  if (s.closed) { // sent between the hub's last look and the close: listed once, whatever a notice or a wait said of it
+    const unread = (dir, list) => list.filter(m => !marked(m.id, "read", dir)).map(m => ({ ...m, closed: "the hub closed before you read it" }));
+    const walk = unread(MAIL, outstanding()), answers = [...unread(ANSWERS, answerMail()), ...unhandled(s)];
+    console.log(JSON.stringify([...walk, ...answers]));
+    for (const m of walk) mark(m.id, "read", MAIL);
+    return answers.forEach(a => mark(a.id, "read"));
+  }
   const walk = outstanding(), answers = unhandled(s);
-  if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) {
+  if (!wait || freshWalks(s).length || freshAnswers(s).length) {
     console.log(JSON.stringify([...walk, ...answers]));
     notice(answers); noticeWalks(s, walk);
-    for (const m of walk) hear(MAIL, m.id);
+    for (const m of walk) { hear(MAIL, m.id); mark(m.id, "read", MAIL); }
     return answers.forEach(a => { hear(ANSWERS, a.id); mark(a.id, "read"); });
   }
   setTimeout(() => feedback(true), 1500);
@@ -1208,12 +1218,13 @@ const KINDS = ["decision", "walk", "merge", "need", "blocked", "update"];
 KINDS.push("note");
 const noted = ref => /^(walk|merge|need):([\s\S]+)$/.exec(ref) || [];
 const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
+// Without a row the hub kept for the chat (chat): the page shows no button there.
 const needsOf = s => (Array.isArray(s.needs) ? s.needs : typeof s.needs === "string" && s.needs ? [s.needs] : [])
-  .map(n => typeof n === "string" ? n : n && n.text).filter(n => typeof n === "string" && n);
+  .map(n => typeof n === "string" ? n : n && !n.chat && n.text).filter(n => typeof n === "string" && n);
 // A decision the page may answer: it has a name, and the hub did not keep it for the chat (chat, a stop-list step).
 const clickable = d => !d.chat && !!decRef(d);
-// What an answer calls a decision: its id, or its text when the hub gave it none.
-const decRef = d => typeof d.id === "string" && /^[A-Za-z0-9_-]+$/.test(d.id) ? d.id : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
+// What an answer calls a decision: its id, also a number, or its text when the hub gave it none. The same name as the dashboard's decRef.
+const decRef = d => /^[A-Za-z0-9_-]+$/.test(String(d.id || "")) ? String(d.id) : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
 // The options a click may choose. The plan (PLAN) and a change that waits for its commit at very-low (CODE-<item>) have
 // one, the first: the approval. What to change is said in words.
 // They have it also when the hub wrote no options: "Approve", as the dashboard's optsOf.
@@ -1227,8 +1238,12 @@ const optionsOf = d => {
   return firstOnly(d) ? (o.length ? o.slice(0, 1) : ["Approve"]) : o;
 };
 // The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
-// item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
-const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// item in its order with its outcome and what it waits for. Not a merged item: archive.cjs moves its fields out of state.js,
+// and the page still shows them. The same words as the dashboard's planOf.
+const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).filter(i => i.status !== "merged").map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// What a page showed of a to-do, as a short hash: of a decision its text, options and recommendation, and with PLAN the plan; of a merge its head, its PR, its round and
+// what it sets off (ext); of a blocked item the reason (ext). The same words as the two pages' shownHash.
+const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
 const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 // The autonomy levels the header of the dashboard offers, the one state.js holds now (absent or unknown: low), and the kind of
@@ -1259,6 +1274,8 @@ function todoFor(s, kind, ref) {
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.
 function staleWhy(s, a, t) {
+  if (a.kind === "note") return a.round != null && (a.round !== t.i.walkthrough || a.diff !== t.i.reviewedDiff) ? "the walkthrough round or the reviewed code changed"
+    : a.shownHash != null && a.shownHash !== shownHash(s, "merge", t.i) ? "what the merge row showed changed" : "";
   // Once stale, for good: a level that comes back to the one the page showed does not make an overtaken request theirs again.
   if (a.kind === "level" && (marked(a.id, "stale") || a.from !== levelOf(s))) { mark(a.id, "stale"); return "the level changed after they asked"; }
   if (a.kind === "decision" && a.option != null && !optionsOf(t.d).includes(a.option)) return "the decision's options changed";
@@ -1266,10 +1283,12 @@ function staleWhy(s, a, t) {
   if (a.kind === "decision" && !sameChange(a, t.d)) return "the change that waits for its commit is another one";
   if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
+  // One stored before the pages sent the hash has none, and is read as it was.
+  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
   return "";
 }
-const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));
-const mark = (id, how) => { if (!marked(id, how)) try { fs.writeFileSync(path.join(ANSWERS, `${id}.${how}`), ""); } catch {} };
+const marked = (id, how, dir = ANSWERS) => fs.existsSync(path.join(dir, `${id}.${how}`));
+const mark = (id, how, dir = ANSWERS) => { if (!marked(id, how, dir)) try { fs.writeFileSync(path.join(dir, `${id}.${how}`), ""); } catch {} };
 function answerMail(end = ".json", want = () => true) {
   if (!fs.existsSync(ANSWERS)) return [];
   return fs.readdirSync(ANSWERS).filter(f => f.endsWith(end) && /^[a-f0-9-]{36}$/.test(f.slice(0, -end.length)) && want(f.slice(0, 36))).flatMap(f => {
@@ -1429,6 +1448,11 @@ function answerRequest(req, res) {
       const text = typeof b.text === "string" ? b.text.trim() : "";
       if (text.length > 2000) return end(400);
       const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
+      if (["decision", "merge", "blocked"].includes(b.kind)) {
+        if (b.shownHash == null) return end(400, { why: "old" }); // a tab from before the update cannot say what it showed: it sends them to the chat
+        if (b.shownHash !== shownHash(s, b.kind, t.d || t.i)) return end(409, { why: "changed" }); // they answered something else
+        a.shownHash = b.shownHash;
+      }
       if (b.kind === "decision") {
         if (isCode(t.d) && b.unit == null) return end(400, { why: "old" }); // a tab from before the update has no way to show the new number: it sends them to the chat
         if (!sameChange(b, t.d)) return end(409, { why: "changed" });
@@ -1443,6 +1467,10 @@ function answerRequest(req, res) {
         else if (b.option === "no") a.option = "no";
         else if (text) a.text = text;
         else return end(400);
+        // As the approval beside it, it counts only for what the row showed: the round and the code, or the merge's hash.
+        const [, about] = noted(b.ref);
+        if (about === "walk") { if (b.round !== t.i.walkthrough || b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" }); Object.assign(a, { round: b.round, diff: b.diff }); }
+        if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
         a.text = text;
@@ -1564,7 +1592,7 @@ function writeLive(live) {
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
-    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" || a.kind === "note" && a.round ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     lastLive = live;
   }
   const move = (live.answers || []).find(a => a.kind === "update" && marked(a.id, "installed"));
@@ -1613,7 +1641,7 @@ async function syncOnce(withGh) {
   const workers = await syncWorkers(S, ps, discovered, errors);
   await workerPrompts(S, workers, ps, workerList, inbox, discovered);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
-  prev = { workers: ps ? workers : prev.workers, prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
+  prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
@@ -1635,7 +1663,9 @@ const ghTokens = new Map(); // "<host> <login>" → { token, at }, in memory onl
 // And the variable whose token gh uses for that host (preflight.cjs, tokenVariables).
 const ghHost = repo => { const p = String(repo || "").split("/"), named = p.length === 3 ? p[0] : process.env.GH_HOST || ""; return GH_HOST.test(named) ? named.toLowerCase() : "github.com"; };
 const ghTokenVar = host => host === "github.com" || host.endsWith(".ghe.com") ? "GH_TOKEN" : "GH_ENTERPRISE_TOKEN";
-const ghBare = () => { const env = { ...process.env }; for (const k of GH_TOKENS) delete env[k]; return env; };
+// With one of these set, gh colours its JSON, into a pipe too, and nothing here could read it: no gh call gets them.
+const ghEnv = () => { const { CLICOLOR_FORCE, GH_FORCE_TTY, ...env } = process.env; return env; };
+const ghBare = () => { const env = ghEnv(); for (const k of GH_TOKENS) delete env[k]; return env; };
 // What gh says when the account in use may not read the repo, or is not who it says: the cases another login answers. A rate
 // limit is none of them, though GitHub answers it with 403 too: gh's own line stands then.
 const ghDenied = e => { const said = String(e && e.stderr || ""); return !/rate limit/i.test(said) && /Could not resolve to a Repository|HTTP 40[13]|Bad credentials|SAML|Resource not accessible|Resource protected by organization/.test(said); };
@@ -1661,7 +1691,7 @@ function ghToken(user, host, fresh) {
 async function gh(args, S, repo) {
   const user = S.ghUser, where = repo ? String(repo) : "this repo";
   if (user === undefined || user === null || user === "") {
-    try { return await run("gh", args); }
+    try { return await run("gh", args, ghEnv()); }
     catch (e) { throw ghDenied(e) ? ghSays(`the active gh account cannot see ${where}: gh auth status lists the accounts; name one that can as ghUser in state.js`) : e; }
   }
   if (typeof user !== "string" || !GH_LOGIN.test(user)) throw ghSays("ghUser in state.js is not a GitHub login: name an account that gh auth status lists");

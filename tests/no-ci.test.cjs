@@ -153,6 +153,10 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(line("references/merging.md", "- No check in `statusCheckRollup`"), /`mergeStateStatus: BLOCKED`[^\n]*"A required check that never reports"/);
   });
 
+  test(`${channel}: a merge through the queue is only queued, and merged once GitHub says so`, () => {
+    assert.match(part("No CI runs here"), /names the queue in place of `--admin`\. A merge through it is only queued at first: the item is `merged` once GitHub says so \(\[merging\.md\]\(merging\.md\), "After the merge command"\)\./);
+  });
+
   test(`${channel}: a check that has not started is waited for, and one that runs only after the parent merged comes before the merge question`, () => {
     assert.match(part("Not started yet"), /`gh pr close <n> && gh pr reopen <n>`[^\n]*checkswait\.cjs[^\n]*60 minutes after the reopening[^\n]*`blocked`/);
     assert.match(part("Runs after its parent"), /item `ready`[^\n]*Never ask for its merge[^\n]*decide again[^\n]*\*\*Not started yet\*\*[^\n]*needs green CI/);
@@ -192,7 +196,8 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   // #215 and #230 of this repo merged with a cancelled run of a required check beside a newer one that passed.
   test(`${channel}: a cancelled run holds the merge only while it is the newest of its check`, () => {
     const rule = line("references/merging.md", "`gh run rerun <run-id>`");
-    assert.match(rule, /The newest run of a check counts\. A required check whose newest run is `CANCELLED` blocks the merge[^\n]*An older cancelled run beside a newer one that passed blocks nothing: leave it\./);
+    // "The newest run counts" also hid a failed job behind a later job of the same name and run.
+    assert.match(rule, /^- A run of a check that a newer run replaced does not count\. A required check whose newest run is `CANCELLED` blocks the merge[^\n]*An older cancelled run beside a newer one that passed blocks nothing: leave it\./);
   });
 
   test(`${channel}: walkthrough.md gives the hub the count command that it gives the worker`, () => {

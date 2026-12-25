@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index b5bc94b..db9e3ac 100644
+index 11e9718..4d6dded 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -78,4 +78,5 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
@@ -25,13 +25,13 @@ index b5bc94b..db9e3ac 100644
 +.node .id .sess::after { content: ""; position: absolute; inset: -6px -4px; --c: linear-gradient(currentColor 0 0) no-repeat; background: var(--c) left bottom / 9px 2px, var(--c) left bottom / 2px 9px, var(--c) right top / 9px 2px, var(--c) right top / 2px 9px; color: var(--clay); opacity: 0; pointer-events: none; } .node .id .sess:is(:hover, :focus-visible)::after { opacity: 1; }
 +.node .id .sess:disabled::after { content: attr(data-tip); inset: -11px auto auto 50%; transform: translateX(-50%); background: none; font: 700 10px/1 var(--sans); letter-spacing: 0; white-space: nowrap; opacity: 1; }
  .node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 12px/1 var(--sans); color: var(--clay); }
-@@ -1522,3 +1526,3 @@ function render() {
+@@ -1560,3 +1564,3 @@ function render() {
      agents: part("M2 21v-3a6 6 0 0 1 12 0v3") + part("M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0") + part("M16 4q7 4 0 7m1 3q5 1 5 7", "i-peer"),
 -    flow: part("M6 3v18") + part("M6 15Q18 15 18 3", "i-draw") + part("M14 7l4-4 4 4", "i-nudge"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
 +    flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3", "i-draw") + part("M6.7 18H11q3 0 3-3", "i-draw") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0", "i-peer"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
      decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6", "i-draw"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6", "i-hand") + part("M12 12l4 2", "i-hand slow"),
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index fc4e490..72a0636 100644
+index cc3ff69..3d73775 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -61,3 +61,3 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
@@ -47,7 +47,7 @@ index fc4e490..72a0636 100644
 -  .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 46px minmax(0, 1fr); } .stub { font-size: 20px; } .stub small { font-size: 10px; } .stub.word, .fi.eg .stub { font-size: 11px; padding-inline: 2px; } .in { padding: 10px 12px 10px 14px; } .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 4px; } .gt { padding-left: 14px; } }
 +  .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 46px minmax(0, 1fr); } .stub { font-size: 20px; } .stub small { font-size: 10px; } .stub.word, .fi.eg .stub { font-size: 11px; padding-inline: 2px; } .in { padding: 10px 12px 10px 22px; } /* 22px: the mark of a test stands 14px left of its line, clear of the stub's dashed edge */ .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 4px; } .gt { padding-left: 14px; } }
  .rail-h h2 svg { overflow: visible; } .rail-h h2 .n { color: inherit; } @media (min-width: 601px) { .rail-h h2 .n { display: none; } } .i-draw { stroke-dasharray: 1; animation: i-draw 4.5s ease-in-out infinite; } .i-draw + .i-draw { animation-delay: .35s; } .i-draw + .i-draw + .i-draw { animation-delay: .7s; }
-@@ -804,3 +804,3 @@ const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"
+@@ -803,3 +803,3 @@ const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"
  const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
 -  mark("M6 3v18") + mark("M6 15Q18 15 18 3", "i-draw") + mark("M14 7l4-4 4 4"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
 +  mark("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M6.7 6H11q3 0 3 3t3 3", "i-draw") + mark("M6.7 18H11q3 0 3-3", "i-draw") + mark("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),

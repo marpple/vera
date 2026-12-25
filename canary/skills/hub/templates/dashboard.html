@@ -928,7 +928,9 @@ const optsOf = d => { const o = (Array.isArray(d.options) ? d.options : [d.optio
 const optName = (d, o) => o === "Approve" && !(Array.isArray(d.options) ? d.options : [d.options]).includes(o) ? T.ansOk : o;
 const firstOnly = d => isCode(d) || d.id === "PLAN"; // its first option approves; what to change is said in words
 // The plan as this page shows it. A click carries it, so an approval never covers a plan the hub changed meanwhile (sync.cjs, planOf).
-const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).filter(i => i.status !== "merged").map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// What a row shows of its to-do, as a short hash. An answer carries it, so it never counts for something the hub wrote meanwhile (sync.cjs, shownHash).
+const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 let ACTS = [], sending = null, lastInput = 0, movedAt = 0; // sending: the answer that is out, with its to-do, what was sent and its row on the page; movedAt: when a refusal redrew the rows, by performance.now(), which no change of the computer's clock moves, Infinity until it did; ACTS: this draw's answerable rows, by the number its controls carry
 // Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
 const shut = () => !!movedAt && performance.now() - movedAt < 1000;
@@ -1006,12 +1008,45 @@ for (const type of ["focusin", "input"]) document.addEventListener(type, e => {
   lastInput = Date.now();
   promptStatus(e.target.dataset.reason).reason = e.target.value;
 });
-document.addEventListener("click", async e => {
-  const button = e.target.closest?.("button[data-worker]"), f = focusAt();
-  if (!button || !e.isTrusted || !f || button.disabled) return;
-  const { key, worker: action } = button.dataset, status = promptStatus(key), focus = action === "focus";
+const waitingRows = workers => Object.entries(workers).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
+// Only mouse movement starts a dwell. A poll can put a different ticket under a stationary pointer.
+let hoverKey = "", hoverTimer;
+const cancelHover = () => clearTimeout(hoverTimer);
+// Switching terminals can blur the page. Only leaving the ticket starts a new visit.
+document.addEventListener("pointerleave", e => {
+  if (e.target.dataset?.worker !== "focus") return;
+  cancelHover();
+  hoverKey = "";
+}, true);
+for (const type of ["pointerdown", "pointercancel", "visibilitychange"]) document.addEventListener(type, cancelHover);
+addEventListener("blur", cancelHover);
+document.addEventListener("pointermove", e => {
+  if (!e.isTrusted || e.pointerType !== "mouse" || e.buttons) return;
+  const button = e.target.closest?.('button[data-worker="focus"]'), key = button?.dataset.key || "";
+  if (key === hoverKey) return;
+  cancelHover();
+  hoverKey = key;
+  if (!key || button.disabled) return;
+  hoverTimer = setTimeout(() => {
+    // While someone types, the visible ticket can be older than live.js. The sync checks again with Orca.
+    if (document.hidden || stateBroken || liveMissing || raw.closed || raw.runtime === "claude-app" || (mins(L.at) ?? Infinity) >= SYNC_STALE_MIN) return;
+    if (!waitingRows(L.workers || {}).some(([, w]) => w.prompts?.some(p => p.key === key))) return;
+    const current = app.querySelector(`button[data-worker="focus"][data-key="${key}"]:hover`);
+    if (current) workerAction(current, "focus");
+  }, 400);
+});
+document.addEventListener("click", e => {
+  const button = e.target.closest?.("button[data-worker]");
+  if (!button || !e.isTrusted) return;
+  cancelHover();
+  return workerAction(button, button.dataset.worker);
+});
+async function workerAction(button, action) {
+  const f = focusAt();
+  if (!f || button.disabled) return;
+  const { key } = button.dataset, status = promptStatus(key), focus = action === "focus";
   if (status.busy || !focus && status.done) return;
-  const row = button.closest("li"), reason = row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
+  const row = button.closest("li"), reason = !focus && row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
   const say = name => {
     status.message = name;
     const receipt = app.querySelector(`[data-receipt="${key}"]`);
@@ -1036,7 +1071,7 @@ document.addEventListener("click", async e => {
       if (status.done) current.querySelector(".requests-choice")?.remove();
     }
   }
-});
+}
 
 const waitLabel = e => {
   const w = e.wait;
@@ -1222,7 +1257,7 @@ function render() {
   const active = S.workers.filter(w => w.tone === "active").length;
   const openDecisions = S.decisions.filter(d => d.status === "open");
   // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
-  const waiting = Object.entries(W).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
+  const waiting = waitingRows(W);
   const promptHow = (id, terminal) => {
     if (S.runtime === "claude-app") return T.waitHowApp;
     if (!/^term_[A-Za-z0-9_-]+$/.test(terminal)) return T.waitHow;
@@ -1258,6 +1293,7 @@ function render() {
   ACTS = [];
   const answerOf = (kind, ref, { buttons = [], say = "", extra = {} }) => {
     if (!canAnswer) return null;
+    if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
     // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
     // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
     if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
@@ -1265,9 +1301,10 @@ function render() {
       buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
       say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
     }
+    // An answer that is out counts for what it answered: another question can come back under the same id.
     const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === JSON.stringify(extra) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
-    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}`); // a note that is out: the row says what it said
-    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit);
+    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)); // a note that is out: the row says what it said
+    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
     const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
@@ -1289,7 +1326,7 @@ function render() {
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
       act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
-    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { buttons: one(T.ansWalk, { round: i.walkthrough, diff: i.reviewedDiff }) }) : null })),
+    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), refs: [prLink(i), walkLink(i)], links: changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
@@ -1319,10 +1356,12 @@ function render() {
   const cut = String(S.title) + ": ", bare = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
   const head = bare.charAt(0).toUpperCase() + bare.slice(1);
   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
+  // Orca did not answer the last orca worktree ps: the entries are what it said before (sync.cjs). What the workers do now is not known.
+  const psOld = !!(L && L.workersStale), isWorking = w => !!w && w.state === "working" && !psOld;
   // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
   const signal = (w, item) => {
     if (w.wait) return ["bad", waitLabel(w)];
-    if (stale) return null; // the age below would be the sync's, not the worker's
+    if (stale || psOld) return null; // the age below would be the sync's, not the worker's
     if (item && item.waiting) return null; // the hub marked a legitimate wait; node() shows it
     if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return null; // it reported; the hub has not read it yet
     const m = mins(w.at);
@@ -1345,7 +1384,7 @@ function render() {
   const atWork = id => {
     const { i, sw, w, inReview } = agentOf(id);
     if ((i && i.status === "merged") || (sw && sw.tone === "done" && !inReview) || !(i || fresh(id))) return false; // a row without its item is stale
-    return !!(fresh(id) || (sw && sw.tone === "active") || inReview || (w && (w.wait || w.state === "working")));
+    return !!(fresh(id) || (sw && sw.tone === "active") || inReview || (w && (w.wait || isWorking(w))));
   };
   // Whether something moves, for the dot of a row and the checkpoints of a card: "run", "wait" (a result will wake the worker),
   // "rest", or "" at a prompt, where the row says it. A worker that waits for the hub's answer or watches CI does so inside
@@ -1356,7 +1395,7 @@ function render() {
     if (w && w.wait) return "";
     if (S.closed || i.hold || i.status === "blocked") return "rest";
     if (i.askId || ["ask", "question"].includes(last) || (p && !oldPr(p) && p.ci === "pending" && i.status !== "merged")) return "wait";
-    if (on && w && w.state === "working") return "run";
+    if (on && isWorking(w)) return "run";
     return i.waiting || ["review", "walk", "pr", "ready"].includes(i.status) || (last && last !== "status") || (on && w && w.background) ? "wait" : "rest";
   };
   const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
@@ -1469,7 +1508,7 @@ function render() {
   // The summary's mark: a dot for each PR item, in rows, as many filled as are merged.
   const cols = Math.ceil(Math.sqrt(prs.length)), gap = Math.min(18, 48 / cols), dotAt = (k, n) => (30 + (k - (n - 1) / 2) * gap).toFixed(1);
   const dots = prs.length ? `<svg class="mk" viewBox="0 0 60 60" aria-hidden="true">${prs.map((_, k) => `<circle class="nd${k < merged ? " on" : ""}" cx="${dotAt(k % cols, cols)}" cy="${dotAt(Math.floor(k / cols), Math.ceil(prs.length / cols))}" r="${Math.min(4.2, gap * .26).toFixed(1)}"/>`).join("")}</svg>` : "";
-  const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(w => w && w.state === "working");
+  const hubQuiet = wroteM !== null && wroteM >= HUB_QUIET_MIN && !todoN && Object.values(W).some(isWorking);
   const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
   // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
   // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.

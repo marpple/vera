@@ -23,7 +23,7 @@
 // It runs no merge, and writes no file in the hub folder: state.js and every file of the hub but the object store of
 //   codereview.cjs (code-review/<id>/objects) stay as they were. That store is the cache of git objects that codereview.cjs
 //   check, which this runs at very-low, creates and adds to, as at every check the hub runs. In the repo path it runs
-//   `git fetch origin`.
+//   `git fetch origin`, which in a clone that does not fetch every branch (--single-branch, --depth) names the item's and its base.
 // Cheapest first, and the refusals of one step end the run there: state.js alone, which asks neither git nor gh; then
 // `git fetch origin` in the repo path, and S; then one `gh pr view`; then this skill's own templates/diffhash.cjs at S (never
 // the hub folder's copy); then `git merge-tree --write-tree`, which needs git 2.38 or newer; at very-low `codereview.cjs check`
@@ -64,11 +64,14 @@ const [hub, id, repoPath] = pos, forMerge = Boolean(flag["--for-merge"]), admin 
 // command this runs gets it. Nothing switches the active account, which every other session of the machine uses.
 const GH_TOKENS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
 const account = { env: null, token: "" };
+// The environment of every command this runs, without two variables: with either set, gh colours its JSON, into a pipe too, and
+// nothing here could read it.
+const { CLICOLOR_FORCE, GH_FORCE_TTY, ...plain } = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
 function useAccount(user, repo) {
   if (user === undefined || user === null || user === "") return;
   if (typeof user !== "string" || !/^[A-Za-z0-9](?:[-_]?[A-Za-z0-9]){0,38}$/.test(user)) cannot("ghUser in state.js is not a GitHub login: name an account that gh auth status lists");
   const p = String(repo || "").split("/"), host = p.length === 3 && /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(p[0]) ? p[0].toLowerCase() : /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(process.env.GH_HOST || "") ? process.env.GH_HOST.toLowerCase() : "github.com";
-  const bare = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+  const bare = { ...plain };
   for (const k of GH_TOKENS) delete bare[k]; // with one set, gh answers with it for every account
   const r = spawnSync("gh", ["auth", "token", "--hostname", host, "--user", user], { encoding: "utf8", timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: bare });
   const token = !r.error && r.status === 0 ? r.stdout.trim() : "";
@@ -80,7 +83,7 @@ function useAccount(user, repo) {
 }
 // Runs a command and gives its exit code and what it printed. An exit code the caller did not name is `cannot check:`.
 function ask(what, cmd, a, codes = [0], cwd) {
-  const r = spawnSync(cmd, a, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: (account.env && (cmd === "gh" || (cmd === "git" && a.includes("fetch")))) ? account.env : { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  const r = spawnSync(cmd, a, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: (account.env && (cmd === "gh" || (cmd === "git" && a.includes("fetch")))) ? account.env : plain });
   const why = () => r.error.code === "ETIMEDOUT" ? `no answer within ${TIMEOUT_MS} ms` : r.error.message;
   if (r.error || !codes.includes(r.status)) {
     let said = r.error ? why() : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`;
@@ -122,7 +125,11 @@ if (no.length) say(1, "refused", no);
 // 2. git: S is what origin holds now. The hub's gh account first: the fetch asks as it too.
 const repo = it.repo || state.repo, on = repo ? ["--repo", String(repo)] : [];
 useAccount(state.ghUser, repo);
-git("git fetch origin", ["fetch", "--quiet", "origin"]);
+// A clone that does not fetch every branch gets no origin/<branch> of another, nor from `git fetch origin <branch>`: there the refs
+// this reads are named in full. In any other clone they are not: a branch that GitHub deleted after the merge would end the fetch.
+const specs = git("git config remote.origin.fetch", ["config", "--get-all", "remote.origin.fetch"], [0, 1]).out.split("\n");
+const whole = specs.includes("+refs/heads/*:refs/remotes/origin/*") && !specs.some(s => s.startsWith("^")); // ^<ref> leaves one out
+git("git fetch origin", ["fetch", "--quiet", "origin", ...(whole ? [] : [it.branch, it.base].map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`))]);
 const S = git(`git rev-parse origin/${it.branch}`, ["rev-parse", "--verify", "--quiet", `origin/${it.branch}^{commit}`]).out;
 
 // 3. GitHub: the same pull request, at the same commit, with no check that failed or still runs.
@@ -135,20 +142,24 @@ if (pr.state !== "OPEN") no.push(`#${it.pr} is ${pr.state} on GitHub, not open`)
 if (pr.baseRefName !== it.base) no.push(`the base of #${it.pr} on GitHub is ${pr.baseRefName}, and state.js says ${it.base}`);
 if (pr.headRefName !== it.branch) no.push(`the branch of #${it.pr} on GitHub is ${pr.headRefName}, and state.js says ${it.branch}`);
 if (pr.headRefOid !== S) no.push(`GitHub's head of #${it.pr} is ${pr.headRefOid}, and origin/${it.branch} is ${S}: run this again once they agree`);
-// The newest entry of each check: the same function as in checkswait.cjs, whose header says which entry that is.
+// The entries that count: the same function as in checkswait.cjs, whose header says which ones do.
 function checks(rollup) {
   const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
-  const newest = new Map();
-  rollup.filter(c => c && typeof c === "object").forEach(c => {
+  const runs = new Map(); // the entries of each run of each check, and when the first and the last of them started
+  rollup.filter(c => c && typeof c === "object").forEach((c, i) => {
     const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
     const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
     const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
     const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
-    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
-    const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
-    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
+    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity);
+    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, first: at, last: at, entries: [] };
+    group.entries.push({ name: key, result, status });
+    if (at < group.first) group.first = at;
+    if (at > group.last) group.last = at;
+    runs.set(id, group);
   });
-  return [...newest.values()];
+  const all = [...runs.values()];
+  return all.filter(old => !all.some(later => later.key === old.key && later.first > old.last)).flatMap(group => group.entries);
 }
 // A run that is not completed still runs, and one that is neither passed nor running failed. No check at all is step 8's, and
 // with --no-ci, so are required checks that GitHub only expects. The rollup names no event, so a push run that failed is passed
@@ -168,8 +179,13 @@ const walked = Boolean(it.walkDiff) && it.walkDiff !== hash;
 if (walked && (!it.walkthrough || it.walkthrough === it.walkApproved)) no.push(`the changed lines hash to ${hash}, and walkDiff is ${it.walkDiff}: the code changed after the walkthrough approval ${it.walkApproved}, and no later round records the change`);
 if (no.length) say(1, "refused", no);
 
-// 5. A conflict with the base: exit 1, and the files after the tree's line.
-const merged = git("git merge-tree --write-tree (it needs git 2.38 or newer)", ["merge-tree", "--write-tree", "--name-only", "--no-messages", `origin/${it.base}`, S], [0, 1]);
+// 5. A conflict with the base: exit 1, and the files after the tree's line. These settings, the user's or the clone's, change what
+// merge-tree calls a conflict, so each has git's default here: how renames are found (diff.renames and diff.renameLimit count only
+// where merge's own are not set), and the merge of a file's lines, by default or by the user's own attributes file, since a union
+// merge never conflicts. merge.default is empty and not text: by that name git would first take the user's merge.text.driver. What
+// the repo's .gitattributes says still holds.
+const MERGE = ["merge.renames=true", "merge.renameLimit=7000", "merge.directoryRenames=conflict", "merge.default=", "core.attributesFile=/dev/null"].flatMap(c => ["-c", c]);
+const merged = git("git merge-tree --write-tree (it needs git 2.38 or newer)", [...MERGE, "merge-tree", "--write-tree", "--name-only", "--no-messages", `origin/${it.base}`, S], [0, 1]);
 if (merged.code === 1) no.push(`${S} conflicts with origin/${it.base} in: ${merged.out.split("\n").slice(1).join(", ")}`);
 if (no.length) say(1, "refused", no);
 

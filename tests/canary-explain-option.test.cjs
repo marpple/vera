@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, wholeFetch } = require("./helpers.cjs");
+const { sleep, until, wholeFetch, shownNow } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -41,7 +41,7 @@ async function hub(t, s) {
   const post = body => new Promise((resolve, reject) => {
     const req = http.request({ host: "127.0.0.1", port, path: "/answer", method: "POST" }, res => { let text = ""; res.on("data", d => { text += d; }); res.on("end", () => resolve({ status: res.statusCode, why: (text ? JSON.parse(text) : {}).why })); });
     req.on("error", reject);
-    req.end(JSON.stringify({ token, ...body }));
+    req.end(JSON.stringify({ token, shownHash: shownNow(dir, body), ...body }));
   });
   const run = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env });
   return { dir, write, live, post, run, feedback: () => JSON.parse(run("--feedback")), calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };

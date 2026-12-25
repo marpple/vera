@@ -207,7 +207,7 @@ const POLL_MS = 5000;
    Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
 const L10N = {
   ko: {
-    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub에서 이미 병합되었습니다. 허브 대화에 알려 주세요.", stopClosed:"GitHub에서 PR이 닫혔습니다. 허브 대화에 알려 주세요.", stopConflict:"PR이 기준 브랜치와 충돌해 아직 병합할 수 없습니다.", stopCi:"PR의 CI가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말해 주세요: ", between:"승인했습니다. PR이 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인해 주세요.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub에서 이미 병합되었습니다. 허브 대화에 알려 주세요.", stopClosed:"GitHub에서 PR이 닫혔습니다. 허브 대화에 알려 주세요.", stopConflict:"PR이 기준 브랜치와 충돌해 아직 병합할 수 없습니다.", stopCi:"PR의 CI가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말해 주세요: ", between:"승인했습니다. PR이 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인해 주세요.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", moved:"보내지 않았습니다. 이 병합의 내용이 바뀌었거나 더는 승인을 기다리지 않습니다. 창을 닫고 지금 상태를 확인해 주세요.", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
     lang: "ko",
     pageTitle: "PR 워크스루",
     toTop: "맨 위로",
@@ -338,7 +338,7 @@ const L10N = {
     keySend: "키로 보내기"
   },
   en: {
-    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with its base branch, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed under Look first, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", failed:"Not completed. Check the connection and latest review round.", approved:"This round was approved already. The hub is handling it." },
+    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with its base branch, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed under Look first, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", moved:"Nothing was sent: this merge changed or no longer waits for your approval. Close this window to see how it stands now.", failed:"Not completed. Check the connection and latest review round.", approved:"This round was approved already. The hub is handling it." },
     lang: "en",
     pageTitle: "PR walkthrough",
     toTop: "Back to top",
@@ -885,10 +885,12 @@ function bye(said) {
   stay?.focus?.();
 }
 const shake = () => { if (!lessMotion()) composer.querySelector("form")?.animate?.([{ transform: "translateX(-5px)", offset: .2 }, { transform: "translateX(4px)", offset: .45 }, { transform: "translateX(-2px)", offset: .7 }], { duration: 360, easing: EASE }); };
-let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval
+let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0, sentFor; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval; sentFor: for which merge (shownHash)
 const prOf = i => { const p = i?.pr && prs[i.id]; return p && p.pr === i.pr ? p : null; }; // the item's own PR, as on the dashboard
 // baseBranch (state.js): the branch the hub's pull requests merge into, main when it names none. As on the dashboard.
 const onBase = i => i.base === (typeof S?.baseBranch === "string" && S.baseBranch || "main");
+// What the merge dialog shows, as a short hash: the head, the PR, the round and the item's `ext`. The approval carries it, as the dashboard's Merge button does (sync.cjs, shownHash).
+const shownHash = i => { const t = JSON.stringify([i.head, i.pr, i.walkthrough, i.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 const dock = document.getElementById("reviewDock"), composer = document.getElementById("composer");
 async function request(action, target = {}, text = "") {
   const response = await fetch("http://127.0.0.1:" + bridge.port + "/walk", {
@@ -912,8 +914,10 @@ function updateDock() {
     i.walkthrough === id && !!i.head && !(i.mergeApproved && i.mergeApproved === i.reviewedDiff);
   // What stops the merge on GitHub, as on the dashboard; the sync refuses the click for the same reasons.
   const p = canMerge && prOf(i), stop = !p ? "" : p.state === "MERGED" ? t.stopMerged : p.state === "CLOSED" ? t.stopClosed : p.merge === "DIRTY" ? t.stopConflict : p.ci === "fail" ? t.stopCi : "";
-  const late = inbox.mail.some(m => m.late) || !!i && arr(answers).some(a => a && a.kind === "merge" && a.ref === i.id && a.late);
-  const merging = canMerge && (answers.some(a => a && a.kind === "merge" && a.ref === i.id) || Date.now() - mergeSent < 40000);
+  // The approval that is out, when it is for the merge this page shows now.
+  const shows = i && shownHash(i), out = i && arr(answers).find(a => a && a.kind === "merge" && a.ref === i.id && (a.shownHash == null || a.shownHash === shows));
+  const late = inbox.mail.some(m => m.late) || !!out?.late;
+  const merging = canMerge && (!!out || sentFor === shows && Date.now() - mergeSent < 40000);
   // Between the approval of the round and the merge there is nothing to press: the page says so, and that the button comes back.
   const between = !!i && i.walkthrough === id && i.walkApproved === id && ["walk","active","review","pr"].includes(i.status) && onBase(i) && inbox.level !== "high" && !inbox.ready;
   const last = arr(D.qa).filter(q => q.feedbackId).at(-1);
@@ -934,6 +938,8 @@ async function act(b, a, target) {
       finally { b.disabled = false; }
       return;
     }
+    // The approval is for the merge this dialog shows on this round, whatever state.js holds by the time it is sent.
+    const i = me() || {}, shown = { kind: "merge", ref: i.id, head: i.head, shownHash: shownHash({ ...i, walkthrough: id }) };
     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
     if (byeT) clearTimeout(byeT);
     byeT = 0;
@@ -958,12 +964,14 @@ async function act(b, a, target) {
       }
       sending = true;
       try {
+        if (a === "merge" && shownHash(me() || {}) !== shown.shownHash) throw Error("changed");
         if (broken || !inbox || D.head !== head || diff !== me()?.reviewedDiff || level !== inbox.level) throw Error();
         if (a === "merge") {
           // The item's merge approval goes where the dashboard's goes: POST /answer, checked against state.js by the sync.
           const r = await fetch("http://127.0.0.1:" + bridge.port + "/answer", { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
-            body: JSON.stringify({ token: bridge.token, kind: "merge", ref: me()?.id, head: me()?.head }) });
-          if (r.status !== 201) throw Error(r.status);
+            body: JSON.stringify({ token: bridge.token, ...shown }) });
+          if (r.status !== 201) throw Error((await r.json().catch(() => ({}))).why || r.status);
+          sentFor = shown.shownHash;
           mergeSent = Date.now();
           if (here()) bye(t.mergeSent);
           updateDock();
@@ -973,7 +981,7 @@ async function act(b, a, target) {
         if (plain) { if (here()) bye(T.approved); refreshMail(); return; }
         shut(true);
         await refreshMail();
-      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : t.failed; shake(); }
+      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
       finally { sending = false; }
     };
     composer.showModal();

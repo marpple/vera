@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, wholeFetch, fakeOrca, fakeGh } = require("./helpers.cjs");
+const { sleep, until, wholeFetch, fakeOrca, fakeGh, shownNow } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
@@ -58,11 +58,12 @@ async function hub(t, s, mode, fill) {
     req.on("error", reject);
     req.end(JSON.stringify({ token, ...body }));
   });
-  const post = send("/answer"), walk = send("/walk");
+  const answer = send("/answer"), post = (body, headers) => answer({ shownHash: shownNow(dir, body), ...body }, headers), walk = send("/walk");
   const run = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env });
   const feedback = () => JSON.parse(run("--feedback"));
   const refuseSends = on => on ? fs.writeFileSync(refuse, "") : fs.rmSync(refuse, { force: true });
-  return { dir, orca, write, live, post, walk, run, feedback, refuseSends, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
+  const stop = () => { kid.kill("SIGKILL"); return until("the sync to end", () => kid.signalCode !== null); }; // live.js stays as it wrote it last
+  return { dir, orca, stop, write, live, post, walk, run, feedback, refuseSends, calls: () => { try { return fs.readFileSync(calls, "utf8"); } catch { return ""; } } };
 }
 
 const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", ...o });
@@ -89,7 +90,10 @@ async function openPage(h, file, search = "", edit = x => x) {
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
     click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
     send: (id, value, form) => { fire("submit", "form.say[data-ans]", { ...form, dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); return settle(); },
-    approve: async () => { fire("click", "button", { dataset: { review: "proceed" }, closest: () => null }); await parts.composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); return parts.composer.querySelector("[role=alert]").textContent; } };
+    // The walkthrough page's dialog: opened, then sent, with what it says when nothing went out.
+    ask: review => fire("click", "button", { dataset: { review }, closest: () => null }),
+    submit: async () => { await parts.composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); return parts.composer.querySelector("[role=alert]").textContent; },
+    async approve() { this.ask("proceed"); return this.submit(); } };
 }
 const CLOSED = "its to-do closed, or they answered it again, before you read this answer";
 const change = (n, unit, o) => decision({ id: `CODE-N${n}`, text: `N${n}: adds the rule.`, options: ["Approve", "Ask for changes"], recommend: undefined, items: [`N${n}`], unit, ...o });
@@ -389,7 +393,7 @@ test("an option clicked on an open decision is saved once, listed for the hub, a
   assert.deepStrictEqual(h.live().answers.map(x => [x.kind, x.ref, x.option]), [["decision", "K1", "Twenty"]]);
   const [a] = h.feedback();
   assert.deepStrictEqual({ action: a.action, kind: a.kind, ref: a.ref, option: a.option, level: a.level, id: a.id }, { action: "answer", kind: "decision", ref: "K1", option: "Twenty", level: "low", id: r.body.id });
-  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(h.dir, "answers", `${a.id}.json`), "utf8"))).sort(), ["action", "at", "id", "kind", "level", "option", "ref"]);
+  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(h.dir, "answers", `${a.id}.json`), "utf8"))).sort(), ["action", "at", "id", "kind", "level", "option", "ref", "shownHash"]);
   // A second click on the same to-do is refused until the hub handled the first.
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K1", option: "Ten" }).then(x => [x.status, x.body.why]), [409, "sent"]);
   assert.match(h.run("--answered", a.id), /^answered /);
@@ -649,6 +653,209 @@ test("the merge is offered and taken only on the branch the hub merges into", as
   }
 });
 
+// An item that waits for the merge, one that is blocked, and a question, whose text field holds the dashboard's redraw while a text is typed in it.
+const NOTHING = "Merging sets off nothing.", DEPLOY = "Merging starts the production deploy.", INDEX = "The old index can be dropped or kept: which?", TABLE = "The customer table is in the way: drop it?", ADMIN = "Which limit for the admin API?";
+const asking = (merge = {}, reason = INDEX, ...summary) => state({ decisions: [decision()], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00", summary },
+  items: [item("N1", { status: "ready", phases: 7, pr: 41, head: "d4e5f6a", walkthrough: "N1-w1", walkApproved: "N1-w1", ext: NOTHING, ...merge }), item("N3", { status: "blocked", ext: reason })] });
+const roundOf = (h, ...rounds) => { fs.mkdirSync(path.join(h.dir, "walkthroughs")); for (const n of rounds.length ? rounds : [1]) fs.writeFileSync(path.join(h.dir, "walkthroughs", `N1-w${n}.js`), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: n, head: "d4e5f6a", qa: [], review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`); };
+const about = (o, s = asking()) => ({ ...s, decisions: [decision(o), ...s.decisions.slice(1)] }); // K1 asks something else
+const merges = h => h.feedback().map(a => [a.kind, a.ref, a.pr, a.head, a.stale]);
+
+// The dialog said "#41, merging sets off nothing", and its button approved what state.js held by then: another head, another pull request, a deploy.
+for (const [what, moved] of [["the head", { head: "9999999", reviewedDiff: "0f1e2d3c" }], ["the pull request", { pr: 42 }], ["what the merge sets off", { ext: DEPLOY }], ["the round", { walkthrough: "N1-w2" }]]) test(`the walkthrough page's merge dialog sends nothing once ${what} changed under it, and says so`, async t => {
+  const h = await hub(t, asking());
+  roundOf(h);
+  const page = await openPage(h, "walkthrough.html", "?w=N1-w1"), refused = async when => {
+    page.parts.composer.querySelector("[role=alert]").textContent = "";
+    const said = await page.submit();
+    assert.deepStrictEqual(merges(h), [], when);
+    assert.match(said, /^Nothing was sent: this merge changed or no longer waits for your approval\./, when);
+  };
+  page.ask("merge");
+  assert.match(page.parts.composer.innerHTML, /#41<[^\n]*Merging sets off nothing\./);
+  await page.cycle(asking(moved));
+  await refused("the page has read the change, and the dialog still shows what it opened with");
+  await page.cycle(asking({ ...moved, status: "review" }));
+  await refused("the item went back to its review: the sync alone would say no more than that no merge waits");
+  await page.cycle(asking());
+  h.write(asking(moved));
+  await refused("state.js changed since the page read it");
+  h.write(asking({ ...moved, status: "review" }));
+  await refused("and there the item is back in its review, where no merge waits");
+  h.write(asking(moved));
+  await page.cycle();
+  if (moved.walkthrough) vm.runInContext('inbox = { level: "low", mail: [] }', page.ctx); // the moment after its read of state.js, before it hears that its round is an old one
+  page.ask("merge");
+  await page.submit();
+  assert.deepStrictEqual(merges(h), moved.walkthrough ? [] : [["merge", "N1", moved.pr || 41, moved.head || "d4e5f6a", undefined]], "opened again, it shows what there is now, but this page's round");
+});
+test("a merge approved on the walkthrough page names the head and the pull request its dialog showed", async t => {
+  const h = await hub(t, asking());
+  roundOf(h);
+  const page = await openPage(h, "walkthrough.html", "?w=N1-w1");
+  page.ask("merge");
+  await page.cycle(asking({}, TABLE)); // another item's reason is no change to this merge
+  assert.strictEqual(await page.submit(), "");
+  assert.deepStrictEqual(merges(h), [["merge", "N1", 41, "d4e5f6a", undefined]]);
+});
+
+// "Yes, drop it" was typed about an index, and the hub got it as the answer about a customer table.
+const say = (id, text) => page => page.send(id, text), press = id => page => page.click(id);
+for (const [what, id, reply, shows, next, typed] of [["what the merge sets off", "N1", press("N1"), /Merging starts the production deploy\./, asking({ ext: DEPLOY })], ["the pull request", "N1", press("N1"), /pull\/42|#42/, asking({ pr: 42 })], ["the round", "N1", press("N1"), /N1-w2/, asking({ walkthrough: "N1-w2" })],
+  ["the reason", "N3", say("N3", "Yes, drop it"), /The customer table is in the way: drop it\?/, asking({}, TABLE), "Yes, drop it"], ["the question", "K1", press("K1"), /Which limit for the admin API\?/, about({ text: ADMIN })],
+  ["the question and its options", "K1", say("K1", "Fifteen"), /Which limit for the admin API\?/, about({ text: ADMIN, options: ["Fifty"] }), "Fifteen"], ["the options of the question", "K1", say("K1", "The first one"), /Fifty/, about({ options: ["Fifty", "Ten"] }), "The first one"],
+  ["the recommendation", "K1", say("K1", "As you recommend"), /Twenty<\/span><i class="tag">/, about({ recommend: "Twenty" }), "As you recommend"]]) test(`a row of the dashboard drawn before ${what} changed takes no answer to ${id}, and then shows what there is now`, async t => {
+  const h = await hub(t, asking()), page = await openPage(h, "dashboard.html");
+  page.type(typed ? id : id === "K1" ? "N3" : "K1", typed || "Not sent yet");
+  await page.cycle(next);
+  assert.doesNotMatch(page.row(id), shows, "the typed text holds the redraw");
+  await reply(page);
+  assert.deepStrictEqual(h.feedback(), [], "nothing is stored");
+  assert.match(page.row(id), shows);
+  assert.match(page.row(id), /This to-do just changed/);
+  if (typed) assert.ok(page.row(id).includes(`>${typed}</textarea>`), "the text they typed stays");
+  await sleep(1000);
+  await reply(page);
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.stale]), [[id, undefined]]);
+});
+
+const CONTROLS = [["K1", /data-opt="1"/], ["N1", /data-opt="0"/], ["N3", /<form class="say"/]];
+const OTHER_EXT = "the item's ext, which the page showed, changed", OTHER_TEXT = "the decision's text, options or recommendation changed";
+test("an unread answer to a decision, one to a blocked item, and a merge click go stale once their to-do says something else, and their rows ask again", async t => {
+  const h = await hub(t, asking()), page = await openPage(h, "dashboard.html"), listed = () => h.feedback().map(a => [a.ref, a.stale]);
+  await page.send("N3", "Yes, drop it");
+  await page.click("N1");
+  await page.send("K1", "The first one");
+  for (const id of ["K1", "N1", "N3"]) assert.match(page.row(id), /Sent to the hub/);
+  assert.deepStrictEqual(listed(), [["N3", undefined], ["N1", undefined], ["K1", undefined]]);
+  await page.cycle(asking({}, INDEX, "The hub wrote something else."));
+  for (const id of ["K1", "N1", "N3"]) assert.match(page.row(id), /Sent to the hub/, "an edit of another place changes nothing");
+  h.write(about({ text: ADMIN }, asking({ ext: DEPLOY }, TABLE)));
+  assert.deepStrictEqual(listed(), [["N3", OTHER_EXT], ["N1", OTHER_EXT], ["K1", OTHER_TEXT]]);
+  await until("live.js to drop them", () => h.live()?.answers?.length === 0);
+  await page.cycle();
+  for (const [id, control] of CONTROLS) {
+    assert.match(page.row(id), control);
+    assert.doesNotMatch(page.row(id), /Sent to the hub/);
+  }
+  h.write(asking({ ext: DEPLOY, head: "9999999" }, INDEX));
+  assert.deepStrictEqual(listed(), [["N3", undefined], ["N1", "the PR head or the walkthrough round changed"], ["K1", undefined]], "back to what they answered, and the older words for a head that moved");
+  h.write(about({ options: ["Fifty", "Ten"] }));
+  assert.deepStrictEqual(listed()[2], ["K1", OTHER_TEXT], "the first one is another one now");
+  h.write(about({ recommend: "Twenty" }));
+  assert.deepStrictEqual(listed()[2], ["K1", OTHER_TEXT]);
+});
+
+// The sync writes live.js every 15 seconds (here it ends, so that it writes none). Until then it lists the answer to what the to-do said before, and the new question had no button.
+test("a to-do that says something new shows no earlier answer as sent, also before the sync writes live.js again", async t => {
+  const plan = decision({ id: "PLAN", text: "Start with this plan?", options: ["Start"] }), at = (s, o) => about(o, { ...s, decisions: [decision(), plan] });
+  const h = await hub(t, at(asking())), round = (roundOf(h), await openPage(h, "walkthrough.html", "?w=N1-w1")), page = await openPage(h, "dashboard.html"), dock = () => round.parts.reviewDock.innerHTML;
+  for (const id of ["K1", "PLAN"]) await page.click(id);
+  await page.send("N3", "Yes, drop it");
+  round.ask("merge");
+  assert.strictEqual(await round.submit(), "");
+  for (const p of [page, round]) await p.cycle();
+  for (const id of ["K1", "PLAN", "N1", "N3"]) assert.match(page.row(id), /Sent to the hub/);
+  assert.match(dock(), /The merge approval was sent to the hub/);
+  await h.stop();
+  await page.cycle(at(asking(), { options: ["Ten", "Fifty"] }));
+  assert.match(page.row("K1"), /data-opt="1"[^\n]*Fifty/, "the same words with other options");
+  await page.cycle(at(asking({ ext: DEPLOY }, TABLE), { text: ADMIN }));
+  await round.cycle();
+  assert.strictEqual(h.live().answers.length, 4, "live.js still lists them");
+  for (const [id, control] of [...CONTROLS, ["PLAN", /data-opt="0"/]]) {
+    assert.match(page.row(id), control);
+    assert.doesNotMatch(page.row(id), /Sent to the hub/);
+  }
+  assert.match(dock(), /data-review="merge"/);
+  assert.doesNotMatch(dock(), /was sent to the hub/);
+});
+
+// answers/ of a running hub holds what the sync before this one stored: no hash of what the page showed.
+test("an answer stored before the pages sent what they showed is read as it was", async t => {
+  const h = await hub(t, asking()), dir = path.join(h.dir, "answers"), old = { at: 1, action: "answer", level: "low" };
+  const stored = [{ kind: "blocked", ref: "N3", text: "Yes, drop it" }, { kind: "merge", ref: "N1", pr: 41, head: "d4e5f6a", round: "N1-w1" }, { kind: "decision", ref: "K1", option: "Ten" }].map((a, n) => ({ ...old, id: `00000000-0000-4000-8000-00000000000${n}`, at: n + 1, ...a }));
+  fs.mkdirSync(dir);
+  for (const a of stored) fs.writeFileSync(path.join(dir, `${a.id}.json`), JSON.stringify(a));
+  h.write(about({ text: ADMIN }, asking({ ext: DEPLOY }, TABLE)));
+  assert.deepStrictEqual(h.feedback(), stored);
+  await until("live.js to list them", () => h.live()?.answers?.length === 3);
+  const page = await openPage(h, "dashboard.html");
+  for (const id of ["K1", "N1", "N3"]) assert.match(page.row(id), /Sent to the hub/);
+  h.write(asking({ head: "9999999" }, TABLE));
+  assert.deepStrictEqual(h.feedback(), [stored[0], { ...stored[1], stale: "the PR head or the walkthrough round changed" }, stored[2]]);
+});
+
+// A tab that was open during the update runs the page of before: it cannot say what it showed, so its answer goes to the chat.
+const BEFORE = "2e926706dd08dc89ebc2e3cb037c70bcfad5caa9"; // the commit before the pages sent it
+test("a tab that still runs the page of before the update sends a merge, a decision and an answer to a blocked item to the chat", async t => {
+  const h = await hub(t, asking());
+  roundOf(h);
+  for (const f of ["dashboard.html", "walkthrough.html"]) fs.writeFileSync(path.join(h.dir, f), shown(`${BEFORE}:${path.relative(ROOT, HUB)}/templates/${f}`));
+  const page = await openPage(h, "dashboard.html"), round = await openPage(h, "walkthrough.html", "?w=N1-w1");
+  page.type("N3", "Yes, drop it");
+  await page.send("N3", "Yes, drop it");
+  await page.click("N1");
+  await page.click("K1");
+  assert.deepStrictEqual(h.feedback(), []);
+  round.ask("merge");
+  assert.match(await round.submit(), /^Not completed\./);
+  assert.deepStrictEqual(h.feedback(), []);
+  for (const id of ["K1", "N1", "N3"]) assert.match(page.row(id), /Could not send it\. Answer in the hub chat\./);
+  assert.match(page.row("N3"), />Yes, drop it<\/textarea>/, "the text they typed stays");
+  for (const body of [{ kind: "blocked", ref: "N3", text: "Yes, drop it" }, { kind: "merge", ref: "N1", head: "d4e5f6a" }, { kind: "decision", ref: "K1", option: "Ten" }]) assert.deepStrictEqual(await h.post({ shownHash: undefined, ...body }).then(x => [x.status, x.body.why]), [400, "old"]);
+});
+
+// The page's own record stands in for live.js for 40 seconds. A question that came back under its id in that time had no button, and the row said "Sent to the hub: Ten".
+for (const [what, next] of [["another question", { text: ADMIN }], ["other options", { options: ["Ten", "Fifty"] }]]) test(`a decision that comes back under its id with ${what} has its buttons, also when the page's answer to the one before was still out`, async t => {
+  const h = await hub(t, asking()), page = await openPage(h, "dashboard.html"), send = page.ctx.fetch, ask = o => ({ ...asking(), decisions: [decision(o)] });
+  for (const out of [false, true]) {
+    const now = out ? "Which limit for the web?" : "Which limit?"; // a question of its own: the page's record of the first round still stands
+    let arrive = () => {};
+    if (out) page.ctx.fetch = (...a) => send(...a).then(r => new Promise(done => { arrive = () => done(r); }));
+    await page.cycle(ask({ text: now }));
+    await page.click("K1");
+    if (!out) assert.match(page.row("K1"), /Sent to the hub: Ten/);
+    const [a] = h.feedback();
+    assert.strictEqual(a.option, "Ten");
+    h.write(ask({ text: now, status: "answered", answer: "Ten" }));
+    h.run("--answered", a.id);
+    await until("live.js to drop it", () => h.live()?.answers?.length === 0);
+    await page.cycle(ask({ text: now, ...next }));
+    arrive();
+    await until("the end of the send", () => vm.runInContext("!sending", page.ctx));
+    assert.match(page.row("K1"), next.options ? /data-opt="1"[^\n]*Fifty/ : /Which limit for the admin API\?[^\n]*data-opt="1"/, out ? "the answer to the one before was still out" : "it was sent");
+    assert.doesNotMatch(page.row("K1"), /Sent to the hub/);
+  }
+  await page.click("K1");
+  assert.deepStrictEqual(h.feedback().map(a => a.option), ["Ten"], "and the button works");
+});
+test("a merge whose head moved after the click has its button again", async t => {
+  const h = await hub(t, asking()), page = await openPage(h, "dashboard.html");
+  await page.click("N1");
+  assert.match(page.row("N1"), /Sent to the hub/);
+  h.write(asking({ head: "9999999" }));
+  await until("live.js to drop it", () => h.live()?.answers?.length === 0);
+  await page.cycle();
+  assert.match(page.row("N1"), /data-opt="0"/);
+  assert.doesNotMatch(page.row("N1"), /Sent to the hub/);
+});
+
+// The row of round 2 said that the approval of round 1 was sent, and had no button.
+for (const [when, move] of [["the page's own record still stands", async (h, next) => { h.write(next); await until("live.js to drop it", () => h.live()?.answers?.length === 0); }], ["live.js still lists it", async (h, next) => { await h.stop(); h.write(next); }]]) test(`the row of a walkthrough's next round has its button while ${when}`, async t => {
+  const at = n => state({ items: [item("N1", { status: "walk", phases: 4, walkthrough: `N1-w${n}`, reviewedDiff: `a${n}`, reviewHead: "d4e5f6a" })], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } }), h = await hub(t, at(1));
+  roundOf(h, 1, 2);
+  await until("the round to take an approval", () => h.live()?.walkReady?.length);
+  const page = await openPage(h, "dashboard.html");
+  await page.click("N1");
+  assert.deepStrictEqual(h.feedback().map(a => [a.kind, a.round, a.diff]), [["walk", "N1-w1", "a1"]]);
+  assert.match(page.row("N1"), /Sent to the hub: Approve · open the PR/);
+  await move(h, at(2));
+  await page.cycle();
+  assert.match(page.row("N1"), /N1-w2[^\n]*data-opt="0"/);
+  assert.doesNotMatch(page.row("N1"), /Sent to the hub/);
+});
+
 // A new worker's pull request is not the closed one before it, also while gh has not answered about it.
 test("an item with a new pull request takes its merge approval, whatever GitHub said of the old one", async t => {
   const at = pr => state({ items: [item("N1", { status: "ready", phases: 7, pr, head: "d4e5f6a", walkthrough: "N1-w1", walkApproved: "N1-w1" })], top: { repo: "acme/app", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } });
@@ -773,6 +980,85 @@ test("a need is marked done and a blocked item takes the developer's words", asy
   assert.match(h.run("--answered", need.id, blocked.id), /answered .*\nanswered /, "marking one that was retired meanwhile is fine");
 });
 
+// The page said "sent" and the hub was woken, but the close had not looked into the inbox and --feedback of a closed hub printed an empty list.
+test("an answer clicked before the hub closed is listed once after the close, and a click after it is refused", async t => {
+  const open = ["K1", "K2", "K3", "K4"].map(id => decision({ id })), h = await hub(t, state({ decisions: open })), files = () => fs.readdirSync(path.join(h.dir, "answers")).filter(f => f.endsWith(".json"));
+  await h.post({ kind: "decision", ref: "K1", option: "Ten" });
+  assert.strictEqual(h.feedback().length, 1, "the hub read this one");
+  for (const ref of ["K2", "K3"]) assert.strictEqual((await h.post({ kind: "decision", ref, option: "Twenty" })).status, 201);
+  const answered = open.map(d => d.id === "K3" ? { ...d, status: "answered", answer: "Ten" } : d);
+  h.write(state({ decisions: answered }));
+  await until("the sync to see K3 closed", () => files().some(f => f.endsWith(".gone.json")));
+  h.write(state({ decisions: answered, top: { closed: true } }));
+  assert.notStrictEqual(await h.post({ kind: "decision", ref: "K4", option: "Ten" }).then(x => x.status, () => "the sync has ended"), 201);
+  assert.strictEqual(files().length, 3, "nothing more is stored");
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.closed]), [["K2", "Twenty", "the hub closed before you read it"], ["K3", "Twenty", CLOSED]]);
+  assert.deepStrictEqual(h.feedback(), [], "once");
+});
+// Between the last look and the close nothing else tells the hub of a click on the Claude app: its wait ends with "closed", or marked the request as told.
+for (const runtime of ["orca", "claude-app"]) test(`what the developer sent between the hub's last look and the close is listed once after it: ${runtime}`, async t => {
+  const s = top => state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })], decisions: [decision()], top: { runtime, ...top } }), h = await hub(t, s());
+  const headers = runtime === "orca" ? {} : { origin: `http://127.0.0.1:${h.live().walk.port}` }, ask = text => h.walk({ action: "ask", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text }, headers).then(x => x.status);
+  roundOf(h);
+  assert.strictEqual(await ask("Why this rule?"), 201);
+  assert.deepStrictEqual(h.feedback().map(a => a.text), ["Why this rule?"], "the last look");
+  const wait = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--wait"], { stdio: "ignore" });
+  wait.on("close", code => { wait.code = code; });
+  t.after(() => wait.kill("SIGKILL"));
+  assert.strictEqual(await ask("Why this name?"), 201);
+  await until("the wait to end", () => wait.code !== undefined);
+  assert.strictEqual(wait.code, runtime === "orca" ? 2 : 0, "Orca has no such wait");
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" }, headers)).status, 201);
+  h.write(s({ closed: true }));
+  assert.deepStrictEqual(h.feedback().map(a => [a.text || a.option, a.closed]), [["Why this name?", "the hub closed before you read it"], ["Ten", "the hub closed before you read it"]]);
+  assert.deepStrictEqual(h.feedback(), [], "once");
+});
+test("the close reads what the pages sent right before it sets closed: true, and once more right after it", () => {
+  const step = read("references", "cleanup.md").split("## Closing the hub")[1].split("\n").find(l => l.startsWith("3. "));
+  assert.match(step, /Run `node <hub>\/sync\.cjs --feedback` and handle what it lists \(\[walkthrough\.md\]\(walkthrough\.md\), "Walkthrough inbox" and "Answers from the pages"\)\. Set `closed: true` \([^)]*\), then run `--feedback` once more\. What a closed hub lists came too late: tell the developer what they answered and that the hub is closed, and act on nothing\./);
+});
+
+// archive.cjs takes a merged item's ext out of state.js: the page hashed the plan with it, the sync without it.
+for (const [when, clicked] of [["before", true], ["after", false]]) test(`the work plan approved on the dashboard ${when} a merged item's fields were archived counts`, async t => {
+  const plan = decision({ id: "PLAN", text: "Start with this plan?", options: ["Start with this plan"], recommend: undefined }), merged = item("N1", { status: "merged", phases: 8, pr: 41, ext: "Merging set off nothing.", branch: "feat/n1", mergeSha: "abc1234" });
+  const h = await hub(t, state({ items: [merged, item("N2", { after: ["N1"], ext: "Sends a mail" })], decisions: [plan], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } }), undefined, dir => put(dir, ["sync.cjs", "dashboard.html", "walkthrough.html"]));
+  const click = async () => (await openPage(h, "dashboard.html")).click("PLAN");
+  if (clicked) await click();
+  assert.match(execFileSync(process.execPath, [path.join(HUB, "scripts", "archive.cjs"), h.dir], { encoding: "utf8" }), /^ok: moved 1 item/);
+  if (!clicked) await click();
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.stale]), [["PLAN", "Start with this plan", undefined]]);
+});
+
+test("--follow waits while a walkthrough request the hub was told about is open, and then lists it beside the new answer", async t => {
+  const h = await hub(t, state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })], decisions: [decision()] }));
+  roundOf(h);
+  assert.strictEqual((await h.walk({ action: "ask", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text: "Why this name?" })).status, 201);
+  const follow = () => { const f = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--feedback", "--follow"]); f.out = ""; f.stdout.on("data", d => { f.out += d; }); f.on("close", code => { f.code = code; }); t.after(() => f.kill("SIGKILL")); return f; };
+  const ends = async f => { await until("the wait to end", () => f.code !== undefined); return JSON.parse(f.out).map(a => a.text || a.option); };
+  assert.deepStrictEqual(await ends(follow()), ["Why this name?"], "a new request ends the wait");
+  const next = follow();
+  await sleep(2500);
+  assert.strictEqual(next.out, "", "still waiting");
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
+  assert.deepStrictEqual(await ends(next), ["Why this name?", "Ten"]);
+});
+
+test("a need the hub keeps for the chat, whose row has no button, takes no Done", async t => {
+  const h = await hub(t, state({ needs: [{ text: "Buy the plan.", chat: "money" }, { text: "Start the simulator." }] }));
+  assert.deepStrictEqual(await h.post({ kind: "need", ref: "Buy the plan." }).then(x => [x.status, x.body.why]), [409, "gone"]);
+  assert.strictEqual((await h.post({ kind: "need", ref: "Start the simulator." })).status, 201);
+  assert.deepStrictEqual(h.feedback().map(a => a.ref), ["Start the simulator."]);
+});
+
+test("a decision whose id is a number takes a click on its button", async t => {
+  const h = await hub(t, about({ id: 3 })), page = await openPage(h, "dashboard.html");
+  await page.click("3", undefined, 1);
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.stale]), [["3", "Twenty", undefined]]);
+  await until("live.js to list it", () => h.live()?.answers?.length);
+  await page.cycle();
+  assert.match(page.row("3"), /Sent to the hub/);
+});
+
 test("the dashboard has the answer controls in both locales", () => {
   const page = read("templates", "dashboard.html");
   const keys = ["ansOk", "onHold", "mergeChanged", "ansSay", "ansSayBlocked", "ansSayCode", "ansSend", "ansDone", "ansWalk", "ansMerge", "ansSent", "ansWait", "ansFail", "ansGone", "ansQuestions", "ansSaved", "ansLate", "decChat"];
@@ -800,7 +1086,7 @@ test("the dashboard has the answer controls in both locales", () => {
   assert.match(read("references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
   assert.match(walk, /it never depends on your notes\. An item with a `hold` has no button, and neither has one whose PR GitHub reports as closed, conflicting, or failing\. A click counts when `mergeAsked` is the `head` it names/);
   const round = read("templates", "walkthrough.html");
-  for (const k of [' merge:"', ' late:"', ' held:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(round.split(k).length - 1, 2, `${k} in ko and en`);
+  for (const k of [' merge:"', ' late:"', ' held:"', ' moved:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(round.split(k).length - 1, 2, `${k} in ko and en`);
   assert.match(round, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);
   assert.match(read("SKILL.md"), /Do not use AskUserQuestion for them: its open menu holds your turn/);
 });

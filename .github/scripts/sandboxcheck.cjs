@@ -22,7 +22,7 @@ const watched = (channel) => icase(channel.paths);
 // The files of each channel whose change always runs before the merge. It is a floor: the five points in AGENTS.md,
 // "Check", are the whole rule, and the reviewer reads the rest.
 const RISKY = ["hooks",
-  ...["allow", "approval", "archive", "codereview", "compacted", "findhub", "mergecheck", "statecheck", "trimlog"].map((name) => `skills/hub/scripts/${name}.cjs`),
+  ...["allow", "approval", "archive", "codereview", "compacted", "findhub", "mergecheck", "nested", "statecheck", "trimlog"].map((name) => `skills/hub/scripts/${name}.cjs`),
   ...["allow-list", "approvals", "cleanup", "code-review", "handover", "merging", "upgrade"].map((name) => `skills/hub/references/${name}.md`)];
 // The preview's experiments and version: it changes in a promotion and in a Canary release.
 const PROFILE = "tools/canary/profile.json";

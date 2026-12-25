@@ -9,7 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
-const { ROLLUPS, livePrs } = require("./helpers.cjs");
+const { ROLLUPS, SHOW, COLOURED, livePrs } = require("./helpers.cjs");
 
 const MERGECHECK = path.join(__dirname, "..", "skills", "hub", "scripts", "mergecheck.cjs");
 const DIFFHASH = path.join(__dirname, "..", "skills", "hub", "templates", "diffhash.cjs");
@@ -22,9 +22,9 @@ const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" }
 const REAL_GIT = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
 // `gh` answers `pr view` from $GH_ANSWER, and `pr list` and `repo view` from the files beside it: `pr list --base <b>` from
 // $GH_ANSWER.list.<b> when there is one.
-const GH = '#!/bin/sh\necho "$*" >> "$GH_LOG"\nf="$GH_ANSWER"\ncase "$1 $2" in "repo view") f="$GH_ANSWER.repo";; "pr list") f="$GH_ANSWER.list"\n' +
+const GH = `#!/bin/sh\n${SHOW}` + 'echo "$*" >> "$GH_LOG"\nf="$GH_ANSWER"\ncase "$1 $2" in "repo view") f="$GH_ANSWER.repo";; "pr list") f="$GH_ANSWER.list"\n' +
   '  while [ $# -gt 1 ]; do [ "$1" = --base ] && [ -f "$GH_ANSWER.list.$2" ] && f="$GH_ANSWER.list.$2"; shift; done;; esac\n' +
-  '[ -f "$f" ] || { echo "HTTP 502" >&2; exit 1; }\ncat "$f"\n';
+  '[ -f "$f" ] || { echo "HTTP 502" >&2; exit 1; }\nshow cat "$f"\n';
 const PASS = { __typename: "CheckRun", name: "test (18)", status: "COMPLETED", conclusion: "SUCCESS" };
 
 // An "origin" whose main has app.js; a clone whose pushed branch `feature` changes it; a hub folder whose state.js holds N1
@@ -155,6 +155,38 @@ test("a conflict with the base names the files", t => {
   refused(h.run(), /conflicts with origin\/main in: app\.js$/);
 });
 
+// `git merge-tree` reads these: without renames, a file that the pull request moved and main changed is a conflict,
+// merge.directoryRenames says whether a file that main adds to a folder the pull request moved is one, and with a union merge, as the
+// default or by an attributes file of the user, no line is. A driver of the user that is named text replaces git's own where
+// merge.default asks for text by name.
+test("git's merge settings change no answer, for a clean pull request and for conflicting ones", t => {
+  const long = (name, n) => Array.from({ length: 30 }, (_, i) => `${name} ${i}${i === n ? " changed" : ""}\n`).join("");
+  const settings = [["diff.renames", "false"], ["merge.renames", "false"], ["merge.directoryRenames", "false"], ["merge.directoryRenames", "true"],
+    ["merge.directoryRenames", "conflict"], ["diff.renameLimit", "1"], ["merge.renameLimit", "1"], ["merge.default", "union"], ["merge.text.driver", "true"], ["core.attributesFile", "union"]], wrong = [];
+  for (const [main, re] of [[{ "lib/one.txt": long("one", 3), "lib/two.txt": long("two", 3) }, /^ok: /], [{ "lib/three.txt": "three\n" }, /^refused: [0-9a-f]{40} conflicts with origin\/main in: docs\/three\.txt$/m],
+    [{ "lib/one.txt": long("one", 15).replace("changed", "changed too") }, /^refused: [0-9a-f]{40} conflicts with origin\/main in: docs\/one\.md$/m]]) {
+    const h = setup(t), union = path.join(h.root, "attributes");
+    fs.writeFileSync(union, "* merge=union\n");
+    for (const d of [path.join(h.origin, "lib"), path.join(h.wt, "docs")]) fs.mkdirSync(d);
+    for (const name of ["one", "two"]) h.commit(h.origin, `lib/${name}.txt`, long(name));
+    git(h.wt, "pull", "-q", "--rebase", "origin", "main");
+    for (const name of ["one", "two"]) { git(h.wt, "mv", `lib/${name}.txt`, `docs/${name}.md`); h.commit(h.wt, `docs/${name}.md`, long(name, 15)); }
+    h.push(h.wt);
+    h.reviewed = h.hash();
+    h.state();
+    for (const [file, text] of Object.entries(main)) h.commit(h.origin, file, text);
+    const plain = h.run().out;
+    assert.match(plain, re);
+    for (const [key, value] of settings) {
+      git(h.wt, "config", key, key === "core.attributesFile" ? union : value); // the repo's own config, which wins over the user's
+      const { out } = h.run();
+      if (out !== plain) wrong.push(`${key}=${value}: ${out.trim()}, not ${plain.trim()}`);
+      git(h.wt, "config", "--unset", key);
+    }
+  }
+  assert.deepStrictEqual(wrong, []);
+});
+
 test("a failed, cancelled, or running check refuses, and a pull request with no check does not", t => {
   const h = setup(t), run = { __typename: "CheckRun", name: "test (26)", status: "COMPLETED" };
   for (const [check, re] of [[{ ...run, conclusion: "FAILURE" }, /failed or was cancelled: test \(26\)$/], [{ ...run, conclusion: "CANCELLED" }, /failed or was cancelled: test \(26\)$/],
@@ -171,7 +203,7 @@ test("a failed, cancelled, or running check refuses, and a pull request with no 
 
 // Three scripts read the rollup, and sync.cjs, copied into the hub folder, cannot share code with the other two. Every case is
 // asked in both orders: GitHub's order says nothing about which run is newer.
-test("a check counts by its newest run, and mergecheck.cjs, checkswait.cjs, and both channels' sync.cjs agree on it", async t => {
+test("every entry of a check counts but those of a run that a newer one replaced, and mergecheck.cjs, checkswait.cjs, and both channels' sync.cjs agree on it", async t => {
   const h = setup(t), cases = Object.entries(ROLLUPS).flatMap(([name, c]) => [{ ...c, name }, { ...c, name: `${name} (reversed)`, rollup: [...c.rollup].reverse() }]);
   const want = c => ({ pass: c.pass || [], fail: c.fail || [], open: c.open || [] }), wrong = [];
   const same = (who, c, got, exp) => { if (JSON.stringify(got) !== JSON.stringify(exp)) wrong.push(`${who}, ${c.name}: ${JSON.stringify(got)}, not ${JSON.stringify(exp)}`); };
@@ -213,6 +245,25 @@ test("a base or branch on GitHub that differs from state.js refuses, and so does
   git(h.origin, "merge", "-q", "--ff-only", "feature");
   h.gh({ state: "MERGED" });
   assert.deepStrictEqual(refused(h.run()).lines, ["refused: #41 is MERGED on GitHub, not open"]);
+  git(h.origin, "branch", "-q", "-D", "feature"); // as GitHub does after a merge: the fetch does not stop at a branch that is gone
+  assert.deepStrictEqual(refused(h.run()).lines, ["refused: #41 is MERGED on GitHub, not open"]);
+});
+
+// A clone that fetches one branch: neither `git fetch origin` nor `git fetch origin <branch>` makes origin/<branch> of another one.
+// And one that leaves a branch out: `git fetch origin` never moves that one's origin/<branch>.
+test("a clone that does not fetch every branch gets the item's branch and its base too, and reads both anew in each run", t => {
+  const h = setup(t), clones = [["--single-branch"], ["--single-branch", "-b", "feature"], ["--depth", "1"]].map((how, i) => {
+    const dir = path.join(h.root, `narrow-${i}`);
+    git(h.root, "clone", "-q", ...how, `file://${h.origin}`, dir);
+    return [how.join(" "), () => h.run(h.hub, "N1", dir)];
+  });
+  const less = path.join(h.root, "less");
+  git(h.root, "clone", "-q", h.origin, less);
+  git(less, "config", "--add", "remote.origin.fetch", "^refs/heads/main");
+  clones.push(["^refs/heads/main", () => h.run(h.hub, "N1", less)]);
+  for (const [how, run] of clones) { const r = run(); assert.match(r.out, new RegExp(`^ok: N1 \\(#41\\) at ${h.first}: `), `${how}: ${r.out}`); }
+  h.commit(h.origin, "app.js", "const a = 9;\nmodule.exports = a;\n");
+  for (const [how, run] of clones) { const r = run(); assert.match(r.out, /^refused: .* conflicts with origin\/main in: app\.js$/m, `${how}: ${r.out}`); }
 });
 
 test("a walkDiff that differs from the hash refuses when no later round records the change, and is a note when one does", t => {
@@ -252,6 +303,16 @@ test("gh failing, a missing ref, or a state.js that does not run is cannot check
   ]) {
     prepare();
     cannot(h.run(...args), re);
+  }
+});
+
+// This script and the sync of both channels, each as gh's active account; gh-account.test.cjs asks them as a named one.
+test("gh's answers are read also when a variable makes gh colour them", t => {
+  const h = setup(t), line = `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${h.S()}`;
+  for (const env of COLOURED) {
+    h.env = env;
+    okWith(h.merge("--method", "squash"), line);
+    for (const channel of ["", "canary"]) assert.strictEqual(livePrs(path.join(__dirname, "..", channel, "skills", "hub", "templates", "sync.cjs"), [[PASS]], env)[0].ci, "pass");
   }
 });
 
@@ -383,13 +444,15 @@ test("a pull request with no check gets a merge line only when the hub says that
 });
 
 // Each fake ignores SIGTERM, so only a SIGKILL ends it at the timeout; without one, h.run's own bound ends the run red. The
-// timeout leaves room for the real git calls before the hanging one on a busy machine.
+// timeout leaves room for the real git calls before the hanging one on a busy machine. The first start of a new script is the slow
+// one there, so the fake git starts once before its time counts: the script asks it for the clone's config before the fetch.
 test("a git or gh call that hangs ends at the timeout with cannot check", t => {
   const h = setup(t);
   h.env.MERGECHECK_TIMEOUT_MS = "3000";
   h.fake("gh", "trap '' TERM\nexec sleep 60");
   cannot(h.run(), /^cannot check: gh pr view 41 failed: no answer within 3000 ms\n$/);
   h.fake("git", `case " $* " in *" fetch "*) trap '' TERM; exec sleep 60;; esac\nexec "${REAL_GIT}" "$@"`);
+  execFileSync(path.join(h.bin, "git"), ["--version"]);
   cannot(h.run(), /^cannot check: git fetch origin failed: no answer within 3000 ms\n$/);
 });
 

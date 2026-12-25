@@ -69,6 +69,8 @@ async function open(h, { files, page = read(CANARY, "templates/dashboard.html") 
 
 const HEAD = "d4e5f6a", NEED = "Log in: the staging database";
 const items = [item("N3", { status: "ready", pr: 7, head: HEAD, walkthrough: "N3-w1", walkApproved: "N3-w1" })];
+// What the merge row shows of an item, as the page hashes it: a note carries it, as the approval does.
+const hashOf = i => vm.runInNewContext(`${read(CANARY, "templates/dashboard.html").match(/^const shownHash = [^\n]*$/m)[0]}; shownHash`)({}, "merge", i), SHOWN = hashOf(items[0]);
 const both = () => state({ items, top: { needs: [NEED] } });
 const LIVE = { answers: [], walkReady: ["N2"], walk: { port: 4321, token: "a".repeat(32) }, workers: {}, prs: {} };
 const over = (s, live = {}) => { const at = new Date().toISOString(); return { "state.js": `window.HUB_STATE = ${JSON.stringify(s)}`, "live.js": `window.HUB_LIVE = ${JSON.stringify({ at, stateAt: at, ...LIVE, ...live })}` }; };
@@ -96,18 +98,19 @@ test("the row says which of the three is out", async () => {
 });
 
 test("not yet, explain and their own words reach the hub as a note, never as the approval", { timeout: 120000 }, async t => {
-  const h = await hub(t, both()), note = (ref, more) => h.post({ kind: "note", ref, ...more }).then(r => [r.status, r.why]);
+  const h = await hub(t, both()), note = (ref, more) => h.post({ kind: "note", ref, shownHash: SHOWN, ...more }).then(r => [r.status, r.why]);
   assert.deepStrictEqual(await note("merge:N3", {}), [400, undefined], "it says nothing");
   for (const option of ["yes", "Merge N3", true]) assert.deepStrictEqual(await note("merge:N3", { option }), [400, undefined], String(option));
   assert.deepStrictEqual(await note("merge:N9", { option: "no" }), [409, "gone"], "no such to-do");
   for (const ref of ["N3", "merge:", "decision:N3", "blocked:N3", "note:merge:N3"]) assert.deepStrictEqual(await note(ref, { option: "no" }), [409, "gone"], ref);
+  assert.deepStrictEqual(await note("merge:N3", { option: "no", shownHash: "0" }), [409, "changed"], "the row showed something else");
   assert.strictEqual((await note("merge:N3", { option: "no", head: HEAD }))[0], 201);
   assert.strictEqual((await note("need:" + NEED, { text: "  The account is locked  " }))[0], 201);
   const got = h.feedback();
   assert.deepStrictEqual(got.map(a => [a.kind, a.ref, a.option, a.text, a.head, a.pr]), [["note", "merge:N3", "no", undefined, undefined, undefined], ["note", "need:" + NEED, undefined, "The account is locked", undefined, undefined]]);
   assert.ok(!got.some(a => ["merge", "need", "walk"].includes(a.kind)), "nothing that reads an approval finds one");
   // One answer at a time: neither the approval nor a second note goes in until the hub handled this one, and then either does.
-  const merge = () => h.post({ kind: "merge", ref: "N3", head: HEAD }).then(r => [r.status, r.why]);
+  const merge = () => h.post({ kind: "merge", ref: "N3", head: HEAD, shownHash: SHOWN }).then(r => [r.status, r.why]);
   assert.deepStrictEqual([await merge(), await note("merge:N3", { explain: true })], [[409, "sent"], [409, "sent"]]);
   h.run("--answered", got[0].id);
   assert.strictEqual((await merge())[0], 201);
@@ -115,6 +118,21 @@ test("not yet, explain and their own words reach the hub as a note, never as the
   // The to-do closed: its note goes with it.
   h.write(state({ items }));
   assert.deepStrictEqual(h.feedback().filter(a => !a.closed).map(a => a.kind), ["merge"]);
+});
+
+test("a note counts only for what its row showed: a new head, or another walkthrough round, makes it stale", { timeout: 120000 }, async t => {
+  const h = await hub(t, both());
+  assert.strictEqual((await h.post({ kind: "note", ref: "merge:N3", text: "Why now?", shownHash: SHOWN })).status, 201);
+  assert.strictEqual(h.feedback()[0].stale, undefined);
+  h.write(state({ items: [{ ...items[0], head: "e5f6a7b" }], top: { needs: [NEED] } }));
+  assert.strictEqual(h.feedback()[0].stale, "what the merge row showed changed");
+  const walk = { status: "walk", walkthrough: "N2-w1", reviewedDiff: "a".repeat(40) }, g = await hub(t, state({ items: [item("N2", walk)] })), post = o => g.post({ kind: "note", ref: "walk:N2", explain: true, round: "N2-w1", diff: walk.reviewedDiff, ...o }).then(r => [r.status, r.why]);
+  for (const o of [{ round: "N2-w2" }, { round: undefined }, { diff: "b".repeat(40) }]) assert.deepStrictEqual(await post(o), [409, "changed"]);
+  assert.strictEqual((await post({}))[0], 201);
+  await until("live.js to list it", () => g.live().answers.length);
+  assert.deepStrictEqual(g.live().answers.map(a => [a.kind, a.ref, a.round, a.explain]), [["note", "walk:N2", "N2-w1", true]]);
+  g.write(state({ items: [item("N2", { ...walk, walkthrough: "N2-w2" })] }));
+  assert.strictEqual(g.feedback()[0].stale, "the walkthrough round or the reviewed code changed");
 });
 
 test("a click sends the approval as the approval, and the two others as a note", { timeout: 120000 }, async t => {

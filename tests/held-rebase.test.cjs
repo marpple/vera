@@ -1,6 +1,7 @@
 "use strict";
-// Keeps true: a stacked child that waits in review or walk while its parent is rebased, merged, or both reaches its merge
-// approval with the approvals it has, when its own lines did not change (references/merging.md, "A held rebase"). The
+// Keeps true: a stacked child that waits in review or walk, or with a hold, while its parent is rebased, merged, or both reaches
+// its merge approval with the approvals it has, when its own lines did not change (references/merging.md, "A held rebase"); it
+// compares with its new base from then on; and its push after GitHub's branch moved ahead keeps that update. The
 // commands are taken out of the instruction text of each channel and run on real branches: a command whose section does
 // not say that a held rebase changes its base runs against `origin/<base>`, as a hub that reads it would run it. Each runs in
 // a repo whose trunk is `main`, for a hub without `baseBranch`, and in one that has no `main` at all, whose trunk is `develop`.
@@ -21,7 +22,10 @@ for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "cana
   const channel = trunk === "main" ? where : `${where}, in a repo with no main`, ofHub = s => s.replaceAll("<baseBranch>", trunk);
   const skill = path.join(__dirname, "..", folder);
   const part = (file, heading) => (fs.readFileSync(path.join(skill, "references", file), "utf8").split(`\n## ${heading}\n`)[1] || "").split("\n## ")[0];
-  const stack = part("merging.md", "Merging the bottom of a stack"), held = part("merging.md", "A held rebase");
+  const stack = part("merging.md", "Merging the bottom of a stack"), held = part("merging.md", "A held rebase"), arrives = part("dashboard.md", "When an answer arrives");
+  // The stack list holds a child's command back for a reason that "A held rebase" gives for every child, before its steps.
+  const waits = reason => /\n {3}- Any child with a reason to wait: hold its command \("A held rebase" below\)\.\n/.test(stack) && held.split("\n1. ")[0].includes(`\n- **${reason}**`);
+  const [rule9, ...under9] = fs.readFileSync(path.join(skill, "references", "worker-spec.md"), "utf8").match(/^9\. REBASE\.[\s\S]*?(?=^10\. )/m)[0].split("\n");
   const COMMANDS = {
     hash: ["review.md", "Changed-lines hash", /^(node <this skill's folder>\/templates\/diffhash\.cjs .+)$/m],
     brief: ["review.md", "Brief", /`(git -C <path> diff origin\/<base>\.\.\.HEAD)`/],
@@ -116,6 +120,125 @@ for (const [where, folder, trunk] of [["Stable", "skills/hub"], ["Canary", "cana
       assert.ok(send(), "the held rebase applies without a conflict");
       assert.deepStrictEqual({ hash: run("hash"), diff: files(), check: run("check") }, passed, "after the held rebase, against the new base");
     });
+
+  // An open pull request that passed its review, held by the developer: a list that holds only for `review` and `walk` sends the command at once.
+  test(`${channel}: a child held by a hold while its parent merges gets its rebase when the hold is lifted, and nothing before`, t => {
+    const { b, item, run, files, moves, send } = setup(t), head = git(b, "rev-parse", "HEAD"), state = () => ({ hash: run("hash"), diff: files(), check: run("check") });
+    const passed = { hash: item.reviewedDiff, diff: "b.txt", check: "ok: 1 commit, each approved" };
+    Object.assign(item, { status: "ready", phases: 7, pr: 2, hold: "until the demo" });
+    moves.merged();
+    if (!waits("A `hold`")) send();
+    assert.deepStrictEqual([git(b, "rev-parse", "HEAD"), item.base], [head, "feat/a"], "its worker gets nothing while the developer holds it");
+    assert.deepStrictEqual(state(), passed, "while it is held, against the SHA in the command");
+    delete item.hold;
+    if (/ holds, and gets it when the last one ends:\n[^]*\n4\. \*\*Send it\*\* [^\n]*; otherwise at once, in a message of its own\. /.test(held) && /\n\| They lift a hold \|[^\n]*"A held rebase"/.test(arrives)) send();
+    assert.deepStrictEqual([item.pendingRebase, item.base], [undefined, trunk], "once the hold is lifted");
+    assert.deepStrictEqual(state(), passed, "after the rebase, against the new base");
+  });
+
+  // At very-low its change waits for its commit in that ask, so no rebase runs yet; and what goes through `reply` takes the ask's id with it (dashboard.md, step 4).
+  if (trunk === "main") for (const hold of ["until the demo", undefined]) test(`${channel}: a child whose worker waits on an ask when ${hold ? "its hold is lifted" : "its parent merges"} gets its rebase after the reply to that ask, which is not lost`, t => {
+    const { b, item, files, moves, send } = setup(t);
+    Object.assign(item, { status: "active", askId: "msg_1", hold });
+    fs.writeFileSync(path.join(b, "b.txt"), "b2\n");
+    moves.merged();
+    delete item.hold;
+    const later = waits("Another ask of its worker") && waits("Uncommitted changes"), ran = later || send();
+    if (!later) delete item.askId;
+    assert.deepStrictEqual([ran, item.askId], [true, "msg_1"], "the command ran, and the ask can still be answered");
+    git(b, "commit", "-qam", "the reply was COMMIT");
+    delete item.askId;
+    assert.ok(send(), "the rebase after the reply");
+    assert.deepStrictEqual([item.base, files()], [trunk, "b.txt"]);
+  });
+
+  // Protocol rule 6a has the worker fix each line until walkcheck prints ok: against its parent's moved branch it would list the parent's files.
+  if (trunk === "main") test(`${channel}: a worker that is correcting a walkthrough when its parent moves gets the SHA that its own walkcheck run needs`, t => {
+    const { b, item, moves } = setup(t);
+    moves.rebased();
+    const told = /\n2\. \*\*Until it goes out\*\*[^\n]* At once, `send` that SHA to a worker that is correcting a walkthrough, for its own `walkcheck\.cjs` run\.\n/.test(held), base = told ? item.pendingRebase.match(/ ([0-9a-f]{40}) /)[1] : `origin/${item.base}`;
+    assert.strictEqual(spawnSync(process.execPath, [path.join(skill, "templates", "walkcheck.cjs"), path.join(path.dirname(b), "hub", "walkthroughs", "B-w1.js"), ".", base], { cwd: b, env, encoding: "utf8" }).stdout.trim(), "ok");
+  });
+
+  // B pushed two review fixes while A waited in GitHub's queue, and C was rebased onto them: the head from before the merge command replays both as C's own.
+  if (trunk === "main") test(`${channel}: a grandchild whose parent pushed while the bottom waited in GitHub's queue replays its own commits alone`, t => {
+    const { b, moves, send } = setup(t), c = path.join(path.dirname(b), "c"), push = () => git(b, "push", "-qf", "origin", "HEAD"), rebase = old => spawnSync("sh", ["-c", stack.match(/after B's force-push lands: `(git rebase [^`]+)`/)[1].replace("<B-branch>", "feat/b").replace("<old-B>", old).replace("<C-branch>", "feat/c")], { cwd: c, env }).status;
+    push();
+    git(b, "clone", "-q", "-b", "feat/b", git(b, "remote", "get-url", "origin"), c); git(c, "checkout", "-qb", "feat/c"); commit(c, "c.txt", "c\n");
+    let old = git(b, "rev-parse", "HEAD");
+    const step1 = old;
+    for (const text of ["b2\n", "b3\n"]) commit(b, "b.txt", text);
+    push(); git(c, "fetch", "-q");
+    assert.strictEqual(rebase(step1), 0, "the rebase for a parent that moved before it merged");
+    moves.merged();
+    if (/After a wait in GitHub's queue, first read every head of step 1 but `old-A` again/.test(stack)) old = git(b, "rev-parse", "HEAD");
+    assert.ok(send()); push(); git(c, "fetch", "-q");
+    assert.deepStrictEqual([rebase(old), git(c, "log", "--format=%s", "origin/feat/b..HEAD")], [0, "c.txt"]);
+  });
+
+  // GitHub merges a queued pull request whatever state.js says. The fake holds it as GitHub does: with auto-merge still on, one that is taken out goes in again.
+  if (trunk === "main") test(`${channel}: a pull request held while it waits in GitHub's queue leaves the queue before the hub says that it is held`, t => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "held-queue-")), pr = path.join(bin, "pr.json"), says = (arrives.split("\n**Stopped in GitHub's queue.** ")[1] || "").split("\n\n**")[0];
+    const cell = answer => (part("dashboard.md", "What GitHub says of a merge").match(answer === "waits" ? /\n\| `OPEN`, `waits` \| ([^|]+) \|/ : /\n\| `OPEN`, `over` \| ([^|]+) \|/) || ["", "Only now say that it is held"])[1];
+    t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(bin, "gh"), `#!${process.execPath}
+const fs = require("fs"), a = process.argv.slice(2), all = a.join(" "), pr = JSON.parse(fs.readFileSync(${JSON.stringify(pr)}, "utf8"));
+if (a[0] === "pr") console.log(all === "pr view 7 --json id --jq .id" ? "PR_7" : pr.state);
+else if (/^api graphql -f query=query/.test(all)) console.log(pr.state === "OPEN" && (pr.queue || pr.auto) ? "waits" : "over");
+else for (const [, field, input] of (a.at(-1) === "id=PR_7" ? all : "").matchAll(/(\\w+)\\(input:\\{(\\w+):\\$id\\}\\)/g)) {
+  const k = { "disablePullRequestAutoMerge pullRequestId": "auto", "dequeuePullRequest id": "queue" }[field + " " + input];
+  if (pr.state !== "OPEN" || !pr[k]) process.exitCode = 1; else pr[k] = k === "queue" && pr.auto;
+}
+fs.writeFileSync(${JSON.stringify(pr)}, JSON.stringify(pr));
+`, { mode: 0o755 });
+    const gh = command => spawnSync("sh", ["-c", command.replace(/<(\w+)>/g, (_, slot) => ({ n: "7" })[slot] || "x")], { env: { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: "utf8" }).stdout.trim();
+    const ask = part("merging.md", "After the merge command").match(/`(gh api graphql [^`]*)`/)[1];
+    for (const was of [{ queue: true, auto: false }, { queue: false, auto: true }, { queue: true, auto: true }]) {
+      fs.writeFileSync(pr, JSON.stringify({ state: "OPEN", ...was }));
+      assert.strictEqual(gh(ask), "waits");
+      assert.doesNotMatch(cell(gh(ask)) || "", /say that it is held/, "the hub says held, and GitHub still has it");
+      let id = "";
+      for (const [, command] of says.matchAll(/`(gh [^`]+)`/g)) id = gh(command.replace("<id>", id));
+      assert.deepStrictEqual([JSON.parse(fs.readFileSync(pr, "utf8")), gh(ask)], [{ state: "OPEN", queue: false, auto: false }, "over"], `the hub says held, and GitHub had it as ${JSON.stringify(was)}`);
+    }
+    // A cut between the two must leave the mark of the wait: cleanup.md writes the reason for parking into the `ext` in that same edit.
+    assert.match(says, /^GitHub merges a PR that is in its queue, or has auto-merge on, whatever `state\.js` says\. So when the developer stops an item that may be there \("What GitHub says of a merge" below, "Stopped"\), by a hold, an approval taken back, a change they want first, parking, or dropping, the edit of step 2 writes into its `ext`, beside what it says, that it may wait in GitHub's queue, in place of a wait that it names: a cut then leaves the mark below, and what you take out is no drop by the queue\. For an item you park or drop this holds in place of what \[cleanup\.md\]\(cleanup\.md\) says: the reason goes into the `ext` only once the PR is out\. /);
+    assert.match(says, / With a `hold`, the same edit makes an item that the wait or a failed read of GitHub had `blocked` `ready` again: the page shows no `hold` of a `blocked` item\. Step 3 starts with these:\n\n1\. Read GitHub, and go on by the column "Stopped" there\.\n2\. When that sends you here, read the PR's id with `gh /);
+    // The fake exits 1 for the one that was not on, as gh does: almost every time.
+    assert.match(says, /`, and turn both off: `gh api graphql [^`]*`\. It reports an error for the one that was not on, which is no failure\. Then do step 1 again\.$/);
+  });
+
+  // The hash of protocol rule 6f, as the worker takes it: against the base in its task, until something it was told names another.
+  if (trunk === "main") for (const [who, says, re] of [["the message that sends its rebase", stack, /- Direct child with a PR \(B\):[^\n]* The message also says that its base is now `<baseBranch>`, for the hash and the walkthrough check too \(protocol rules 6a and 6f\)\./],
+    ["protocol rule 9", rule9, /<branch>`\. From then on that new base is your base, in rules 6a and 6f too, not the one in your task\. /]])
+    test(`${channel}: ${who} gives a child its new base, so its own hash stays what it kept`, t => {
+      const { b, item, moves, send } = setup(t);
+      moves.merged();
+      send();
+      const hash = spawnSync(process.execPath, [path.join(skill, "templates", "diffhash.cjs"), ".", `origin/${re.test(says) ? trunk : "feat/a"}`, "HEAD"], { cwd: b, env, encoding: "utf8" }).stdout.trim();
+      assert.strictEqual(hash, item.reviewedDiff);
+    });
+
+  if (trunk === "main") test(`${channel}: a push refused because GitHub's branch moved ahead goes out after the protocol's two commands, and keeps the update`, t => {
+    const line = under9.find(l => l.startsWith("   PUSH REFUSED. ")) || "";
+    assert.match(line, /^ {3}PUSH REFUSED\. When git refuses a `git push` to a branch you pushed before, as `non-fast-forward` or `fetch first`, and you rewrote no pushed commit since your last push, the hub or <the developer> updated your branch on GitHub: `git fetch origin && git rebase origin\/<your branch>`, re-verify \(rule 5\), then the same push again\. Never `--force-with-lease` for it: that drops the update\. A first push refused that way means that the branch name is taken on GitHub: push nothing, and `ask` the hub for another name \(rule 8\)\.$/, "a line of its own under rule 9");
+    const { main, b } = setup(t), push = () => spawnSync("git", ["push"], { cwd: b, env: { ...env, LC_ALL: "C" }, encoding: "utf8" });
+    git(b, "push", "-q", "-u", "origin", "HEAD");
+    for (const [word, own] of [["fetch first", false], ["non-fast-forward", true]]) {
+      // gh pr update-branch: a merge of the base that only the remote has. The hub's own fetch, in the same clone, changes git's word for the refusal.
+      commit(main, `${own}.txt`, "x\n"); git(main, "fetch", "-q", "origin"); git(main, "checkout", "-q", "--detach", "origin/feat/b");
+      git(main, "merge", "-q", "--no-ff", "-m", "update", trunk); git(main, "push", "-q", "origin", "HEAD:feat/b");
+      const update = git(main, "rev-parse", "HEAD"); git(main, "checkout", "-q", trunk);
+      if (own) { commit(b, "fix.txt", "fix\n"); git(b, "fetch", "-q", "origin"); }
+      const refused = push();
+      assert.ok(refused.status !== 0 && refused.stderr.includes(`(${word})`) && line.includes(`\`${word}\``), refused.stderr);
+      execFileSync("sh", ["-c", line.match(/`(git fetch [^`]+)`/)[1].replace("<your branch>", "feat/b")], { cwd: b, env, stdio: "ignore" });
+      assert.strictEqual(push().status, 0, "the push after them");
+      git(main, "fetch", "-q", "origin");
+      assert.strictEqual(git(main, "merge-base", update, "origin/feat/b"), update, "GitHub's branch keeps the update");
+      assert.strictEqual(git(main, "ls-tree", "--name-only", "origin/feat/b", "fix.txt"), own ? "fix.txt" : "", "and has the worker's commit");
+    }
+  });
 
   test(`${channel}: the merge preview and the check that a child ran its rebase answer about the base branch`, t => {
     const { main, b, item, moves, send } = setup(t), doc = part("merging.md", "Preflight before asking for approval") + stack;
