@@ -91,7 +91,7 @@ node tools/test-changed.cjs   # before a push: the test files the change can bre
 node --test                     # the whole suite, which CI runs on every pull request
 ```
 
-`tools/test-changed.cjs` picks the test files that changed, those that name a changed file by its base name, and those that read the repo as a whole; `--list` prints them and runs nothing. So a test names the files it reads or runs. Leave the whole suite to CI unless you look for a failure CI showed: beside the test runs of other sessions it takes many minutes and fails in waits that are right.
+`tools/test-changed.cjs` picks the test files that changed, those that name a changed file (its base name and, for a file in a folder, the top folder of its path), and those that read the repo as a whole; `--list` prints them and runs nothing. So a test names the files it reads or runs, and the folder they are in: a test that never says `canary` is not run for a change under `canary/`. A changed test file also picks the tests that name it, and a change under `tools/canary/` the tests that name the packager. For a file of either runtime it is a first pass: a test also reads files it never names, through a script that loads another or through the packager, and those tests are CI's to find. Leave the whole suite to CI unless you look for a failure CI showed: beside the test runs of other sessions it takes many minutes and fails in waits that are right.
 
 Every test must pass on Node 22 and on Node 26, on macOS: that is what the check a merge needs, `test`, stands for, and CI runs the tests on no other system. CI runs the files in two halves, so a test must not need a file of the other half to have run. To run one file: `node --test tests/<name>.test.cjs`.
 
