@@ -393,7 +393,7 @@ test("an option clicked on an open decision is saved once, listed for the hub, a
   assert.deepStrictEqual(h.live().answers.map(x => [x.kind, x.ref, x.option]), [["decision", "K1", "Twenty"]]);
   const [a] = h.feedback();
   assert.deepStrictEqual({ action: a.action, kind: a.kind, ref: a.ref, option: a.option, level: a.level, id: a.id }, { action: "answer", kind: "decision", ref: "K1", option: "Twenty", level: "low", id: r.body.id });
-  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(h.dir, "answers", `${a.id}.json`), "utf8"))).sort(), ["action", "at", "id", "kind", "level", "option", "ref"]);
+  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(h.dir, "answers", `${a.id}.json`), "utf8"))).sort(), ["action", "at", "id", "kind", "level", "option", "ref", "shownHash"]);
   // A second click on the same to-do is refused until the hub handled the first.
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K1", option: "Ten" }).then(x => [x.status, x.body.why]), [409, "sent"]);
   assert.match(h.run("--answered", a.id), /^answered /);
