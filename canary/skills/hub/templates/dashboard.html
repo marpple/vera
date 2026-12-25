@@ -1303,7 +1303,7 @@ function render() {
     }
     // An answer that is out counts for what it answered: another question can come back under the same id.
     const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === JSON.stringify(extra) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
-    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)); // a note that is out: the row says what it said
+    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
     const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };

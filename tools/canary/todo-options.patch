@@ -10,7 +10,7 @@ index c0bad4e..fd4047c 100644
 +- **No button alone.** A row with **Approve · open the PR**, **Merge <id>** or **Done** has two more buttons and a text field: **Do not approve yet** (on a merge row **Do not merge yet**, on a `needs` row **Cannot do it now**) and **Not sure. Explain it more simply**. Each of the three is a `note`: of that row, only its first button approves or says done.
  - **The dashboard first.** As for every answer ([dashboard.md](dashboard.md), "When an answer arrives"): the check below, then the `state.js` edit, then the reply, the merge, or the workers it sets off. That edit closes the to-do, so its row leaves the page and a later `--feedback` no longer lists the answer: from then on `state.js` is the record.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 6c8b712..11e9718 100644
+index 6c8b712..08fadb0 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -298,2 +298,3 @@ ol.todo.todo .opts > button.opt { --k: #8b8d84; --kt: var(--text-2); } ol.todo.t
@@ -34,11 +34,11 @@ index 6c8b712..11e9718 100644
      // An answer that is out counts for what it answered: another question can come back under the same id.
      const key = `${kind}:${ref}`, mine = SENT[key] && SENT[key].of === JSON.stringify(extra) && Date.now() - SENT[key].at < SENT_MS ? SENT[key] : null;
 -    const live = L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
-+    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)); // a note that is out: the row says what it said
++    const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
 +    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
      const sent = live || mine;
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 8757dfb..6024bb3 100644
+index 8757dfb..7aa2274 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -1214,2 +1214,7 @@ const ANSWERS = path.join(HUB, "answers");
@@ -76,8 +76,3 @@ index 8757dfb..6024bb3 100644
 +        if (about === "walk") { if (b.round !== t.i.walkthrough || b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" }); Object.assign(a, { round: b.round, diff: b.diff }); }
 +        if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
        } else if (b.kind === "blocked") {
-@@ -1574,3 +1594,3 @@ function writeLive(live) {
-     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
--    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
-+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" || a.kind === "note" && a.round ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
-     lastLive = live;

@@ -1592,7 +1592,7 @@ function writeLive(live) {
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
-    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" || a.kind === "note" && a.round ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     lastLive = live;
   }
   const move = (live.answers || []).find(a => a.kind === "update" && marked(a.id, "installed"));

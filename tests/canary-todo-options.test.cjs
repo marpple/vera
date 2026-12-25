@@ -130,9 +130,10 @@ test("a note counts only for what its row showed: a new head, or another walkthr
   for (const o of [{ round: "N2-w2" }, { round: undefined }, { diff: "b".repeat(40) }]) assert.deepStrictEqual(await post(o), [409, "changed"]);
   assert.strictEqual((await post({}))[0], 201);
   await until("live.js to list it", () => g.live().answers.length);
-  assert.deepStrictEqual(g.live().answers.map(a => [a.kind, a.ref, a.round, a.explain]), [["note", "walk:N2", "N2-w1", true]]);
+  assert.deepStrictEqual(g.live().answers.map(a => [a.kind, a.ref, a.explain]), [["note", "walk:N2", true]]);
   g.write(state({ items: [item("N2", { ...walk, walkthrough: "N2-w2" })] }));
   assert.strictEqual(g.feedback()[0].stale, "the walkthrough round or the reviewed code changed");
+  await until("live.js to drop the stale one", () => !g.live().answers.length); // so the row of the new round takes an answer
 });
 
 test("a click sends the approval as the approval, and the two others as a note", { timeout: 120000 }, async t => {

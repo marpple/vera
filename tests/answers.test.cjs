@@ -1156,7 +1156,7 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
   };
   // Canary's todo-options puts a button that says not yet beside an approval: tests/canary-todo-options.test.cjs.
   assert.deepStrictEqual((await drawn("en")).filter(w => !/^Do not .* yet$/.test(w)), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
-  assert.deepStrictEqual(await drawn("ko"), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
+  assert.deepStrictEqual((await drawn("ko")).filter(w => !/^아직 .* 안 함$/.test(w)), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
   // The answer that was sent reads as the button did.
   const sent = [{ kind: "decision", ref: "CODE-N1", option: "Approve", unit: 1, at: Date.now() }];
   assert.match(await drawn("ko", sent), /승인/); assert.match(await drawn("en", sent), /Approve/);
