@@ -980,6 +980,85 @@ test("a need is marked done and a blocked item takes the developer's words", asy
   assert.match(h.run("--answered", need.id, blocked.id), /answered .*\nanswered /, "marking one that was retired meanwhile is fine");
 });
 
+// The page said "sent" and the hub was woken, but the close had not looked into the inbox and --feedback of a closed hub printed an empty list.
+test("an answer clicked before the hub closed is listed once after the close, and a click after it is refused", async t => {
+  const open = ["K1", "K2", "K3", "K4"].map(id => decision({ id })), h = await hub(t, state({ decisions: open })), files = () => fs.readdirSync(path.join(h.dir, "answers")).filter(f => f.endsWith(".json"));
+  await h.post({ kind: "decision", ref: "K1", option: "Ten" });
+  assert.strictEqual(h.feedback().length, 1, "the hub read this one");
+  for (const ref of ["K2", "K3"]) assert.strictEqual((await h.post({ kind: "decision", ref, option: "Twenty" })).status, 201);
+  const answered = open.map(d => d.id === "K3" ? { ...d, status: "answered", answer: "Ten" } : d);
+  h.write(state({ decisions: answered }));
+  await until("the sync to see K3 closed", () => files().some(f => f.endsWith(".gone.json")));
+  h.write(state({ decisions: answered, top: { closed: true } }));
+  assert.notStrictEqual(await h.post({ kind: "decision", ref: "K4", option: "Ten" }).then(x => x.status, () => "the sync has ended"), 201);
+  assert.strictEqual(files().length, 3, "nothing more is stored");
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.closed]), [["K2", "Twenty", "the hub closed before you read it"], ["K3", "Twenty", CLOSED]]);
+  assert.deepStrictEqual(h.feedback(), [], "once");
+});
+// Between the last look and the close nothing else tells the hub of a click on the Claude app: its wait ends with "closed", or marked the request as told.
+for (const runtime of ["orca", "claude-app"]) test(`what the developer sent between the hub's last look and the close is listed once after it: ${runtime}`, async t => {
+  const s = top => state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })], decisions: [decision()], top: { runtime, ...top } }), h = await hub(t, s());
+  const headers = runtime === "orca" ? {} : { origin: `http://127.0.0.1:${h.live().walk.port}` }, ask = text => h.walk({ action: "ask", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text }, headers).then(x => x.status);
+  roundOf(h);
+  assert.strictEqual(await ask("Why this rule?"), 201);
+  assert.deepStrictEqual(h.feedback().map(a => a.text), ["Why this rule?"], "the last look");
+  const wait = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--wait"], { stdio: "ignore" });
+  wait.on("close", code => { wait.code = code; });
+  t.after(() => wait.kill("SIGKILL"));
+  assert.strictEqual(await ask("Why this name?"), 201);
+  await until("the wait to end", () => wait.code !== undefined);
+  assert.strictEqual(wait.code, runtime === "orca" ? 2 : 0, "Orca has no such wait");
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" }, headers)).status, 201);
+  h.write(s({ closed: true }));
+  assert.deepStrictEqual(h.feedback().map(a => [a.text || a.option, a.closed]), [["Why this name?", "the hub closed before you read it"], ["Ten", "the hub closed before you read it"]]);
+  assert.deepStrictEqual(h.feedback(), [], "once");
+});
+test("the close reads what the pages sent right before it sets closed: true, and once more right after it", () => {
+  const step = read("references", "cleanup.md").split("## Closing the hub")[1].split("\n").find(l => l.startsWith("3. "));
+  assert.match(step, /Run `node <hub>\/sync\.cjs --feedback` and handle what it lists \(\[walkthrough\.md\]\(walkthrough\.md\), "Walkthrough inbox" and "Answers from the pages"\)\. Set `closed: true` \([^)]*\), then run `--feedback` once more\. What a closed hub lists came too late: tell the developer what they answered and that the hub is closed, and act on nothing\./);
+});
+
+// archive.cjs takes a merged item's ext out of state.js: the page hashed the plan with it, the sync without it.
+for (const [when, clicked] of [["before", true], ["after", false]]) test(`the work plan approved on the dashboard ${when} a merged item's fields were archived counts`, async t => {
+  const plan = decision({ id: "PLAN", text: "Start with this plan?", options: ["Start with this plan"], recommend: undefined }), merged = item("N1", { status: "merged", phases: 8, pr: 41, ext: "Merging set off nothing.", branch: "feat/n1", mergeSha: "abc1234" });
+  const h = await hub(t, state({ items: [merged, item("N2", { after: ["N1"], ext: "Sends a mail" })], decisions: [plan], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } }), undefined, dir => put(dir, ["sync.cjs", "dashboard.html", "walkthrough.html"]));
+  const click = async () => (await openPage(h, "dashboard.html")).click("PLAN");
+  if (clicked) await click();
+  assert.match(execFileSync(process.execPath, [path.join(HUB, "scripts", "archive.cjs"), h.dir], { encoding: "utf8" }), /^ok: moved 1 item/);
+  if (!clicked) await click();
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.stale]), [["PLAN", "Start with this plan", undefined]]);
+});
+
+test("--follow waits while a walkthrough request the hub was told about is open, and then lists it beside the new answer", async t => {
+  const h = await hub(t, state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })], decisions: [decision()] }));
+  roundOf(h);
+  assert.strictEqual((await h.walk({ action: "ask", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text: "Why this name?" })).status, 201);
+  const follow = () => { const f = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--feedback", "--follow"]); f.out = ""; f.stdout.on("data", d => { f.out += d; }); f.on("close", code => { f.code = code; }); t.after(() => f.kill("SIGKILL")); return f; };
+  const ends = async f => { await until("the wait to end", () => f.code !== undefined); return JSON.parse(f.out).map(a => a.text || a.option); };
+  assert.deepStrictEqual(await ends(follow()), ["Why this name?"], "a new request ends the wait");
+  const next = follow();
+  await sleep(2500);
+  assert.strictEqual(next.out, "", "still waiting");
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
+  assert.deepStrictEqual(await ends(next), ["Why this name?", "Ten"]);
+});
+
+test("a need the hub keeps for the chat, whose row has no button, takes no Done", async t => {
+  const h = await hub(t, state({ needs: [{ text: "Buy the plan.", chat: "money" }, { text: "Start the simulator." }] }));
+  assert.deepStrictEqual(await h.post({ kind: "need", ref: "Buy the plan." }).then(x => [x.status, x.body.why]), [409, "gone"]);
+  assert.strictEqual((await h.post({ kind: "need", ref: "Start the simulator." })).status, 201);
+  assert.deepStrictEqual(h.feedback().map(a => a.ref), ["Start the simulator."]);
+});
+
+test("a decision whose id is a number takes a click on its button", async t => {
+  const h = await hub(t, about({ id: 3 })), page = await openPage(h, "dashboard.html");
+  await page.click("3", undefined, 1);
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.stale]), [["3", "Twenty", undefined]]);
+  await until("live.js to list it", () => h.live()?.answers?.length);
+  await page.cycle();
+  assert.match(page.row("3"), /Sent to the hub/);
+});
+
 test("the dashboard has the answer controls in both locales", () => {
   const page = read("templates", "dashboard.html");
   const keys = ["ansOk", "onHold", "mergeChanged", "ansSay", "ansSayBlocked", "ansSayCode", "ansSend", "ansDone", "ansWalk", "ansMerge", "ansSent", "ansWait", "ansFail", "ansGone", "ansQuestions", "ansSaved", "ansLate", "decChat"];

@@ -1068,13 +1068,19 @@ function walkAsked(S) {
 }
 function feedback(wait) {
   const s = readState();
-  if (s.closed) return console.log("[]");
   voidHeld(s);
+  if (s.closed) { // sent between the hub's last look and the close: listed once, whatever a notice or a wait said of it
+    const unread = (dir, list) => list.filter(m => !marked(m.id, "read", dir)).map(m => ({ ...m, closed: "the hub closed before you read it" }));
+    const walk = unread(MAIL, outstanding()), answers = [...unread(ANSWERS, answerMail()), ...unhandled(s)];
+    console.log(JSON.stringify([...walk, ...answers]));
+    for (const m of walk) mark(m.id, "read", MAIL);
+    return answers.forEach(a => mark(a.id, "read"));
+  }
   const walk = outstanding(), answers = unhandled(s);
-  if (walk.length || (wait ? freshAnswers(s) : answers).length || !wait) {
+  if (!wait || freshWalks(s).length || freshAnswers(s).length) {
     console.log(JSON.stringify([...walk, ...answers]));
     notice(answers); noticeWalks(s, walk);
-    for (const m of walk) hear(MAIL, m.id);
+    for (const m of walk) { hear(MAIL, m.id); mark(m.id, "read", MAIL); }
     return answers.forEach(a => { hear(ANSWERS, a.id); mark(a.id, "read"); });
   }
   setTimeout(() => feedback(true), 1500);
@@ -1207,12 +1213,13 @@ function walkRequest(req, res) {
 const ANSWERS = path.join(HUB, "answers");
 const KINDS = ["decision", "walk", "merge", "need", "blocked", "update"];
 const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
+// Without a row the hub kept for the chat (chat): the page shows no button there.
 const needsOf = s => (Array.isArray(s.needs) ? s.needs : typeof s.needs === "string" && s.needs ? [s.needs] : [])
-  .map(n => typeof n === "string" ? n : n && n.text).filter(n => typeof n === "string" && n);
+  .map(n => typeof n === "string" ? n : n && !n.chat && n.text).filter(n => typeof n === "string" && n);
 // A decision the page may answer: it has a name, and the hub did not keep it for the chat (chat, a stop-list step).
 const clickable = d => !d.chat && !!decRef(d);
-// What an answer calls a decision: its id, or its text when the hub gave it none.
-const decRef = d => typeof d.id === "string" && /^[A-Za-z0-9_-]+$/.test(d.id) ? d.id : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
+// What an answer calls a decision: its id, also a number, or its text when the hub gave it none. The same name as the dashboard's decRef.
+const decRef = d => /^[A-Za-z0-9_-]+$/.test(String(d.id || "")) ? String(d.id) : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
 // The options a click may choose. The plan (PLAN) and a change that waits for its commit at very-low (CODE-<item>) have
 // one, the first: the approval. What to change is said in words.
 // They have it also when the hub wrote no options: "Approve", as the dashboard's optsOf.
@@ -1226,8 +1233,9 @@ const optionsOf = d => {
   return firstOnly(d) ? (o.length ? o.slice(0, 1) : ["Approve"]) : o;
 };
 // The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
-// item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
-const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+// item in its order with its outcome and what it waits for. Not a merged item: archive.cjs moves its fields out of state.js,
+// and the page still shows them. The same words as the dashboard's planOf.
+const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).filter(i => i.status !== "merged").map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What a page showed of a to-do, as a short hash: of a decision its text, options and recommendation, and with PLAN the plan; of a merge its head, its PR, its round and
 // what it sets off (ext); of a blocked item the reason (ext). The same words as the two pages' shownHash.
 const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
@@ -1271,8 +1279,8 @@ function staleWhy(s, a, t) {
   if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
   return "";
 }
-const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));
-const mark = (id, how) => { if (!marked(id, how)) try { fs.writeFileSync(path.join(ANSWERS, `${id}.${how}`), ""); } catch {} };
+const marked = (id, how, dir = ANSWERS) => fs.existsSync(path.join(dir, `${id}.${how}`));
+const mark = (id, how, dir = ANSWERS) => { if (!marked(id, how, dir)) try { fs.writeFileSync(path.join(dir, `${id}.${how}`), ""); } catch {} };
 function answerMail(end = ".json", want = () => true) {
   if (!fs.existsSync(ANSWERS)) return [];
   return fs.readdirSync(ANSWERS).filter(f => f.endsWith(end) && /^[a-f0-9-]{36}$/.test(f.slice(0, -end.length)) && want(f.slice(0, 36))).flatMap(f => {
