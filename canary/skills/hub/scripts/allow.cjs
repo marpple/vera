@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 "use strict";
 // Gives a Claude Code or Codex worker the permission rules of the hub's autonomy level, and takes them back.
-//   node allow.cjs write <worktree> <very-low|low|medium|high>
+//   node allow.cjs write <worktree> <very-low|low|medium|high> [base branch]
 //   node allow.cjs remove <worktree>
 //   node allow.cjs check <worktree>                      exit 1 while anything it wrote is still there
 // It writes only <worktree>/.claude/settings.local.json, <worktree>/.codex/rules/vera-hub.rules, a
 // .gitignore in each of .claude and .codex that keeps them out of git, and a record in the worktree's git
 // dir. It never sets a permission mode and never reads or writes user settings. write exits 1 only when it
-// wrote neither half.
+// wrote neither half. The base branch is the hub's own (baseBranch in state.js): high refuses a push to it as to main.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -51,18 +51,24 @@ const MEDIUM = {
 const BUNDLED = ["u", "d", "q", "v", "n", "o", "4", "6"];
 const FORCE_HIGH = ["--force", "-f", "-ff", ...BUNDLED.flatMap((c) => [`-f${c}`, `-${c}f`])];
 const PUSH_FLAGS = [...FORCE_HIGH, "--mirror", "--all", "--branches"];
+const PUSHES = ["git push", "git -C * push"];
+const pushTo = (p, b) => [` ${b}`, `:${b}`, `:refs/heads/${b}`, ` refs/heads/${b}`].flatMap((t) => [`Bash(${p} *${t})`, `Bash(${p} *${t} *)`]);
 const HIGH = {
   allow: ["Bash", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"],
   ask: [],
   deny: [...new Set([...MEDIUM.deny, "Bash(gh * pr merge)", "Bash(gh -R* pr merge *)", "Bash(gh --repo* pr merge *)",
     // A trailing " *" matches the bare command only when it is the rule's one wildcard, so git -C * push needs the bare form too.
-    ...["git push", "git -C * push"].flatMap((p) => [
+    ...PUSHES.flatMap((p) => [
       ...PUSH_FLAGS.flatMap((f) => [`Bash(${p} ${f} *)`, `Bash(${p} * ${f})`, `Bash(${p} * ${f} *)`, ...(p.includes("*") ? [`Bash(${p} ${f})`] : [])]),
       `Bash(${p} * +*)`,
-      ...["main", "master"].flatMap((b) => [` ${b}`, `:${b}`, `:refs/heads/${b}`, ` refs/heads/${b}`])
-        .flatMap((t) => [`Bash(${p} *${t})`, `Bash(${p} *${t} *)`])])])],
+      ...["main", "master"].flatMap((b) => pushTo(p, b))])])],
 };
 const RULES = { "very-low": LOW, low: LOW, medium: MEDIUM, high: HIGH };
+// A hub on another base branch than main or master: high refuses a push to that branch in the same forms. The name goes
+// into the rules as it is, so it may hold only characters that mean themselves in both rule languages and in a shell, and
+// is not a word of the pushes every worker uses.
+const isPlain = (b) => /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}._/-]*$/u.test(b) && !["HEAD", "origin"].includes(b);
+const claudeRules = (level, base) => (base ? { ...RULES[level], deny: [...RULES[level].deny, ...PUSHES.flatMap((p) => pushTo(p, base))] } : RULES[level]);
 const KEYS = ["allow", "ask", "deny"];
 // Codex prefix_rule syntax (developers.openai.com/codex/rules, measured on Codex CLI 0.166.0): a rule
 // matches a command whose argument list starts with its pattern, each position a literal or a list of
@@ -73,15 +79,14 @@ const KEYS = ["allow", "ask", "deny"];
 // Codex checks each rule's match and not_match examples when it loads the file.
 const UP = ["-u", "--set-upstream"];
 const FORCE_MEDIUM = ["--force", "-f", "-fu", "-uf", "-fd", "-df", "-fq", "-qf", "-fv", "-vf"]; // medium's bytes are pinned by a test
-const MAIN = ["main", "master"].flatMap((b) => [b, `refs/heads/${b}`]).flatMap((r) => [r, `HEAD:${r}`]).flatMap((r) => [r, `+${r}`])
-  .concat(["main", "master"].flatMap((b) => [`:${b}`, `:refs/heads/${b}`]));
+const refsTo = (branches) => branches.flatMap((b) => [b, `refs/heads/${b}`]).flatMap((r) => [r, `HEAD:${r}`]).flatMap((r) => [r, `+${r}`])
+  .concat(branches.flatMap((b) => [`:${b}`, `:refs/heads/${b}`]));
 const WIDE = ["--delete", "-d", "-dq", "-qd", "-du", "-ud", "--mirror", "--all", "--branches", "--tags", "--prune"];
 const EXTRA = ["--no-verify", "-o", "--push-option", "-q", "--quiet", "-v", "--verbose", "--force-with-lease", "--force-if-includes",
   "--atomic", "--follow-tags"];
 const LEAD = ["--no-verify", "-q", "--quiet", "-v", "--verbose", "--atomic", "--follow-tags", "--force-if-includes", "--porcelain",
   "--signed", "--thin", "--no-thin", "--progress"]; // flags without a value that may come before the remote
 const PRE = [...UP, ...LEAD];
-const TARGET = [...MAIN, ...WIDE, "+HEAD"];
 const RM_FLAGS = ["-r", "-rf", "-fr", "-R", "-Rf", "-fR", "-f", "--", "--force", "--recursive"];
 const RM_PATHS = ["~", "..", ".", ".git", "./.git"].flatMap((p) => [p, `${p}/`, `${p}/*`]).concat(["/", "/*", "*", ".*", "./.*"]);
 const RM_TEXT = "vera hub: protect critical literal deletion targets";
@@ -106,7 +111,11 @@ const REPO_RULE = { pattern: ["gh", "pr", "create", ["--repo", "-R"]], decision:
 // never waits for the developer, the rule that asks for a PR in another repo goes, and the force rules
 // hold FORCE_HIGH, the two-letter bundles the Claude rules refuse. No rule can allow every
 // command: a command no rule names follows the session's own approval settings.
-const codexRules = (FORCE) => [
+// base is the hub's base branch at high; other is a branch no rule guards, for the examples.
+const codexRules = (FORCE, base) => {
+  const MAIN = refsTo(["main", "master", ...(base ? [base] : [])]), TARGET = [...MAIN, ...WIDE, "+HEAD"], other = base ? `${base}-fix` : "feat/a";
+  const NO_MAIN = `vera hub: a push to ${base ? `${base}, ` : ""}main or master, or a wider push, needs the developer`;
+  return [
   { pattern: ["git", "push", "-u", "origin", "HEAD"], decision: "allow", justification: "vera hub: the push workers use",
     match: ["git push -u origin HEAD"], not_match: ["git push -u origin HEAD:main", "git push origin HEAD"] },
   { pattern: ["git", "push", PRE, "origin", "HEAD", [...TARGET, ...EXTRA]], decision: "prompt",
@@ -124,13 +133,13 @@ const codexRules = (FORCE) => [
     match: ["gh pr merge 1", "gh pr merge 1 --admin"], not_match: ["gh pr create --title t"] },
   ...RM_RULES,
   { pattern: ["git", "push", "origin", [...TARGET, "--force-with-lease"]], decision: "prompt",
-    justification: "vera hub: a push to main or master, or a wider push, needs the developer",
-    match: ["git push origin main", "git push origin HEAD:refs/heads/master", "git push origin --delete main"], not_match: ["git push origin feat/a"] },
+    justification: NO_MAIN,
+    match: ["git push origin main", "git push origin HEAD:refs/heads/master", "git push origin --delete main"], not_match: [`git push origin ${other}`] },
   { pattern: ["git", "push", "origin", PRE, TARGET], decision: "prompt",
-    justification: "vera hub: a push to main or master, or a wider push, needs the developer",
-    match: ["git push origin -u HEAD:main", "git push origin --no-verify main"], not_match: ["git push origin -u feat/a"] },
+    justification: NO_MAIN,
+    match: ["git push origin -u HEAD:main", "git push origin --no-verify main"], not_match: [`git push origin -u ${other}`] },
   { pattern: ["git", "push", "origin", "HEAD", TARGET], decision: "prompt",
-    justification: "vera hub: a push to main or master, or a wider push, needs the developer",
+    justification: NO_MAIN,
     match: ["git push origin HEAD --delete feat/x", "git push origin HEAD :main"], not_match: ["git push origin HEAD"] },
   { pattern: ["git", "push", WIDE], decision: "prompt", justification: "vera hub: a wider push needs the developer",
     match: ["git push -d origin feat/x", "git push --mirror"], not_match: ["git push -u origin HEAD"] },
@@ -138,10 +147,10 @@ const codexRules = (FORCE) => [
     justification: "vera hub: a wider push, or a lease after another flag, needs the developer",
     match: ["git push -u --delete origin feat/x", "git push --no-verify --force-with-lease origin main"], not_match: ["git push -u origin HEAD"] },
   { pattern: ["git", "push", PRE, "origin", TARGET], decision: "prompt",
-    justification: "vera hub: a push to main or master, or a wider push, needs the developer",
+    justification: NO_MAIN,
     match: ["git push -u origin main", "git push --no-verify origin main"], not_match: ["git push -u origin HEAD"] },
   { pattern: ["git", "push", PRE, PRE, "origin", TARGET], decision: "prompt",
-    justification: "vera hub: a push to main or master, or a wider push, needs the developer",
+    justification: NO_MAIN,
     match: ["git push --no-verify -u origin HEAD:main", "git push -u --no-verify origin HEAD:main"], not_match: ["git push --no-verify -u origin HEAD"] },
   { pattern: ["git", "push", FORCE], decision: "forbidden", justification: NO_FORCE,
     match: ["git push --force", "git push -f origin x", "git push -fu origin HEAD"], not_match: ["git push --force-with-lease"] },
@@ -166,13 +175,14 @@ const codexRules = (FORCE) => [
     match: ["git push origin -u --force", "git push origin --no-verify -f HEAD"], not_match: ["git push origin -u feat/a"] },
   { pattern: ["git", "push", "--force-with-lease", FORCE], decision: "forbidden", justification: NO_FORCE,
     match: ["git push --force-with-lease -f", "git push --force-with-lease -fu"], not_match: ["git push --force-with-lease origin"] },
-];
-const CODEX_RULES = { "very-low": RM_RULES, low: RM_RULES, medium: codexRules(FORCE_MEDIUM),
-  high: codexRules(FORCE_HIGH).filter((r) => r !== REPO_RULE).map((r) => (r.decision === "prompt" ? { ...r, decision: "forbidden" } : r)) };
-const codexText = (level) => `# vera hub allow.cjs: written for one worker and removed with its allow list.
+  ];
+};
+const CODEX_RULES = { "very-low": () => RM_RULES, low: () => RM_RULES, medium: () => codexRules(FORCE_MEDIUM),
+  high: (base) => codexRules(FORCE_HIGH, base).filter((r) => r !== REPO_RULE).map((r) => (r.decision === "prompt" ? { ...r, decision: "forbidden" } : r)) };
+const codexText = (level, base) => `# vera hub allow.cjs: written for one worker and removed with its allow list.
 # All levels allow rm, including outside the worktree. Only some literal targets are refused.
 # Prefix rules cannot resolve expansions, later operands, arbitrary flags or path aliases.
-${CODEX_RULES[level] === RM_RULES ? "" : `# Codex matches only the start of a command's argument list, so these rules are best-effort and weaker than
+${CODEX_RULES[level]() === RM_RULES ? "" : `# Codex matches only the start of a command's argument list, so these rules are best-effort and weaker than
 # the Claude rules beside them, and anything appended after an allowed prefix also runs. Codex cannot say
 # "exactly this argument list", so the allow rules cannot be narrower: the ${level === "high" ? "forbidden" : "prompt"} rules name the common words
 # after "git push -u origin HEAD" and "git push --force-with-lease" that reach main or master, widen the push,
@@ -189,15 +199,16 @@ ${level === "high" ? `# and remotes other than origin.
 # At high the rules that ask at medium refuse instead and gh pr create may name another repo.
 # A command no rule names follows the session's own approval settings.` : `# and remotes other than origin.
 # A session that bypasses approvals refuses a "prompt" command too.`}`}
-
-` + CODEX_RULES[level].map((r) => `prefix_rule(\n${Object.entries(r).map(([k, v]) => `    ${k} = ${JSON.stringify(v)},\n`).join("")})\n`).join("\n");
-const CODEX_TEXT = Object.fromEntries(Object.keys(RULES).map(level => [level, codexText(level)]));
+${base ? `# Guarded as main and master are, the hub's base branch: ${base}\n` : ""}
+` + CODEX_RULES[level](base).map((r) => `prefix_rule(\n${Object.entries(r).map(([k, v]) => `    ${k} = ${JSON.stringify(v)},\n`).join("")})\n`).join("\n");
+// The texts write may have put where this one stands: a file whose record is gone is known by its text, which names its base.
+const codexTexts = (text) => Object.keys(CODEX_RULES).map((level) => codexText(level, level === "high" ? (text.match(/^# Guarded as .*: (\S+)$/m) || [])[1] : undefined));
 const IGNORE = "# vera hub allow.cjs: removed with its allow list\nsettings.local.json\n.gitignore\n";
 const CODEX_IGNORE = "# vera hub allow.cjs: removed with its allow list\nrules/vera-hub.rules\n.gitignore\n";
 
-const [cmd, arg, level] = process.argv.slice(2);
+const [cmd, arg, level, given] = process.argv.slice(2);
 if (!arg || !["write", "remove", "check"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level))) {
-  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> | remove <worktree> | check <worktree>");
+  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] | remove <worktree> | check <worktree>");
   process.exit(2);
 }
 const wt = path.resolve(arg);
@@ -299,6 +310,8 @@ function skipped(paths, f, owner, agent, json) {
 }
 
 function write() {
+  const base = level === "high" && given !== undefined && !["main", "master"].includes(given) ? given : undefined;
+  if (base !== undefined && !isPlain(base)) fail(1, `refused: the base branch name ${JSON.stringify(base)} could change what a rule means; nothing changed in ${wt}`);
   remove();
 
   const rec = { level, claude: skipped(CLAUDE_PATHS, file, ignore, "Claude Code", true),
@@ -309,7 +322,7 @@ function write() {
     Object.assign(claude, { original: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null, madeDir: !fs.existsSync(dir), added: {} });
     const settings = claude.original === null ? {} : parse(claude.original, file);
     settings.permissions = settings.permissions || {};
-    for (const [key, rules] of Object.entries(RULES[level])) {
+    for (const [key, rules] of Object.entries(claudeRules(level, base))) {
       const list = settings.permissions[key] || [];
       claude.added[key] = rules.filter((r) => !list.includes(r));
       settings.permissions[key] = [...list, ...claude.added[key]];
@@ -318,7 +331,7 @@ function write() {
   }
   if (codex) Object.assign(codex, { original: fs.existsSync(rulesFile) ? fs.readFileSync(rulesFile, "utf8") : null,
     madeDir: !fs.existsSync(codexDir), madeRulesDir: !fs.existsSync(rulesDir) });
-  if (codex) codex.written = (codex.original ? codex.original + "\n" : "") + CODEX_TEXT[level];
+  if (codex) codex.written = (codex.original ? codex.original + "\n" : "") + codexText(level, base);
   fs.writeFileSync(record, JSON.stringify(rec, null, 2) + "\n");
   if (claude) {
     fs.mkdirSync(dir, { recursive: true });
@@ -330,7 +343,7 @@ function write() {
     if (codex.madeIgnore) fs.writeFileSync(codexIgnore, CODEX_IGNORE);
     fs.writeFileSync(rulesFile, codex.written);
   }
-  console.log(`wrote ${level} rules to ${[claude && file, codex && rulesFile].filter(Boolean).join(" and ")}`);
+  console.log(`wrote ${level} rules to ${[claude && file, codex && rulesFile].filter(Boolean).join(" and ")}${level === "high" ? `; they refuse a push to ${["main", "master", base].filter(Boolean).join(", ")}` : ""}`);
 }
 
 // remove deletes the record last, so a remove that stopped halfway leaves it for check to report.
@@ -339,9 +352,10 @@ function check() {
   const rec = readJson(record);
   if (rec) left.push(`record ${record}`);
   const linked = (paths) => paths.some(isLink); // never written through, so nothing of ours is behind it
-  for (const [f, texts, paths] of [[ignore, [IGNORE], CLAUDE_PATHS], [codexIgnore, [CODEX_IGNORE], CODEX_PATHS],
-    [rulesFile, Object.values(CODEX_TEXT), CODEX_PATHS]]) {
-    if (!linked(paths) && fs.existsSync(f) && texts.includes(fs.readFileSync(f, "utf8"))) left.push(`file ${f}`);
+  for (const [f, texts, paths] of [[ignore, () => [IGNORE], CLAUDE_PATHS], [codexIgnore, () => [CODEX_IGNORE], CODEX_PATHS],
+    [rulesFile, codexTexts, CODEX_PATHS]]) {
+    const text = !linked(paths) && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null;
+    if (text !== null && texts(text).includes(text)) left.push(`file ${f}`);
   }
   const claude = claudeHalf(rec);
   const now = claude && !linked(CLAUDE_PATHS) && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;

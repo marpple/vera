@@ -8,13 +8,14 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "allow.cjs");
+const CHANNELS = { Stable: SCRIPT, Canary: path.join(__dirname, "..", "canary", "skills", "hub", "scripts", "allow.cjs") };
 
 const roots = [];
 test.after(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
 
 // A temp root holding a fresh git repo (the worktree), an empty HOME, and an empty Claude config dir, removed after the
 // file's last test.
-function lab() {
+function lab(script = SCRIPT) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "allow-"));
   roots.push(root);
   const wt = path.join(root, "wt");
@@ -24,7 +25,7 @@ function lab() {
     GIT_CONFIG_GLOBAL: path.join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" };
   spawnSync("git", ["init", "-q", wt], { env });
   const run = (...args) => {
-    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [script, ...args], { env, encoding: "utf8" });
     return { code: r.status, out: r.stdout + r.stderr };
   };
   const git = (...args) => spawnSync("git", ["-C", wt, ...args], { env, encoding: "utf8" }).stdout;
@@ -744,13 +745,12 @@ test("the real Codex matcher gives every command in both tables the same decisio
   for (const [level, want] of [["medium", CODEX_WANT], ["high", CODEX_WANT_HIGH]]) await realCodex(level, want);
 });
 
-async function realCodex(level, want) {
+// The decision of the real matcher for one command, under the rules of the lab's worktree.
+function codexSays(l, cmd) {
   const { spawn } = require("node:child_process");
-  const l = lab();
-  assert.strictEqual(l.run("write", l.wt, level).code, 0);
   const home = path.join(l.root, "codex-home");
-  fs.mkdirSync(home);
-  const ask = (cmd) => new Promise((resolve, reject) => {
+  fs.mkdirSync(home, { recursive: true });
+  return new Promise((resolve, reject) => {
     const p = spawn("codex", ["execpolicy", "check", "--rules", codexFiles(l.wt).rules, "--", ...tokens(cmd)],
       { env: { ...process.env, CODEX_HOME: home } });
     let out = "";
@@ -759,10 +759,15 @@ async function realCodex(level, want) {
     p.stderr.on("data", (d) => { err += d; });
     p.on("close", () => { try { resolve(JSON.parse(out).decision || null); } catch { reject(new Error(`${cmd}: ${out}${err}`)); } });
   });
+}
+
+async function realCodex(level, want) {
+  const l = lab();
+  assert.strictEqual(l.run("write", l.wt, level).code, 0);
   const all = { ...want, ...CODEX_GAPS };
   const cmds = Object.keys(all);
   const got = {};
-  for (let i = 0; i < cmds.length; i += 8) await Promise.all(cmds.slice(i, i + 8).map(async (c) => { got[c] = await ask(c); }));
+  for (let i = 0; i < cmds.length; i += 8) await Promise.all(cmds.slice(i, i + 8).map(async (c) => { got[c] = await codexSays(l, c); }));
   assert.deepStrictEqual(got, all, level);
 }
 
@@ -862,3 +867,92 @@ test("a symlinked .codex skips only the Codex half", () => {
   assert.deepStrictEqual(fs.readdirSync(away), [], "wrote through the symlink");
   assert.ok(fs.existsSync(l.file), "a Claude worker lost its allow list over a symlinked .codex");
 });
+
+// A hub can run on another base branch than main (baseBranch in state.js), and the hub runs every merge there too.
+const BASES = ["develop", "release/1.x"];
+const rulesIn = (l) => ({ claude: JSON.parse(fs.readFileSync(l.file, "utf8")).permissions, codex: codexRules(fs.readFileSync(codexFiles(l.wt).rules, "utf8")) });
+const bytesIn = (l) => [fs.readFileSync(l.file, "utf8"), fs.readFileSync(codexFiles(l.wt).rules, "utf8")];
+const noGit = (l) => snapshot(l.wt, (p) => p.endsWith(".git"));
+const onBase = (text, base) => text.replace(/\b(main|master)\b/g, base);
+
+for (const [channel, script] of Object.entries(CHANNELS)) {
+  const written = (...args) => {
+    const l = lab(script), r = l.run("write", l.wt, ...args);
+    assert.strictEqual(r.code, 0, `${args}: ${r.out}`);
+    return Object.assign(l, { out: r.out });
+  };
+
+  test(`${channel}: high refuses a Claude Code worker's push to the hub's base branch in every form it refuses one to main`, () => {
+    const plain = rulesIn(written("high")).claude;
+    for (const base of BASES) {
+      const l = written("high", base), { claude } = rulesIn(l);
+      assert.deepStrictEqual([claude.allow, claude.ask], [plain.allow, plain.ask]);
+      assert.deepStrictEqual(claude.deny.filter((r) => !plain.deny.includes(r)).sort(),
+        plain.deny.filter((r) => /\bmain\b/.test(r)).map((r) => onBase(r, base)).sort(), `${base}: other forms than main has`);
+      const denied = (cmd) => claude.deny.some((r) => matches(r, cmd));
+      for (const cmd of HIGH_REFUSED) assert.ok(denied(cmd) && denied(onBase(cmd, base)), `high does not refuse: ${onBase(cmd, base)}`);
+      for (const cmd of ["git push", "git push -u origin HEAD", "git push --force-with-lease", "git -C ../wt push -u origin HEAD", `git push origin ${base}-fix`,
+        `git push -u origin HEAD:${base}-notes`, `git push origin fix/${base}`, "git push origin release/1yx", `gh pr create --base ${base} --title t`])
+        assert.ok(!denied(cmd), `${base}: high refuses ${cmd}`);
+      assert.match(l.out, new RegExp(`^wrote high rules to .*; they refuse a push to main, master, ${base.replace(".", "\\.")}\\n$`));
+    }
+  });
+
+  test(`${channel}: high refuses a Codex worker's push to the hub's base branch in every form it refuses one to main`, async () => {
+    const named = Object.entries({ ...CODEX_WANT_HIGH, ...CODEX_GAPS }).filter(([cmd]) => /\b(main|master)\b/.test(cmd));
+    // feat/a stands in the examples of the rules: Codex loads no file with an example that does not hold.
+    for (const base of [...BASES, "feat/a"]) {
+      const l = written("high", base), { codex } = rulesIn(l), all = named.filter(([cmd]) => !cmd.includes(` ${base} `));
+      const want = { ...Object.fromEntries(all.map(([cmd, d]) => [onBase(cmd, base), d])), "git push origin main": "forbidden",
+        "git push -u origin HEAD": "allow", "git push --force-with-lease": "allow", [`git push origin ${base}-fix`]: null, [`git push -u origin ${base}-fix`]: null };
+      assert.deepStrictEqual(Object.fromEntries(Object.keys(want).map((cmd) => [cmd, decide(codex, cmd)])), want, base);
+      for (const r of codex) {
+        for (const e of r.match) assert.ok(hits(r, e), `${base}: match example does not match: ${e}`);
+        for (const e of r.notMatch) assert.ok(!hits(r, e), `${base}: not_match example matches: ${e}`);
+      }
+      if (hasCodex) for (const cmd of [`git push origin HEAD:${base}`, `git push -u origin HEAD HEAD:${base}`, `git push origin ${base}-fix`])
+        assert.strictEqual(await codexSays(l, cmd), want[cmd] === undefined ? "forbidden" : want[cmd], `${base}: ${cmd}`);
+    }
+  });
+
+  test(`${channel}: with no base branch, main or master, high writes the bytes it wrote before it knew one, and medium never reads it`, () => {
+    const plain = bytesIn(written("high"));
+    for (const base of ["main", "master"]) assert.deepStrictEqual(bytesIn(written("high", base)), plain, base);
+    for (const base of ["develop", "a b"]) assert.deepStrictEqual(bytesIn(written("medium", base)), bytesIn(written("medium")), base);
+    // Canary's experiments change its rules; Stable's change only with a change to high itself.
+    const sha = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex");
+    if (channel === "Stable") assert.deepStrictEqual(plain.map(sha), ["95b75703526be58af90142d92ab4ab64cc1d5b7cf6c50ed210d440541113f832",
+      "c23563b31dba499808eaff3aee90fd78195fbaec1b97796261b227785866a4ce"], "the rules of high changed");
+  });
+
+  test(`${channel}: a base branch name that could change what a rule means is refused, and nothing is written`, () => {
+    const fresh = lab(script), old = written("medium");
+    // HEAD and origin are words of the pushes every worker uses.
+    for (const base of ["my branch", 'a"b', "a'b", "release/*", "$BASE", "", "a`b`", "a(b)", "a\\b", "a:b", "a\nb", "-u", "+x", "HEAD", "origin"]) for (const l of [fresh, old]) {
+      const before = snapshot(l.wt), r = l.run("write", l.wt, "high", base);
+      assert.strictEqual(r.code, 1, `${JSON.stringify(base)}: ${r.out}`);
+      assert.ok(r.out.startsWith(`refused: the base branch name ${JSON.stringify(base)} `), r.out);
+      assert.deepStrictEqual(snapshot(l.wt), before, JSON.stringify(base));
+    }
+  });
+
+  test(`${channel}: another base branch or level leaves no rule of the last one, and remove and check end clean`, () => {
+    const l = lab(script), before = noGit(l);
+    const steps = [["high"], ["high", "develop"], ["high", "release/1.x"], ["medium"], ["high", "develop"], ["high", "main"], ["high", "develop"]];
+    for (const step of steps) {
+      assert.strictEqual(l.run("write", l.wt, ...step).code, 0, step.join(" "));
+      assert.deepStrictEqual(bytesIn(l), bytesIn(written(...step)), `${step.join(" ")}: a rule is left over`);
+    }
+    const found = l.run("check", l.wt);
+    assert.strictEqual(found.code, 1);
+    assert.ok(found.out.includes(`left: deny Bash(git push *:develop) in `), found.out);
+    // Without its record, the file is known by its text alone.
+    const record = path.join(l.wt, ".git", "vera-hub-allow.json"), kept = fs.readFileSync(record);
+    fs.rmSync(record);
+    assert.match(l.run("check", l.wt).out, /left: file .*vera-hub\.rules/);
+    fs.writeFileSync(record, kept);
+    assert.strictEqual(l.run("remove", l.wt).code, 0);
+    assert.deepStrictEqual(noGit(l), before);
+    assert.strictEqual(l.run("check", l.wt).code, 0);
+  });
+}
