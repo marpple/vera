@@ -61,7 +61,7 @@ async function open(h, { files, page = read(CANARY, "templates/dashboard.html") 
   vm.createContext(ctx);
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
-  const row = id => app.innerHTML.split("<li>").find(x => x.startsWith(`<span class="stub"><b>${id}</b>`)) || "";
+  const row = id => app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.startsWith(`<span class="stub"><b>${id}</b>`)) || "";
   const buttons = id => [...row(id).matchAll(/<button type="button" class="opt ([a-z]*)" data-ans="(\d+)" data-opt="(\d+)"[^>]*><span>([^<]*)<\/span>/g)].map(m => ({ cls: m[1], ans: m[2], opt: m[3], text: m[4] }));
   return { row, buttons, html: () => app.innerHTML, cycle: () => { for (const fn of ticks) fn(); return settle(); },
     click: (id, k) => { const b = buttons(id)[k]; for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans: b.ans, opt: b.opt }, classList: { add() {} }, closest: () => null } : null } }); return settle(); } };

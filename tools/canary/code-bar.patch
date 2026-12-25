@@ -1,0 +1,22 @@
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 69dd7b6..4038c55 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -176,11 +176,14 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin
+ .docs svg { width: 13px; height: 13px; fill: none; stroke: var(--clay); stroke-width: 2.4; } .docs:hover, .docs[aria-expanded="true"] { border-color: var(--clay); }
+ .docs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); background: var(--soft); border: 1px solid var(--clay); }
+ .docs-list > * { border: solid var(--line); border-width: 0 1px 1px 0; color: var(--text); padding: 9px 13px; font-size: 13px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; } .docs-list a:hover { color: var(--clay); }
+-/* overall progress: checkpoints reached over 8 per PR; merged in green, as on the cards, and reached but not merged in yellow, as in the checkpoint table */
+-.prog { height: 11px; margin: 10px 3px 0; background: #3a3617; display: flex; transform: skew(-22deg); mask: repeating-linear-gradient(90deg,#000 0 11px,transparent 11px 13px); }
++/* overall progress: checkpoints reached over 8 per PR; merged in green, as on the cards, and reached but not merged in yellow, as in the checkpoint table.
++   It is the bar code on the ticket's lower edge, lit as far as the work went: three rows of bars of their own widths and steps, one over the other, so that no stretch of it looks like the next.
++   It lies over the notch that ends the perforation, so the ticket shows only the half of the notch that is cut into its own edge. */
++:root { --bars: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 5px), repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 7px), repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 11px); }
++.prog { position: relative; z-index: 1; height: 16px; background: #33352f; display: flex; mask: var(--bars); }
+ .prog-done { background: var(--good); }
+ .prog-move { background: var(--clay); }
+-.mprog { display: flex; height: 7px; margin: 0 4px 3px; background: #3a3617; transform: skew(-28deg); mask: repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 12px); }
++.mprog { display: flex; height: 6px; background: #33352f; mask: var(--bars); }
+ .mini { position: fixed; z-index: 5; top: 0; left: 0; right: 0; background: var(--card); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); }
+ .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
+ .mini > .line { display: flex; align-items: center; gap: 14px; height: 58px; max-width: 1200px; margin: 0 auto; padding-right: 20px; }
