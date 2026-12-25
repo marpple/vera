@@ -33,11 +33,14 @@
 // - how many added and removed lines of the item's own patch differ between the two heads, beside the lines of the patch.
 //   The lines are compared without their file's name, so a rebase git applied without a conflict differs by 0, and so does
 //   a file that only moved to another name. The item's own patch is the diff from the commit a head sits on: the merge
-//   base with --base (by default origin/HEAD, then origin/main, origin/master, main, master). For an item on a parent's
-//   branch that is the parent's lines too, so a nearer commit goes first: the head another item's round reviewed, or the
-//   `baseSha` of the walkthrough file written at this head.
-// It prints one line for the rounds after a PASS and one for those after a CHANGES. A round whose head no walkthrough
-// records, or whose commit the clone does not hold, is "unknown". Exit 2 as well: --repo with no clone, or no base in it.
+//   base with --base (by default origin/HEAD, then origin/main, origin/master, main, master), and for a head a merge
+//   commit brought into the base, where it left the base's own line. For an item on a parent's branch that is the
+//   parent's lines too, so a nearer commit goes first: a head a round of another item reviewed, or the `baseSha` of the
+//   walkthrough file written at this head. A parent's commit that neither names still counts as the item's own.
+// It prints one line for the rounds after a PASS and one for those after a CHANGES, with the number of rounds the two
+// medians are of. A round whose head no walkthrough records, or whose commit the clone does not hold, is "unknown", and
+// a round whose patch has no known start (a base moved up to its head) is out of the medians. Exit 2 as well: --repo
+// with no clone, or no base in it.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -121,7 +124,7 @@ const median = (numbers) => {
 
 // What moved the head before the rounds that follow a round with this verdict, and how far the item's own patch moved.
 function moves(items, verdict) {
-  const m = { rounds: 0, rebase: 0, commits: 0, same: 0, unknown: 0, differs: null, patch: null };
+  const m = { rounds: 0, rebase: 0, commits: 0, same: 0, unknown: 0, measured: 0, differs: null, patch: null };
   const differs = [], patch = [];
   for (const { rounds } of items) rounds.forEach((r, i) => {
     if (!i || rounds[i - 1].verdict !== verdict) return;
@@ -129,6 +132,7 @@ function moves(items, verdict) {
     m[r.moved || "unknown"]++;
     if (r.moved && r.differs !== null) { differs.push(r.differs); patch.push(r.patch); }
   });
+  m.measured = differs.length;
   m.differs = median(differs);
   m.patch = median(patch);
   return m;
@@ -151,8 +155,8 @@ function gitIn(repo) {
 
 const WALK = /^\s*window\.HUB_WALK\s*=\s*([\s\S]*?);?\s*$/;
 
-// What a hub folder's walkthrough files record: the head of each review round ("<id> <round>" to head; a later file
-// repeats the earlier rounds), and for each file the head it was written at with the base it names.
+// What a hub folder's walkthrough files record: for each item the head of each review round (a later file repeats the
+// earlier rounds, and its word is the last), and for each file the head it was written at with the base it names.
 function readHeads(dir) {
   const heads = new Map(), bases = [];
   let names = [];
@@ -163,7 +167,8 @@ function readHeads(dir) {
     try { w = JSON.parse(WALK.exec(fs.readFileSync(path.join(dir, "walkthroughs", name), "utf8"))[1]); } catch { continue; }
     if (!w || typeof w !== "object") continue;
     bases.push([w.head, w.baseSha]);
-    for (const r of Array.isArray(w.review) ? w.review : []) if (r && r.head) heads.set(`${id} ${r.round}`, r.head);
+    if (!heads.has(id)) heads.set(id, new Map());
+    for (const r of Array.isArray(w.review) ? w.review : []) if (r && r.head) heads.get(id).set(String(r.round), r.head);
   }
   return { heads, bases };
 }
@@ -193,17 +198,29 @@ function differing(a, b) {
 function explain(items, dir, git, base) {
   const { heads, bases } = readHeads(dir);
   const reviewedFor = new Map(), patches = new Map();
-  for (const { id, rounds } of items) for (const r of rounds) {
-    r.head = git.commit(heads.get(`${id} ${r.n}`));
-    if (r.head) reviewedFor.set(r.head, (reviewedFor.get(r.head) || new Set()).add(id));
+  // Every head a walkthrough records marks its item, counted or not: a parent left out of the counts is a parent still.
+  for (const [id, rounds] of heads) for (const name of rounds.values()) {
+    const head = git.commit(name);
+    if (head) reviewedFor.set(head, (reviewedFor.get(head) || new Set()).add(id));
   }
+  for (const { id, rounds } of items) for (const r of rounds) r.head = git.commit(heads.has(id) ? heads.get(id).get(String(r.n)) : undefined);
   const under = (a, b) => git.status("merge-base", "--is-ancestor", a, b) === 0;
+  const one = (...args) => (git(...args) || "").trim() || null;
   // The commit an item's head sits on: the merge base, or nearer the head, a parent item's reviewed head or the base the
   // walkthrough written at this head names. The item's own earlier heads are its own lines, and never what it sits on.
   const sitsOn = (id, head) => {
-    let on = (git("merge-base", head, base) || "").trim() || null;
-    const below = on ? (git("rev-list", "--first-parent", head, `^${on}`) || "").split("\n").slice(1) : [];
-    on = below.find((sha) => reviewedFor.has(sha) && !reviewedFor.get(sha).has(id)) || on;
+    let on = one("merge-base", head, base);
+    if (on === head) {
+      // The base holds the head already. A merge commit brought it in: the oldest commit of the base's own line that the
+      // head does not reach has, as its first parent, the commit where the item left that line. A base moved up to the
+      // head itself leaves nothing to tell the item's lines by.
+      const last = (git("rev-list", "--first-parent", base, `^${head}`) || "").trim().split("\n").pop();
+      on = last ? one("rev-parse", "--verify", "--quiet", `${last}^`) : null;
+      if (on === head) on = null;
+    }
+    // A parent's head counts only above that commit: one the head reaches some other way was squashed into the base.
+    const below = on ? (git("rev-list", head, `^${on}`) || "").split("\n").slice(1) : [];
+    on = below.find((sha) => reviewedFor.has(sha) && !reviewedFor.get(sha).has(id) && under(on, sha)) || on;
     for (const [walkHead, walkBase] of bases) {
       const named = git.commit(walkHead) === head && git.commit(walkBase);
       if (named && named !== head && under(named, head) && (!on || under(on, named))) on = named;
@@ -243,7 +260,7 @@ function show(title, c, notCounted) {
   if (c.minutesBetween !== null) out.push(`  between two verdicts: a median of ${c.minutesBetween} min, by the files' times`);
   for (const [name, m] of c.moves ? [["a PASS", c.moves.afterPass], ["a CHANGES", c.moves.afterChanges]] : []) {
     out.push(`  before the ${m.rounds} round${m.rounds === 1 ? "" : "s"} after ${name}: a rebase ${m.rebase}, new commits ${m.commits}, the same head ${m.same}, unknown ${m.unknown}`
-      + (m.differs === null ? "" : `; lines of the item's own patch that differ: a median of ${m.differs}, of a median of ${m.patch} in the patch`));
+      + (m.measured ? `; lines of the item's own patch that differ: a median of ${m.differs}, of a median of ${m.patch} in the patch, over ${m.measured} round${m.measured === 1 ? "" : "s"}` : ""));
   }
   if (notCounted) out.push(`  not counted${notCounted}`);
   return out.join("\n");
