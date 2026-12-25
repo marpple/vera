@@ -87,9 +87,16 @@ test("the ticket that comes back after a to-do carries the next drawing, however
   assert.strictEqual(kindOf(await q.after(5000, state())), "a-bath");
 });
 
-test("the ticket's words stay, in both locales and for a run that is over", async () => {
-  for (const [lang, words] of [["en", "<b>Nothing for you to do now</b><span>The hub carries on."], ["ko", "<b>지금 할 일이 없습니다</b><span>허브가 이어서 진행합니다."]])
-    assert.ok((await open({ s: state({ lang }) })).html().includes(`</svg></span><div>${words}`), lang);
+const SAY = {
+  en: { how: "The hub carries on with the work. It calls you here when it needs a decision or an approval.", t: ["Go get a coffee", "Put a record on", "Have a good stretch", "Take a long soak", "Go for a run", "Laze about like a cat", "Time for a chat"] },
+  ko: { how: "일은 허브가 이어 갑니다. 결정이나 승인이 필요해지면 여기로 부를게요.", t: ["커피 한 잔 하고 오세요", "한 곡 틀어 두셔도 됩니다", "기지개 한번 켜고 오세요", "느긋하게 몸을 풀어 두세요", "한 바퀴 뛰고 와도 됩니다", "고양이처럼 늘어져도 좋습니다", "수다 떨 시간이 났습니다"] } };
+
+test("each drawing has a line of its own, in both locales, and a run that is over keeps the plain one", async () => {
+  for (const lang of ["en", "ko"]) for (let n = 0; n < 7; n++) {
+    const q = await open({ s: state({ lang }), dice: ((n + 6) % 7 + .5) / 7 });
+    assert.strictEqual(kindOf(q.art()), KINDS[n], `${lang} ${n}`);
+    assert.ok(q.html().includes(`</svg></span><div><b>${SAY[lang].t[n]}</b><span>${SAY[lang].how}</span></div>`), `${lang}: ${SAY[lang].t[n]}`);
+  }
   assert.match((await open({ s: state({ closed: true }) })).html(), /<\/svg><\/span><div><b>Nothing for you to do now<\/b><\/div><\/div>/);
 });
 

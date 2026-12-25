@@ -552,10 +552,12 @@ for (const channel of [".", "canary"]) {
       const unknown = await render(page, { states: [state], live });
       assert.ok(unknown.html.includes(ask), "missing observation does not clear a request");
     }
-    assert.ok(html.includes(t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
+    // The empty ticket: Canary's experiment idle-art says a line of its drawing there, in place of todoNone.
+    const none = (h, words) => h.includes('<div class="none">') && (channel === "canary" || h.includes(words));
+    assert.ok(none(html, t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
     assert.ok(!html.match(/id="requests"[\s\S]*?<\/section>/)[0].includes(ask));
     const ko = await draw(null, { lang: "ko", ask: "검토자 터미널에서 권한 요청을 확인해 주세요." });
-    assert.ok(ko.html.includes(ko.table.ko.todoNone));
+    assert.ok(none(ko.html, ko.table.ko.todoNone));
     for (const other of ["Log in to staging.", "Choose the reviewer permission policy.", "Check the terminal logs.", "권한 설정 방식을 결정해 주세요.",
       "Check the terminal permission settings.", "Edit the terminal permission prompt.", "Check the terminal permission request logs.",
       "검토자 터미널에서 권한 요청 문구를 확인해 주세요.", "터미널에서 권한을 확인하고 로그인해 주세요.", ask + " Log in to staging."]) {

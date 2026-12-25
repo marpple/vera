@@ -8,12 +8,12 @@ index 0bc86da..d712d46 100644
 +
  **Allow list.** At every level, each worker's worktree gets permission rules for Claude Code and for Codex from `scripts/allow.cjs`, never a mode that skips the checks: read [references/allow-list.md](references/allow-list.md) before every `allow.cjs write` (a worker's start, a level change, a resume).
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index 18c13e9..a70b236 100644
+index 18c13e9..8c255f8 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -15,2 +15,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
  | The header, a ticket: overall progress, reached steps and merged pull requests on its stub; beside them the project (repository fallback, with its stage in a project's run), the feature without a leading project name, and a link to the first request. Once everything is merged, a headline says so. With nothing to do the to-do section holds one ticket, a drawing on its stub, that says so. When the ticket has scrolled away, a bar of one line keeps the progress, the feature, the signal, the to-do count and the documents in view. The signal moves once with each new reading of the sync and is struck through, with how long, when they stop. Beside it stands how long ago you last wrote `state.js`, from the file's own time, amber when it is over 30 minutes old while a worker works and the developer has no to-do; without a live sync it shows `updatedAt` as you typed it. Then how many errors the sync has | `title`, `owner`, counts, `updatedAt`, `live.js`, and in a stage hub `project`, `stage`, `stages` | `title`: the feature's name in the developer's words; `owner`: the account the `ok:` line of `preflight.cjs` names, of whoever runs the hub (not the owner in `repo`, not the template's example name); `project`, `stage`, `stages`: only in a stage hub, and Work status then adds "stage 2 of 3 · name" |
-+| The autonomy level, in the header's line of facts, as a button. The pointer over it, or a press, opens a table: for each thing the developer approves, a bar for the levels at which the hub asks them and a bar for those at which it goes on, with the current level marked. While a sync that takes answers runs, a press on another level's name chooses it, a line says what would change, and a button asks for it; `high` takes a second press, after four lines on what it allows. A level asked for stands beside the current one until `state.js` holds it or you marked the answer, with a button that takes the request back while you have not read it | `autonomy`; a `level` answer in `live.js` that you have not handled | nothing: the request is a `level` answer ([walkthrough.md](walkthrough.md), "Answers from the pages") |
++| The autonomy level, in the header's line of facts, as a button. A press opens a table: for each thing the developer approves, a bar for the levels at which the hub asks them and a bar for those at which it goes on, with the current level marked. While a sync that takes answers runs, a press on another level's name chooses it, a line says what would change, and a button asks for it; `high` takes a second press, after four lines on what it allows. A level asked for stands beside the current one until `state.js` holds it or you marked the answer, with a button that takes the request back while you have not read it | `autonomy`; a `level` answer in `live.js` that you have not handled | nothing: the request is a `level` answer ([walkthrough.md](walkthrough.md), "Answers from the pages") |
  | A newer version of this skill, as a mark beside the page's own version in the strip above the header, where a packaged copy shows it; a press opens a note that says what an update does, with one button | `update` in `live.js`: the sync asks the repository when it starts and once an hour after that | nothing: the button is an `update` answer ([update.md](update.md), "An update asked for on the dashboard") |
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
 index d8beae5..c0bad4e 100644
@@ -24,10 +24,10 @@ index d8beae5..c0bad4e 100644
 +| `level` | They ask for the autonomy level `ref`, in the table behind the level in the dashboard's header; `from` is the level the page showed them | [SKILL.md](../SKILL.md), "Choosing and changing", as for the same words in the chat, with "dashboard: `from` to `ref`" as their words in the `answered` decision. Until you set `autonomy` in `state.js` or mark the answer, the header names both levels, and they can take the request back there until you read it: then `--feedback` lists nothing. For `high` the page said in four lines what it allows and took a second press: the message that confirms the change still says all of "Telling the developer what High allows". With `stale`, the level changed after they asked: change nothing, and tell them. While the level cannot change yet ([code-review.md](code-review.md), **From `very-low`**, an `unapproved:` commit), say why, mark the answer as every other, and change the level once it can, as for one asked for in the chat; when you will not change it at all, say why |
  
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index f7b4da0..f2d96b7 100644
+index f7b4da0..bc2c4ed 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -532,2 +532,40 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+@@ -532,2 +532,39 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
  }
 +/* The level in the header's line of facts is a button: behind it, who does what at each of the four levels, as two bars that share
 +   a row (the developer's part and the hub's), and the way to ask the hub for another level. */
@@ -37,20 +37,19 @@ index f7b4da0..f2d96b7 100644
 +.lv-b i { font-style: normal; } .lv-car { color: var(--text-2); font-size: 11px; margin-left: -1px; } .lv-arr { color: var(--text-3); } .lv-b .lv-to { color: var(--clay); }
 +.lv-dot, .lv-note > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--clay); animation: lv-wait 1.2s ease-in-out infinite; }
 +@keyframes lv-wait { 50% { opacity: .25; } }
-+.lv-pop { position: absolute; z-index: 6; top: calc(100% + 8px); left: 0; display: block; width: min(476px, calc(100vw - 24px)); background: var(--soft); border: 1px solid var(--clay); border-radius: var(--r-ctl); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 13px/1.45 var(--sans); white-space: normal; text-align: left; }
-+.lv-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; height: 9px; } /* the pointer crosses the gap to the button without leaving */
++.lv-pop { position: absolute; z-index: 6; top: calc(100% + 8px); left: -7px; display: block; width: min(420px, calc(100vw - 24px)); background: var(--soft); border: 1px solid var(--clay); border-radius: var(--r-ctl); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 13px/1.45 var(--sans); white-space: normal; text-align: left; }
 +.lv-pop b { color: inherit; } .lv-pop svg { width: 13px; height: 13px; fill: none; stroke: var(--on-solid); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .lv-pop svg .f { fill: var(--on-solid); stroke: none; }
 +.lv-pop h4 { margin: 0; padding: 9px 13px 8px; display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--perf); font: 800 11px/1.3 var(--sans); letter-spacing: .06em; color: var(--text-3); } .lv-pop h4 b { color: var(--clay); letter-spacing: 0; }
 +.lv-note { display: flex; align-items: flex-start; gap: 8px; padding: 9px 13px; border-bottom: 1px dashed var(--perf); background: var(--clay-bg); color: var(--text-2); font-size: 12px; } .lv-note > i { margin-top: 5px; } .lv-note b { color: var(--text); } .lv-note > span { flex: 1; min-width: 0; } .lv-note .lv-btn { padding: 4px 9px; background: var(--soft); }
 +.lv-leg { display: flex; align-items: center; gap: 10px; padding: 9px 13px 0; font: 800 12px/1 var(--sans); } .lv-leg > span { display: inline-flex; align-items: center; gap: 7px; } .lv-leg .me { color: var(--me); } .lv-leg .hub { color: var(--hub); }
 +.lv-leg > i { flex: 1; height: 2px; background: linear-gradient(90deg, var(--me), var(--hub)); opacity: .55; }
 +.lv-leg em { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; } .lv-leg .me em { background: var(--me); } .lv-leg .hub em { background: var(--hub); }
-+.lv-t { position: relative; display: grid; grid-template-columns: minmax(0, 124px) repeat(4, minmax(0, 1fr)); padding-bottom: 6px; font-size: 12px; }
++.lv-t { position: relative; display: grid; grid-template-columns: minmax(0, 116px) repeat(4, minmax(0, 1fr)); padding-bottom: 6px; font-size: 12px; }
 +.lv-t > * { position: relative; z-index: 1; min-width: 0; }
-+.lv-band { grid-row: 1 / -1; z-index: 0; pointer-events: none; } .lv-band.c-cur { background: #ffffff12; } .lv-band.c-sel { z-index: 2; background: #ffdc0010; box-shadow: inset 0 0 0 2px var(--clay); }
++.lv-band { grid-row: 1 / -1; z-index: 0; pointer-events: none; } .lv-band.c-cur { z-index: 2; background: #ffffff0d; box-shadow: inset 0 0 0 2px var(--text); } .lv-band.c-sel { z-index: 2; background: #ffdc0010; box-shadow: inset 0 0 0 2px var(--clay); }
 +.lv-h { all: unset; box-sizing: border-box; display: block; margin-bottom: 8px; padding: 9px 4px 7px; border-bottom: 1px dashed var(--perf); text-align: center; font: 800 12px/1.2 var(--sans); color: var(--text-3); }
-+button.lv-h { cursor: pointer; } button.lv-h:hover, button.lv-h:focus-visible { color: var(--text); } button.lv-h:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
-+.lv-h.c-cur { color: var(--text); } .lv-h.c-sel, button.lv-h.c-sel:hover { background: var(--clay); color: var(--on-solid); }
++button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); text-underline-offset: 4px; } button.lv-h:hover, button.lv-h:focus-visible { color: var(--text); background: #ffffff14; text-decoration-color: currentColor; } button.lv-h:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
++.lv-h.c-cur { background: var(--text); color: var(--on-solid); } .lv-h.c-sel, button.lv-h.c-sel:hover { background: var(--clay); color: var(--on-solid); }
 +.lv-h i { display: block; min-height: 10px; margin-top: 3px; font: 600 10px/1 var(--mono); font-style: normal; }
 +.lv-k { display: flex; align-items: center; min-height: 28px; padding-left: 13px; color: var(--text-2); font-weight: 600; overflow-wrap: anywhere; }
 +.lv-bar { display: flex; align-items: center; height: 22px; margin: 3px 0; padding: 0 7px; }
@@ -68,7 +67,7 @@ index f7b4da0..f2d96b7 100644
 +@media (max-width: 460px) { .lv-t { grid-template-columns: minmax(0, 92px) repeat(4, minmax(0, 1fr)); font-size: 11px; } .lv-k { padding-left: 9px; } .lv-h { font-size: 11px; } .lv-act { flex-wrap: wrap; } }
 +@media (prefers-reduced-motion: reduce) { .lv-dot, .lv-note > i { animation: none; } }
  /* last, so that it holds against every rule above */
-@@ -676,2 +714,28 @@ const L10N = {
+@@ -676,2 +713,28 @@ const L10N = {
  };
 +// The labels of the level behind the header's button. Its rows say what the developer or the hub does, in the order the hub
 +// takes it over as the level rises (LV_FROM), and the last line a worker's permission prompts at each level.
@@ -80,7 +79,7 @@ index f7b4da0..f2d96b7 100644
 +  lvToHub: n => `<b>${n}</b> 허브가 진행`, lvToMe: n => `<b>${n}</b> 나에게 묻기`, lvPermTo: p => `워커 권한 <b>${p}</b>`,
 +  lvSent: n => `허브에 <b>${n}</b> 변경을 요청했습니다. 허브가 반영하면 이 표시가 바뀌고, 실행 중인 워커는 허브가 규칙과 권한을 다시 쓰는 대로 따릅니다.`,
 +  lvUndo: "요청 취소", lvRead: "허브가 이미 이 요청을 읽었습니다. 허브 채팅에서 말하세요.",
-+  lvChat: "단계를 바꾸려면 허브 채팅에서 말하세요.", lvChanged: "그 사이 단계가 바뀌었습니다. 다시 확인하고 고르세요.",
++  lvChat: "실시간 동기화가 켜져 있으면 여기서 단계를 바꿀 수 있습니다. 지금은 허브 채팅에서 말하세요.", lvChanged: "그 사이 단계가 바뀌었습니다. 다시 확인하고 고르세요.",
 +  lvHighQ: "높음으로 올릴까요?", lvCancel: "취소", lvHighGo: "높음으로 변경", lvHighMore: "허브가 변경을 확인하면서 전체 범위를 채팅에서 알려 줍니다.",
 +  lvHigh: ["Claude 워커는 명령과 편집을 묻지 않고 실행합니다. 병합, main 푸시, 강제 푸시는 거부되고, Codex 워커는 자신의 승인 설정을 따릅니다.", "검증, 리뷰, 사전 점검을 통과한 PR 은 허브가 스스로 병합합니다.", "제품 결정은 허브가 자신의 추천안으로 정하고 기록합니다.", "데이터 삭제, 비용 지출, 시크릿과 권한 변경 앞에서는 계속 멈춥니다."]
 +});
@@ -92,12 +91,12 @@ index f7b4da0..f2d96b7 100644
 +  lvToHub: n => `<b>${n}</b> hub goes on`, lvToMe: n => `<b>${n}</b> asks you`, lvPermTo: p => `worker prompts <b>${p}</b>`,
 +  lvSent: n => `Asked the hub for <b>${n}</b>. This changes once the hub has taken it, and running workers follow as the hub rewrites their rules and permissions.`,
 +  lvUndo: "Take it back", lvRead: "The hub has read this request already. Say so in the hub chat.",
-+  lvChat: "To change the level, say so in the hub chat.", lvChanged: "The level changed meanwhile. Look again and choose.",
++  lvChat: "While the live sync runs, the level changes here. For now, say so in the hub chat.", lvChanged: "The level changed meanwhile. Look again and choose.",
 +  lvHighQ: "Raise the level to high?", lvCancel: "Cancel", lvHighGo: "Change to high", lvHighMore: "The hub tells you all of it in the chat as it confirms the change.",
 +  lvHigh: ["Claude workers run commands and edits without asking; a merge, a push to main and a plain force push are refused, and a Codex worker follows its own approval settings.", "The hub merges each PR whose verification, review, and preflight pass.", "The hub answers product decisions by its own recommendation and records them.", "It still stops before deleting data, spending money, and changing secrets or permissions."]
 +});
  let T = L10N.ko;
-@@ -913,2 +977,96 @@ async function tick() {
+@@ -913,2 +976,100 @@ async function tick() {
  
 +// The level in the header, and what is behind it. The page only asks: the click is an answer of the kind "level" to the sync
 +// (POST /answer), and the hub changes the level as for the same words in the chat (SKILL.md, "Choosing and changing"). Until
@@ -111,8 +110,8 @@ index f7b4da0..f2d96b7 100644
 +const LV_HUB = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 9V5.5M9.5 13.6 6 15.7M14.5 13.6 18 15.7"/><circle class="f" cx="12" cy="3.6" r="1.9"/><circle class="f" cx="4.4" cy="16.7" r="1.9"/><circle class="f" cx="19.6" cy="16.7" r="1.9"/></svg>';
 +const LV_SENT_MS = 20000; // how long the page's own record of a request, or of one taken back, stands in for live.js
 +const LV_STEP_MS = 800;   // how long the second step for high takes no press: a double press on the first must not answer it
-+let lvOpen = false, lvPin = false, lvQuiet = false, lvSel = "", lvConfirm = false, lvBusy = false, lvFail = "", lvSent = null, lvGone = null, lvTimer = 0, lvStep = 0, lvH = 0, lvReq = "", lvIn = false;
-+const lvClose = () => { lvOpen = lvPin = lvConfirm = false; lvSel = lvFail = ""; };
++let lvOpen = false, lvSel = "", lvConfirm = false, lvBusy = false, lvFail = "", lvSent = null, lvGone = null, lvStep = 0, lvH = 0, lvReq = "", lvIn = false;
++const lvClose = () => { lvOpen = lvConfirm = false; lvSel = lvFail = ""; };
 +const lvShown = () => S && LV.includes(S.autonomy) ? S.autonomy : "low";
 +// A sync that takes answers runs, as for the to-dos' own buttons.
 +const lvCan = () => { const m = L ? mins(L.at) : null; return !!S && !!answerAt() && !liveMissing && !stateBroken && !S.closed && !(m !== null && m >= SYNC_STALE_MIN); };
@@ -145,6 +144,15 @@ index f7b4da0..f2d96b7 100644
 +    : `<span class="lv-act"><span class="lv-sum">${sum || T.lvPick}</span><button type="button" class="lv-btn lv-go" data-lv="apply"${t && !lvBusy ? "" : " disabled"}>${t ? T.lvGo(name(t)) : T.lvGoNone}</button></span>${fail}`;
 +  return `<span class="lv" id="lv">${chip}<span class="lv-pop" id="lv-pop" role="group" aria-label="${T.lvHead}">${head}${note}<span class="lv-leg" aria-hidden="true"><span class="me"><em>${LV_ME}</em>${T.lvMe}</span><i></i><span class="hub">${T.lvHub}<em>${LV_HUB}</em></span></span><span class="lv-t" style="grid-template-rows:repeat(${R}, auto)">${bands}<span class="lv-h" style="grid-row:1;grid-column:1"></span>${heads}${rows}${perm}</span>${foot}</span></span>`;
 +}
++// The table stays inside the window: it opens under the button's left edge, and stands left of that by what would be outside,
++// also when the window gets narrower while it is open.
++function lvFit(pop = document.getElementById("lv-pop")) {
++  if (!pop || !pop.getBoundingClientRect) return;
++  pop.style.left = "";
++  const r = pop.getBoundingClientRect(), over = r.right - (document.documentElement.clientWidth - 12);
++  if (over > 0) pop.style.left = -7 - Math.min(over, Math.max(0, r.left - 12)) + "px";
++}
++addEventListener("resize", () => lvFit());
 +// Puts the button in the place of the level in the line of facts, or draws it anew. The keyboard stays in it when it was
 +// there: on the control it was on, on the one named by `to`, or on the button itself.
 +function drawLevel(to) {
@@ -156,12 +164,7 @@ index f7b4da0..f2d96b7 100644
 +  const inside = held || (lvIn && (!had || had === document.body));
 +  old.outerHTML = levelHtml();
 +  const lv = app.querySelector("#lv"), find = q => lv && lv.querySelector ? lv.querySelector(q) : null, pop = find("#lv-pop");
-+  // The table stays inside the window: it opens under the button, and moves left by what would stand outside.
-+  if (pop && pop.getBoundingClientRect) {
-+    pop.style.left = "0px";
-+    const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
-+    if (over > 0) pop.style.left = -Math.min(over, Math.max(0, lv.getBoundingClientRect().left - 12)) + "px";
-+  }
++  lvFit(pop);
 +  if (!inside) return;
 +  const next = (to && find(to)) || (d.lvSel && find(`[data-lv-sel="${d.lvSel}"]`)) || (d.lv && find(`[data-lv="${d.lv}"]:not([disabled])`)) || find('[data-lv="open"]');
 +  if (next && next.focus) next.focus({ preventScroll: true });
@@ -188,30 +191,28 @@ index f7b4da0..f2d96b7 100644
 +    else fail = T.ansFail;
 +  } catch { fail = T.ansFail; }
 +  lvBusy = false; lvFail = fail; lvConfirm = false;
-+  if (fail) lvOpen = lvPin = true; // a request that failed is not lost behind a closed table
++  if (fail) lvOpen = true; // a request that failed is not lost behind a closed table
 +  else lvSel = "";
 +  if (again) { lastKey = ""; await tick().catch(e => console.error(e)); }
 +  drawLevel('[data-lv="open"]');
 +}
  function render() {
-@@ -1322,2 +1480,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -1322,2 +1483,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    fitSay();
 +  drawLevel();
    clock();
-@@ -1449,2 +1608,35 @@ document.addEventListener("keydown", e => { if (UP && upOpen && e.key === "Escap
+@@ -1449,2 +1611,27 @@ document.addEventListener("keydown", e => { if (UP && upOpen && e.key === "Escap
  
-+// The level's button: the pointer over it opens the table, and a press keeps it open, so that a choice made in it does not go
-+// when the pointer leaves. A press elsewhere and Escape close it. After a press closed it, the pointer has to leave the button
-+// before it opens the table again.
++// The level's button: a press opens the table, and the pointer over it opens nothing. A second press, a press elsewhere and
++// Escape close it.
 +document.addEventListener("click", e => {
 +  const el = e.target && e.target.closest ? e.target : null, b = el && el.closest("[data-lv], [data-lv-sel]");
 +  if (!S) return;
 +  if (!b) { if (lvOpen && !(el && el.closest("#lv"))) { lvClose(); drawLevel(); } return; }
 +  const d = b.dataset || {};
 +  let to = "";
-+  if (d.lv === "open") { if (lvOpen && lvPin) { lvClose(); lvQuiet = true; } else lvOpen = lvPin = true; }
++  if (d.lv === "open") { if (lvOpen) lvClose(); else lvOpen = true; }
 +  else {
-+    lvPin = true;
 +    if (d.lvSel) { if (lvCan() && !lvReq && LV.includes(d.lvSel)) { lvSel = lvSel === d.lvSel ? "" : d.lvSel; lvFail = ""; } }
 +    else if (d.lv === "cancel") { lvConfirm = false; to = '[data-lv="apply"]'; }
 +    else if (d.lv === "apply" && lvSel === "high") {
@@ -224,13 +225,7 @@ index f7b4da0..f2d96b7 100644
 +  }
 +  drawLevel(to);
 +});
-+document.addEventListener("mouseover", e => {
-+  const inside = !!(e.target && e.target.closest && e.target.closest("#lv"));
-+  if (!inside) lvQuiet = false;
-+  if (inside) { clearTimeout(lvTimer); lvTimer = 0; if (!lvOpen && !lvQuiet && S) { lvOpen = true; drawLevel(); } }
-+  else if (lvOpen && !lvPin && !lvTimer) lvTimer = setTimeout(() => { lvTimer = 0; if (lvOpen && !lvPin && !lvBusy) { lvClose(); drawLevel(); } }, 300);
-+});
-+document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); lvQuiet = true; drawLevel('[data-lv="open"]'); } });
++document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); drawLevel('[data-lv="open"]'); } });
 +document.addEventListener("focusin", e => { lvIn = !!(e.target && e.target.closest && e.target.closest("#lv")); });
 +
  // How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.

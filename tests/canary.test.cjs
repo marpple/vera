@@ -396,10 +396,11 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   const asked = await page([own("A", "active")], { decisions: [q], ask: "Choose the default first." });
   assert.match(asked, /<section class="sec" id="requests" aria-label="What Dev needs to do now · 1"><div class="rail-h">.*?To do<b>1<\/b><\/h2><\/div><div class="sec-b"><ol class="todo">/);
   assert.doesNotMatch(asked, /<h1>|Choose the default first\./);
-  // Nothing to do: no headline and no list. The section stays, with a drawing and one line in place of the tickets.
+  // Nothing to do: no headline and no list. The section stays, with a drawing and one line in place of the tickets. Canary's
+  // experiment idle-art has a line for each of its drawings: tests/canary-idle-art.test.cjs reads them.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub carries on[ .]/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
@@ -613,7 +614,7 @@ both("the reached checkpoint of a card on the dashboard pings while the item mov
 
 both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {
   const page = hub("templates/dashboard.html");
-  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
+  for (const [lang, text] of folder === CANARY ? [["ko", "[^<]+"], ["en", "[^<]+"]] : [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]]) // Canary: a line for each drawing (idle-art)
     assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(`<div class="sec-b"><div class="none"><span class="cup"><svg class="art"[^>]*>.*?<path class="hi".*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`));
   assert.match(page, /\.sec-b:has\(> \.none\) \{ display: grid; \}/);
   assert.match(page, /\.none \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\); background: var\(--card\);/);
