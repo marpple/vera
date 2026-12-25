@@ -90,9 +90,18 @@ When one of these fails, or the merge with `--admin` fails (the account cannot b
 
 Use the method the repo's PR rules name. Otherwise `--squash` when `squashMergeAllowed` is true, else `--merge` when `mergeCommitAllowed` is true, else `--rebase`. Write it below as `--<method>`. The stack recipe below works with any of them, because each child rebases only its own commits onto the recorded old parent head.
 
+## After the merge command
+
+`gh pr merge` that exits 0 may not have merged anything: for a base with a merge queue it only puts the PR in the queue, or turns auto-merge on while a required check has not passed. Right after it, read `gh pr view <n> --json state,mergeCommit`, and go on by its `state`:
+
+- `MERGED`, with a merge commit: only now is the item `merged`, with that commit's `oid` as its `mergeSha`, and what follows a merge goes on.
+- `OPEN`: nothing that follows a merge runs: no cleanup, no rebase or new `base` for a child, no deploy step at `high`. Ask GitHub's queue: `gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state isInMergeQueue autoMergeRequest{enabledAt}}}}' -f o=<owner> -f r=<repo> -F n=<n> --jq '.data.repository.pullRequest | if .state == "OPEN" and (.isInMergeQueue or .autoMergeRequest) then "waits" else "over" end'`. `waits`: it is in the queue, or auto-merge is on. The item stays `ready` and keeps its `mergeApproved`, its `ext` says that it waits in GitHub's queue, and you do not run the merge command again.
+- **The wait.** In the same turn start `for i in $(seq 60); do [ "$(<that command>)" = over ] && break; sleep 60; done`, with the command above in it: a `GH_TOKEN` prefix ([start.md](start.md), "Your own commands") goes inside the `$(…)`, right before `gh`. Run it as a command the runtime reports when it ends where it has one, and otherwise as the turn's last command, with fewer rounds where your command tool stops a command sooner. When it ends, read the `state` again as above. Still `waits`: leave the item as it is, and read again on your next wake.
+- `CLOSED`, or `OPEN` with `over`, and the same a minute later (the queue dropped it): the item is `blocked`, with the reason.
+
 ## Merging a PR with nothing stacked on it
 
-`gh pr list --base <its branch> --state open` is empty and no active worker builds on its branch: `gh pr merge <n> --<method> --match-head-commit <S>` (the preflight's S), with `--admin` only for an item whose bypass the developer approved ("Approval") or, at `high`, that "At High" allows. Record `mergeSha` from `gh pr view <n> --json mergeCommit -q .mergeCommit.oid`, then clean up the item.
+`gh pr list --base <its branch> --state open` is empty and no active worker builds on its branch: `gh pr merge <n> --<method> --match-head-commit <S>` (the preflight's S), with `--admin` only for an item whose bypass the developer approved ("Approval") or, at `high`, that "At High" allows. Then read whether it merged ("After the merge command" above), and clean up the item only once it is `merged`.
 
 ## Merging the bottom of a stack
 
@@ -101,7 +110,7 @@ A PR whose base is another PR's branch is **stacked**. If the parent's branch is
 For a stack `<baseBranch> ← A ← B ← C`, plus `A ← D` where D's worker has not opened a PR yet:
 
 1. Record the head SHA of every branch built on A, directly or not, with or without a PR: `old-A`, `old-B`, `old-C`, `old-D`.
-2. `gh pr merge A --<method> --match-head-commit <old-A>`, where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A ("Approval") or, at `high`, "At High" allows it for A.
+2. `gh pr merge A --<method> --match-head-commit <old-A>`, where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A ("Approval") or, at `high`, "At High" allows it for A. Then read whether it merged ("After the merge command" above): steps 3 to 5 come only once A is `merged`.
 3. A squash or rebase merge gives A's commits new hashes, so a plain rebase would replay them as duplicates. Each child rebases only its own commits. Send each worker its command, with the SHA you recorded:
    - Direct child with a PR (B): `git fetch origin && git rebase --onto origin/<baseBranch> <old-A> <B-branch>`, re-verify, `git push --force-with-lease`; then you run `gh pr edit <B> --base <baseBranch>`.
    - Grandchild (C), after B's force-push lands: `git rebase --onto origin/<B-branch> <old-B> <C-branch>`, `git push --force-with-lease`. Its PR base stays `<B-branch>`.
