@@ -302,6 +302,9 @@ const L10N = {
     changedS: "바뀐 것",
     calm: "남은 지적, 확인하지 못한 것, 시험이 없는 약속이 없습니다.",
     noTestH: n => `약속 ${n}개에 연결된 시험이 없습니다.`,
+    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않고 후속 작업으로 남깁니다.`,
+    keptN: n => `후속 ${n}건`,
+    seeReview: "‘리뷰와 위험’에서 보기",
     more: n => `나머지 ${n}개 보기`,
     exc: "예외",
     excOut: "그 밖에 대비한 경우",
@@ -433,6 +436,9 @@ const L10N = {
     changedS: "Changed",
     calm: "No open notes, nothing unverified, and every spec line has a test.",
     noTestH: n => n === 1 ? "1 promise has no linked test." : `${n} promises have no linked test.`,
+    keptH: n => n === 1 ? "1 review note did not block. It is kept as a follow-up, not fixed in this PR." : `${n} review notes did not block. They are kept as follow-ups, not fixed in this PR.`,
+    seeReview: "See them under Review",
+    keptN: n => `${n} kept for later`,
     more: n => `Show ${n} more`,
     exc: "Edge case",
     excOut: "Other cases it handles",
@@ -600,6 +606,9 @@ function say(s, self) {
 }
 const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "").split(" — ").slice(1).join(" — ");
 const findings = () => arr(D.review).flatMap(r => arr(r.findings).map(f => ({ ...f, round: r.round, now: sameHead(r) })));
+// A finding the reviewer marked non-blocking is kept as a follow-up while it has no fix: nobody fixes it in this PR unless the developer asks.
+// Every other finding without a fix is open, one whose level is missing or is no word of the form included.
+const isKept = f => !f.fix && f.level === "non-blocking", openF = () => findings().filter(f => !f.fix && !isKept(f)), keptF = () => findings().filter(isKept);
 // The lines of an earlier round's findings are those of an older commit, so only the current head's stand beside the code.
 const sameHead = r => !!r.head && !!D.head && (String(r.head).startsWith(D.head) || String(D.head).startsWith(r.head));
 const canAsk = () => !!inbox && ["very-low", "low", "medium"].includes(inbox.level);
@@ -683,18 +692,19 @@ const seeCode = (path, line) => fileIndex(path) >= 0 ? `<a href="#4:${fileIndex(
 const place = (path, line) => path ? `<span class="mono dim" title="${esc(path)}">${esc(base(path))}${line ? ":" + esc(line) : ""}</span>` : "";
 const first = s => String(s ?? "").split(/(?<=다\.|[a-z]\.) /)[0];
 const specTitle = s => s.title || first(s.text);
-const firstCount = () => findings().filter(f => !f.fix).length + arr(D.unverified).length + bare().length + arr(D.changes).length;
+const firstCount = () => openF().length + arr(D.unverified).length + bare().length + arr(D.changes).length;
 function changeItem(c) {
   if (typeof c === "string") return `<li>${esc(c)}</li>`;
   return `<li>${say(c.what)}${c.removed ? ` <span class="pill bad">${T.removed}</span>` : ""} ${place(c.file, c.line)}${c.why ? `<span class="d">${say(c.why)}</span>` : ""}</li>`;
 }
 function secFirst() {
-  const open = findings().filter(f => !f.fix).sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), unv = arr(D.unverified), no = bare(), ch = arr(D.changes);
+  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = bare(), ch = arr(D.changes);
   const li = (cls, n, label, body) => n ? `<li class="${cls}">${stub(n, label)}<div class="in">${body}</div><span></span></li>` : "";
   const list = li(D.afterApproval ? "hot" : "no", ch.length, T.changedS, `<ul class="pl">${ch.map(changeItem).join("")}</ul>`)
     + li(open.some(f => f.level === "blocking") ? "hot" : "no", open.length, T.openF, more(open, f => `<li class="tt">${f.level === "blocking" ? `<span class="pill bad">${T.blocking}</span> ` : ""}${say(claim(f.what))} ${f.now ? seeCode(f.file, f.line) : ""}</li>`, 5, "pl"))
     + li("", unv.length, T.unver, more(unv, u => `<li>${say(u)}</li>`, 5, "pl"))
-    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`);
+    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`)
+    + li("", kept, T.followL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>`);
   return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${T.calm}</div>`;
 }
 // What was promised, and under each promise the tests that prove it.
@@ -765,7 +775,7 @@ function chapter(c, k, cs, open) {
   return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"><button class="chh" data-ch="${k}" aria-expanded="${open}">${stub(k + 1)}<span class="in"><span class="tt">${sayIn(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${esc(names)}</span>`}</span></button>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div></div>` : ""}</li>`;
 }
 function fileItem(f, told) {
-  const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = findings().filter(x => x.now && x.file === f.path && !x.fix).length;
+  const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : T.diffMode) : null;
   return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${codeHtml(rowsOf(f.path), f.path)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
@@ -783,8 +793,8 @@ ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</smal
 <div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div><ul class="rows">${files.map(f => fileItem(f, told(f))).join("")}</ul>`;
 }
 function secReview() {
-  const rs = arr(D.review).slice().reverse(), count = r => T.left(arr(r.findings).length, arr(r.findings).filter(f => f.fix).length), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
-  const item = r => f => `<li class="${f.fix ? "yes" : f.level === "blocking" ? "hot" : "no"}">${stub(f.fix ? "✓" : "!", f.fix ? T.fixed : f.level === "blocking" ? T.blocking : T.openL)}<div class="in">${proof(f.what) || f.fix ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
+  const rs = arr(D.review).slice().reverse(), kept = r => arr(r.findings).filter(isKept).length, count = r => T.left(arr(r.findings).length, arr(r.findings).filter(f => f.fix).length) + (kept(r) ? ` · ${T.keptN(kept(r))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
+  const item = r => f => `<li class="${f.fix ? "yes" : f.level === "blocking" ? "hot" : isKept(f) ? "" : "no"}">${stub(f.fix ? "✓" : isKept(f) ? "→" : "!", f.fix ? T.fixed : f.level === "blocking" ? T.blocking : isKept(f) ? T.followL : T.openL)}<div class="in">${proof(f.what) || f.fix ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
   const round = r => arr(r.findings).length ? `<ul class="rows">${arr(r.findings).map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
   return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
 ${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
@@ -801,7 +811,7 @@ function secQa() {
 function includesLine(f, line) {
   return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
 }
-const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => findings().filter(f => !f.fix).length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
+const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
 const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
 const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
   mark("M6 3v18") + mark("M6 15Q18 15 18 3", "i-draw") + mark("M14 7l4-4 4 4"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),

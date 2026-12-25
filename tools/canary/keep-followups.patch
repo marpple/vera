@@ -1,0 +1,78 @@
+diff --git a/skills/hub/references/review.md b/skills/hub/references/review.md
+index 15f4c8c..726c64c 100644
+--- a/skills/hub/references/review.md
++++ b/skills/hub/references/review.md
+@@ -62,4 +62,6 @@ A reviewer that answers with the whole answer could not write the file (a sandbo
+    - `walkDiff` set: in one edit, which is also the edit before the send of the item's held rebase if any ([merging.md](merging.md), "A held rebase"), clear `reviewPending` and set status and phases from what has happened: no PR yet → `active`, phases 5 (send the held `APPROVED` if the developer approved meanwhile); PR open without a green `worker_done` since, or a held rebase to send → `pr`, phases 6; a green `worker_done` at this head → `ready`, phases 7 (6 where no CI ran: [no-ci.md](no-ci.md)), and for base `<baseBranch>` run the preflight in [merging.md](merging.md) and ask for merge approval with the new round's `changes` in the message (stacked: it waits for its parent).
++   - Either way the non-blocking findings are follow-ups, at every level. Send the worker none of them, and hold no `APPROVED` back for one: a fix after a PASS moves the head and opens another round, and a reviewer finds something in whatever it reads, so fixing until a round is empty does not end. Leave the `fix` of each empty: the page shows a finding without one as kept for later. Only the developer's own request puts one into this pull request ("Something needs a fix" in the walkthrough conversation, or a change request: [walkthrough.md](walkthrough.md), "The answer"): do it then, and write in that finding's `fix` what was done.
+ 4. **CHANGES**: give the blocking findings to the item's worker. From the third CHANGES verdict in a row, step 6 comes first. When step 7 holds, it takes the place of this step. `record` or `check` numbered them, and you do not retype them: let the script write the message from the saved file. On Orca, in one command: `body=$(node <this skill's folder>/scripts/verdict.cjs reply <hub>/reviews/<id>-r<n>.md) && <the reply or send command> --body "$body"`. `--except` with their numbers, after the file name, leaves out the findings you overruled: the numbers are the ones `record` or `check` printed, which count only the blocking findings. The `&&` sends only when the script printed a `REVIEW:` message. When the script refused, nothing was sent: run it alone and read its line. Before the PR the command is Orca's `orca orchestration reply --id <askId>` (protocol rule 6c); with the PR open it is Orca's `send` to the worker (it reopens a closed worker; protocol rule 11). On the Claude app, run the script and send the text it prints. A `cannot parse:` line is not a message, so never send it: when it says no blocking finding is left, you overruled them all: nothing blocks the item any more, so go on as in step 3 (PASS) and not as below. Record every overrule as step 5 says, and in the same heredoc set that round's `verdict` in the walkthrough's `review` to `"PASS"`: the page shows a round as being fixed until its verdict is that word, and the overruled findings stay on it with your reasons. Do not run `record` for that round again, because it would write `"CHANGES"` back. The saved verdict file stays as it came. Otherwise write `REVIEW: <findings>` yourself from the verdict file. Item `active`, an `ext` saying the worker is fixing the k blocking findings ("Fixing the <k> findings from the review"). When the worker asks "ready for review" again, or sends its "follow-up: review fixes", check the walkthrough again and start the next round.
+    - A held rebase goes out in the same message, after `$body` ([merging.md](merging.md), "A held rebase"). After a resume or a compaction, look first whether it has gone out: [dashboard.md](dashboard.md), "Cut off between 2 and 3".
++   - Of the findings, the message carries only the blocking ones. Add no non-blocking finding to it and send none after it, though the worker is changing the code anyway: they are follow-ups (step 3).
+ 5. You may overrule a finding you judge wrong on technical grounds: log why, add it to the item's `overruled` ("<finding> — <why>"), write the reason into that finding's `fix`, and say it in a PR comment once the PR exists. The walkthrough page and the merge approval message show it, so the developer sees what you set aside. A finding that is really a product question goes to the developer; at `high`, decide it by your recommendation and record it as a decision taken alone. The answer then decides the finding: one it upholds goes to the worker (step 4), and you `send` the worker the answer after it; one it sets aside is overruled as this step says. At `high` your answer never sets aside a severe finding (reviewer.md, "What blocks"): it goes to the worker (step 4), and once step 6 applies, a severe one that blocks again sets the item `blocked`.
+@@ -72 +74,2 @@ A reviewer that answers with the whole answer could not write the file (a sandbo
+    - A held rebase stays held, and the `FIX-DOC` names its SHA ("Changed-lines hash").
++   - Of the findings, `FIX-DOC` carries only the page's blocking ones (step 3). A non-blocking finding sent with it has the worker change code: the head moves, and the round this step saves comes after all.
+diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
+index b21cefc..9b6af70 100644
+--- a/skills/hub/references/walkthrough.md
++++ b/skills/hub/references/walkthrough.md
+@@ -10,3 +10,3 @@ After its checks pass (protocol rule 5) the worker commits locally, does not pus
+ 
+-The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same design rules as the dashboard ([dashboard.md](dashboard.md), "Design rules the pages hold"), and whose sentences you and the worker write by that file's "Sentences": a header line, the outcome as the title, what the developer should do now, the PR's numbers, then six sections on one page, read by scrolling (the page's labels: Look first → Promises and proof → Flow → The code, explained → Review and risks → Q&A; the `ko` table in `templates/walkthrough.html` has the Korean ones). Section 1 gathers what is open: findings, what is not verified, promises without a test. Section 2 shows each spec line by its `title` with the tests that prove it, section 3 draws the `flow` as a path through the parts of the `map`, section 4 is the `guide`, chapter by chapter over the real lines and their diff (from `<item-id>-w<n>.diff.js`, which walkcheck writes), with every file's whole diff below it, and section 5 shows the independent review and the risks. A click on a flow step opens the chapter that explains its lines, and a code in the text shows the name that `terms` gives it. The page re-reads its files every 5 s, so what you add appears while the developer reads. Never hand-write HTML for a walkthrough: write the data, and the page stays the same for every item and round.
++The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same design rules as the dashboard ([dashboard.md](dashboard.md), "Design rules the pages hold"), and whose sentences you and the worker write by that file's "Sentences": a header line, the outcome as the title, what the developer should do now, the PR's numbers, then six sections on one page, read by scrolling (the page's labels: Look first → Promises and proof → Flow → The code, explained → Review and risks → Q&A; the `ko` table in `templates/walkthrough.html` has the Korean ones). Section 1 gathers what is open: findings that are not `non-blocking` (those it counts in one line, as kept for later), what is not verified, promises without a test. Section 2 shows each spec line by its `title` with the tests that prove it, section 3 draws the `flow` as a path through the parts of the `map`, section 4 is the `guide`, chapter by chapter over the real lines and their diff (from `<item-id>-w<n>.diff.js`, which walkcheck writes), with every file's whole diff below it, and section 5 shows the independent review and the risks. A click on a flow step opens the chapter that explains its lines, and a code in the text shows the name that `terms` gives it. The page re-reads its files every 5 s, so what you add appears while the developer reads. Never hand-write HTML for a walkthrough: write the data, and the page stays the same for every item and round.
+ 
+diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
+index 7dc8728..35f0660 100644
+--- a/skills/hub/templates/walkthrough.html
++++ b/skills/hub/templates/walkthrough.html
+@@ -285,2 +285,5 @@ const L10N = {
+     noTestH: n => `약속 ${n}개에 연결된 시험이 없습니다.`,
++    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않고 후속 작업으로 남깁니다.`,
++    keptN: n => `후속 ${n}건`,
++    seeReview: "‘리뷰와 위험’에서 보기",
+     more: n => `나머지 ${n}개 보기`,
+@@ -414,2 +417,5 @@ const L10N = {
+     noTestH: n => n === 1 ? "1 promise has no linked test." : `${n} promises have no linked test.`,
++    keptH: n => n === 1 ? "1 review note did not block. It is kept as a follow-up, not fixed in this PR." : `${n} review notes did not block. They are kept as follow-ups, not fixed in this PR.`,
++    seeReview: "See them under Review",
++    keptN: n => `${n} kept for later`,
+     more: n => `Show ${n} more`,
+@@ -581,2 +587,5 @@ const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "
+ const findings = () => arr(D.review).flatMap(r => arr(r.findings).map(f => ({ ...f, round: r.round, now: sameHead(r) })));
++// A finding the reviewer marked non-blocking is kept as a follow-up while it has no fix: nobody fixes it in this PR unless the developer asks.
++// Every other finding without a fix is open, one whose level is missing or is no word of the form included.
++const isKept = f => !f.fix && f.level === "non-blocking", openF = () => findings().filter(f => !f.fix && !isKept(f)), keptF = () => findings().filter(isKept);
+ // The lines of an earlier round's findings are those of an older commit, so only the current head's stand beside the code.
+@@ -664,3 +673,3 @@ const first = s => String(s ?? "").split(/(?<=다\.|[a-z]\.) /)[0];
+ const specTitle = s => s.title || first(s.text);
+-const firstCount = () => findings().filter(f => !f.fix).length + arr(D.unverified).length + bare().length + arr(D.changes).length;
++const firstCount = () => openF().length + arr(D.unverified).length + bare().length + arr(D.changes).length;
+ function changeItem(c) {
+@@ -670,3 +679,3 @@ function changeItem(c) {
+ function secFirst() {
+-  const open = findings().filter(f => !f.fix).sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), unv = arr(D.unverified), no = bare(), ch = arr(D.changes);
++  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = bare(), ch = arr(D.changes);
+   const li = (cls, n, label, body) => n ? `<li class="${cls}">${stub(n, label)}<div class="in">${body}</div><span></span></li>` : "";
+@@ -675,3 +684,4 @@ function secFirst() {
+     + li("", unv.length, T.unver, more(unv, u => `<li>${say(u)}</li>`, 5, "pl"))
+-    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`);
++    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`)
++    + li("", kept, T.followL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>`);
+   return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${T.calm}</div>`;
+@@ -746,3 +756,3 @@ function chapter(c, k, cs, open) {
+ function fileItem(f, told) {
+-  const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = findings().filter(x => x.now && x.file === f.path && !x.fix).length;
++  const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
+   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : T.diffMode) : null;
+@@ -764,4 +774,4 @@ ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</smal
+ function secReview() {
+-  const rs = arr(D.review).slice().reverse(), count = r => T.left(arr(r.findings).length, arr(r.findings).filter(f => f.fix).length), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
+-  const item = r => f => `<li class="${f.fix ? "yes" : f.level === "blocking" ? "hot" : "no"}">${stub(f.fix ? "✓" : "!", f.fix ? T.fixed : f.level === "blocking" ? T.blocking : T.openL)}<div class="in">${proof(f.what) || f.fix ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
++  const rs = arr(D.review).slice().reverse(), kept = r => arr(r.findings).filter(isKept).length, count = r => T.left(arr(r.findings).length, arr(r.findings).filter(f => f.fix).length) + (kept(r) ? ` · ${T.keptN(kept(r))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
++  const item = r => f => `<li class="${f.fix ? "yes" : f.level === "blocking" ? "hot" : isKept(f) ? "" : "no"}">${stub(f.fix ? "✓" : isKept(f) ? "→" : "!", f.fix ? T.fixed : f.level === "blocking" ? T.blocking : isKept(f) ? T.followL : T.openL)}<div class="in">${proof(f.what) || f.fix ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
+   const round = r => arr(r.findings).length ? `<ul class="rows">${arr(r.findings).map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
+@@ -782,3 +792,3 @@ function includesLine(f, line) {
+ }
+-const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => findings().filter(f => !f.fix).length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
++const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
+ const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
