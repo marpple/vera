@@ -8,6 +8,7 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 `sent-ticket` shows an answer that is out as a punched ticket: the stub changes its tone and takes a mark (sent, a question to explain it, or saved but not told yet), and the answer stands in place of the options.
 `header-now` fills the foot of the dashboard's header while there is no to-do: the item in progress, the next one to start and why it waits, and the workers at work.
 `worker-actions` opens the waiting terminal from the ticket stub. A verified Orca prompt can offer one-time approval or denial with a reason. Check the terminal if the command is incomplete or the decision is unconfirmed.
+`rm-default` lets workers and independent reviewers choose in-scope deletions at every autonomy level. This can delete files outside the worktree without confirmation. Literal protections are limited. User rules, runtime checks and the stop list still apply.
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
