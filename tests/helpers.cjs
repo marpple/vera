@@ -31,7 +31,7 @@ function shownNow(dir, { kind, ref, plan }) {
   const ctx = { window: {} };
   require("node:vm").runInNewContext(require("node:fs").readFileSync(require("node:path").join(dir, "state.js"), "utf8"), ctx);
   const { decisions = [], lanes = [] } = ctx.window.HUB_STATE, d = decisions.find(x => x.id === ref || x.text === ref), i = lanes.flatMap(l => l.items).find(x => x.id === ref);
-  const says = kind === "decision" ? d && [d.text, d.options || null, plan || null] : kind === "merge" ? i && [i.head, i.pr, i.walkthrough, i.ext || null] : i && [i.ext || null];
+  const says = kind === "decision" ? d && [d.text, d.options || null, d.recommend || null, plan || null] : kind === "merge" ? i && [i.head, i.pr, i.walkthrough, i.ext || null] : i && [i.ext || null];
   return says && JSON.stringify(says).split("").reduce((h, c) => (h * 31 + c.charCodeAt()) >>> 0, 0).toString(16);
 }
 

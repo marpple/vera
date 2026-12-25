@@ -657,7 +657,7 @@ test("the merge is offered and taken only on the branch the hub merges into", as
 const NOTHING = "Merging sets off nothing.", DEPLOY = "Merging starts the production deploy.", INDEX = "The old index can be dropped or kept: which?", TABLE = "The customer table is in the way: drop it?", ADMIN = "Which limit for the admin API?";
 const asking = (merge = {}, reason = INDEX, ...summary) => state({ decisions: [decision()], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00", summary },
   items: [item("N1", { status: "ready", phases: 7, pr: 41, head: "d4e5f6a", walkthrough: "N1-w1", walkApproved: "N1-w1", ext: NOTHING, ...merge }), item("N3", { status: "blocked", ext: reason })] });
-const roundOf = h => { fs.mkdirSync(path.join(h.dir, "walkthroughs")); fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a", qa: [], review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`); };
+const roundOf = (h, ...rounds) => { fs.mkdirSync(path.join(h.dir, "walkthroughs")); for (const n of rounds.length ? rounds : [1]) fs.writeFileSync(path.join(h.dir, "walkthroughs", `N1-w${n}.js`), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: n, head: "d4e5f6a", qa: [], review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`); };
 const about = (o, s = asking()) => ({ ...s, decisions: [decision(o), ...s.decisions.slice(1)] }); // K1 asks something else
 const merges = h => h.feedback().map(a => [a.kind, a.ref, a.pr, a.head, a.stale]);
 
@@ -703,7 +703,8 @@ test("a merge approved on the walkthrough page names the head and the pull reque
 const say = (id, text) => page => page.send(id, text), press = id => page => page.click(id);
 for (const [what, id, reply, shows, next, typed] of [["what the merge sets off", "N1", press("N1"), /Merging starts the production deploy\./, asking({ ext: DEPLOY })], ["the pull request", "N1", press("N1"), /pull\/42|#42/, asking({ pr: 42 })], ["the round", "N1", press("N1"), /N1-w2/, asking({ walkthrough: "N1-w2" })],
   ["the reason", "N3", say("N3", "Yes, drop it"), /The customer table is in the way: drop it\?/, asking({}, TABLE), "Yes, drop it"], ["the question", "K1", press("K1"), /Which limit for the admin API\?/, about({ text: ADMIN })],
-  ["the question and its options", "K1", say("K1", "Fifteen"), /Which limit for the admin API\?/, about({ text: ADMIN, options: ["Fifty"] }), "Fifteen"], ["the options of the question", "K1", say("K1", "The first one"), /Fifty/, about({ options: ["Fifty", "Ten"] }), "The first one"]]) test(`a row of the dashboard drawn before ${what} changed takes no answer to ${id}, and then shows what there is now`, async t => {
+  ["the question and its options", "K1", say("K1", "Fifteen"), /Which limit for the admin API\?/, about({ text: ADMIN, options: ["Fifty"] }), "Fifteen"], ["the options of the question", "K1", say("K1", "The first one"), /Fifty/, about({ options: ["Fifty", "Ten"] }), "The first one"],
+  ["the recommendation", "K1", say("K1", "As you recommend"), /Twenty<\/span><i class="tag">/, about({ recommend: "Twenty" }), "As you recommend"]]) test(`a row of the dashboard drawn before ${what} changed takes no answer to ${id}, and then shows what there is now`, async t => {
   const h = await hub(t, asking()), page = await openPage(h, "dashboard.html");
   page.type(typed ? id : id === "K1" ? "N3" : "K1", typed || "Not sent yet");
   await page.cycle(next);
@@ -719,7 +720,7 @@ for (const [what, id, reply, shows, next, typed] of [["what the merge sets off",
 });
 
 const CONTROLS = [["K1", /data-opt="1"/], ["N1", /data-opt="0"/], ["N3", /<form class="say"/]];
-const OTHER_EXT = "the item's ext, which the page showed, changed", OTHER_TEXT = "the decision's text or options changed";
+const OTHER_EXT = "the item's ext, which the page showed, changed", OTHER_TEXT = "the decision's text, options or recommendation changed";
 test("an unread answer to a decision, one to a blocked item, and a merge click go stale once their to-do says something else, and their rows ask again", async t => {
   const h = await hub(t, asking()), page = await openPage(h, "dashboard.html"), listed = () => h.feedback().map(a => [a.ref, a.stale]);
   await page.send("N3", "Yes, drop it");
@@ -741,6 +742,8 @@ test("an unread answer to a decision, one to a blocked item, and a merge click g
   assert.deepStrictEqual(listed(), [["N3", undefined], ["N1", "the PR head or the walkthrough round changed"], ["K1", undefined]], "back to what they answered, and the older words for a head that moved");
   h.write(about({ options: ["Fifty", "Ten"] }));
   assert.deepStrictEqual(listed()[2], ["K1", OTHER_TEXT], "the first one is another one now");
+  h.write(about({ recommend: "Twenty" }));
+  assert.deepStrictEqual(listed()[2], ["K1", OTHER_TEXT]);
 });
 
 // The sync writes live.js every 15 seconds (here it ends, so that it writes none). Until then it lists the answer to what the to-do said before, and the new question had no button.
@@ -835,6 +838,21 @@ test("a merge whose head moved after the click has its button again", async t =>
   await until("live.js to drop it", () => h.live()?.answers?.length === 0);
   await page.cycle();
   assert.match(page.row("N1"), /data-opt="0"/);
+  assert.doesNotMatch(page.row("N1"), /Sent to the hub/);
+});
+
+// The row of round 2 said that the approval of round 1 was sent, and had no button.
+for (const [when, move] of [["the page's own record still stands", async (h, next) => { h.write(next); await until("live.js to drop it", () => h.live()?.answers?.length === 0); }], ["live.js still lists it", async (h, next) => { await h.stop(); h.write(next); }]]) test(`the row of a walkthrough's next round has its button while ${when}`, async t => {
+  const at = n => state({ items: [item("N1", { status: "walk", phases: 4, walkthrough: `N1-w${n}`, reviewedDiff: `a${n}`, reviewHead: "d4e5f6a" })], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } }), h = await hub(t, at(1));
+  roundOf(h, 1, 2);
+  await until("the round to take an approval", () => h.live()?.walkReady?.length);
+  const page = await openPage(h, "dashboard.html");
+  await page.click("N1");
+  assert.deepStrictEqual(h.feedback().map(a => [a.kind, a.round, a.diff]), [["walk", "N1-w1", "a1"]]);
+  assert.match(page.row("N1"), /Sent to the hub: Approve · open the PR/);
+  await move(h, at(2));
+  await page.cycle();
+  assert.match(page.row("N1"), /N1-w2[^\n]*data-opt="0"/);
   assert.doesNotMatch(page.row("N1"), /Sent to the hub/);
 });
 
