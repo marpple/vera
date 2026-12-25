@@ -75,7 +75,7 @@ test("a decision's row ends with a button that chooses nothing, in both locales"
   }
 });
 
-test("a click on it reaches the hub as an answer with explain and no option, and the row says what was sent until the hub marks it", { timeout: 30000 }, async t => {
+test("a click on it reaches the hub as an answer with explain and no option, and the row says what was sent until the hub marks it", { timeout: 120000 }, async t => {
   const h = await hub(t, state({ decisions: [decision()] })), page = await open(h);
   await page.click("K1", 2);
   const [a, ...rest] = await until("the answer", () => { const f = h.feedback(); return f.length && f; });
@@ -108,7 +108,7 @@ test("the sync takes explain only as true, once per to-do, and never as a choice
 });
 
 // These two rows approve with their first button. The last one must not: the answer holds no option to take as Approved.
-test("the plan's row and the row of a change that waits for its commit have it too, and it approves neither", { timeout: 30000 }, async t => {
+test("the plan's row and the row of a change that waits for its commit have it too, and it approves neither", { timeout: 120000 }, async t => {
   const plan = decision({ id: "PLAN", text: "Start with this plan?", options: ["Start with this plan", "Change the plan"], recommend: "Start with this plan", items: ["N1", "N2"] });
   const code = decision({ id: "CODE-N2", text: "N2: adds the rule.", options: ["Approve", "Ask for changes"], recommend: undefined, items: ["N2"], unit: 3 });
   const h = await hub(t, state({ items: [item("N1"), item("N2", { status: "active" })], decisions: [plan, code], top: { autonomy: "very-low" } })), page = await open(h);

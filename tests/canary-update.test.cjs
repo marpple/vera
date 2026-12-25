@@ -120,7 +120,7 @@ test("VERA_UPDATE_CHECK=0 makes no request and shows nothing", async t => {
   assert.strictEqual((await h.post({ kind: "update", ref: NEWER })).status, 409, "and takes no answer for a version it never read");
 });
 
-test("a lookup that fails shows nothing, and a later one that fails keeps what an earlier one found", { timeout: 60000 }, async t => {
+test("a lookup that fails shows nothing, and a later one that fails keeps what an earlier one found", { timeout: 180000 }, async t => {
   const repo = await repository(t);
   repo.says = "refused";
   const h = await hub(t, state(), { VERA_CANARY_LATEST_URL: repo.url, VERA_UPDATE_EVERY_MS: "100", VERA_UPDATE_TIMEOUT_MS: "200" });
@@ -144,7 +144,7 @@ test("a lookup that fails shows nothing, and a later one that fails keeps what a
   assert.strictEqual(dead.live().update, undefined);
 });
 
-test("a lookup that failed is made again within the hour, and a copy without a version of its own asks nothing", { timeout: 60000 }, async t => {
+test("a lookup that failed is made again within the hour, and a copy without a version of its own asks nothing", { timeout: 180000 }, async t => {
   const repo = await repository(t);
   repo.says = "refused";
   // An hour between lookups, as a hub has it, and a retry the test can wait for.

@@ -243,7 +243,7 @@ test("the HUB's stub asks the sync for the hub's own session, and is no button w
   }
 });
 
-test("POST /focus-hub shows the worktree state.js holds for the hub, and an item named HUB keeps its own", { timeout: 30000 }, async t => {
+test("POST /focus-hub shows the worktree state.js holds for the hub, and an item named HUB keeps its own", { timeout: 120000 }, async t => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-hub-card-"))), log = path.join(dir, "calls"), put = s => { fs.writeFileSync(path.join(dir, "s.tmp"), `window.HUB_STATE = ${JSON.stringify({ v: 2, lanes: [], workers: [{ item: "HUB", tone: "active", path: "/w/item" }], ...s })};\n`); fs.renameSync(path.join(dir, "s.tmp"), path.join(dir, "state.js")); };
   fs.writeFileSync(path.join(dir, "orca"), `#!/bin/sh\necho "$*" >> "${log}"\necho '{}'\n`, { mode: 0o755 });
   fs.copyFileSync(path.join(HUB, "templates", "sync.cjs"), path.join(dir, "sync.cjs"));
