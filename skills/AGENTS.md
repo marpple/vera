@@ -98,7 +98,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 
 ### Testing Requirements
 
-Run `node --test` from the repo root. The tests that read these files are listed in `tests/AGENTS.md`; most quote sentences, so a reworded sentence needs its test changed in the same pull request.
+Run `node tools/test-changed.cjs` from the repo root before you push; CI runs the whole suite. The tests that read these files are listed in `tests/AGENTS.md`; most quote sentences, so a reworded sentence needs its test changed in the same pull request.
 
 ### Common Patterns
 
