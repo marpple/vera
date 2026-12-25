@@ -342,7 +342,7 @@ test("a row names its item's work in short and under it what happens now: the hu
   assert.deepEqual(await said([{ ...item("N1", "active"), title: undefined, ext: "x" }]), [row("", "At it")], "no title: one line, and ext is for a review");
   assert.deepEqual(await said([], {}, "en", [worker("N9", "support")]), [row("", "At it")], "a worker without its item");
   const of = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).join();
-  assert.deepEqual(["overflow", "white-space", "text-overflow"].map(p => of(".wn-what", p)), ["hidden", "nowrap", "ellipsis"], "one line, cut with an ellipsis");
+  assert.deepEqual(["overflow", "white-space", "text-overflow", "overflow-wrap"].map(p => of(".wn-what", p)), ["", "", "", "anywhere"], "the whole title, on as many lines as it takes, and never cut");
   assert.equal(of(".wn-say", "grid-column"), "2", "under the title, not under the dot");
 });
 

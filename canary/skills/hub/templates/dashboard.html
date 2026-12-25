@@ -50,7 +50,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .wn-id[data-fail] { padding-bottom: 48px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
 .wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .4rem; } .wn-say { grid-column: 2; } .wn-tool { grid-column: 2; }
 /* the item's title on one line, and under it what happens now */
-.wn-what { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .wn-what + .wn-say { font-size: 13px; color: var(--text-2); }
+.wn-what { min-width: 0; overflow-wrap: anywhere; } .wn-what + .wn-say { font-size: 13px; color: var(--text-2); }
 .wn-row.t-idle .wn-say { color: var(--text-2); } .wn-row.t-bad .wn-say { color: var(--bad); font-weight: 600; } .wn-row.t-bad .wn-dot { background: var(--bad); }
 /* the trunk comes down from the card in the hub's tone, and each branch leaves it at a right angle: grey, yellow to a worker at work, red to one at a prompt */
 .tree { --in: 26px; margin-top: calc(-1 * var(--gap)); padding-left: var(--in); } .tree .wn-h { position: relative; padding: 13px 0 9px; margin: 0; }
