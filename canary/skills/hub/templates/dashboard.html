@@ -176,11 +176,14 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .docs svg { width: 13px; height: 13px; fill: none; stroke: var(--clay); stroke-width: 2.4; } .docs:hover, .docs[aria-expanded="true"] { border-color: var(--clay); }
 .docs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); background: var(--soft); border: 1px solid var(--clay); }
 .docs-list > * { border: solid var(--line); border-width: 0 1px 1px 0; color: var(--text); padding: 9px 13px; font-size: 13px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; } .docs-list a:hover { color: var(--clay); }
-/* overall progress: checkpoints reached over 8 per PR; merged in green, as on the cards, and reached but not merged in yellow, as in the checkpoint table */
-.prog { height: 11px; margin: 10px 3px 0; background: #3a3617; display: flex; transform: skew(-22deg); mask: repeating-linear-gradient(90deg,#000 0 11px,transparent 11px 13px); }
+/* overall progress: checkpoints reached over 8 per PR; merged in green, as on the cards, and reached but not merged in yellow, as in the checkpoint table.
+   It is the bar code on the ticket's lower edge, lit as far as the work went: three rows of bars of their own widths and steps, one over the other, so that no stretch of it looks like the next.
+   It lies over the notch that ends the perforation, so the ticket shows only the half of the notch that is cut into its own edge. */
+:root { --bars: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 5px), repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 7px), repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 11px); }
+.prog { position: relative; z-index: 1; height: 16px; background: #33352f; display: flex; mask: var(--bars); }
 .prog-done { background: var(--good); }
 .prog-move { background: var(--clay); }
-.mprog { display: flex; height: 7px; margin: 0 4px 3px; background: #3a3617; transform: skew(-28deg); mask: repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 12px); }
+.mprog { display: flex; height: 6px; background: #33352f; mask: var(--bars); }
 .mini { position: fixed; z-index: 5; top: 0; left: 0; right: 0; background: var(--card); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); }
 .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
 .mini > .line { display: flex; align-items: center; gap: 14px; height: 58px; max-width: 1200px; margin: 0 auto; padding-right: 20px; }
@@ -340,6 +343,31 @@ main { padding-bottom: 84px; }
 @keyframes i-nudge { 0%, 28%, 100% { transform: none; } 40% { transform: translateY(-2px); } 52% { transform: none; } }
 @keyframes i-cell { 0% { transform: none; } 16.6% { transform: translate(6px, 0); } 33.3% { transform: translate(12px, 0); } 50% { transform: translate(12px, 7px); } 66.6% { transform: translate(6px, 7px); } 83.3% { transform: translate(0, 7px); } }
 @keyframes i-turn { to { transform: rotate(360deg); } }
+/* The drawings on the ticket of an empty to-do list beside the cup (ARTS, in the script): each as light as it, with one part in the page's yellow,
+   and each moves on its own, slowly and in a loop. A bath steams as the cup does. Who asked for less motion sees each one standing still. */
+.art .a-dj .hi, .art .a-pil .hi, .art .a-bird .hi { animation: none; }
+/* a record that is scratched back and forth, and the fader that follows it */
+.a-dj .mv { transform-origin: 29px 29px; animation: art-scratch 3s ease-in-out infinite; } .art .a-dj .kn { animation: art-fade 3s ease-in-out infinite; }
+@keyframes art-scratch { 22% { transform: rotate(170deg); } 32% { transform: rotate(110deg); } 42% { transform: rotate(190deg); } 52% { transform: rotate(130deg); } to { transform: rotate(360deg); } }
+@keyframes art-fade { 0%, 100% { transform: translateX(-7px); } 22%, 42% { transform: translateX(7px); } 32%, 52% { transform: translateX(-3px); } }
+/* pilates: the body and the legs open and close about the hip */
+.a-pil .up, .a-pil .mv { transform-origin: 30px 53px; animation: art-up 3.2s ease-in-out infinite alternate; } .a-pil .mv { animation-name: art-leg; }
+@keyframes art-up { from { transform: rotate(-22deg); } to { transform: rotate(4deg); } } @keyframes art-leg { from { transform: rotate(20deg); } to { transform: rotate(-4deg); } }
+/* running: a leg and an arm swing against the other two, and the air passes */
+.a-run .l1, .a-run .l2 { transform-origin: 30px 36px; } .a-run .r1, .a-run .r2 { transform-origin: 34px 22px; }
+.a-run .l1, .a-run .r2 { transform: rotate(-30deg); } .a-run .l2, .a-run .r1 { transform: rotate(30deg); }
+.a-run :is(.l1, .l2, .r1, .r2) { animation: art-swing .52s ease-in-out infinite alternate; } .a-run .l2, .a-run .r1 { animation-delay: -.52s; }
+@keyframes art-swing { from { transform: rotate(-38deg); } to { transform: rotate(38deg); } }
+.a-run .bob { animation: art-bob .26s ease-in-out infinite alternate; } @keyframes art-bob { to { transform: translateY(-1.6px); } }
+.art .a-run .hi { animation: art-wind 1.3s linear infinite; } .art .a-run .hi:nth-of-type(3) { animation-delay: -.45s; } .art .a-run .hi:nth-of-type(4) { animation-delay: -.9s; }
+@keyframes art-wind { 0% { transform: translateX(9px); opacity: 0; } 35% { opacity: 1; } 100% { transform: translateX(-7px); opacity: 0; } }
+/* a cat: its tail sways, and an ear twitches now and then */
+.art .a-cat .hi { transform-origin: 45px 56px; animation: art-tail 2.6s ease-in-out infinite alternate; } @keyframes art-tail { from { transform: rotate(-16deg); } to { transform: rotate(12deg); } }
+.a-cat .ear { transform-origin: 38px 18px; animation: art-ear 4s ease-in-out infinite; } @keyframes art-ear { 87% { transform: rotate(14deg); } 92% { transform: rotate(-4deg); } 0%, 82%, 100% { transform: none; } }
+/* a parrot: its swing sways, it nods twice to that, and its crest rises and falls */
+.a-bird .sw { transform-origin: 32px -2px; animation: art-sway 2.4s ease-in-out infinite alternate; } @keyframes art-sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.a-bird .bd { transform-origin: 33px 45px; animation: art-nod 1.2s ease-in-out infinite alternate; } @keyframes art-nod { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+.a-bird .cr { transform-origin: 33px 10px; animation: art-crest 2.4s ease-in-out infinite; } @keyframes art-crest { 0%, 100% { transform: scale(.8, .55); } 50% { transform: scale(1.1, 1.15); } }
 /* The question of a to-do: its controls take the colours of the card they stand on, and the options are the lettered rows of one list. */
 ol.todo li { --ink: var(--text); --mute: var(--text-3); --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; font-weight: 400; }
 ol.todo li:first-child { --ink: var(--bg); --mute: #55574f; --edge: #a3a49b; --field: #fffffa; --hover: #1011100f; }
@@ -582,6 +610,25 @@ button.lv-h { cursor: pointer; } button.lv-h:hover, button.lv-h:focus-visible { 
 let BAR = false; // the one-line bar is showing: a redraw then draws it in place, so it does not slide in again
 const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
 let lastBeat = "";
+// The drawing on the ticket of an empty to-do list: one of ARTS, any of them first. The next one comes each time that ticket comes (the page
+// opens, the last to-do is done) and, while it stays, with the first redraw after ART_MS.
+const ART_MS = 60000, ARTS = [
+  `<path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/>`,
+  `<g class="a-dj"><circle cx="29" cy="29" r="19"/><circle cx="29" cy="29" r="3.5"/><g class="mv"><path class="hi" d="M29 18a11 11 0 0 1 11 11"/><path class="hi" d="M29 40a11 11 0 0 1-11-11"/></g><circle cx="56" cy="9" r="2.5"/><path d="M56 12v6L45 31"/><path d="M12 58h40"/><path class="hi kn" d="M32 54v8"/></g>`,
+  `<g class="a-pil"><path d="M6 59h52"/><g class="up"><path d="M30 53L21 38"/><circle cx="18" cy="32.5" r="4.5"/><path d="M22 40l15-4"/></g><g class="mv"><path d="M30 53L50 39"/><path class="hi" d="M57.1 36.5a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 1 1 7.2 0z"/></g></g>`,
+  `<g class="a-bath"><path d="M8 59h48"/><path d="M6 39h52"/><path d="M10 39v7a10 10 0 0 0 10 10h24a10 10 0 0 0 10-10v-7"/><path class="hi" d="M37 31q-3-4 0-8"/><path class="hi" d="M44.5 31q-3-4 0-8"/><path class="hi" d="M52 31q-3-4 0-8"/><path d="M18 56v3"/><path d="M46 56v3"/><circle cx="20" cy="28" r="6.5"/><rect x="13.5" y="15.5" width="13" height="5.5" rx="1.5"/><path d="M25 33.5q5 1 6 5.5"/></g>`,
+  `<g class="a-run"><path d="M8 59h46"/><path class="hi" d="M6 24h9"/><path class="hi" d="M3 34h11"/><path class="hi" d="M8 44h8"/><g class="bob"><circle cx="37" cy="12.5" r="5"/><path d="M35 19l-5 17"/><path class="l1" d="M30 36l3 10-4 10"/><path class="l2" d="M30 36l3 10-4 10"/><path class="r1" d="M34 22l-1 8 6 4"/><path class="r2" d="M34 22l-1 8 6 4"/></g></g>`,
+  `<g class="a-cat"><path d="M8 59h48"/><circle cx="32" cy="25" r="10"/><path d="M23.3 20L22.5 9.5l6.1 6.1"/><path class="ear" d="M40.7 20l.8-10.5-6.1 6.1"/><path d="M26.5 25q1.5-2 3 0"/><path d="M34.5 25q1.5-2 3 0"/><path d="M26 33c-4 5-7 12-7 19v7"/><path d="M38 33c4 5 7 12 7 19v7"/><path d="M29 48v11"/><path d="M35 48v11"/><path class="hi" d="M45 56q9 1 9-8 0-4-3-4"/></g>`,
+  `<g class="a-bird"><g class="sw"><path d="M14 46V-2"/><path d="M50 46V-2"/><path d="M10 46h44"/><path d="M31 45l-5 13"/><path d="M35 45l-3 13"/><g class="bd"><path d="M33 10c5 0 8 4 8 9 3 5 3 11 1 16-1 4-3 7-5 10h-7c-4-5-6-11-6-18 0-9 4-17 9-17z"/><circle cx="36.5" cy="17" r=".9"/><path d="M29 27c5 3 7 9 4 15"/><path class="hi" d="M41 16q7 0 6 7-3 1-5-2"/><g class="cr"><path class="hi" d="M30.5 10.5q-3-3-2-7"/><path class="hi" d="M33 9.5q-1-4 1-7.5"/><path class="hi" d="M35.5 10q1-4 4-6"/></g></g></g></g>`
+];
+let artN = Math.floor(Math.random() * ARTS.length), artT = 0, artOn = false;
+// The drawing of this redraw: the next one when the ticket comes, or stood for ART_MS.
+function art(none) {
+  const now = Date.now();
+  if (none && (!artOn || now - artT >= ART_MS)) { artN = (artN + 1) % ARTS.length; artT = now; }
+  artOn = none;
+  return ARTS[artN];
+}
 const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
 /* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
    Arguments arrive already escaped. A new language is one more table with the same keys. */
@@ -1449,10 +1496,11 @@ function render() {
   const decided = hubDec.length
     ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
+  const drawing = art(!todoN);
   const asks = todoN
     ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li>${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small></span>`}<div class="request-body"><div class="q">${t.text}${t.links ? ` · ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
-    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
+    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true">${drawing}</svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
 
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
   const was = seen();

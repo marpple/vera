@@ -223,7 +223,7 @@ test("with no session to trust the card shows what state.js holds, with no durat
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
-  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" (id="agents"|aria-label="Work flow")[\s\S]*?<\/section>/g, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, ""); // the header's line is the experiment header-now
+  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" (id="agents"|aria-label="Work flow")[\s\S]*?<\/section>/g, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, "").replace(/(<svg class="art"[^>]*>).*?<\/svg>/, "$1</svg>"); // the header's line is the experiment header-now, and the drawing on the empty ticket the experiment idle-art
   assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list, the track and the flow, as the page without this experiment");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>3 working · 2 waiting<\/span><\/p><div class="wn-row /);
   assert.match(before, banner);
