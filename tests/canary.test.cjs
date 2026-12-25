@@ -562,7 +562,8 @@ const idle = { state: "idle", at: before(1) }, works = { state: "working", at: b
 const unread = last => ({ hub: { count: 1, items: { N1: { last } } } });
 const ci = (ci, o) => ({ prs: { N1: { pr: 7, state: "OPEN", at: before(0), ci, pending: 1, ...o } } });
 // [what, the item, its worker in live.js, the row's dot, the card's ping when it is another, more of live.js]
-const CASES = [
+// Made anew for each use: a case holds times counted back from now, and a row drawn a minute after them says another age.
+const cases = () => [
   ["running", {}, works, "run"], ["the same step for 40 minutes", {}, { ...works, at: before(40) }, "run"], ["no checkpoint yet", { phases: 0 }, works, "run"],
   ["an open ask", { askId: "msg_1" }, idle, "wait"], ["an ask the hub has not read", {}, idle, "wait", "wait", unread({ type: "ask" })],
   ["working inside an open ask", { askId: "msg_1" }, works, "wait"], ["working inside an ask the hub has not read", {}, works, "wait", "wait", unread({ type: "question" })],
@@ -577,7 +578,8 @@ const drawCase = ([, item, worker, , , live], lang) => drawPage(quiet({ lang, wo
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Rows", status: "active", phases: 5, ...item }] }] }), { at: before(0), workers: worker ? { N1: worker } : {}, prs: {}, ...live });
 
 both("the dot of a worker's row on the dashboard says whether it runs, waits for a result, or stands still", async () => {
-  for (const lang of ["ko", "en"]) for (const c of CASES) {
+  for (const lang of ["ko", "en"]) for (const k of cases().keys()) {
+    const c = cases()[k];
     const html = await drawCase(c, lang), text = MOVES[lang][c[3]];
     assert.equal((html.match(/<div class="wn-row t-\w+(?: on)?">.*?(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
     if (c[0].startsWith("stopped")) assert.match(html, lang === "en" ? /<span class="wn-age">Worker stopped 14 min</ : /<span class="wn-age">작업자 멈춤 14분</);
@@ -595,7 +597,8 @@ both("the dot of a worker's row on the dashboard says whether it runs, waits for
 
 const railOf = html => html.match(/<div class="rail" aria-hidden="true"[^>]*>(.*?)<\/div>/)[1].replace(/<span>[^<]*<\/span>/g, ""); // without the names of the steps, which Canary shows under the pointer
 both("the reached checkpoint of a card on the dashboard pings while the item moves, and a merged row ends in a check mark", async () => {
-  for (const c of CASES) {
+  for (const k of cases().keys()) {
+    const c = cases()[k];
     const n = c[1].phases ?? 5, ping = c[4] ?? (c[3] === "rest" ? "" : c[3]);
     assert.equal(railOf(await drawCase(c, "en")), Array.from({ length: 8 }, (_, k) => `<i class="${[k < n && "on", k === Math.max(n, 1) - 1 && ping].filter(Boolean).join(" ")}"></i>`).join(""), c[0]);
   }
