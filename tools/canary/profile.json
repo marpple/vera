@@ -1,4 +1,4 @@
 {
   "version": "0.1.15",
-  "features": ["to-top", "hub-watch", "update-notice", "close-on-approve", "question-card", "explain-option", "sent-ticket", "header-now", "worker-actions"]
+  "features": ["to-top", "hub-watch", "update-notice", "close-on-approve", "question-card", "explain-option", "sent-ticket", "header-now", "worker-actions", "rm-default"]
 }
