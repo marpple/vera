@@ -10,21 +10,18 @@ permissions:
 
 jobs:
   test:
-    # The Linux jobs keep the names the main ruleset requires, test (18) and test (26); the macOS job is
-    # test (macos-latest, 26) and is not required.
-    name: test (${{ matrix.os == 'ubuntu-latest' && matrix.node || format('{0}, {1}', matrix.os, matrix.node) }})
+    # The main ruleset requires the macOS jobs, test (macos, 22) and test (macos, 26): the developers work on macOS.
+    # The Linux jobs, test (linux, 22) and test (linux, 26), report and are not required. A job's name is the context
+    # the ruleset names, so a change here needs the same change in .github/rulesets/main.json and in the GitHub settings.
+    name: test (${{ matrix.os == 'macos-latest' && 'macos' || 'linux' }}, ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # os must stay a key of the matrix: then the macOS entry below is a job of its own, and is not
-        # merged into the Linux Node 26 job.
-        os: [ubuntu-latest]
-        # The oldest Node the README allows, and the newest LTS line.
-        node: ["18", "26"]
-        include:
-          - os: macos-latest
-            node: "26"
+        os: [macos-latest, ubuntu-latest]
+        # The oldest release line Node.js still maintains, which is the oldest the README allows (MIN_NODE in
+        # skills/hub/scripts/preflight.cjs says when it moves), and the newest LTS line.
+        node: ["22", "26"]
     steps:
       - uses: actions/checkout@v7
         with:

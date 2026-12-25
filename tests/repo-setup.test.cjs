@@ -56,8 +56,11 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   assert.strictEqual(checks.strict_required_status_checks_policy, true);
   const agents = read("AGENTS.md");
   const ci = read(".github/workflows/ci.yml");
-  const nodes = [...ci.match(/node: \[([^\]]+)\]/)[1].matchAll(/"(\d+)"/g)].map((m) => `test (${m[1]})`);
-  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), [...nodes, "sandbox"], "the required checks are the CI matrix jobs and sandbox");
+  // A job's name is the context: the macOS jobs are the required ones, and the Linux jobs run and report.
+  assert.ok(ci.includes("name: test (${{ matrix.os == 'macos-latest' && 'macos' || 'linux' }}, ${{ matrix.node }})"), "ci.yml names a job by its system and its Node");
+  assert.match(ci, /^        os: \[macos-latest, ubuntu-latest\]$/m, "ci.yml runs on macOS and on Linux");
+  const nodes = [...ci.match(/node: \[([^\]]+)\]/)[1].matchAll(/"(\d+)"/g)].map((m) => `test (macos, ${m[1]})`);
+  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), [...nodes, "sandbox"], "the required checks are the macOS jobs of the CI matrix and sandbox");
   for (const name of [...nodes, "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
 });
 
@@ -100,9 +103,9 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "so a change pushed after the run needs a new run", "A passing `node --test` is not this step.",
     "Without access to the sandbox repo, a contributor says so in that part, and a maintainer runs the hub and fills it in."])
     assert.ok(check.includes(needle), `AGENTS.md, "Check", does not say: ${needle}`);
-  assert.ok(agents.includes("with `test (18)`, `test (26)`, and `sandbox` green"), "AGENTS.md does not merge on the sandbox check");
+  assert.ok(agents.includes("with `test (macos, 22)`, `test (macos, 26)`, and `sandbox` green"), "AGENTS.md does not merge on the sandbox check");
   const contributing = read("CONTRIBUTING.md");
-  assert.ok(contributing.includes("| 4. Pull request | Open it with the template filled | The `test (18)`, `test (26)`, and `sandbox` checks pass |"));
+  assert.ok(contributing.includes("| 4. Pull request | Open it with the template filled | The `test (macos, 22)`, `test (macos, 26)`, and `sandbox` checks pass |"));
   assert.ok(contributing.includes("The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in."));
   const guide = read("tests/AGENTS.md");
   const section = guide.slice(guide.indexOf("### Trying a change in a real hub"));

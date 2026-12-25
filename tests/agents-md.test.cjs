@@ -30,10 +30,36 @@ test("AGENTS.md names the check command and the Node versions CI uses", () => {
   const nodes = [...matrix[1].matchAll(/"(\d+)"/g)].map(m => m[1]);
   assert.ok(nodes.length >= 2, "ci.yml runs the oldest allowed Node and a current one");
   for (const n of nodes) assert.ok(agents.includes(`Node ${n}`), `AGENTS.md says CI runs Node ${n}`);
-  // The oldest Node in CI is the one README.md promises and preflight.cjs enforces.
-  const oldest = String(Math.min(...nodes.map(Number)));
-  assert.ok(fs.readFileSync(path.join(root, "README.md"), "utf8").includes(`\`node\` ${oldest} or newer`), `README.md allows node ${oldest} or newer`);
-  assert.ok(fs.readFileSync(path.join(root, "skills", "hub", "scripts", "preflight.cjs"), "utf8").includes(`major >= ${oldest}`), `preflight.cjs refuses a node older than ${oldest}`);
+});
+
+// The oldest Node is written once, as MIN_NODE in preflight.cjs, with the rule that moves it. These are the places that
+// repeat it: when the number moves, this test fails until each of them follows. The two checks a merge needs are named
+// after CI's versions; tests/repo-setup.test.cjs and tests/readme.test.cjs hold those names.
+test("every place that names the oldest supported Node names the one preflight.cjs enforces", () => {
+  const read = (...rel) => fs.readFileSync(path.join(root, ...rel), "utf8");
+  const preflight = read("skills", "hub", "scripts", "preflight.cjs");
+  const [, min] = preflight.match(/^const MIN_NODE = (\d+);$/m) || [];
+  assert.ok(min, "preflight.cjs holds the oldest Node as MIN_NODE");
+  assert.ok(preflight.includes("if (major >= MIN_NODE) found.node = process.version;"), "preflight.cjs refuses a node older than MIN_NODE");
+  assert.ok(preflight.includes("https://github.com/nodejs/Release"), "preflight.cjs says where the number comes from");
+  const nodes = [...read(".github", "workflows", "ci.yml").match(/node: \[([^\]]+)\]/)[1].matchAll(/"(\d+)"/g)].map(m => Number(m[1]));
+  assert.strictEqual(Math.min(...nodes), Number(min), "the oldest Node of ci.yml is MIN_NODE");
+  const newest = Math.max(...nodes);
+  const places = [
+    ["README.md", `- \`node\` ${min} or newer`],
+    ["AGENTS.md", `each with Node ${min} (the oldest \`README.md\` allows) and Node ${newest}`],
+    ["CONTRIBUTING.md", `each with Node ${min} and Node ${newest}`],
+    ["skills/AGENTS.md", `run on Node ${min}, the oldest the preflight allows.`],
+    ["skills/AGENTS.md", `- Node ${min} or newer, \`git\``],
+    ["tests/AGENTS.md", `Every test must pass on Node ${min} and on Node ${newest}, on macOS`],
+    ["tests/AGENTS.md", `- Node ${min} or newer and \`git\``],
+    [".github/AGENTS.md", `each with Node ${min} and ${newest}`],
+  ];
+  for (const [file, says] of places) assert.ok(read(...file.split("/")).includes(says), `${file} does not say: ${says}`);
+  // No guide still names an older line as one a script or a test runs on.
+  for (const file of new Set(places.map(p => p[0]))) {
+    for (const m of read(...file.split("/")).matchAll(/\bNode (\d+)\b|`node` (\d+) or newer/g)) assert.ok(Number(m[1] || m[2]) >= Number(min), `${file} names Node ${m[1] || m[2]}, older than ${min}`);
+  }
 });
 
 // The directory guides: skills/AGENTS.md and tests/AGENTS.md describe every file in their folder.

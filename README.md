@@ -38,7 +38,7 @@ For one small PR all of it is overhead, which is why the hub offers to do that w
 - One place to run workers: the [Orca](https://orca.dev) app with its `orca` CLI and its `orchestration` skill, or the [Claude desktop app](https://claude.ai/download) (Code tab)
 - `git` 2.38 or newer
 - `gh`, logged in to an account with access to your repo; its other accounts and hosts do not matter
-- `node` 18 or newer
+- `node` 22 or newer
 
 The skill installs nothing. It checks these itself before a hub starts, with one command you can also run in your repo's folder:
 
@@ -292,7 +292,7 @@ An install made with `npx skills` has no marketplace: run `npx skills remove hub
 For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes.
 
 1. Open a pull request that changes only the version, in both places that hold it: `version` in `.claude-plugin/plugin.json`, and `skills/hub/VERSION`, which a hub compares with `main` to tell its user that a newer version is out. Title it `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
-2. Before you merge it, run a real hub from the release branch in the sandbox repo and write it up under `### Sandbox run` in its body, with each pull request since the last release whose own run was put off and what this run reached of it (see [CONTRIBUTING.md](CONTRIBUTING.md)). Merge it once `test (18)`, `test (26)`, and `sandbox` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
+2. Before you merge it, run a real hub from the release branch in the sandbox repo and write it up under `### Sandbox run` in its body, with each pull request since the last release whose own run was put off and what this run reached of it (see [CONTRIBUTING.md](CONTRIBUTING.md)). Merge it once `test (macos, 22)`, `test (macos, 26)`, and `sandbox` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
 
    ```sh
    gh release create vX.Y.Z --target <full hash of the merge commit> --title "X.Y.Z" --generate-notes
