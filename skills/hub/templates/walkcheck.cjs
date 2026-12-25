@@ -106,6 +106,14 @@ for (const s of refs) {
 // A test names the spec lines it proves: one id, or a list of ids. The page counts a spec line that no test names as untested.
 const isId = x => typeof x === "string" || typeof x === "number";
 arr(D.tests).forEach((t, i) => { if (isObj(t) && t.spec !== undefined && t.spec !== null && !isId(t.spec) && !(Array.isArray(t.spec) && t.spec.every(isId))) problems.push(`tests[${i}]: spec ${JSON.stringify(t.spec)} — write one spec id ("C3") or a list of ids (["C3", "P1"]), and leave spec out when the test proves no spec line`); });
+// The page ties an injection to a test by name: the whole name, or its start up to a space (secPromise in walkthrough.html).
+const names = arr(D.tests).filter(isObj).map(t => t.test).filter(n => typeof n === "string");
+const isTest = r => typeof r === "string" && !!r.trim() && names.some(n => n === r || (n.startsWith(r) && /^\s/.test(n.slice(r.length))));
+arr(D.injections).forEach((e, i) => {
+  if (!isObj(e) || e.red === undefined || e.red === null) return;
+  if (!Array.isArray(e.red)) problems.push(`injections[${i}].red: not a list`);
+  else for (const r of e.red) if (!isTest(r)) problems.push(`injections[${i}]: red ${JSON.stringify(r)} is no test of this round: write the name as it stands in tests, whole or cut before a space, or add that test to tests`);
+});
 // Two steps of the flow with one name at one line are one step written twice.
 arr(D.flow).forEach((f, i) => { const j = arr(D.flow).findIndex(g => isObj(f) && isObj(g) && f.title && f.file && g.title === f.title && g.file === f.file && Number(g.line) === Number(f.line)); if (j >= 0 && j < i) problems.push(`flow[${i}]: the same title at the same line as flow[${j}] (${f.file}:${f.line}): leave one out, or say what differs`); });
 

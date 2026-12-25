@@ -278,6 +278,11 @@ const L10N = {
     broke: "망가뜨린 것",
     untriedS: "코드를 일부러 망가뜨려 보지 않았습니다. 잘못을 정말 잡아내는지는 확인되지 않았습니다.",
     untriedL: "망가뜨려 보지 않음",
+    unnamedS: "이 회차에서 코드를 일부러 망가뜨려 보았지만, 이 시험이 실패했다는 기록이 없습니다. 잘못을 정말 잡아내는지는 확인되지 않았습니다.",
+    unnamedL: "실패한 기록 없음",
+    looseH: "위 시험과 연결되지 않은 망가뜨리기",
+    wentRed: "실패한 시험",
+    strayRed: "함께 실패했지만 이 회차에 없는 시험",
     thTest: "시험",
     brokenOk: "망가뜨려 확인함",
     otherT: "약속에 연결되지 않은 시험",
@@ -304,6 +309,7 @@ const L10N = {
     lineNo: n => `${n}행`,
     because: "이유",
     notChosen: "택하지 않은 안",
+    ruleL: "따른 규칙",
     uni: "한 줄로 보기",
     two: "나란히 보기",
     cmd: "실행한 명령 보기",
@@ -403,6 +409,11 @@ const L10N = {
     broke: "Broken",
     untriedS: "Nobody broke the code on purpose, so whether this catches a mistake is not proven.",
     untriedL: "never broken",
+    unnamedS: "The code was broken on purpose in this round, but no injection names this test, so whether it catches a mistake is not proven.",
+    unnamedL: "no break recorded",
+    looseH: "Breaks tied to no test above",
+    wentRed: "Went red",
+    strayRed: "Also went red, no test of this round",
     thTest: "Test",
     brokenOk: "proven by breaking",
     otherT: "Tests of no spec line",
@@ -429,6 +440,7 @@ const L10N = {
     lineNo: n => `line ${n}`,
     because: "Why",
     notChosen: "Not chosen",
+    ruleL: "Rule",
     uni: "Unified",
     two: "Side by side",
     cmd: "Show the commands",
@@ -690,11 +702,15 @@ function secPromise() {
   const v = D.verify || {}, p = D.purpose || {}, spec = arr(p.spec), tests = arr(D.tests), names = [...new Set(tests.map(t => t.test))], inj = arr(D.injections), lanes = arr(S && S.lanes).filter(l => arr(l.items).length);
   // An injection names the tests that went red. A worker often writes the start of a long test name: that counts when the name goes on after a space.
   const cut = (r, n) => typeof r === "string" && !!r.trim() && typeof n === "string" && n.startsWith(r) && /^\s/.test(n.slice(r.length)), by = n => inj.filter(i => arr(i.red).some(r => r === n || cut(r, n))), red = n => tests.some(t => t.test === n && t.red);
-  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(i => say(i.broke)).join("<br>") || T.untriedS}</dd></dl></details></li>`; };
+  // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
+  const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
+  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
   const row = (cls, n, title, id, text, ts) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}</div><span></span></li>`;
   const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
   const one = s => { const ts = specTests(s); return row(ts.length ? "yes" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
   const rows = spec.filter(s => specTests(s).length).map(one).concat(others.length ? [row("yes", others.length, T.otherT, "", "", others)] : []), none = bare().map(one);
+  // An injection whose names are no test's is still what the worker broke: it stands on its own, with the names as written.
+  const loose = inj.filter(i => !names.some(n => by(n).includes(i))).map(i => { const reds = [].concat(i.red ?? []); return `<li>${stub("–")}<div class="in"><p class="tt">${say(i.broke)}</p>${reds.length ? `<dl class="kv"><dt>${T.wentRed}</dt><dd>${reds.map(esc).join("<br>")}</dd></dl>` : ""}</div><span></span></li>`; });
   const tile = (a, b, label) => `<div class="${a < b ? "part" : ""}"><b>${a}<i>/${b}</i></b><span>${label}</span></div>`, n = names.length;
   const notHere = arr(p.notHere).map(x => { const i = allItems().find(y => y.id === x.item), href = i && walkHref(i.walkthrough); return `<li>${stub(x.item)}<div class="in"><p>${say(x.what)}</p></div><div class="end">${href ? `<a href="${href}">${T.walkLink}</a>` : ""}</div></li>`; }).join("");
   const where = lanes.map(l => `<p class="h">${esc(l.name)}</p><div class="chips">${arr(l.items).map(i => {
@@ -704,6 +720,7 @@ function secPromise() {
   return `${spec.length || n ? `<div class="stats">${tile(spec.length - bare().length, spec.length, T.stat[0])}${tile(names.filter(red).length, n, T.stat[1])}${tile(names.filter(x => by(x).length).length, n, T.stat[2])}</div>` : ""}
 ${rows.length ? list(rows, 10) : none.length ? "" : `<div class="calm">${T.none}</div>`}
 ${none.length ? `<p class="h">${T.noTestHd}<small>${T.noTestHs(none.length)}</small></p>${list(none, 4)}` : ""}
+${loose.length ? `<p class="h">${T.looseH}</p>${list(loose, 4)}` : ""}
 ${v.summary ? `<p class="h">${T.verifyH}</p><ul class="rows"><li class="yes">${stub("✓", T.passed)}<div class="in"><p class="tt">${esc(v.summary)}</p>${v.command ? `<details><summary>${T.cmd}</summary><p class="mono" style="white-space:pre-wrap">${esc(v.command)}</p></details>` : ""}</div><span></span></li></ul>` : ""}
 ${notHere || where ? fold("＋", T.scopeH(arr(p.notHere).length), `${notHere ? `<ul class="rows">${notHere}</ul>` : ""}${where ? `<div class="calm">${where}</div>` : ""}`) : ""}`;
 }
@@ -714,8 +731,9 @@ const edgeHost = e => arr(D.flow).findIndex(f => arr(e.steps).some(s => s.file =
 const hostOf = i => { const e = D.edges[i], k = Number(e.step) - 1; return Number.isInteger(k) && arr(D.flow)[k] ? k : edgeHost(e); };
 const chapterOf = (path, line) => chapters().findIndex(c => c.parts.some(p => p.file === path && line >= p.from && line <= p.to));
 const toCh = (path, line) => { const c = chapterOf(path, Number(line)); return c >= 0 ? `<small>${T.toCh(c + 1)}</small>` : ""; };
-const edgeCard = i => { const e = D.edges[i], s = edgeAt(e); return `<button class="ifc${at?.e === i ? " on" : ""}" data-e="${i}"><small>${T.ifL}</small><b>${sayIn(e.name)}</b><span>${arr(e.steps).map(x => sayIn(x.title)).join("<br>")}</span></button>`; };
-const edgeRow = i => { const e = D.edges[i], s = edgeAt(e); return `<li class="fi eg${at?.e === i ? " open" : ""}"><button class="chh" data-e="${i}"><span class="stub word">${T.exc}</span><span class="in"><span class="tt">${sayIn(e.name)}</span><span class="d">${arr(e.steps).map(x => sayIn(x.title)).join("<br>")}</span></span><span class="end">${toCh(s.file, s.line) || place(s.file, s.line)}</span></button></li>`; };
+const edgeSteps = e => arr(e.steps).map(x => `${sayIn(x.title)} ${place(x.file, x.line)}`).join("<br>");
+const edgeCard = i => { const e = D.edges[i]; return `<button class="ifc${at?.e === i ? " on" : ""}" data-e="${i}"><small>${T.ifL}</small><b>${sayIn(e.name)}</b><span>${edgeSteps(e)}</span></button>`; };
+const edgeRow = i => { const e = D.edges[i], s = edgeAt(e); return `<li class="fi eg${at?.e === i ? " open" : ""}"><button class="chh" data-e="${i}"><span class="stub word">${T.exc}</span><span class="in"><span class="tt">${sayIn(e.name)}</span><span class="d">${edgeSteps(e)}</span></span><span class="end">${toCh(s.file, s.line)}</span></button></li>`; };
 const mapKey = () => `<div class="key">${["new", "changed", "existing"].filter(s => arr(D.map?.nodes).some(n => n.state === s)).map(s => `<span><i class="${s[0]}"></i>${T.map[s]}</span>`).join("")}</div>`;
 const relations = () => { const m = D.map || {}, by = Object.fromEntries(arr(m.nodes).map(n => [n.id, n])); return arr(m.links).length ? fold("＋", T.relH(arr(m.nodes).length), `<div class="calm"><ul class="rel">${arr(m.links).map(l => `<li><b class="${esc(by[l.from]?.state)}">${say(by[l.from]?.label ?? "")}</b><i><span>${say(l.label ?? "")}</span></i><b class="${esc(by[l.to]?.state)}">${say(by[l.to]?.label ?? "")}</b></li>`).join("")}</ul>${mapKey()}</div>`) : ""; };
 function secFlow() {
@@ -751,9 +769,15 @@ function fileItem(f, told) {
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : T.diffMode) : null;
   return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${codeHtml(rowsOf(f.path), f.path)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
+// The rule a decision follows: a file this PR changed opens on this page, any other file of the repo on GitHub as it stood under the change.
+function ruleRef(rule) {
+  const at = fileIndex(rule), file = /^(?!.*\.\.)[\w.-]+(?:\/[\w.-]+)*\.\w+$/.test(rule);
+  if (at >= 0) return `<a class="mono" href="#4:${at}:0">${esc(rule)}</a>`;
+  return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${esc(rule)}</a>` : say(rule);
+}
 function secGuide() {
   const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
-  return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><p class="tt">${say(d.decision)}</p><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}</dl></div><span></span></li>`).join("")}</ul>` : ""}
+  return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><p class="tt">${say(d.decision)}</p><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></div><span></span></li>`).join("")}</ul>` : ""}
 ${data.length ? `<p class="h">${T.dataH}</p><ul class="rows">${data.map(d => `<li>${stub(d.table)}<div class="in"><p class="tt">${d.column ? `${esc(d.column)} ` : ""}${say(d.stores)}</p>${d.safe ? `<p>${T.safe}${say(d.safe)}</p>` : ""}</div><span></span></li>`).join("")}</ul>` : ""}
 ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</small></p><ol class="rows">${cs.map((c, k) => chapter(c, k, cs, k === o)).join("")}</ol>` : ""}
 <div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div><ul class="rows">${files.map(f => fileItem(f, told(f))).join("")}</ul>`;
