@@ -56,11 +56,11 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   assert.strictEqual(checks.strict_required_status_checks_policy, true);
   const agents = read("AGENTS.md");
   const ci = read(".github/workflows/ci.yml");
-  // A job's name is the context: the macOS jobs are the required ones, and the Linux jobs run and report.
-  assert.ok(ci.includes("name: test (${{ matrix.os == 'macos-latest' && 'macos' || 'linux' }}, ${{ matrix.node }})"), "ci.yml names a job by its system and its Node");
-  assert.match(ci, /^        os: \[macos-latest, ubuntu-latest\]$/m, "ci.yml runs on macOS and on Linux");
+  // A job's name is the context. The suite runs on macOS alone, and each of its jobs is required.
+  assert.ok(ci.includes("name: test (macos, ${{ matrix.node }})\n    runs-on: macos-latest\n"), "ci.yml runs on macOS and names a job by its Node");
+  assert.doesNotMatch(ci, /ubuntu|windows/, "ci.yml runs on no other system");
   const nodes = [...ci.match(/node: \[([^\]]+)\]/)[1].matchAll(/"(\d+)"/g)].map((m) => `test (macos, ${m[1]})`);
-  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), [...nodes, "sandbox"], "the required checks are the macOS jobs of the CI matrix and sandbox");
+  assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), [...nodes, "sandbox"], "the required checks are the jobs of the CI matrix and sandbox");
   for (const name of [...nodes, "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
 });
 

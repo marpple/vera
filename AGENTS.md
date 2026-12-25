@@ -10,7 +10,7 @@ Vera ships the hub skill for Claude Code and Codex as the stable plugin and a se
 
 ## Check
 
-- Run `node --test` from the repo root before you push. CI runs the same command on macOS and on Linux, each with Node 22 (the oldest `README.md` allows) and Node 26, and there is no build step. The macOS checks are the required ones, because the developers work on macOS; the Linux checks, `test (linux, 22)` and `test (linux, 26)`, report but are not required.
+- Run `node --test` from the repo root before you push. CI runs the same command on macOS, where the developers work, with Node 22 (the oldest `README.md` allows) and Node 26, and there is no build step. Both checks are required, and no check runs on Linux.
 - The oldest Node Vera supports is the oldest release line Node.js still maintains, and CI's other version is the newest LTS line. `MIN_NODE` in `skills/hub/scripts/preflight.cjs` holds the number and says when it moves; `tests/agents-md.test.cjs` fails until every place that repeats it follows.
 - Many tests read the instruction text itself (`tests/skill-text.test.cjs`, `tests/readme.test.cjs`). When you reword a sentence a test quotes, change the test in the same commit and say why in the PR.
 - `tests/size-budget.test.cjs` holds a ceiling for the bytes of `skills/hub/SKILL.md` and of the largest reference, for the characters of the longest line, and for the number of lines over 1,500 characters in them. A pull request that adds text there moves it to a reference, puts a new sentence in a paragraph or bullet of its own in place of the end of a long line, or raises the number in the same pull request with the reason under `## What`. It is a ceiling and not a ratchet: a pull request that only cuts never edits a number.

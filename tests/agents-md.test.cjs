@@ -47,13 +47,13 @@ test("every place that names the oldest supported Node names the one preflight.c
   const newest = Math.max(...nodes);
   const places = [
     ["README.md", `- \`node\` ${min} or newer`],
-    ["AGENTS.md", `each with Node ${min} (the oldest \`README.md\` allows) and Node ${newest}`],
-    ["CONTRIBUTING.md", `each with Node ${min} and Node ${newest}`],
+    ["AGENTS.md", `with Node ${min} (the oldest \`README.md\` allows) and Node ${newest}`],
+    ["CONTRIBUTING.md", `on macOS with Node ${min} and Node ${newest}`],
     ["skills/AGENTS.md", `run on Node ${min}, the oldest the preflight allows.`],
     ["skills/AGENTS.md", `- Node ${min} or newer, \`git\``],
     ["tests/AGENTS.md", `Every test must pass on Node ${min} and on Node ${newest}, on macOS`],
     ["tests/AGENTS.md", `- Node ${min} or newer and \`git\``],
-    [".github/AGENTS.md", `each with Node ${min} and ${newest}`],
+    [".github/AGENTS.md", `on macOS with Node ${min} and ${newest}`],
   ];
   for (const [file, says] of places) assert.ok(read(...file.split("/")).includes(says), `${file} does not say: ${says}`);
   // No guide still names an older line as one a script or a test runs on.
