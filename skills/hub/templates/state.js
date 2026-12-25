@@ -92,7 +92,7 @@ window.HUB_STATE = {
       //   for it: it tells you, after a compaction too, whether a click on the button came after your message.
       // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reply (the text of an answer you are about to send there, until it went out), reviewRound, reviewHead (head sent
       //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
-      //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.
+      //   overruled (["finding — why"]), pendingRebase (a rebase command kept back by a review, a walkthrough, or a `hold`: merging.md, "A held rebase"), branch, head.
       { id: "N1", title: "Add the notification settings table", status: "ready", phases: 7, done: "The table that stores each user's night notification choice is added and 4 tests pass.", base: "main", risk: ["migration"],
         branch: "feat/notify-n1-table", pr: 41, prUrl: "https://github.com/acme/app/pull/41", head: "d4e5f6a",
         reviewRound: 1, reviewHead: "d4e5f6a", reviewedDiff: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", walkDiff: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", ext: "The hub merges it when you approve",
