@@ -46,7 +46,7 @@ const run = (...args) => spawnSync(process.execPath, [script, ...args], { encodi
 
 // Checks out `branch`, made at `from` when it is new, writes the files, commits them, and returns the commit.
 // The branch of a repo with no commit yet is the one `git init -b` named, and there is nothing to check out.
-function commit(repo, branch, from, files) {
+function commit(repo, branch, from, files, date) {
   if (from) git(repo, "checkout", "-q", "-b", branch, from);
   else if (spawnSync("git", ["-C", repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { env }).status === 0) git(repo, "checkout", "-q", branch);
   for (const [name, text] of Object.entries(files)) {
@@ -54,7 +54,7 @@ function commit(repo, branch, from, files) {
     fs.writeFileSync(path.join(repo, name), text);
   }
   git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", `${branch}: ${Object.keys(files).join(", ")}`);
+  execFileSync("git", ["commit", "-q", "-m", `${branch}: ${Object.keys(files).join(", ")}`], { cwd: repo, env: date ? { ...env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : env });
   return git(repo, "rev-parse", "HEAD");
 }
 
@@ -343,4 +343,21 @@ test("a head the base already holds is measured from where it left the base's ow
   git(repo, "branch", "-f", "main", m0);
   [X1, X2].forEach((head, i) => record(dir, "X", i + 1, head));
   assert.deepStrictEqual(later(JSON.parse(run("--json", "--repo", repo, dir).stdout)).X, ["rebase", 0, 1], "against the local main it would hold what main gained since");
+});
+
+test("a child that merged a later head of its parent in is measured from that head, whatever the commits' dates say", (t) => {
+  const repo = temp(t, "stacked");
+  git(repo, "init", "-q", "-b", "main");
+  const m0 = commit(repo, "main", null, { "a.txt": "a\n" });
+  const P1 = commit(repo, "p", m0, { "src/p.js": "p1\n" });
+  const C1 = commit(repo, "c", P1, { "src/c.js": "c1\n" });
+  const P2 = commit(repo, "p", null, { "src/p.js": "p1\np2\n" }, "2000-01-01T00:00:00Z");   // a clock that ran behind: older than P1 by its date
+  git(repo, "checkout", "-q", "c");
+  git(repo, "merge", "-q", "--no-edit", "p");                                                 // a merge where the protocol asks for a rebase
+  const C2 = git(repo, "rev-parse", "HEAD");
+  const dir = hub(temp(t, "stacked-hub"), [["P", 1, changes(CODE)], ["P", 2, PASS], ["C", 1, PASS], ["C", 2, PASS]]);
+  for (const [id, heads] of Object.entries({ P: [P1, P2], C: [C1, C2] })) heads.forEach((head, i) => record(dir, id, i + 1, head));
+  const out = JSON.parse(run("--json", "--repo", repo, dir).stdout).hubs[0];
+  assert.deepStrictEqual(Object.fromEntries(out.items.map((i) => [i.id, [i.rounds[1].moved, i.rounds[1].differs, i.rounds[1].patch]])),
+    { C: ["commits", 0, 1], P: ["commits", 1, 2] }, "C's own line and not the line P2 added, which the first-parent line and the dates both miss");
 });

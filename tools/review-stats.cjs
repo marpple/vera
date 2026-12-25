@@ -219,7 +219,8 @@ function explain(items, dir, git, base) {
       if (on === head) on = null;
     }
     // A parent's head counts only above that commit: one the head reaches some other way was squashed into the base.
-    const below = on ? (git("rev-list", head, `^${on}`) || "").split("\n").slice(1) : [];
+    // In the order of the history and not of the commits' dates, so the nearest of a parent's heads comes first.
+    const below = on ? (git("rev-list", "--topo-order", head, `^${on}`) || "").split("\n").slice(1) : [];
     on = below.find((sha) => reviewedFor.has(sha) && !reviewedFor.get(sha).has(id) && under(on, sha)) || on;
     for (const [walkHead, walkBase] of bases) {
       const named = git.commit(walkHead) === head && git.commit(walkBase);
