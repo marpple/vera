@@ -83,8 +83,8 @@ if (mode !== "silent") {
 }
 `;
 
-// The checks of one commit as `gh pr view --json statusCheckRollup` gives them: every run of a check, not only its newest.
-const T1 = "2026-12-21T06:54:18Z", T2 = "2026-12-21T06:59:33Z", NONE = "0001-01-01T00:00:00Z"; // gh's time for a run that never started
+// The checks of one commit as `gh pr view --json statusCheckRollup` gives them: every run of a check, also one that a newer run replaced.
+const T1 = "2026-12-21T06:54:18Z", T2 = "2026-12-21T06:59:33Z", T3 = "2026-12-21T07:14:02Z", NONE = "0001-01-01T00:00:00Z"; // gh's time for a run that never started
 const checkRun = (workflowName, name, conclusion, startedAt, more) => ({ __typename: "CheckRun", workflowName, name, status: "COMPLETED", conclusion, startedAt, completedAt: startedAt, ...more });
 const openRun = (workflowName, name, status, startedAt) => checkRun(workflowName, name, "", startedAt, { status, completedAt: NONE });
 // A job "ci / test" of a workflow run, both named in its link: one that still runs has no conclusion.
@@ -101,14 +101,18 @@ const ROLLUPS = {
   "two checks": { rollup: [checkRun("ci", "test (18)", "FAILURE", T1), checkRun("ci", "test (26)", "SUCCESS", T2)], pass: ["ci / test (26)"], fail: ["ci / test (18)"] },
   "two workflows with a job of one name": { rollup: [checkRun("release", "build", "FAILURE", T1), checkRun("ci", "build", "SUCCESS", T2)], pass: ["ci / build"], fail: ["release / build"] },
   // A push run and a pull_request run of one workflow often start in the same second, and the rollup does not name the event.
-  "passed and failed, started together": { rollup: [checkRun("ci", "lint", "FAILURE", T1), checkRun("ci", "lint", "SUCCESS", T1)], fail: ["ci / lint"] },
-  "cancelled and running, started together": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), openRun("ci", "lint", "IN_PROGRESS", T1)], fail: ["ci / lint"] },
-  "passed and running, started together": { rollup: [openRun("ci", "lint", "IN_PROGRESS", T1), checkRun("ci", "lint", "SUCCESS", T1)], open: ["ci / lint"] },
+  "passed and failed, started together": { rollup: [checkRun("ci", "lint", "FAILURE", T1), checkRun("ci", "lint", "SUCCESS", T1)], pass: ["ci / lint"], fail: ["ci / lint"] },
+  "cancelled and running, started together": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), openRun("ci", "lint", "IN_PROGRESS", T1)], fail: ["ci / lint"], open: ["ci / lint"] },
+  "passed and running, started together": { rollup: [openRun("ci", "lint", "IN_PROGRESS", T1), checkRun("ci", "lint", "SUCCESS", T1)], pass: ["ci / lint"], open: ["ci / lint"] },
   "two jobs of one run, one failed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T2)], pass: ["ci / test"], fail: ["ci / test"] },
   "two jobs of one run, one still running": { rollup: [jobOf("111/job/1", "", T1), jobOf("111/job/2", "SUCCESS", T2)], pass: ["ci / test"], open: ["ci / test"] },
   "a run that failed, then a newer run that passed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("222/job/3", "SUCCESS", T2)], pass: ["ci / test"] },
   "a run with one of two jobs failed, then a newer run with both passed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T1), jobOf("222/job/3", "SUCCESS", T2), jobOf("222/job/4", "SUCCESS", T2)], pass: ["ci / test", "ci / test"] },
-  "two runs whose newest jobs started together, one with an older job that failed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T2), jobOf("222/job/3", "SUCCESS", T2)], pass: ["ci / test"], fail: ["ci / test"] },
+  // A run replaces another only when all its jobs started later: a late job of the older run hides nothing of the newer one, nor the other way round.
+  "a run that failed between the two jobs of an older run that passed": { rollup: [jobOf("111/job/1", "SUCCESS", T1), jobOf("222/job/3", "FAILURE", T2), jobOf("111/job/2", "SUCCESS", T3)], pass: ["ci / test", "ci / test"], fail: ["ci / test"] },
+  "a run that still runs, started between the two jobs of an older run that passed": { rollup: [jobOf("111/job/1", "SUCCESS", T1), jobOf("222/job/3", "", T2), jobOf("111/job/2", "SUCCESS", T3)], pass: ["ci / test", "ci / test"], open: ["ci / test"] },
+  "a run with one of two jobs failed, and a newer run that passed before the other started": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("222/job/3", "SUCCESS", T2), jobOf("111/job/2", "SUCCESS", T3)], pass: ["ci / test", "ci / test"], fail: ["ci / test"] },
+  "a run whose second job started with a newer run, its first one failed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T2), jobOf("222/job/3", "SUCCESS", T2)], pass: ["ci / test", "ci / test"], fail: ["ci / test"] },
   "commit statuses": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), { __typename: "StatusContext", context: "deploy", state: "SUCCESS", startedAt: T1 }, { __typename: "StatusContext", context: "preview", state: "ERROR", startedAt: T1 }], pass: ["ci / lint", "deploy"], fail: ["preview"] },
   "a commit status still pending": { rollup: [{ __typename: "StatusContext", context: "deploy", state: "PENDING", startedAt: T1 }], open: ["deploy"] }
 };

@@ -155,14 +155,17 @@ test("a conflict with the base names the files", t => {
   refused(h.run(), /conflicts with origin\/main in: app\.js$/);
 });
 
-// `git merge-tree` reads these: without renames, a file that the pull request moved and main changed is a conflict, and
-// merge.directoryRenames says whether a file that main adds to a folder the pull request moved is one.
-test("git's rename settings change no answer, for a clean pull request and for a conflicting one", t => {
+// `git merge-tree` reads these: without renames, a file that the pull request moved and main changed is a conflict,
+// merge.directoryRenames says whether a file that main adds to a folder the pull request moved is one, and with a union merge, as the
+// default or by an attributes file of the user, no line is.
+test("git's merge settings change no answer, for a clean pull request and for conflicting ones", t => {
   const long = (name, n) => Array.from({ length: 30 }, (_, i) => `${name} ${i}${i === n ? " changed" : ""}\n`).join("");
   const settings = [["diff.renames", "false"], ["merge.renames", "false"], ["merge.directoryRenames", "false"], ["merge.directoryRenames", "true"],
-    ["merge.directoryRenames", "conflict"], ["diff.renameLimit", "1"], ["merge.renameLimit", "1"]], wrong = [];
-  for (const [main, re] of [[{ "lib/one.txt": long("one", 3), "lib/two.txt": long("two", 3) }, /^ok: /], [{ "lib/three.txt": "three\n" }, /^refused: [0-9a-f]{40} conflicts with origin\/main in: docs\/three\.txt$/m]]) {
-    const h = setup(t);
+    ["merge.directoryRenames", "conflict"], ["diff.renameLimit", "1"], ["merge.renameLimit", "1"], ["merge.default", "union"], ["core.attributesFile", "union"]], wrong = [];
+  for (const [main, re] of [[{ "lib/one.txt": long("one", 3), "lib/two.txt": long("two", 3) }, /^ok: /], [{ "lib/three.txt": "three\n" }, /^refused: [0-9a-f]{40} conflicts with origin\/main in: docs\/three\.txt$/m],
+    [{ "lib/one.txt": long("one", 15).replace("changed", "changed too") }, /^refused: [0-9a-f]{40} conflicts with origin\/main in: docs\/one\.md$/m]]) {
+    const h = setup(t), union = path.join(h.root, "attributes");
+    fs.writeFileSync(union, "* merge=union\n");
     for (const d of [path.join(h.origin, "lib"), path.join(h.wt, "docs")]) fs.mkdirSync(d);
     for (const name of ["one", "two"]) h.commit(h.origin, `lib/${name}.txt`, long(name));
     git(h.wt, "pull", "-q", "--rebase", "origin", "main");
@@ -174,7 +177,7 @@ test("git's rename settings change no answer, for a clean pull request and for a
     const plain = h.run().out;
     assert.match(plain, re);
     for (const [key, value] of settings) {
-      git(h.wt, "config", key, value); // the repo's own config, which wins over the user's
+      git(h.wt, "config", key, key === "core.attributesFile" ? union : value); // the repo's own config, which wins over the user's
       const { out } = h.run();
       if (out !== plain) wrong.push(`${key}=${value}: ${out.trim()}, not ${plain.trim()}`);
       git(h.wt, "config", "--unset", key);
@@ -199,7 +202,7 @@ test("a failed, cancelled, or running check refuses, and a pull request with no 
 
 // Three scripts read the rollup, and sync.cjs, copied into the hub folder, cannot share code with the other two. Every case is
 // asked in both orders: GitHub's order says nothing about which run is newer.
-test("a check counts by its newest run, and mergecheck.cjs, checkswait.cjs, and both channels' sync.cjs agree on it", async t => {
+test("every entry of a check counts but those of a run that a newer one replaced, and mergecheck.cjs, checkswait.cjs, and both channels' sync.cjs agree on it", async t => {
   const h = setup(t), cases = Object.entries(ROLLUPS).flatMap(([name, c]) => [{ ...c, name }, { ...c, name: `${name} (reversed)`, rollup: [...c.rollup].reverse() }]);
   const want = c => ({ pass: c.pass || [], fail: c.fail || [], open: c.open || [] }), wrong = [];
   const same = (who, c, got, exp) => { if (JSON.stringify(got) !== JSON.stringify(exp)) wrong.push(`${who}, ${c.name}: ${JSON.stringify(got)}, not ${JSON.stringify(exp)}`); };
@@ -245,16 +248,21 @@ test("a base or branch on GitHub that differs from state.js refuses, and so does
   assert.deepStrictEqual(refused(h.run()).lines, ["refused: #41 is MERGED on GitHub, not open"]);
 });
 
-// Such a clone fetches one branch: neither `git fetch origin` nor `git fetch origin <branch>` makes origin/<branch> of another one.
-test("a clone that fetches one branch gets the item's branch and its base too, and reads both anew in each run", t => {
+// A clone that fetches one branch: neither `git fetch origin` nor `git fetch origin <branch>` makes origin/<branch> of another one.
+// And one that leaves a branch out: `git fetch origin` never moves that one's origin/<branch>.
+test("a clone that does not fetch every branch gets the item's branch and its base too, and reads both anew in each run", t => {
   const h = setup(t), clones = [["--single-branch"], ["--single-branch", "-b", "feature"], ["--depth", "1"]].map((how, i) => {
     const dir = path.join(h.root, `narrow-${i}`);
     git(h.root, "clone", "-q", ...how, `file://${h.origin}`, dir);
     return [how.join(" "), () => h.run(h.hub, "N1", dir)];
   });
+  const less = path.join(h.root, "less");
+  git(h.root, "clone", "-q", h.origin, less);
+  git(less, "config", "--add", "remote.origin.fetch", "^refs/heads/main");
+  clones.push(["^refs/heads/main", () => h.run(h.hub, "N1", less)]);
   for (const [how, run] of clones) { const r = run(); assert.match(r.out, new RegExp(`^ok: N1 \\(#41\\) at ${h.first}: `), `${how}: ${r.out}`); }
   h.commit(h.origin, "app.js", "const a = 9;\nmodule.exports = a;\n");
-  for (const [, run] of clones) refused(run(), /conflicts with origin\/main in: app\.js$/);
+  for (const [how, run] of clones) { const r = run(); assert.match(r.out, /^refused: .* conflicts with origin\/main in: app\.js$/m, `${how}: ${r.out}`); }
 });
 
 test("a walkDiff that differs from the hash refuses when no later round records the change, and is a note when one does", t => {
