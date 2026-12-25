@@ -1224,9 +1224,9 @@ const optionsOf = d => {
 // The plan an answer to PLAN is about, as the plan message tells it: how many workers run at a time, and in each lane every
 // item in its order with its outcome and what it waits for. The same words as the dashboard's planOf.
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
-// What a page showed of a to-do, as a short hash: of a decision its text, and with PLAN the plan; of a merge its head, its PR, its round and
+// What a page showed of a to-do, as a short hash: of a decision its text and options, and with PLAN the plan; of a merge its head, its PR, its round and
 // what it sets off (ext); of a blocked item the reason (ext). The same words as the two pages' shownHash.
-const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
 const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
@@ -1256,7 +1256,7 @@ function staleWhy(s, a, t) {
   if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
   // One stored before the pages sent the hash has none, and is read as it was.
-  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text changed" : "the item's ext, which the page showed, changed";
+  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text or options changed" : "the item's ext, which the page showed, changed";
   return "";
 }
 const marked = (id, how) => fs.existsSync(path.join(ANSWERS, `${id}.${how}`));

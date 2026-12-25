@@ -669,7 +669,7 @@ for (const [what, moved] of [["the head", { head: "9999999", reviewedDiff: "0f1e
     page.parts.composer.querySelector("[role=alert]").textContent = "";
     const said = await page.submit();
     assert.deepStrictEqual(merges(h), [], when);
-    assert.match(said, /^Nothing was sent: [^\n]*changed after this window opened/, when);
+    assert.match(said, /^Nothing was sent: this merge changed or no longer waits for your approval\./, when);
   };
   page.ask("merge");
   assert.match(page.parts.composer.innerHTML, /#41<[^\n]*Merging sets off nothing\./);
@@ -703,7 +703,7 @@ test("a merge approved on the walkthrough page names the head and the pull reque
 const say = (id, text) => page => page.send(id, text), press = id => page => page.click(id);
 for (const [what, id, reply, shows, next, typed] of [["what the merge sets off", "N1", press("N1"), /Merging starts the production deploy\./, asking({ ext: DEPLOY })], ["the pull request", "N1", press("N1"), /pull\/42|#42/, asking({ pr: 42 })], ["the round", "N1", press("N1"), /N1-w2/, asking({ walkthrough: "N1-w2" })],
   ["the reason", "N3", say("N3", "Yes, drop it"), /The customer table is in the way: drop it\?/, asking({}, TABLE), "Yes, drop it"], ["the question", "K1", press("K1"), /Which limit for the admin API\?/, about({ text: ADMIN })],
-  ["the question and its options", "K1", say("K1", "Fifteen"), /Which limit for the admin API\?/, about({ text: ADMIN, options: ["Fifty"] }), "Fifteen"]]) test(`a row of the dashboard drawn before ${what} changed takes no answer to ${id}, and then shows what there is now`, async t => {
+  ["the question and its options", "K1", say("K1", "Fifteen"), /Which limit for the admin API\?/, about({ text: ADMIN, options: ["Fifty"] }), "Fifteen"], ["the options of the question", "K1", say("K1", "The first one"), /Fifty/, about({ options: ["Fifty", "Ten"] }), "The first one"]]) test(`a row of the dashboard drawn before ${what} changed takes no answer to ${id}, and then shows what there is now`, async t => {
   const h = await hub(t, asking()), page = await openPage(h, "dashboard.html");
   page.type(typed ? id : id === "K1" ? "N3" : "K1", typed || "Not sent yet");
   await page.cycle(next);
@@ -719,12 +719,12 @@ for (const [what, id, reply, shows, next, typed] of [["what the merge sets off",
 });
 
 const CONTROLS = [["K1", /data-opt="1"/], ["N1", /data-opt="0"/], ["N3", /<form class="say"/]];
-const OTHER_EXT = "the item's ext, which the page showed, changed", OTHER_TEXT = "the decision's text changed";
+const OTHER_EXT = "the item's ext, which the page showed, changed", OTHER_TEXT = "the decision's text or options changed";
 test("an unread answer to a decision, one to a blocked item, and a merge click go stale once their to-do says something else, and their rows ask again", async t => {
   const h = await hub(t, asking()), page = await openPage(h, "dashboard.html"), listed = () => h.feedback().map(a => [a.ref, a.stale]);
   await page.send("N3", "Yes, drop it");
   await page.click("N1");
-  await page.click("K1");
+  await page.send("K1", "The first one");
   for (const id of ["K1", "N1", "N3"]) assert.match(page.row(id), /Sent to the hub/);
   assert.deepStrictEqual(listed(), [["N3", undefined], ["N1", undefined], ["K1", undefined]]);
   await page.cycle(asking({}, INDEX, "The hub wrote something else."));
@@ -739,6 +739,8 @@ test("an unread answer to a decision, one to a blocked item, and a merge click g
   }
   h.write(asking({ ext: DEPLOY, head: "9999999" }, INDEX));
   assert.deepStrictEqual(listed(), [["N3", undefined], ["N1", "the PR head or the walkthrough round changed"], ["K1", undefined]], "back to what they answered, and the older words for a head that moved");
+  h.write(about({ options: ["Fifty", "Ten"] }));
+  assert.deepStrictEqual(listed()[2], ["K1", OTHER_TEXT], "the first one is another one now");
 });
 
 // The sync writes live.js every 15 seconds (here it ends, so that it writes none). Until then it lists the answer to what the to-do said before, and the new question had no button.
@@ -753,8 +755,8 @@ test("a to-do that says something new shows no earlier answer as sent, also befo
   for (const id of ["K1", "PLAN", "N1", "N3"]) assert.match(page.row(id), /Sent to the hub/);
   assert.match(dock(), /The merge approval was sent to the hub/);
   await h.stop();
-  await page.cycle(at(asking(), { options: ["Twenty", "Fifty"] }));
-  assert.match(page.row("K1"), /data-opt="1"[^\n]*Fifty/, "the option they chose is gone");
+  await page.cycle(at(asking(), { options: ["Ten", "Fifty"] }));
+  assert.match(page.row("K1"), /data-opt="1"[^\n]*Fifty/, "the same words with other options");
   await page.cycle(at(asking({ ext: DEPLOY }, TABLE), { text: ADMIN }));
   await round.cycle();
   assert.strictEqual(h.live().answers.length, 4, "live.js still lists them");
