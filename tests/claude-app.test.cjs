@@ -628,6 +628,14 @@ const bgEnd = (l, at, id, how) => {
   fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: at, toolUseResult: { message: `Successfully stopped task: ${id}`, task_id: id, task_type: "local_bash" }, message: { content: [{ type: "tool_result", tool_use_id: `toolu_stop_${id}`, content: `Successfully stopped task: ${id}` }] } }) + "\n");
 };
 const iso = msAgo => new Date(Date.now() - msAgo).toISOString();
+// Two of these ends the app writes only into a turn that runs: a queued_command attachment hands the notice to that turn, and
+// a task_status attachment comes with a compaction's summary. In the transcripts of one machine none of 1,136 and none of 43
+// came after a turn's end. Written after one, as this test did, the end left the worker with no task and no turn, and a wait
+// that read before the next line printed the stop of the turn before (#373). So a line that puts the worker in a turn comes first.
+const turnOf = {
+  queued: (l, at) => l.peer(at, "Go on with the next step."), // the hub's message starts the turn the task ends in
+  status: (l, at) => fs.appendFileSync(l.file, JSON.stringify({ type: "user", timestamp: at, isCompactSummary: true, message: { content: "This session is being continued from a previous conversation." } }) + "\n")
+};
 
 test("sync.cjs --wait prints no stop while a background task the worker started runs, and one after the turn that follows its end", async () => {
   for (const [kind, how] of [["bash", "prompt"], ["agent", "prompt"], ["moved", "prompt"], ["workflow", "prompt"], ["skill", "prompt"], ["bash", "queued"], ["agent", "status"], ["bash", "stop"], ["bash", "output"]]) {
@@ -639,7 +647,11 @@ test("sync.cjs --wait prints no stop while a background task the worker started 
       const w = l.start();
       const r1 = await within(800, w.exited);
       if (r1) assert.fail(`${kind}/${how}: --wait exited while the task ran: ${r1.out}`);
+      if (turnOf[how]) turnOf[how](l, iso(3000));
       bgEnd(l, iso(2000), "bgcheck1", how);
+      // From the task's end on the worker is in a turn, so a wait that reads before that turn's end prints nothing.
+      const r2 = await within(300, w.exited);
+      if (r2) assert.fail(`${kind}/${how}: --wait exited between the task's end and the end of the turn that follows: ${r2.out}`);
       const ended = iso(1000);
       l.add(ended, "The check passed, but I cannot push.", "end_turn");
       const r = await within(5000, w.exited);
