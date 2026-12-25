@@ -2,7 +2,7 @@
 
 ## What
 
-<!-- The change and the reason for it. Use a table when cases differ. Include the change record from docs/maintaining-channels.md#change-record. -->
+<!-- The change and the reason for it. Use a table when cases differ. Include the change record from docs/maintaining-channels.md#change-record; for a pull request that changes no file under skills/, hooks/ or canary/, one line of it is enough, and the two checklist lines about the sandbox may go. -->
 
 ## Issue
 
@@ -10,7 +10,7 @@
 
 ## Verification
 
-<!-- The commands you ran and what they printed. Example: `node --test` → tests 236, pass 236, fail 0 -->
+<!-- The commands you ran and what they printed. Example: `node tools/test-changed.cjs` → tests 236, pass 236, fail 0. The `test` check runs the whole suite. -->
 
 <!-- A release, a promotion, and a change to one of the five points in AGENTS.md, "Check", add this part, without the comment marks; the sandbox check reads it (tests/AGENTS.md, "Trying a change in a real hub"):
 ### Sandbox run
@@ -33,7 +33,7 @@ Run at release: <what the release's run has to reach>
 ## Checklist
 
 - [ ] This pull request has one concern.
-- [ ] I ran `node --test` from the repo root and every test passed.
+- [ ] I ran `node tools/test-changed.cjs` from the repo root and every test it picked passed.
 - [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo and `### Sandbox run` names that commit, or this is no release and no promotion and none of the five points in `AGENTS.md`, "Check", applies, so its run waits for the release.
 - [ ] Where the packaged Canary runtime changed, `### Canary sandbox run` records the separate preview run, or the run waits for the release the same way, or every changed Canary file is the root file this pull request also changes.
 - [ ] Where I reworded a sentence a test quotes, I changed the test here and said why above.
