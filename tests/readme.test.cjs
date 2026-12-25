@@ -342,7 +342,7 @@ test("README's High cell lists as refused only what a rule refuses, and names no
 
 test("README's High cell says Codex refuses only the prompts the rules turn into refusals", (t) => {
   const cell = highCell();
-  const CLAIM = "with refusals in place of its push and merge prompts";
+  const CLAIM = "with refusals in place of its push and merge prompts and for a push to the hub's base branch";
   assert.ok(cell.includes(CLAIM), `the High cell does not say "${CLAIM}": Medium's rm prompts are not refused at High`);
   const [medium, high] = writtenRules(t, "medium", "high");
   const asked = medium.codex.filter((r) => r.decision === "prompt"
@@ -351,6 +351,11 @@ test("README's High cell says Codex refuses only the prompts the rules turn into
   for (const { pattern } of asked) {
     assert.ok(high.codex.some((r) => r.decision === "forbidden" && JSON.stringify(r.pattern) === JSON.stringify(pattern)),
       `high does not refuse what medium asks about: ${JSON.stringify(pattern)}`);
+  }
+  // Medium names the base branch in no rule, and even allows the second form.
+  const [based] = writtenRules(t, "high develop");
+  for (const cmd of ["git push origin develop", "git push -u origin HEAD HEAD:develop"]) {
+    assert.ok(!codexForbids(high.codex, cmd) && codexForbids(based.codex, cmd), `the base branch changes nothing for ${cmd}`);
   }
   // No other words of the cell claim a refusal that neither this test nor the one above holds to a rule.
   const rest = cell.split("; ").filter((c) => !c.endsWith(" are refused")).join("; ").replace(CLAIM, "");

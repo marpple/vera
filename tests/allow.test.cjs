@@ -925,13 +925,52 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
       "c23563b31dba499808eaff3aee90fd78195fbaec1b97796261b227785866a4ce"], "the rules of high changed");
   });
 
+  // Each of these means itself in both rule languages and, inside a word, in a shell. The near name is what the base would
+  // also match if the character were read as part of a pattern, or were dropped.
+  for (const [base, near] of [["rel@2", "rel2"], ["a+b", "aab"], ["a=b", "ab"], ["a,b", "a"], ["a%b", "ab"], ["v1=2,3%4@5+6", "v1=2,3%4@556"]])
+    test(`${channel}: a base branch named ${base} is guarded as main is, and a branch near it is not`, async () => {
+      const l = written("high", base), { claude, codex } = rulesIn(l), denied = (cmd) => claude.deny.some((r) => matches(r, cmd));
+      for (const cmd of ["git push origin main", "git push origin HEAD:main", "git push -u origin HEAD HEAD:refs/heads/main", "git push origin :main", "git push origin --delete main"].map((c) => onBase(c, base))) {
+        assert.ok(denied(cmd), `Claude Code: ${cmd}`);
+        assert.strictEqual(decide(codex, cmd), "forbidden", cmd);
+        if (hasCodex) assert.strictEqual(await codexSays(l, cmd), "forbidden", `the real matcher: ${cmd}`);
+      }
+      for (const cmd of [`git push origin ${near}`, `git push origin HEAD:${near}`, `git push origin ${base}-fix`]) {
+        assert.ok(!denied(cmd), `Claude Code refuses ${cmd}`);
+        assert.strictEqual(decide(codex, cmd), null, cmd);
+        if (hasCodex) assert.strictEqual(await codexSays(l, cmd), null, `the real matcher: ${cmd}`);
+      }
+      // The shell passes the name on as it is, and git reads no + inside it as the + that forces a push.
+      const sh = (cmd) => spawnSync("sh", ["-c", cmd], { cwd: l.wt, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: path.join(l.root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" } });
+      const commit = "git -c user.name=t -c user.email=t@t commit -q --allow-empty -m";
+      assert.strictEqual(sh(`git init -q --bare ../r.git && git remote add origin ../r.git && ${commit} one && git push -q origin HEAD:refs/heads/${base}`).status, 0);
+      assert.match(sh("git ls-remote origin").stdout.split("\t")[1], new RegExp(`^refs/heads/${base.replace("+", "\\+")}\n$`));
+      sh(`${commit} two --amend`);
+      assert.match(sh(`git push origin HEAD:${base}`).stderr, /rejected/, "a push to the name was forced");
+      assert.strictEqual(sh(`git push -q origin +HEAD:${base}`).status, 0);
+      assert.strictEqual(l.run("remove", l.wt).code, 0);
+      assert.strictEqual(l.run("check", l.wt).code, 0);
+    });
+
+  test(`${channel}: a base branch given as origin/<name> or refs/heads/<name> is refused with a line that asks for the bare name`, () => {
+    const l = written("medium"), before = snapshot(l.wt);
+    for (const base of ["origin/develop", "refs/heads/develop", "refs/remotes/origin/develop", "origin/main"]) {
+      const r = l.run("write", l.wt, "high", base);
+      assert.strictEqual(r.code, 1, `${base}: ${r.out}`);
+      assert.ok(r.out.startsWith(`refused: the base branch name "${base}" starts with origin/ or refs/: pass the bare branch name, such as develop; nothing changed in `), r.out);
+      assert.deepStrictEqual(snapshot(l.wt), before, base);
+    }
+    assert.ok(rulesIn(written("high", "original/x")).claude.deny.includes("Bash(git push *:original/x)"));
+  });
+
   test(`${channel}: a base branch name that could change what a rule means is refused, and nothing is written`, () => {
     const fresh = lab(script), old = written("medium");
     // HEAD and origin are words of the pushes every worker uses.
-    for (const base of ["my branch", 'a"b', "a'b", "release/*", "$BASE", "", "a`b`", "a(b)", "a\\b", "a:b", "a\nb", "-u", "+x", "HEAD", "origin"]) for (const l of [fresh, old]) {
+    for (const base of ["my branch", 'a"b', "a'b", "release/*", "$BASE", "", "a`b`", "a(b)", "a\\b", "a:b", "a\nb", "-u", "+x", "=x", "@", "%1", ",x", "a{b,c}", "HEAD", "origin"]) for (const l of [fresh, old]) {
       const before = snapshot(l.wt), r = l.run("write", l.wt, "high", base);
       assert.strictEqual(r.code, 1, `${JSON.stringify(base)}: ${r.out}`);
-      assert.ok(r.out.startsWith(`refused: the base branch name ${JSON.stringify(base)} `), r.out);
+      assert.ok(r.out.startsWith(`refused: the base branch name ${JSON.stringify(base)} could change what a rule means: a name starts with a letter, a digit or _, `
+        + "holds nothing else but . / - @ + = , and %, and is not HEAD or origin; nothing changed in "), r.out);
       assert.deepStrictEqual(snapshot(l.wt), before, JSON.stringify(base));
     }
   });

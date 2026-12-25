@@ -223,7 +223,7 @@ test("a developer who chooses high is told once what it lets the hub and its wor
   assert.ok(readme.includes("and overrules a review finding that blocked twice unless it is severe (lost data, a security hole, a risk), which stops that PR. A worker asks the hub before a step that drops data, spends money, or changes secrets, and the hub asks you."));
   // The High refusals in the README hold for Claude Code workers; Codex workers differ, and the table says so.
   const high = readme.split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
-  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its push and merge prompts; a PR in another repo runs, and they follow their own approval settings for the rest"),
+  assert.ok(high.includes("Claude Code workers run every command and edit without a prompt;") && high.includes("Codex workers get Medium's list, with refusals in place of its push and merge prompts and for a push to the hub's base branch; a PR in another repo runs, and they follow their own approval settings for the rest"),
     "the README's High cell does not say Codex workers differ");
   assert.ok(readme.includes("When you choose High, the hub tells you once what it and its workers will do without asking, and what still stops."));
 });
@@ -295,7 +295,7 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
   assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main`, `master`, or the hub's base branch (`<hub base branch>`), a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), and each of these pushes as `git -C <path> push` too."),
     "rule 13 does not give the high case");
   assert.ok(rule.includes("Push, open the PR, and delete its body file with the forms above all the same: they are the forms the hub expects at every level."), "rule 13 lets a worker at high drop the listed forms");
-  assert.ok(rule.includes("As a Codex worker at high, what asks at medium is refused, a `gh pr create` that names a repo runs, and a command no rule names follows Codex's own approval settings."),
+  assert.ok(rule.includes("As a Codex worker at high, what asks at medium is refused, and so is a push to the hub's base branch; a `gh pr create` that names a repo runs, and a command no rule names follows Codex's own approval settings."),
     "rule 13 does not give the Codex case at high");
   // #181: high refuses no rm. A worker that started under the old rule may still meet a refusal until its rules are rewritten.
   const spec = read(path.join(refDir, "worker-spec.md"));
@@ -340,12 +340,13 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
     const doc = (name) => read(path.join(dir, "references", name)), allow = doc("allow-list.md");
     assert.ok(allow.includes("`node <this skill's folder>/scripts/allow.cjs write <worktree> <level> <baseBranch>`"), "the call form");
     for (const name of ["start.md", "claude-app.md"]) assert.ok(doc(name).includes("`allow.cjs write <its path> <level> <baseBranch>`"), name);
-    const para = allow.split("\n").find((l) => l.startsWith("**The base branch.**"));
-    assert.ok(para, "allow-list.md has no paragraph on the base branch");
-    for (const part of ["Pass `<baseBranch>` ([SKILL.md](../SKILL.md), \"Hub folder\") at every level and in every call, also where another file gives the command without it.",
+    for (const part of ["\n**The base branch.** Pass `<baseBranch>` ([SKILL.md](../SKILL.md), \"Hub folder\") at every level and in every call, also where another file gives the command without it.",
       "At `high`, a push to it is then refused in every form in which a push to `main` or `master` is, for a Claude Code and for a Codex worker; the other levels do not read it.",
       "The `wrote` line of `high` ends with the branches it refuses a push to: when `<baseBranch>` is not among them, run `write` again with it.",
-      "prints `refused:`, exits 1, and changes nothing"]) assert.ok(para.includes(part), `allow-list.md does not say: ${part}`);
+      "It is the bare branch name, never `origin/<baseBranch>` or `refs/heads/<baseBranch>`:",
+      "A name starts with a letter, a digit, or `_`, holds nothing else but `.`, `/`, `-`, `@`, `+`, `=`, `,`, and `%`, and is not `HEAD` or `origin`.",
+      "prints `refused:`, exits 1, and changes nothing"]) assert.ok(allow.includes(part), `allow-list.md does not say: ${part}`);
+    assert.match(allow, /\n- For a Codex worker, the allow rules of `medium`[^\n]* a push to `<baseBranch>`, which no rule of `medium` names, is refused too;/);
     assert.ok(allow.includes("a push to `main`, `master`, or `<baseBranch>` (`git push origin main`,"), "the list of refusals leaves the base branch out");
   });
 

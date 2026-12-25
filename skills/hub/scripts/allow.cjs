@@ -64,8 +64,10 @@ const HIGH = {
 const RULES = { medium: MEDIUM, high: HIGH };
 // A hub on another base branch than main or master: high refuses a push to that branch in the same forms. The name goes
 // into the rules as it is, so it may hold only characters that mean themselves in both rule languages and in a shell, and
-// is not a word of the pushes every worker uses.
-const isPlain = (b) => /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}._/-]*$/u.test(b) && !["HEAD", "origin"].includes(b);
+// is not a word of the pushes every worker uses. A + forces a push and an = or % expands only at the start of a word.
+const wrongName = (b) => (/^(origin|refs)\//.test(b) ? "starts with origin/ or refs/: pass the bare branch name, such as develop"
+  : !/^[\p{L}\p{N}_][\p{L}\p{M}\p{N}._/@+=,%-]*$/u.test(b) || ["HEAD", "origin"].includes(b) ? "could change what a rule means: a name starts with "
+    + "a letter, a digit or _, holds nothing else but . / - @ + = , and %, and is not HEAD or origin" : "");
 const claudeRules = (level, base) => (base ? { ...RULES[level], deny: [...RULES[level].deny, ...PUSHES.flatMap((p) => pushTo(p, base))] } : RULES[level]);
 const KEYS = ["allow", "ask", "deny"];
 // Codex prefix_rule syntax (developers.openai.com/codex/rules, measured on Codex CLI 0.166.0): a rule
@@ -297,7 +299,8 @@ function skipped(paths, f, owner, agent, json) {
 
 function write() {
   const base = level === "high" && given !== undefined && !["main", "master"].includes(given) ? given : undefined;
-  if (base !== undefined && !isPlain(base)) fail(1, `refused: the base branch name ${JSON.stringify(base)} could change what a rule means; nothing changed in ${wt}`);
+  const wrong = base === undefined ? "" : wrongName(base);
+  if (wrong) fail(1, `refused: the base branch name ${JSON.stringify(base)} ${wrong}; nothing changed in ${wt}`);
   remove();
   if (!LEVELS[level]) return;
   const rec = { level, claude: skipped(CLAUDE_PATHS, file, ignore, "Claude Code", true),
