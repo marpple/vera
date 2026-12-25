@@ -675,7 +675,7 @@ test("a release, a promotion, and a risky file renamed away, deleted, or in anot
 });
 
 test("every file on the always risky list exists and refuses the line, in its own channel only", () => {
-  assert.ok(RISKY.length >= 17, "the script names no list of files that are always risky");
+  assert.ok(RISKY.length >= 18, "the script names no list of files that are always risky");
   const r = pages();
   for (const file of RISKY.flatMap((entry) => [entry, `canary/${entry}`])) {
     assert.ok(fs.existsSync(path.join(__dirname, "..", file)), `${file} is on the list and does not exist`);
