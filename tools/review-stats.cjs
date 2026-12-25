@@ -2,7 +2,7 @@
 "use strict";
 // Counts the review rounds hub folders recorded, so a change to the review rules can be compared with the runs before it.
 //
-//   node tools/review-stats.cjs [--json] <folder>...
+//   node tools/review-stats.cjs [--json] [--repo <clone> [--base <ref>]] <folder>...
 //
 // <folder> is a hub folder (it holds reviews/), a folder of hub folders such as a repo's _hub, or both at once; a hub
 // folder named twice is read once. Only the saved verdicts are read, reviews/<id>-r<n>.md, in the form
@@ -25,8 +25,22 @@
 //   whatever came before the change. A gap under a minute is not counted, so a copied folder, which lost the times,
 //   prints no line.
 // --json prints the same numbers and each item's rounds. Exit 2: no folder, or a folder that holds no hub folder.
+//
+// The saved verdicts do not say what opened a round. --repo <clone> asks git in the repo's clone, and only reads there.
+// The head each round reviewed comes from the `review` list of the item's walkthrough files, walkthroughs/<id>-w<n>.js,
+// which `verdict.cjs record --head` fills. For every round after the first, the tool then says:
+// - what moved the head: nothing (the same head), new commits (the earlier head is an ancestor of this one), or a rebase;
+// - how many added and removed lines of the item's own patch differ between the two heads, beside the lines of the patch.
+//   The lines are compared without their file's name, so a rebase git applied without a conflict differs by 0, and so does
+//   a file that only moved to another name. The item's own patch is the diff from the commit a head sits on: the merge
+//   base with --base (by default origin/HEAD, then origin/main, origin/master, main, master). For an item on a parent's
+//   branch that is the parent's lines too, so a nearer commit goes first: the head another item's round reviewed, or the
+//   `baseSha` of the walkthrough file written at this head.
+// It prints one line for the rounds after a PASS and one for those after a CHANGES. A round whose head no walkthrough
+// records, or whose commit the clone does not hold, is "unknown". Exit 2 as well: --repo with no clone, or no base in it.
 const fs = require("node:fs");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 
 const FINDING = /^\[(blocking|non-blocking)\] (?:(\S(?:(?! [—–] ).)*?):\d+(?:-\d+)? [—–] )?/;
 const PAGE = /(^|\/)walkthroughs\/[^/]+-w\d+\.js$/;
@@ -94,9 +108,126 @@ function count(items) {
       if (r.verdict === "CHANGES" && !r.code) { c.pageAlone++; if (rounds[i + 1]) c.pageAloneThenRound++; }
     });
   }
-  gaps.sort((a, b) => a - b);
-  if (gaps.length) c.minutesBetween = Math.round(gaps.length % 2 ? gaps[(gaps.length - 1) / 2] : (gaps[gaps.length / 2 - 1] + gaps[gaps.length / 2]) / 2);
+  c.minutesBetween = median(gaps);
+  // Only with --repo, which gives each later round a `moved`: without it the counts are what they were.
+  if (items.some(({ rounds }) => rounds.some((r) => "moved" in r))) c.moves = { afterPass: moves(items, "PASS"), afterChanges: moves(items, "CHANGES") };
   return c;
+}
+
+const median = (numbers) => {
+  const n = [...numbers].sort((a, b) => a - b);
+  return n.length ? Math.round(n.length % 2 ? n[(n.length - 1) / 2] : (n[n.length / 2 - 1] + n[n.length / 2]) / 2) : null;
+};
+
+// What moved the head before the rounds that follow a round with this verdict, and how far the item's own patch moved.
+function moves(items, verdict) {
+  const m = { rounds: 0, rebase: 0, commits: 0, same: 0, unknown: 0, differs: null, patch: null };
+  const differs = [], patch = [];
+  for (const { rounds } of items) rounds.forEach((r, i) => {
+    if (!i || rounds[i - 1].verdict !== verdict) return;
+    m.rounds++;
+    m[r.moved || "unknown"]++;
+    if (r.moved && r.differs !== null) { differs.push(r.differs); patch.push(r.patch); }
+  });
+  m.differs = median(differs);
+  m.patch = median(patch);
+  return m;
+}
+
+// git in the clone: what it printed, or null when it failed; `status` is its exit code alone. No command here writes.
+function gitIn(repo) {
+  const run = (args) => spawnSync("git", ["-c", "core.quotePath=false", "-C", repo, ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const git = (...args) => { const r = run(args); return r.status === 0 ? r.stdout : null; };
+  git.status = (...args) => run(args).status;
+  const known = new Map();
+  // A hub folder is data: only what looks like a commit's name reaches git, so a `head` cannot be read as an option.
+  git.commit = (name) => {
+    if (typeof name !== "string" || !/^[0-9a-f]{7,40}$/i.test(name)) return null;
+    if (!known.has(name)) known.set(name, (git("rev-parse", "--verify", "--quiet", `${name}^{commit}`) || "").trim() || null);
+    return known.get(name);
+  };
+  return git;
+}
+
+const WALK = /^\s*window\.HUB_WALK\s*=\s*([\s\S]*?);?\s*$/;
+
+// What a hub folder's walkthrough files record: the head of each review round ("<id> <round>" to head; a later file
+// repeats the earlier rounds), and for each file the head it was written at with the base it names.
+function readHeads(dir) {
+  const heads = new Map(), bases = [];
+  let names = [];
+  try { names = fs.readdirSync(path.join(dir, "walkthroughs")); } catch {}
+  const files = names.map((name) => /^(.+)-w(\d+)\.js$/.exec(name)).filter(Boolean).sort((a, b) => a[2] - b[2]);
+  for (const [name, id] of files) {
+    let w;
+    try { w = JSON.parse(WALK.exec(fs.readFileSync(path.join(dir, "walkthroughs", name), "utf8"))[1]); } catch { continue; }
+    if (!w || typeof w !== "object") continue;
+    bases.push([w.head, w.baseSha]);
+    for (const r of Array.isArray(w.review) ? w.review : []) if (r && r.head) heads.set(`${id} ${r.round}`, r.head);
+  }
+  return { heads, bases };
+}
+
+// The added and removed lines of a diff, each with its sign and without its file: the headers before a hunk are left out.
+function patchLines(diff) {
+  const lines = [];
+  let hunk = false;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) hunk = false;
+    else if (line.startsWith("@@")) hunk = true;
+    else if (hunk && (line[0] === "+" || line[0] === "-")) lines.push(line);
+  }
+  return lines;
+}
+
+// How many lines are in one of the two patches and not in the other, a line that is there twice counting twice.
+function differing(a, b) {
+  const left = new Map();
+  for (const line of a) left.set(line, (left.get(line) || 0) + 1);
+  let both = 0;
+  for (const line of b) { const n = left.get(line) || 0; if (n) { both++; left.set(line, n - 1); } }
+  return a.length + b.length - 2 * both;
+}
+
+// Gives every round its `head`, and every later round `moved`, `differs` and `patch` (null: unknown), from git.
+function explain(items, dir, git, base) {
+  const { heads, bases } = readHeads(dir);
+  const reviewedFor = new Map(), patches = new Map();
+  for (const { id, rounds } of items) for (const r of rounds) {
+    r.head = git.commit(heads.get(`${id} ${r.n}`));
+    if (r.head) reviewedFor.set(r.head, (reviewedFor.get(r.head) || new Set()).add(id));
+  }
+  const under = (a, b) => git.status("merge-base", "--is-ancestor", a, b) === 0;
+  // The commit an item's head sits on: the merge base, or nearer the head, a parent item's reviewed head or the base the
+  // walkthrough written at this head names. The item's own earlier heads are its own lines, and never what it sits on.
+  const sitsOn = (id, head) => {
+    let on = (git("merge-base", head, base) || "").trim() || null;
+    const below = on ? (git("rev-list", "--first-parent", head, `^${on}`) || "").split("\n").slice(1) : [];
+    on = below.find((sha) => reviewedFor.has(sha) && !reviewedFor.get(sha).has(id)) || on;
+    for (const [walkHead, walkBase] of bases) {
+      const named = git.commit(walkHead) === head && git.commit(walkBase);
+      if (named && named !== head && under(named, head) && (!on || under(on, named))) on = named;
+    }
+    return on;
+  };
+  const patchOf = (id, head) => {
+    if (!patches.has(`${id} ${head}`)) {
+      const on = sitsOn(id, head);
+      const diff = on && git("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0", on, head);
+      patches.set(`${id} ${head}`, typeof diff === "string" ? patchLines(diff) : null);
+    }
+    return patches.get(`${id} ${head}`);
+  };
+  for (const { id, rounds } of items) rounds.forEach((r, i) => {
+    if (!i) return;
+    const before = rounds[i - 1].head;
+    Object.assign(r, { moved: null, differs: null, patch: null });
+    if (!r.head || !before) return;
+    const ancestor = r.head === before ? 0 : git.status("merge-base", "--is-ancestor", before, r.head);
+    r.moved = r.head === before ? "same" : ancestor === 0 ? "commits" : ancestor === 1 ? "rebase" : null;
+    const was = patchOf(id, before), is = patchOf(id, r.head);
+    if (r.moved && was && is) { r.differs = differing(was, is); r.patch = is.length; }
+  });
 }
 
 const per = (n, of) => (of ? (n / of).toFixed(2) : "0.00");
@@ -110,6 +241,10 @@ function show(title, c, notCounted) {
     `  blocking findings in the code: ${per(c.blockingCodeFirst, c.items)} per round 1, ${per(c.blockingCodeLater, c.laterRounds)} per later round; about the page: ${c.blockingPage}`,
     `  non-blocking findings: ${c.nonBlocking}, ${per(c.nonBlocking, c.items)} per item`];
   if (c.minutesBetween !== null) out.push(`  between two verdicts: a median of ${c.minutesBetween} min, by the files' times`);
+  for (const [name, m] of c.moves ? [["a PASS", c.moves.afterPass], ["a CHANGES", c.moves.afterChanges]] : []) {
+    out.push(`  before the ${m.rounds} round${m.rounds === 1 ? "" : "s"} after ${name}: a rebase ${m.rebase}, new commits ${m.commits}, the same head ${m.same}, unknown ${m.unknown}`
+      + (m.differs === null ? "" : `; lines of the item's own patch that differ: a median of ${m.differs}, of a median of ${m.patch} in the patch`));
+  }
   if (notCounted) out.push(`  not counted${notCounted}`);
   return out.join("\n");
 }
@@ -124,9 +259,23 @@ function hubsIn(dir) {
 }
 
 function main(argv) {
-  const json = argv.includes("--json");
-  const folders = argv.filter((a) => a !== "--json");
-  if (!folders.length) { console.error("usage: node tools/review-stats.cjs [--json] <hub folder, or a folder of hub folders>..."); return 2; }
+  const usage = () => { console.error("usage: node tools/review-stats.cjs [--json] [--repo <clone> [--base <ref>]] <hub folder, or a folder of hub folders>..."); return 2; };
+  const folders = [], given = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--json") given.json = true;
+    else if (argv[i] === "--repo" || argv[i] === "--base") { if (!argv[i + 1] || argv[i + 1].startsWith("--")) return usage(); given[argv[i].slice(2)] = argv[++i]; }
+    else folders.push(argv[i]);
+  }
+  const json = !!given.json;
+  if (!folders.length || (given.base && !given.repo)) return usage();
+  let git = null, base = null;
+  if (given.repo) {
+    git = gitIn(given.repo);
+    if (git("rev-parse", "--git-dir") === null) { console.error(`review-stats: ${given.repo} is no git repo`); return 2; }
+    base = (given.base ? [given.base] : ["origin/HEAD", "origin/main", "origin/master", "main", "master"])
+      .map((ref) => (git("rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`) || "").trim()).find(Boolean);
+    if (!base) { console.error(`review-stats: ${given.base ? `${given.base} is no commit in ${given.repo}` : `${given.repo} has no origin/HEAD, main or master: name the base branch with --base`}`); return 2; }
+  }
   const hubs = [], read = new Set();
   for (const folder of folders) {
     const found = hubsIn(folder);
@@ -136,6 +285,7 @@ function main(argv) {
       if (read.has(real)) continue;
       read.add(real);
       const hub = readHub(dir);
+      if (git) explain(hub.items, dir, git, base);
       hubs.push({ folder: dir, counts: count(hub.items), ...hub });
     }
   }
@@ -149,4 +299,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { parse, readHub, count };
+module.exports = { parse, readHub, count, patchLines, differing };
