@@ -320,6 +320,32 @@ for (const skill of CHANNELS) {
     assert.match(`${gone.code} ${gone.err}`, /^2 cannot check: /, "a worktree it cannot read is no worktree with nothing left");
   });
 
+  test(`the cleanup finds a commit only a nested repo holds, however the path of the worktree is spelled (${skill})`, (t) => {
+    const lab = gitLab(t), wrong = [], nested = path.join(lab.wt, "nested");
+    lab.vendor();
+    lab.sh("git init -q -b main nested && git -C nested -c protocol.file.allow=always submodule --quiet add --name deep ../../inner in/deep && git -C nested commit -qm a && git add nested && git commit -qm stray");
+    for (const [name, made, spelled] of [
+      ["upper and lower case", "CaseDir", (dir) => dir.replace("CaseDir", "casedir")],
+      ["a composed name of a decomposed folder", "jose\u0301", (dir) => dir.normalize("NFC")],
+      ["a composed Hangul name", "한글".normalize("NFD"), (dir) => dir.normalize("NFC")],
+      ["the data volume of macOS", "plain", (dir) => `/System/Volumes/Data${dir}`],
+      ["a link", "target", (dir) => { fs.symlinkSync(path.dirname(dir), path.join(lab.root, "link")); return path.join(lab.root, "link/wt"); }],
+    ]) {
+      const dir = path.join(lab.root, made, "wt"), other = spelled(dir);
+      fs.mkdirSync(path.dirname(dir));
+      const at = lab.sh(`rm -f ../hub/handoff/*; git worktree prune; git branch -D feat-a; git worktree add -q -b feat-a "${dir}" && cd "${dir}" && git clone -q ${nested} nested && git -C nested -c protocol.file.allow=always submodule --quiet update --init`);
+      assert.strictEqual(at.code, 0, at.err);
+      assert.notStrictEqual(other, dir);
+      const did = [stepThree(lab, other, skill)];
+      lab.sh("git -C nested/in/deep commit -q --allow-empty -m own && git -C nested commit -qam own && git commit -qam own", dir);
+      did.push(stepThree(lab, other, skill), runIn(lab, "", other, "feat-a", skill)(given(skill).inside).out);
+      const line = (repo) => `left: ${repo}: 1 commit(s) on no remote branch\n`;
+      if (JSON.stringify(did) !== JSON.stringify(["go on", "stop", line("nested") + line("nested/deep")])) wrong.push([name, ...did]);
+      fs.rmSync(path.dirname(dir), { recursive: true });
+    }
+    assert.deepStrictEqual(wrong, []);
+  });
+
   test(`the cleanup says that a submodule it stops for is a shallow clone (${skill})`, (t) => {
     const lab = gitLab(t);
     lab.vendor();
