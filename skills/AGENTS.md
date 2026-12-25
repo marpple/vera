@@ -81,7 +81,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `walkthrough.html` | The walkthrough page for one round of one item; reads the item's place from `state.js` with `archive.js` under it |
 | `state.js` | The sample state; the only template the hub fills and then edits |
 | `sync.cjs` | The live sync: worker activity, prompt waits, and CI (the newest run of each check) into `live.js`, each under its item's id; on Orca, it takes the dashboard's "Open session" request and shows that worker's worktree; it takes the developer's answers and requests from the two pages, checks each against `state.js`, and keeps them for `--feedback` until `--answered`; on the Claude app, `--wait` wakes the hub when a worker writes a VERA message or stops; the loop keeps the hub folder's line in `vera-hubs`; `--start` starts the loop as a process of its own, which outlives the command that started it in Codex too. It shows no desktop notification: one from a script comes from Script Editor on macOS, not from the app the hub runs in Its `gh` calls ask as the account `ghUser` in `state.js` names, read in every cycle, with that account's token in their environment only. |
-| `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head, and that it explains the code: a guide, a title for each spec line, and its terms |
+| `walkcheck.cjs` | Checks a walkthrough data file against the worker's committed head, and that it explains the code: a guide, a title for each spec line, and its terms; and that each `red` of a failure injection names a test of the round, by the rule the page ties them with |
 | `diffhash.cjs` | The changed-lines hash of a PR that the review and the merge compare |
 | `highlight.min.js` | highlight.js, which colours the code on the walkthrough page; never edited here, its license is in `hub/licenses/` |
 
@@ -98,7 +98,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 
 ### Testing Requirements
 
-Run `node --test` from the repo root. The tests that read these files are listed in `tests/AGENTS.md`; most quote sentences, so a reworded sentence needs its test changed in the same pull request.
+Run `node tools/test-changed.cjs` from the repo root before you push; CI runs the whole suite. The tests that read these files are listed in `tests/AGENTS.md`; most quote sentences, so a reworded sentence needs its test changed in the same pull request.
 
 ### Common Patterns
 

@@ -31,7 +31,7 @@ test("issues start from a form, and a vulnerability is sent to a private report"
 
 test("the pull request template asks for what AGENTS.md says a body holds", () => {
   const template = read(".github/PULL_REQUEST_TEMPLATE.md");
-  for (const needle of ["## What", "## Issue", "## Verification", "## Checklist", "Closes #", "`node --test`"]) {
+  for (const needle of ["## What", "## Issue", "## Verification", "## Checklist", "Closes #", "`node tools/test-changed.cjs`"]) {
     assert.ok(template.includes(needle), `the template lacks ${needle}`);
   }
   // The sandbox part sits in a comment, so a body left as the template is does not pass the sandbox check.
@@ -54,7 +54,10 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   assert.strictEqual(pr.required_review_thread_resolution, true);
   assert.deepStrictEqual(pr.allowed_merge_methods, ["squash"]);
   const checks = rule("required_status_checks").parameters;
-  assert.strictEqual(checks.strict_required_status_checks_policy, true);
+  // A merge does not wait for the newest main: CI runs on main after it, and AGENTS.md says what a red main stops.
+  assert.strictEqual(checks.strict_required_status_checks_policy, false);
+  assert.ok(read("AGENTS.md").includes("The branch need not hold the newest `main`, except for a release: CI runs again on `main` after each merge, and a red `main` is fixed before the next merge and before any release."));
+  assert.match(read(".github/workflows/ci.yml"), /^on:\n  pull_request:\n  push:\n    branches: \[main\]$/m, "ci.yml runs on main after each merge");
   const agents = read("AGENTS.md");
   const ci = read(".github/workflows/ci.yml");
   // The suite runs on macOS alone, in a matrix. The one job the ruleset names passes only when every job of the matrix did:

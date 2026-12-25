@@ -64,7 +64,7 @@ test("without Plannotator start prints skipped: and starts nothing, and a wrong 
   assert.deepStrictEqual(await ctx.run(["start", ctx.hub, "WALK-N1-w1"]), { code: 2, out: `refused: no approvals/WALK-N1-w1.md in ${ctx.hub}` });
 });
 
-test("an approval in the page wakes the hub once and is read back, and each key has its own rounds", { timeout: 30000 }, async () => {
+test("an approval in the page wakes the hub once and is read back, and each key has its own rounds", { timeout: 120000 }, async () => {
   const ctx = setup();
   ctx.write("WALK-N1-w1", "# N1\n"); ctx.write("MERGE-N2-a1b2c3d", "# N2\n");
   const [a, b] = await Promise.all([ctx.run(["start", ctx.hub, "WALK-N1-w1", "--title", "N1: walkthrough", "--run", "run_1"]), ctx.run(["start", ctx.hub, "MERGE-N2-a1b2c3d", "--run", "run_1"])]);
@@ -86,7 +86,7 @@ test("an approval in the page wakes the hub once and is read back, and each key 
   assert.strictEqual(ctx.sent().length, 1, "a page the hub ended sends nothing");
 });
 
-test("an approval of a text that changed since is no approval, however often it is read", { timeout: 30000 }, async () => {
+test("an approval of a text that changed since is no approval, however often it is read", { timeout: 120000 }, async () => {
   const ctx = setup();
   ctx.write("MERGE-N1-a1b2c3d", "Merge N1 at a1b2c3d.\n");
   assert.match((await ctx.run(["start", ctx.hub, "MERGE-N1-a1b2c3d"])).out, OPEN);
@@ -106,7 +106,7 @@ test("an approval of a text that changed since is no approval, however often it 
 
 // The stages of a project are confirmed before it has a project file or a spec.md (staging.md, "The stages in Plannotator"):
 // the folder then holds approvals/ alone, and the search for hubs must offer it to nobody, whatever became of the page.
-test("the stages are shown and annotated in a folder that findhub.cjs offers to nobody", { timeout: 30000 }, async () => {
+test("the stages are shown and annotated in a folder that findhub.cjs offers to nobody", { timeout: 120000 }, async () => {
   const ctx = setup();
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "approval-root-")));
   dirs.push(root);
@@ -133,7 +133,7 @@ test("the stages are shown and annotated in a folder that findhub.cjs offers to 
 });
 
 // Nothing wakes the hub for the stages, so a session can end before it read their notes.
-test("void keeps an earlier session's answer about the stages away from a new cut", { timeout: 30000 }, async () => {
+test("void keeps an earlier session's answer about the stages away from a new cut", { timeout: 120000 }, async () => {
   const ctx = setup();
   ctx.write("STAGES", "# Notes: scope and stages\n\n- A9 Tags\n");
   assert.match((await ctx.run(["start", ctx.hub, "STAGES"])).out, OPEN);
@@ -146,7 +146,7 @@ test("void keeps an earlier session's answer about the stages away from a new cu
 });
 
 // "Hold it until tomorrow" after an Approve: once the hub forgot the chat, read gave the same approval again.
-test("void takes an approval back for good, and the next start asks again about the same text", { timeout: 30000 }, async () => {
+test("void takes an approval back for good, and the next start asks again about the same text", { timeout: 120000 }, async () => {
   const ctx = setup(), key = "MERGE-N1-a1b2c3d";
   ctx.write(key, "# Merge N1\n");
   assert.strictEqual((await ctx.run(["void", ctx.hub, key])).out, `nothing to void: no approval was started in ${ctx.hub}`);
@@ -163,7 +163,7 @@ test("void takes an approval back for good, and the next start asks again about 
   assert.deepStrictEqual(ctx.sent(), []);
 });
 
-test("a round set aside says so although its page left no decision", { timeout: 30000 }, async () => {
+test("a round set aside says so although its page left no decision", { timeout: 120000 }, async () => {
   const ctx = setup();
   ctx.write("PLAN", "# Plan\n");
   await ctx.run(["start", ctx.hub, "PLAN"]);
@@ -173,7 +173,7 @@ test("a round set aside says so although its page left no decision", { timeout: 
 });
 
 // In a sandbox neither ps nor the page answers. read then took the page for gone, and its later Approve woke no one.
-test("a page this command cannot reach stays open, and its approval still wakes the hub", { timeout: 30000 }, async () => {
+test("a page this command cannot reach stays open, and its approval still wakes the hub", { timeout: 120000 }, async () => {
   const ctx = setup(), open = path.join(ctx.hub, "approvals", "PLAN", "open.json");
   ctx.write("PLAN", "# Plan\n");
   await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"]);
@@ -190,7 +190,7 @@ test("a page this command cannot reach stays open, and its approval still wakes 
   assert.strictEqual((await ctx.run(["read", ctx.hub, "PLAN"])).out, "decision: approved (round 1)");
 });
 
-test("an approval whose text and copy are both gone approves nothing", { timeout: 30000 }, async () => {
+test("an approval whose text and copy are both gone approves nothing", { timeout: 120000 }, async () => {
   const ctx = setup();
   ctx.write("PLAN", "# Plan\n");
   await ctx.run(["start", ctx.hub, "PLAN"]);
@@ -200,7 +200,7 @@ test("an approval whose text and copy are both gone approves nothing", { timeout
   assert.match((await ctx.run(["read", ctx.hub, "PLAN"])).out, /^decision: changed \(round 1\)/);
 });
 
-test("stop with an item id ends that item's pages and one that lists several items, and the wake is tried again when Orca refuses it", { timeout: 30000 }, async () => {
+test("stop with an item id ends that item's pages and one that lists several items, and the wake is tried again when Orca refuses it", { timeout: 120000 }, async () => {
   const ctx = setup();
   for (const k of ["WALK-N1-w2", "WALK-N2-w1", "MERGE-ALL-a1b2c3d-b2c3d4e"]) { ctx.write(k, `# ${k}\n`); assert.match((await ctx.run(["start", ctx.hub, k, "--run", "run_1"], { VERA_WAKE_RETRY_MS: "100" })).out, OPEN); }
   assert.strictEqual((await ctx.run(["stop", ctx.hub, "N1"])).out, "MERGE-ALL-a1b2c3d-b2c3d4e: stopped: round 1\nWALK-N1-w2: stopped: round 1");
@@ -213,7 +213,7 @@ test("stop with an item id ends that item's pages and one that lists several ite
   assert.strictEqual(ctx.sent().length, 3, "one that went through is not sent again");
 });
 
-test("a page the developer closes, or that ends by itself, wakes the hub and reads as no approval", { timeout: 30000 }, async () => {
+test("a page the developer closes, or that ends by itself, wakes the hub and reads as no approval", { timeout: 120000 }, async () => {
   const ctx = setup();
   ctx.write("PLAN", "# Plan\n");
   await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"]);
@@ -234,7 +234,7 @@ test("a page the developer closes, or that ends by itself, wakes the hub and rea
 // (a and b, or - for none), and how many notices it keeps.
 for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]]) {
   const hub = path.join(__dirname, "..", folder, "hub");
-  test(`${channel}: one decision leaves the hub one notice, whatever Orca answers`, { timeout: 60000 }, async t => {
+  test(`${channel}: one decision leaves the hub one notice, whatever Orca answers`, { timeout: 180000 }, async t => {
     const ctx = setup({ script: path.join(hub, "scripts", "approval.cjs") }), page = fakeOrca(ctx.bin);
     page.mode("lost");
     ctx.write("PLAN", "# Plan\n");

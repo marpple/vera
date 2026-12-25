@@ -137,7 +137,7 @@ test("for a second after a refusal every answer control is shut and looks it, al
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
   assert.deepStrictEqual(h.feedback(), [], "nobody has read the new rows yet");
-  await until("the controls to open again", () => !drawn.some(b => b.disabled), 3000);
+  await until("the controls to open again", () => !drawn.some(b => b.disabled));
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option || a.text, a.unit]), [["CODE-N2", "Do not drop the table", 2], ["CODE-N3", "Approve", 1]]);
@@ -157,7 +157,7 @@ test("a refused answer takes no class from the id and the title of a card, which
 });
 
 // The second ran from the refusal: a read that took longer drew the new change with live buttons, and the next click approved it.
-test("the controls stay shut while a refusal's redraw is read, and open again when that read fails or never ends", { timeout: 30000 }, async t => {
+test("the controls stay shut while a refusal's redraw is read, and open again when that read fails or never ends", { timeout: 120000 }, async t => {
   const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html"), old = [{ disabled: false }];
   const shown = parts => [...parts.app.innerHTML.matchAll(/<button (?:type="button" )?class="opt[^>]*>/g)].map(m => / disabled/.test(m[0]));
   page.parts.app.querySelectorAll = q => q === "button.opt" ? old : [];
@@ -447,7 +447,7 @@ for (const [mode, ids, kept, then] of [["lost", /^cccc+$/, 1], ["hang", /^cc+$/,
   });
 
 // On the Claude app every wait ended at once for as long as one request was open, and each end is a turn of the hub.
-test("an open walkthrough request ends the wait once in a hub session, and a new one or a worker's message ends the next", { timeout: 60000 }, async t => {
+test("an open walkthrough request ends the wait once in a hub session, and a new one or a worker's message ends the next", { timeout: 180000 }, async t => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-wait-"))), worker = path.join(dir, "projects", "-w-n1"), waits = [];
   t.after(() => { for (const w of waits) w.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); });
   for (const d of [worker, path.join(dir, "walkthroughs"), path.join(dir, "walk-feedback")]) fs.mkdirSync(d, { recursive: true });

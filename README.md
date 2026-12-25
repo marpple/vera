@@ -62,7 +62,7 @@ A worker runs as you, with your account's access. Read [What the checks cover](#
 
 ### Not supported
 
-- Windows. The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system.
+- Windows. The hub runs POSIX shell commands, so it needs macOS or Linux; the check does not look at the system. Vera's own tests run on macOS alone.
 - A repo whose remote is not on GitHub. The hub opens, checks, and merges pull requests with `gh`.
 - A terminal with neither Orca nor the Claude desktop app. The hub starts its workers through one of them.
 - Codex workers in the Claude desktop app. Every worker there is a Claude Code session: Codex workers need Orca.
@@ -384,10 +384,10 @@ An install made with `npx skills` has no marketplace: run `npx skills remove hub
 
 ## Releasing
 
-For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes.
+For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes. Each release runs a hub of its own, so gather the merged changes of a channel into one release; a fix users wait for is released alone.
 
 1. Open a pull request that changes only the version, in both places that hold it: `version` in `.claude-plugin/plugin.json`, and `skills/hub/VERSION`, which a hub compares with `main` to tell its user that a newer version is out. Title it `Release X.Y.Z`, and list in its body the pull requests merged since the last release. Use a patch version for fixes and a minor version when the skill gains something (a script, a rule, a place it runs).
-2. Before you merge it, run a real hub from the release branch in the sandbox repo and write it up under `### Sandbox run` in its body, with each pull request since the last release whose run was put off to this one and what this run reached of it (see [CONTRIBUTING.md](CONTRIBUTING.md)). When every pull request since the last release ran before its merge, the release needs no run of its own: name them in that part on one line, `Each ran: #<number>, #<number>`. Merge it once `test` and `sandbox` pass, the branch is up to date with `main`, and every review conversation is resolved. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
+2. Before you merge it, run a real hub from the release branch in the sandbox repo and write it up under `### Sandbox run` in its body, with each pull request since the last release whose run was put off to this one and what this run reached of it (see [CONTRIBUTING.md](CONTRIBUTING.md)). When every pull request since the last release ran before its merge, the release needs no run of its own: name them in that part on one line, `Each ran: #<number>, #<number>`. Merge it once `test` and `sandbox` pass on a branch that holds the newest `main`, and every review conversation is resolved. The ruleset does not ask for the newest `main`; a release does, so that what merges is what its run saw. An approval is not required: see [CONTRIBUTING.md](CONTRIBUTING.md). `.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release, as this would by hand:
 
    ```sh
    gh release create vX.Y.Z --target <full hash of the merge commit> --title "X.Y.Z" --generate-notes
