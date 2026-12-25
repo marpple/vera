@@ -94,6 +94,15 @@ test("walkcheck takes a test that proves one spec line, several, or none, and tw
   assert.equal(r.out, "ok\n");
 });
 
+// The page ties an injection to a test by the test's name, whole or cut before a space. walkcheck asks for a name the page can tie.
+test("walkcheck names each red of an injection that is no test, and takes one that is a test's name or its start up to a space", () => {
+  const tests = ["adds one", "adds two numbers (C1)"].map(test => ({ spec: "C1", test, file: "app.js", line: 2 })), red = (...injections) => check(d => { d.tests = tests; d.injections = injections; });
+  assert.equal(red({ broke: "a", red: ["adds one", "adds two numbers"] }, { broke: "b", red: [] }, { broke: "c" }).out, "ok\n");
+  const r = red({ broke: "a", red: ["adds one", "adds two n…", "Stable: adds one"] }, { broke: "b", red: ["adds t", " "] }, { broke: "c", red: "adds one" });
+  assert.equal(r.code, 1, r.out); assert.doesNotMatch(r.out, /^ok$/m);
+  assert.deepEqual(r.out.trim().split("\n").map(l => l.split(" is no test")[0]), ['injections[0]: red "adds two n…"', 'injections[0]: red "Stable: adds one"', 'injections[1]: red "adds t"', 'injections[1]: red " "', "injections[2].red: not a list"]);
+});
+
 test("walkcheck asks no guide of a mechanical or a docs round", () => {
   for (const kind of ["mechanical", "docs"]) assert.equal(check(d => { d.kind = kind; delete d.guide; if (kind === "docs") delete d.purpose.spec; }).out, "ok\n", kind);
 });
@@ -191,6 +200,66 @@ test("an injection counts for the test it names in full or by the start of its n
   assert.equal(tile(await render(two(["adds", "adds two numbers (C1)"]), { diff: DIFF, state: EN })), "2");
   assert.equal(tile(await render(two(["adds two numbers"]), { diff: DIFF, state: EN })), "1", "the start of a name, up to a space");
   assert.equal(tile(await render(two(["adds t", "dds"]), { diff: DIFF, state: EN })), "0", "half a word names no test");
+});
+
+// The names in `red` of 27 real rounds, by the ways they differ from the names in `tests`: 89 of their 222 injections were drawn nowhere.
+const TESTS = ["a click names the head it saw, and goes stale when the head moves", "a git older than 2.38 is refused", "the preview matches the shared files", "adds"];
+const REDS = [["a click names the head it saw…"], ["a git older than 2.38 is refused (2.9.5 passed)"], ["a replacement cut off after … (all three places)", "live.js keeps … (Stable, Canary)"],
+  ["Stable: the preview matches the shared files"], ["all 23 case tests of Stable"], ["the preview matches the shared files and the experiments"], ["one click … \"down\", then \"ok\""], [], ["adds"], ["a git older than 2.38"]];
+const broken = d => { d.tests = TESTS.map(test => ({ ...d.tests[0], test })); d.injections = REDS.map((red, k) => ({ broke: `break number ${k} of ten`, red })); };
+const NOBODY = { en: "Nobody broke the code on purpose", ko: "코드를 일부러 망가뜨려 보지 않았습니다" }, NEVER = { en: "never broken", ko: "망가뜨려 보지 않음" };
+const count = (html, text) => html.split(text).length - 1;
+const plain = html => html.replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"');
+
+test("an injection whose red names no test is drawn with what was broken and its red names as written", async () => {
+  for (const [lang, heading] of [["en", "Breaks tied to no test above"], ["ko", "위 시험과 연결되지 않은 망가뜨리기"]]) {
+    const html = sectionOf(await render(walk(d => { d.injections = [{ broke: "returned zero", red: ["adds"] }, { broke: "dropped the <cap>", red: ["Stable: adds D4", "all 23 case tests"] }, { broke: "a name and no list", red: "adds" }]; }), { diff: DIFF, state: { ...EN, lang } }), 2);
+    const [tied, rest] = html.split(heading);
+    assert.ok(rest, `${lang}: a heading of its own`);
+    assert.ok(tied.includes("returned zero") && !rest.includes("returned zero"), `${lang}: one tied to a test stays under it`);
+    for (const x of ["dropped the &lt;cap&gt;", "Stable: adds D4", "all 23 case tests", "a name and no list"]) assert.ok(rest.includes(x), `${lang}: ${x}`);
+  }
+  const all = sectionOf(await render(walk(d => { d.injections = [{ broke: "returned zero", red: ["adds"] }]; }), { diff: DIFF, state: EN }), 2);
+  assert.ok(!all.includes("Breaks tied to no test above"), "no heading over nothing");
+});
+
+test("every injection is drawn, however its red names differ from the names of the tests", async () => {
+  for (const lang of ["en", "ko"]) {
+    const text = plain(await render(walk(broken), { diff: DIFF, state: { ...EN, lang } }));
+    assert.deepEqual(REDS.map((_, k) => `break number ${k} of ten`).filter(x => !text.includes(x)), [], lang);
+    assert.deepEqual(REDS.slice(0, 7).flat().filter(x => !text.includes(x)), [], `${lang}: the names as written`);
+  }
+});
+
+test("a test says that nobody broke the code only in a round that holds no injection", async () => {
+  for (const lang of ["en", "ko"]) {
+    const none = await render(walk(), { diff: DIFF, state: { ...EN, lang } }), some = await render(walk(broken), { diff: DIFF, state: { ...EN, lang } });
+    assert.deepEqual([count(none, NOBODY[lang]), count(none, NEVER[lang])], [1, 1], `${lang}: no injection`);
+    assert.deepEqual([count(some, NOBODY[lang]), count(some, NEVER[lang])], [0, 0], `${lang}: a round with injections`);
+    assert.equal(count(some, { en: "no injection names this test", ko: "이 시험이 실패했다는 기록이 없습니다" }[lang]), 2, `${lang}: the two tests that none names`);
+  }
+});
+
+test("a decision shows the rule it follows, with a link where the rule is a file of the repo", async () => {
+  const rule = async (value, state = EN, baseSha) => /<dt>(?:Rule|따른 규칙)<\/dt><dd>(.*?)<\/dd>/.exec(sectionOf(await render(walk(d => { d.baseSha = baseSha; d.design = [{ decision: "Two", why: "One is few", rule: value }]; }), { diff: DIFF, state }), 4))?.[1];
+  const there = '<a class="mono" href="https://github.com/o/r/blob/main/docs/rules.md" target="_blank" rel="noopener">docs/rules.md</a>';
+  assert.equal(await rule("docs/rules.md"), there);
+  assert.equal(await rule("docs/rules.md", { ...EN, lang: "ko" }), there);
+  assert.equal(await rule("docs/rules.md", EN, "3f9c2e1"), there.replace("/main/", "/3f9c2e1/"), "as it stood under the change");
+  assert.equal(await rule("app.js"), '<a class="mono" href="#4:0:0">app.js</a>', "a file this pull request changed opens on the page");
+  assert.equal(await rule("docs/rules.md", { ...EN, repo: "" }), "docs/rules.md", "no address without a repo");
+  assert.equal(await rule("sums, as in docs/rules.md"), "sums, as in docs/rules.md");
+  assert.equal(await rule("../../x/y.md"), "../../x/y.md");
+  assert.equal(await rule(undefined), undefined);
+});
+
+test("each step of an edge case shows its own place, on its card in the flow and in its row below", async () => {
+  const steps = [["Asks the cap", "src/cap.js", 3], ["Refuses", "src/sum.js", 14], ["Answers 409", "src/api/route.js", 40]].map(([title, file, line]) => ({ title, file, line }));
+  const html = sectionOf(await render(walk(d => { d.edges = [{ name: "On its step", steps, step: 1 }, { name: "Of no step", steps: [...steps, { title: "No place" }] }]; }), { diff: DIFF, state: EN }), 3);
+  const [card, row] = html.split("Other cases it handles");
+  for (const [name, part] of [["card", card], ["row", row]]) for (const s of steps)
+    assert.ok(part.includes(`${s.title} <span class="mono dim" title="${s.file}">${path.basename(s.file)}:${s.line}</span>`), `${name}: ${s.title}`);
+  assert.equal(count(row, "cap.js:3"), 1, "the first place once");
 });
 
 test("a name that ends with its own code in brackets shows the code once", async () => {
