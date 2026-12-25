@@ -400,13 +400,15 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   // experiment idle-art has a line for each of its drawings: tests/canary-idle-art.test.cjs reads them.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub (?:carries on\.|works on by itself,)/);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub (?:carries on\.|works on by itself,)/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
   // What a merge sets off stands in its ticket, beside the button.
   assert.match(await page([own("G", "ready", { pr: 5, ext: "Merging starts the production deploy; the stage check is not done." })], { ask: "Hidden." }),
-    /<ol class="todo">.*Title G · <span>#5<\/span><\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
+    // Canary's experiment todo-refs holds the pull request in the stub, under the kind, and not after the title.
+    folder === CANARY ? /<ol class="todo">.*<span class="links"><span>#5<\/span><\/span><\/span><div class="request-body"><div class="q">[^·]*Title G<\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/
+    : /<ol class="todo">.*Title G · <span>#5<\/span><\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
   assert.match(hub("references/dashboard.md"), /for a merge approval, what the merge sets off \(a deploy, a release, nothing\) and any required step not done or line `unknown`/);
   // So a to-do that no status shows needs a ticket of its own: a decision for a stop-list step, a `needs` row for a message only the chat takes.
   assert.match(hub("SKILL.md"), /it becomes a to-do for the developer \(an `open` decision with the reason in `text`, two `options`, and the step in `chat`: [^\n]*`ask` alone shows no ticket\)/);
@@ -615,7 +617,7 @@ both("the reached checkpoint of a card on the dashboard pings while the item mov
 both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {
   const page = hub("templates/dashboard.html");
   for (const [lang, text] of folder === CANARY ? [["ko", "[^<]+"], ["en", "[^<]+"]] : [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]]) // Canary: a line for each drawing (idle-art)
-    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(`<div class="sec-b"><div class="none"><span class="cup"><svg class="art"[^>]*>.*?<path class="hi".*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`));
+    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(`<div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?"[^>]*>.*? class="hi[ "].*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`));
   assert.match(page, /\.sec-b:has\(> \.none\) \{ display: grid; \}/);
   assert.match(page, /\.none \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\); background: var\(--card\);/);
   assert.match(page, /\.none \.cup \{[^}]*border-right: 1px dashed var\(--perf\);/);

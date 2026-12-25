@@ -10,8 +10,11 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 `worker-actions` opens the waiting terminal from the ticket stub. A verified Orca prompt can offer one-time approval or denial with a reason. Check the terminal if the command is incomplete or the decision is unconfirmed.
 `rm-default` lets workers and independent reviewers choose in-scope deletions at every autonomy level. This can delete files outside the worktree without confirmation. Literal protections are limited. User rules, runtime checks and the stop list still apply.
 `level-switch` makes the autonomy level in the dashboard's header a button: behind it, two bars per row show at which levels the hub asks you and at which it goes on, and a press on another level asks the hub to change to it; `high` takes a second press, and the hub changes the level as for the same words in the chat.
-`idle-art` draws one of seven things on the ticket of an empty to-do list, where the cup alone stood: a cup, a turntable, pilates, a bath, a runner, a cat and a parrot. The next one comes each time that ticket comes, and after each minute it stayed. Each has a line of its own in place of "Nothing for you to do now", such as "Go get a coffee"; a run that is over keeps the plain line.
+`idle-art` draws one of 24 things on the ticket of an empty to-do list, where the cup alone stood, by turns something to rest with, to play with and to move with: the cup, a turntable, pilates, a bath, a runner, a cat, a parrot and 17 more. One that is new on the ticket draws its lines once. The next one comes each time that ticket comes, and after each minute it stayed. Each has a line of its own in place of "Nothing for you to do now", such as "Go get a coffee"; a run that is over keeps the plain line.
 `code-bar` makes the dashboard's overall progress the bar code on the lower edge of the header's ticket, lit as far as the work went, in place of the slanted bar under it.
+
+`todo-refs` moves a to-do's pull request and walkthrough links out of its title into its stub, under the id and the kind, in the boxes the items of the work flow carry them in.
+
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 

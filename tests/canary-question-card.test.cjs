@@ -65,9 +65,9 @@ test("a change that waits for its commit keeps the number of the change after it
 test("every other kind of to-do keeps the word under its id", async () => {
   const walk = item("N1", { status: "walk", phases: 4, walkthrough: "N1-w1", reviewedDiff: "aa" }), ready = item("N3", { status: "ready", phases: 7, pr: 7, head: "d4e5f6a", walkthrough: "N3-w1", walkApproved: "N3-w1", reviewedDiff: "bb" });
   const d = await draw(state({ items: [walk, ready, item("N4", { status: "blocked", ext: "No key." })], needs: ["Rotate the key"], decisions: [QUESTION] }));
-  assert.match(d.row("N1"), /^<span class="stub"><b>N1<\/b><small>Walkthrough<\/small><\/span>/);
-  assert.match(d.row("N3"), /^<span class="stub"><b>N3<\/b><small>Merge<\/small><\/span>/);
-  assert.match(d.row("N4"), /^<span class="stub"><b>N4<\/b><small>Blocked<\/small><\/span>/);
+  assert.match(d.row("N1"), /^<span class="stub"><b>N1<\/b><small>Walkthrough<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/); // the links in the stub: the experiment todo-refs
+  assert.match(d.row("N3"), /^<span class="stub"><b>N3<\/b><small>Merge<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/);
+  assert.match(d.row("N4"), /^<span class="stub"><b>N4<\/b><small>Blocked<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/);
   assert.ok(d.rows.some(r => /^<span class="stub"><b>\d\d<\/b><small>Your task<\/small><\/span>/.test(r)), "a task of the developer's own");
   assert.deepStrictEqual(d.rows.filter(r => r.includes("ask-q")).map(r => r.slice(0, 31)), ['<span class="stub"><b>Q13</b><s'], "only the question carries the mark that hides it");
 });
