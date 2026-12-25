@@ -87,6 +87,8 @@ if (mode !== "silent") {
 const T1 = "2026-12-21T06:54:18Z", T2 = "2026-12-21T06:59:33Z", NONE = "0001-01-01T00:00:00Z"; // gh's time for a run that never started
 const checkRun = (workflowName, name, conclusion, startedAt, more) => ({ __typename: "CheckRun", workflowName, name, status: "COMPLETED", conclusion, startedAt, completedAt: startedAt, ...more });
 const openRun = (workflowName, name, status, startedAt) => checkRun(workflowName, name, "", startedAt, { status, completedAt: NONE });
+// A job "ci / test" of a workflow run, both named in its link: one that still runs has no conclusion.
+const jobOf = (link, conclusion, startedAt) => ({ ...(conclusion ? checkRun("ci", "test", conclusion, startedAt) : openRun("ci", "test", "IN_PROGRESS", startedAt)), detailsUrl: `https://github.com/acme/app/actions/runs/${link}` });
 // Each case with the names of the checks that count as passed, failed, and not finished.
 const ROLLUPS = {
   "failed, then passed": { rollup: [checkRun("sandbox", "sandbox", "FAILURE", T1), checkRun("ci", "test (18)", "SUCCESS", T1), checkRun("sandbox", "sandbox", "SUCCESS", T2)], pass: ["ci / test (18)", "sandbox / sandbox"] },
@@ -102,22 +104,32 @@ const ROLLUPS = {
   "passed and failed, started together": { rollup: [checkRun("ci", "lint", "FAILURE", T1), checkRun("ci", "lint", "SUCCESS", T1)], fail: ["ci / lint"] },
   "cancelled and running, started together": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), openRun("ci", "lint", "IN_PROGRESS", T1)], fail: ["ci / lint"] },
   "passed and running, started together": { rollup: [openRun("ci", "lint", "IN_PROGRESS", T1), checkRun("ci", "lint", "SUCCESS", T1)], open: ["ci / lint"] },
+  "two jobs of one run, one failed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T2)], pass: ["ci / test"], fail: ["ci / test"] },
+  "two jobs of one run, one still running": { rollup: [jobOf("111/job/1", "", T1), jobOf("111/job/2", "SUCCESS", T2)], pass: ["ci / test"], open: ["ci / test"] },
+  "a run that failed, then a newer run that passed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("222/job/3", "SUCCESS", T2)], pass: ["ci / test"] },
+  "a run with one of two jobs failed, then a newer run with both passed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T1), jobOf("222/job/3", "SUCCESS", T2), jobOf("222/job/4", "SUCCESS", T2)], pass: ["ci / test", "ci / test"] },
+  "two runs whose newest jobs started together, one with an older job that failed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T2), jobOf("222/job/3", "SUCCESS", T2)], pass: ["ci / test"], fail: ["ci / test"] },
   "commit statuses": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), { __typename: "StatusContext", context: "deploy", state: "SUCCESS", startedAt: T1 }, { __typename: "StatusContext", context: "preview", state: "ERROR", startedAt: T1 }], pass: ["ci / lint", "deploy"], fail: ["preview"] },
   "a commit status still pending": { rollup: [{ __typename: "StatusContext", context: "deploy", state: "PENDING", startedAt: T1 }], open: ["deploy"] }
 };
 
+// For a `gh` that is a shell script: `show <command>` prints what the command prints, coloured as the real gh colours its JSON,
+// into a pipe too, when one of these variables is set.
+const SHOW = `show() { if [ "\${CLICOLOR_FORCE:-0}$GH_FORCE_TTY" = 0 ]; then "$@"; else printf '\\033[1;37m'; "$@"; printf '\\033[m\\n'; fi; }\n`;
+const COLOURED = [{ CLICOLOR_FORCE: "1" }, { GH_FORCE_TTY: "100" }];
+
 // What one cycle of a sync.cjs writes into live.js for open pull requests with these rollups, in their order. `gh` is a script.
-function livePrs(sync, rollups) {
+function livePrs(sync, rollups, env = {}) {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), ctx = { window: {} };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "live-prs-"));
   try {
     fs.copyFileSync(sync, path.join(dir, "sync.cjs"));
-    fs.writeFileSync(path.join(dir, "gh"), '#!/bin/sh\ncat "$GH_DIR/$3.json"\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "gh"), `#!/bin/sh\n${SHOW}show cat "$GH_DIR/$3.json"\n`, { mode: 0o755 });
     rollups.forEach((statusCheckRollup, i) => fs.writeFileSync(path.join(dir, `${i + 1}.json`), JSON.stringify({ state: "OPEN", mergeStateStatus: "CLEAN", reviewDecision: "", headRefOid: "abc", statusCheckRollup })));
     const items = rollups.map((_, i) => ({ id: `N${i + 1}`, status: "ready", pr: i + 1 }));
     fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items }] })};\n`);
     require("node:child_process").execFileSync(process.execPath, [path.join(dir, "sync.cjs"), "--once"], { timeout: 30000,
-      env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, GH_DIR: dir, VERA_TRANSCRIPTS: dir } });
+      env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, GH_DIR: dir, VERA_TRANSCRIPTS: dir, ...env } });
     require("node:vm").runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx);
     const live = JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); // plain objects of this realm
     if (live.errors.length) throw new Error(live.errors.join("; "));
@@ -244,4 +256,4 @@ function fakeOrca(bin) {
   return { mode: m => fs.writeFileSync(file("mode"), JSON.stringify(m)), tries: () => rows("tries"), stored: () => rows("stored") };
 }
 
-module.exports = { sleep, until, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, livePrs, fakeGh, GIT_SETTINGS, gitLab };
+module.exports = { sleep, until, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };

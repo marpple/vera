@@ -18,10 +18,13 @@
 // head is that old head (GitHub may show the update a moment late).
 // A check passed when its conclusion is SUCCESS, NEUTRAL, or SKIPPED. An entry is a check run (status, conclusion), named
 // "<workflowName> / <name>" when it has a workflow, or a status context (state), named by its context. When one check has
-// several entries, the newest counts: the one with the latest startedAt, or completedAt for a completed one that never started;
-// a run not completed with no start time (gh gives year 1 for a run still queued) is newer than any that started. Of two that
-// started together, one that did not pass counts over one with no conclusion, and that one over one that passed: the rollup does
-// not name the event, so a push run and a pull_request run of one workflow are two entries of one check. A rerun starts later.
+// several entries, those of its newest run count, all of them: two jobs of one workflow run may share a name, and one that failed
+// or still runs must not hide behind the other. The link of a check run (detailsUrl) names its workflow run; an entry whose link
+// names none is a run of its own. The newest run has the entry with the latest startedAt, or completedAt for a completed one that
+// never started; one not completed with no start time (gh gives year 1 for a run still queued) is newer than any that started. Of
+// two runs that started together, one that did not pass counts over one with no conclusion, and that one over one that passed: the
+// rollup does not name the event, so a push run and a pull_request run of one workflow are two runs of one check. A rerun starts
+// later, in the same workflow run: should GitHub list the attempt before it too, both count.
 // The wait between two questions, the timeout, and the time one gh call may take are VERA_CHECKSWAIT_INTERVAL_MS,
 // VERA_CHECKSWAIT_TIMEOUT_MS (or --timeout-ms), and VERA_CHECKSWAIT_GH_TIMEOUT_MS in the environment.
 // It runs no merge and no update-branch, no gh command but pr view, and writes nothing.
@@ -36,6 +39,8 @@ const USAGE = "usage: node checkswait.cjs <repo path> <pr> [--after <old head>] 
 const ms = (v, fallback) => v === undefined || v === "" ? fallback : /^\d+$/.test(v) ? Number(v) : cannot(USAGE);
 
 const env = process.env, opts = {}, args = [];
+// With one of these set, gh colours its JSON, into a pipe too, and nothing here could read it.
+const { CLICOLOR_FORCE, GH_FORCE_TTY, ...ghEnv } = env;
 for (let a = process.argv.slice(2), i = 0; i < a.length; i++) {
   if (a[i] === "--after" || a[i] === "--timeout-ms") { if (i + 1 >= a.length) cannot(USAGE); opts[a[i]] = a[++i]; } else args.push(a[i]);
 }
@@ -46,7 +51,7 @@ const timeout = ms(opts["--timeout-ms"] ?? env.VERA_CHECKSWAIT_TIMEOUT_MS, 30 * 
 if (!fs.statSync(repoPath, { throwIfNoEntry: false })?.isDirectory()) cannot(`no folder at ${repoPath}`);
 
 function view() {
-  const r = spawnSync("gh", ["pr", "view", n, "--json", FIELDS.join(",")], { cwd: repoPath, encoding: "utf8", timeout: ghTimeout, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("gh", ["pr", "view", n, "--json", FIELDS.join(",")], { cwd: repoPath, encoding: "utf8", timeout: ghTimeout, maxBuffer: 64 * 1024 * 1024, env: ghEnv });
   if (r.error && r.error.code === "ETIMEDOUT") cannot(`gh pr view ${n} did not answer within ${ghTimeout} ms`);
   if (r.error || r.status !== 0) cannot(`gh pr view ${n} failed: ${r.error ? r.error.message : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`}`);
   let pr = null;
@@ -56,21 +61,29 @@ function view() {
   return pr;
 }
 
-// The newest entry of each check, with its result (a conclusion, or "" while it has none) and its status. mergecheck.cjs and
+// The entries that count, each with its result (a conclusion, or "" while it has none) and its status. mergecheck.cjs and
 // templates/sync.cjs hold the same function; tests/mergecheck.test.cjs holds the three to the same answers.
 function checks(rollup) {
   const time = t => typeof t === "string" && !t.startsWith("0001-") ? Date.parse(t) || 0 : 0;
-  const newest = new Map();
-  rollup.filter(c => c && typeof c === "object").forEach(c => {
+  const runs = new Map(), newest = new Map(); // the entries of each run of each check, and the newest run of each check
+  rollup.filter(c => c && typeof c === "object").forEach((c, i) => {
     const context = c.__typename === "StatusContext" || (c.state !== undefined && c.status === undefined);
     const name = String(c.name || c.context || "a check with no name"), key = !context && c.workflowName ? `${c.workflowName} / ${name}` : name;
     const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
     const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
-    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity), old = newest.get(key);
+    const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity);
     const rank = `${!result ? 1 : PASSED.includes(result) ? 0 : 2} ${result || status}`; // decides between two that started together
-    if (!old || at > old.at || (at === old.at && rank > old.rank)) newest.set(key, { name: key, result, status, at, rank });
+    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, at, rank, entries: [] };
+    group.entries.push({ name: key, result, status });
+    if (at > group.at) group.at = at; // a run is as new as its newest entry, and ranks as its worst
+    if (rank > group.rank) group.rank = rank;
+    runs.set(id, group);
   });
-  return [...newest.values()];
+  for (const group of runs.values()) {
+    const old = newest.get(group.key);
+    if (!old || group.at > old.at || (group.at === old.at && group.rank > old.rank)) newest.set(group.key, group);
+  }
+  return [...newest.values()].flatMap(group => group.entries);
 }
 
 const start = Date.now(), deadline = start + timeout, pause = new Int32Array(new SharedArrayBuffer(4));

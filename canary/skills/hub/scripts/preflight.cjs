@@ -165,8 +165,8 @@ function ghProblem(r, asked, host) {
 
 // Asks gh what the hub will ask it: this folder's repo, then who gh is on that repo's host. `gh auth status` also tests
 // the accounts and hosts the hub never uses, and an older gh does not know the `--active` that would leave them out.
-// GH_DEBUG and DEBUG would put gh's own trace before its reason.
-const { GH_DEBUG, DEBUG, ...ghEnv } = process.env;
+// GH_DEBUG and DEBUG would put gh's own trace before its reason, and the other two colour what it prints, into a pipe too.
+const { GH_DEBUG, DEBUG, CLICOLOR_FORCE, GH_FORCE_TTY, ...ghEnv } = process.env;
 let asked = "gh repo view", host;
 // With --gh-user: that account's token, in the environment of these gh calls only. gh keeps a token per host, and the repo's
 // host is in the remote that gh would ask about; github.com when git names none.

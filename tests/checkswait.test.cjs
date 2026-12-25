@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { COLOURED } = require("./helpers.cjs");
 
 const CHECKSWAIT = path.join(__dirname, "..", "skills", "hub", "scripts", "checkswait.cjs");
 const HEAD = "a".repeat(40), NEW = "b".repeat(40), T1 = "2026-12-20T10:00:00Z", T2 = "2026-12-20T10:05:00Z";
@@ -160,6 +161,14 @@ test("gh that hangs, fails, or prints no JSON is cannot check with exit 2", t =>
     [[], /no folder at /, [path.join(h.root, "gone"), "41"]]]) {
     h.answers(...answers);
     cannot(h.run(args), re);
+  }
+});
+
+test("gh's answer is read also when a variable makes gh colour it", t => {
+  const h = setup(t);
+  for (const env of COLOURED) {
+    h.answers(pr("CLEAN", [run("test (18)")]));
+    answer(h.run([h.repo, "41"], env), 0, `ok: ${HEAD}, CLEAN`);
   }
 });
 
