@@ -45,7 +45,7 @@ function namespace(target) {
 
 function build(dest, patches) {
   const manifest = { ...require("../.claude-plugin/plugin.json"), name: "vera-canary",
-    version, description: "Opt-in Vera preview with dashboard tickets and interactive walkthroughs" };
+    version, description: "Opt-in Vera preview with a hub that shows what it is doing and is woken when it falls behind, and with pages that are easier to read and answer" };
   fs.mkdirSync(path.join(dest, ".claude-plugin"), { recursive: true });
   fs.writeFileSync(path.join(dest, ".claude-plugin/plugin.json"), JSON.stringify(manifest, null, 2) + "\n");
   for (const file of ["LICENSE", "hooks", "skills/hub"])
