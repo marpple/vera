@@ -276,7 +276,7 @@ test("README's Update section tells how to invoke the hub again, as $vera:hub in
 // Each thing it lists stands here with commands those rules must refuse, so a new claim fails until a rule backs it.
 const HIGH_REFUSALS = {
   "a merge": ["gh pr merge 1", "gh pr merge 1 --squash"],
-  "a push to `main` or `master`": ["git push origin main", "git push origin master"],
+  "a push to the hub's base branch or to `main` or `master`": ["git push origin develop", "git push origin HEAD:develop", "git push origin main", "git push origin master"],
   "a plain force push": ["git push --force", "git push -f origin x"]
 };
 
@@ -289,7 +289,7 @@ function highCell() {
   return rows.find((l) => l.startsWith("| Worker permission prompts |")).split("|")[column].trim();
 }
 
-// The rules allow.cjs writes into a fresh worktree at each level: Claude Code's settings and Codex's prefix rules.
+// The rules allow.cjs writes into a fresh worktree at each level, a base branch after it ("high develop") passed on: Claude Code's settings and Codex's prefix rules.
 function writtenRules(t, ...levels) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "readme-allow-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -298,7 +298,7 @@ function writtenRules(t, ...levels) {
   return levels.map((level) => {
     const wt = path.join(root, level);
     assert.strictEqual(spawnSync("git", ["init", "-q", wt], { env }).status, 0, "git init");
-    const r = spawnSync(process.execPath, [path.join(ROOT, "skills", "hub", "scripts", "allow.cjs"), "write", wt, level], { env, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [path.join(ROOT, "skills", "hub", "scripts", "allow.cjs"), "write", wt, ...level.split(" ")], { env, encoding: "utf8" });
     assert.strictEqual(r.status, 0, r.stderr);
     const codex = fs.readFileSync(path.join(wt, ".codex", "rules", "vera-hub.rules"), "utf8");
     return {
@@ -329,7 +329,7 @@ test("README's High cell lists as refused only what a rule refuses, and names no
   const cell = highCell();
   const listed = cell.split("; ").filter((c) => c.endsWith(" are refused"));
   assert.strictEqual(listed.length, 1, "the High cell has no single list that ends with \"are refused\"");
-  const [high] = writtenRules(t, "high");
+  const [high] = writtenRules(t, "high develop");
   for (const item of listed[0].slice(0, -" are refused".length).split(/, and |, | and (?=a )/)) {
     assert.ok(Object.hasOwn(HIGH_REFUSALS, item), `the High cell says a rule refuses ${item}, and this test knows none that does`);
     for (const cmd of HIGH_REFUSALS[item]) {
@@ -342,7 +342,7 @@ test("README's High cell lists as refused only what a rule refuses, and names no
 
 test("README's High cell says Codex refuses only the prompts the rules turn into refusals", (t) => {
   const cell = highCell();
-  const CLAIM = "with refusals in place of its push and merge prompts";
+  const CLAIM = "with refusals in place of its push and merge prompts and for a push to the hub's base branch";
   assert.ok(cell.includes(CLAIM), `the High cell does not say "${CLAIM}": Medium's rm prompts are not refused at High`);
   const [medium, high] = writtenRules(t, "medium", "high");
   const asked = medium.codex.filter((r) => r.decision === "prompt"
@@ -351,6 +351,11 @@ test("README's High cell says Codex refuses only the prompts the rules turn into
   for (const { pattern } of asked) {
     assert.ok(high.codex.some((r) => r.decision === "forbidden" && JSON.stringify(r.pattern) === JSON.stringify(pattern)),
       `high does not refuse what medium asks about: ${JSON.stringify(pattern)}`);
+  }
+  // Medium names the base branch in no rule, and even allows the second form.
+  const [based] = writtenRules(t, "high develop");
+  for (const cmd of ["git push origin develop", "git push -u origin HEAD HEAD:develop"]) {
+    assert.ok(!codexForbids(high.codex, cmd) && codexForbids(based.codex, cmd), `the base branch changes nothing for ${cmd}`);
   }
   // No other words of the cell claim a refusal that neither this test nor the one above holds to a rule.
   const rest = cell.split("; ").filter((c) => !c.endsWith(" are refused")).join("; ").replace(CLAIM, "");
