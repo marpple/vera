@@ -38,7 +38,7 @@ test("the row of an answer that is out says what it is: sent, a question to expl
   assert.match(row("K1"), /<div class="opts"><div class="sent" role="status">Sent to the hub: Twenty · [^<]+<\/div><\/div><div class="how">The hub is handling this answer\./, "sent: no mark of its own, the check is the default");
   assert.match(row("K2"), /<div class="sent" role="status" data-as="ask">Sent to the hub: Not sure\. Explain it more simply · [^<]+<\/div>/);
   assert.match(row("K3"), /<div class="sent" role="status" data-as="late">Saved: Ten · [^<]+<\/div><\/div><div class="how">Saved, but the hub could not be told yet\./);
-  assert.match(row("K4"), /<button type="button" class="opt rec" data-ans="0" data-opt="0">/, "a row with no answer out has its buttons, numbered as before");
+  assert.match(row("K4"), /<button type="button" class="opt rec" data-ans="0" data-opt="0"[ >]/, "a row with no answer out has its buttons, numbered as before");
   assert.doesNotMatch(row("K4"), /class="sent"/);
 });
 

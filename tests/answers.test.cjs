@@ -18,6 +18,10 @@ const SYNC = path.join(HUB, "templates", "sync.cjs");
 const read = (...p) => fs.readFileSync(path.join(HUB, ...p), "utf8");
 // The preview's experiment explain-option: each row of a decision that has buttons ends with one more, which chooses nothing (canary-explain-option.test.cjs).
 const EXPLAIN = read("templates", "dashboard.html").includes("ansExplain") ? 1 : 0;
+// The preview's experiment todo-send: a click on an option chooses it, and the one Send of the card sends it (canary-todo-send.test.cjs).
+// So what these cases call a click is there the choice and then Send, and the mark of an answer on its way is on the card's form.
+const ONE_SEND = read("templates", "dashboard.html").includes("function oneSend");
+const OPTS = 4 + 2 * EXPLAIN - (ONE_SEND ? 2 : 0); // the controls of two changes that open as drawn: the preview's Send opens only after a choice
 
 const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "todo", phases: 0, base: "main", ...o });
 const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lanes: [{ name: "Lane", countsAsPr: true, items: o.items || [] }],
@@ -88,7 +92,12 @@ async function openPage(h, file, search = "", edit = x => x) {
   const row = id => parts.app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
-    click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } })); return settle(); },
+    click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); if (!ONE_SEND) fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } }));
+      else {
+        if (!row(id).includes(`data-ans="${ans}" data-opt="${opt}" aria-pressed="true"`)) fire("click", "button[data-ans][data-opt]", { dataset: { ans, opt } });
+        fire("submit", "form.say[data-ans]", Object.assign(button || {}, { dataset: { ans }, elements: { t: { value: "" } } }));
+      }
+      return settle(); },
     send: (id, value, form) => { fire("submit", "form.say[data-ans]", { ...form, dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); return settle(); },
     // The walkthrough page's dialog: opened, then sent, with what it says when nothing went out.
     ask: review => fire("click", "button", { dataset: { review }, closest: () => null }),
@@ -129,14 +138,14 @@ test("a click on a row that shows an earlier change approves nothing, and the ro
 test("for a second after a refusal every answer control is shut and looks it, also when the computer's clock is set back", async t => {
   const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html", "", src => "{ const now = Date.now; Date.now = () => now() + (window.skew || 0); }\n" + src);
   const controls = () => [...page.parts.app.innerHTML.matchAll(/<button (?:type="button" )?class="opt[^>]*>/g)].map(m => / disabled/.test(m[0]));
-  assert.deepStrictEqual(controls(), Array(4 + 2 * EXPLAIN).fill(false), "an option and a send button for each change");
+  assert.deepStrictEqual(controls(), Array(OPTS).fill(false), "an option and a send button for each change");
   page.type("CODE-N2", "Do not drop the table");
   await page.cycle(changes(change(2, 2), change(3, 1)));
   const drawn = [{ disabled: true }, { disabled: true }];
   page.parts.app.querySelectorAll = q => q === "button.opt:disabled" ? drawn : [];
   await page.send("CODE-N2", "Do not drop the table");
   assert.match(page.row("CODE-N2"), /Change 2<[^\n]*>Do not drop the table<\/textarea>/, "the new change, with the text still there");
-  assert.deepStrictEqual(controls(), Array(4 + 2 * EXPLAIN).fill(true));
+  assert.deepStrictEqual(controls(), Array(OPTS).fill(true));
   page.ctx.skew = -300000;
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
@@ -169,7 +178,7 @@ test("the controls stay shut while a refusal's redraw is read, and open again wh
   page.ctx.slow = 450; // each of the three files
   await page.click("CODE-N2");
   assert.match(page.row("CODE-N2"), /Change 2</);
-  assert.deepStrictEqual([old[0].disabled, ...shown(page.parts)], Array(5 + 2 * EXPLAIN).fill(true), "the row it was clicked on, then the new ones");
+  assert.deepStrictEqual([old[0].disabled, ...shown(page.parts)], Array(1 + OPTS).fill(true), "the row it was clicked on, then the new ones");
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback(), [], "nobody has read change 2 yet");
   page.ctx.slow = 0;
@@ -183,7 +192,7 @@ test("the controls stay shut while a refusal's redraw is read, and open again wh
     await sleep(1900);
     Object.assign(page.ctx, { tick, setTimeout: timer });
     await page.cycle();
-    assert.deepStrictEqual(shown(page.parts), Array(4 + 2 * EXPLAIN).fill(false), `change ${n}: open again`);
+    assert.deepStrictEqual(shown(page.parts), Array(OPTS).fill(false), `change ${n}: open again`);
   }
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.unit]), [["CODE-N2", 4]]);
@@ -278,7 +287,7 @@ test("an answer that is out keeps its mark through a redraw, on what was sent on
         run("movedAt = 0; for (const o of [SENT, FAIL]) for (const k in o) delete o[k];");
         await redraw(1);
         await page.click(id, press(), opt);
-        assert.deepStrictEqual(await redraw(...o), row === "the same" ? [id, "button", String(opt), "go", "busy", true] : null, why);
+        assert.deepStrictEqual(await redraw(...o), row === "the same" ? [id, ...(ONE_SEND ? ["form.say", undefined] : ["button", String(opt)]), "go", "busy", !ONE_SEND] : null, why);
         if (hold) { page.type("CODE-N3", "Rename the helper"); page.ctx.document.activeElement.blur = () => {}; } else lis = {}, el = null; // they type on after the refusal took the focus
         answer(r);
         await until("the end of the send", () => run("!sending && movedAt < Infinity"));

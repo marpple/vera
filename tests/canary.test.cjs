@@ -544,7 +544,7 @@ both("the two pages offer the merge when the newest run of each check passed, an
 // The motion of a send must not stand for a send: a mark on an answer that is not posted, or a form that can post twice while it leaves.
 both("the pages mark as sent only what is sent, and send it once", () => {
   const page = hub("templates/dashboard.html");
-  assert.match(page, /\n  if \(text && !sending && !shut\(\)\) sendAnswer\(/, "a text submitted while another answer is sent, or while the page is shut, goes nowhere");
+  assert.match(page, /\n  if \((?:text|\(o \|\| text\)) && !sending && !shut\(\)\) sendAnswer\(/, "a text submitted while another answer is sent, or while the page is shut, goes nowhere");
   assert.match(page, /\n  if \(!f \|\| !a \|\| sending\) return;\n  sending = \{[^\n]*\};\n  onItsWay\(el\);\n/, "one check decides whether it is posted and whether it is marked");
   assert.equal(page.match(/\bonItsWay\(/g).length, 3, "the function, that one call, and a redraw while the answer is out");
   const walk = hub("templates/walkthrough.html");

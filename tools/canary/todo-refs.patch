@@ -7,7 +7,7 @@ index f2bdc52..be5f5c1 100644
 +/* a to-do's pull request and walkthrough stand in its stub, in the boxes the work flow's items have, and not in its title */
 +ol.todo .stub .links { display: grid; gap: 6px; margin: 10px 6px 0; padding-top: 10px; border-top: 1px dashed var(--edge, var(--perf)); }
 +ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
-+ol.todo .stub .links a:is(:hover, :focus-visible) { border-color: currentColor; text-decoration: underline; text-underline-offset: 3px; }
++ol.todo .stub .links a { transition: background-color 120ms, color 120ms; } ol.todo .stub .links a:is(:hover, :focus-visible) { background: var(--on-solid); border-color: var(--on-solid); color: var(--text); }
 +/* Every to-do is the developer's turn alike, so each has the stub in the colour the status list gives that turn, and none is
 +   lit for standing first: the order says which comes first. The class twice and :nth-child(n) hold these against the rules of the first ticket, wherever they stand. */
 +ol.todo.todo > li:nth-child(n) { background: var(--card); color: var(--text); --ink: var(--text); --mute: #8b8d84; --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; }
