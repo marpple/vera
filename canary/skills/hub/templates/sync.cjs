@@ -1656,13 +1656,14 @@ async function readNews(lang) {
           const found = await Promise.all(Object.entries(lists()).map(async ([k, q]) => [k, await newsGet((process.env.VERA_READING_URL || base) + q, read)]));
           news = { at: new Date().toISOString(), from, lists: Object.fromEntries(found) };
           newsNext = Date.now() + READING_EVERY_MS;
-          keepNews();
         } catch (e) {
           // The others learn that it failed, and keep the list they had.
           if (lease) try { const fails = (shared ? shared.fails : 0) + 1; newsNext = Date.now() + sharedWait(fails); sharedWrite(from, { at: shared && shared.lists ? new Date(shared.at).toISOString() : null, tried: new Date().toISOString(), fails, lists: shared ? shared.lists : null }); } catch {}
           throw e;
         }
-        if (lease) sharedWrite(from, { at: news.at, tried: news.at, fails: 0, lists: news.lists });
+        // The shared file first, then this hub's copy: no page shows a list that the other hubs cannot yet read.
+        if (lease) try { sharedWrite(from, { at: news.at, tried: news.at, fails: 0, lists: news.lists }); } catch (e) { console.error(new Date().toISOString(), "reading: shared cache:", oneLine(e.message, 120)); }
+        keepNews();
       }
     }
   } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }

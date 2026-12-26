@@ -300,7 +300,9 @@ test("a hub leaves the fetch to the sync that holds the lock, and takes it over 
 
 test("what the shared file holds is checked like an answer of the network, and a file that is not this version's is fetched over", async t => {
   const takes = async (lang, name, shared, want) => { const cache = tmpCache(t); keep(cache, name, shared); const h = await hub(t, { lang, cache }); await h.ask(); assert.deepStrictEqual((await until("the stories", () => h.news())).lists, want); await h.cycles(); assert.deepStrictEqual(h.srv.hits, [], "a fresh file: no request"); };
-  const fetches = async (why, shared) => { const cache = tmpCache(t); keep(cache, "geeknews.json", shared); const h = await hub(t, { cache }); await h.ask(); assert.strictEqual((await until("the stories", () => h.news())).lists.new[0].id, "1", why); assert.deepStrictEqual(h.srv.hits, ["/geeknews-feed"], why); assert.strictEqual(kept(cache).v, 1); };
+  const fetches = async (why, shared) => { const cache = tmpCache(t); keep(cache, "geeknews.json", shared); const h = await hub(t, { cache }); await h.ask(); assert.strictEqual((await until("the stories", () => h.news())).lists.new[0].id, "1", why); assert.deepStrictEqual(h.srv.hits, ["/geeknews-feed"], why); assert.deepStrictEqual([kept(cache).v, kept(cache).at], [1, h.news().at], `${why}: the shared file is written before the hub's copy`); };
+  // A page must never show a list that the other hubs cannot read yet: the shared file is renamed into place first.
+  assert.match(file(CANARY, "sync.cjs"), /sharedWrite\(from, \{ at: news\.at, tried: news\.at, fails: 0, lists: news\.lists \}\); \} catch \(e\) \{[^\n]*\n\s+keepNews\(\);/);
   const hn = n => ({ id: String(n), title: `Shared ${n}`, url: `https://example.com/${n}`, points: n, comments: n });
   await Promise.all([
     takes("ko", "geeknews.json", sharedGeek({ lists: { new: [{ id: "../x", title: "bad id" }, { id: 7, title: "a number" }, null, { id: "8", title: " <b>굵게</b>\n둘째 줄", at: "not a time", more: "<script>" }, ...[11, 12, 13, 14, 15, 16].map(geek)] } }),
