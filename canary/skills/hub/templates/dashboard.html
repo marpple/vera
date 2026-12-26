@@ -156,10 +156,11 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .figs, .figs .pct { position: relative; } .figs .pct { z-index: 1; }
 /* Its room keeps its size at every width of the page: the stub is as wide and its figures as large on a narrow page as on a wide one, and the lines
    beside it shorten where they wrapped, since the stub is as high as they are. Only a title of two lines still makes it higher. The stub is as high with two lines of figures as
-   with three, and its padding leaves a strip over the percentage beside all three, where the page left none. The level's own
+   with three, and leaves a strip over the percentage and one under it beside all three, where the page left none: the percentage stands at the top of
+   what is free, not in its middle. The level's own
    box (.lv) is not cut, as what it opens hangs out of it, and a sync line that holds a notice (.pill: an error of the sync, a hub that is late) wraps
    as before, so that the notice is read whole: the stub is higher while it shows. */
-.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 202px; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
+.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
 .about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync, .about .facts { flex-wrap: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .facts > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .facts > :not(.lv), .about .next span { overflow: hidden; text-overflow: ellipsis; }
 .about .next span { min-width: 0; white-space: nowrap; } .about .facts > .lv { flex: none; }
 .bot { position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
@@ -1835,16 +1836,16 @@ function spotOf(e) {
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
 // The mascot's life on the stub. For what the hub does (the key), the things it can do there: [act, how often against the others, seconds, where]. The
-// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere. An act of no seconds lasts until the hub does
+// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere, and a jump is made on the upper strip ("up"), which has the stub's edge over it and not the digits. An act of no seconds lasts until the hub does
 // something else. botTick chooses the next one when the last is over, so the page's script runs once in a few seconds, and not at all behind another tab.
 const BOT_ACTS = {
   working: [["think", 3, 5], ["type", 5, 8, "desk"], ["walk", 3, 0, "any"], ["tilt", 1, 2.4]],
-  waiting: [["look", 3, 4], ["walk", 5, 0, "any"], ["tilt", 2, 2.4], ["hop", 2, 1.86], ["sit", 2, 5], ["stretch", 1, 2], ["nap", 1, 8]],
-  ask: [["wave", 5, 6, "right"], ["hop", 3, 1.86], ["walk", 2, 0, "any"], ["tilt", 1, 2.4]],
+  waiting: [["look", 3, 4], ["walk", 5, 0, "any"], ["tilt", 2, 2.4], ["hop", 2, 1.86, "up"], ["sit", 2, 5], ["stretch", 1, 2], ["nap", 1, 8]],
+  ask: [["wave", 5, 6, "right"], ["hop", 3, 1.86, "up"], ["walk", 2, 0, "any"], ["tilt", 1, 2.4]],
   late: [["sweat", 2, 3], ["run", 4, 0, "any"]],
   stalled: [["flip", 1, 0]],
   sleep: [["nap", 1, 0, "home"]],
-  done: [["cheer", 3, 5], ["walk", 3, 0, "any"], ["hop", 3, 1.86], ["stretch", 1, 2]] };
+  done: [["cheer", 3, 5, "up"], ["walk", 3, 0, "any"], ["hop", 3, 1.86, "up"], ["stretch", 1, 2]] };
 // Where it is or goes (x, y), from where and since when, the corners still before it (path), and what it does on arrival (then).
 const BOT = { hub: "", act: "", dir: "", wall: "", far: false, x: 4, y: 0, x0: 4, y0: 0, t0: 0, dur: 0, path: [], then: null, timer: 0, fit: 0 };
 // Its room is what the percentage leaves free of the stub, above the lines of figures: the strip over the digits and the one under them, where it
@@ -1879,7 +1880,7 @@ function botTick() {
   let pick = null;
   if (!BOT.path.length) {
     pick = BOT.then || (r => acts.find(a => (r -= a[1]) < 0) || acts[0])(Math.random() * acts.reduce((n, a) => n + a[1], 0));
-    const place = pick[3], x = place === "any" ? 4 + Math.floor(Math.random() * (maxX - 2) / 2) * 2 : place === "right" ? maxX : 4, y = rows[place === "any" ? Math.floor(Math.random() * rows.length) : place === "desk" ? rows.length - 1 : 0];
+    const place = pick[3], x = place === "up" && BOT.then ? Math.min(x0, maxX) : place === "any" || place === "up" ? 4 + Math.floor(Math.random() * (maxX - 2) / 2) * 2 : place === "right" ? maxX : 4, y = rows[place === "any" ? Math.floor(Math.random() * rows.length) : place === "desk" ? rows.length - 1 : 0];
     // To the other strip it goes by the nearer way beside the digits, and stays on its strip where there is none; from a way, where a new state of the hub can find it, it first goes on to a strip, the nearer one for an act that has no place.
     const way = ways.slice().sort((a, b) => Math.abs(x0 - a) + Math.abs(x - a) - Math.abs(x0 - b) - Math.abs(x - b))[0];
     // A way is climbed turned a quarter (the third of a corner says so), and the turn takes the 6 px over the lower strip: turned, it is 12 px higher than upright.

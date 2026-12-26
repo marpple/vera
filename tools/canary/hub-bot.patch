@@ -1,8 +1,8 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 9dc1d05..b603c8a 100644
+index 9dc1d05..03bda77 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -136,2 +136,68 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin
+@@ -136,2 +136,69 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin
  .figs span b { font: bold 20px/1 var(--display); text-box: trim-both cap alphabetic; } @supports not (text-box: trim-both cap alphabetic) { .figs span b { padding-top: 4px; } } .figs i { font-style: normal; font-size: .65em; opacity: .75; }
 +/* The hub's mascot: Claude Code's own creature, 16 by 10 squares of 2 px, that lives on the stub as in a room of its own. What it does
 +   there says what the hub does (botIs in the script), and it chooses by itself among the things that fit that (BOT_ACTS): the script
@@ -12,10 +12,11 @@ index 9dc1d05..b603c8a 100644
 +.figs, .figs .pct { position: relative; } .figs .pct { z-index: 1; }
 +/* Its room keeps its size at every width of the page: the stub is as wide and its figures as large on a narrow page as on a wide one, and the lines
 +   beside it shorten where they wrapped, since the stub is as high as they are. Only a title of two lines still makes it higher. The stub is as high with two lines of figures as
-+   with three, and its padding leaves a strip over the percentage beside all three, where the page left none. The level's own
++   with three, and leaves a strip over the percentage and one under it beside all three, where the page left none: the percentage stands at the top of
++   what is free, not in its middle. The level's own
 +   box (.lv) is not cut, as what it opens hangs out of it, and a sync line that holds a notice (.pill: an error of the sync, a hub that is late) wraps
 +   as before, so that the notice is read whole: the stub is higher while it shows. */
-+.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 202px; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
++.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
 +.about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync, .about .facts { flex-wrap: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .facts > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .facts > :not(.lv), .about .next span { overflow: hidden; text-overflow: ellipsis; }
 +.about .next span { min-width: 0; white-space: nowrap; } .about .facts > .lv { flex: none; }
 +.bot { position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
@@ -71,15 +72,15 @@ index 9dc1d05..b603c8a 100644
 +@keyframes bot-z { 0%, 10% { opacity: 0; transform: none; } 35%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } } @keyframes bot-z2 { 0%, 35% { opacity: 0; transform: none; } 60%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } }
 +@media (prefers-reduced-motion) { .bot b, .bot b::before, .bot b::after { animation: none !important; transition: none !important; } }
  .about { min-width: 0; display: flex; flex-direction: column; padding: 12px 16px 13px; }
-@@ -496,2 +562,3 @@ const L10N = {
+@@ -496,2 +563,3 @@ const L10N = {
      hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
 +    bot: { working: "작업 중", waiting: "대기 중", ask: "답을 기다리는 중", late: "지연", stalled: "응답 없음", sleep: "동기화 멈춤", done: "완료" },
      docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름",
-@@ -547,2 +614,3 @@ const L10N = {
+@@ -547,2 +615,3 @@ const L10N = {
      hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
 +    bot: { working: "At work", waiting: "Waiting", ask: "Waiting for you", late: "Running late", stalled: "Not answering", sleep: "Sync off", done: "Done" },
      docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow",
-@@ -1022,3 +1090,8 @@ function render() {
+@@ -1022,3 +1091,8 @@ function render() {
    const facts = `<div class="facts">${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener">${GH}${esc(S.repo)}</a>` : ""}${ran ? `<span title="${T.startedL}">${WATCH}<b>${two(began.getMonth() + 1)}/${two(began.getDate())} ${two(began.getHours())}:${two(began.getMinutes())}</b></span>` : ""}<span title="${esc(T.levelTip[SHOWN] || T.levelL)}">${GAUGE}${T.levelL} <b>${T.levelName[SHOWN]}</b></span>${branch ? `<span title="${T.branchL}">${BRANCH}<b>${esc(branch)}</b></span>` : ""}</div>`;
 -  const sinceFig = ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "";
 +  // The mascot on the stub: what the hub does, from its own session where the sync follows it (live.js hubSession), else from the workers. It is drawn at its
@@ -89,23 +90,23 @@ index 9dc1d05..b603c8a 100644
 +  const bot = `<div class="bot b-${botIs} a-${BOT_ACTS[botIs][0][0]}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="be"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bx"></b></div>`;
 +  const sinceFig = bot + (ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "");
    const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
-@@ -1068,2 +1141,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -1068,2 +1142,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    fitIds();
 +  botShow();
    fitSay();
-@@ -1086,2 +1160,76 @@ function spotOf(e) {
+@@ -1086,2 +1161,76 @@ function spotOf(e) {
  // that would shrink below 12 px wraps instead.
 +// The mascot's life on the stub. For what the hub does (the key), the things it can do there: [act, how often against the others, seconds, where]. The
-+// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere. An act of no seconds lasts until the hub does
++// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere, and a jump is made on the upper strip ("up"), which has the stub's edge over it and not the digits. An act of no seconds lasts until the hub does
 +// something else. botTick chooses the next one when the last is over, so the page's script runs once in a few seconds, and not at all behind another tab.
 +const BOT_ACTS = {
 +  working: [["think", 3, 5], ["type", 5, 8, "desk"], ["walk", 3, 0, "any"], ["tilt", 1, 2.4]],
-+  waiting: [["look", 3, 4], ["walk", 5, 0, "any"], ["tilt", 2, 2.4], ["hop", 2, 1.86], ["sit", 2, 5], ["stretch", 1, 2], ["nap", 1, 8]],
-+  ask: [["wave", 5, 6, "right"], ["hop", 3, 1.86], ["walk", 2, 0, "any"], ["tilt", 1, 2.4]],
++  waiting: [["look", 3, 4], ["walk", 5, 0, "any"], ["tilt", 2, 2.4], ["hop", 2, 1.86, "up"], ["sit", 2, 5], ["stretch", 1, 2], ["nap", 1, 8]],
++  ask: [["wave", 5, 6, "right"], ["hop", 3, 1.86, "up"], ["walk", 2, 0, "any"], ["tilt", 1, 2.4]],
 +  late: [["sweat", 2, 3], ["run", 4, 0, "any"]],
 +  stalled: [["flip", 1, 0]],
 +  sleep: [["nap", 1, 0, "home"]],
-+  done: [["cheer", 3, 5], ["walk", 3, 0, "any"], ["hop", 3, 1.86], ["stretch", 1, 2]] };
++  done: [["cheer", 3, 5, "up"], ["walk", 3, 0, "any"], ["hop", 3, 1.86, "up"], ["stretch", 1, 2]] };
 +// Where it is or goes (x, y), from where and since when, the corners still before it (path), and what it does on arrival (then).
 +const BOT = { hub: "", act: "", dir: "", wall: "", far: false, x: 4, y: 0, x0: 4, y0: 0, t0: 0, dur: 0, path: [], then: null, timer: 0, fit: 0 };
 +// Its room is what the percentage leaves free of the stub, above the lines of figures: the strip over the digits and the one under them, where it
@@ -140,7 +141,7 @@ index 9dc1d05..b603c8a 100644
 +  let pick = null;
 +  if (!BOT.path.length) {
 +    pick = BOT.then || (r => acts.find(a => (r -= a[1]) < 0) || acts[0])(Math.random() * acts.reduce((n, a) => n + a[1], 0));
-+    const place = pick[3], x = place === "any" ? 4 + Math.floor(Math.random() * (maxX - 2) / 2) * 2 : place === "right" ? maxX : 4, y = rows[place === "any" ? Math.floor(Math.random() * rows.length) : place === "desk" ? rows.length - 1 : 0];
++    const place = pick[3], x = place === "up" && BOT.then ? Math.min(x0, maxX) : place === "any" || place === "up" ? 4 + Math.floor(Math.random() * (maxX - 2) / 2) * 2 : place === "right" ? maxX : 4, y = rows[place === "any" ? Math.floor(Math.random() * rows.length) : place === "desk" ? rows.length - 1 : 0];
 +    // To the other strip it goes by the nearer way beside the digits, and stays on its strip where there is none; from a way, where a new state of the hub can find it, it first goes on to a strip, the nearer one for an act that has no place.
 +    const way = ways.slice().sort((a, b) => Math.abs(x0 - a) + Math.abs(x - a) - Math.abs(x0 - b) - Math.abs(x - b))[0];
 +    // A way is climbed turned a quarter (the third of a corner says so), and the turn takes the 6 px over the lower strip: turned, it is 12 px higher than upright.
