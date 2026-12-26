@@ -20,6 +20,9 @@ jobs:
     # because a macOS runner runs two test files at once and the whole suite took about 8 minutes on one.
     name: suite (macos, ${{ matrix.node }}, ${{ matrix.half }}/2)
     runs-on: macos-latest
+    # No run holds a runner for hours: a job that did not end ran for 2 h 20 min until it was cancelled (#428). A half
+    # takes 4 to 8 minutes, so 30 is a job that will not end. The two options of the command below end it sooner, and say where.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +37,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - run: node --test --test-shard=${{ matrix.half }}/2
+      # --test-timeout: a test that waits for what never comes fails after ten minutes, by its name. Node 22 counts the
+      # file as a whole with it, and no file takes a tenth of that. --test-force-exit: a file ends once its tests are
+      # over, also when a process it started still lives; Node 26 waits for such a process for ever, with or without
+      # the other option. A test that failed still fails the run.
+      - run: node --test --test-timeout=600000 --test-force-exit --test-shard=${{ matrix.half }}/2
 
   test:
     # The main ruleset requires this check by its name, test: it passes only when every job of the suite passed, so the
