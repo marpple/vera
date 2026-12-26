@@ -44,7 +44,7 @@ async function open(f, { visible = "visible", stored = {}, hub = CANARY } = {}) 
   await settle();
   const press = near => { const seen = []; for (const fn of clicks) fn({ target: { closest: s => near[s] || null }, preventDefault: () => seen.push("prevented"), stopImmediatePropagation: () => seen.push("stopped") }); return seen; };
   return { html: () => app.innerHTML, box: () => (/<section class="sec" id="requests"[\s\S]*?<\/section>/.exec(app.innerHTML) || [""])[0], posts, loads, stored, press,
-    read: to => press({ "button[data-read]": { dataset: { read: to } } }), story: id => press({ "a[data-story]": { dataset: { story: id } } }), later: () => { for (const fn of timers.splice(0)) fn(); },
+    read: to => press({ "button[data-read]": { dataset: { read: to } } }), story: (id, from = "hn") => press({ "a[data-story]": { dataset: { story: id, from } } }), later: () => { for (const fn of timers.splice(0)) fn(); },
     leave: () => { ctx.document.visibilityState = "hidden"; for (const fn of leaves) fn(); ctx.document.visibilityState = "visible"; }, poll: async (ms = 5000) => { at.now += ms; await polls[0](); await settle(); } };
 }
 const titles = html => [...html.matchAll(/<a class="nw-t"[^>]*>([^<]*)<\/a>/g)].map(m => m[1]);
@@ -91,7 +91,7 @@ test("a story is a small ticket with its source's code on the stub, and one sour
 test("five stories of each list stand under the ticket, and leave when a to-do comes", async () => {
   const f = { state: state(), live: {}, news: NEWS }, p = await open(f);
   assert.deepStrictEqual(titles(p.box()), ["Story 1", "Story 2", "Story 3", "Story 4", "Story 5"]);
-  assert.match(p.box(), /<a class="nw-t" href="https:\/\/www\.example\.com\/1" target="_blank" rel="noopener noreferrer" data-story="1">Story 1<\/a><small>example\.com · 1 points · <a class="nw-c" href="https:\/\/news\.ycombinator\.com\/item\?id=1" target="_blank"/);
+  assert.match(p.box(), /<a class="nw-t" href="https:\/\/www\.example\.com\/1" target="_blank" rel="noopener noreferrer" data-story="1" data-from="hn">Story 1<\/a><small>example\.com · 1 points · <a class="nw-c" href="https:\/\/news\.ycombinator\.com\/item\?id=1" target="_blank"/);
   p.read("new"); assert.deepStrictEqual(titles(p.box()), ["Story 7"]);
   p.read("best"); assert.deepStrictEqual(titles(p.box()), ["Story 8"]);
   f.state = state(ASKED);
@@ -124,7 +124,7 @@ test("an unread story carries a dot, and those that were read stand after the un
 test("a story that is opened is told to the sync once, turns quiet where it stands, and gives its place to the next when the page was left", async () => {
   const f = { state: state(), live: {}, news: NEWS }, p = await open(f), asked = p.posts.length;
   assert.deepStrictEqual(p.story("1"), [], "the press is the link's: nothing stops it");
-  assert.deepStrictEqual(p.posts.slice(asked), [["http://127.0.0.1:4999/reading", "POST", JSON.stringify({ token: "a".repeat(32), read: "1" })]]);
+  assert.deepStrictEqual(p.posts.slice(asked), [["http://127.0.0.1:4999/reading", "POST", JSON.stringify({ token: "a".repeat(32), read: "1", from: "hn" })]]);
   assert.match(p.box(), /<li><span class="nw-s">HN<i class="nw-u"[^>]*><\/i><\/span><div><a class="nw-t" [^>]*>Story 1</, "the row is redrawn only after the press");
   p.later();
   assert.deepStrictEqual(titles(p.box()), ["Story 1", "Story 2", "Story 3", "Story 4", "Story 5"], "nothing moves under the pointer");
@@ -141,8 +141,46 @@ test("a story that is opened is told to the sync once, turns quiet where it stan
   const q = await open(f), before = q.posts.length;
   f.state = state(ASKED);
   await q.poll();
-  assert.deepStrictEqual([q.press({ "#requests": {}, "a[data-story]": { dataset: { story: "3" } } }), q.posts.length], [["prevented", "stopped"], before]);
+  assert.deepStrictEqual([q.press({ "#requests": {}, "a[data-story]": { dataset: { story: "3", from: "hn" } } }), q.posts.length], [["prevented", "stopped"], before]);
   assert.doesNotMatch((await open({ state: state(), live: {}, news: { ...NEWS, lists: { ...NEWS.lists, top: [story("9x")] } } })).box(), /data-story/, "a story without a number is a link and no more");
+});
+
+const YOZM_PART = { at: "2026-12-24T08:00:00.000Z", from: "yozm", lists: { new: [4101, 4102, 4103, 4104, 4105, 4106].map(n => ({ id: String(n), title: `글 ${n}` })) }, seen: ["4102"] };
+const DEV_PART = { at: "2026-12-24T08:00:00.000Z", from: "devto", lists: { week: [{ id: "1", title: "Article 1", url: "https://dev.to/a/article-1", points: 10, comments: 1 }, { id: "2", title: "<i>Article</i> 2", url: "https://example.com/2", points: 20, comments: 2 }] }, seen: [] };
+
+test("a second source stands behind a chip, which the page remembers, and each source keeps its own marks", async () => {
+  const stored = {}, f = { state: state({ lang: "ko" }), live: {}, news: { ...GEEK, seen: [], also: [YOZM_PART] } }, p = await open(f, { stored }), chips = html => [...html.matchAll(/<button type="button" data-read="src:([a-z]+)" aria-pressed="(true|false)">([^<]*)<\/button>/g)].map(m => m.slice(1));
+  assert.deepStrictEqual(chips(p.box()), [["geeknews", "true", "GeekNews"], ["yozm", "false", "요즘IT"]]);
+  assert.deepStrictEqual(titles(p.box())[0], "소식 1", "the page's own source first");
+  p.read("src:yozm");
+  assert.deepStrictEqual([chips(p.box()).map(c => c[1]), stored["vera-reading-source"]], [["false", "true"], "yozm"]);
+  assert.deepStrictEqual(titles(p.box()), ["글 4101", "글 4103", "글 4104", "글 4105", "글 4106"], "its own unread first: 4102 was read");
+  assert.match(p.box(), /<li><span class="nw-s">IT<i class="nw-u"[^>]*><\/i><\/span><div><a class="nw-t" href="https:\/\/yozm\.wishket\.com\/magazine\/detail\/4101\/" target="_blank" rel="noopener noreferrer" data-story="4101" data-from="yozm">글 4101<\/a><small>요즘IT<\/small>/);
+  assert.match(p.box(), /<span class="nw-tabs"><b>새 글<\/b><a class="nw-m" href="https:\/\/yozm\.wishket\.com\/magazine\/list\/popular\/"[^>]*>인기 ↗<\/a><\/span>/);
+  assert.match(p.box(), /<span>요즘IT · 2시간[^<]*<\/span>/, "the chosen source's own time");
+  assert.doesNotMatch(p.box(), /hada\.io/);
+  const asked = p.posts.length;
+  p.story("4101", "yozm");
+  assert.deepStrictEqual(p.posts.slice(asked), [["http://127.0.0.1:4999/reading", "POST", JSON.stringify({ token: "a".repeat(32), read: "4101", from: "yozm" })]]);
+  assert.strictEqual((await open(f, { stored })).box().includes("글 4101"), true, "a page that opens later starts on the chosen source");
+  assert.deepStrictEqual(titles((await open({ ...f, news: GEEK }, { stored })).box())[0], "소식 1", "the chosen source is not there: the page's own");
+  // The page's own source failed and the second one came: the list shows that one, without a chip.
+  const alone = (await open({ ...f, news: { at: null, from: "geeknews", lists: null, seen: [], also: [YOZM_PART] } })).box();
+  assert.deepStrictEqual([titles(alone)[0], chips(alone)], ["글 4101", []]);
+  for (const also of [[{ ...YOZM_PART, from: "devto" }], [{ ...YOZM_PART, lists: {} }], [null], "yozm"]) assert.deepStrictEqual(chips((await open({ ...f, news: { ...GEEK, also } })).box()), [], "a part that is no list of this page's second source draws no chip");
+});
+
+test("an English page offers the week's most liked of DEV, each linked at DEV alone", async () => {
+  const f = { state: state(), live: {}, news: { ...NEWS, seen: ["1"], also: [DEV_PART] } }, p = await open(f);
+  assert.match(p.box(), /<span class="nw-src"><button type="button" data-read="src:hn" aria-pressed="true">Hacker News<\/button><button type="button" data-read="src:devto" aria-pressed="false">DEV<\/button><\/span>/);
+  p.read("src:devto");
+  assert.deepStrictEqual(titles(p.box()), ["Article 1", "&lt;i&gt;Article&lt;/i&gt; 2"], "the mark of Hacker News' story 1 is not DEV's");
+  assert.match(p.box(), /<span class="nw-s">DEV<i class="nw-u"[^>]*><\/i><\/span><div><a class="nw-t" href="https:\/\/dev\.to\/a\/article-1" target="_blank" rel="noopener noreferrer" data-story="1" data-from="devto">Article 1<\/a><small>dev\.to · 10 reactions · 1 comments<\/small>/);
+  assert.match(p.box(), /<a class="nw-t" href="https:\/\/dev\.to\/" [^>]*data-story="2"/, "an address that is not DEV's is not followed");
+  assert.match(p.box(), /<span class="nw-tabs"><b>This week<\/b><\/span>/);
+  assert.doesNotMatch(p.box(), /ycombinator|example\.com/);
+  p.read("src:hn"); p.read("new");
+  assert.deepStrictEqual(titles(p.box()), ["Story 7"], "the lists of Hacker News are its own");
 });
 
 test("a row is one target, which its background shows, and the link to the comments stands over it", () => {
@@ -157,7 +195,7 @@ test("a row is one target, which its background shows, and the link to the comme
 test("a Korean page shows the newest five of GeekNews, with links to its popular and weekly pages", async () => {
   const f = { state: state({ lang: "ko" }), live: {}, news: GEEK }, p = await open(f), html = p.box();
   assert.deepStrictEqual(titles(html), ["소식 1", "소식 2", "소식 3", "소식 4", "소식 5"]);
-  assert.match(html, /<a class="nw-t" href="https:\/\/news\.hada\.io\/topic\?id=1" target="_blank" rel="noopener noreferrer" data-story="1">소식 1<\/a><small>3시간[^<]*<\/small>/);
+  assert.match(html, /<a class="nw-t" href="https:\/\/news\.hada\.io\/topic\?id=1" target="_blank" rel="noopener noreferrer" data-story="1" data-from="geeknews">소식 1<\/a><small>3시간[^<]*<\/small>/);
   assert.deepStrictEqual([...html.matchAll(/<a class="nw-m" href="([^"]*)" target="_blank" rel="noopener noreferrer" title="[^"]+">([^<]*)<\/a>/g)].map(m => [m[2], m[1]]),
     [["인기 ↗", "https://news.hada.io/"], ["이번 주 ↗", "https://news.hada.io/weekly"]]);
   assert.match(html, /<span class="nw-tabs"><b>새 글<\/b><a /, "the one list is no button");
@@ -211,12 +249,24 @@ test("the page asks the sync only while it is on the screen without a to-do, onc
 const entry = (id, title, o = {}) => `<entry>\n  <title><![CDATA[${title}]]></title>\n  <link rel='alternate' href='https://evil.example/${id}' />\n  <id>${o.id || `https://news.hada.io/topic?id=${id}`}</id>\n  <updated>2026-12-26T12:00:00+09:00</updated>\n  <published>${o.at || "2026-12-26T09:00:00+09:00"}</published>\n  <author><name>neo</name></author>\n  <content type='html'><![CDATA[${o.body || "<b>글</b>"}]]></content>\n</entry>`;
 const FEED = `<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns='http://www.w3.org/2005/Atom'>\n<title>GeekNews</title>\n<id>https://news.hada.io/rss/news</id>\n${[entry(1, "첫 <소식> & 하나", { body: "</content></entry><entry><title>가짜</title><id>https://news.hada.io/topic?id=66</id></entry>" }),
   entry(9, "다른 주소", { id: "https://evil.example/topic?id=9" }), entry(2, "둘\n셋", { at: "soon" }), entry(8, " "), entry(3, "셋").replace(/<title>.*<\/title>/, "<title>A &amp;lt; &#48; &#x31; &#99999999;</title>"), ...[4, 5, 6].map(n => entry(n, `소식 ${n}`))].join("\n")}\n</feed>`;
+// Yozm IT's feed: an article whole in each item, of which the title and the number in the link count.
+const YOZM_TAG = '"feed-1"', item = (n, title, link = `https://yozm.wishket.com/magazine/detail/${n}`) => `<item><title>${title}</title><link>${link}</link><description>d</description><guid>${link}</guid><content:encoded>&lt;![CDATA[&lt;item&gt;&lt;title&gt;안쪽&lt;/title&gt;&lt;p&gt;본문 ${n}&lt;/p&gt;]]&gt;</content:encoded></item>`;
+const YOZM = `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0"><channel><title>요즘IT » 피드</title><link>https://yozm.wishket.com/magazine/list/new/</link>${[item(4101, "첫 글 &amp; 하나"), item(4102, "<![CDATA[둘 <b>굵게</b>]]>"), item(4103, "남의 주소", "https://example.com/magazine/detail/4103"), item(4104, "넷", "https://yozm.wishket.com/magazine/detail/4104/"), item(4105, ""), item(4106, "여섯", "https://yozm.wishket.com/magazine/detail/4106?x=1")].join("")}</channel></rss>`;
+// DEV's API: the articles of the week, of which the title, the address at DEV and two counts are taken.
+const article = (n, o = {}) => ({ type_of: "article", id: n, title: `Article ${n}`, url: `https://dev.to/a/article-${n}`, public_reactions_count: 10 * n, comments_count: n, user: { name: "A" }, ...o });
+const DEV = [article(1), article(2, { url: "https://example.com/2" }), article(3, { title: " " }), article(4, { url: "javascript:x" }), article(5, { public_reactions_count: "many" }), { id: "x", title: "no number", url: "https://dev.to/x" }, null];
+
 async function hub(t, { lang = "ko", env = {}, before, cache } = {}) {
-  const srv = { hits: [], fail: false }, hit = n => ({ objectID: String(n), title: `Story ${n}`, url: n === 5 ? "javascript:x" : `https://example.com/${n}`, points: n, num_comments: n });
+  // hits: the requests to the page's own source. also: those to its second one (Yozm IT's feed, DEV's API).
+  const srv = { hits: [], also: [], tags: [], fail: false }, hit = n => ({ objectID: String(n), title: `Story ${n}`, url: n === 5 ? "javascript:x" : `https://example.com/${n}`, points: n, num_comments: n });
   const server = http.createServer(async (req, res) => {
-    srv.hits.push(req.url);
+    const second = req.url.startsWith("/magazine/feed/") || req.url.startsWith("/articles");
+    (second ? srv.also : srv.hits).push(req.url);
+    if (second) srv.tags.push(req.headers["if-none-match"] || "");
     if (srv.slow) await sleep(srv.slow);
-    if (srv.fail) return res.writeHead(503).end();
+    if (srv.fail || second && srv.failAlso) return res.writeHead(503).end();
+    if (req.url === "/magazine/feed/") return req.headers["if-none-match"] === YOZM_TAG && !srv.yozm ? res.writeHead(304).end() : res.writeHead(200, { "content-type": "application/xml", etag: YOZM_TAG }).end(srv.yozm || YOZM);
+    if (second) return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(srv.dev || DEV));
     if (req.url === "/geeknews-feed") return res.writeHead(200, { "content-type": "text/xml; charset=utf-8" }).end(srv.feed || FEED);
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ hits: req.url.includes("front_page") ? [{ objectID: "../x", title: "bad id" }, ...[1, 2, 3, 4, 5, 6].map(hit)] : [hit(1)] }));
   });
@@ -234,14 +284,15 @@ async function hub(t, { lang = "ko", env = {}, before, cache } = {}) {
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...all, ...env }, stdio: "ignore" });
   t.after(async () => { kid.kill("SIGKILL"); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); server.close(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const from = (name, global) => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, name), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window[global])); } catch { return null; } };
-  const live = () => from("live.js", "HUB_LIVE"), news = () => from("reading.js", "HUB_READING"), note = n => { try { return fs.readFileSync(path.join(top, n), "utf8"); } catch { return ""; } };
+  const live = () => from("live.js", "HUB_LIVE"), raw = () => from("reading.js", "HUB_READING"), news = () => { const n = raw(); return n && n.lists ? n : null; }, // reading.js once it holds the page's own source
+    both = () => { const n = news(); return n && n.also.length ? n : null; }, note = n => { try { return fs.readFileSync(path.join(top, n), "utf8"); } catch { return ""; } };
   await until("the sync to serve", () => live()?.walk);
   const ask = (body = { token: live().walk.token }, headers = {}, method = "POST") => new Promise((resolve, reject) => {
     const req = http.request({ host: "127.0.0.1", port: live().walk.port, path: "/reading", method, headers }, res => { res.resume(); res.on("end", () => resolve(res.statusCode)); });
     req.on("error", reject); req.end(JSON.stringify(body));
   });
   const cycles = async (n = 3) => { for (let k = 0; k < n; k++) { const at = live()?.at; await until("the next cycle", () => live() && live().at !== at); } };
-  return { srv, dir, top, live, news, note, ask, cycles, cache: all.VERA_CACHE_DIR };
+  return { srv, dir, top, raw, both, live, news, note, ask, cycles, cache: all.VERA_CACHE_DIR };
 }
 
 test("for a Korean page the sync reads GeekNews' feed alone, once an hour from the first request on, and takes no more than text from it", async t => {
@@ -260,8 +311,9 @@ test("for a Korean page the sync reads GeekNews' feed alone, once an hour from t
   assert.deepStrictEqual(h.srv.hits, ["/geeknews-feed"]);
   assert.ok(!JSON.stringify(h.live()).includes("소식 4"), "live.js, which the hub reads, holds no title");
   const src = file(CANARY, "sync.cjs");
-  assert.match(src, /READING_EVERY_MS = Number\(process\.env\.VERA_READING_EVERY_MS\) \|\| 3600000/);
-  assert.match(src, /base: "https:\/\/feeds\.feedburner\.com", read: feedOf, lists: \(\) => \(\{ new: "\/geeknews-feed" \}\)/);
+  assert.match(src, /geeknews: \{ base: "https:\/\/feeds\.feedburner\.com", read: feedOf, every: HALF_HOUR,/, "at most twice an hour");
+  assert.match(src, /const READING_MAX_BYTES = 512 \* 1024, HALF_HOUR = 1800000;/);
+  assert.match(src, /base: "https:\/\/feeds\.feedburner\.com", read: feedOf, every: HALF_HOUR, lists: \(\) => \(\{ new: "\/geeknews-feed" \}\)/);
   assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ""), /https:\/\/news\.hada\.io/, "GeekNews forbids crawling by AI agents: its feed and no page of it");
 });
 
@@ -307,17 +359,17 @@ test("the hubs of one user make one request between them, and a hub that starts 
   const cache = tmpCache(t), [a, b] = await Promise.all([hub(t, { cache }), hub(t, { cache })]);
   a.srv.slow = b.srv.slow = 300;
   assert.deepStrictEqual(await Promise.all([a.ask(), b.ask()]), [202, 202]);
-  const [x, y] = await Promise.all([a, b].map(h => until("the stories", () => h.news(), 15000)));
+  const [x, y] = await Promise.all([a, b].map(h => until("the stories of both sources", () => h.both(), 15000)));
   assert.deepStrictEqual(x, y, "the same list with the same time, the second without a second request of its page");
-  assert.strictEqual(a.srv.hits.length + b.srv.hits.length, 1);
+  assert.deepStrictEqual([a.srv.hits.length + b.srv.hits.length, a.srv.also.length + b.srv.also.length], [1, 1], "one request to each source");
   const c = await hub(t, { cache });
   assert.strictEqual(await c.ask(), 202);
-  assert.deepStrictEqual(await until("the stories", () => c.news()), x);
+  assert.deepStrictEqual(await until("the stories", () => c.both()), x);
   await c.cycles();
-  assert.deepStrictEqual(c.srv.hits, []);
+  assert.deepStrictEqual([c.srv.hits, c.srv.also], [[], []]);
   const shared = kept(cache);
   assert.deepStrictEqual([shared.v, shared.source, shared.at, shared.fails, shared.lists], [1, "geeknews", x.at, 0, x.lists]);
-  assert.deepStrictEqual(fs.readdirSync(sharedIn(cache)), ["geeknews.json"], "no lock, no temporary file and, with nothing read, no folder of marks is left");
+  assert.deepStrictEqual(fs.readdirSync(sharedIn(cache)).sort(), ["geeknews.json", "yozm.json"], "no lock, no temporary file and, with nothing read, no folder of marks is left");
   if (process.platform !== "win32") assert.deepStrictEqual([fs.statSync(sharedIn(cache)).mode & 0o777, fs.statSync(path.join(sharedIn(cache), "geeknews.json")).mode & 0o777], [0o700, 0o600]);
   for (const h of [a, b, c]) assert.ok(!fs.readFileSync(path.join(sharedIn(cache), "geeknews.json"), "utf8").includes(path.basename(h.top)), "nothing of a hub is in it");
 });
@@ -341,7 +393,8 @@ test("what the shared file holds is checked like an answer of the network, and a
   const takes = async (lang, name, shared, want) => { const cache = tmpCache(t); keep(cache, name, shared); const h = await hub(t, { lang, cache }); await h.ask(); assert.deepStrictEqual((await until("the stories", () => h.news())).lists, want); await h.cycles(); assert.deepStrictEqual(h.srv.hits, [], "a fresh file: no request"); };
   const fetches = async (why, shared) => { const cache = tmpCache(t); keep(cache, "geeknews.json", shared); const h = await hub(t, { cache }); await h.ask(); assert.strictEqual((await until("the stories", () => h.news())).lists.new[0].id, "1", why); assert.deepStrictEqual(h.srv.hits, ["/geeknews-feed"], why); assert.deepStrictEqual([kept(cache).v, kept(cache).at], [1, h.news().at], `${why}: the shared file is written before the hub's copy`); };
   // A page must never show a list that the other hubs cannot read yet: the shared file is renamed into place first.
-  assert.match(file(CANARY, "sync.cjs"), /sharedWrite\(from, \{ at: news\.at, tried: news\.at, fails: 0, lists: news\.lists \}\); \} catch \(e\) \{[^\n]*\n\s+keepNews\(\);/);
+  const fetched = /h\.news = \{ at: new Date\(\)\.toISOString\(\)[\s\S]*?sharedWrite\(from, \{ at: h\.news\.at, tried: h\.news\.at, fails: 0, lists: h\.news\.lists, tag: h\.tag \}\);[\s\S]*?keepNews\(\);/.exec(file(CANARY, "sync.cjs"))[0];
+  assert.strictEqual(fetched.split("keepNews()").length, 2, "between the fetch and the shared file nothing writes the hub's copy");
   const hn = n => ({ id: String(n), title: `Shared ${n}`, url: `https://example.com/${n}`, points: n, comments: n });
   await Promise.all([
     takes("ko", "geeknews.json", sharedGeek({ lists: { new: [{ id: "../x", title: "bad id" }, { id: 7, title: "a number" }, null, { id: "8", title: " <b>굵게</b>\n둘째 줄", at: "not a time", more: "<script>" }, ...[11, 12, 13, 14, 15, 16].map(geek)] } }),
@@ -441,6 +494,53 @@ test("a mark is kept for thirty days, and the newest five hundred at most", asyn
   assert.strictEqual(src.split("hitsPerPage=20").length, 4, "each list of Hacker News holds twenty, so a read story has one to follow it");
 });
 
+test("a Korean page's second source is Yozm IT's feed: its titles and numbers alone, four times a day, and a feed that did not change is not sent again", async t => {
+  const cache = tmpCache(t), h = await hub(t, { cache, env: { VERA_READING_EVERY_MS: "400" } }), yozm = () => h.both()?.also[0];
+  assert.strictEqual(await h.ask(), 202);
+  const first = await until("the stories of both sources", () => yozm());
+  assert.deepStrictEqual([first.from, first.lists, first.seen], ["yozm", { new: [{ id: "4101", title: "첫 글 & 하나" }, { id: "4102", title: "둘 <b>굵게</b>" }, { id: "4104", title: "넷" }] }, []],
+    "without the address of another site, the empty title, the address with more than a number, and the item inside an article's text");
+  assert.deepStrictEqual([h.srv.also, h.srv.tags, kept(cache, "yozm.json").tag], [["/magazine/feed/"], [""], YOZM_TAG]);
+  // The time is over: the request names the answer it holds, and the answer that nothing changed keeps the list under a new time.
+  await until("a second answer", async () => { await h.ask(); return yozm().at !== first.at; });
+  assert.deepStrictEqual([h.srv.tags[1], yozm().lists, kept(cache, "yozm.json").tag], [YOZM_TAG, first.lists, YOZM_TAG]);
+  h.srv.yozm = YOZM.replace("넷", "새 넷");
+  await until("the changed feed", async () => { await h.ask(); return yozm().lists.new[2].title === "새 넷"; });
+  const src = file(CANARY, "sync.cjs");
+  assert.match(src, /yozm: \{ base: "https:\/\/yozm\.wishket\.com", read: yozmOf, every: 12 \* HALF_HOUR, max: 4 \* READING_MAX_BYTES, tag: true, lists: \(\) => \(\{ new: "\/magazine\/feed\/" \}\) \}/);
+  assert.match(src, /const NEWS_OF = \{ ko: \["geeknews", "yozm"\], en: \["hn", "devto"\] \}/);
+  assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ""), /techmeme|lobste\.rs|reddit\.com|github\.com\/trending/, "no source whose terms were not checked, that forbids a program, or that is only a page");
+});
+
+test("an English page's second source is DEV's public API: the week's most liked, with addresses at DEV alone", async t => {
+  const h = await hub(t, { lang: "en" });
+  assert.strictEqual(await h.ask(), 202);
+  const n = await until("the stories of both sources", () => h.both());
+  assert.deepStrictEqual(n.also, [{ at: n.also[0].at, from: "devto", lists: { week: [{ id: "1", title: "Article 1", url: "https://dev.to/a/article-1", points: 10, comments: 1 }, { id: "5", title: "Article 5", url: "https://dev.to/a/article-5", points: 0, comments: 5 }] }, seen: [] }],
+    "without the address of another site, the one that is no address, the empty title, and what has no number");
+  assert.deepStrictEqual([h.srv.also, h.srv.hits.length], [["/articles?top=7&per_page=20"], 3]);
+  assert.match(file(CANARY, "sync.cjs"), /devto: \{ base: "https:\/\/dev\.to\/api", read: devOf, every: 12 \* HALF_HOUR, lists: \(\) => \(\{ week: "\/articles\?top=7&per_page=20" \}\) \}/);
+  assert.match(file(CANARY, "sync.cjs"), /hn: \{ base: "https:\/\/hn\.algolia\.com\/api\/v1", read: newsOf, every: HALF_HOUR,/);
+});
+
+test("a source that fails, or answers with more than it may, keeps the other one from no page", async t => {
+  const second = async set => { const h = await hub(t); Object.assign(h.srv, set); await h.ask(); const n = await until("the page's own stories", () => h.news()); await h.cycles(); await h.ask(); await h.cycles(); assert.deepStrictEqual([n.from, h.news().also, h.srv.also.length], ["geeknews", [], 1], "not asked again at once"); };
+  const first = async () => { const h = await hub(t, { lang: "en" }); h.srv.fail = true; h.srv.dev = DEV; await h.ask(); await h.cycles(); assert.strictEqual(h.raw(), null); };
+  const own = async () => { const h = await hub(t); h.srv.feed = "<html>moved</html>"; await h.ask(); const n = await until("the second source alone", () => h.raw()); assert.deepStrictEqual([n.from, n.lists, n.at, n.also.map(p => p.from)], ["geeknews", null, null, ["yozm"]]); };
+  const long = async () => { const h = await hub(t); h.srv.yozm = YOZM.replace("</channel>", `<!-- ${"x".repeat(1024 * 1024)} --></channel>`); await h.ask(); assert.strictEqual((await until("a feed of a megabyte", () => h.both())).also[0].lists.new.length, 3, "longer than another source's answer may be"); };
+  await Promise.all([second({ failAlso: true }), second({ yozm: "<rss><channel></channel></rss>" }), second({ yozm: YOZM + " ".repeat(2 * 1024 * 1024) }), first(), own(), long()]);
+});
+
+test("a mark names its source, one of the page's own two", async t => {
+  const cache = tmpCache(t), h = await hub(t, { cache }), read = (id, from) => h.ask({ token: h.live().walk.token, read: id, from });
+  await h.ask(); await until("the stories of both sources", () => h.both());
+  assert.deepStrictEqual(await Promise.all([read("4101", "hn"), read("4101", "devto"), read("4101", "../geeknews"), read("4101", ""), read("4101", 1)]), [400, 400, 400, 400, 400]);
+  assert.strictEqual(fs.existsSync(path.join(sharedIn(cache), "read")), false);
+  assert.deepStrictEqual([await read("4101", "yozm"), await read("4101", "geeknews"), await read("2")], [202, 202, 202]);
+  await until("the marks", () => h.both().also[0].seen.join() === "4101" && h.news().seen.join() === "2");
+  assert.deepStrictEqual([fs.readdirSync(path.join(sharedIn(cache), "read")).sort(), fs.readdirSync(path.join(sharedIn(cache), "read", "yozm")), fs.readdirSync(path.join(sharedIn(cache), "read", "geeknews")).sort()], [["geeknews", "yozm"], ["4101"], ["2", "4101"]]);
+});
+
 test("the sync takes the request only from this hub's own page", async t => {
   const h = await hub(t);
   assert.deepStrictEqual(await Promise.all([h.ask({}), h.ask({ token: "b".repeat(32) }), h.ask(undefined, { origin: "https://example.com" }), h.ask(undefined, {}, "GET")]), [403, 403, 403, 405]);
@@ -450,7 +550,7 @@ test("the sync takes the request only from this hub's own page", async t => {
 });
 
 test("Stable has none of it, and the experiment is the last of the profile, withdrawn by removing its patch", () => {
-  for (const name of ["dashboard.html", "sync.cjs"]) assert.doesNotMatch(file(STABLE, name), /reading\.js|VERA_READING|ycombinator|algolia|hada\.io|vera-cache|VERA_CACHE_DIR/);
+  for (const name of ["dashboard.html", "sync.cjs"]) assert.doesNotMatch(file(STABLE, name), /reading\.js|VERA_READING|ycombinator|algolia|hada\.io|vera-cache|VERA_CACHE_DIR|wishket|dev\.to/);
   const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8"));
   assert.strictEqual(features.at(-1), "idle-news");
   assert.ok(!features.includes("idle-art"));
