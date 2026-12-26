@@ -87,6 +87,9 @@ test("the hub skill's VERSION file holds the plugin's version", () => {
   const text = fs.readFileSync(path.join(root, "skills/hub/VERSION"), "utf8");
   assert.match(text, /^\d+\.\d+\.\d+\n$/, "skills/hub/VERSION is not one x.y.z line");
   assert.strictEqual(text.trim(), p.version, "skills/hub/VERSION differs from version in plugin.json");
+  // The sync asks the repository for a newer version than its own, and says its own in live.js: one more place a release changes.
+  const own = fs.readFileSync(path.join(root, "skills/hub/templates/sync.cjs"), "utf8").match(/^const OWN_VERSION = "([^"]*)";$/gm);
+  assert.deepStrictEqual(own, [`const OWN_VERSION = "${p.version}";`], "OWN_VERSION in skills/hub/templates/sync.cjs differs from version in plugin.json");
 });
 
 test("the mco marketplace lists stable and canary, at the marpple/vera repo", () => {

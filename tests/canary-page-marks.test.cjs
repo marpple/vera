@@ -6,6 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
+const { unchannel } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const page = (hub, name) => fs.readFileSync(path.join(ROOT, hub, "templates", name), "utf8");
@@ -53,6 +54,6 @@ test("the walkthrough page: the last section ends with its rail, and a narrow wi
 test("Stable's two pages have the same signs", () => {
   for (const has of [/var\(--c\) left bottom/, /M6\.7 6H11q3/]) assert.match(page("skills/hub", "dashboard.html"), has);
   for (const has of [/M6\.7 6H11q3/, /figs > b \+ span/]) assert.match(page("skills/hub", "walkthrough.html"), has);
-  // The packager adds one strip under the preview's body tag.
-  for (const [name, text] of [["dashboard.html", DASH], ["walkthrough.html", WALK]]) assert.ok(text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === page("skills/hub", name), `${name}: the two differ by the channel's strip alone`);
+  // The packager adds one strip under the preview's body tag, in place of the root dashboard's own lines there.
+  for (const [name, text] of [["dashboard.html", DASH], ["walkthrough.html", WALK]]) assert.ok(unchannel(text) === unchannel(page("skills/hub", name)), `${name}: the two differ by the channel's strip alone`);
 });

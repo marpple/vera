@@ -1,6 +1,6 @@
 # Vera Canary
 
-A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests, and it names nothing today: every experiment the preview held is part of Stable, and [Vera's own guide](../README.md#more-that-the-pages-and-the-hub-do) says what each one does. Until the next experiment the preview is Stable under its own names, with its own hub folders and its own version, and with one thing more: its packaging writes that version into its `sync.cjs`, so its dashboard shows a notice when a newer preview is out.
+A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests, and it names nothing today: every experiment the preview held is part of Stable, and [Vera's own guide](../README.md#more-that-the-pages-and-the-hub-do) says what each one does. Until the next experiment the preview is Stable under its own names, with its own hub folders and its own version.
 
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.

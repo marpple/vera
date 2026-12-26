@@ -6,6 +6,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { unchannel } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), page = dir => fs.readFileSync(path.join(ROOT, dir, "skills/hub/templates/dashboard.html"), "utf8"), CANARY = page("canary");
 const TOKEN = "ab".repeat(16), TERM = "term_10887cad-b023";
@@ -70,6 +71,6 @@ test("the stub has no motion of its own, and Send's lock leaves it alone", () =>
 
 test("Stable's button stands on the edge too", () => {
   assert.match(page("."), /const openStub = [^\n]*class="send open"/);
-  // The packager adds one strip under the preview's body tag.
-  assert.ok(CANARY.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === page("."), "the two pages differ by the channel's strip alone");
+  // The packager adds one strip under the preview's body tag, in place of the root dashboard's own lines there.
+  assert.ok(unchannel(CANARY) === unchannel(page(".")), "the two pages differ by the channel's strip alone");
 });

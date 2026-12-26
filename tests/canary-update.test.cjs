@@ -2,7 +2,7 @@
 // The preview's update notice: its sync.cjs loop asks the repository which version is the newest, the dashboard shows a newer
 // one beside its own, and the button behind it is an answer of the kind "update" that the hub acts on (update.md, "An update
 // asked for on the dashboard"). No page and no sync runs an install command.
-// Stable holds the same code. Its sync has no version of its own and its page no place for the notice: the packager writes both into the preview.
+// Stable holds the same code, with its own version in its sync and its own place for the notice in its page: the packager writes the preview's in their place.
 // Also here: the time the hub started, in the dashboard's line of facts, is written on a 24-hour clock.
 const test = require("node:test");
 const assert = require("node:assert");
@@ -12,7 +12,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, atEnd } = require("./helpers.cjs");
+const { sleep, until, atEnd, unchannel } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -238,14 +238,18 @@ test("the packaging writes the preview's version into its sync and a place for t
   assert.doesNotMatch(preview("templates", "walkthrough.html"), /vera-update/, "only the dashboard has the notice");
   // The root names no channel: the packaging writes the preview's names, and its version into the line it finds there.
   const stable = (...p) => read("skills", "hub", ...p), sync0 = stable("templates", "sync.cjs"), page0 = stable("templates", "dashboard.html");
-  assert.strictEqual(sync0.split('const OWN_VERSION = "";').length, 2, "one line to write the version into");
+  assert.strictEqual(sync0.split(`const OWN_VERSION = "${read("skills", "hub", "VERSION").trim()}";`).length, 2, "one line, with the version in Stable's VERSION");
+  assert.strictEqual(OWN, JSON.parse(read("tools", "canary", "profile.json")).version, "the preview's version is the profile's");
+  assert.strictEqual(page0.split('id="vera-update"').length, 2);
+  assert.match(page0, /\n<body>\n<style>#vs\{.*\n<div id="vs"><span id="vera-update"><\/span><\/div>\n/, "in the root's own place, under the body tag");
+  assert.doesNotMatch(page, /<style>#vs\{|id="vs"/, "the preview's strip holds the notice instead");
   assert.match(sync0, /const LATEST_URL = process\.env\.VERA_LATEST_URL \|\| "https:\/\/raw\.githubusercontent\.com\/marpple\/vera\/main\/\.claude-plugin\/plugin\.json";/, "Stable's own file");
   assert.match(page0, /const UP = document\.getElementById\("vera-update"\)/);
   assert.match(stable("references", "update.md"), /^## An update asked for on the dashboard$/m);
   assert.match(stable("references", "walkthrough.md"), /`update` answer|\| `update` \|/);
   for (const text of [sync0, page0, stable("references", "update.md"), stable("references", "walkthrough.md"), stable("references", "dashboard.md")]) assert.doesNotMatch(text, /vera-canary|VERA CANARY|VERA_CANARY|_hub-canary/);
-  assert.ok(page.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === page0, "the pages differ by the channel's strip alone");
-  assert.ok(sync.replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(`OWN_VERSION = "${OWN}"`, 'OWN_VERSION = ""') === sync0, "and the syncs by its names and version");
+  assert.ok(unchannel(page) === unchannel(page0), "the pages differ by the lines under the body tag alone");
+  assert.ok(unchannel(sync) === unchannel(sync0), "and the syncs by its names and version");
 });
 
 // The packaged dashboard's own script on a stand-in document, with the header's place for the notice. state.js and live.js

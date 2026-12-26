@@ -1356,7 +1356,8 @@ let lastLive = null;
 // A newer version of this skill (references/update.md). The loop asks the repository for the version on its main branch when
 // it starts and once an hour after that, as scripts/latest.cjs does when a hub starts or resumes, and writeLive puts a newer
 // one into live.js as `update`, which the dashboard shows beside its own version. Nothing is installed from here.
-// OWN_VERSION is this copy's version, which the packaging writes into the line below: a copy without one never asks.
+// OWN_VERSION is this copy's version: what skills/hub/VERSION holds, which a release changes with it (a test keeps the two equal),
+// and in a packaged copy what its packaging writes there. A copy without one never asks.
 // No request either with VERA_UPDATE_CHECK=0. A lookup that fails or outlives its timeout keeps what the last one found, and
 // is made again after five minutes, not an hour: a computer that woke without its network would say nothing for that long.
 // One that finds no newer version clears it. VERA_CANARY_LATEST_URL and VERA_UPDATE_TIMEOUT_MS are those of latest.cjs;
