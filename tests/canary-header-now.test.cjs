@@ -45,18 +45,18 @@ test("with no to-do, the header ends with the item in progress and the one that 
 });
 
 test("every stage in progress has the words of the stage strip", async () => {
-  for (const [status, words] of [["active", "Working"], ["review", "Review"], ["pr", "PR open · CI"]])
-    assert.strictEqual((await draw(state([item("N1", status, { pr: status === "pr" ? 7 : undefined }), item("N2")]))).line, `<div class="hnow">${DOT}${now("N1", words)}${ARR}${next("N2", "after N1")}</div>`, status);
+  for (const [status, words] of [["active", "Implementation"], ["review", "Review"], ["pr", "PR open · CI"]])
+    assert.strictEqual((await draw(state([item("N1", status, { pr: status === "pr" ? 7 : undefined }), item("N2")]))).line, `<div class="hnow">${status === "active" ? REST : DOT}${now("N1", words)}${ARR}${next("N2", "after N1")}</div>`, status);
 });
 
 test("what the next item waits for, in its own words when state.js has them", async () => {
   const d = await draw(state([item("N6", "active"), item("N7", "todo", { ext: "Needs <the key> & a review" })]));
-  assert.strictEqual(d.line, `<div class="hnow">${DOT}${now("N6", "Working")}${ARR}${next("N7", "Needs &lt;the key&gt; &amp; a review")}</div>`);
+  assert.strictEqual(d.line, `<div class="hnow">${REST}${now("N6", "Implementation")}${ARR}${next("N7", "Needs &lt;the key&gt; &amp; a review")}</div>`);
 });
 
 test("the last item says that nothing else waits", async () => {
   const d = await draw(state([item("N6", "merged", { phases: 8 }), item("N8", "active")]));
-  assert.strictEqual(d.line, `<div class="hnow">${DOT}${now("N8", "Working")}<span class="w">Nothing else waits</span></div>`);
+  assert.strictEqual(d.line, `<div class="hnow">${REST}${now("N8", "Implementation")}<span class="w">Nothing else waits</span></div>`);
 });
 
 test("several in progress: the first in the lanes' order, and how many more", async () => {
@@ -68,7 +68,7 @@ test("next is the first waiting item with nothing waiting before it: not one on 
   // N2 is on hold, N3 follows it in the lane, M1 names N3: M2's lane is free, but M2 follows M1. P1 follows an id state.js does not hold, which counts as past.
   const lanes = [{ name: "Second", countsAsPr: true, items: [item("M1", "todo", { after: ["N3"] }), item("M2")] }, { name: "Third", countsAsPr: true, items: [item("P1", "todo", { after: "X9" })] }];
   const d = await draw(state([item("N1", "active"), item("N2", "todo", { hold: "the developer said so" }), item("N3")], {}, lanes));
-  assert.strictEqual(d.line, `<div class="hnow">${DOT}${now("N1", "Working")}${ARR}${next("P1")}</div>`);
+  assert.strictEqual(d.line, `<div class="hnow">${REST}${now("N1", "Implementation")}${ARR}${next("P1")}</div>`);
   // Nothing in progress: the mark rests, and the line starts with what comes next.
   const idle = await draw(state([item("N1", "merged", { phases: 8 }), item("N2")]));
   assert.strictEqual(idle.line, `<div class="hnow">${REST}${next("N2")}</div>`);
@@ -92,12 +92,12 @@ test("a to-do keeps its own line, and a run that is closed or all merged has nei
   }
 });
 
-test("with a worker limit the line ends with the items that have a worker at work, one mark each up to eight", async () => {
+test("with a worker limit the line ends with the occupied slots, one mark each up to eight", async () => {
   const items = [item("N6", "active"), item("N7", "active"), item("N8")], workers = [{ item: "N6", tone: "active" }, { item: "N6", tone: "active" }, { item: "N7", tone: "done" }];
   const end = async top => ((await draw(state(items, { workers, ...top }))).line.match(/<span class="end">.*<\/span>(?=<\/div>$)/) || [""])[0];
-  assert.strictEqual(await end({ workerCap: 4 }), '<span class="end">Workers <b>1/4</b><span class="load" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span></span>');
-  assert.strictEqual(await end({ workerCap: 4, lang: "ko" }), '<span class="end">동시 작업 <b>1/4</b><span class="load" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span></span>');
-  assert.strictEqual(await end({ workerCap: 12 }), '<span class="end">Workers <b>1/12</b></span>', "too many marks for a line");
+  assert.strictEqual(await end({ workerCap: 4 }), '<span class="end">Slots <b>1/4</b><span class="load" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span></span>');
+  assert.strictEqual(await end({ workerCap: 4, lang: "ko" }), '<span class="end">슬롯 <b>1/4</b><span class="load" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span></span>');
+  assert.strictEqual(await end({ workerCap: 12 }), '<span class="end">Slots <b>1/12</b></span>', "too many marks for a line");
   for (const workerCap of [undefined, 0, "many"]) assert.strictEqual(await end({ workerCap }), "", String(workerCap));
 });
 
@@ -142,5 +142,5 @@ test("alone on the root, the page draws the line", async t => {
   fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
   execFileSync("git", ["apply", "--no-index", path.join(ROOT, "tools/canary/header-now.patch")], { cwd: dir, stdio: "pipe" });
   const d = await draw(state([item("N6", "active"), item("N7")], { workerCap: 2, workers: [{ item: "N6", tone: "active" }] }), path.relative(ROOT, path.join(dir, "skills/hub")));
-  assert.strictEqual(d.line, `<div class="hnow">${DOT}${now("N6", "Working")}${ARR}${next("N7", "after N6")}<span class="end">Workers <b>1/2</b><span class="load" aria-hidden="true"><i class="on"></i><i></i></span></span></div>`);
+  assert.strictEqual(d.line, `<div class="hnow">${REST}${now("N6", "Implementation")}${ARR}${next("N7", "after N6")}<span class="end">Slots <b>1/2</b><span class="load" aria-hidden="true"><i class="on"></i><i></i></span></span></div>`);
 });

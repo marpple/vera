@@ -42,7 +42,7 @@ h1, h2 { margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(30px, 2.4vw + 18px, 50px); font-weight: 800; letter-spacing: -.035em; line-height: 1.1; margin-top: 24px; }
 h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; margin-bottom: 14px; }
 h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px; }
-/* working now: one row per agent at work, in the agents section; the columns line up across rows */
+/* worker activity: one row per agent, in the agents section; the columns line up across rows */
 .wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 800; }
 .wn-h span { font-weight: 400; color: var(--text-3); }
 .wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr) fit-content(14rem) auto auto; column-gap: .625rem; border: 2px solid var(--text); border-radius: 0; background: var(--card); overflow: hidden; }
@@ -461,7 +461,7 @@ const L10N = {
     noState: "state.js 를 읽지 못했습니다. 같은 폴더에 state.js 가 있는지, 문법 오류가 없는지 확인하세요.",
     phases: ["시험 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
     st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
-    stage: { todo: "대기", active: "작업 중", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
+    stage: { todo: "대기", active: "구현 단계", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
     msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
     onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
@@ -480,6 +480,8 @@ const L10N = {
     walkHow: "워크스루를 읽고 허브 대화에서 승인하거나 질문합니다. 승인해야 PR 이 열립니다.", walkHowPr: "PR 은 이미 열려 있습니다. 워크스루를 읽고 허브 대화에서 승인하거나 질문합니다.", walkAsked: "승인 보냄", walkAskedHow: "워크스루 페이지에서 보낸 승인을 허브가 처리하고 있습니다. 직접 보낸 승인이 아니면 허브 대화에서 바로 알려 주세요.", changed: "승인 뒤 변경",
     mergeHow: id => `허브 대화에 "${id} 병합해" 라고 답합니다.`, mergeHold: f => `${f}. 승인하기 전에 허브 대화에서 확인합니다.`, mergeGone: f => `${f}. 허브 대화에 알립니다. 승인할 것이 없습니다.`, blockedHow: "허브 대화에서 어떻게 풀지 정합니다.",
     headAllMerged: (t, n) => `${t}: PR ${n}개를 모두 병합했다`,
+    activity: { check: "세션 확인", unknown: "활동 미확인", idle: "유휴", wait: "대기 중" },
+    counts: (run, wait, check, unknown) => [`${run}명 작업 중`, wait && `${wait}명 대기`, check && `${check}명 확인 필요`, unknown && `${unknown}명 미확인`].filter(Boolean).join(" · "),
     stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
     ghMerged: "GitHub 에서 이미 병합됨", ghClosed: "GitHub 에서 닫힘", ghBehind: "기준 브랜치보다 뒤처짐", ghConflict: "충돌 있음", ghChanges: "GitHub 에서 변경 요청",
@@ -500,7 +502,7 @@ const L10N = {
     levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR 은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
-    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
+    nowH: "작업자 현황", nowCap: (n, cap) => `슬롯 ${n}/${cap}`,
     toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
     pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
   },
@@ -509,7 +511,7 @@ const L10N = {
     noState: "Could not read state.js. Check that state.js is in this folder and has no syntax error.",
     phases: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"],
     st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
-    stage: { todo: "Waiting", active: "Working", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
+    stage: { todo: "Waiting", active: "Implementation", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
     msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
     dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
     onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
@@ -529,6 +531,8 @@ const L10N = {
     walkHow: "Read the walkthrough, then approve or ask in the hub chat. The PR opens after you approve.", walkHowPr: "The PR is open already. Read the walkthrough, then approve or ask in the hub chat.", walkAsked: "Approval sent", walkAskedHow: "The hub is handling the approval sent from the walkthrough page. If you did not send it, say so in the hub chat at once.", changed: "Changed after OK",
     mergeHow: id => `Reply "merge ${id}" in the hub chat.`, mergeHold: f => `${f}. Check in the hub chat before you approve.`, mergeGone: f => `${f}. Tell the hub: there is nothing left to approve.`, blockedHow: "Decide in the hub chat how to unblock it.",
     headAllMerged: (t, n) => n === 1 ? `${t}: the PR is merged` : `${t}: all ${n} PRs are merged`,
+    activity: { check: "Check session", unknown: "Activity unknown", idle: "Idle", wait: "Waiting" },
+    counts: (run, wait, check, unknown) => [`${run} working`, wait && `${wait} waiting`, check && `${check} to check`, unknown && `${unknown} unknown`].filter(Boolean).join(" · "),
     stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
     ciPass: "CI passed", ciFail: n => `CI failed: ${n}`, ciPending: (p, t) => `CI running ${p}/${t}`, ciRead: (ci, a) => `${ci} · read ${a}`,
     ghMerged: "Already merged on GitHub", ghClosed: "Closed on GitHub", ghBehind: "Behind its base", ghConflict: "Has conflicts", ghChanges: "Changes requested on GitHub",
@@ -549,7 +553,7 @@ const L10N = {
     levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
-    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
+    nowH: "Worker activity", nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
     toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
     pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
   }
@@ -725,7 +729,6 @@ function render() {
   const blockedAll = S.lanes.flatMap(l => l.items).filter(i => i.status === "blocked"); // another owner's blocked item still needs the developer
   const ACT = new Set([...walks, ...approvals]); // approvals on the developer's to-do list: their cards' bands say so
   const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
-  const active = S.workers.filter(w => w.tone === "active").length;
   const openDecisions = S.decisions.filter(d => d.status === "open");
   // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
   const waiting = Object.entries(W).flatMap(([id, w]) => (w?.waits || [w]).filter(p => p?.wait).map(p => [id, p]));
@@ -812,8 +815,8 @@ function render() {
   // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
   const signal = (w, item) => {
     if (w.wait) return ["bad", waitLabel(w)];
-    if (stale || psOld) return null; // the age below would be the sync's, not the worker's
-    if (item && item.waiting) return null; // the hub marked a legitimate wait; node() shows it
+    if (stale || psOld || syncM === null) return null; // the age below would be the sync's, not the worker's
+    if (item && (item.hold || item.waiting)) return null; // the hub marked a legitimate wait; node() shows it
     if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return null; // it reported; the hub has not read it yet
     const m = mins(w.at);
     const itemStatus = item ? item.status : "";
@@ -822,54 +825,85 @@ function render() {
     return null;
   };
   const liveSignal = (w, item) => { const s = signal(w, item); return s ? `<span class="pill ${s[0]}">${esc(s[1])}</span>` : ""; };
-  // Working now: every agent at work, one line each. A worker counts while it does item work (tone active), was just found
-  // started, runs again after its worker_done, or waits at a prompt. An item in review counts for its reviewer, which
+  // Worker activity: one line per agent. A worker appears while it does item work (tone active), was just found
+  // started, runs again after its worker_done, needs a look, or waits at a prompt. An item in review counts for its reviewer, which
   // live.js does not follow: its line shows the status, and the item's own worker only when that worker waits at a prompt.
   const fresh = id => Object.prototype.hasOwnProperty.call(NEW, id);
   const agentOf = id => {
     const i = items[id], rows = S.workers.filter(x => x && String(x.item) === id);
-    const sw = rows.find(x => x.tone !== "done") || rows[0]; // a replacement worker's row, not the cleaned-up one before it
+    const sw = rows.find(x => x.tone !== "done") || (fresh(id) ? undefined : rows[0]); // a replacement worker's row, not the cleaned-up one before it; none while only the sync knows it
     const inReview = !!i && i.status === "review";
     return { i, sw, inReview, w: W[id] && (!inReview || W[id].wait) ? W[id] : null };
   };
   const atWork = id => {
     const { i, sw, w, inReview } = agentOf(id);
     if ((i && i.status === "merged") || (sw && sw.tone === "done" && !inReview) || !(i || fresh(id))) return false; // a row without its item is stale
-    return !!(fresh(id) || (sw && sw.tone === "active") || inReview || (w && (w.wait || isWorking(w))));
+    return !!(fresh(id) || (sw && (sw.tone === "active" || activityOf(id) === "check")) || inReview || (w && (w.wait || isWorking(w))));
   };
-  // Whether something moves, for the dot of a row and the checkpoints of a card: "run", "wait" (a result will wake the worker),
-  // "rest", or "" at a prompt, where the row says it. A worker that waits for the hub's answer or watches CI does so inside
-  // a command, so live.js says that it works: an open ask and running checks come first. A stopped sync leaves what state.js says.
-  // An item in review stands for its reviewer (agentOf), so it waits also while its own worker does something else.
-  const paceOf = id => {
+  // What a worker does, one reading per render for its row, its card and the totals: "prompt", "run", "wait" (a result will wake it),
+  // "idle", "check" (it stopped and nothing says why), "unknown", or "rest". A worker that waits for the hub's answer or watches CI
+  // does so inside a command, so live.js says that it works: an open ask and running checks come first. A stopped sync leaves what
+  // state.js says. An item in review stands for its reviewer (agentOf), so it waits also while its own worker does something else.
+  const readActivity = id => {
     const { w } = agentOf(id), i = items[id] || {}, on = !stale && syncM !== null, p = prOf(i), last = on && HI[id] && HI[id].last ? HI[id].last.type : "";
-    if (w && w.wait) return "";
-    if (S.closed || i.hold || i.status === "blocked") return "rest";
-    if (i.askId || ["ask", "question"].includes(last) || (p && !oldPr(p) && p.ci === "pending" && i.status !== "merged")) return "wait";
+    if (w && w.wait) return "prompt";
+    if (S.closed || i.hold || i.status === "blocked" || i.status === "merged") return "rest";
+    if (i.askId || ["ask", "question"].includes(last) || (on && p && !oldPr(p) && p.ci === "pending")) return "wait";
     if (on && isWorking(w)) return "run";
-    return i.waiting || ["review", "walk", "pr", "ready"].includes(i.status) || (last && last !== "status") || (on && w && w.background) ? "wait" : "rest";
+    if (i.waiting || ["review", "walk", "pr", "ready"].includes(i.status) || (last && last !== "status") || (on && !psOld && w && w.background)) return "wait";
+    if (i.status !== "active" && !fresh(id)) return "rest"; // it holds no item work, and state.js says what it waits for
+    if (!on || psOld || !w) return "unknown";
+    // Its turn ended, or it asks for something Orca could not read. Any other state (sync.cjs also writes the worktree's) gets a few minutes.
+    if (["done", "waiting", "blocked"].includes(w.state) || mins(w.at) >= STOPPED_MIN) return "check";
+    return w.at ? "idle" : "unknown";
   };
-  const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
+  const readings = new Map();
+  const activityOf = id => {
+    if (!readings.has(id)) readings.set(id, readActivity(id));
+    return readings.get(id);
+  };
+  const paceOf = id => {
+    const state = activityOf(id);
+    return state === "run" || state === "wait" ? state : state === "prompt" ? "" : "rest";
+  };
+  // A slot stays reserved until the hub records worker_done, including during a wait.
+  const atSlots = [...new Set([...S.workers.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(NEW).filter(atWork)])];
+  const activityLabel = id => {
+    const i = items[id];
+    if (i?.status === "blocked") return T.st.blocked;
+    if (i?.hold) return T.onHold;
+    return T.activity[activityOf(id)] || "";
+  };
+  const rowText = (id, detail, tone) => {
+    const label = tone === "bad" || items[id]?.status === "review" ? "" : activityLabel(id);
+    return label && label !== detail ? [label, detail].filter(Boolean).join(" · ") : detail;
+  };
+  const workerCounts = rows => {
+    const states = rows.map(r => activityOf(r.id)), n = key => states.filter(k => k === key).length;
+    return T.counts(n("run"), n("wait") + n("idle") + n("prompt") + n("rest"), n("check"), n("unknown"));
+  };
+  const dotOf = id => { const k = paceOf(id), label = activityOf(id) === "unknown" ? T.activity.unknown : T.pace[k]; return k ? `<span class="wn-dot ${k}" role="img" aria-label="${label}" title="${label}"></span>` : '<span class="wn-dot"></span>'; };
   const idCellOf = id => okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
   const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
   const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
     const { i, sw, w, inReview } = agentOf(id);
     const started = fresh(id) && (!i || i.status === "todo"); // found running before the hub recorded it
-    const sig = w ? signal(w, started ? { ...i, status: "active" } : i) : null;
-    const tone = sig ? sig[0] : inReview ? "watch" : "clay";
-    const say = sig && sig[0] === "bad" ? sig[1] : inReview ? T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
+    const sig = w ? signal(w, started ? { ...i, id, status: "active" } : i) : null;
+    const tone = sig ? sig[0] : inReview || activityOf(id) === "check" ? "watch" : "clay";
+    const detail = sig && sig[0] === "bad" ? sig[1] : inReview ? T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
     const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
-    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
+    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(rowText(id, detail, tone))}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
   }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
-  // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
-  const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
+  // Occupancy includes workers discovered before the hub recorded them.
+  const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(atSlots.length, esc(S.workerCap))}` : "";
   // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
   const shownRows = new Set(nowRows.map(r => r.id));
   const restRows = S.closed ? [] : S.workers.filter(w => w && w.tone !== "done" && !shownRows.has(String(w.item))).map(w => {
     const id = String(w.item);
-    return `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>`;
+    return { id, html: `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>` };
   });
-  const now = `${nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div>` : ""}${nowRows.length || restRows.length ? `<div class="wn">${nowRows.map(r => r.html).join("")}${restRows.join("")}</div>` : ""}`;
+  const listed = [...nowRows, ...restRows];
+  const now = listed.length ? `<div class="wn-h">${T.nowH}<span>${workerCounts(listed)}${cap}</span></div><div class="wn">${listed.map(r => r.html).join("")}</div>` : "";
   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
   const ciPill = i => {
     const p = prOf(i);
@@ -894,7 +928,8 @@ function render() {
   // A worker that started before the hub recorded it works, as in the stage strip; one at a prompt waits for the developer.
   const bandOf = i => {
     const atPrompt = i.status !== "merged" && waiting.some(([id]) => id === String(i.id));
-    return atPrompt ? ["you", T.waitsInput] : i.status === "todo" && NEW[i.id] ? ["work", T.st.active] : [kindOf(i, ACT.has(i)), statusOf(i)[0]];
+    if (!S.closed && !atPrompt && (i.status === "active" || (i.status === "todo" && NEW[i.id])) && !i.hold && !i.walkPending && !i.reviewPending && paceOf(String(i.id)) !== "run") return ["wait", activityLabel(String(i.id))];
+    return atPrompt ? ["you", T.waitsInput] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.st.active] : [kindOf(i, ACT.has(i)), statusOf(i)[0]];
   };
   const node = (i, lane) => {
     const [kind, label] = bandOf(i);
@@ -922,7 +957,7 @@ function render() {
   };
   const rows = own.flatMap(l => l.items.map(i => `<tr><th scope="row" title="${esc(l.name)} · ${esc(i.title)}"><b class="pid">${jump(i.id)}</b></th>${T.phases.map((_, k) => cellOf(i, k)).join("")}</tr>`)).join("");
   // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
-  const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
+  const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a discovered worker has reached the implementation stage
   const stages = STAGES.map(k => {
     const here = prs.filter(i => i.status !== "blocked" && stageOf(i) === k);
     const you = (k === "walk" && here.some(i => !hubLed(i))) || (k === "ready" && here.some(yours));

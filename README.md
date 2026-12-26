@@ -293,7 +293,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 - **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet. It may be asking you something, and their messages wait until you answer; or it may still be busy with other work.
 - **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume (`<hub>` is the hub folder, as in [Language](#language)).
 - **The dashboard says that a gh account cannot see the repo.** gh's active account is not the one with access, or the one the hub uses lost it. Tell the hub which of the accounts `gh auth status` lists to use: it records that login as `ghUser` in `state.js` and does not switch gh ([Another gh account](#another-gh-account)).
-- **A worker waits at a permission prompt.** It comes first, in red, under **Working now** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
+- **A worker waits at a permission prompt.** It comes first, in red, under **Worker activity** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
 - **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): it resumes on the new version.
 - **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.
 
