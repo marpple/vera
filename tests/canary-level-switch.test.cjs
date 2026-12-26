@@ -12,7 +12,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { until } = require("./helpers.cjs");
+const { until, atEnd } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -39,7 +39,7 @@ async function hub(t, s) {
   };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
   const gone = () => kid.exitCode !== null || kid.signalCode !== null;
-  t.after(async () => { if (!gone()) kid.kill("SIGKILL"); await until("the sync to exit", gone); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  atEnd(t, async () => { if (!gone()) kid.kill("SIGKILL"); await until("the sync to exit", gone); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   await until("live.js to offer answers", () => Array.isArray(live()?.answers) && live().walk);
   const post = (body, o = {}) => new Promise((resolve, reject) => {
     const { port, token } = live().walk;

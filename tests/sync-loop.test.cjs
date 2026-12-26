@@ -11,7 +11,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
-const { sleep, until, fakeGh } = require("./helpers.cjs");
+const { sleep, until, atEnd, fakeGh } = require("./helpers.cjs");
 
 const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs");
 const STATE = closed => `window.HUB_STATE = { v: 2, runtime: "claude-app", lanes: []${closed ? ", closed: true" : ""} };\n`;
@@ -28,7 +28,7 @@ function hub(t, name = "", beside = null) {
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   fs.writeFileSync(path.join(dir, "state.js"), STATE(false));
   fs.mkdirSync(path.join(dir, "transcripts"));
-  if (!beside) t.after(async () => {
+  if (!beside) atEnd(t, async () => {
     // Sending a signal does not mean the child has stopped writing in the folder.
     const running = k => k.pid && k.exitCode === null && k.signalCode === null;
     for (const k of kids.filter(running)) k.kill("SIGKILL");

@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, wholeFetch, shownNow } = require("./helpers.cjs");
+const { sleep, until, atEnd, wholeFetch, shownNow } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -30,7 +30,7 @@ async function hub(t, s) {
   write(s);
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0" };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
-  t.after(async () => {
+  atEnd(t, async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
     await until("the sync to exit before cleanup", () => kid.exitCode !== null || kid.signalCode !== null);
     fs.rmSync(top, { recursive: true, force: true });

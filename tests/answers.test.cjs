@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, wholeFetch, fakeOrca, fakeGh, shownNow } = require("./helpers.cjs");
+const { sleep, until, atEnd, wholeFetch, fakeOrca, fakeGh, shownNow } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
@@ -42,7 +42,7 @@ async function hub(t, s, mode, fill) {
   // VERA_UPDATE_CHECK: the loop asks the repository for a newer version, and no test here asks the network (canary-update.test.cjs has its own server).
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", ...(mode === "hang" ? { VERA_WAKE_TIMEOUT_MS: "1000" } : {}) };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
-  t.after(async () => {
+  atEnd(t, async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
     await until("the sync to exit before cleanup", () => kid.exitCode !== null || kid.signalCode !== null);
     fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // a tool the killed sync started can still write its line in the folder
@@ -472,7 +472,7 @@ for (const [mode, ids, kept, then] of [["lost", /^cccc+$/, 1], ["hang", /^cc+$/,
 // On the Claude app every wait ended at once for as long as one request was open, and each end is a turn of the hub.
 test("an open walkthrough request ends the wait once in a hub session, and a new one or a worker's message ends the next", { timeout: 180000 }, async t => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-wait-"))), worker = path.join(dir, "projects", "-w-n1"), waits = [];
-  t.after(() => { for (const w of waits) w.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); });
+  atEnd(t, () => { for (const w of waits) w.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); });
   for (const d of [worker, path.join(dir, "walkthroughs"), path.join(dir, "walk-feedback")]) fs.mkdirSync(d, { recursive: true });
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   const session = (hubSession, lastMsgAt = "2026-12-24T00:00:00Z") => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1" })], top: { runtime: "claude-app", hubSession, lastMsgAt, workers: [{ item: "N1", path: "/w/n1" }] } }))};\n`);
@@ -966,7 +966,7 @@ test("a decision without an id is answered by its text, another owner's item has
   assert.strictEqual(JSON.parse(h.run("--feedback", "--follow")).length, 1, "a new answer ends the wait");
   // The hub keeps it open (it asked something back): the next wait does not end on it again.
   const follow = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--feedback", "--follow"], { stdio: "ignore" });
-  t.after(() => follow.kill("SIGKILL"));
+  atEnd(t, () => follow.kill("SIGKILL"));
   await new Promise(r => setTimeout(r, 2500));
   assert.strictEqual(follow.exitCode, null, "still waiting");
   assert.strictEqual(h.feedback().length, 1, "a plain read still lists it");
@@ -1013,7 +1013,7 @@ for (const runtime of ["orca", "claude-app"]) test(`what the developer sent betw
   assert.deepStrictEqual(h.feedback().map(a => a.text), ["Why this rule?"], "the last look");
   const wait = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--wait"], { stdio: "ignore" });
   wait.on("close", code => { wait.code = code; });
-  t.after(() => wait.kill("SIGKILL"));
+  atEnd(t, () => wait.kill("SIGKILL"));
   assert.strictEqual(await ask("Why this name?"), 201);
   await until("the wait to end", () => wait.code !== undefined);
   assert.strictEqual(wait.code, runtime === "orca" ? 2 : 0, "Orca has no such wait");
@@ -1042,7 +1042,7 @@ test("--follow waits while a walkthrough request the hub was told about is open,
   const h = await hub(t, state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })], decisions: [decision()] }));
   roundOf(h);
   assert.strictEqual((await h.walk({ action: "ask", round: "N1-w1", head: "d4e5f6a", diff: "aa", level: "low", text: "Why this name?" })).status, 201);
-  const follow = () => { const f = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--feedback", "--follow"]); f.out = ""; f.stdout.on("data", d => { f.out += d; }); f.on("close", code => { f.code = code; }); t.after(() => f.kill("SIGKILL")); return f; };
+  const follow = () => { const f = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--feedback", "--follow"]); f.out = ""; f.stdout.on("data", d => { f.out += d; }); f.on("close", code => { f.code = code; }); atEnd(t, () => f.kill("SIGKILL")); return f; };
   const ends = async f => { await until("the wait to end", () => f.code !== undefined); return JSON.parse(f.out).map(a => a.text || a.option); };
   assert.deepStrictEqual(await ends(follow()), ["Why this name?"], "a new request ends the wait");
   const next = follow();

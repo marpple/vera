@@ -11,7 +11,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until } = require("./helpers.cjs");
+const { sleep, until, atEnd } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -37,7 +37,7 @@ async function repository(t) {
     res.writeHead(200, { "content-type": "application/json" }).end(srv.says === "garbage" ? "{ not json" : JSON.stringify({ name: "x", version: srv.says }));
   });
   await new Promise(r => server.listen(0, "127.0.0.1", r));
-  t.after(() => { for (const res of open) res.destroy(); server.close(); });
+  atEnd(t, () => { for (const res of open) res.destroy(); server.close(); });
   srv.url = `http://127.0.0.1:${server.address().port}/plugin.json`;
   return srv;
 }
@@ -71,7 +71,7 @@ async function hub(t, s, given = {}) {
     kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: all, stdio: "ignore" });
     await until("live.js to offer answers", () => Array.isArray(live()?.answers) && live().walk);
   };
-  t.after(async () => { await stop(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }); // a tool the killed sync started can still write its line in the folder
+  atEnd(t, async () => { await stop(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }); // a tool the killed sync started can still write its line in the folder
   await start();
   const post = (body, headers = {}) => new Promise((resolve, reject) => {
     const { port, token } = live().walk;

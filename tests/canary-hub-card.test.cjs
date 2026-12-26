@@ -8,7 +8,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");
-const { spawn } = require("node:child_process"), { until } = require("./helpers.cjs");
+const { spawn } = require("node:child_process"), { until, atEnd } = require("./helpers.cjs");
 
 const HUB = path.join(__dirname, "..", "canary", "skills", "hub"), PAGE = path.join(HUB, "templates", "dashboard.html");
 const NOW = Date.parse("2026-12-24T09:00:00Z"), ago = min => new Date(NOW - min * 60000).toISOString(), TOKEN = "a".repeat(32);
@@ -258,7 +258,7 @@ test("POST /focus-hub shows the worktree state.js holds for the hub, and an item
   fs.copyFileSync(path.join(HUB, "templates", "sync.cjs"), path.join(dir, "sync.cjs"));
   put({ hubWorktree: "/w/the hub" });
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", VERA_TRANSCRIPTS: dir }, stdio: "ignore" });
-  t.after(async () => { kid.kill("SIGKILL"); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  atEnd(t, async () => { kid.kill("SIGKILL"); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
   const focus = await until("focus in live.js", () => { const ctx = { window: {} }; try { vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); } catch {} return (ctx.window.HUB_LIVE || {}).focus; });
   const ask = async (where, method = "POST") => (await fetch(`http://127.0.0.1:${focus.port}${where}`, { method })).status, mine = `/focus-hub?t=${focus.token}`;
   const shown = () => fs.readFileSync(log, "utf8").split("\n").filter(l => l.startsWith("worktree activate"));
