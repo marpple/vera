@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment page-marks: small signs of the dashboard and the walkthrough page. What opens a session shows two
+// page-marks, a part of Stable and of the preview: small signs of the dashboard and the walkthrough page. What opens a session shows two
 // corners under the pointer, a line of the log is a card, the work flow has an icon of its own, and the walkthrough page's
 // last section and narrow layout line up. All but the icon is style: how it looks is checked in a real browser.
 const test = require("node:test");
@@ -50,6 +50,9 @@ test("the walkthrough page: the last section ends with its rail, and a narrow wi
   assert.ok(narrow[0].includes(".figs > b + span { border-top: 0; }"), "no line over the first figure, under the dashed one");
 });
 
-test("Stable has none of it", () => {
-  for (const name of ["dashboard.html", "walkthrough.html"]) assert.doesNotMatch(page("skills/hub", name), /var\(--c\) left bottom|M6\.7 6H11q3|figs > b \+ span/);
+test("Stable's two pages have the same signs", () => {
+  for (const has of [/var\(--c\) left bottom/, /M6\.7 6H11q3/]) assert.match(page("skills/hub", "dashboard.html"), has);
+  for (const has of [/M6\.7 6H11q3/, /figs > b \+ span/]) assert.match(page("skills/hub", "walkthrough.html"), has);
+  // The packager adds one strip under the preview's body tag.
+  for (const [name, text] of [["dashboard.html", DASH], ["walkthrough.html", WALK]]) assert.ok(text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === page("skills/hub", name), `${name}: the two differ by the channel's strip alone`);
 });

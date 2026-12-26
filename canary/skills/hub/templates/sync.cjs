@@ -526,7 +526,7 @@ const tick = () => { const now = Date.now(); if (ticked && now - ticked > NAP_MS
 // state.js does not name yet. A place is taken by a worker at work, by one of those, and by an item that is active with no live worker
 // row: its worker is being started. Next: in todo, neither on hold nor parked, and all it follows (`after`, and the item before it in its
 // lane) past todo; `done` names those of them that are merged or ready. The dashboard works out the same items ("What waits"), and
-// tests/canary-hub-card.test.cjs compares the two.
+// tests/hub-card.test.cjs compares the two.
 const ownLanes = S => rows(S.lanes).filter(l => l.countsAsPr).map(l => rows(l.items));
 function capacity(S, found = {}) {
   const status = new Map(itemsOf(S).map(i => [String(i.id), i.status])), live = rows(S.workers).filter(w => w.tone !== "done");

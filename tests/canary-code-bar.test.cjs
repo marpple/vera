@@ -1,16 +1,14 @@
 "use strict";
-// The Canary experiment code-bar: the dashboard's overall progress is the bar code on the lower edge of the header's ticket,
+// code-bar, a part of Stable and of the preview: the dashboard's overall progress is the bar code on the lower edge of the header's ticket,
 // lit as far as the work went, and the bar of the header that stays on top is the same code. Only the style changes: the page
 // draws the bar as before. The dashboard's own script runs here in a stand-in window; how the code looks is checked in a real browser.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
-const ROOT = path.join(__dirname, ".."), NAME = "code-bar", CANARY = "canary/skills/hub";
+const ROOT = path.join(__dirname, ".."), CANARY = "canary/skills/hub";
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
 const cssOf = hub => page(hub).match(/<style>([\s\S]*?)<\/style>/)[1];
 // What the rule for exactly this selector declares, the last one when there are several.
@@ -62,24 +60,9 @@ test("the page draws the bar as before: the share merged, then the share reached
   assert.strictEqual(await draw([item("N1", "merged", 8), item("N2", "active", 2), item("N3", "todo", 0), item("N4", "todo", 0)], "skills/hub").then(h => h.includes(fill)), true, "Stable draws the same two parts");
 });
 
-test("Stable keeps its slanted bar", () => {
+test("Stable's bar is the same code, with no slant", () => {
   const css = cssOf("skills/hub");
-  assert.match(rule(css, ".prog"), /transform: skew\(-22deg\); mask: repeating-linear-gradient\(90deg,#000 0 11px,transparent 11px 13px\);$/);
-  assert.doesNotMatch(css, /--bars/);
-});
-
-// The experiment touches only the bar's own rules: it applies to the clean root alone, and before and after each of the others.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME);
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-    return path.relative(ROOT, path.join(dir, "skills/hub"));
-  };
-  assert.strictEqual(rule(cssOf(apply([NAME])), ".prog"), "position: relative; z-index: 1; height: 16px; background: #33352f; display: flex; mask: var(--bars);");
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [[NAME, ...some], [...some, NAME]]) apply(names); });
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", NAME], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/dashboard\.html /);
+  assert.match(css, /^:root \{ --bars: .*; \}$/m);
+  assert.strictEqual(rule(css, ".prog"), "position: relative; z-index: 1; height: 16px; background: #33352f; display: flex; mask: var(--bars);");
+  assert.ok(css === cssOf(CANARY), "one style sheet for both");
 });

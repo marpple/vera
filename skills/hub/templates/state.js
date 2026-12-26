@@ -33,6 +33,7 @@ window.HUB_STATE = {
   autonomy: "low",          // "very-low" | "low" | "medium" | "high": what the hub leaves to the developer (SKILL.md); absent or unknown = "low"
   approvals: "",             // "plannotator" | "chat": where the developer approves the spec, the plan, walkthroughs, and merges (references/approvals.md); "" or absent = not asked yet
   lang: "en",                // "ko" or "en": the page's own labels; the hub's sentences follow SKILL.md, "Language"
+  // lookAgain: { at: "2026-11-09 17:40", why: "CI of N1's PR" }: only while you wait for something that sends you no message. On Orca sync.cjs wakes you at that local time, once (SKILL.md, "Loop"); remove it when you have looked.
   closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
   // Every sentence in this file is read by the developer: write it by references/dashboard.md.
   // ask: one sentence saying which of the developer's to-dos comes first and why. Empty with no to-do or only one.
@@ -63,7 +64,7 @@ window.HUB_STATE = {
   ],
   lanes: [
     // A lane is a dependency chain: the page draws an arrow from each item to the next.
-    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage strip and the checkpoint table count only these).
+    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage track and the checkpoint table count only these).
     { name: "Earlier (another owner, merged)", countsAsPr: false, items: [
       { id: "P30", title: "Tidy the user settings table", status: "merged", phases: 8, pr: 30, prUrl: "https://github.com/acme/app/pull/30" }
     ]},

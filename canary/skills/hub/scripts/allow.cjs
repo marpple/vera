@@ -22,7 +22,10 @@ const { spawnSync } = require("node:child_process");
 // (--body-file or -F with a path that starts with /, ~ or $, or holds ..: gh would post that file to GitHub), still prompts. Rules match command text: a best-effort
 // limit, not a boundary.
 // Protect common literal targets. Never translate the Codex literal "*" into a Claude wildcard.
-const RM_DENY = ["/", "~", ".", "..", ".git", "./.git", ".git/*", "./.git/*"].flatMap((p) =>
+// A folder is the same target with a slash after it: an rm of the home folder written with that slash is refused as one without it is. A
+// glob (a root or a home folder with a star) cannot be named here, as the star of a rule is a wildcard: Claude Code's own check of a
+// dangerous rm asks before those.
+const RM_DENY = ["/", ...["~", ".", "..", ".git", "./.git"].flatMap((p) => [p, `${p}/`]), ".git/*", "./.git/*"].flatMap((p) =>
   [`Bash(rm ${p})`, `Bash(rm * ${p})`, `Bash(rm ${p} *)`, `Bash(rm * ${p} *)`]);
 const LOW = { allow: ["Bash(rm *)"], ask: [], deny: RM_DENY };
 const MEDIUM = {
@@ -95,7 +98,7 @@ const RM_TEXT = "vera hub: protect critical literal deletion targets";
 const RM_RULES = [
   { pattern: ["rm"], decision: "allow", justification: "vera hub: workers decide which in-scope files to remove",
     match: ["rm notes.txt", "rm -f /tmp/script.js"], not_match: ["rmdir tmp"] },
-  { pattern: ["rm", RM_PATHS], decision: "forbidden", justification: RM_TEXT, match: ["rm .git"] },
+  { pattern: ["rm", RM_PATHS], decision: "forbidden", justification: RM_TEXT, match: ["rm .git"], not_match: ["rm notes.txt"] },
   { pattern: ["rm", RM_FLAGS, RM_PATHS], decision: "forbidden",
     justification: RM_TEXT,
     match: ["rm -rf /", "rm -r ..", "rm -fr ~", "rm -rf .git", "rm -rf .", "rm -rf ./.git"], not_match: ["rm -rf src", "rm notes.txt"] },

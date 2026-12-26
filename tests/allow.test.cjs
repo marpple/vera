@@ -86,37 +86,46 @@ function matches(rule, cmd) {
   return new RegExp(`^${re}$`).test(cmd);
 }
 
-test("low and very-low write nothing", () => {
-  const l = lab();
-  const before = snapshot(l.wt);
+// Every level lets a worker rm without a prompt, outside the worktree too, and refuses the same few literal targets: the
+// root, the home folder, the working folder, its parent and .git, bare or as one operand among others.
+const RM_DENY = ["/", "~", "~/", ".", "./", "..", "../", ".git", ".git/", "./.git", "./.git/", ".git/*", "./.git/*"].flatMap((p) => // each folder also with a slash after it
+  [`Bash(rm ${p})`, `Bash(rm * ${p})`, `Bash(rm ${p} *)`, `Bash(rm * ${p} *)`]);
+const RM_RUNS = ["rm notes.txt", "rm .gitignore", "rm -rf src/old", "rm /tmp/x.txt", "rm -rf /tmp/x", "rm ../other/file", "rm -r ~/x", "rm $DIR/x", "rm -rf -- /tmp/x"];
+const RM_REFUSED = ["rm /", "rm -rf /", "rm -rf ~", "rm -r ..", "rm -rf .", "rm -rf .git", "rm -r .git/hooks", "rm -rf ./.git", "rm -r ./.git/hooks", "rm -rf -- .git", "rm -rf .git src", "rm -rf src .."];
+
+test("low and very-low write the rm rules alone, kept out of git", () => {
   for (const level of ["low", "very-low"]) {
+    const l = lab();
     assert.strictEqual(l.run("write", l.wt, level).code, 0, level);
-    assert.deepStrictEqual(snapshot(l.wt), before, level);
+    assert.strictEqual(l.git("status", "--porcelain"), "", `${level}: the allow list shows in git status`);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(l.file, "utf8")), { permissions: { allow: ["Bash(rm *)"], ask: [], deny: RM_DENY } }, level);
+    const rules = codexRules(fs.readFileSync(codexFiles(l.wt).rules, "utf8"));
+    const want = Object.fromEntries(Object.entries({ ...CODEX_WANT, ...CODEX_GAPS }).map(([cmd, d]) => [cmd, cmd.startsWith("rm ") ? d : null]));
+    assert.deepStrictEqual(Object.fromEntries(Object.keys(want).map((cmd) => [cmd, decide(rules, cmd)])), want, level);
   }
 });
 
-test("medium and high write their rules kept out of git, and medium's are exactly what they were before high had its own", () => {
+test("medium and high write their rules kept out of git, and medium's change only with a change to medium itself", () => {
   const written = ["medium", "high"].map((level) => {
     const l = lab();
     assert.strictEqual(l.run("write", l.wt, level).code, 0);
     assert.strictEqual(l.git("status", "--porcelain"), "", "the allow list shows in git status");
     return { level, settings: fs.readFileSync(l.file, "utf8"), rules: fs.readFileSync(codexFiles(l.wt).rules, "utf8") };
   });
-  // The bytes medium wrote into an empty worktree before #140 gave high its own rules. Medium decides what a worker may
+  // The bytes medium writes into an empty worktree, since every level lets a worker rm. Medium decides what a worker may
   // run while the developer approves every merge: change these only with a change to medium itself.
   const sha = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex");
-  assert.strictEqual(sha(written[0].settings), "f36fb72292277305eb7aae6c0c1a0c01d6c0a8105744d6a19984c01c52aa8d39", "the medium Claude rules changed");
-  assert.strictEqual(sha(written[0].rules), "a456931b081616f47048bee160dfd8940c1f501f9cdfa8acafda61d3b85afb84", "the medium Codex rules changed");
+  assert.strictEqual(sha(written[0].settings), "1969dd8e96c70f6fd530db6f9f34259d2ee5d3573ec5373a0a1415b932eccb09", "the medium Claude rules changed");
+  assert.strictEqual(sha(written[0].rules), "20523022c7dadb1f0a376b0d50bb840cf7453b5b6f1cbc0074a014930f8f6186", "the medium Codex rules changed");
   assert.notStrictEqual(written[1].settings, written[0].settings, "high writes medium's Claude rules");
   assert.notStrictEqual(written[1].rules, written[0].rules, "high writes medium's Codex rules");
   const p = JSON.parse(written[0].settings).permissions;
   const allowed = (cmd) => p.allow.some((r) => matches(r, cmd)) && ![...p.ask, ...p.deny].some((r) => matches(r, cmd));
   for (const cmd of ["git push", "git push -u origin HEAD", "git push --force-with-lease", "gh pr create --base main --title t",
-    "rm src/old.js", "rm -f tests/a.test.cjs"]) assert.ok(allowed(cmd), `not pre-allowed: ${cmd}`);
+    "rm src/old.js", "rm -f tests/a.test.cjs", "rm ../other/file", "rm -rf /tmp/x", "rm ~/x", "rm $DIR/x"]) assert.ok(allowed(cmd), `not pre-allowed: ${cmd}`);
   for (const cmd of ["git push --force", "git push -f origin x", "git push origin x --force", "git push origin +x",
     "git push -fu origin x", "git push -u origin --delete x", "git push -u origin :x", "git push -u origin x -d", "git push origin -f x", "git push origin --prune", "git push --mirror", "git push origin main",
-    "git push origin HEAD:main", "git push -u origin main", "git push --force-with-lease origin main", "git push origin x -fu",
-    "rm ../other/file", "rm -rf /tmp/x", "rm ~/x", "rm $DIR/x"]) assert.ok(!allowed(cmd), `runs without a prompt: ${cmd}`);
+    "git push origin HEAD:main", "git push -u origin main", "git push --force-with-lease origin main", "git push origin x -fu"]) assert.ok(!allowed(cmd), `runs without a prompt: ${cmd}`);
 });
 
 test("write merges into an existing file and remove restores its bytes", () => {
@@ -178,8 +187,8 @@ test("high refuses -f bundled with every other one-letter flag of git push, and 
 });
 
 // At high the developer is not in the loop: a worker runs every command and edit without a prompt, and what would break
-// the hub's own rules is refused, never asked, so it never waits for an answer. An rm is not refused, wherever it points:
-// Claude Code's own checks still ask before an rm of a critical path, and no rule here can change that.
+// the hub's own rules is refused, never asked, so it never waits for an answer. So is an rm of the literal targets every
+// level refuses (RM_DENY): Claude Code's own checks still ask before an rm of a critical path, and no rule here can change that.
 const HIGH_REFUSED = ["gh pr merge", "gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge --admin 12",
   "git push origin main", "git push origin master", "git push -u origin main", "git push origin HEAD:main",
   "git push origin HEAD:refs/heads/master", "git push origin refs/heads/main", "git push --force-with-lease origin main",
@@ -193,11 +202,8 @@ const HIGH_REFUSED = ["gh pr merge", "gh pr merge 12", "gh pr merge 12 --squash"
   ...BUNDLES.flatMap((f) => [`git push ${f} origin x`, `git push origin x ${f}`, `git push origin ${f} x`]),
   "git -C ../wt push origin main", "git -C ../wt push origin HEAD:master", "git -C ../wt push -f", "git -C ../wt push --force origin x",
   "git -C ../wt push origin +x", "git -C ../wt push --mirror", "git -C ../wt push origin x -fu"];
-// The rm forms medium asks about, which high runs.
-const HIGH_RM = ["rm /tmp/x.txt", "rm -rf /tmp/x", "rm ../other/file", "rm -r ~/x", "rm $DIR/x", "rm -rf .git", "rm -r .git/hooks",
-  "rm -rf ./.git", "rm -rf -- /tmp/x"];
 
-test("high allows every command and edit, rm included, and refuses only what breaks the hub's rules", () => {
+test("high allows every command and edit, an rm outside the worktree included, and refuses only what breaks the hub's rules and the rm targets every level refuses", () => {
   const l = lab();
   assert.strictEqual(l.run("write", l.wt, "high").code, 0);
   const p = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
@@ -210,15 +216,15 @@ test("high allows every command and edit, rm included, and refuses only what bre
   // Outside medium's list, and the forms medium asks about.
   for (const cmd of ["npm install", "npm test", "node --test", "git commit -m x", "git rebase origin/main", "curl -s https://example.com",
     "gh pr create --title t --body-file /tmp/body.md", "gh pr create --repo o/r --title t", 'gh pr create --title "Add Pre-Flight checks..." --body-file b.md',
-    "rm notes.txt", "rm -rf src/old", "rm pr-body.md", ...HIGH_RM]) assert.ok(allowed(cmd), `high does not run without a prompt: ${cmd}`);
-  assert.deepStrictEqual(p.deny.filter((r) => r.startsWith("Bash(rm ")), [], "high refuses an rm");
+    "rm pr-body.md", ...RM_RUNS]) assert.ok(allowed(cmd), `high does not run without a prompt: ${cmd}`);
+  assert.deepStrictEqual(p.deny.filter((r) => r.startsWith("Bash(rm ")), RM_DENY, "high refuses another rm than every level does");
   // The protocol's own forms are never refused.
   for (const cmd of ["git push", "git push -u origin HEAD", "git push --force-with-lease", "git push origin feat/main-fix",
     "git push -u origin HEAD:feat/main", "gh pr create --base main --assignee me --title t --body-file pr-body.md",
     "gh pr create --base feat/a --title t", "gh pr create --title \"Refuse gh pr merge in a Claude worker's worktree\" --body-file pr-body.md",
     "git -C ../wt push -u origin HEAD", "git -C ../wt push", "git -C ../wt push --force-with-lease", "git -C ../domain push origin feat/domain"])
     assert.ok(allowed(cmd), `high refuses a form the protocol uses: ${cmd}`);
-  for (const cmd of HIGH_REFUSED) assert.ok(denied(cmd), `high does not refuse: ${cmd}`);
+  for (const cmd of [...HIGH_REFUSED, ...RM_REFUSED]) assert.ok(denied(cmd), `high does not refuse: ${cmd}`);
 });
 
 test("a level change from medium to high and back gives each level its rules, and remove and check end clean", () => {
@@ -478,13 +484,16 @@ test("without git, each command says so in one line and exits 2", () => {
   }
 });
 
-test("at medium an rm that names .git or may leave the worktree asks, and an ordinary rm still runs", () => {
-  const l = lab();
-  assert.strictEqual(l.run("write", l.wt, "medium").code, 0);
-  const p = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
-  const allowed = (cmd) => p.allow.some((r) => matches(r, cmd)) && ![...p.ask, ...p.deny].some((r) => matches(r, cmd));
-  for (const cmd of ["rm -rf .git", "rm -r .git/hooks", "rm -rf ./.git", ...HIGH_RM]) assert.ok(!allowed(cmd), `runs without a prompt at medium: ${cmd}`);
-  for (const cmd of ["rm notes.txt", "rm .gitignore"]) assert.ok(allowed(cmd), `${cmd} is no longer pre-allowed`);
+test("at every level an rm runs, outside the worktree too, and one of a critical literal target is refused, never asked", () => {
+  for (const level of ["very-low", "low", "medium", "high"]) {
+    const l = lab();
+    assert.strictEqual(l.run("write", l.wt, level).code, 0);
+    const { allow, ask, deny } = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
+    const hit = (list, cmd) => list.some((r) => matches(r, cmd));
+    assert.deepStrictEqual([...RM_RUNS, ...RM_REFUSED].filter((cmd) => hit(ask, cmd)), [], `${level} asks about an rm`);
+    for (const cmd of RM_RUNS) assert.ok(hit(allow, cmd) && !hit(deny, cmd), `${level} does not run without a prompt: ${cmd}`);
+    for (const cmd of RM_REFUSED) assert.ok(hit(deny, cmd), `${level} does not refuse: ${cmd}`);
+  }
 });
 
 test("a gh pr create to another repo asks, and --base still runs", () => {
@@ -524,7 +533,8 @@ test("the gh pr merge deny rules are written at medium and high and not at low",
   }
   const l = lab();
   assert.strictEqual(l.run("write", l.wt, "low").code, 0);
-  assert.ok(!fs.existsSync(l.file), "low wrote Claude rules");
+  const { allow, deny } = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
+  assert.deepStrictEqual([...allow, ...deny].filter((r) => !r.startsWith("Bash(rm ")), [], "low wrote another rule than the rm ones");
 });
 
 test("a worktree written before the gh pr merge deny rules still removes, checks and changes level cleanly", () => {
@@ -546,9 +556,9 @@ test("a worktree written before the gh pr merge deny rules still removes, checks
     assert.notStrictEqual(l.run("check", l.wt).code, 0, "check passed while the old rules exist");
     const r = l.run(next[0], l.wt, ...next.slice(1));
     assert.strictEqual(r.code, 0, `${next.join(" ")}: ${r.out}`);
-    if (next[0] === "write" && next[1] !== "low") {
+    if (next[0] === "write") {
       const { deny } = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
-      for (const m of MERGE_DENY) assert.ok(deny.includes(m), `${next.join(" ")} did not add ${m}`);
+      for (const m of MERGE_DENY) assert.strictEqual(deny.includes(m), next[1] !== "low", `${next.join(" ")}: ${m}`);
       assert.strictEqual(l.run("remove", l.wt).code, 0);
     }
     assert.deepStrictEqual(snapshot(l.wt, (p) => p.endsWith(".git")), before, next.join(" "));
@@ -584,10 +594,10 @@ const CODEX_WANT = {
   "git push --force-with-lease --force": "forbidden", "git push --force-with-lease -f": "forbidden",
   "git push --force-with-lease -fu": "forbidden",
   "gh pr create --repo o/r": "prompt", "gh pr create -R o/r": "prompt",
-  "rm -rf .git": "prompt", "rm -rf /": "prompt", "rm -r ..": "prompt", "rm -fr ~": "prompt", "rm -Rf .git/": "prompt",
-  "rm -rf .": "prompt", "rm -rf ./": "prompt", "rm -rf *": "prompt", "rm -rf ./.git": "prompt", "rm -rf ./.git/": "prompt",
-  "rm -rf -- /": "prompt", "rm -rf -- ~": "prompt", "rm -rf -- ..": "prompt", "rm -r -f /": "prompt",
-  "rm notes.txt": null, "rm -rf src": null, "rm -rf -- src": null,
+  "rm -rf .git": "forbidden", "rm -rf /": "forbidden", "rm -r ..": "forbidden", "rm -fr ~": "forbidden", "rm -Rf .git/": "forbidden",
+  "rm -rf .": "forbidden", "rm -rf ./": "forbidden", "rm -rf *": "forbidden", "rm -rf ./.git": "forbidden", "rm -rf ./.git/": "forbidden",
+  "rm -rf -- /": "forbidden", "rm -rf -- ~": "forbidden", "rm -rf -- ..": "forbidden", "rm -r -f /": "forbidden",
+  "rm notes.txt": "allow", "rm -rf src": "allow", "rm -rf -- src": "allow",
   "git push origin HEAD:main": "prompt", "git push origin main": "prompt", "git push origin master": "prompt",
   "git push origin HEAD:master": "prompt", "git push -u origin main": "prompt", "git push -u origin refs/heads/main": "prompt",
   "git push origin +HEAD:main": "prompt", "git push origin :main": "prompt", "git push origin --delete main": "prompt",
@@ -623,8 +633,8 @@ const CODEX_WANT = {
   "git push origin +HEAD": "prompt", "git push -u origin HEAD +HEAD": "prompt",
   "git push origin --force-with-lease main": "prompt", "git push --force-with-lease origin HEAD": "prompt",
   "git push -u origin HEAD:refs/heads/main": "prompt",
-  "rm -rf ./*": "prompt", "rm -rf ../": "prompt", "rm -rf ~/": "prompt", "rm -rf -- .git": "prompt", "rm -f -r .git": "prompt",
-  "rm -rf .git .": "prompt",
+  "rm -rf ./*": "forbidden", "rm -rf ../": "forbidden", "rm -rf ~/": "forbidden", "rm -rf -- .git": "forbidden", "rm -f -r .git": "forbidden",
+  "rm -rf .git .": "forbidden", "rm .git": "forbidden", "rm -r -f -- /": "forbidden", "rm --recursive --force .git": "forbidden",
   "gh pr merge 1": "prompt", "gh pr merge 1 --admin": "prompt",
   // two flags before the remote, or a flag after it
   "git push -u -f origin HEAD": "forbidden", "git push -u --force origin HEAD": "forbidden",
@@ -646,8 +656,8 @@ const CODEX_WANT = {
   "git push --no-verify -u origin HEAD --force": "forbidden",
   "git push --no-verify origin HEAD --delete feat/x": "prompt", "git push --no-verify origin HEAD +HEAD:main": "prompt",
   "git push --no-verify -u origin HEAD": null, "git push --no-verify origin feat/a": null,
-  "rm -rf .*": "prompt", "rm -rf ./.*": "prompt", "rm -rf /*": "prompt", "rm -rf ~/*": "prompt", "rm -rf ../*": "prompt",
-  "rm -r -f ./*": "prompt", "rm -rf -- ./*": "prompt",
+  "rm -rf .*": "forbidden", "rm -rf ./.*": "forbidden", "rm -rf /*": "forbidden", "rm -rf ~/*": "forbidden", "rm -rf ../*": "forbidden",
+  "rm -r -f ./*": "forbidden", "rm -rf -- ./*": "forbidden",
 };
 // Forms no prefix rule can name: Codex cannot say "exactly this argument list", so they keep the decision of the prefix
 // they start with. The rules file header names each kind; a change here means the header must change too.
@@ -656,20 +666,19 @@ const CODEX_GAPS = {
   "git push -u origin HEAD :feat/other-worker": "allow", "git push -u origin HEAD +feat/other-worker": "allow",
   "git push -u origin HEAD --force-with-lease=main +HEAD:main": "allow",
   "gh pr create --title x --repo o/r": "allow", "gh pr create -Ro/r": "allow", "gh pr create --repo=o/r": "allow",
-  "git -C . push --force": null, "git push upstream main": null, "rm -rf ../x": null, "rm -rf src ..": null,
-  "git push -o ci.skip origin main": null, "rm -rf /tmp/x": null, "git push origin feat/x --force": null,
-  "git push -fuq origin HEAD": null, "git push --force-with-lease -fuq": "allow", "rm --recursive --force .git": null,
-  "rm -rfv .git": null, "git push origin main:main": null,
+  "git -C . push --force": null, "git push upstream main": null, "rm -rf ../x": "allow", "rm -rf src ..": "allow",
+  "git push -o ci.skip origin main": null, "rm -rf /tmp/x": "allow", "git push origin feat/x --force": null,
+  "git push -fuq origin HEAD": null, "git push --force-with-lease -fuq": "allow",
+  "rm -rfv .git": "allow", "git push origin main:main": null,
   "git push": null, "git push origin": null, "git push origin HEAD": null,
   "git push -q --no-verify -u origin main": null, "git push -4 origin main": null,
 };
 
-// At high nothing waits for the developer: what asks at medium is refused, except a PR in another repo, which runs, and
-// an rm, which no rule names.
+// At high nothing waits for the developer: what asks at medium is refused, except a PR in another repo, which runs.
 const CODEX_WANT_HIGH = Object.fromEntries(Object.entries(CODEX_WANT).map(([cmd, want]) =>
-  [cmd, cmd.startsWith("gh pr create") ? "allow" : cmd.startsWith("rm ") ? null : want === "prompt" ? "forbidden" : want]));
+  [cmd, cmd.startsWith("gh pr create") ? "allow" : want === "prompt" ? "forbidden" : want]));
 
-test("medium and high also write Codex rules kept out of git, and low takes them out", () => {
+test("medium and high also write Codex rules kept out of git, low leaves only the rm ones, and remove takes them out", () => {
   for (const level of ["medium", "high"]) {
     const l = lab();
     const c = codexFiles(l.wt);
@@ -678,7 +687,9 @@ test("medium and high also write Codex rules kept out of git, and low takes them
     assert.strictEqual(l.git("check-ignore", c.rules, c.ignore).trim().split("\n").length, 2, "git does not ignore the Codex files");
     assert.strictEqual(l.git("status", "--porcelain"), "");
     assert.strictEqual(l.run("write", l.wt, "low").code, 0);
-    assert.ok(!fs.existsSync(c.dir), "low left the Codex rules");
+    assert.deepStrictEqual([...new Set(codexRules(fs.readFileSync(c.rules, "utf8")).map((r) => r.pattern[0]))], ["rm"], "low left another Codex rule than the rm ones");
+    assert.strictEqual(l.run("remove", l.wt).code, 0);
+    assert.ok(!fs.existsSync(c.dir), "remove left the Codex rules");
   }
 });
 
@@ -690,9 +701,10 @@ test("the Codex rules give each command the decision the protocol needs", () => 
   const rules = codexRules(text);
   assert.match(text, /anything appended after an allowed prefix also runs/);
   assert.match(text, /exactly this argument list/, "the header does not say why the allow rules cannot be narrower");
-  for (const gap of ["git -C . push --force", "other than origin", "rm -rf src ..", "$", "HEAD~3:main", "feat/a +HEAD:main",
-    ":feat/x", "--force-with-lease=main", "../x", "git push -o ci.skip origin main", "any absolute path other than / itself (rm -rf /tmp/x)",
-    "git push origin feat/x --force", "longer bundled short flags (-fuq)", "--recursive --force", "push.default",
+  for (const gap of ["git -C . push --force", "other than origin", "HEAD~3:main", "feat/a +HEAD:main",
+    ":feat/x", "--force-with-lease=main", "git push -o ci.skip origin main", "expansions, later operands, arbitrary flags or path aliases",
+    "All levels allow rm, including outside the worktree. Only some literal targets are refused.",
+    "git push origin feat/x --force", "longer bundled short flags (-fuq)", "push.default",
     "more than two flags before the remote, or one not listed (git push -q --no-verify -u origin main, git push -4 origin main)"])
     assert.ok(text.includes(gap), `header does not name ${gap}`);
   const got = Object.fromEntries(Object.keys(CODEX_WANT).map((cmd) => [cmd, decide(rules, cmd)]));
@@ -701,22 +713,23 @@ test("the Codex rules give each command the decision the protocol needs", () => 
   assert.deepStrictEqual(gaps, CODEX_GAPS, "a named gap changed: update the header and the table");
 });
 
-test("at high the Codex rules refuse what medium asks about but rm, and ask about nothing", () => {
+test("at high the Codex rules refuse what medium asks about, keep its rm rules, and ask about nothing", () => {
   const l = lab();
   assert.strictEqual(l.run("write", l.wt, "high").code, 0);
   const text = fs.readFileSync(codexFiles(l.wt).rules, "utf8");
   const rules = codexRules(text);
   assert.deepStrictEqual(rules.filter((r) => r.decision === "prompt").map((r) => r.pattern), [], "a rule at high still asks");
-  assert.match(text, /At high the rules that ask at medium refuse instead, gh pr create may name another repo, and no rule names rm\./);
-  assert.deepStrictEqual(rules.filter((r) => r.pattern[0] === "rm").map((r) => r.pattern), [], "a rule at high names rm");
-  assert.doesNotMatch(text, /rm flag spellings|rm -rf \/tmp\/x/, "the high header lists rm forms no rule there names");
+  assert.match(text, /At high the rules that ask at medium refuse instead and gh pr create may name another repo\./);
+  assert.match(text, /\n# All levels allow rm, including outside the worktree\. Only some literal targets are refused\.\n/);
+  assert.strictEqual(l.run("write", l.wt, "medium").code, 0);
+  const rm = (list) => list.filter((r) => r.pattern[0] === "rm");
+  assert.deepStrictEqual(rm(rules), rm(codexRules(fs.readFileSync(codexFiles(l.wt).rules, "utf8"))), "high has other rm rules than medium");
   assert.match(text, /\n# A command no rule names follows the session's own approval settings\.\n/);
   const got = Object.fromEntries(Object.keys(CODEX_WANT_HIGH).map((cmd) => [cmd, decide(rules, cmd)]));
   assert.deepStrictEqual(got, CODEX_WANT_HIGH);
-  for (const cmd of ["gh pr merge 1", "git push origin main", "git push --force"])
+  for (const cmd of ["gh pr merge 1", "git push origin main", "git push --force", "rm -rf /", "rm -rf .git", "rm -r .."])
     assert.strictEqual(decide(rules, cmd), "forbidden", cmd);
-  for (const cmd of ["rm -rf /", "rm -rf .git", "rm -r ..", "rm -rf /tmp/x"]) assert.strictEqual(decide(rules, cmd), null, cmd);
-  for (const cmd of ["git push -u origin HEAD", "git push --force-with-lease", "gh pr create --repo o/r --title t"])
+  for (const cmd of ["rm -rf /tmp/x", "git push -u origin HEAD", "git push --force-with-lease", "gh pr create --repo o/r --title t"])
     assert.strictEqual(decide(rules, cmd), "allow", cmd);
   const gaps = Object.fromEntries(Object.keys(CODEX_GAPS).map((cmd) => [cmd, decide(rules, cmd)]));
   assert.deepStrictEqual(gaps, CODEX_GAPS, "a named gap changed at high");
@@ -921,8 +934,8 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
     for (const base of ["develop", "a b"]) assert.deepStrictEqual(bytesIn(written("medium", base)), bytesIn(written("medium")), base);
     // Canary's experiments change its rules; Stable's change only with a change to high itself.
     const sha = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex");
-    if (channel === "Stable") assert.deepStrictEqual(plain.map(sha), ["95b75703526be58af90142d92ab4ab64cc1d5b7cf6c50ed210d440541113f832",
-      "c23563b31dba499808eaff3aee90fd78195fbaec1b97796261b227785866a4ce"], "the rules of high changed");
+    if (channel === "Stable") assert.deepStrictEqual(plain.map(sha), ["2373e9c56fcd84281808bb5f4c49ea76a03f605dd280a8521b8da2448d19679b",
+      "89d1d9eb6d723d0712c749e611f14dfb3e78e78629a1d269fe2c785976f29d53"], "the rules of high changed");
   });
 
   // Each of these means itself in both rule languages and, inside a word, in a shell. The near name is what the base would

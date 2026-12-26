@@ -59,7 +59,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
 .rail-h::before { content: ""; position: absolute; top: 40px; bottom: 20px; left: calc(var(--rail) / 2 - 1px); width: 1px; background: var(--bg); }
 .rail-h::after, .rail-h h2::after { content: ""; position: absolute; left: calc(var(--rail) / 2 - 6px); bottom: 14px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .rail-h h2::after { bottom: 0; }
 .rail-h h2 { position: sticky; z-index: 1; top: 60px; padding: 15px 1px 20px; background: var(--band); font: 800 11px/1.3 var(--sans); letter-spacing: -.02em; text-align: center; } .rail-h h2 svg { display: block; width: 22px; height: 22px; margin: 0 auto 6px; fill: none; stroke: currentColor; stroke-width: 2; } .rail-h h2 b { display: block; font: bold 32px/.9 var(--display); letter-spacing: 0; padding-top: 6px; }
-.sec-b { min-width: 0; padding: 26px 0 38px var(--pad); } .sec:first-of-type > .sec-b { padding-top: 6px; } .sec a { color: var(--text); text-decoration-color: var(--text-3); text-decoration-thickness: 1px; } .sec a:hover { color: var(--clay); }
+.sec-b { min-width: 0; padding: 26px 0 38px var(--pad); } .sec:last-of-type > .sec-b { padding-bottom: 0; } /* the last section ends where its rail ends, as on the dashboard */ .sec:first-of-type > .sec-b { padding-top: 6px; } .sec a { color: var(--text); text-decoration-color: var(--text-3); text-decoration-thickness: 1px; } .sec a:hover { color: var(--clay); }
 .sec + .sec > * { border-top: 1px dashed var(--perf); }
 .sec + .sec > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .sec + .sec > .rail-h > i:first-child { right: auto; left: -6px; }
 .h { font-size: 12px; font-weight: 700; color: var(--text-3); margin: 28px 0 8px; } .h:first-child { margin-top: 0; } .h small { font: 400 12px var(--sans); margin-left: 8px; }
@@ -102,6 +102,10 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 #composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } kbd { font: 700 12px/1 var(--sans); border: 1px solid currentColor; border-radius: 2px; padding: 2px 5px; opacity: .75; } #composer .x { border: 0; background: none; color: var(--text-3); } #composer .x:hover { color: var(--clay); }
 #composer .go, #composer .plane { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #composer .go:hover, #composer .plane:hover { filter: brightness(1.1); }
 #composer .commands { display: flex; justify-content: flex-end; gap: 8px; } #composer .commands .go { font-size: 15px; padding: 9px 16px; } #composer .commands kbd { margin-left: 9px; }
+/* After an approval the form is a ticket that counts down to the closing of the tab: the seconds on its stub, and a line under it that runs out with them. */
+.bye { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); } .bye > b { display: grid; place-items: center; padding-top: 8px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); font: bold 76px/1 var(--display); }
+.bye > div { display: grid; gap: 14px; padding: 16px; } .bye strong { display: block; font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; } #composer .bye p { margin: 4px 0 0; }
+.bye > i { position: absolute; inset: auto 0 0; height: 3px; background: var(--text); transform: scaleX(0); transform-origin: left; } .bye.over > b { background: var(--idle-bg); color: var(--text-3); }
 .look-a textarea { padding-right: 60px !important; } .look-a .plane { position: absolute; right: 25px; bottom: 61px; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; } .look-a .foot { display: flex; align-items: center; gap: 6px; margin-top: 9px; height: 28px; font-size: 12px; color: var(--text-3); } .look-a .x { margin-left: auto; } .look-a [role=alert]:not(:empty) { position: absolute; bottom: 18px; left: 150px; margin: 0 !important; }
 /* the way back, large; and what is known about the pull request */
 .home { display: flex; align-items: center; gap: 7px; font: 800 17px/1 var(--sans); letter-spacing: -.02em; color: var(--on-solid); text-decoration: none; white-space: nowrap; } .home i { font: 800 21px/1 var(--sans); } .figs .home { margin: -12px -14px 0; padding: 13px 12px 12px; border-bottom: 1px dashed rgba(16,17,16,.6); } .home:hover { background: var(--on-solid); color: var(--clay); }
@@ -141,9 +145,9 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .ans { white-space: pre-wrap; } .refs { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; } .log { margin: 8px 0; font-size: 13px; color: var(--good); }
 @media (max-width: 640px) { .rows > li:not(.ch, .fi), .chh { grid-template-columns: 56px minmax(0, 1fr); } .stub { grid-row: 1 / 3; } .end { grid-column: 2; padding: 0 var(--pad) 10px 14px; text-align: left; } .end:empty, .rows > li > span:empty { display: none; } .stats > div { padding: 9px 10px 8px; display: block; } .stats span { display: block; } .pf > summary { grid-template-columns: minmax(0, 1fr); gap: 0; } .st { justify-self: start; } }
 @media (max-width: 600px) { main { padding: 0 12px 24px; } h1 { font-size: 22px; } .whys { grid-template-columns: minmax(0, 1fr); gap: 0; } .nb { margin-left: 12px; } .nb.bare { min-width: 0; } .rel li { grid-template-columns: minmax(0, 1fr); gap: 4px; } .rel i { transform: none; border: 0; padding: 0; } .rel i::before { content: '↓ '; } .rel i::after { display: none; } .mini > div { padding-right: 12px; }
-  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; padding: 0 12px 8px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 6px; padding: 12px; font-size: 15px; } .figs > b { grid-row: 2 / span 4; align-self: center; margin: 0; padding: 6px 0 0; font-size: 44px; text-align: left; } .figs span { grid-column: 2; }
+  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; padding: 0 12px 8px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 6px; padding: 12px; font-size: 15px; } .figs > b { grid-row: 2 / span 4; align-self: center; margin: 0; padding: 6px 0 0; font-size: 44px; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; } /* the first figure stands under the dashed line of the link home: no second line over it */
   .sec { grid-template-columns: minmax(0, 1fr); } .rail-h { padding: 0; border-right: 0; } .rail-h::before, .rail-h::after, .rail-h h2::after, .sec + .sec > .rail-h > i { display: none; } .rail-h h2 { position: static; display: flex; align-items: center; gap: 8px; padding: 5px 12px 4px; font-size: 13px; text-align: left; } .rail-h h2 svg { width: 18px; height: 18px; margin: 0; } .rail-h h2 .w { display: none; } .rail-h h2 .n { display: inline; } .rail-h h2 b { order: -1; font-size: 24px; padding: 3px 0 0; } .sec + .sec > .sec-b { border-top: 0; } .sec-b, .sec:first-of-type > .sec-b { padding: 14px 0 28px; } .lead b { font-size: 0; } .lead small { margin: 0; font-size: 13px; }
-  .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 46px minmax(0, 1fr); } .stub { font-size: 20px; } .stub small { font-size: 10px; } .stub.word, .fi.eg .stub { font-size: 11px; padding-inline: 2px; } .in { padding: 10px 12px 10px 14px; } .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 4px; } .gt { padding-left: 14px; } }
+  .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 46px minmax(0, 1fr); } .stub { font-size: 20px; } .stub small { font-size: 10px; } .stub.word, .fi.eg .stub { font-size: 11px; padding-inline: 2px; } .in { padding: 10px 12px 10px 22px; } /* 22px: the mark of a test stands 14px left of its line, clear of the stub's dashed edge */ .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 4px; } .gt { padding-left: 14px; } }
 .rail-h h2 svg { overflow: visible; } .rail-h h2 .n { color: inherit; } @media (min-width: 601px) { .rail-h h2 .n { display: none; } } .i-draw { stroke-dasharray: 1; animation: i-draw 4.5s ease-in-out infinite; } .i-draw + .i-draw { animation-delay: .35s; } .i-draw + .i-draw + .i-draw { animation-delay: .7s; }
 @keyframes i-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 28%, 86% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mini, .mini.on { transition: none; } .i-draw { animation: none; } }
@@ -160,6 +164,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
   #composer[open] { animation: m-dlg var(--t2) var(--ease); } #composer[open]::backdrop { animation: m-fade var(--t2) ease-out; }
   #composer.out { animation: m-dlg-out var(--t1) ease-in forwards; } #composer.out::backdrop { animation: m-fade-out var(--t1) ease-in forwards; }
   #composer .plane { overflow: hidden; } #composer .plane.fly svg { animation: m-fly var(--t2) ease-in forwards; }
+  .bye:not(.over) > i { animation: m-bye var(--s) linear; } @keyframes m-bye { from { transform: scaleX(1); } }
   @keyframes m-dlg { from { opacity: 0; transform: translateY(10px); } } @keyframes m-fade { from { opacity: 0; } }
   @keyframes m-dlg-out { to { opacity: 0; transform: translateY(10px); } } @keyframes m-fade-out { to { opacity: 0; } } @keyframes m-fly { to { transform: translate(26px, -26px); opacity: 0; } }
   /* the page as it opens, once */
@@ -176,6 +181,15 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .sb.on { opacity: .5; pointer-events: auto; transition-duration: .12s, .15s, .15s, .15s; }
 .sb.on:hover, .sb.drag { opacity: .85; }
 .sb-x.on:hover, .sb-x.drag { height: 6px; margin-top: -3px; } .sb-y.on:hover, .sb-y.drag { width: 6px; margin-left: -3px; }
+/* Back to the top: in the margin beside the content where the window has one, else at the corner. It stands over the page: the page keeps no room for it. Its edge fills as far as
+   the page was scrolled (the script at the end of the page). */
+#app:focus { outline: none; } /* it takes the focus of the button that went, and is nothing to press */
+#toTop { position: fixed; z-index: 4; bottom: 20px; right: max(16px, calc(50% - 668px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
+#toTop[inert] { visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity var(--t2), transform var(--t2), visibility 0s var(--t2); }
+#toTop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t1); }
+#toTop .edge { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--line); stroke-width: 3; stroke-linecap: butt; stroke-linejoin: miter; } #toTop .edge path + path { stroke: var(--clay); }
+#toTop:hover { background: var(--soft); } #toTop:hover .edge + svg { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -194,6 +208,7 @@ const L10N = {
     actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub에서 이미 병합되었습니다. 허브 대화에 알려 주세요.", stopClosed:"GitHub에서 PR이 닫혔습니다. 허브 대화에 알려 주세요.", stopConflict:"PR이 기준 브랜치와 충돌해 아직 병합할 수 없습니다.", stopCi:"PR의 CI가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말해 주세요: ", between:"승인했습니다. PR이 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인해 주세요.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", moved:"보내지 않았습니다. 이 병합의 내용이 바뀌었거나 더는 승인을 기다리지 않습니다. 창을 닫고 지금 상태를 확인해 주세요.", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
     lang: "ko",
     pageTitle: "PR 워크스루",
+    toTop: "맨 위로",
     docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
     steps: ["먼저 볼 것", "약속과 증거", "실행 흐름", "코드 해설", "리뷰와 위험", "질의응답"],
     st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
@@ -201,6 +216,7 @@ const L10N = {
     owner: o => `<b>${o}</b>님: `,
     latest: "최신 회차 보기",
     approved: "이 회차를 승인했습니다.",
+    bye: { left: n => `이 탭은 ${n}초 뒤에 닫힙니다.`, stay: "열어 두기", now: "지금 닫기", self: "브라우저가 이 탭을 닫지 못했습니다. 직접 닫아 주세요.", ok: "확인" },
     mergedDot: "병합됨.",
     changedLater: " 승인 뒤 코드가 바뀌었습니다.",
     askAnytime: " 궁금한 점은 언제든 허브 대화에서 물어보세요.",
@@ -283,6 +299,9 @@ const L10N = {
     changedS: "바뀐 것",
     calm: "남은 지적, 확인하지 못한 것, 시험이 없는 약속이 없습니다.",
     noTestH: n => `약속 ${n}개에 연결된 시험이 없습니다.`,
+    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않고 후속 작업으로 남깁니다.`,
+    keptN: n => `후속 ${n}건`,
+    seeReview: "‘리뷰와 위험’에서 보기",
     more: n => `나머지 ${n}개 보기`,
     exc: "예외",
     excOut: "그 밖에 대비한 경우",
@@ -323,6 +342,7 @@ const L10N = {
     actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with its base branch, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed under Look first, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", moved:"Nothing was sent: this merge changed or no longer waits for your approval. Close this window to see how it stands now.", failed:"Not completed. Check the connection and latest review round.", approved:"This round was approved already. The hub is handling it." },
     lang: "en",
     pageTitle: "PR walkthrough",
+    toTop: "Back to top",
     docTitle: (i, r) => `${i} walkthrough round ${r}`,
     steps: ["Look first", "Promises and proof", "Flow", "The code, explained", "Review and risks", "Q&A"],
     st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
@@ -330,6 +350,7 @@ const L10N = {
     owner: o => `<b>${o}</b>: `,
     latest: "See the latest round",
     approved: "You approved this round.",
+    bye: { left: n => `This tab closes in ${n} second${n === 1 ? "" : "s"}.`, stay: "Keep it open", now: "Close now", self: "The browser did not close this tab. Close it yourself.", ok: "OK" },
     mergedDot: "Merged.",
     changedLater: " The code changed after approval.",
     askAnytime: " Ask anything in the hub chat at any time.",
@@ -412,6 +433,9 @@ const L10N = {
     changedS: "Changed",
     calm: "No open notes, nothing unverified, and every spec line has a test.",
     noTestH: n => n === 1 ? "1 promise has no linked test." : `${n} promises have no linked test.`,
+    keptH: n => n === 1 ? "1 review note did not block. It is kept as a follow-up, not fixed in this PR." : `${n} review notes did not block. They are kept as follow-ups, not fixed in this PR.`,
+    seeReview: "See them under Review",
+    keptN: n => `${n} kept for later`,
     more: n => `Show ${n} more`,
     exc: "Edge case",
     excOut: "Other cases it handles",
@@ -579,6 +603,9 @@ function say(s, self) {
 }
 const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "").split(" — ").slice(1).join(" — ");
 const findings = () => arr(D.review).flatMap(r => arr(r.findings).map(f => ({ ...f, round: r.round, now: sameHead(r) })));
+// A finding the reviewer marked non-blocking is kept as a follow-up while it has no fix: nobody fixes it in this PR unless the developer asks.
+// Every other finding without a fix is open, one whose level is missing or is no word of the form included.
+const isKept = f => !f.fix && f.level === "non-blocking", openF = () => findings().filter(f => !f.fix && !isKept(f)), keptF = () => findings().filter(isKept);
 // The lines of an earlier round's findings are those of an older commit, so only the current head's stand beside the code.
 const sameHead = r => !!r.head && !!D.head && (String(r.head).startsWith(D.head) || String(D.head).startsWith(r.head));
 const canAsk = () => !!inbox && ["very-low", "low", "medium"].includes(inbox.level);
@@ -662,18 +689,19 @@ const seeCode = (path, line) => fileIndex(path) >= 0 ? `<a href="#4:${fileIndex(
 const place = (path, line) => path ? `<span class="mono dim" title="${esc(path)}">${esc(base(path))}${line ? ":" + esc(line) : ""}</span>` : "";
 const first = s => String(s ?? "").split(/(?<=다\.|[a-z]\.) /)[0];
 const specTitle = s => s.title || first(s.text);
-const firstCount = () => findings().filter(f => !f.fix).length + arr(D.unverified).length + bare().length + arr(D.changes).length;
+const firstCount = () => openF().length + arr(D.unverified).length + bare().length + arr(D.changes).length;
 function changeItem(c) {
   if (typeof c === "string") return `<li>${esc(c)}</li>`;
   return `<li>${say(c.what)}${c.removed ? ` <span class="pill bad">${T.removed}</span>` : ""} ${place(c.file, c.line)}${c.why ? `<span class="d">${say(c.why)}</span>` : ""}</li>`;
 }
 function secFirst() {
-  const open = findings().filter(f => !f.fix).sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), unv = arr(D.unverified), no = bare(), ch = arr(D.changes);
+  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = bare(), ch = arr(D.changes);
   const li = (cls, n, label, body) => n ? `<li class="${cls}">${stub(n, label)}<div class="in">${body}</div><span></span></li>` : "";
   const list = li(D.afterApproval ? "hot" : "no", ch.length, T.changedS, `<ul class="pl">${ch.map(changeItem).join("")}</ul>`)
     + li(open.some(f => f.level === "blocking") ? "hot" : "no", open.length, T.openF, more(open, f => `<li class="tt">${f.level === "blocking" ? `<span class="pill bad">${T.blocking}</span> ` : ""}${say(claim(f.what))} ${f.now ? seeCode(f.file, f.line) : ""}</li>`, 5, "pl"))
     + li("", unv.length, T.unver, more(unv, u => `<li>${say(u)}</li>`, 5, "pl"))
-    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`);
+    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`)
+    + li("", kept, T.followL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>`);
   return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${T.calm}</div>`;
 }
 // What was promised, and under each promise the tests that prove it.
@@ -744,7 +772,7 @@ function chapter(c, k, cs, open) {
   return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"><button class="chh" data-ch="${k}" aria-expanded="${open}">${stub(k + 1)}<span class="in"><span class="tt">${sayIn(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${esc(names)}</span>`}</span></button>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div></div>` : ""}</li>`;
 }
 function fileItem(f, told) {
-  const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = findings().filter(x => x.now && x.file === f.path && !x.fix).length;
+  const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : T.diffMode) : null;
   return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${codeHtml(rowsOf(f.path), f.path)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
@@ -762,8 +790,8 @@ ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</smal
 <div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div><ul class="rows">${files.map(f => fileItem(f, told(f))).join("")}</ul>`;
 }
 function secReview() {
-  const rs = arr(D.review).slice().reverse(), count = r => T.left(arr(r.findings).length, arr(r.findings).filter(f => f.fix).length), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
-  const item = r => f => `<li class="${f.fix ? "yes" : f.level === "blocking" ? "hot" : "no"}">${stub(f.fix ? "✓" : "!", f.fix ? T.fixed : f.level === "blocking" ? T.blocking : T.openL)}<div class="in">${proof(f.what) || f.fix ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
+  const rs = arr(D.review).slice().reverse(), kept = r => arr(r.findings).filter(isKept).length, count = r => T.left(arr(r.findings).length, arr(r.findings).filter(f => f.fix).length) + (kept(r) ? ` · ${T.keptN(kept(r))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
+  const item = r => f => `<li class="${f.fix ? "yes" : f.level === "blocking" ? "hot" : isKept(f) ? "" : "no"}">${stub(f.fix ? "✓" : isKept(f) ? "→" : "!", f.fix ? T.fixed : f.level === "blocking" ? T.blocking : isKept(f) ? T.followL : T.openL)}<div class="in">${proof(f.what) || f.fix ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
   const round = r => arr(r.findings).length ? `<ul class="rows">${arr(r.findings).map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
   return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
 ${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
@@ -780,10 +808,10 @@ function secQa() {
 function includesLine(f, line) {
   return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
 }
-const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => findings().filter(f => !f.fix).length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
+const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
 const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
 const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
-  mark("M6 3v18") + mark("M6 15Q18 15 18 3", "i-draw") + mark("M14 7l4-4 4 4"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
+  mark("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M6.7 6H11q3 0 3 3t3 3", "i-draw") + mark("M6.7 18H11q3 0 3-3", "i-draw") + mark("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
   mark("M17 11a6 6 0 1 1-12 0 6 6 0 1 1 12 0M15.5 15.5L21 21") + mark("M8.5 11l2 2 3-4", "i-draw"), mark("M3 4h18v13H9l-5 4v-4H3z") + mark("M8 9h8", "i-draw") + mark("M8 13h5", "i-draw")];
 // One entry the page cannot read costs its section, not the page.
 function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.error(e); return `<div class="warn">${T.badPart(T.steps[k])}</div>`; } }
@@ -827,11 +855,42 @@ function growCh(ch) {
 const stampCh = ch => { if (!lessMotion()) ch?.querySelector?.(".stub")?.animate?.([{ transform: "scale(1.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, easing: EASE }); };
 // The form leaves as it came; what was sent flies off first. While it leaves, shutT is set and the form sends nothing more.
 function shut(sent) {
+  if (byeT) clearTimeout(byeT);
+  byeT = 0;
   if (shutT) clearTimeout(shutT);
   if (lessMotion()) return composer.close();
   const plane = sent && composer.querySelector(".plane");
   if (plane) plane.classList.add("fly");
   shutT = setTimeout(() => { composer.classList.add("out"); shutT = setTimeout(() => { shutT = 0; composer.classList.remove("out"); composer.close(); }, 120); }, plane ? 160 : 0);
+}
+// An approval sent from this page ends in a count: BYE seconds, then the page closes its own tab, as Plannotator's page does. The hub has the approval
+// before the count starts, so Escape and "Keep it open" keep the tab and take nothing back. A browser closes only a tab that a script or a command opened
+// (Orca's does): where the page is still there after the count, it says so and waits for the developer.
+const BYE = 3;
+let byeT = 0;
+function bye(said) {
+  const t = T.bye;
+  composer.className = "plain";
+  composer.innerHTML = '<div class="bye" style="--s:'+BYE+'s"><b aria-hidden="true"><span data-n>'+BYE+'</span></b><div><div><strong>'+esc(said)+'</strong><p id="byeLine">'+esc(t.left(BYE))+'</p></div>'+
+    '<div class="commands"><button type="button" data-stay class="x" aria-describedby="byeLine">'+t.stay+'</button><button type="button" data-now class="go">'+t.now+'</button></div></div><i></i></div>';
+  const box = composer.querySelector(".bye"), num = composer.querySelector("[data-n]"), line = composer.querySelector("#byeLine"), stay = composer.querySelector("[data-stay]"), now = composer.querySelector("[data-now]");
+  const leave = () => {
+    if (byeT) clearTimeout(byeT);
+    box?.classList?.add("over");
+    try { window.close(); } catch {}
+    byeT = setTimeout(() => { byeT = 0; if (num) num.textContent = 0; if (line) { line.setAttribute?.("role", "status"); line.textContent = t.self; } if (stay) stay.textContent = t.ok; if (now) now.hidden = true; }, 400);
+  };
+  const count = n => {
+    if (!n) return leave();
+    if (num) { num.textContent = n; if (!lessMotion()) num.animate?.([{ transform: "scale(1.4)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, easing: EASE }); }
+    if (line) line.textContent = t.left(n);
+    byeT = setTimeout(() => { byeT = 0; count(n - 1); }, 1000);
+  };
+  if (stay) stay.onclick = () => shut();
+  if (now) now.onclick = leave;
+  if (byeT) clearTimeout(byeT);
+  count(BYE);
+  stay?.focus?.();
 }
 const shake = () => { if (!lessMotion()) composer.querySelector("form")?.animate?.([{ transform: "translateX(-5px)", offset: .2 }, { transform: "translateX(4px)", offset: .45 }, { transform: "translateX(-2px)", offset: .7 }], { duration: 360, easing: EASE }); };
 let bridge, inbox, sending = false, answers = null, prs = {}, lastDock, mergeSent = 0, sentFor; // prs: live.js prs, what GitHub says about each PR; answers: live.js answers (sync.cjs, POST /answer); mergeSent: when this page sent the merge approval; sentFor: for which merge (shownHash)
@@ -890,6 +949,8 @@ async function act(b, a, target) {
     // The approval is for the merge this dialog shows on this round, whatever state.js holds by the time it is sent.
     const i = me() || {}, shown = { kind: "merge", ref: i.id, head: i.head, shownHash: shownHash({ ...i, walkthrough: id }) };
     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
+    if (byeT) clearTimeout(byeT);
+    byeT = 0;
     if (shutT) clearTimeout(shutT);
     shutT = 0; composer.classList?.remove("out");
     composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
@@ -897,7 +958,9 @@ async function act(b, a, target) {
       '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
     composer.className = plain ? "plain" : "look-a";
     composer.querySelector("[data-x]").onclick = () => shut();
-    composer.querySelector("form").onsubmit = async e => {
+    // The form this answer was sent from. Escape closes it while the answer is on its way, and another may open in its place: the count is for a reader who still looks at this one.
+    const form = composer.querySelector("form"), here = () => composer.open && composer.querySelector("form") === form;
+    form.onsubmit = async e => {
       e.preventDefault();
       const text = plain ? t.confirm : composer.querySelector("textarea").value.trim();
       if (sending || shutT) return;
@@ -918,12 +981,13 @@ async function act(b, a, target) {
           if (r.status !== 201) throw Error((await r.json().catch(() => ({}))).why || r.status);
           sentFor = shown.shownHash;
           mergeSent = Date.now();
-          shut();
+          if (here()) bye(t.mergeSent);
           updateDock();
           return;
         }
         await request(a, a === "proceed" ? {} : to, !plain && about ? about + "\n" + text : text);
-        shut(!plain);
+        if (plain) { if (here()) bye(T.approved); refreshMail(); return; }
+        shut(true);
         await refreshMail();
       } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
       finally { sending = false; }
@@ -1161,6 +1225,27 @@ setInterval(tick, POLL_MS);
     });
   }
   addEventListener("resize", () => { place(X); place(Y); });
+})();
+</script>
+<button id="toTop" type="button" inert><svg class="edge" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 1.5H46.5V46.5H1.5V1.5Z"/><path pathLength="100" stroke-dasharray="0 100" d="M24 1.5H46.5V46.5H1.5V1.5Z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+<script>
+// Back to the top. The button stands outside #app, so a redraw neither removes it nor takes its focus.
+(() => {
+  const b = document.getElementById("toTop"), edge = b.querySelector(".edge path + path"), root = document.documentElement;
+  const place = () => {
+    const far = root.scrollHeight - innerHeight, on = scrollY >= innerHeight * .8;
+    // Before it hides: a hidden button would drop the focus at the end of the page, where it stands.
+    if (!on && document.activeElement === b) { app.tabIndex = -1; app.focus({ preventScroll: true }); }
+    b.toggleAttribute("inert", !on);
+    b.title = T.toTop; b.setAttribute("aria-label", T.toTop);
+    edge.setAttribute("stroke-dasharray", `${far > 0 ? Math.min(100, Math.max(0, scrollY / far * 100)) : 0} 100`);
+  };
+  addEventListener("scroll", place, { passive: true });
+  // No scroll event comes when the window changes its height, or when a redraw or an unfolding changes the page's.
+  addEventListener("resize", place);
+  new ResizeObserver(place).observe(document.body);
+  new MutationObserver(place).observe(app, { childList: true }); // a redraw in another language can keep the height
+  b.addEventListener("click", () => scrollTo({ top: 0 }));
 })();
 </script>
 </body>

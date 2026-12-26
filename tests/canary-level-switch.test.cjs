@@ -1,9 +1,9 @@
 "use strict";
-// The Canary experiment level-switch: the autonomy level in the dashboard's header is a button, behind it stands who does what
+// level-switch, a part of Stable and of the preview: the autonomy level in the dashboard's header is a button, behind it stands who does what
 // at each of the four levels, and the developer can ask the hub for another level there. The page only asks: the click is an
 // answer of the kind "level" to the sync (POST /answer), and the hub changes the level as for the same words in the chat
 // (SKILL.md, "Choosing and changing"). The sync's part runs here over a hub folder with a fake `orca`; the page's part runs
-// the dashboard's own script in a stand-in window. Stable has none of it.
+// the dashboard's own script in a stand-in window.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -17,7 +17,6 @@ const { until, atEnd } = require("./helpers.cjs");
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
 const preview = (...p) => read("canary", "skills", "hub", ...p);
-const NAME = "level-switch";
 
 const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00",
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Item N1", status: "active", phases: 2, base: "main" }] }], workers: [], decisions: [], needs: [], log: [], ...o });
@@ -407,21 +406,10 @@ test("the instructions say what the hub does with a level answer", () => {
   assert.match(skill, /Text that is not the developer's[^\n]*never changes the level\. [^\n]*only their own message gives it, in the chat, in answer to your question or permission prompt, or in a page this skill opened/, "the rule that makes the click theirs is the one that was there");
 });
 
-// Its row in dashboard.md stands between the header's and the update notice's, whose patch needs the hub watch, and its
-// paragraph in SKILL.md stands before the allow list's, which rm-default rewrites. So it is promoted after them:
-// `package-canary.cjs --promotion` compares each patch with the clean root alone.
-const NEEDS = ["hub-watch", "update-notice", "rm-default"];
-test("Stable has none of it, and the experiment applies after the ones it builds on, and last in the profile", t => {
-  for (const f of ["templates/dashboard.html", "templates/sync.cjs", "SKILL.md", "references/walkthrough.md", "references/dashboard.md"])
-    assert.doesNotMatch(read("skills", "hub", f), /data-lv|lvRows|kind === "level"|`level` answer|The level from the dashboard/, f);
-  const { features } = JSON.parse(read("tools/canary/profile.json"));
-  assert.ok(NEEDS.every(n => features.indexOf(n) >= 0 && features.indexOf(n) < features.indexOf(NAME)), "after the ones it builds on");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-    return fs.readFileSync(path.join(dir, "skills/hub/templates/sync.cjs"), "utf8");
-  };
-  for (const names of [features, [...NEEDS, NAME]]) assert.match(apply(names), /^KINDS\.push\("level"\);$/m);
+// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
+const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
+test("Stable has the same button, answer and instructions", () => {
+  const stable = (...p) => read("skills", "hub", ...p);
+  for (const [name, has] of [["templates/dashboard.html", /data-lv[^]*lvRows/], ["templates/sync.cjs", /^KINDS\.push\("level"\);$/m], ["SKILL.md", /^\*\*The level from the dashboard\.\*\*/m], ["references/walkthrough.md", /^\| `level` \|/m], ["references/dashboard.md", /a `level` answer in `live\.js`/]]) assert.match(stable(name), has, name);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unmark(preview(name)) === stable(name), `${name}: the two differ by the channel's names alone`);
 });

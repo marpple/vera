@@ -130,7 +130,7 @@ test("the protocol slots the language section names exist in worker-spec.md", ()
 test("dashboard.md's stage words are the page's en phase and stage labels", () => {
   const html = read(path.join(skillDir, "templates", "dashboard.html"));
   const doc = read(path.join(refDir, "dashboard.md"));
-  const en = html.slice(html.indexOf("\n  en: {"));
+  const en = html.slice(html.indexOf("\n  en: {\n")); // the page's own labels: the reading list has a one-line table before them
   const phases = JSON.parse(en.match(/phases: (\[[^\]]*\])/)[1]);
   assert.ok(doc.includes(`stages**: ${phases.join(", ")} (the \`ko\` table`), "the phase labels");
   const stage = [...en.match(/stage: \{([^}]*)\}/)[1].matchAll(/: "([^"]*)"/g)].map((m) => m[1]);
@@ -200,8 +200,8 @@ test("a developer who chooses high is told once what it lets the hub and its wor
     "a worker asks you before a step of the stop list;",
     "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review (which passes over a required CODEOWNERS review and the required reviewers too), and before a step the repo requires that you cannot do yourself;",
     "you answer product decisions by your recommendation and overrule a finding that is not severe after it blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
-    // #181: high refuses no rm, and Claude Code's own rm checks still ask.
-    "Say that an `rm` runs wherever it points, except where Claude Code itself asks: the root, the home folder, the working folder, and one it flags as dangerous.",
+    // Every level lets an rm run outside the worktree, refuses a few literal targets, and Claude Code's own rm checks still ask.
+    "Explain that `rm` can delete outside the worktree and that literal refusals and runtime checks still apply.",
     // Deny rules refuse; only ask rules prompt.
     "Say too that their own deny rules still refuse and their own ask rules still prompt a worker, and that whether your own session asks them depends on how they started it.",
     // #143: the telling promised --admin merges that the hub's own session may refuse.
@@ -280,11 +280,11 @@ test("protocol rule 13 tells a worker the gh pr create form that runs without a 
   assert.ok(rule, "worker-spec.md has no rule 13");
   const runs = rule[1].match(/these run without a prompt unless [^:]*: (.*?) At medium, as a Claude Code worker,/);
   assert.ok(runs, "rule 13 has no list of what runs without a prompt");
-  assert.ok(runs[1].includes("`gh pr create …` with its body in a file in the root of your worktree, passed by its name alone as `--body-file <name>`, last in a command of its own, with no `..`, ` -R`, or `--repo` in its title, and with no `--repo` and no `-R` flag (your worktree's repo is already the target);"),
+  assert.ok(runs[1].includes("`gh pr create …` with its body in a file in the root of your worktree, passed by its name alone as `--body-file <name>`, last in a command of its own, with no `..`, ` -R`, or `--repo` in its title, and with no `--repo` and no `-R` flag (your worktree's repo is already the target)."),
     "the list of what runs does not give the gh pr create form");
   assert.ok(runs[1].includes("Delete that body file with `rm <name>` right after `gh pr create` returns, whether or not the PR opened, and never commit it."), "the body file is not deleted");
   const asks = rule[1].match(/At medium, as a Claude Code worker, every other push form asks [^;]*;/);
-  assert.ok(asks && asks[0].includes("and so do `rm` of a path") && asks[0].includes("a `gh pr create` whose body file path has `/`, `~`, or `$` first (a temp folder, a shell variable) or that holds `..` anywhere after `--body-file` or after any `-F`")
+  assert.ok(asks && !asks[0].includes("`rm`") && asks[0].includes("and so do a `gh pr create` whose body file path has `/`, `~`, or `$` first (a temp folder, a shell variable) or that holds `..` anywhere after `--body-file` or after any `-F`")
     && asks[0].includes("which is why the flag goes last and the title holds no `..`") && asks[0].includes("and one that names a repo, a title with ` -R` or `--repo` in it included;"), "the forms that ask are not in the Claude Code sentence");
 });
 
@@ -297,19 +297,21 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
   assert.ok(rule.includes("Push, open the PR, and delete its body file with the forms above all the same: they are the forms the hub expects at every level."), "rule 13 lets a worker at high drop the listed forms");
   assert.ok(rule.includes("As a Codex worker at high, what asks at medium is refused, and so is a push to the hub's base branch; a `gh pr create` that names a repo runs, and a command no rule names follows Codex's own approval settings."),
     "rule 13 does not give the Codex case at high");
-  // #181: high refuses no rm. A worker that started under the old rule may still meet a refusal until its rules are rewritten.
+  // An rm runs at every level, so the worker itself checks what it deletes: the rules match text and refuse only a few literal targets.
   const spec = read(path.join(refDir, "worker-spec.md"));
-  const rmAtHigh = spec.slice(spec.indexOf("\n13. AUTONOMY: "), spec.indexOf("\n14. ")).split("\n").find((l) => l.startsWith("   At high, an `rm`"));
-  assert.ok(rmAtHigh, "rule 13 has no paragraph on rm at high");
-  for (const part of ["At high, an `rm` is not refused, wherever its path points: no rule names it, for a Claude Code or a Codex worker.",
-    "Rules written before this changed refused some: if one is refused all the same, do not work around it; `orca orchestration ask` the hub with the command and the refusal.",
-    "Claude Code itself still asks before an `rm` of the root, the home folder, or your working folder, and before one it flags as dangerous, so do not run those."])
-    assert.ok(rmAtHigh.includes(part), `rule 13 does not say: ${part}`);
+  const rm = spec.slice(spec.indexOf("\n13. AUTONOMY: "), spec.indexOf("\n14. ")).split("\n").find((l) => l.startsWith("   At every level decide whether deletion is necessary"));
+  assert.ok(rm, "rule 13 has no paragraph on rm at every level");
+  for (const part of ["Do not ask just because the command is `rm`.",
+    "Before deleting, check every expanded operand, its ownership, parent directories and symlinks, including absolute paths and variables.",
+    "Protect user changes, the worktree and its actual `.git`, home and system paths.",
+    "Stop on an uncertain target, a higher rule, a refusal or the stop list.",
+    "Never bypass a runtime prompt or change approval settings."])
+    assert.ok(rm.includes(part), `rule 13 does not say: ${part}`);
   assert.doesNotMatch(rule, /At high[^.]*`rm` of a path/, "rule 13 still refuses an rm at high");
   // The SKILL.md table names the same refusals.
   const row = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("| Worker permission prompts")).split("|")[5];
   assert.ok(row.includes("pre-allowed: every command and edit") && row.includes("Refused, never asked, by the text of the command: `gh pr merge` (`-R` or `--repo` before `pr` included); a push to `<baseBranch>`, `main`, or `master`")
-    && row.includes("a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), `git -C <path> push` included. Not refused: an `rm`, wherever it points ([references/allow-list.md](references/allow-list.md))."),
+    && row.includes("a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), `git -C <path> push` included. The same `rm` protections apply."),
     "the High column of the table does not say what runs and what is refused");
   // A Codex worker's rules cannot allow every command: the cell says what it gets instead.
   assert.ok(row.trim().endsWith("A Codex worker is pre-allowed only Medium's forms, and what asks there is refused, except a PR in another repo, which runs; any other command follows its own approval settings"),
@@ -319,8 +321,9 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
   assert.doesNotMatch(row, /as Medium/);
   const allow = read(path.join(refDir, "allow-list.md"));
   assert.match(allow, /\*\*What each level writes\.\*\*/);
-  assert.ok(allow.includes("No rule names `rm`: at `high` an `rm` runs wherever its path points, outside the worktree and into `.git` too."), "allow-list.md does not say high refuses no rm");
-  assert.ok(allow.includes("except the one for a PR in another repo and the two for `rm`, which are not written;"), "allow-list.md does not say the Codex rm rules go at high");
+  for (const part of ["Claude Code allows `Bash(rm *)` (High already allows Bash).", "These rules can cause irreversible loss, including outside the worktree. They refuse common literal root, home, working directory, parent and `.git` targets."])
+    assert.ok(allow.includes(part), `allow-list.md does not say: ${part}`);
+  assert.ok(allow.includes("except the one for a PR in another repo, which is omitted;"), "allow-list.md does not say which Codex rule goes at high");
   assert.match(allow, /At `high`, nothing asks, so no worker waits for a developer who is not there/);
   assert.match(allow, /No Codex rule can allow every command: a command no rule names follows the worker's own approval settings/);
   assert.match(allow, /`--ask-for-approval never` in Orca's agent settings; the hub never edits those/);
@@ -444,12 +447,12 @@ const section = (text, heading) => (text.match(new RegExp(`\\n## ${heading}\\n([
 const startText = () => read(path.join(refDir, "start.md"));
 const allowText = () => read(path.join(refDir, "allow-list.md"));
 
-test("the start builds one sidebar tree: a parent recorded with its old name, workers re-parented under it", () => {
+test("the start builds one sidebar tree: a parent recorded with its old name, workers created under it", () => {
   const start = startText();
   assert.match(start, /`hubWorktreeOldName`/, "no hubWorktreeOldName in start.md");
   assert.match(start, /`isMainWorktree: true`/, "does not say how the main workspace is found");
-  assert.match(start, /orca worktree set --worktree path:<worker path> --parent-worktree path:<hubWorktree>/,
-    "no re-parent command for a top-level worker");
+  assert.match(start, /At every level create the worktree before starting the worker[^\n]*\n[^\n]*`orca worktree create [^`]* --parent-worktree path:<hubWorktree> --json`/,
+    "a worker's worktree is not created under the parent");
   assert.doesNotMatch(start, /use `new-top-level` and log it/, "accepts top-level workers as the final state");
 });
 
@@ -579,11 +582,12 @@ test("the Codex rules are described as prefixes that also allow what follows, an
   assert.match(row, /Codex[^|]*allow rules also cover anything appended to these forms/, "the table promises exact forms to Codex workers");
   assert.match(row, /guard rules cover fewer forms than Claude's/);
   assert.match(row, /the bare `git push` is not pre-allowed for a Codex worker/, "the table lists the bare push as pre-allowed for Codex");
-  assert.match(row, /Codex[^|]*a relative `rm` runs because the sandbox or the bypass lets it, not because of an allow rule/,
-    "the table says Codex pre-allows rm");
+  // An allow rule names rm for both clients at every level, which for Codex also means outside its sandbox.
+  assert.match(row, /\| pre-allow `rm` only, with literal protections at all levels \(\[references\/allow-list\.md\]\(references\/allow-list\.md\)\) \| [^|]*; the same `rm` as Low\./,
+    "the table does not say every level pre-allows rm");
+  assert.match(allowText(), /Codex allows the `rm` argument prefix, which can authorize execution outside its sandbox\./);
   const rule13 = read(path.join(refDir, "worker-spec.md")).split("\n").find((l) => l.startsWith("13. ")) || "";
-  assert.match(rule13, /Codex[^.]*a relative `rm` runs because the sandbox or the bypass lets it, not because of an allow rule/,
-    "rule 13 says Codex pre-allows rm");
+  for (const text of [row, rule13]) assert.doesNotMatch(text, /not because of an allow rule/, "an rm of a Codex worker still runs without an allow rule");
   assert.doesNotMatch(rule13, /Every other push form asks <the developer>/, "rule 13 says every push form asks, which a Codex worker under bypass does not get");
   assert.match(rule13, /Codex[^.]*allow rules also cover anything appended to these forms/);
   assert.match(rule13, /`git push origin feat\/x`/, "rule 13 does not show a push form that runs unasked under bypass");
@@ -1567,7 +1571,7 @@ test("a hub cut off after a `REVIEW:` that carried a held rebase looks before it
   assert.match(arrives, /\n- \*\*`pendingRebase` is set on an item in `review` whose round has a saved `CHANGES` verdict\*\*: the `REVIEW:` that carries the rebase may have gone out\. Look as for a `reply`, before you handle that verdict or a new message of its worker\. It has the text: make the edit after the send now \(\[merging\.md\]\(merging\.md\), "A held rebase"\) and send nothing\. It does not: go on with the verdict\.\n/);
   // A resume handles the verdict and the messages before it looks for marks, so what it reads there points to this one.
   assert.match(ref("review.md", "Changed-lines hash"), /- \*\*While the item holds a `pendingRebase`\*\*[^\n]*After a resume or a compaction, first make sure that it is still held \(\[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3"\)\.\n/);
-  assert.match(ref("review.md", "After the verdict"), /\n   - A held rebase goes out in the same message, after `\$body` \([^\n]*\)\. After a resume or a compaction, look first whether it has gone out: \[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3"\.\n5\. /);
+  assert.match(ref("review.md", "After the verdict"), /\n   - A held rebase goes out in the same message, after `\$body` \([^\n]*\)\. After a resume or a compaction, look first whether it has gone out: \[dashboard\.md\]\(dashboard\.md\), "Cut off between 2 and 3"\.\n   - Of the findings, the message carries only the blocking ones\.[^\n]*\n5\. /);
 });
 
 test("Plannotator is offered at every level but high when it is missing, and installed only on an explicit yes", () => {
@@ -1710,7 +1714,7 @@ test("a message that leaves the developer a new wait starts with the waiting lin
   assert.ok(line.includes("A message that leaves the developer something new to do starts with one short line of its own, in the developer's language: \"Waiting for you: <what they must do>\", such as \"Waiting for you: N1 walkthrough approval\"."));
   assert.ok(line.includes("Orca shows a notification when your turn ends, with the start of your last message as its text"));
   assert.ok(line.includes("A question you ask with a question tool needs no such line: the notification then shows the question."));
-  assert.ok(line.includes("`sync.cjs` shows no notification of its own: the one the developer sees comes from the app you run in."));
+  assert.ok(line.includes("`sync.cjs` shows no notification of its own, except when you do not answer: the one the developer sees comes from the app you run in."));
   assert.ok(skill.indexOf(line) < skill.indexOf("**Asking without stalling.**"), "the paragraph comes with the checkpoint rule, before Asking without stalling");
   // Each message that hands the developer a wait points to it.
   const POINTER = /the waiting line \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "The waiting line"\)/i;
@@ -1731,26 +1735,27 @@ test("a message that leaves the developer a new wait starts with the waiting lin
 // A notification from osascript came from Script Editor, and a click on it opened no app or asked which app to open:
 // macOS shows a notification under the name of the program that posts it, and neither Orca nor the Claude app lets a
 // script post one in its name. So nothing the skill runs shows one: the app the hub runs in tells the developer. The one
-// exception is Canary's sync.cjs, for a hub that does not answer, whose app has nothing to show (issue #305).
-test("nothing the skill runs shows a desktop notification of its own, but the one of Canary's sync for a hub that does not answer", () => {
+// exception is sync.cjs, for a hub that does not answer, whose app has nothing to show (issue #305).
+test("nothing the skill runs shows a desktop notification of its own, but the sync's one for a hub that does not answer", () => {
   const NOTIFIERS = /\bosascript\b|notify-send|display notification|terminal-notifier/g;
   const ALLOWED = 'execFile("osascript", ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run",';
   // Code only: a comment may say why there is no notifier.
   const code = text => text.replace(/\/\*[\s\S]*?\*\/|(^|[^:"'`])\/\/.*$/gm, "$1");
   const files = dir => fs.readdirSync(dir, { withFileTypes: true })
     .flatMap(e => e.isDirectory() ? files(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-  const EXCEPTION = "canary/skills/hub/templates/sync.cjs";
-  const found = (file, text) => code(file === EXCEPTION ? text.replace(ALLOWED, "") : text).match(NOTIFIERS) || []; // the first only: a second one like it is found
+  const EXCEPTIONS = ["skills/hub/templates/sync.cjs", "canary/skills/hub/templates/sync.cjs"];
+  const found = (file, text) => code(EXCEPTIONS.includes(file) ? text.replace(ALLOWED, "") : text).match(NOTIFIERS) || []; // the first only: a second one like it is found
   const shipped = ["", "canary/"].flatMap(c => ["skills/hub/templates", "skills/hub/scripts", "hooks"].flatMap(d => files(path.join(root, c + d)))).map(file => [path.relative(root, file).split(path.sep).join("/"), read(file)]);
   for (const [file, text] of shipped) assert.deepStrictEqual(found(file, text), [], `${file} shows a notification`);
-  const sync = shipped.find(([file]) => file === EXCEPTION)[1];
-  assert.ok(sync.includes(ALLOWED), "Canary's sync shows its one");
-  for (const more of [ALLOWED + "]);", 'execFile("notify-send", [text]);', 'spawn("terminal-notifier");']) {
-    assert.notDeepStrictEqual(found(EXCEPTION, sync + "\n" + more), [], "a second one in the same file: " + more);
-    for (const [file, text] of shipped.filter(([file]) => file !== EXCEPTION && file.endsWith("js"))) assert.notDeepStrictEqual(found(file, text + "\n" + more), [], file + ": " + more);
+  const syncs = shipped.filter(([file]) => EXCEPTIONS.includes(file));
+  assert.strictEqual(syncs.length, 2, "both channels ship a sync");
+  for (const [file, text] of syncs) assert.ok(text.includes(ALLOWED), `${file} shows its one`);
+  for (const more of [ALLOWED + "]);", 'execFile("notify-send", [text]);', 'spawn("terminal-notifier");'])
+    for (const [file, text] of shipped.filter(([file]) => file.endsWith("js"))) assert.notDeepStrictEqual(found(file, text + "\n" + more), [], file + ": " + more);
+  for (const [file, text] of syncs) {
+    assert.match(text, /It shows no desktop notification of its own/, file);
+    assert.match(text, /The one exception, on macOS, is a hub that turns "stalled"/, file);
   }
-  for (const [file, text] of shipped.filter(([file]) => file.endsWith("templates/sync.cjs"))) assert.match(text, /It shows no desktop notification of its own/, file);
-  assert.match(sync, /The one exception, on macOS, is a hub that turns "stalled"/);
 });
 
 // On a machine with two hubs, a hub at high took "S1 should be merged soon", written for the other hub, as approval

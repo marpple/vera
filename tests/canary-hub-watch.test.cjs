@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment hub-watch: on every cycle the packaged sync.cjs records in live.js, as hubSession, whether the
+// The feature hub-watch: on every cycle the packaged sync.cjs records in live.js, as hubSession, whether the
 // hub's own session works or waits, and wakes it when something of the hub's stays undone while that session is idle: at the
 // set times, once each, with one message. It edits no state.js, and sends nothing while the hub is at work or has nothing overdue.
 // A hub that does not answer turns "stalled", and the developer gets one macOS notification, here from a fake osascript.

@@ -165,7 +165,7 @@ test("resume writes each live worker's allow list again", () => {
   const bullet = lines.find(l => l.startsWith("   - Allow list"));
   assert.ok(bullet, "Resume has no allow list bullet");
   assert.ok(lines.indexOf(bullet) > lines.findIndex(l => l.includes("orca orchestration worker-list")), "it follows the worker list reconcile");
-  assert.match(bullet, /At `medium` or `high`, run `allow\.cjs write <its path> <level>` again for each live worker/);
+  assert.match(bullet, /At every level, run `allow\.cjs write <its path> <level>` again for each live worker/);
   assert.match(bullet, /`not written:`/);
   assert.match(bullet, /live worker \(the protocol bullet says which\) whose worktree still exists/);
   // write removes the old rules first, so a write that then fails leaves a running worker without them.

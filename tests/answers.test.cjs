@@ -16,12 +16,9 @@ const ROOT = path.join(__dirname, "..");
 const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
 const SYNC = path.join(HUB, "templates", "sync.cjs");
 const read = (...p) => fs.readFileSync(path.join(HUB, ...p), "utf8");
-// The preview's experiment explain-option: each row of a decision that has buttons ends with one more, which chooses nothing (canary-explain-option.test.cjs).
-const EXPLAIN = read("templates", "dashboard.html").includes("ansExplain") ? 1 : 0;
-// The preview's experiment todo-send: a click on an option chooses it, and the one Send of the card sends it (canary-todo-send.test.cjs).
-// So what these cases call a click is there the choice and then Send, and the mark of an answer on its way is on the card's form.
-const ONE_SEND = read("templates", "dashboard.html").includes("function oneSend");
-const OPTS = 4 + 2 * EXPLAIN - (ONE_SEND ? 2 : 0); // the controls of two changes that open as drawn: the preview's Send opens only after a choice
+// Each row of a decision that has buttons ends with one more, which chooses nothing (canary-explain-option.test.cjs). A click on an option chooses it, and
+// the one Send of the card sends it (canary-todo-send.test.cjs): what these cases call a click is the choice and then Send, and the mark of an answer on its way is on the card's form.
+const OPTS = 4; // the options of two changes: each has the one that approves and the one that chooses nothing
 
 const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "todo", phases: 0, base: "main", ...o });
 const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lanes: [{ name: "Lane", countsAsPr: true, items: o.items || [] }],
@@ -92,11 +89,9 @@ async function openPage(h, file, search = "", edit = x => x) {
   const row = id => parts.app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
   return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
-    click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/); if (!ONE_SEND) fire("click", "button[data-ans][data-opt]", Object.assign(button || {}, { dataset: { ans, opt } }));
-      else {
-        if (!row(id).includes(`data-ans="${ans}" data-opt="${opt}" aria-pressed="true"`)) fire("click", "button[data-ans][data-opt]", { dataset: { ans, opt } });
-        fire("submit", "form.say[data-ans]", Object.assign(button || {}, { dataset: { ans }, elements: { t: { value: "" } } }));
-      }
+    click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/);
+      if (!row(id).includes(`data-ans="${ans}" data-opt="${opt}" aria-pressed="true"`)) fire("click", "button[data-ans][data-opt]", { dataset: { ans, opt } });
+      fire("submit", "form.say[data-ans]", Object.assign(button || {}, { dataset: { ans }, elements: { t: { value: "" } } }));
       return settle(); },
     send: (id, value, form) => { fire("submit", "form.say[data-ans]", { ...form, dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); return settle(); },
     // The walkthrough page's dialog: opened, then sent, with what it says when nothing went out.
@@ -138,7 +133,7 @@ test("a click on a row that shows an earlier change approves nothing, and the ro
 test("for a second after a refusal every answer control is shut and looks it, also when the computer's clock is set back", async t => {
   const h = await hub(t, changes(change(2, 1), change(3, 1))), page = await openPage(h, "dashboard.html", "", src => "{ const now = Date.now; Date.now = () => now() + (window.skew || 0); }\n" + src);
   const controls = () => [...page.parts.app.innerHTML.matchAll(/<button (?:type="button" )?class="opt[^>]*>/g)].map(m => / disabled/.test(m[0]));
-  assert.deepStrictEqual(controls(), Array(OPTS).fill(false), "an option and a send button for each change");
+  assert.deepStrictEqual(controls(), Array(OPTS).fill(false), "both options of each change are open");
   page.type("CODE-N2", "Do not drop the table");
   await page.cycle(changes(change(2, 2), change(3, 1)));
   const drawn = [{ disabled: true }, { disabled: true }];
@@ -287,7 +282,7 @@ test("an answer that is out keeps its mark through a redraw, on what was sent on
         run("movedAt = 0; for (const o of [SENT, FAIL]) for (const k in o) delete o[k];");
         await redraw(1);
         await page.click(id, press(), opt);
-        assert.deepStrictEqual(await redraw(...o), row === "the same" ? [id, ...(ONE_SEND ? ["form.say", undefined] : ["button", String(opt)]), "go", "busy", !ONE_SEND] : null, why);
+        assert.deepStrictEqual(await redraw(...o), row === "the same" ? [id, "form.say", undefined, "go", "busy", false] : null, why);
         if (hold) { page.type("CODE-N3", "Rename the helper"); page.ctx.document.activeElement.blur = () => {}; } else lis = {}, el = null; // they type on after the refusal took the focus
         answer(r);
         await until("the end of the send", () => run("!sending && movedAt < Infinity"));
@@ -1163,7 +1158,7 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
     if (sent.length) return app.innerHTML.match(/<div class="sent" role="status">([^<]*)</)[1];
     return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>(?:<span>)?([^<]*)</g)].filter(m => !m[0].includes('class="opt unsure"')).map(m => m[1]); // the buttons that answer
   };
-  // Canary's todo-options puts a button that says not yet beside an approval: tests/canary-todo-options.test.cjs.
+  // A button that says not yet stands beside an approval: tests/canary-todo-options.test.cjs.
   assert.deepStrictEqual((await drawn("en")).filter(w => !/^Do not .* yet$/.test(w)), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
   assert.deepStrictEqual((await drawn("ko")).filter(w => !/^아직 .* 안 함$/.test(w)), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
   // The answer that was sent reads as the button did.
@@ -1245,7 +1240,7 @@ for (const [name, old] of [["a hub folder of version 0.20.0, resumed on this one
   });
   await until("the dashboard's button", () => h.live()?.walkReady?.length);
   const dash = await openPage(h, "dashboard.html"), card = id => dash.parts.app.innerHTML.split('<div class="node ').find(c => c.includes(`id="i-${id}"`));
-  assert.match(card("N1"), process.env.VERA_TEST_HUB ? /Hub goes on/ : /Hub carries on/, "the merge approval stands"); // the badge of the preview's card is shorter
+  assert.match(card("N1"), /Hub goes on/, "the merge approval stands");
   assert.strictEqual(dash.row("N1"), "", "and is not asked for again");
   await dash.click("Q1");
   assert.match(dash.row("Q1"), /Sent to the hub: Off by default/);

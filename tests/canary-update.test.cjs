@@ -1,7 +1,8 @@
 "use strict";
 // The preview's update notice: its sync.cjs loop asks the repository which version is the newest, the dashboard shows a newer
 // one beside its own, and the button behind it is an answer of the kind "update" that the hub acts on (update.md, "An update
-// asked for on the dashboard"). No page and no sync runs an install command. Stable has none of it.
+// asked for on the dashboard"). No page and no sync runs an install command.
+// Stable holds the same code. Its sync has no version of its own and its page no place for the notice: the packager writes both into the preview.
 // Also here: the time the hub started, in the dashboard's line of facts, is written on a 24-hour clock.
 const test = require("node:test");
 const assert = require("node:assert");
@@ -225,7 +226,7 @@ test("an update answer that waits outlives a sync that starts again, and a newer
   assert.ok(fs.existsSync(path.join(h.dir, "answers", `${answer.id}.gone.json`)));
 });
 
-test("the packaging writes the preview's version into its sync and a place for the notice into its dashboard, and Stable has neither", () => {
+test("the packaging writes the preview's version into its sync and a place for the notice into its dashboard, over the code that Stable holds too", () => {
   const sync = preview("templates", "sync.cjs"), page = preview("templates", "dashboard.html");
   assert.strictEqual(sync.split(`const OWN_VERSION = "${OWN}";`).length, 2, "the packaged sync knows the version in VERSION");
   assert.match(sync, /const LATEST_URL = process\.env\.VERA_CANARY_LATEST_URL \|\| "https:\/\/raw\.githubusercontent\.com\/marpple\/vera\/main\/canary\/\.claude-plugin\/plugin\.json";/, "the file latest.cjs reads");
@@ -235,14 +236,16 @@ test("the packaging writes the preview's version into its sync and a place for t
   assert.match(page, /<span>VERA CANARY<\/span><span id="vera-update"><\/span><a href="/, "beside the version, in the header");
   assert.strictEqual(page.split('id="vera-update"').length, 2);
   assert.doesNotMatch(preview("templates", "walkthrough.html"), /vera-update/, "only the dashboard has the notice");
-  // The patches stay free of the channel's name: the packaging adds it.
-  const features = JSON.parse(read("tools", "canary", "profile.json")).features;
-  assert.ok(features.includes("update-notice"), "the notice is a feature of its own, withdrawn by removing its patch");
-  for (const name of features) assert.doesNotMatch(read("tools", "canary", `${name}.patch`), /OWN_VERSION = "\d/);
-  assert.doesNotMatch(read("tools", "canary", "update-notice.patch"), /vera-canary|VERA CANARY|VERA_CANARY|_hub-canary/);
-  const stable = [read("skills", "hub", "templates", "sync.cjs"), read("skills", "hub", "templates", "dashboard.html"), read("skills", "hub", "references", "update.md"), read("skills", "hub", "references", "walkthrough.md"), read("skills", "hub", "references", "dashboard.md")];
-  for (const text of stable) assert.doesNotMatch(text, /OWN_VERSION|lookForUpdate|vera-update|upAsked|An update asked for on the dashboard|`update` answer/);
-  assert.doesNotMatch(stable[0], /raw\.githubusercontent\.com/, "Stable's sync asks the repository nothing");
+  // The root names no channel: the packaging writes the preview's names, and its version into the line it finds there.
+  const stable = (...p) => read("skills", "hub", ...p), sync0 = stable("templates", "sync.cjs"), page0 = stable("templates", "dashboard.html");
+  assert.strictEqual(sync0.split('const OWN_VERSION = "";').length, 2, "one line to write the version into");
+  assert.match(sync0, /const LATEST_URL = process\.env\.VERA_LATEST_URL \|\| "https:\/\/raw\.githubusercontent\.com\/marpple\/vera\/main\/\.claude-plugin\/plugin\.json";/, "Stable's own file");
+  assert.match(page0, /const UP = document\.getElementById\("vera-update"\)/);
+  assert.match(stable("references", "update.md"), /^## An update asked for on the dashboard$/m);
+  assert.match(stable("references", "walkthrough.md"), /`update` answer|\| `update` \|/);
+  for (const text of [sync0, page0, stable("references", "update.md"), stable("references", "walkthrough.md"), stable("references", "dashboard.md")]) assert.doesNotMatch(text, /vera-canary|VERA CANARY|VERA_CANARY|_hub-canary/);
+  assert.ok(page.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === page0, "the pages differ by the channel's strip alone");
+  assert.ok(sync.replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(`OWN_VERSION = "${OWN}"`, 'OWN_VERSION = ""') === sync0, "and the syncs by its names and version");
 });
 
 // The packaged dashboard's own script on a stand-in document, with the header's place for the notice. state.js and live.js
