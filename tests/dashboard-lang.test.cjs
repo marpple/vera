@@ -187,12 +187,14 @@ const AUTO_LIVE = { at: ago(0.2), workers: { P1: { state: "working", at: ago(1),
 const LEVELS = ["low", "medium", "high"];
 const renderAuto = (autonomy, lang, s = AUTO) =>
   render(current(), { states: [{ ...s, lang, ...(autonomy === undefined ? {} : { autonomy }) }], live: AUTO_LIVE });
+// The page's words where it says a state with a sign (stIcon): a named sign reads as its name, and one beside its words as nothing.
+const words = html => html.replace(/<svg class="si [^"]*" viewBox="0 0 256 256" (?:role="img"><title>([^<]*)<\/title>|aria-hidden="true">).*?<\/svg>/g, (_, name = "") => name);
 // Each to-do row as "<kind> <item id or ->".
-const todoRows = html => [...((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
+const todoRows = html => [...((words(html).match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
 // A card's kind and the label in its badge.
-const card = (html, id) => { const m = html.match(new RegExp(`<div class="node k-(\\w+)" id="i-${id}"><div class="st"><span class="sk"><svg [^>]*>.*?</svg>([^<]*)</span>`)); return m && m.slice(1); };
-const stageCls = (html, label) => (html.match(new RegExp(`<div class="stage t-\\w+ ?([^"]*)" role="listitem"[^>]*><i class="stn" aria-hidden="true"></i><b class="n">\\d+</b><div class="what"><span class="lbl">${label}<`)) || [])[1];
+const card = (html, id) => { const m = words(html).match(new RegExp(`<div class="node k-(\\w+)" id="i-${id}"><div class="st"><span class="sk">([^<]*)</span>`)); return m && m.slice(1); };
+const stageCls = (html, label) => (words(html).match(new RegExp(`<div class="stage t-\\w+ ?([^"]*)" role="listitem"[^>]*><i class="stn" aria-hidden="true"></i><b class="n">\\d+</b><div class="what"><span class="lbl">${label}<`)) || [])[1];
 
 test("C11 the to-do list holds exactly what each level leaves to the developer", async () => {
   for (const lang of ["ko", "en"]) {
@@ -265,7 +267,7 @@ test("very-low draws as low, with its level named in the header and the code rev
     assert.ok(!low.html.includes(t.levelTip["very-low"]));
     assert.deepStrictEqual(todoRows(very.html), [`${t.kWait} P1`, `${t.kNeed} -`, `${t.kDec} -`, `${t.kDec} -`, `${t.kWalk} W1`, `${t.kMerge} R1`, `${t.kBlocked} B1`, `${t.kBlocked} X1`]);
     assert.deepStrictEqual(todoRows((await renderAuto("very-low", lang)).html), todoRows(low.html));
-    assert.match(very.html, /<b>CODE-P1<\/b><small>[^<]*<\/small><\/span><div class="request-body"><div class="q"><span class="ask-q">P1: adds the tag filter\.</);
+    assert.match(words(very.html), /<b>CODE-P1<\/b><small>[^<]*<\/small><\/span><div class="request-body"><div class="q"><span class="ask-q">P1: adds the tag filter\.</);
   }
 });
 
@@ -461,8 +463,16 @@ test("the project name is escaped", async () => {
 // Worker activity: one line per agent, in a section of its own.
 const nowList = html => (html.match(/<section class="sec" id="agents"[\s\S]*?<\/section>/) || [""])[0];
 // A row is a div: its id opens the worker's session, or is plain text. open is the tag of that control, "" when the row has none.
-const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)(?: on)?">(<(span|a|button) [^>]*>)<b>([^<]*)<\/b><\/\3><div class="wn-main"><div class="wn-text"><span class="wn-dot(?: (\w+)" role="img" aria-label="[^"]*" title="[^"]*)?"><\/span>(?:<b class="wn-what">([^<]*)<\/b>)?<span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><\/div><span class="wn-age">([^<]*)<\/span><\/div><\/div>/g)]
-  .map(m => ({ tone: m[1], live: m[5] === "run", open: m[2] === '<span class="wn-id">' ? "" : m[2], id: m[4], what: m[6], say: m[7], tool: m[8], age: m[9] }));
+const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)(?: on)?">(<(span|a|button) [^>]*>)<b>([^<]*)<\/b><\/\3><div class="wn-main"><div class="wn-text"><span class="wn-dot(?: (\w+))?" role="img" aria-label="([^"]*)" title="[^"]*"><svg class="si [^"]*" viewBox="0 0 256 256" aria-hidden="true"><use href="#ph-([\w-]+)".*?<\/svg><\/span>(?:<b class="wn-what">([^<]*)<\/b>)?<span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><\/div><span class="wn-age">([^<]*)<\/span><\/div><\/div>/g)]
+  .map(m => ({ tone: m[1], live: m[5] === "run", open: m[2] === '<span class="wn-id">' ? "" : m[2], id: m[4], dot: m[6], sign: m[7], what: m[8], say: m[9], tool: m[10], age: m[11] }));
+// The counts at the head of that list: each a sign named by its words, with its number drawn beside it.
+const nowHead = html => {
+  const m = nowList(html).match(/<p class="wn-h">([^<]*)<span>(.*?)<\/span><\/p>/), cnt = /<span class="cnt"><svg class="si [^"]*" viewBox="0 0 256 256" role="img"><title>([^<]*)<\/title>.*?<\/svg><b aria-hidden="true">(\d+)<\/b><\/span>/g;
+  const parts = [...m[2].matchAll(cnt)];
+  assert.strictEqual(m[2].replace(cnt, ""), "", "the head holds its counts alone");
+  for (const [, name, n] of parts) assert.ok(name.split(/\D+/).includes(n), `the number drawn is the one the sign says: ${n}, ${name}`);
+  return [m[1], parts.map(x => x[1]).join(" · ")];
+};
 
 test("the working-now list holds every agent at work, prompt waits first, then what to watch", async () => {
   for (const lang of ["ko", "en"]) {
@@ -470,12 +480,12 @@ test("the working-now list holds every agent at work, prompt waits first, then w
     // A6, A4, A5 wait at a prompt; A3 and A12 are in review; A1 was found started; A2 does item work.
     // A7's worker is done and has no live entry, and A11 has no worker row, so neither is listed.
     assert.deepStrictEqual(rows.map(x => x.tone + " " + x.id), ["bad A6", "bad A4", "bad A5", "watch A3", "watch A12", "clay A1", "clay A2"], lang);
-    assert.ok(r.html.includes('<p class="wn-h">' + t.workersH(7) + "<span>" + t.counts(0, 6, 0, 1) + "</span></p>"), lang + ": heading with the count");
+    assert.deepStrictEqual(nowHead(r.html), [t.workersH(7), t.counts(0, 6, 0, 1)], lang + ": heading with the count");
     const by = Object.fromEntries(rows.map(x => [x.id, x]));
-    assert.deepStrictEqual([by.A2.say, by.A2.tool, by.A2.age], [t.activity.wait + " · Looking.", "Bash: ls", t.minAgo(10)], lang + ": the worker's last sentence, its command, its age");
+    assert.deepStrictEqual([by.A2.sign, by.A2.dot, by.A2.say, by.A2.tool, by.A2.age], ["wait", t.pace.wait, "Looking.", "Bash: ls", t.minAgo(10)], lang + ": the worker's last sentence, its command, its age");
     assert.strictEqual(by.A5.say, t.waitReason("Allow push?"), lang + ": a wait says what it waits for");
     assert.strictEqual(by.A4.tool, "", lang + ": a wait names its command once, in the sentence");
-    assert.strictEqual(by.A1.say, t.activity.unknown + " · " + t.startedNew, lang + ": a worker the hub has not recorded yet");
+    assert.deepStrictEqual([by.A1.sign, by.A1.dot, by.A1.say], ["lost", t.activity.unknown, t.startedNew], lang + ": a worker the hub has not recorded yet");
     // The reviewer is not in live.js: a review line shows the status alone, never the item's own worker.
     assert.deepStrictEqual([by.A3.say, by.A3.age, by.A3.live, by.A12.age], [t.st.review, "", false, ""], lang + ": a review line");
     assert.ok(!by.A4.live && !by.A6.live, lang + ": a waiting worker's dot is still");
@@ -488,14 +498,15 @@ test("the working-now dot runs only for a worker that is working, and one that r
   const s = { ...PROG, lang: "en", lanes: AUTO.lanes, workers: [{ lane: "b", item: "P1", worktree: "wt-p1", state: "Writing <the> code", tone: "active" }, { lane: "b", item: "R1", worktree: "wt-r1", state: "waiting", tone: "support" }] };
   const rows = live => render(current(), { states: [s], live }).then(r => nowRows(r.html).map(x => [x.id, x.live, x.say]));
   const mixed = await render(current(), { states: [s], live: { at: ago(0.2), workers: { P1: { state: "working", at: ago(1) } } } });
-  assert.match(mixed.html.match(/class="wn-h">(.*?)<\/span>/)[1], /1 working · 1 waiting/);
+  assert.strictEqual(nowHead(mixed.html)[1], "1 working · 1 waiting");
   assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { P1: { state: "working", at: ago(1), say: "Running tests" } } }), [["P1", true, "Running tests"], ["R1", false, "waiting"]]);
-  // Without live.js the hub's own sentence for the worker shows, escaped.
-  assert.deepStrictEqual(await rows(undefined), [["P1", false, "Activity unknown · Writing &lt;the&gt; code"], ["R1", false, "waiting"]]);
+  // Without live.js the hub's own sentence for the worker shows, escaped, and its dot says that the activity is unknown.
+  assert.deepStrictEqual((await render(current(), { states: [s], live: undefined }).then(r => nowRows(r.html))).filter(x => x.id === "P1").map(x => [x.sign, x.dot]), [["lost", "Activity unknown"]]);
+  assert.deepStrictEqual(await rows(undefined), [["P1", false, "Writing &lt;the&gt; code"], ["R1", false, "waiting"]]);
   assert.deepStrictEqual((await render(current(), { states: [s], live: { at: ago(0.2), workers: { P1: { state: "working", at: ago(40) } } } }).then(r => nowRows(r.html)))
     .map(x => [x.id, x.tone, x.live, x.age]), [["P1", "watch", true, "Same step for 40 min"], ["R1", "idle", false, ""]], "a watch signal takes the age's place");
   // A support worker that runs again (a rebase, review fixes) is at work, and one that runs stands before one that does not.
-  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { R1: { state: "working", at: ago(1) } } }), [["R1", true, "waiting"], ["P1", false, "Activity unknown · Writing &lt;the&gt; code"]]);
+  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { R1: { state: "working", at: ago(1) } } }), [["R1", true, "waiting"], ["P1", false, "Writing &lt;the&gt; code"]]);
 });
 
 test("no agent at work, or a closed run, draws no working-now list", async () => {
@@ -511,7 +522,7 @@ test("the working-now list follows the worker row that is not done, whatever the
   const s = { ...PROG, lang: "en", lanes, workers: [row("P1", "done", "gone"), row("P1", "active", "Second try"), row(7, "active", "Numeric"), row("D1", "done", "gone"), row("M1", "support", "x")] };
   const live = { at: ago(0.2), workers: { P1: { state: "working", at: ago(1), wait: "Allow?" }, D1: { state: "working", at: ago(1), wait: "Allow?" }, M1: { state: "working", at: ago(1) } } };
   const rows = nowRows((await render(current(), { states: [s], live })).html);
-  assert.deepStrictEqual(rows.map(x => [x.id, x.tone, x.say]), [["P1", "bad", "Waiting for input: Allow?"], ["7", "clay", "Activity unknown · Numeric"], ["M1", "idle", "x"]], "the worker of a merged item is listed as one that rests, until it is cleaned up");
+  assert.deepStrictEqual(rows.map(x => [x.id, x.tone, x.say]), [["P1", "bad", "Waiting for input: Allow?"], ["7", "clay", "Numeric"], ["M1", "idle", "x"]], "the worker of a merged item is listed as one that rests, until it is cleaned up");
 });
 
 test("a working-now line whose id cannot be a control is plain text, escaped", async () => {
@@ -632,7 +643,7 @@ test("a click on a worker's id asks the sync with a POST, and a refusal shows be
 
 // What GitHub says about a PR (live.js prs: state, merge, review) shows when it is out of the ordinary, and a merge
 // approval that cannot go as asked says why in place of how to approve.
-const cardOf = (html, id) => html.split('<div class="node ').find(c => c.includes(`id="i-${id}"`)) || "";
+const cardOf = (html, id) => words(html).split('<div class="node ').find(c => c.includes(`id="i-${id}"`)) || "";
 const todoLis = html => ((html.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split(/<li(?: class="tn-[a-z]+")?>/).slice(1);
 const ready = (id, pr) => item(id, "ready", { base: "main", pr, phases: 7 });
 const GH_STATE = { ...SAMPLE, ask: "", needs: [], decisions: [], workers: [], lanes: [{ name: "b", countsAsPr: true, items: [
@@ -751,7 +762,7 @@ test("a stopped sync gets a banner, and no warning worked out from the age of wh
     assert.ok(r.html.includes(`<div class="ask warnbar">${t.syncStaleBar(35)}</div>`), lang + ": the banner");
     assert.ok(!r.html.includes(t.sameStep(37)) && !r.html.includes(t.stopped(37)), lang + ": the worker worked two minutes before the sync stopped");
     assert.deepStrictEqual(nowRows(r.html).map(x => [x.id, x.tone, x.live, x.age]), [["C1", "clay", false, t.minAgo(37)]], lang + ": its age stays, its dot is still");
-    assert.ok(r.html.includes(`<span class="pill idle">${t.ciRead(t.ciPass, t.minAgo(36))}</span>`) && !r.html.includes(`<span class="pill good">${t.ciPass}`), lang + ": CI as it was, not in green");
+    assert.ok(words(r.html).includes(`<span class="pill idle">${t.ciRead(t.ciPass, t.minAgo(36))}</span>`) && !words(r.html).includes(`<span class="pill good">${t.ciPass}`), lang + ": CI as it was, not in green");
     // A prompt wait is a fact the sync read, not an age: it stays a to-do.
     const wait = await render(current(), { states: [s], live: { at: ago(35), workers: { C1: { state: "working", at: ago(37), wait: "Allow push?" } } } });
     assert.ok(wait.html.includes(t.waitReason("Allow push?")), lang + ": a prompt wait still shows");

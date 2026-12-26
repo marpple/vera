@@ -31,8 +31,10 @@ async function draw(hub = CANARY, lang = "en", more = {}, platform = "") {
   await settle();
   return (app.innerHTML.match(/<ol class="todo">[\s\S]*?<\/ol>/) || [""])[0];
 }
+// A sign that stands in place of words, read as those words: its name.
+const read = html => html.replace(/<svg class="si [^>]*role="img"><title>([^<]*)<\/title>.*?<\/svg>/g, "$1");
 // Each to-do: its id, what its stub holds after the kind, and its title line.
-const rows = html => [...html.matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>([^<]*)<\/b><small>[^<]*<\/small>(.*?)<\/span><div class="request-body"><div class="q">(.*?)<\/div>/g)].map(m => [m[1], m[2], m[3]]);
+const rows = html => [...read(html).matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>([^<]*)<\/b><small>[^<]*<\/small>(.*?)<\/span><div class="request-body"><div class="q">(.*?)<\/div>/g)].map(m => [m[1], m[2], m[3]]);
 const PR = `<a href="${URL}12" target="_blank" rel="noopener">#12</a>`, walk = (w, text = "Walkthrough") => `<a href="walkthrough.html?w=${w}#1" target="_blank" rel="noopener">${text}</a>`;
 
 test("a to-do's pull request and walkthrough stand in its stub, and its title holds neither", async () => {
@@ -71,7 +73,7 @@ test("every to-do has one look, and the first is not lit", () => {
 
 test("a walkthrough to-do says approve under its id in Korean, and its line is short in both locales", async () => {
   const ko = await draw(CANARY, "ko"), en = await draw();
-  assert.match(ko, /<b>N1<\/b><small>승인<\/small>/);
+  assert.match(read(ko), /<b>N1<\/b><small>승인<\/small>/);
   assert.ok(ko.includes('<div class="how">워크스루를 읽고 허브 대화에서 승인하거나 질문하세요. 승인하면 PR 이 열립니다.</div>'));
   assert.ok(en.includes('<div class="how">Read the walkthrough, then approve or ask in the hub chat. The PR opens once you approve.</div>'));
   for (const lang of ["ko", "en"]) assert.strictEqual(await draw("skills/hub", lang), lang === "ko" ? ko : en, "Stable says the same");
@@ -81,6 +83,8 @@ test("the stub names what the to-do asks for: a problem, an approval, a question
   const more = { needs: ["Log in to the staging database"], decisions: [{ id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] }] };
   const tones = html => [...html.matchAll(/<li class="tn-([a-z]+)"><span class="stub"><b>([^<]*)<\/b>/g)].map(m => [m[2], m[1]]);
   for (const lang of ["en", "ko"]) assert.deepEqual(tones(await draw(CANARY, lang, more)).sort(), [["01", "do"], ["N1", "go"], ["N2", "go"], ["N3", "bad"], ["N4", "bad"], ["Q1", "ask"]], lang);
+  const signs = html => [...html.matchAll(/<span class="stub"><b>([^<]*)<\/b><small><svg class="si [^>]*role="img"><title>[^<]+<\/title><use href="#ph-([a-z]+)"/g)].map(m => [m[1], m[2]]);
+  for (const lang of ["en", "ko"]) assert.deepEqual(signs(await draw(CANARY, lang, more)).sort(), [["01", "mine"], ["N1", "approve"], ["N2", "merge"], ["N3", "blocked"], ["N4", "blocked"], ["Q1", "decide"]], `${lang}: a sign of its own, named by the words`);
   // A question whose first option approves, a plan or a change that waits for its commit, has a class of its own: its stub
   // is a question's, and its first option an approval's.
   const own = { decisions: [{ id: "CODE-N1", status: "open", text: "N1: adds the rule.", options: ["Approve", "Ask for changes"], items: ["N1"], unit: 3 }, { id: "PLAN", status: "open", text: "Start the plan?", options: ["Approve", "Change"] }] };
