@@ -108,7 +108,7 @@ both("the dashboard's header is one ticket, and a bar of one line takes over onc
   assert.match(page, /html \{ scroll-padding-top: 72px; \}/);
   // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it. In Canary the experiment hub-bot shortens the lines beside the stub
   // in place of wrapping them, so that the stub keeps its height: its two rules are its own (tests/canary-hub-bot.test.cjs), and the title still wraps.
-  const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line) && !/^\.about \.(pulse, \.about \.sync|next span)/.test(line)).join("\n");
+  const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line) && !/^\.about \.(pulse:not\(:has\(\.pill\)\), \.about|next span)/.test(line)).join("\n");
   assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
 });
 
