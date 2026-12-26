@@ -23,7 +23,7 @@ test("every repo path AGENTS.md names exists", () => {
 test("AGENTS.md names the check command and the Node versions CI uses", () => {
   const ci = fs.readFileSync(path.join(root, ".github", "workflows", "ci.yml"), "utf8");
   const runs = [...ci.matchAll(/- run: (.+)/g)].map(m => m[1].trim());
-  assert.deepStrictEqual(runs, ["node --test --test-shard=${{ matrix.half }}/2", 'test "$SUITE" = success'], "ci.yml runs one command on the repo, in halves, and one that reads how the halves ended; AGENTS.md says which");
+  assert.deepStrictEqual(runs, ["node --test --test-timeout=600000 --test-shard=${{ matrix.half }}/2", 'test "$SUITE" = success'], "ci.yml runs one command on the repo, in halves, and one that reads how the halves ended; AGENTS.md says which");
   assert.ok(agents.includes("`node --test`"), "AGENTS.md names node --test");
   const matrix = ci.match(/node: \[([^\]]+)\]/);
   assert.ok(matrix && ci.includes("node-version: ${{ matrix.node }}"), "ci.yml runs a matrix of Node versions");

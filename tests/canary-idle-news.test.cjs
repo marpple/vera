@@ -13,7 +13,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until } = require("./helpers.cjs");
+const { sleep, until, atEnd } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const file = (hub, name) => fs.readFileSync(path.join(hub, "templates", name), "utf8");
@@ -256,6 +256,7 @@ const YOZM = `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0"><channe
 const article = (n, o = {}) => ({ type_of: "article", id: n, title: `Article ${n}`, url: `https://dev.to/a/article-${n}`, public_reactions_count: 10 * n, comments_count: n, user: { name: "A" }, ...o });
 const DEV = [article(1), article(2, { url: "https://example.com/2" }), article(3, { title: " " }), article(4, { url: "javascript:x" }), article(5, { public_reactions_count: "many" }), { id: "x", title: "no number", url: "https://dev.to/x" }, null];
 
+const ASK_MS = 30000;
 async function hub(t, { lang = "ko", env = {}, before, cache } = {}) {
   // hits: the requests to the page's own source. also: those to its second one (Yozm IT's feed, DEV's API).
   const srv = { hits: [], also: [], tags: [], fail: false }, hit = n => ({ objectID: String(n), title: `Story ${n}`, url: n === 5 ? "javascript:x" : `https://example.com/${n}`, points: n, num_comments: n });
@@ -282,13 +283,15 @@ async function hub(t, { lang = "ko", env = {}, before, cache } = {}) {
     VERA_CACHE_DIR: cache || path.join(top, "cache") }; // never the developer's own cache folder
   for (const k of ["VERA_READING", "VERA_READING_EVERY_MS"]) delete all[k]; // a developer's own setting
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...all, ...env }, stdio: "ignore" });
-  t.after(async () => { kid.kill("SIGKILL"); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); server.close(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  // atEnd, not t.after: the sync is ended before the cache folder it writes into is removed, and whatever one removal does (#428).
+  atEnd(t, async () => { kid.kill("SIGKILL"); try { await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); } finally { server.close(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } });
   const from = (name, global) => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, name), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window[global])); } catch { return null; } };
   const live = () => from("live.js", "HUB_LIVE"), raw = () => from("reading.js", "HUB_READING"), news = () => { const n = raw(); return n && n.lists ? n : null; }, // reading.js once it holds the page's own source
     both = () => { const n = news(); return n && n.also.length ? n : null; }, note = n => { try { return fs.readFileSync(path.join(top, n), "utf8"); } catch { return ""; } };
   await until("the sync to serve", () => live()?.walk);
   const ask = (body = { token: live().walk.token }, headers = {}, method = "POST") => new Promise((resolve, reject) => {
     const req = http.request({ host: "127.0.0.1", port: live().walk.port, path: "/reading", method, headers }, res => { res.resume(); res.on("end", () => resolve(res.statusCode)); });
+    req.setTimeout(ASK_MS, () => req.destroy(new Error(`timed out after ${ASK_MS} ms waiting for the sync to answer ${method} /reading`))); // as until does: a sync that does not answer fails the test
     req.on("error", reject); req.end(JSON.stringify(body));
   });
   const cycles = async (n = 3) => { for (let k = 0; k < n; k++) { const at = live()?.at; await until("the next cycle", () => live() && live().at !== at); } };
@@ -349,7 +352,7 @@ test("a request that fails, or an answer without a story, leaves the sync at wor
 
 // The folder the hubs of one user share, as the tests' VERA_CACHE_DIR names its top, and what stands in it.
 const sharedIn = cache => path.join(cache, "vera-canary-cache", "reading-1");
-const tmpCache = t => { const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-cache-"))); t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })); return dir; };
+const tmpCache = t => { const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-cache-"))); atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })); return dir; };
 const keep = (cache, name, text) => { fs.mkdirSync(sharedIn(cache), { recursive: true }); fs.writeFileSync(path.join(sharedIn(cache), name), typeof text === "string" ? text : JSON.stringify(text)); };
 const kept = (cache, name = "geeknews.json") => JSON.parse(fs.readFileSync(path.join(sharedIn(cache), name), "utf8"));
 const geek = n => ({ id: String(n), title: `공유 ${n}`, at: "2026-12-26T00:00:00.000Z" }), iso = ms => new Date(Date.now() - ms).toISOString();
