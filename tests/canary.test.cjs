@@ -405,10 +405,10 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   assert.match(asked, /<section class="sec" id="requests" aria-label="What Dev needs to do now · 1"><div class="rail-h">.*?To do<b>1<\/b><\/h2><\/div><div class="sec-b"><ol class="todo">/);
   assert.doesNotMatch(asked, /<h1>|Choose the default first\./);
   // Nothing to do: no headline and no list. The section stays, with a drawing and one line in place of the tickets. Canary's
-  // experiment idle-art has a line for each of its drawings: tests/canary-idle-art.test.cjs reads them.
+  // experiment idle-news keeps that line while no sync runs: tests/canary-idle-news.test.cjs.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, folder === CANARY ? /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?".*?<\/svg><\/span><div><b>[^<]+<\/b><span>The hub works on by itself,/
+  assert.match(none, folder === CANARY ? /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art" data-run.*?<\/svg><\/span><div><b>The hub is working on its own<\/b><span>You have nothing to do now\./
     : /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
@@ -641,7 +641,7 @@ both("the dashboard takes no worker for working, or for stopped, from a reading 
 
 both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {
   const page = hub("templates/dashboard.html");
-  for (const [lang, text] of folder === CANARY ? [["ko", "[^<]+"], ["en", "[^<]+"]] : [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]]) // Canary: a line for each drawing (idle-art)
+  for (const [lang, text] of folder === CANARY ? [["ko", "허브가 스스로 진행하고 있습니다"], ["en", "The hub is working on its own"]] : [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
     assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(`<div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?"[^>]*>.*? class="hi[ "].*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`));
   assert.match(page, /\.sec-b:has\(> \.none\) \{ display: grid; \}/);
   assert.match(page, /\.none \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\); background: var\(--card\);/);
