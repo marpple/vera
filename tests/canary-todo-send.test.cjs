@@ -194,6 +194,8 @@ test("Send stands at the edge of the ticket, as wide as the window allows, and u
   assert.match(css, /--send: clamp\(34px, 34px \+ \(100vw - 640px\) \* \.146, 72px\);/);
   assert.match(css, /button\.send \{ position: absolute; top: 0; right: 0; bottom: 0; width: var\(--send\);/);
   assert.match(narrow, /button\.send \{ top: auto; left: var\(--col\); width: auto; height: 44px;/);
+  // Its fill alone sets it off from the card: no line between the two, in either layout.
+  for (const [, body] of css.matchAll(/button\.send[^{}]*\{([^{}]*)\}/g)) assert.doesNotMatch(body, /border(-left|-top)?: [^0;]|dashed/);
   // What moves is only for who did not ask for less.
   for (const name of ["s-tear", "s-drop", "s-draw", "s-up"]) for (const m of css.matchAll(new RegExp(`@keyframes ${name} `, "g"))) assert.match(css.slice(css.lastIndexOf("\n@media", m.index), m.index), /prefers-reduced-motion: no-preference/, name);
 });
@@ -204,7 +206,12 @@ test("the chosen row has the colour of its letter, and what is under the pointer
   assert.match(of('li:is(.tn-go, .tn-do, .tn-ok):nth-child(n) .opts > button.opt[aria-pressed=true]:first-child:not(.unsure)'), /--pk: var\(--good\)/, "it approves, or says done");
   assert.match(of('li:is(.tn-go, .tn-do):nth-child(n) .opts > button.opt[aria-pressed=true]:nth-child(2):not(.unsure)'), /--pk: var\(--bad\)/, "it says not yet");
   assert.match(of("button.send:enabled:hover"), /background: #/);
-  for (const [sel, body] of rules) if (/button\.send.*(:hover|:active)/.test(sel)) assert.doesNotMatch(sel + body, /\.face|\.plane|svg|transform/, "the word and the icon keep still");
+  assert.doesNotMatch(of("button.send:enabled:hover") + of("button.send:enabled:active"), /inset \d+px 0 0|border|width|clip/, "no edge in the ground's colour, which would look as if the button got narrower");
+  for (const [sel, body] of rules) if (/button\.send.*(:hover|:active)(?!::after)/.test(sel)) assert.doesNotMatch(sel + body, /\.face|\.plane|svg|transform/, "the word and the icon keep still");
+  // Two corners under the pointer, as on every stub that opens a session; they slide in only for who did not ask for less motion.
+  assert.match(of("button.send::after"), /right top \/ 2px 9px; opacity: 0; transform: scale\(\.8\); pointer-events: none;/);
+  assert.match(of("button.send:enabled:hover::after"), /opacity: 1; transform: none;/);
+  assert.match(css.slice(css.lastIndexOf("\n@media", css.indexOf("button.send::after { transition:")), css.indexOf("button.send::after { transition:")), /prefers-reduced-motion: no-preference/);
   // The links of the stub, which todo-refs draws.
   assert.match(of(".stub .links a:is(:hover, :focus-visible)"), /background: var\(--on-solid\);[^}]*color: var\(--text\);/);
   assert.doesNotMatch(of(".stub .links a:is(:hover, :focus-visible)"), /underline/);
