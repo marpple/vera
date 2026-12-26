@@ -66,8 +66,9 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   assert.match(suite, /^  suite:\n/m);
   assert.deepStrictEqual([...suite.matchAll(/runs-on: (.+)/g)].map((m) => m[1]), ["macos-latest"], "the suite runs on macOS and on no other system");
   assert.match(suite, /^        half: \[1, 2\]$/m);
-  assert.ok(suite.includes("- run: node --test --test-timeout=600000 --test-force-exit --test-shard=${{ matrix.half }}/2\n"), "each job of the suite runs its half of the files");
-  // A run that hangs ends by itself (#428): a test after ten minutes, a file with a process left once its tests are over, the job after 30.
+  assert.ok(suite.includes("- run: node --test --test-timeout=600000 --test-shard=${{ matrix.half }}/2\n"), "each job of the suite runs its half of the files");
+  // A run that hangs ends by itself (#428): a test after ten minutes, the job after 30. Not with --test-force-exit, which loses results.
+  assert.doesNotMatch(ci, /^\s*- run:.*--test-force-exit/m);
   assert.match(suite, /^    timeout-minutes: 30$/m, "a job of the suite that does not end is ended");
   for (const line of ["    name: test", "    if: always()", "    needs: suite", '      - run: test "$SUITE" = success', "          SUITE: ${{ needs.suite.result }}"]) assert.ok(gate.split("\n").includes(line), `the test job has no line: ${line}`);
   assert.match(ci, /^concurrency:\n  group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n  cancel-in-progress: true$/m, "a new push ends the run before it, and a run on main stands alone");

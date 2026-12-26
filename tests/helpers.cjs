@@ -30,19 +30,23 @@ async function until(what, fn, ms = 30000) {
 // before it threw; the test then fails with the first error. t.after alone runs a test's hooks in the order given and
 // stops at the first that throws. So a folder that was removed before the process that writes into it was ended, or one
 // removal that failed, left the processes of the hooks behind it alive, and a file with a live process does not end (#428).
-// A test that starts a process ends it with this, not with t.after.
+// A test that starts a process ends it with this, not with t.after. A step given once the steps have run would never run:
+// it throws, so a part of a test that went on after the test failed starts nothing that stays.
 const ENDS = new WeakMap();
 function atEnd(t, fn) {
   if (!ENDS.has(t)) {
-    const fns = [];
-    ENDS.set(t, fns);
+    const steps = { fns: [], over: false };
+    ENDS.set(t, steps);
     t.after(async () => {
-      let first;
-      for (const f of fns.reverse()) try { await f(); } catch (e) { first ??= e; }
-      if (first) throw first;
+      let failed = false, first;
+      while (steps.fns.length) try { await steps.fns.pop()(); } catch (e) { if (!failed) [failed, first] = [true, e]; }
+      steps.over = true;
+      if (failed) throw first;
     });
   }
-  ENDS.get(t).push(fn);
+  const steps = ENDS.get(t);
+  if (steps.over) throw new Error("atEnd: the test's cleanup already ran, so this step would never run");
+  steps.fns.push(fn);
 }
 
 // What a page that shows the state.js of this folder as it is now sends with an answer: a hash of what the to-do says (sync.cjs, shownHash).

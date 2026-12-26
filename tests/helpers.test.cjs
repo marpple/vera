@@ -37,6 +37,16 @@ test("a step that throws keeps no other step from running, and the test fails wi
   assert.deepStrictEqual(ran, ["last given", "rejects", "throws", "first given"]);
 });
 
+test("a step given while the steps run still runs, and one given after them is refused", async () => {
+  const t = fakeT(), ran = [];
+  atEnd(t, () => { ran.push("first"); atEnd(t, () => ran.push("given meanwhile")); });
+  atEnd(t, () => Promise.reject(undefined)); // a failure without a value is one too
+  await assert.rejects(t.end(), e => e === undefined);
+  assert.deepStrictEqual(ran, ["first", "given meanwhile"]);
+  assert.throws(() => atEnd(t, () => ran.push("late")), /^Error: atEnd: the test's cleanup already ran, so this step would never run$/);
+  assert.deepStrictEqual(ran, ["first", "given meanwhile"]);
+});
+
 // The case of #428 in a real run: the removal of a folder is given before the step that ends a process, and it fails.
 // The file's own test fails, as it should, and the command returns because nothing of it is left.
 test("a test file whose removal fails still ends its process, so the run returns", async t => {
@@ -58,7 +68,7 @@ test("a removal that fails", t => {
   let run;
   try { execFileSync(process.execPath, ["--test", "--test-reporter=tap", path.join(dir, "a.test.cjs")], { env, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] }); assert.fail("the file's test passed"); }
   catch (e) { run = e; }
-  assert.strictEqual(run.signal, null, "the run returned by itself, within the time the child would have kept it");
+  assert.notStrictEqual(run.code, "ETIMEDOUT", "the run returned by itself, within the time the child would have kept it");
   assert.strictEqual(run.status, 1);
   assert.match(run.stdout, /^not ok 1 - a removal that fails$/m);
   assert.match(run.stdout, /failureType: 'hookFailed'[\s\S]*ENOTEMPTY: directory not empty/);
