@@ -406,10 +406,10 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   assert.match(asked, /<section class="sec" id="requests" aria-label="What Dev needs to do now · 1"><div class="rail-h">.*?To do<b>1<\/b><\/h2><\/div><div class="sec-b"><ol class="todo">/);
   assert.doesNotMatch(asked, /<h1>|Choose the default first\./);
   // Nothing to do: no headline and no list. The section stays, with a drawing and one line in place of the tickets. Canary's
-  // experiment idle-news keeps that line while no sync runs: tests/canary-idle-news.test.cjs.
+  // experiment idle-news keeps that line while no sync runs, and has a card that names the items under way while one does: tests/canary-idle-news.test.cjs.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, folder === CANARY ? /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art" data-run.*?<\/svg><\/span><div><b>The hub is working on its own<\/b><em>A under way<\/em><span>You have nothing to do now\./
+  assert.match(none, folder === CANARY ? /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/
     : /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
@@ -642,8 +642,12 @@ both("the dashboard takes no worker for working, or for stopped, from a reading 
 
 both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {
   const page = hub("templates/dashboard.html");
-  for (const [lang, text] of folder === CANARY ? [["ko", "허브가 스스로 진행하고 있습니다"], ["en", "The hub is working on its own"]] : [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
-    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(`<div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?"[^>]*>.*? class="hi[ "].*?</svg></span><div><b>${text}</b>${folder === CANARY ? "<em>B [^<]+</em>" : ""}<span>[^<]+</span></div></div></div></section>`)); // Canary names the item under way
+  // Canary's experiment idle-news has a card in the ticket's place while the hub works on, with the ticket's title, which names the item under way; without a sync it keeps the ticket.
+  const ticket = text => `<div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?"[^>]*>.*? class="hi[ "].*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`;
+  const card = text => `<div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a"[^>]*>.*?</svg>[^<]+</div><div class="rn-b"><b>${text}</b><p>[^<]+</p></div><div class="rn-f"><div class="rn-fh"><span>[^<]+</span><span>1</span></div><ul class="rn-n"><li><b>(?:<a [^>]*>)?B(?:</a>)?</b><em>[^<]+</em><span>[^<]+</span></li></ul></div></div></div></section>`;
+  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
+    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp((folder === CANARY ? card : ticket)(text)));
+  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]]) assert.match(await drawPage(quiet({ lang }), null), new RegExp(ticket(text)), "no sync: the ticket, in both channels");
   assert.match(page, /\.sec-b:has\(> \.none\) \{ display: grid; \}/);
   assert.match(page, /\.none \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\); background: var\(--card\);/);
   assert.match(page, /\.none \.cup \{[^}]*border-right: 1px dashed var\(--perf\);/);

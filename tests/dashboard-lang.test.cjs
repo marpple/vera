@@ -554,8 +554,8 @@ for (const channel of [".", "canary"]) {
       const unknown = await render(page, { states: [state], live });
       assert.ok(unknown.html.includes(ask), "missing observation does not clear a request");
     }
-    // The empty ticket: Canary's experiment idle-news says there that the hub works on, in place of todoNone.
-    const none = (h, words) => h.includes('<div class="none">') && (channel === "canary" || h.includes(words));
+    // The empty ticket: Canary's experiment idle-news has a card there that says the hub works on, in place of todoNone.
+    const none = (h, words) => channel === "canary" ? /<div class="(rn|none)">/.test(h) : h.includes('<div class="none">') && h.includes(words);
     assert.ok(none(html, t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
     assert.ok(!html.match(/id="requests"[\s\S]*?<\/section>/)[0].includes(ask));
     const ko = await draw(null, { lang: "ko", ask: "검토자 터미널에서 권한 요청을 확인해 주세요." });
