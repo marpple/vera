@@ -16,8 +16,8 @@
                                   A conflict whose two markers the worker took out is one part from its first line to its
                                   last, with the lines between that the worker kept
      changed <file>               the file as a whole: added, deleted, of another mode or kind than git's own result, left
-                                  empty, or with a conflict that is not about its lines (one side deleted or renamed it, a
-                                  binary file) or that left no marker in them (a merge driver of the repo's own)
+                                  empty, or with a conflict that is not read by its lines (one side deleted or renamed the
+                                  file, a binary file) or that left no marker in them (a merge driver of the repo's own)
      carried <file>:<from>-<to>   by git's own doing, a change of the patch stands in these lines of the file at <head>
                                   among other lines than it passed with, three counted on each side: where to look for a
                                   change git put in the wrong one of two places that look alike. A conflict git made
@@ -191,16 +191,20 @@ const span = (from, to) => `${from}${to > from ? `-${to}` : ""}`;
 const FILE = new Set(["100644", "100755"]);
 const modes = sides => sides.replace(/^:/, "").split(" ").slice(0, 2);
 // The patch as git carried it, file by file, and where git wrote its markers in a file it could not merge: the first and the last
-// line of each conflict, in the tree. The markers end in the two commits it merged, and in a file with CRLF line ends in a CR.
+// line of each conflict, in the tree, and the line between its two sides, under which the item's lines stand. The first such line
+// counts, so a line of the base that looks like one makes the item's side longer, never shorter. The markers end in the two commits
+// git merged, and in a file with CRLF line ends in a CR. In a file one side renamed they end in the file's two names as well: such
+// a file is not read by its lines, and is listed whole.
 const after = new Map(files(sits, tree).map(file => [file.bytes, file.sides]));
-const OPEN = new RegExp(`^\\+<+ ${sits}\\r?$`), CLOSE = new RegExp(`^\\+>+ ${was}\\r?$`);
+const OPEN = new RegExp(`^\\+<+ ${sits}\\r?$`), CLOSE = new RegExp(`^\\+>+ ${was}\\r?$`), SIDES = /^\+=+\r?$/;
 const regions = new Map();
 for (const bytes of conflicts) {
   const found = [];
-  let from = 0;
+  let from = 0, mid = 0;
   if (!whole.has(bytes) && after.has(bytes)) for (const hunk of hunks(sits, tree, named(bytes), 0)) for (const row of hunk.rows) {
-    if (OPEN.test(row.text)) from = row.now;
-    else if (CLOSE.test(row.text)) found.push({ from, to: row.now });
+    if (OPEN.test(row.text)) [from, mid] = [row.now, 0];
+    else if (CLOSE.test(row.text)) found.push({ from, mid, to: row.now });
+    else if (!mid && SIDES.test(row.text)) mid = row.now;
   }
   // A conflict in the lines of a file that left no marker in it (a merge driver of the repo's own, which kept one side or wrote what
   // it liked) shows in no line: the file is listed whole.
@@ -277,12 +281,14 @@ for (const bytes of [...new Set([...after.keys(), ...before.keys()])].sort()) {
   // The changed lines the hunks of git's that are left hold, and those of them that stand in a conflict.
   const held = new Map(), marked = new Map();
   const within = row => (regions.get(bytes) || []).find(region => row.now >= region.from && row.now <= region.to);
-  // A conflict stands where the item's lines passed when, from the file at the previous head to git's result, none of the three lines
-  // above its first marker and under its last is new, and no line is taken out from the first of them to the last. Otherwise git
-  // may have taken another place that looks alike for the item's: the conflict is then a change among other lines than it passed with.
+  // A conflict stands where the item's lines passed when its item's side, with the three lines above its first marker and the three
+  // under its last, is one run of lines of the file at the previous head: from that file to git's result none of them is new, and
+  // no line is taken out from the first of them to the last. Otherwise git may have taken another place that looks alike for the
+  // item's: the conflict is then a change among other lines than it passed with. The item's side says so alone where the place
+  // git took was in the file before, and the lines around it where the base added that place.
   const near = regions.has(bytes) ? hunks(was, tree, name, WIDE).flatMap(hunk => hunk.rows) : [];
   const apart = region => near.some(row => row.text[0] === "+"
-    ? (row.now >= region.from - WIDE && row.now < region.from) || (row.now > region.to && row.now <= region.to + WIDE)
+    ? (row.now >= region.from - WIDE && row.now < region.from) || (row.now > region.mid && row.now < region.to) || (row.now > region.to && row.now <= region.to + WIDE)
     : row.text[0] === "-" && row.now > region.from - WIDE && row.now <= region.to + WIDE);
   for (const hunk of moved) for (const row of hunk.rows.filter(signed)) { more(held, row.text, 1); if (within(row)) more(marked, row.text, 1); }
   // carried: a hunk whose changes a changed part shows already is left out. That is a line git added and the worker took out or

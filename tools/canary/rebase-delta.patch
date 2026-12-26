@@ -25,7 +25,7 @@ index 15f4c8c..4393a65 100644
 +<After a rebase, when `rebasedelta.cjs` printed a list ("After a rebase"): Since the patch that round passed, these parts are the ones to read, and no other: <every line it printed>. So read these parts as reviewer.md, "A later round", says for each kind, and what it names for them, in place of the whole diff and the changed files.>
  <After the developer's approval: The developer approved walkthrough round <k>. Since then: <the new round's `changes`>.>
 diff --git a/skills/hub/references/reviewer.md b/skills/hub/references/reviewer.md
-index dc15b76..d315a31 100644
+index dc15b76..979dd58 100644
 --- a/skills/hub/references/reviewer.md
 +++ b/skills/hub/references/reviewer.md
 @@ -40,3 +40,9 @@ From round 2 on, the brief names the head the previous round reviewed and what h
@@ -35,16 +35,16 @@ index dc15b76..d315a31 100644
 +   - `changed <file>:<from>-<to>` names lines of the file at HEAD that are not git's own, and a file named without lines differs as a whole. A conflict the worker resolved is one part from its first line to its last, with the lines of either side that the worker kept as they were. `git -C <path> diff <that tree> HEAD -- <file>` shows them: on the `-` lines what git made, with its conflict markers where it could not merge (the base's lines first, then the item's), and on the `+` lines what the worker wrote. Read the part in that diff, since a line the worker dropped is only there.
 +   - `carried <file>:<from>-<to>` names lines where, by git's own doing, a change of the item stands among other lines than it passed with: a change git carried over without a conflict, or a conflict it made there, whatever the worker made of it. Read them in `git -C <path> diff origin/<base>...HEAD -- <file>` and check that the change stands in the right place: git can put one in the wrong one of two places that look alike.
 +   - `dropped <file>:<from>-<to>` names lines of the file at the previous round's head, where a change that round passed is no change of git's result: the base made the same change, or git's merge left it out. `git -C <path> diff <the two commits the first line names, with the two dots between them> -- <file>` shows the change as it passed. Check at HEAD that what it did is still done, and in the place where it did it: a line of the base that reads the same can stand in another place. A conflict over lines the item only took out is listed so as well, and so is a file the item renamed and the base changed: the `changed` or `carried` part beside it shows what became of the change.
-+   - A part without lines names the file as a whole, whatever its kind: git reported a conflict there that is not in lines or left no marker in them, the file has another mode or kind, or one side added or deleted it. Its diff against the tree shows only what the worker wrote, and nothing when the worker kept what git left: no change of the item that git's own merge moved or lost. So read `git -C <path> diff <the two commits the first line names, with the two dots between them> -- <file>` too, the file's changes as they passed, and check that each is done at HEAD and in its place.
++   - A part without lines names the file as a whole, whatever its kind: git reported a conflict there that is not in lines or left no marker in them, one side renamed the file, it has another mode or kind, or one side added or deleted it. Its diff against the tree shows only what the worker wrote, and nothing when the worker kept what git left: no change of the item that git's own merge moved or lost. So read `git -C <path> diff <the two commits the first line names, with the two dots between them> -- <file>` too, the file's changes as they passed, and check that each is done at HEAD and in its place.
 +   - No list shows a change, or a conflict, that git put in the wrong one of two places with the same three lines on each side.
 +4. Run all six checks on the whole diff instead when the brief names no previous head, when that head is not an ancestor of HEAD (`git -C <path> merge-base --is-ancestor <that head> HEAD` fails: a rebase came between) and the brief lists no such parts, or when the changes reshape the item, such as a new module, or a changed contract, schema, or state machine.
  
 diff --git a/skills/hub/scripts/rebasedelta.cjs b/skills/hub/scripts/rebasedelta.cjs
 new file mode 100644
-index 0000000..0a6ba0a
+index 0000000..2552b8a
 --- /dev/null
 +++ b/skills/hub/scripts/rebasedelta.cjs
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,332 @@
 +#!/usr/bin/env node
 +/* After a rebase: where a PR's head is not what git makes by itself of the patch the previous review round passed.
 +   Usage: node <this skill's folder>/scripts/rebasedelta.cjs <dir> origin/<base> <head> <previous head> <reviewedDiff>
@@ -63,8 +63,8 @@ index 0000000..0a6ba0a
 +                                  A conflict whose two markers the worker took out is one part from its first line to its
 +                                  last, with the lines between that the worker kept
 +     changed <file>               the file as a whole: added, deleted, of another mode or kind than git's own result, left
-+                                  empty, or with a conflict that is not about its lines (one side deleted or renamed it, a
-+                                  binary file) or that left no marker in them (a merge driver of the repo's own)
++                                  empty, or with a conflict that is not read by its lines (one side deleted or renamed the
++                                  file, a binary file) or that left no marker in them (a merge driver of the repo's own)
 +     carried <file>:<from>-<to>   by git's own doing, a change of the patch stands in these lines of the file at <head>
 +                                  among other lines than it passed with, three counted on each side: where to look for a
 +                                  change git put in the wrong one of two places that look alike. A conflict git made
@@ -238,16 +238,20 @@ index 0000000..0a6ba0a
 +const FILE = new Set(["100644", "100755"]);
 +const modes = sides => sides.replace(/^:/, "").split(" ").slice(0, 2);
 +// The patch as git carried it, file by file, and where git wrote its markers in a file it could not merge: the first and the last
-+// line of each conflict, in the tree. The markers end in the two commits it merged, and in a file with CRLF line ends in a CR.
++// line of each conflict, in the tree, and the line between its two sides, under which the item's lines stand. The first such line
++// counts, so a line of the base that looks like one makes the item's side longer, never shorter. The markers end in the two commits
++// git merged, and in a file with CRLF line ends in a CR. In a file one side renamed they end in the file's two names as well: such
++// a file is not read by its lines, and is listed whole.
 +const after = new Map(files(sits, tree).map(file => [file.bytes, file.sides]));
-+const OPEN = new RegExp(`^\\+<+ ${sits}\\r?$`), CLOSE = new RegExp(`^\\+>+ ${was}\\r?$`);
++const OPEN = new RegExp(`^\\+<+ ${sits}\\r?$`), CLOSE = new RegExp(`^\\+>+ ${was}\\r?$`), SIDES = /^\+=+\r?$/;
 +const regions = new Map();
 +for (const bytes of conflicts) {
 +  const found = [];
-+  let from = 0;
++  let from = 0, mid = 0;
 +  if (!whole.has(bytes) && after.has(bytes)) for (const hunk of hunks(sits, tree, named(bytes), 0)) for (const row of hunk.rows) {
-+    if (OPEN.test(row.text)) from = row.now;
-+    else if (CLOSE.test(row.text)) found.push({ from, to: row.now });
++    if (OPEN.test(row.text)) [from, mid] = [row.now, 0];
++    else if (CLOSE.test(row.text)) found.push({ from, mid, to: row.now });
++    else if (!mid && SIDES.test(row.text)) mid = row.now;
 +  }
 +  // A conflict in the lines of a file that left no marker in it (a merge driver of the repo's own, which kept one side or wrote what
 +  // it liked) shows in no line: the file is listed whole.
@@ -324,12 +328,14 @@ index 0000000..0a6ba0a
 +  // The changed lines the hunks of git's that are left hold, and those of them that stand in a conflict.
 +  const held = new Map(), marked = new Map();
 +  const within = row => (regions.get(bytes) || []).find(region => row.now >= region.from && row.now <= region.to);
-+  // A conflict stands where the item's lines passed when, from the file at the previous head to git's result, none of the three lines
-+  // above its first marker and under its last is new, and no line is taken out from the first of them to the last. Otherwise git
-+  // may have taken another place that looks alike for the item's: the conflict is then a change among other lines than it passed with.
++  // A conflict stands where the item's lines passed when its item's side, with the three lines above its first marker and the three
++  // under its last, is one run of lines of the file at the previous head: from that file to git's result none of them is new, and
++  // no line is taken out from the first of them to the last. Otherwise git may have taken another place that looks alike for the
++  // item's: the conflict is then a change among other lines than it passed with. The item's side says so alone where the place
++  // git took was in the file before, and the lines around it where the base added that place.
 +  const near = regions.has(bytes) ? hunks(was, tree, name, WIDE).flatMap(hunk => hunk.rows) : [];
 +  const apart = region => near.some(row => row.text[0] === "+"
-+    ? (row.now >= region.from - WIDE && row.now < region.from) || (row.now > region.to && row.now <= region.to + WIDE)
++    ? (row.now >= region.from - WIDE && row.now < region.from) || (row.now > region.mid && row.now < region.to) || (row.now > region.to && row.now <= region.to + WIDE)
 +    : row.text[0] === "-" && row.now > region.from - WIDE && row.now <= region.to + WIDE);
 +  for (const hunk of moved) for (const row of hunk.rows.filter(signed)) { more(held, row.text, 1); if (within(row)) more(marked, row.text, 1); }
 +  // carried: a hunk whose changes a changed part shows already is left out. That is a line git added and the worker took out or
