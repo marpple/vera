@@ -17,6 +17,7 @@ function namespace(target) {
   const source = fs.readFileSync(target, "utf8");
   let text = source.replaceAll("vera:hub", "vera-canary:hub").replaceAll("vera@mco", "vera-canary@mco")
     .replaceAll("vera-hubs", "vera-canary-hubs").replaceAll("/_hub/", "/_hub-canary/")
+    .replaceAll("vera-cache", "vera-canary-cache")
     .replaceAll("Vera Hub", "Vera Canary Hub")
     .replace("main/.claude-plugin/plugin.json", "main/canary/.claude-plugin/plugin.json")
     .replaceAll("update: Vera ", "update: Vera Canary ")

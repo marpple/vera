@@ -2,6 +2,7 @@
 // The Canary experiment idle-news: with no to-do, the dashboard says that the hub works on by itself, where the page knows it,
 // and shows something to read: five stories in each of three lists of Hacker News, or on a Korean page the five newest of GeekNews,
 // from its feed. The page asks its sync.cjs for them (POST /reading), which fetches them once an hour into reading.js and calls no model.
+// The hubs of one user share the fetch through a file in the user's cache folder: one of them asks, and the others copy.
 // The page's own script runs here in a stand-in window, and the sync as a process, beside a server and a `claude` of the test.
 // Stable has none of it.
 const test = require("node:test");
@@ -172,10 +173,11 @@ test("the page asks the sync only while it is on the screen without a to-do, onc
 const entry = (id, title, o = {}) => `<entry>\n  <title><![CDATA[${title}]]></title>\n  <link rel='alternate' href='https://evil.example/${id}' />\n  <id>${o.id || `https://news.hada.io/topic?id=${id}`}</id>\n  <updated>2026-12-26T12:00:00+09:00</updated>\n  <published>${o.at || "2026-12-26T09:00:00+09:00"}</published>\n  <author><name>neo</name></author>\n  <content type='html'><![CDATA[${o.body || "<b>글</b>"}]]></content>\n</entry>`;
 const FEED = `<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns='http://www.w3.org/2005/Atom'>\n<title>GeekNews</title>\n<id>https://news.hada.io/rss/news</id>\n${[entry(1, "첫 <소식> & 하나", { body: "</content></entry><entry><title>가짜</title><id>https://news.hada.io/topic?id=66</id></entry>" }),
   entry(9, "다른 주소", { id: "https://evil.example/topic?id=9" }), entry(2, "둘\n셋", { at: "soon" }), entry(8, " "), entry(3, "셋").replace(/<title>.*<\/title>/, "<title>A &amp;lt; &#48; &#x31; &#99999999;</title>"), ...[4, 5, 6].map(n => entry(n, `소식 ${n}`))].join("\n")}\n</feed>`;
-async function hub(t, { lang = "ko", env = {}, before } = {}) {
+async function hub(t, { lang = "ko", env = {}, before, cache } = {}) {
   const srv = { hits: [], fail: false }, hit = n => ({ objectID: String(n), title: `Story ${n}`, url: n === 5 ? "javascript:x" : `https://example.com/${n}`, points: n, num_comments: n });
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     srv.hits.push(req.url);
+    if (srv.slow) await sleep(srv.slow);
     if (srv.fail) return res.writeHead(503).end();
     if (req.url === "/geeknews-feed") return res.writeHead(200, { "content-type": "text/xml; charset=utf-8" }).end(srv.feed || FEED);
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ hits: req.url.includes("front_page") ? [{ objectID: "../x", title: "bad id" }, ...[1, 2, 3, 4, 5, 6].map(hit)] : [hit(1)] }));
@@ -188,7 +190,8 @@ async function hub(t, { lang = "ko", env = {}, before } = {}) {
   fs.copyFileSync(path.join(CANARY, "templates/sync.cjs"), path.join(dir, "sync.cjs"));
   fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(state({ lang }))};\n`);
   if (before) fs.writeFileSync(path.join(dir, "reading.js"), `window.HUB_READING = ${JSON.stringify(before)};\n`);
-  const all = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "60", VERA_UPDATE_CHECK: "0", VERA_READING_URL: `http://127.0.0.1:${server.address().port}` };
+  const all = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "60", VERA_UPDATE_CHECK: "0", VERA_READING_URL: `http://127.0.0.1:${server.address().port}`,
+    VERA_CACHE_DIR: cache || path.join(top, "cache") }; // never the developer's own cache folder
   for (const k of ["VERA_READING", "VERA_READING_EVERY_MS"]) delete all[k]; // a developer's own setting
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: { ...all, ...env }, stdio: "ignore" });
   t.after(async () => { kid.kill("SIGKILL"); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); server.close(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
@@ -200,7 +203,7 @@ async function hub(t, { lang = "ko", env = {}, before } = {}) {
     req.on("error", reject); req.end(JSON.stringify(body));
   });
   const cycles = async (n = 3) => { for (let k = 0; k < n; k++) { const at = live()?.at; await until("the next cycle", () => live() && live().at !== at); } };
-  return { srv, dir, live, news, note, ask, cycles };
+  return { srv, dir, top, live, news, note, ask, cycles, cache: all.VERA_CACHE_DIR };
 }
 
 test("for a Korean page the sync reads GeekNews' feed alone, once an hour from the first request on, and takes no more than text from it", async t => {
@@ -243,7 +246,7 @@ test("a sync that starts again goes on from the file of its own source, and repl
 
 test("no page makes the sync call a model, and VERA_READING=0 asks nobody", async t => {
   const quiet = async lang => { const h = await hub(t, { lang }); await h.ask(); await until("the stories", () => h.news()); await h.cycles(); assert.strictEqual(h.note("calls"), ""); };
-  const off = async () => { const h = await hub(t, { env: { VERA_READING: "0" } }); assert.strictEqual(h.live().reading, undefined); assert.strictEqual(await h.ask(), 409); await h.cycles(); assert.deepStrictEqual([h.srv.hits, h.news()], [[], null]); };
+  const off = async () => { const h = await hub(t, { env: { VERA_READING: "0" } }); assert.strictEqual(h.live().reading, undefined); assert.strictEqual(await h.ask(), 409); await h.cycles(); assert.deepStrictEqual([h.srv.hits, h.news(), fs.existsSync(h.cache)], [[], null, false]); };
   await Promise.all([quiet("ko"), quiet("en"), off()]);
   assert.doesNotMatch(file(CANARY, "sync.cjs"), /VERA_READING_TRANSLATE|--system-prompt/);
 });
@@ -251,6 +254,103 @@ test("no page makes the sync call a model, and VERA_READING=0 asks nobody", asyn
 test("a request that fails, or an answer without a story, leaves the sync at work and is not asked again at once", async t => {
   const down = async (lang, count, set) => { const h = await hub(t, { lang }); Object.assign(h.srv, set); assert.strictEqual(await h.ask(), 202); await until("the requests", () => h.srv.hits.length === count); await h.cycles(); await h.ask(); await h.cycles(); assert.strictEqual(h.srv.hits.length, count); assert.strictEqual(h.news(), null); };
   await Promise.all([down("ko", 1, { fail: true }), down("en", 3, { fail: true }), down("ko", 1, { feed: "<html>moved</html>" })]);
+});
+
+// The folder the hubs of one user share, as the tests' VERA_CACHE_DIR names its top, and what stands in it.
+const sharedIn = cache => path.join(cache, "vera-canary-cache", "reading-1");
+const tmpCache = t => { const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-cache-"))); t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })); return dir; };
+const keep = (cache, name, text) => { fs.mkdirSync(sharedIn(cache), { recursive: true }); fs.writeFileSync(path.join(sharedIn(cache), name), typeof text === "string" ? text : JSON.stringify(text)); };
+const kept = (cache, name = "geeknews.json") => JSON.parse(fs.readFileSync(path.join(sharedIn(cache), name), "utf8"));
+const geek = n => ({ id: String(n), title: `공유 ${n}`, at: "2026-12-26T00:00:00.000Z" }), iso = ms => new Date(Date.now() - ms).toISOString();
+const sharedGeek = (o = {}) => ({ v: 1, source: "geeknews", at: iso(60000), tried: iso(60000), fails: 0, lists: { new: [11, 12, 13, 14, 15].map(geek) }, ...o });
+
+test("the hubs of one user make one request between them, and a hub that starts later makes none", async t => {
+  const cache = tmpCache(t), [a, b] = await Promise.all([hub(t, { cache }), hub(t, { cache })]);
+  a.srv.slow = b.srv.slow = 300;
+  assert.deepStrictEqual(await Promise.all([a.ask(), b.ask()]), [202, 202]);
+  const [x, y] = await Promise.all([a, b].map(h => until("the stories", () => h.news(), 15000)));
+  assert.deepStrictEqual(x, y, "the same list with the same time, the second without a second request of its page");
+  assert.strictEqual(a.srv.hits.length + b.srv.hits.length, 1);
+  const c = await hub(t, { cache });
+  assert.strictEqual(await c.ask(), 202);
+  assert.deepStrictEqual(await until("the stories", () => c.news()), x);
+  await c.cycles();
+  assert.deepStrictEqual(c.srv.hits, []);
+  const shared = kept(cache);
+  assert.deepStrictEqual([shared.v, shared.source, shared.at, shared.fails, shared.lists], [1, "geeknews", x.at, 0, x.lists]);
+  assert.deepStrictEqual(fs.readdirSync(sharedIn(cache)), ["geeknews.json"], "no lock and no temporary file is left");
+  if (process.platform !== "win32") assert.deepStrictEqual([fs.statSync(sharedIn(cache)).mode & 0o777, fs.statSync(path.join(sharedIn(cache), "geeknews.json")).mode & 0o777], [0o700, 0o600]);
+  for (const h of [a, b, c]) assert.ok(!fs.readFileSync(path.join(sharedIn(cache), "geeknews.json"), "utf8").includes(path.basename(h.top)), "nothing of a hub is in it");
+});
+
+test("a hub leaves the fetch to the sync that holds the lock, and takes it over when the lock is a minute old", async t => {
+  const cache = tmpCache(t), old = sharedGeek({ at: iso(2 * 3600000), tried: iso(2 * 3600000) }), lock = path.join(sharedIn(cache), "geeknews.lock");
+  keep(cache, "geeknews.json", old); keep(cache, "geeknews.lock", "");
+  const h = await hub(t, { cache });
+  assert.strictEqual(await h.ask(), 202);
+  assert.deepStrictEqual((await until("the old list", () => h.news())).lists, old.lists);
+  await h.cycles();
+  assert.deepStrictEqual([h.srv.hits, fs.existsSync(lock)], [[], true], "another sync fetches: this one shows what there is");
+  const then = new Date(Date.now() - 61000);
+  fs.utimesSync(lock, then, then);
+  await until("its own fetch", async () => { await h.ask(); return h.srv.hits.length === 1 && h.news().lists.new[0].id === "1"; }, 15000);
+  await until("the lock to go", () => !fs.existsSync(lock));
+  assert.strictEqual(kept(cache).lists.new[0].id, "1");
+});
+
+test("what the shared file holds is checked like an answer of the network, and a file that is not this version's is fetched over", async t => {
+  const takes = async (lang, name, shared, want) => { const cache = tmpCache(t); keep(cache, name, shared); const h = await hub(t, { lang, cache }); await h.ask(); assert.deepStrictEqual((await until("the stories", () => h.news())).lists, want); await h.cycles(); assert.deepStrictEqual(h.srv.hits, [], "a fresh file: no request"); };
+  const fetches = async (why, shared) => { const cache = tmpCache(t); keep(cache, "geeknews.json", shared); const h = await hub(t, { cache }); await h.ask(); assert.strictEqual((await until("the stories", () => h.news())).lists.new[0].id, "1", why); assert.deepStrictEqual(h.srv.hits, ["/geeknews-feed"], why); assert.strictEqual(kept(cache).v, 1); };
+  const hn = n => ({ id: String(n), title: `Shared ${n}`, url: `https://example.com/${n}`, points: n, comments: n });
+  await Promise.all([
+    takes("ko", "geeknews.json", sharedGeek({ lists: { new: [{ id: "../x", title: "bad id" }, { id: 7, title: "a number" }, null, { id: "8", title: " <b>굵게</b>\n둘째 줄", at: "not a time", more: "<script>" }, ...[11, 12, 13, 14, 15, 16].map(geek)] } }),
+      { new: [{ id: "8", title: "<b>굵게</b>", at: null }, ...[11, 12, 13, 14].map(geek)] }),
+    takes("en", "hn.json", { v: 1, source: "hn", at: iso(60000), tried: iso(60000), fails: 0, lists: { top: [{ ...hn(1), url: "javascript:alert(1)", points: "many" }, hn(2)], new: [hn(3)], best: [hn(4)] } },
+      { top: [{ ...hn(1), url: "", points: 0 }, hn(2)], new: [hn(3)], best: [hn(4)] }),
+    fetches("no JSON", "window.HUB_READING = 1;"), fetches("a later version", sharedGeek({ v: 2 })), fetches("another source", sharedGeek({ source: "hn" })),
+    fetches("a time that is to come", sharedGeek({ at: "2099-01-01T00:00:00.000Z" })), fetches("a list without one story that holds", sharedGeek({ lists: { new: [{ id: "x", title: "y" }] } })),
+    fetches("no list", sharedGeek({ lists: null })), fetches("too long", JSON.stringify(sharedGeek()) + " ".repeat(600 * 1024))]);
+});
+
+test("a fetch that failed is known to every hub, which leaves the source alone for a while", async t => {
+  const cache = tmpCache(t), a = await hub(t, { cache });
+  a.srv.fail = true;
+  assert.strictEqual(await a.ask(), 202);
+  const failed = await until("the failure in the shared file", () => { try { return kept(cache); } catch { return null; } });
+  assert.deepStrictEqual([failed.at, failed.fails, failed.lists], [null, 1, null]);
+  const b = await hub(t, { cache });
+  assert.strictEqual(await b.ask(), 202);
+  await b.cycles();
+  assert.deepStrictEqual([b.srv.hits, b.news()], [[], null]);
+  // After the wait the next hub asks, and its list reaches the first one's page.
+  keep(cache, "geeknews.json", { ...failed, tried: iso(6 * 60000) });
+  const c = await hub(t, { cache });
+  await c.ask();
+  await until("the stories", () => c.news());
+  assert.deepStrictEqual([c.srv.hits.length, kept(cache).fails], [1, 0]);
+});
+
+test("a hub that cannot write the cache folder fetches for its own page alone", async t => {
+  const cache = tmpCache(t), blocked = path.join(cache, "a-file");
+  fs.writeFileSync(blocked, "");
+  const h = await hub(t, { cache: blocked });
+  assert.strictEqual(await h.ask(), 202);
+  assert.strictEqual((await until("the stories", () => h.news())).lists.new.length, 5);
+  for (let k = 0; k < 2; k++) await h.ask();
+  await h.cycles();
+  assert.deepStrictEqual([h.srv.hits, fs.statSync(blocked).isFile()], [["/geeknews-feed"], true]);
+});
+
+test("the cache folder is the user's own, by the system's rule, and the preview's is not Stable's", () => {
+  const src = file(CANARY, "sync.cjs"), at = (env, platform, home = "/home/u") => vm.runInNewContext(`(${/function sharedDir\(\) \{[\s\S]*?\n\}/.exec(src)[0]})()`, { process: { env, platform }, os: { homedir: () => home }, path: path.posix });
+  assert.strictEqual(at({}, "linux"), "/home/u/.cache/vera-canary-cache/reading-1");
+  assert.strictEqual(at({}, "darwin", "/Users/u"), "/Users/u/Library/Caches/vera-canary-cache/reading-1");
+  assert.strictEqual(at({ XDG_CACHE_HOME: "/x/cache" }, "darwin"), "/x/cache/vera-canary-cache/reading-1");
+  assert.strictEqual(at({ XDG_CACHE_HOME: "relative" }, "linux"), "/home/u/.cache/vera-canary-cache/reading-1", "a relative XDG_CACHE_HOME is void");
+  assert.strictEqual(at({ LOCALAPPDATA: "/local" }, "win32"), "/local/vera-canary-cache/reading-1");
+  assert.strictEqual(at({ VERA_CACHE_DIR: "/t", XDG_CACHE_HOME: "/x" }, "linux"), "/t/vera-canary-cache/reading-1");
+  assert.doesNotMatch(src, /CLAUDE_CONFIG_DIR|CODEX_HOME/, "a client's own folder is not one place for a user");
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "tools/canary/idle-news.patch"), "utf8"), /vera-canary/, "the patch names no channel: the packager does");
 });
 
 test("the sync takes the request only from this hub's own page", async t => {
@@ -262,7 +362,7 @@ test("the sync takes the request only from this hub's own page", async t => {
 });
 
 test("Stable has none of it, and the experiment is the last of the profile, withdrawn by removing its patch", () => {
-  for (const name of ["dashboard.html", "sync.cjs"]) assert.doesNotMatch(file(STABLE, name), /reading\.js|VERA_READING|ycombinator|algolia|hada\.io/);
+  for (const name of ["dashboard.html", "sync.cjs"]) assert.doesNotMatch(file(STABLE, name), /reading\.js|VERA_READING|ycombinator|algolia|hada\.io|vera-cache|VERA_CACHE_DIR/);
   const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8"));
   assert.strictEqual(features.at(-1), "idle-news");
   assert.ok(!features.includes("idle-art"));
