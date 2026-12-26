@@ -22,23 +22,23 @@ index 40fe2fd..705982c 100644
    .rail i.new { animation: m-pop var(--t3) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 90ms); }
 @@ -465,2 +477,3 @@ const L10N = {
      msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
-+    hnNow: "지금", hnNext: "다음", hnAfter: id => `${id} 다음에 시작`, hnNone: "대기 중인 항목 없음", hnLoad: "동시 작업",
++    hnNow: "지금", hnNext: "다음", hnAfter: id => `${id} 다음에 시작`, hnNone: "대기 중인 항목 없음", hnLoad: "슬롯",
      dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
 @@ -511,2 +524,3 @@ const L10N = {
      msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
-+    hnNow: "Now", hnNext: "Next", hnAfter: id => `after ${id}`, hnNone: "Nothing else waits", hnLoad: "Workers",
++    hnNow: "Now", hnNext: "Next", hnAfter: id => `after ${id}`, hnNone: "Nothing else waits", hnLoad: "Slots",
      dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
 @@ -962,3 +976,14 @@ function render() {
    const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
 -  const next = todoN ? `<a class="next" href="#requests"><span>${first?.id && String(first.id).length <= 9 ? esc(first.id) + " · " : ""}${first?.kind === T.kDec ? T.nextDec : first?.kind || T.kNeed} ↘</span><b title="${esc(T.askHead(S.owner))}">${esc(todoN)}</b></a>` : "";
 +  // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
 +  // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
-+  // At its end, the items with a worker at work against the limit, one mark each.
++  // At its end, occupied slots against the limit, one mark each.
 +  const hnAt = prs.filter(i => i.status !== "blocked" && !i.hold && !["todo", "merged"].includes(stageOf(i))), hnIdle = new Set(prs.filter(i => i.status !== "blocked" && stageOf(i) === "todo").map(i => String(i.id)));
 +  const hnQueue = own.flatMap(l => l.items.map((i, k) => ({ i, before: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].map(String) }))).filter(q => hnIdle.has(String(q.i.id)) && !q.i.hold);
 +  const hnNext = hnQueue.find(q => !q.before.some(id => hnIdle.has(id))), hnWhy = hnNext && (String(hnNext.i.ext || "").trim() || (b => b ? T.hnAfter(b) : "")(hnNext.before.filter(id => hnAt.some(i => String(i.id) === id)).pop()));
-+  const hnUsed = new Set([...S.workers.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(NEW).filter(atWork)]).size, hnCap = Number(S.workerCap) > 0 ? Math.floor(Number(S.workerCap)) : 0;
-+  const hnow = S.closed || allMerged || !(hnAt.length || hnNext) ? "" : `<div class="hnow"><i class="dot${hnAt.length ? "" : " rest"}" aria-hidden="true"></i>`
++  const hnUsed = atSlots.length, hnCap = Number(S.workerCap) > 0 ? Math.floor(Number(S.workerCap)) : 0;
++  const hnow = S.closed || allMerged || !(hnAt.length || hnNext) ? "" : `<div class="hnow"><i class="dot${hnAt.some(i => stageOf(i) !== "active" || paceOf(String(i.id)) === "run") ? "" : " rest"}" aria-hidden="true"></i>`
 +    + (hnAt.length ? `<span class="k on">${T.hnNow}</span><b class="id">${jump(hnAt[0].id)}</b><span class="w on">${T.stage[stageOf(hnAt[0])]}${hnAt.length > 1 ? `<small title="${esc(hnAt.slice(1).map(i => i.id).join(", "))}">+${hnAt.length - 1}</small>` : ""}</span>` : "")
 +    + (hnNext ? `${hnAt.length ? '<svg class="arr" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h13M10 1l4 4-4 4"/></svg>' : ""}<span class="k">${T.hnNext}</span><b class="id">${jump(hnNext.i.id)}</b><span class="w" title="${esc(hnWhy)}">${esc(hnWhy)}</span>` : hnIdle.size ? "" : `<span class="w">${T.hnNone}</span>`)
 +    + (hnCap ? `<span class="end">${T.hnLoad} <b>${esc(hnUsed)}/${esc(hnCap)}</b>${hnCap <= 8 ? `<span class="load" aria-hidden="true">${Array.from({ length: hnCap }, (_, k) => `<i${k < hnUsed ? ' class="on"' : ""}></i>`).join("")}</span>` : ""}</span>` : "") + "</div>";

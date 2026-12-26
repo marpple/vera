@@ -30,17 +30,17 @@ index b5e8e1c..0406bf4 100644
 @@ -15,9 +15,13 @@ Quoted strings in this file are examples, in English: write the same meaning in
  | **To-do list**: one ticket per thing only the developer can do, each with its link and how to answer. While a sync that takes answers runs (`live.js` holds `answers`), a ticket carries its answer as buttons and a text field, and shows an answer as sent until you handled it ([walkthrough.md](walkthrough.md), "Answers from the pages"); without one it says to answer in the hub chat | prompt waits (from `sync.cjs`), `needs`, open `decisions`, items in `walk`, `ready` items on `<baseBranch>`, `blocked` items; by autonomy level ([SKILL.md](../SKILL.md), "Autonomy levels"): at `very-low` each change that waits for its approval before a commit is an open `CODE-<item-id>` decision ([code-review.md](code-review.md)), at `medium` walkthroughs are not to-dos, at `high` neither walkthroughs nor merge approvals are, and the decisions you took alone are listed under their own heading | `ask`, `needs`, and each decision's `text`, `options`, `recommend`, `items`, `chat` on one of the three stop-list steps, which the page then shows without buttons, and `unit` on a `CODE-<item-id>`, which has no button before it; an item's `head` and `mergeAsked` for its Merge button |
 -| What to know now, the first thing in work status | `summary` | at most 3 sentences |
--| **Stage strip**: how many PRs are in each stage, Waiting → Working → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels); each id jumps to its card | item `status` | nothing more: keep `status` true |
+-| **Stage strip**: how many PRs are in each stage, Waiting → Implementation → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels); each id jumps to its card | item `status` | nothing more: keep `status` true |
 +| **Your session does not answer** (`stalled`): the first to-do, for how long and why, and what helps: type "continue" in your session, open a new one when it is closed, or look at it when it gives no sign; then how many worker messages wait. Its stub opens your session. It leaves by itself, when you take a turn | `hubSession` in `live.js` | nothing: do not repeat it in `needs` or `ask` |
 +| **Summary**, the first thing in work status: a stub with a dot for each PR item, filled for each merged one, and when you last wrote `state.js`; your sentences, the first of them in bold; and at `high` a foot that leads to what you decided alone | `summary`, `decisions` | at most 3 sentences |
-+| **Stage track**: how many PRs are in each stage, a station for each stage on one track, Waiting → Working → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels), and blocked items at a station of their own; a station is hollow when empty and red when it waits for the developer; each id is a chip that jumps to its card and moves to its new station when the status changes, and from a station at work a signal runs to the next | item `status` | nothing more: keep `status` true |
++| **Stage track**: how many PRs are in each stage, a station for each stage on one track, Waiting → Implementation → Review → Walkthrough waiting → PR open · CI → Ready to merge → Merged (the `ko` table in `templates/dashboard.html` has the Korean labels), and blocked items at a station of their own; a station is hollow when empty and red when it waits for the developer; each id is a chip that jumps to its card and moves to its new station when the status changes, and from a station at work a signal runs to the next | item `status` | nothing more: keep `status` true |
  | Governing documents, behind the header's button that counts them | `spec.md`, `protocol.md`, `refs` | `refs` |
--| **Working now**, in Agents after work status, headed by how many agents are at work and how much of `workerCap` is in use: one line per agent at work: a worker doing item work or waiting at a prompt, with its last sentence, the command it runs, and how long ago, and an item in review, with its status; a prompt wait comes first in red, and each line jumps to its card. Below them a worker that rests, waiting for an approval or for the PR under it, with its `state`; one that is cleaned up (tone `done`) is not listed. A worker's line ends in **Open session**, which brings that worker's session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent when the row's tone is `done`, when it has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no agent is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
+-| **Worker activity**, in Agents: how many agents work, wait, need a look or are unknown, and how much of `workerCap` they hold, waiting ones too. A line per agent, which jumps to its card: its last sentence, its command and their age, or in review the status; a prompt wait first, in red. Below them, with their `state`, those that rest until an approval or the PR under them; cleaned-up ones (tone `done`) are gone. Its line ends in **Open session**, which brings that session up: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca's window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. The control is absent at tone `done`, without a `path` (Orca) or a `session` (Claude app), and on Orca while no sync runs. Absent when no agent is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
 -| **Flow**: lanes of tickets with connected milestones; each card has its status and its lane's name in the band on top, PR link, CI, what GitHub says about the PR when it is out of the ordinary (already merged, closed, behind its base, in conflict, changes requested), walkthrough, task spec, what the PR does so far, and the worker's live activity. A merge approval whose PR is merged, closed, in conflict, or red says so in the to-do list in place of how to approve. What `gh` could not read again, or what a stopped sync left behind, shows in grey with the time it was read | `lanes`, `live.js` (a worker's newest `SUMMARY:` line shows on its card within a sync cycle, until you handle that message; from then on your `done` shows, so a line you rewrote replaces the worker's) | item `title`, `done`, `ext`, `risk`, `after`, `waiting`, `pr`, `prUrl`, `walkthrough` |
 -| Checkpoint table: a row per PR with one column per checkpoint, linked to the walkthrough and the PR | `phases` | nothing more |
 -| What was decided, and the log under its own heading: the newest 5 of each, the rest behind a button. What you are still checking (`watching`) always shows. The page takes the last decision in the array as the newest, so add each new one at the end | answered `decisions`, `log` | `answer`, `log` |
-+| **HUB card**, the first thing in Agents: whether your session works, waits, is late, or does not answer, with its last line or the worker messages it has not handled, for how long, and how often the sync woke it; around the HUB on its stub, and in its foot, a place for each worker `workerCap` allows, filled for each one at work; then the newest `log` line, who works now, which items come next and what each waits for (its `ext`), and which come later. The stub opens your session on Orca, through the running `sync.cjs`. The header says the same state, in place of how long ago you last wrote `state.js` (the first row), and in amber while your session works and you have written nothing for over 30 minutes though a worker works and the developer has no to-do. With no session to read (the Claude app, one that Orca does not list, a stopped sync) it says what `state.js` holds: that you wait for the developer when `ask` still applies (see "Worker permission prompts"), else when you last wrote it. Absent once the hub is closed | `hubSession` in `live.js`, `workerCap`, `workers`, `log`, `ask`, `hubWorktree`, item `status`, `after`, `ext`, `hold` | nothing: the sync and the page make it |
-+| **Workers**, in Agents, as branches of the HUB card: a heading that says how many there are, how many work and how many wait, then a row for each worker that is there, and for an item in review. A worker works when its row's tone is `active` or the sync just found it started: its branch is yellow, and the count is the one on the card. A row holds the item's title and under it the last sentence, the command it runs, and how long ago; in review it is the item's `ext` in place of that sentence; one that rests, waiting for an approval or for the PR under it, shows its `state`. One at a permission prompt comes first, in red. One that is cleaned up (tone `done`) is not listed. The id opens that worker's session: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. It opens nothing when the row has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no worker is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
++| **HUB card**, the first thing in Agents: whether your session works, waits, is late, or does not answer, with its last line or the worker messages it has not handled, for how long, and how often the sync woke it; around the HUB on its stub, and in its foot, a place for each worker `workerCap` allows, filled for each reserved slot; then the newest `log` line, which items occupy slots, which items come next and what each waits for (its `ext`), and which come later. The stub opens your session on Orca, through the running `sync.cjs`. The header says the same state, in place of how long ago you last wrote `state.js` (the first row), and in amber while your session works and you have written nothing for over 30 minutes though a worker works and the developer has no to-do. With no session to read (the Claude app, one that Orca does not list, a stopped sync) it says what `state.js` holds: that you wait for the developer when `ask` still applies (see "Worker permission prompts"), else when you last wrote it. Absent once the hub is closed | `hubSession` in `live.js`, `workerCap`, `workers`, `log`, `ask`, `hubWorktree`, item `status`, `after`, `ext`, `hold` | nothing: the sync and the page make it |
++| **Workers**, in Agents, as branches of the HUB card: a heading that says how many there are, how many work and how many wait, need a look, or are unknown, then a row for each worker that is there, and for an item in review. An `active` worker or one just discovered occupies a slot even while waiting. Only a fresh reading of a running worker counts as work and turns its branch yellow. A row holds the item's title and under it the last sentence, the command it runs, and how long ago; in review it is the item's `ext` in place of that sentence; one that rests, waiting for an approval or for the PR under it, shows its `state`. One at a permission prompt comes first, in red, then one that needs a look, then those that run. One that is cleaned up (tone `done`) is not listed. The id opens that worker's session: on Orca the page asks the running `sync.cjs`, which runs `orca worktree activate` for the row's `path` (Orca shows the worktree and its window stays where it is), and on the Claude app it is a `claude://` link to the row's `session`, which brings the app's window forward. It opens nothing when the row has no `path` (Orca) or no `session` (Claude app), and on Orca while no sync runs. Absent when no worker is left | `workers` (with `path`, or `session` on the Claude app), item `status`, `live.js` | worker `state`: shown until the worker says something itself |
 +| **Flow**: `flowSummary` as its headline, the steps set apart where you wrote arrows; then a band for each lane, with its name and how many of its PRs are merged, that stays at the top of the window while the lane's cards pass under it. Each card has its status in a short label, on a badge at the right end of its top line; PR link, walkthrough and task spec as buttons under its id; its checkpoints, each of which names its step under the pointer; CI, what GitHub says about the PR when it is out of the ordinary (already merged, closed, behind its base, in conflict, changes requested), what the PR does so far, and the worker's live activity. A merge approval whose PR is merged, closed, in conflict, or red says so in the to-do list in place of how to approve. What `gh` could not read again, or what a stopped sync left behind, shows in grey with the time it was read | `lanes`, `live.js` (a worker's newest `SUMMARY:` line shows on its card within a sync cycle, until you handle that message; from then on your `done` shows, so a line you rewrote replaces the worker's) | item `title`, `done`, `ext`, `risk`, `after`, `waiting`, `pr`, `prUrl`, `walkthrough` |
 +| Checkpoint table: a row per PR with one column per checkpoint, linked to the walkthrough and the PR; its head row stays in view while the rows scroll by | `phases` | nothing more |
 +| What was decided, each list under a heading that stays in view while the list scrolls by, and the log under its own heading: the newest 5 of each, the rest behind a button. What you are still checking (`watching`) always shows. The page takes the last decision in the array as the newest, so add each new one at the end | answered `decisions`, `log` | `answer`, `log` |
@@ -49,8 +49,8 @@ index b5e8e1c..0406bf4 100644
  
 @@ -29,5 +33,5 @@ When the sync stops, the page says so in a banner, keeps what `live.js` last sai
  - Waiting for a result (yellow on a line, a slow ping): an open ask, or CI that runs, also while the worker watches for it inside a command; else `waiting`, a review, `walk`, `pr`, `ready`, a background command, or a message other than a status that you have not read.
--- Not moving (a hollow ring on a line, no ping on a card): on hold, blocked, or stopped with none of the above. While the sync is stopped, only what `state.js` says counts.
-+- Not moving (a hollow ring on a line, no ping and no signal on a card): on hold, blocked, or stopped with none of the above. While the sync is stopped, only what `state.js` says counts.
+-- Not moving (a hollow ring on a line, no ping on a card): on hold, blocked, or stopped with none of the above. A stopped one says **Check session**: at once when Orca says its turn ended or cannot read its prompt, else after 5 minutes. While the sync is stopped only `state.js` counts; where it says nothing, **Activity unknown**.
++- Not moving (a hollow ring on a line, no ping and no signal on a card): on hold, blocked, or stopped with none of the above. A stopped one says **Check session**: at once when Orca says its turn ended or cannot read its prompt, else after 5 minutes. While the sync is stopped only `state.js` counts; where it says nothing, **Activity unknown**.
  
 -So clear `askId` and `waiting` when you answer: an `askId` left behind shows a working agent as waiting, and a `waiting` left behind hides that an agent stopped. A merged card's row ends in a check mark. The id and the title of a card open its worker's session, where its line has **Open session**.
 +So clear `askId` and `waiting` when you answer: an `askId` left behind shows a working agent as waiting, and a `waiting` left behind hides that an agent stopped. A merged card's row ends in a check mark. The id and the title of a card open its worker's session, where the id of its row does.
@@ -131,7 +131,7 @@ index 40fe2fd..243b537 100644
  }
 @@ -44,17 +44,21 @@ h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3
  h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px; }
--/* working now: one row per agent at work, in the agents section; the columns line up across rows */
+-/* worker activity: one row per agent, in the agents section; the columns line up across rows */
 +/* the workers with a session: one ticket each under the HUB card, hung on it as branches; what does not fit beside the text wraps under it */
  .wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 800; }
  .wn-h span { font-weight: 400; color: var(--text-3); }
@@ -455,7 +455,7 @@ index 40fe2fd..243b537 100644
    .node .id .sess::after { transition: opacity var(--t1) var(--ease); }
    .fold::after { transition: transform var(--t2) var(--ease); }
 -  .wn-row:not(.t-bad):has(a.wn-id):hover { box-shadow: inset 3px 0 0 var(--clay); }
-+  /* the HUB's mark: a signal runs to the workers at work without a pause between rounds, breathes while the hub waits, and blinks once it is late */
++  /* the HUB's mark: a signal runs to the occupied slots without a pause between rounds, breathes while the hub waits, and blinks once it is late */
 +  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .sg { opacity: 1; animation: mk-send 1.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; }
 +  @keyframes mk-send { to { stroke-dashoffset: -50; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
 +  /* the track: a station at work pings, and its signal runs down to the next one */
@@ -485,7 +485,7 @@ index 40fe2fd..243b537 100644
 @@ -463,2 +479,3 @@ const L10N = {
      st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
 +    badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
-     stage: { todo: "대기", active: "작업 중", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
+     stage: { todo: "대기", active: "구현 단계", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
 @@ -468,3 +485,3 @@ const L10N = {
      waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
 -    walkLink: "워크스루", openPr: "PR 열기", specLink: "작업 명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
@@ -493,30 +493,30 @@ index 40fe2fd..243b537 100644
      justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
 @@ -500,4 +517,9 @@ const L10N = {
      progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
--    nowH: "지금 작업 중", nowCount: n => `에이전트 ${n}명`, nowCap: (n, cap) => `동시 상한 ${cap}명 중 ${n}명 작업`,
+-    nowH: "작업자 현황", nowCap: (n, cap) => `슬롯 ${n}/${cap}`,
 -    toCard: "카드로 이동", openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
 +    hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
 +      lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
-+      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `동시 작업 ${n}/${cap}`, just: "방금", now: "지금", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다",
++      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다",
 +      check: "HUB 확인", mute: (t, why) => `HUB가 ${t} 응답하지 않습니다${why && ": " + why}`, cause: { gone: "세션이 닫혔습니다", silent: "작업 중이라고 하지만 아무 신호가 없습니다" },
 +      help: { gone: "새 세션을 열어 허브를 다시 시작해 주세요.", silent: "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다.", type: 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.' } },
-+    workersH: n => `작업자 ${n}`, workersAt: (on, wait) => `${on}명 작업 중${wait ? ` · ${wait}명 대기` : ""}`, asOf: t => `${t} 기준`,
++    workersH: n => `작업자 ${n}`, asOf: t => `${t} 기준`,
 +    openSession: "세션 열기", openTip: { orca: "Orca 에서 이 작업자의 워크트리를 엽니다", app: "Claude 앱에서 이 작업자의 세션을 엽니다" }, openFail: "열지 못함", sessionOf: x => `${x}, 세션 열기`,
      pace: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }
 @@ -509,2 +531,3 @@ const L10N = {
      st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
 +    badge: { todo: "Waiting", hold: "On hold", active: "Working", hub: "Hub goes on", review: "In review", pr: "PR open · CI", walk: "Walkthrough", sent: "Sent", merge: "Merge OK?", reread: "Read again", rereview: "Review again", input: "Needs input", ready: "Ready", merged: "Merged", blocked: "Blocked" },
-     stage: { todo: "Waiting", active: "Working", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
+     stage: { todo: "Waiting", active: "Implementation", review: "Review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged" },
 @@ -546,4 +569,9 @@ const L10N = {
      progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
--    nowH: "Working now", nowCount: n => `${n} ${n === 1 ? "agent" : "agents"}`, nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
+-    nowH: "Worker activity", nowCap: (n, cap) => `${n} of ${cap} worker slots in use`,
 -    toCard: "Jump to the card", openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
 +    hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
 +      lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
-+      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Workers ${n}/${cap}`, just: "Just now", now: "Now", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
++      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
 +      check: "Check the hub", mute: (t, why) => `The hub has not answered ${t}${why && ": " + why}`, cause: { gone: "its session is closed", silent: "it says that it works, and gives no sign" },
 +      help: { gone: "Open a new session and start the hub again.", silent: "Look at its session: it goes on by itself once its connection is back.", type: 'Open its session and type "continue": it goes on from there.' } },
-+    workersH: n => `Workers ${n}`, workersAt: (on, wait) => `${on} working${wait ? ` · ${wait} waiting` : ""}`, asOf: t => `as of ${t}`,
++    workersH: n => `Workers ${n}`, asOf: t => `as of ${t}`,
 +    openSession: "Open session", openTip: { orca: "Shows this worker's worktree in Orca", app: "Opens this worker's session in the Claude app" }, openFail: "Could not open", sessionOf: x => `${x}, open session`,
      pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
 @@ -581,4 +609,5 @@ const asked = i => { const a = L && L.walkAsked && Object.hasOwn(L.walkAsked, i.
@@ -555,51 +555,45 @@ index 40fe2fd..243b537 100644
 -  const todoN = todo.length || (ask ? 1 : 0);
 +  let todoN = todo.length || (ask ? 1 : 0);
    // The page has one headline, once everything is merged. Before that the to-do list says what there is to do, and its
-@@ -803,3 +831,3 @@ function render() {
-     const i = items[id], rows = S.workers.filter(x => x && String(x.item) === id);
--    const sw = rows.find(x => x.tone !== "done") || rows[0]; // a replacement worker's row, not the cleaned-up one before it
-+    const sw = rows.find(x => x.tone !== "done") || (fresh(id) ? undefined : rows[0]); // a replacement worker's row, not the cleaned-up one before it; none while only the sync knows it
-     const inReview = !!i && i.status === "review";
-@@ -825,4 +853,8 @@ function render() {
-   const dotOf = id => { const k = paceOf(id); return k ? `<span class="wn-dot ${k}" role="img" aria-label="${T.pace[k]}" title="${T.pace[k]}"></span>` : '<span class="wn-dot"></span>'; };
+@@ -825,4 +853,6 @@ function render() {
+   const dotOf = id => { const k = paceOf(id), label = activityOf(id) === "unknown" ? T.activity.unknown : T.pace[k]; return k ? `<span class="wn-dot ${k}" role="img" aria-label="${label}" title="${label}"></span>` : '<span class="wn-dot"></span>'; };
 -  const idCellOf = id => okId(id) && CARDS.has(id) ? `<a class="wn-id" href="#i-${id}" title="${T.toCard}">${id}</a>` : `<span class="wn-id">${esc(id)}</span>`;
 -  const RANK = { bad: 0, watch: 1, clay: 2 }; // a prompt wait first, then what to watch, then plain work
 +  const stubOf = (id, sw) => !(stale && S.runtime !== "claude-app") && openSession(id, sw, "wn-id opens", `<b>${esc(id)}</b>`, esc(id)) || `<span class="wn-id"><b>${esc(id)}</b></span>`;
-+  // At work here and on the HUB card: whoever takes a place under the cap, from its start to its worker_done, also while it waits for the review
-+  // or CI. One that is reopened after that (tone support) may run a command too, and takes none.
-+  const atSlots = [...new Set([...S.workers.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(NEW).filter(atWork)])], onIt = id => atSlots.includes(id);
-+  const rowOf = (id, sw, tone, say, tool, age, what = items[id] && items[id].title) => ({ id, tone, on: onIt(id), html: `<div class="wn-row t-${tone}${onIt(id) ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}${what ? `<b class="wn-what">${esc(what)}</b>` : ""}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
-+  const rank = r => r.tone === "bad" ? 0 : (r.on ? 1 : 3) + (r.tone !== "watch"); // a prompt wait first, then who is at work, and in each what to watch
++  const onIt = id => atSlots.includes(id);
++  const rowOf = (id, sw, tone, say, tool, age, what = items[id] && items[id].title, on = paceOf(id) === "run") => ({ id, tone, on, html: `<div class="wn-row t-${tone}${on ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}${what ? `<b class="wn-what">${esc(what)}</b>` : ""}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
++  const rank = r => r.tone === "bad" ? 0 : r.tone === "watch" && items[r.id]?.status !== "review" ? 1 : r.on ? 2 : r.tone === "watch" ? 3 : 4; // a prompt wait first, then what to look at, who runs, a review, and who waits
    const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
 @@ -832,8 +864,6 @@ function render() {
-     const tone = sig ? sig[0] : inReview ? "watch" : "clay";
--    const say = sig && sig[0] === "bad" ? sig[1] : inReview ? T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
-+    const say = sig && sig[0] === "bad" ? sig[1] : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : statusOf(i)[0]);
+     const tone = sig ? sig[0] : inReview || activityOf(id) === "check" ? "watch" : "clay";
+-    const detail = sig && sig[0] === "bad" ? sig[1] : inReview ? T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
++    const detail = sig && sig[0] === "bad" ? sig[1] : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
      const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
--    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
+-    return { id, tone, html: `<div class="wn-row t-${tone}">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(rowText(id, detail, tone))}</span><span class="wn-tool mono">${esc((tone !== "bad" && w && w.tool) || "")}</span><span class="wn-age">${esc(age)}</span>${openSession(id, sw)}</div>` };
 -  }).sort((a, b) => RANK[a.tone] - RANK[b.tone]);
--  // Workers at item work against the limit, with those found running that the hub has not recorded yet: why the count before it can be larger.
--  const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(active + Object.keys(NEW).length, esc(S.workerCap))}` : "";
-+    return rowOf(id, sw, tone, say, (tone !== "bad" && w && w.tool) || "", age);
+-  // Occupancy includes workers discovered before the hub recorded them.
+-  const cap = Number(S.workerCap) > 0 ? ` · ${T.nowCap(atSlots.length, esc(S.workerCap))}` : "";
++    return rowOf(id, sw, tone, rowText(id, detail, tone), (tone !== "bad" && w && w.tool) || "", age);
 +  }).sort((a, b) => rank(a) - rank(b));
    // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
-@@ -842,5 +872,6 @@ function render() {
+@@ -842,6 +872,6 @@ function render() {
      const id = String(w.item);
--    return `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>`;
+-    return { id, html: `<div class="wn-row t-idle">${dotOf(id)}${idCellOf(id)}<span class="wn-say">${esc(w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet))}</span><span class="wn-tool mono"></span><span class="wn-age"></span>${openSession(id, w)}</div>` };
 +    return rowOf(id, w, "idle", w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), "", "");
    });
--  const now = `${nowRows.length ? `<div class="wn-h">${T.nowH}<span>${T.nowCount(nowRows.length)}${cap}</span></div>` : ""}${nowRows.length || restRows.length ? `<div class="wn">${nowRows.map(r => r.html).join("")}${restRows.join("")}</div>` : ""}`;
-+  const listed = [...nowRows, ...restRows], onN = listed.filter(r => r.on).length;
-+  const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${T.workersAt(onN, listed.length - onN)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
+   const listed = [...nowRows, ...restRows];
+-  const now = listed.length ? `<div class="wn-h">${T.nowH}<span>${workerCounts(listed)}${cap}</span></div><div class="wn">${listed.map(r => r.html).join("")}</div>` : "";
++  const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${workerCounts(listed)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
    const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
-@@ -866,11 +897,12 @@ function render() {
+@@ -866,12 +897,13 @@ function render() {
    const sofar = i => { const n = i.status !== "merged" && NOTES[i.id]; return n && n.text && (n.fresh || !i.done) ? n.text : (i.done || ""); };
 -  // A worker that started before the hub recorded it works, as in the stage strip; one at a prompt waits for the developer.
 +  // A worker that started before the hub recorded it works, as on the stage track; one at a prompt waits for the developer.
    const bandOf = i => {
      const atPrompt = i.status !== "merged" && waiting.some(([id]) => id === String(i.id));
--    return atPrompt ? ["you", T.waitsInput] : i.status === "todo" && NEW[i.id] ? ["work", T.st.active] : [kindOf(i, ACT.has(i)), statusOf(i)[0]];
-+    return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
+     if (!S.closed && !atPrompt && (i.status === "active" || (i.status === "todo" && NEW[i.id])) && !i.hold && !i.walkPending && !i.reviewPending && paceOf(String(i.id)) !== "run") return ["wait", activityLabel(String(i.id))];
+-    return atPrompt ? ["you", T.waitsInput] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.st.active] : [kindOf(i, ACT.has(i)), statusOf(i)[0]];
++    return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
    };
 -  const node = (i, lane) => {
 +  const node = i => {
@@ -624,7 +618,7 @@ index 40fe2fd..243b537 100644
    const rows = own.flatMap(l => l.items.map(i => `<tr><th scope="row" title="${esc(l.name)} · ${esc(i.title)}"><b class="pid">${jump(i.id)}</b></th>${T.phases.map((_, k) => cellOf(i, k)).join("")}</tr>`)).join("");
 -  // Where every PR is, left to right. A stage the developer must act on is red; each id jumps to its card.
 +  // Where every PR is: a station for each stage on one track. One the developer must act on is red, and each id jumps to its card.
-   const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a worker that already started counts as working
+   const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a discovered worker has reached the implementation stage
 -  const stages = STAGES.map(k => {
 +  const chip = i => { const to = jump(i.id); return to.startsWith("<a ") ? `<a class="chip"${to.slice(2)}` : `<span class="chip">${to}</span>`; };
 +  const stops = STAGES.map(k => {
@@ -635,7 +629,7 @@ index 40fe2fd..243b537 100644
 +    return { k, name: T.stage[k], here, you: (k === "walk" && here.some(i => !hubLed(i))) || (k === "ready" && here.some(yours)) };
 +  }).concat(blockedItems.length ? { k: "blocked", name: T.st.blocked, here: blockedItems, you: true } : []);
 +  const track = `<div class="track" role="list" style="--n: ${stops.length}">${stops.map(({ k, name, here, you }, at) => {
-+    const works = here.length && ["active", "review", "pr"].includes(k);
++    const works = k === "active" ? here.some(i => paceOf(String(i.id)) === "run") : here.length && ["review", "pr"].includes(k);
 +    return `<div class="stage t-${k}${here.length ? "" : " zero"}${you ? " you" : ""}${works ? " at-work" : ""}" role="listitem" style="--at: ${at + 1}"><i class="stn" aria-hidden="true"></i><b class="n">${here.length}</b><div class="what"><span class="lbl">${name}</span><span class="ids">${here.map(chip).join("")}</span></div></div>${works ? `<i class="beam t-${k}" aria-hidden="true" style="--at: ${at + 1}"></i>` : ""}`;
 +  }).join("")}</div>`;
 +  const steps = String(S.flowSummary || "").split(/\s*(?:→|->)\s*/).filter(Boolean); // the order of the work, as the hub wrote it with arrows

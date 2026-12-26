@@ -458,7 +458,7 @@ test("the project name is escaped", async () => {
   assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
 });
 
-// Working now: one line per agent at work, in a section of its own.
+// Worker activity: one line per agent, in a section of its own.
 const nowList = html => (html.match(/<section class="sec" id="agents"[\s\S]*?<\/section>/) || [""])[0];
 // A row is a div: its id is the link to the card (tag "a") or plain text (tag "span"), and open is the "Open session"
 // control at its end, "" when the row has none.
@@ -471,12 +471,12 @@ test("the working-now list holds every agent at work, prompt waits first, then w
     // A6, A4, A5 wait at a prompt; A3 and A12 are in review; A1 was found started; A2 does item work.
     // A7's worker is done and has no live entry, and A11 has no worker row, so neither is listed.
     assert.deepStrictEqual(rows.map(x => x.tone + " " + x.id), ["bad A6", "bad A4", "bad A5", "watch A3", "watch A12", "clay A1", "clay A2"], lang);
-    assert.ok(r.html.includes('<div class="wn-h">' + t.nowH + "<span>" + t.nowCount(7) + " · " + t.nowCap(2, 2) + "</span></div>"), lang + ": heading with the count, and the worker limit in use: A2, and A1 found started");
+    assert.ok(r.html.includes('<div class="wn-h">' + t.nowH + "<span>" + t.counts(0, 6, 0, 1) + " · " + t.nowCap(2, 2) + "</span></div>"), lang + ": heading with the count, and the worker limit in use: A2, and A1 found started");
     const by = Object.fromEntries(rows.map(x => [x.id, x]));
-    assert.deepStrictEqual([by.A2.say, by.A2.tool, by.A2.age], ["Looking.", "Bash: ls", t.minAgo(10)], lang + ": the worker's last sentence, its command, its age");
+    assert.deepStrictEqual([by.A2.say, by.A2.tool, by.A2.age], [t.activity.wait + " · Looking.", "Bash: ls", t.minAgo(10)], lang + ": the worker's last sentence, its command, its age");
     assert.strictEqual(by.A5.say, t.waitReason("Allow push?"), lang + ": a wait says what it waits for");
     assert.strictEqual(by.A4.tool, "", lang + ": a wait names its command once, in the sentence");
-    assert.strictEqual(by.A1.say, t.startedNew, lang + ": a worker the hub has not recorded yet");
+    assert.strictEqual(by.A1.say, t.activity.unknown + " · " + t.startedNew, lang + ": a worker the hub has not recorded yet");
     // The reviewer is not in live.js: a review line shows the status alone, never the item's own worker.
     assert.deepStrictEqual([by.A3.say, by.A3.age, by.A3.live, by.A12.age], [t.st.review, "", false, ""], lang + ": a review line");
     assert.ok(!by.A4.live && !by.A6.live, lang + ": a waiting worker's dot is still");
@@ -489,13 +489,15 @@ test("the working-now list holds every agent at work, prompt waits first, then w
 test("the working-now dot runs only for a worker that is working, and one that rests stands last in the list", async () => {
   const s = { ...PROG, lang: "en", lanes: AUTO.lanes, workers: [{ lane: "b", item: "P1", worktree: "wt-p1", state: "Writing <the> code", tone: "active" }, { lane: "b", item: "R1", worktree: "wt-r1", state: "waiting", tone: "support" }] };
   const rows = live => render(current(), { states: [s], live }).then(r => nowRows(r.html).map(x => [x.id, x.live, x.say]));
+  const mixed = await render(current(), { states: [s], live: { at: ago(0.2), workers: { P1: { state: "working", at: ago(1) } } } });
+  assert.match(mixed.html.match(/class="wn-h">(.*?)<\/span>/)[1], /1 working · 1 waiting/);
   assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { P1: { state: "working", at: ago(1), say: "Running tests" } } }), [["P1", true, "Running tests"], ["R1", false, "waiting"]]);
   // Without live.js the hub's own sentence for the worker shows, escaped.
-  assert.deepStrictEqual(await rows(undefined), [["P1", false, "Writing &lt;the&gt; code"], ["R1", false, "waiting"]]);
+  assert.deepStrictEqual(await rows(undefined), [["P1", false, "Activity unknown · Writing &lt;the&gt; code"], ["R1", false, "waiting"]]);
   assert.deepStrictEqual((await render(current(), { states: [s], live: { at: ago(0.2), workers: { P1: { state: "working", at: ago(40) } } } }).then(r => nowRows(r.html)))
     .map(x => [x.id, x.tone, x.live, x.age]), [["P1", "watch", true, "Same step for 40 min"], ["R1", "idle", false, ""]], "a watch signal takes the age's place");
   // A support worker that runs again (a rebase, review fixes) is at work.
-  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { R1: { state: "working", at: ago(1) } } }), [["P1", false, "Writing &lt;the&gt; code"], ["R1", true, "waiting"]]);
+  assert.deepStrictEqual(await rows({ at: ago(0.2), workers: { R1: { state: "working", at: ago(1) } } }), [["P1", false, "Activity unknown · Writing &lt;the&gt; code"], ["R1", true, "waiting"]]);
 });
 
 test("no agent at work, or a closed run, draws no working-now list", async () => {
@@ -511,7 +513,7 @@ test("the working-now list follows the worker row that is not done, whatever the
   const s = { ...PROG, lang: "en", lanes, workers: [row("P1", "done", "gone"), row("P1", "active", "Second try"), row(7, "active", "Numeric"), row("D1", "done", "gone"), row("M1", "support", "x")] };
   const live = { at: ago(0.2), workers: { P1: { state: "working", at: ago(1), wait: "Allow?" }, D1: { state: "working", at: ago(1), wait: "Allow?" }, M1: { state: "working", at: ago(1) } } };
   const rows = nowRows((await render(current(), { states: [s], live })).html);
-  assert.deepStrictEqual(rows.map(x => [x.id, x.tone, x.say]), [["P1", "bad", "Waiting for input: Allow?"], ["7", "clay", "Numeric"], ["M1", "idle", "x"]], "the worker of a merged item is listed as one that rests, until it is cleaned up");
+  assert.deepStrictEqual(rows.map(x => [x.id, x.tone, x.say]), [["P1", "bad", "Waiting for input: Allow?"], ["7", "clay", "Activity unknown · Numeric"], ["M1", "idle", "x"]], "the worker of a merged item is listed as one that rests, until it is cleaned up");
 });
 
 test("a working-now line whose id cannot be a link target is plain text, escaped", async () => {
@@ -782,7 +784,7 @@ test("the header counts the sync's errors and holds all of them in its tooltip",
   assert.ok(!none.includes(t.syncErr("")), "no error, no pill");
 });
 
-// Each worker's live line stands once in Working now and once on its card. canary.test.cjs says which workers are listed.
+// Each worker's live line stands once in Worker activity and once on its card. canary.test.cjs says which workers are listed.
 test("a worker's sentence is in its line and on its card alone, and the log has a section of its own", async () => {
   for (const lang of ["ko", "en"]) {
     const r = await renderVariant(current(), FRESH, lang), t = r.table[lang];

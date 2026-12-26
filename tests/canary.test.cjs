@@ -458,7 +458,7 @@ both("each card of the dashboard names its state in a band, one kind per thing t
   // On Canary the words are those of the card's badge, which are shorter.
   const canary = folder === CANARY, words = { "Waiting for input": "Needs input", "Walkthrough waiting": "Walkthrough", "Waiting for merge OK": "Merge OK?", "Hub carries on": "Hub goes on", "Ready to merge": "Ready", "Needs walkthrough": "Read again" };
   const said = o => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, canary ? v.replace(/: (.*)/, (all, x) => ": " + (words[x] || x)) : v]));
-  assert.deepEqual(bands(low), said({ M: "done: Merged", T: "wait: Waiting", N: "work: Working", A: "work: Working", P: "you: Waiting for input", R: "check: In review", C: "check: PR open · CI",
+  assert.deepEqual(bands(low), said({ M: "done: Merged", T: "wait: Waiting", N: "wait: Activity unknown", A: "wait: Activity unknown", P: "you: Waiting for input", R: "check: In review", C: "check: PR open · CI",
     W: "you: Walkthrough waiting", G: "you: Waiting for merge OK", H: "work: Hub carries on", S: "ready: Ready to merge", O: "soon: Needs walkthrough", B: "stop: Blocked", K: "wait: On hold", L: "you: On hold", X: "soon: Walkthrough waiting" }));
   // At high the hub approves both: neither card asks the developer.
   const high = bands(await drawPage(state({ autonomy: "high" }), live));
@@ -478,17 +478,17 @@ both("each card of the dashboard names its state in a band, one kind per thing t
   assert.match(await drawPage(state({ flowSummary: "A then B" }), live), /<div class="lane-h">A then B<\/div>/);
 });
 
-// "Working now" and a list below it named the same four agents twice (2026-12-23).
+// A list of the agents at work and a list below it named the same four agents twice (2026-12-23).
 both("the dashboard lists each agent that still exists once", async () => {
   const at = new Date().toISOString(), row = (item, tone, state) => ({ item, lane: "Lane", worktree: `wt-${item}`, tone, state });
   const draw = (workers, live = {}) => drawPage(quiet({ workers }), { at, workers: {}, prs: {}, ...live });
   const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)(?: on)?">.*?class="wn-id"[^>]*>(?:<b>)?([^<]*)<.*?<span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
   // At work first, then one that rests, in the same list. One that is cleaned up is gone.
-  assert.deepEqual(rows(await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests"), row("A", "done", "Cleaned up")])), ["clay B Writing the tests", "idle C Waiting for the merge"]);
-  assert.doesNotMatch(await draw([row("C", "support", "Waiting for the merge")]), /Working now/);
+  assert.deepEqual(rows(await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests"), row("A", "done", "Cleaned up")])), ["clay B Activity unknown · Writing the tests", "idle C Waiting for the merge"]);
+  assert.equal((await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests")])).split('class="wn-h"').length - 1, 1, "one heading over the one list");
   // Nobody left: no empty list and no heading over nothing. One that just started counts.
   for (const workers of [[], [row("A", "done", "Cleaned up")]]) assert.doesNotMatch(await draw(workers), /id="agents"/);
-  assert.deepEqual(rows(await draw([], { discovered: { N: { path: "/w/n" } } })), ["clay N Started · hub not updated"]);
+  assert.deepEqual(rows(await draw([], { discovered: { N: { path: "/w/n" } } })), ["clay N Activity unknown · Started · hub not updated"]);
   // A worker that rests can still be opened, and an item in review counts for its reviewer also when its worker is gone.
   const open = await draw([{ ...row("C", "support", "Waiting for the merge"), path: "/w/c" }], { focus: { port: 4321, token: "a".repeat(32) } });
   assert.match(open, /<div class="wn-row t-idle">.*?<button type="button" class="wn-(open|id opens)" data-focus="C"/);
@@ -568,7 +568,7 @@ both("an answer on its way shows on every card of the dashboard, also with less 
 });
 
 // The dot of a row and the dots of a card looked the same whether the worker ran, waited for a result, or stood still (2026-12-24).
-const MOVES = { ko: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음" }, en: { run: "Running", wait: "Waiting for a result", rest: "Not moving" } };
+const MOVES = { ko: { run: "실행 중", wait: "결과를 기다리는 중", rest: "움직이지 않음", unknown: "활동 미확인" }, en: { run: "Running", wait: "Waiting for a result", rest: "Not moving", unknown: "Activity unknown" } };
 const before = min => new Date(Date.now() - min * 60000).toISOString();
 const idle = { state: "idle", at: before(1) }, works = { state: "working", at: before(1) }, TOKEN = "a".repeat(32);
 const unread = last => ({ hub: { count: 1, items: { N1: { last } } } });
@@ -583,9 +583,9 @@ const cases = () => [
   ["a review", { status: "review" }, idle, "wait"], ["a review while its worker works", { status: "review" }, works, "wait"], ["the walkthrough", { status: "walk" }, idle, "wait"], ["pr", { status: "pr" }, idle, "wait"], ["ready", { status: "ready" }, idle, "wait"],
   ["a background command", {}, { ...idle, background: 1 }, "wait"], ["a wait for the developer", { waiting: "Decision: colour" }, idle, "wait"],
   ["held", { status: "pr", hold: "until Friday" }, idle, "rest"], ["held while its worker runs", { hold: "until Friday" }, works, "rest"], ["held with an open ask", { hold: "until Friday", askId: "msg_1" }, works, "rest"], ["blocked", { status: "blocked" }, idle, "rest"],
-  ["stopped for 14 minutes", {}, { ...idle, at: before(14) }, "rest"], ["stopped after a status the hub has not read", {}, { ...idle, at: before(14) }, "rest", "", unread({ type: "status" })], ["no reading of the worker", {}, undefined, "rest"],
-  ["a prompt", {}, { ...works, wait: "Allow push?" }, "", ""], ["a stale sync", {}, works, "rest", "", { at: before(20) }], ["a stale sync, CI running", { pr: 7 }, works, "rest", "", { ...ci("pending"), at: before(20) }], ["a stale sync, PR open", { status: "pr" }, works, "wait", "wait", { at: before(20) }], ["a stale sync, an open ask", { askId: "msg_1" }, works, "wait", "wait", { at: before(20) }],
-  ["an old reading of a worker", {}, works, "rest", "", { workersStale: true }], ["an old reading, CI running", { pr: 7 }, works, "wait", "wait", { ...ci("pending"), workersStale: true }],
+  ["stopped for 14 minutes", {}, { ...idle, at: before(14) }, "rest"], ["stopped after a status the hub has not read", {}, { ...idle, at: before(14) }, "rest", "", unread({ type: "status" })], ["no reading of the worker", {}, undefined, "unknown", ""],
+  ["a prompt", {}, { ...works, wait: "Allow push?" }, "", ""], ["a stale sync", {}, works, "unknown", "", { at: before(20) }], ["a stale sync, CI running", { pr: 7 }, works, "unknown", "", { ...ci("pending"), at: before(20) }], ["a stale sync, PR open", { status: "pr" }, works, "wait", "wait", { at: before(20) }], ["a stale sync, an open ask", { askId: "msg_1" }, works, "wait", "wait", { at: before(20) }],
+  ["an old reading of a worker", {}, works, "unknown", "", { workersStale: true }], ["an old reading, CI running", { pr: 7 }, works, "wait", "wait", { ...ci("pending"), workersStale: true }],
 ];
 const drawCase = ([, item, worker, , , live], lang) => drawPage(quiet({ lang, workers: [{ item: "N1", tone: ["pr", "ready", "walk"].includes(item.status) ? "support" : "active", state: "At it" }],
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Rows", status: "active", phases: 5, ...item }] }] }), { at: before(0), workers: worker ? { N1: worker } : {}, prs: {}, ...live });
@@ -594,7 +594,7 @@ both("the dot of a worker's row on the dashboard says whether it runs, waits for
   for (const lang of ["ko", "en"]) for (const k of cases().keys()) {
     const c = cases()[k];
     const html = await drawCase(c, lang), text = MOVES[lang][c[3]];
-    assert.equal((html.match(/<div class="wn-row t-\w+(?: on)?">.*?(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
+    assert.equal((html.match(/<div class="wn-row t-\w+(?: on)?">.*?(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3] === "unknown" ? "rest" : c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
     if (c[0].startsWith("stopped")) assert.match(html, lang === "en" ? /<span class="wn-age">Worker stopped 14 min</ : /<span class="wn-age">작업자 멈춤 14분</);
   }
   const page = hub("templates/dashboard.html");
