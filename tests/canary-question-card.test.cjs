@@ -14,6 +14,9 @@ const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r =>
 const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "todo", phases: 0, base: "main", ...o });
 const state = (o = {}) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00", lanes: [{ name: "Lane", countsAsPr: true, items: o.items || [] }], workers: [], decisions: o.decisions || [], needs: o.needs || [], log: [], ...o.top });
 
+// A sign that stands in place of words, read as those words: its name. `signOf` is which sign it is.
+const read = html => html.replace(/<svg class="si [^>]*role="img"><title>([^<]*)<\/title>.*?<\/svg>/g, "$1");
+const signOf = row => (row.match(/<small><svg class="si [^>]*role="img"><title>[^<]*<\/title><use href="#ph-([a-z]+)"/) || [])[1];
 // What the page draws from that state, and its to-do rows by what stands on their stub.
 async function draw(s, hub = "canary/skills/hub") {
   const el = () => ({ innerHTML: "", textContent: "", querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {} }), app = el();
@@ -25,7 +28,8 @@ async function draw(s, hub = "canary/skills/hub") {
   vm.runInContext(page(hub).match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
   const rows = app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).slice(1).map(r => r.split("</li>")[0]).filter(r => r.startsWith('<span class="stub">'));
-  return { html: app.innerHTML, rows, row: id => rows.find(r => r.startsWith(`<span class="stub"><b>${id}</b>`)) || "" };
+  const raw = id => rows.find(r => r.startsWith(`<span class="stub"><b>${id}</b>`)) || "";
+  return { html: read(app.innerHTML), rows: rows.map(read), row: id => read(raw(id)), sign: id => signOf(raw(id)) };
 }
 // The word under the id stays in the row's markup, as for every other to-do: a question's text carries a mark, and this
 // rule of the page hides the word of the row that holds it. The stand-in window applies no style, so the tests read both.
@@ -35,6 +39,7 @@ const QUESTION = { id: "Q13", status: "open", text: "Which limit?", options: ["T
 test("a question's card holds its id once, on the stub, and its text starts with the question", async () => {
   const d = await draw(state({ items: [item("N2")], decisions: [QUESTION] })), row = d.row("Q13");
   assert.ok(row.startsWith(`<span class="stub"><b>Q13</b><small>Decision</small></span><div class="request-body">${MARK}Which limit?</span></div>`), row);
+  assert.strictEqual(d.sign("Q13"), "decide", "the word is the name of the question's sign");
   assert.strictEqual(row.match(/Q13/g).length, 1, "nowhere else in the card");
   assert.ok(page("canary/skills/hub").includes(HIDES), "no word under the id that says what a question is: the rule hides it by the mark");
   assert.match(row, /<span class="opt chat">Ten · hub suggests<\/span><span class="opt chat">Twenty<\/span>/, "its options stand as before");
@@ -67,6 +72,7 @@ test("every other kind of to-do keeps the word under its id", async () => {
   assert.match(d.row("N3"), /^<span class="stub"><b>N3<\/b><small>Merge<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/);
   assert.match(d.row("N4"), /^<span class="stub"><b>N4<\/b><small>Blocked<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/);
   assert.ok(d.rows.some(r => /^<span class="stub"><b>\d\d<\/b><small>Your task<\/small><\/span>/.test(r)), "a task of the developer's own");
+  assert.deepStrictEqual(["N1", "N3", "N4", "01", "Q13"].map(d.sign), ["approve", "merge", "blocked", "mine", "decide"], "each kind has its own sign");
   assert.deepStrictEqual(d.rows.filter(r => r.includes("ask-q")).map(r => r.slice(0, 31)), ['<span class="stub"><b>Q13</b><s'], "only the question carries the mark that hides it");
 });
 

@@ -241,7 +241,7 @@ test("the packaging writes the preview's version into its sync and a place for t
   assert.strictEqual(sync0.split(`const OWN_VERSION = "${read("skills", "hub", "VERSION").trim()}";`).length, 2, "one line, with the version in Stable's VERSION");
   assert.strictEqual(OWN, JSON.parse(read("tools", "canary", "profile.json")).version, "the preview's version is the profile's");
   assert.strictEqual(page0.split('id="vera-update"').length, 2);
-  assert.match(page0, /\n<body>\n<style>#vs\{.*\n<div id="vs"><span id="vera-update"><\/span><\/div>\n/, "in the root's own place, under the body tag");
+  assert.match(page0, /\n<body>\n<!-- .*-->\n<svg id="si-set".*<\/svg>\n<style>#vs\{.*\n<div id="vs"><span id="vera-update"><\/span><\/div>\n/, "in the root's own place, under the body tag and the signs");
   assert.doesNotMatch(page, /<style>#vs\{|id="vs"/, "the preview's strip holds the notice instead");
   assert.match(sync0, /const LATEST_URL = process\.env\.VERA_LATEST_URL \|\| "https:\/\/raw\.githubusercontent\.com\/marpple\/vera\/main\/\.claude-plugin\/plugin\.json";/, "Stable's own file");
   assert.match(page0, /const UP = document\.getElementById\("vera-update"\)/);

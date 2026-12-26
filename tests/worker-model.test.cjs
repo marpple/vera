@@ -166,7 +166,7 @@ async function todos(channel, item) {
   vm.runInContext(fs.readFileSync(path.join(skillDir, "..", "..", channel, "skills", "hub", "templates", "dashboard.html"), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
   assert.match(app.innerHTML, /Save a search/, "the page drew the item");
-  return ((app.innerHTML.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split(/<li[ >]/).slice(1).map(l => l.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/^[^<]*>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  return ((app.innerHTML.match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split(/<li[ >]/).slice(1).map(l => l.replace(/<svg class="si [^>]*role="img"><title>([^<]*)<\/title>[\s\S]*?<\/svg>/g, "$1").replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/^[^<]*>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 }
 
 const old = { id: "N1", title: "Save a search", base: "main", branch: "feat/n1", status: "ready", phases: 7, pr: 41, prUrl: "https://github.com/o/r/pull/41", head: "aaaaaaa", reviewRound: 1, reviewHead: "aaaaaaa",

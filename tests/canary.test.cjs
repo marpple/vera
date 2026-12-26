@@ -448,16 +448,25 @@ both("each card of the dashboard names its state in a badge, one kind per thing 
   const live = { at, workers: { P: { state: "working", at, wait: "Allow push?" } }, discovered: { N: { path: "/w/n" } }, prs: {} };
   const state = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [],
     lanes: [{ name: "Lane", countsAsPr: true, items }, { name: "Theirs", countsAsPr: false, items: [own("X", "walk")] }], ...o });
-  const bands = html => Object.fromEntries([...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st"><span class="sk"><svg [^>]*>.*?<\/svg>([^<]*)<\/span><\/div>/g)].map(m => [m[2], `${m[1]}: ${m[3]}`]));
+  // The words of a badge are the name of its sign.
+  const badges = html => [...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st"><span class="sk"><svg class="si [^>]*role="img"><title>([^<]*)<\/title><use href="#ph-([a-z]+)"(?:(?!<\/svg>).)*<\/svg><\/span><\/div>/g)];
+  const bands = html => Object.fromEntries(badges(html).map(m => [m[2], `${m[1]}: ${m[3]}`]));
   const low = await drawPage(state(), live);
   assert.deepEqual(bands(low), { M: "done: Merged", T: "wait: Waiting", N: "wait: Activity unknown", A: "wait: Activity unknown", P: "you: Needs input", R: "check: In review", C: "check: PR open · CI",
     W: "you: Walkthrough", G: "you: Merge OK?", H: "work: Hub goes on", S: "ready: Ready", O: "soon: Read again", B: "stop: Blocked", K: "wait: On hold", L: "you: On hold", X: "soon: Walkthrough" });
+  assert.deepEqual(Object.fromEntries(badges(low).map(m => [m[2], m[4]])), { M: "merged", T: "todo", N: "lost", A: "lost", P: "input", R: "review", C: "ci",
+    W: "approve", G: "merge", H: "hub", S: "ready", O: "reread", B: "blocked", K: "hold", L: "hold", X: "approve" });
   // At high the hub approves both: neither card asks the developer.
   const high = bands(await drawPage(state({ autonomy: "high" }), live));
   assert.deepEqual({ W: high.W, G: high.G }, { W: "work: Hub goes on", G: "work: Hub goes on" });
   // The badges say what they mean, so no legend repeats them, and every kind has an icon and a colour.
   const page = hub("templates/dashboard.html");
   assert.doesNotMatch(page, /legend/);
+  // Every word a badge can hold, in both locales, has a sign that the page draws.
+  const keys = [...page.matchAll(/\bbadge: \{ (.*?) \}/g)].map(m => [...m[1].matchAll(/(\w+): "([^"]*)"/g)]);
+  assert.equal(keys.length, 3, "the two locales and the signs");
+  const signs = Object.fromEntries(keys[2].map(m => [m[1], m[2]]));
+  for (const locale of keys.slice(0, 2)) for (const [, k] of locale) assert.ok(page.includes(`<path id="ph-${signs[k]}"`), `${k} has a sign`);
   for (const kind of new Set([...Object.values(bands(low)).map(v => v.split(":")[0])])) {
     assert.match(page, new RegExp(`\\.k-${kind}\\b[^{}]*\\{[^}]*--s: var\\(--`), `${kind} has a colour`);
     assert.doesNotMatch(low, /<svg [^>]*>undefined/);
@@ -475,11 +484,16 @@ both("the dashboard lists each agent that still exists once", async () => {
   const draw = (workers, live = {}) => drawPage(quiet({ workers }), { at, workers: {}, prs: {}, ...live });
   const rows = html => [...html.matchAll(/<div class="wn-row t-(\w+)(?: on)?">.*?class="wn-id"[^>]*>(?:<b>)?([^<]*)<.*?<span class="wn-say">([^<]*)</g)].map(m => m.slice(1).join(" "));
   // At work first, then one that rests, in the same list. One that is cleaned up is gone.
-  assert.deepEqual(rows(await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests"), row("A", "done", "Cleaned up")])), ["clay B Activity unknown · Writing the tests", "idle C Waiting for the merge"]);
+  // What the sign before a row's words says, where it says that nothing is known.
+  const unknown = html => [...html.matchAll(/class="wn-id"[^>]*>(?:<b>)?([^<]*)<(?:(?!class="wn-id").)*?<span class="wn-dot[^"]*" role="img" aria-label="Activity unknown" title="Activity unknown"><svg [^>]*><use href="#ph-lost"/g)].map(m => m[1]);
+  const listed = await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests"), row("A", "done", "Cleaned up")]);
+  assert.deepEqual(rows(listed), ["clay B Writing the tests", "idle C Waiting for the merge"]);
+  assert.deepEqual(unknown(listed), ["B"]);
   assert.equal((await draw([row("C", "support", "Waiting for the merge"), row("B", "active", "Writing the tests")])).split('class="wn-h"').length - 1, 1, "one heading over the one list");
   // Nobody left: no empty list and no heading over nothing. One that just started counts.
   for (const workers of [[], [row("A", "done", "Cleaned up")]]) assert.doesNotMatch(await draw(workers), /id="agents"/);
-  assert.deepEqual(rows(await draw([], { discovered: { N: { path: "/w/n" } } })), ["clay N Activity unknown · Started · hub not updated"]);
+  const found = await draw([], { discovered: { N: { path: "/w/n" } } });
+  assert.deepEqual([rows(found), unknown(found)], [["clay N Started · hub not updated"], ["N"]]);
   // A worker that rests can still be opened, and an item in review counts for its reviewer also when its worker is gone.
   const open = await draw([{ ...row("C", "support", "Waiting for the merge"), path: "/w/c" }], { focus: { port: 4321, token: "a".repeat(32) } });
   assert.match(open, /<div class="wn-row t-idle">.*?<button type="button" class="wn-(open|id opens)" data-focus="C"/);
@@ -499,7 +513,8 @@ both("each section of the dashboard has its title on a stub at the left that sta
 both("the dashboard says that an approval sent from the walkthrough page is with the hub", async () => {
   const draw = (lang, item, live, autonomy = "low") => drawPage({ ...walkState(item), lang, autonomy }, live);
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
-  const said = [/<small>Approval sent<\/small>/, /<span class="sk"><svg [^>]*>.*?<\/svg>Sent<\/span><\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
+  const named = words => `<svg class="si [^>]*role="img"><title>${words}</title><use href="#ph-sent"(?:(?!</svg>).)*</svg>`; // the words are the name of the sign
+  const said = [new RegExp(`<small>${named("Approval sent")}</small>`), new RegExp(`<span class="sk">${named("Sent")}</span></div>`), /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
   const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
   assert.match(plain, /approve or ask in the hub chat/);
   for (const re of said) assert.doesNotMatch(plain, re);
@@ -507,7 +522,7 @@ both("the dashboard says that an approval sent from the walkthrough page is with
   for (const re of said) assert.match(asked, re);
   assert.doesNotMatch(asked, /approve or ask in the hub chat/);
   assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
-  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<span class="sk"><svg [^>]*>.*?<\/svg>승인보냄<\/span><\/div>/);
+  assert.match(await draw("ko", walkItem(), live("A4-w1")), new RegExp(`<span class="sk">${named("승인보냄")}</span></div>`));
   assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
   // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");
@@ -527,7 +542,8 @@ both("the two pages offer the merge when the newest run of each check passed, an
   const html = await drawPage(quiet({ lanes: [{ name: "Lane", countsAsPr: true, items }] }), { at, stateAt: at, workers: {}, prs, answers: [], walk: { port: 4321, token: "a".repeat(32) } });
   assert.deepEqual([...html.matchAll(/data-ans="[^>]*>(?:<span>)?(Merge N\d)/g)].map(m => m[1]), ["Merge N1", "Merge N2"]);
   const card = id => html.split('<div class="node ').find(c => c.includes(`id="i-${id}"`));
-  assert.deepEqual(items.map(i => (card(i.id).match(/<span class="pill \w+">(CI passed|CI failed: \d)/) || [])[1]), ["CI passed", "CI passed", "CI failed: 1"]);
+  const pill = id => (card(id).match(/<span class="pill \w+"><svg class="si [^>]*aria-hidden="true"><use href="#ph-([a-z]+)"(?:(?!<\/svg>).)*<\/svg>(CI passed|CI failed: \d)/) || []).slice(1).join(" ");
+  assert.deepEqual(items.map(i => pill(i.id)), ["ready CI passed", "ready CI passed", "fail CI failed: 1"]);
   const why = hub("templates/walkthrough.html").match(/ stop = ([\s\S]*?);\n/)[1];
   assert.deepEqual(list.map(p => new Function("p", "t", `return ${why}`)(p, { stopCi: "CI failed" })), ["", "", "CI failed"]);
 });
@@ -581,18 +597,27 @@ const cases = () => [
 const drawCase = ([, item, worker, , , live], lang) => drawPage(quiet({ lang, workers: [{ item: "N1", tone: ["pr", "ready", "walk"].includes(item.status) ? "support" : "active", state: "At it" }],
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Rows", status: "active", phases: 5, ...item }] }] }), { at: before(0), workers: worker ? { N1: worker } : {}, prs: {}, ...live });
 
+const SIGN_SAYS = { en: { run: "Running", wait: "Waiting for a result", review: "In review", blocked: "Blocked", hold: "On hold", late: "Check session", lost: "Activity unknown", input: "Waiting for input" },
+  ko: { run: "실행 중", wait: "결과를 기다리는 중", review: "리뷰중", blocked: "막힘", hold: "보류", late: "세션 확인", lost: "활동 미확인", input: "입력 대기" } };
 both("the dot of a worker's row on the dashboard says whether it runs, waits for a result, or stands still", async () => {
+  const signs = {}; // by the dot's class, the signs drawn in it
   for (const lang of ["ko", "en"]) for (const k of cases().keys()) {
     const c = cases()[k];
-    const html = await drawCase(c, lang), text = MOVES[lang][c[3]];
-    assert.equal((html.match(/<div class="wn-row t-\w+(?: on)?">.*?(<span class="wn-dot[^>]*><\/span>)/) || [])[1], text ? `<span class="wn-dot ${c[3] === "unknown" ? "rest" : c[3]}" role="img" aria-label="${text}" title="${text}"></span>` : '<span class="wn-dot"></span>', `${lang}: ${c[0]}`);
+    const html = await drawCase(c, lang), cls = c[3] === "unknown" ? "rest" : c[3];
+    const [, dot, sign] = html.match(/<div class="wn-row t-\w+(?: on)?">.*?(<span class="wn-dot[^>]*>)<svg class="si [^>]*aria-hidden="true"><use href="#ph-([a-z]+)"(?:(?!<\/svg>).)*<\/svg><\/span>/) || [];
+    // The dot's class is its pace, and its name is what its sign shows: the word the row began with before the sign stood for it.
+    const text = SIGN_SAYS[lang][sign];
+    assert.ok(text, `${lang}: ${c[0]}: the sign ${sign} has words`);
+    if (["run", "wait"].includes(sign)) assert.equal(text, MOVES[lang][c[3]], `${lang}: ${c[0]}: a worker that only runs or waits is named by its pace`);
+    assert.equal(dot, `<span class="wn-dot${cls ? " " + cls : ""}" role="img" aria-label="${text}" title="${text}">`, `${lang}: ${c[0]}`);
+    (signs[cls] ||= new Set()).add(sign);
     if (c[0].startsWith("stopped")) assert.match(html, lang === "en" ? /<span class="wn-age">Worker stopped 14 min</ : /<span class="wn-age">작업자 멈춤 14분</);
   }
   const page = hub("templates/dashboard.html");
-  assert.match(page, /\.wn-dot\.run \{ --d: var\(--good\); \} \.wn-dot\.wait \{ --d: var\(--clay\); \}/);
-  assert.match(page, /\.wn-dot\.rest \{ background: none; box-shadow: inset 0 0 0 2px var\(--text-3\); \}/, "still: another shape, not only another colour");
+  // Another shape for each, not only another colour: no sign stands for two of them.
+  assert.deepEqual(Object.fromEntries(Object.entries(signs).map(([k, v]) => [k, [...v].sort()])), { run: ["run"], wait: ["review", "wait"], rest: ["blocked", "hold", "late", "lost"], "": ["input"] });
   // A row is no link, so its dot follows none.
-  assert.doesNotMatch(page, /\.wn-dot:has\(/);
+  assert.doesNotMatch(page, /\.wn-dot:has\((?!\.si\))/);
   let jumps = 0;
   await drawPage(quiet({}), { at: before(0), workers: {}, prs: {} }, [], false, { click: { closest: q => q === ".wn-dot" ? { nextElementSibling: { matches: q => q === "a", click: () => { jumps++; } } } : null } });
   assert.equal(jumps, 0);
@@ -608,9 +633,11 @@ both("the reached checkpoint of a card on the dashboard pings while the item mov
   assert.doesNotMatch(railOf(await drawCase(["not started", { status: "todo", phases: 0 }], "en")), /run|wait/);
   assert.match(railOf(await drawCase(["merged", { status: "merged", phases: 7 }, works], "en")), /^(<i class="on"><\/i>){7}<i class="on fin"><svg [^>]*><path d="[^"]+"\/><\/svg><\/i>$/);
   const page = hub("templates/dashboard.html"), less = page.match(/@media \(prefers-reduced-motion: reduce\) \{ ([^{]*)\{ animation: none !important; \}/)[1].split(",").map(x => x.trim());
-  assert.match(page, /:is\(\.wn-dot, \.rail i\):is\(\.run, \.wait\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) infinite;/);
-  assert.match(page, /:is\(\.wn-dot, \.rail i\)\.wait::after \{ animation-duration: 3\.2s; \}/);
-  for (const x of [".wn-dot::after", ".rail i::after"]) assert.ok(less.includes(x), `${x} moves for who asked for less motion`);
+  // The checkpoint alone pings: a worker's dot is a sign now, and its motion is the sign's own.
+  assert.match(page, /\n\.rail i:is\(\.run, \.wait\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) infinite;/);
+  assert.match(page, /\n\.rail i\.wait::after \{ animation-duration: 3\.2s; \}/);
+  assert.ok(less.includes(".rail i::after"), "the checkpoint stands still for who asked for less motion");
+  assert.doesNotMatch(page, /\.wn-dot[^{,]*::after/, "and the dot has no ring of its own");
   assert.doesNotMatch(page, /\.rail i\.on:last-child|\.wn-dot\.live/, "no ring, and no second rule for the dot");
 });
 
