@@ -12,10 +12,10 @@ index 843e7d2..7b743ee 100644
 +
  | `kind` | What they answered | Do |
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 3510595..c5a2b66 100644
+index 01b1732..0bb3b35 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -541,2 +541,23 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+@@ -516,2 +516,25 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
  :root { --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms; --t4: 600ms; }
 +/* One Send for a card: a stub at the right edge of its ticket, as the id is one at the left. It takes little of the width beside an
 +   agent's chat (34px at 640px, its word running down) and grows with the window up to the left stub's width; in a narrow one it lies under the card. */
@@ -38,8 +38,10 @@ index 3510595..c5a2b66 100644
 +/* pressed: Send shows a check, what was not chosen steps back, and the stub tears off */
 +ol.todo.todo > li:has(form.go) { overflow: clip; } form.go button.send { pointer-events: none; } form.go .plane { display: none; } form.go button.send .done { display: block; }
 +ol.todo.todo > li:has(form.go) .opts > button.opt[aria-pressed=false] { opacity: .35; }
++/* A card that waits in a terminal opens it from the same stub. It has no motion of its own, since the press puts another window before the page: it keeps its yellow while Orca is asked, and only a failure takes the colour away. */
++button.send.open:disabled { background: var(--clay); color: var(--on-solid); } button.send.open[data-fail] { color: var(--text-2); background: repeating-linear-gradient(-45deg, #ffffff10 0 4px, transparent 4px 8px) var(--idle-bg); }
  @media (prefers-reduced-motion: no-preference) {
-@@ -634,2 +655,9 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
+@@ -609,2 +632,9 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
  /* last, so that it holds against every rule above */
 +@media (prefers-reduced-motion: no-preference) {
 +  button.send { transition: background-color var(--t1), color var(--t1), box-shadow var(--t1); } button.send:active { transition-duration: 50ms; } button.send::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); }
@@ -49,7 +51,7 @@ index 3510595..c5a2b66 100644
 +}
 +@media (max-width: 460px) and (prefers-reduced-motion: no-preference) { form.go button.send { animation-name: s-drop; } @keyframes s-drop { 25% { transform: translateY(-2px); opacity: 1; } to { transform: translateY(100%); opacity: 0; } } }
  @media (prefers-reduced-motion: reduce) { .wn-dot::after, .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
-@@ -936,2 +964,30 @@ const shut = () => !!movedAt && performance.now() - movedAt < 1000;
+@@ -874,2 +904,33 @@ const shut = () => !!movedAt && performance.now() - movedAt < 1000;
  const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 +// The row they chose and have not sent, by the same key: its place, and what it answers (extra). A row that shows something else since then is chosen anew.
 +const PICK = {}, pickOf = a => PICK[a.key] && PICK[a.key].of === JSON.stringify(a.extra) ? PICK[a.key].k : -1;
@@ -63,6 +65,9 @@ index 3510595..c5a2b66 100644
 +// row come as they are drawn without this: here each says whether it is chosen, and Send leaves the field for the edge of the ticket.
 +const SEND_MS = 740; // how long the press of Send shows, from the press to the torn ticket
 +const PLANE = '<svg class="plane" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><svg class="done" aria-hidden="true" viewBox="0 0 24 24"><path pathLength="1" d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
++// The stub that opens a waiting worker's terminal: one word and a window that an arrow leaves. Its name and its tip say the rest.
++L10N.ko.openWord = "세션"; L10N.en.openWord = "Session"; L10N.ko.openFailWord = "실패"; L10N.en.openFailWord = "Failed";
++const openStub = attrs => `<button type="button" class="send open" ${attrs} title="${T.openSession}"><span class="face"><span>${T.openWord}</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/></svg></span></button>`;
 +function oneSend(act) {
 +  const a = act && ACTS[(/<form class="say" data-ans="(\d+)"/.exec(act.more) || [])[1]];
 +  if (!a) return;
@@ -80,20 +85,31 @@ index 3510595..c5a2b66 100644
 +  send.disabled = off; send.title = off ? T.ansPick : `${T.ansSend} (${SEND_KEY})`;
 +}
  const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
-@@ -1305,3 +1361,3 @@ function render() {
+@@ -1201,3 +1262,3 @@ function render() {
+     if (!focusAt() || !okId(id) || !S.workers.some(w => String(w.item) === id && w.tone !== "done" && String(w.path).startsWith("/"))) return how;
+-    return `${how} <button type="button" class="wn-open" data-focus="${id}" data-terminal="${esc(terminal)}" aria-label="${T.sessionOf(esc(terminal))}">${T.openSession}</button>`;
++    return how + openStub(`data-focus="${id}" data-terminal="${esc(terminal)}" aria-label="${T.sessionOf(esc(terminal))}"`);
+   };
+@@ -1242,3 +1303,3 @@ function render() {
      const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
 -    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] + (note.text ? `: ${note.text}` : "") } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
 +    const live = saidWith(kind, buttons, note || L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)));
      const sent = live || mine;
-@@ -1331,2 +1387,3 @@ function render() {
+@@ -1268,2 +1329,3 @@ function render() {
    ];
 +  for (const x of todo) oneSend(x.act);
    // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
-@@ -1835,2 +1892,3 @@ async function sendAnswer(n, body, label, el) {
+@@ -1783,3 +1845,4 @@ document.addEventListener("click", e => {
+     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
+-    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); });
++    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`);
++      if (b.matches && b.matches(".open")) { b.title = T.openFail; b.querySelector(".face > span").textContent = T.openFailWord; } });
+ });
+@@ -1800,2 +1863,3 @@ async function sendAnswer(n, body, label, el) {
    onItsWay(el);
 +  const from = performance.now();
    delete FAIL[a.key];
-@@ -1839,9 +1897,10 @@ async function sendAnswer(n, body, label, el) {
+@@ -1804,9 +1868,10 @@ async function sendAnswer(n, body, label, el) {
      const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
 -      // What stands in the field goes with a note's button; body itself keeps only what tells the pressed button from the field.
 -      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...(a.extra.kind === "note" && !body.kind && (DRAFT[a.key] || "").trim() ? { text: DRAFT[a.key].trim() } : {}), ...body }) });
@@ -107,12 +123,12 @@ index 3510595..c5a2b66 100644
    } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
 +  if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion()) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
-@@ -1852,3 +1911,3 @@ async function sendAnswer(n, body, label, el) {
+@@ -1817,3 +1882,3 @@ async function sendAnswer(n, body, label, el) {
      lastKey = ""; movedAt = Infinity;
 -    for (const b of app.querySelectorAll("button.opt")) b.disabled = true;
-+    for (const q of ["button.opt", "button.send"]) for (const b of app.querySelectorAll(q)) b.disabled = true;
++    for (const q of ["button.opt", "form.say button.send"]) for (const b of app.querySelectorAll(q)) b.disabled = true;
      // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
-@@ -1861,8 +1920,14 @@ async function sendAnswer(n, body, label, el) {
+@@ -1826,8 +1891,14 @@ async function sendAnswer(n, body, label, el) {
  // Not by a redraw, which would cut a text they began meanwhile.
 -function reopen() { if (!shut()) for (const b of app.querySelectorAll("button.opt:disabled")) b.disabled = false; }
 +function reopen() {
@@ -131,24 +147,24 @@ index 3510595..c5a2b66 100644
 +  if (pickOf(a) !== k) PICK[a.key] = { k, of: JSON.stringify(a.extra) }; else if (!(e.detail > 1)) delete PICK[a.key];
 +  showPick(b);
  });
-@@ -1872,4 +1937,4 @@ document.addEventListener("submit", e => {
+@@ -1837,4 +1908,4 @@ document.addEventListener("submit", e => {
    e.preventDefault();
 -  const text = form.elements.t.value.trim();
 -  if (text && !sending && !shut()) sendAnswer(Number(form.dataset.ans), { text }, text, form);
 +  const a = ACTS[form.dataset.ans], o = a && a.buttons[pickOf(a)], text = form.elements.t.value.trim();
 +  if ((o || text) && !sending && !shut()) sendAnswer(Number(form.dataset.ans), { ...(o ? o.body : {}), ...(text ? { text } : {}) }, [o && (o.name || o.label), text].filter(Boolean).join(" \u00b7 "), form);
  });
-@@ -1879,3 +1944,3 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
+@@ -1844,3 +1915,3 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
    lastInput = Date.now();
 -  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); }
 +  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); showPick(form); }
  });
-@@ -1959,3 +2024,3 @@ function onItsWay(e) {
+@@ -1924,3 +1995,3 @@ function onItsWay(e) {
    const li = sending.li = e.closest("li"); if (li) li.classList.add("busy");
 -  e.classList.add("go"); if (!("text" in sending.body)) e.disabled = true;
 +  e.classList.add("go");
  }
-@@ -1965,5 +2030,5 @@ function stillOnItsWay() {
+@@ -1930,5 +2001,5 @@ function stillOnItsWay() {
    if (!sending) return;
 -  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a, body } = sending, n = ACTS.findIndex(x => x.key === a.key), at = app.querySelector(`[data-ans="${n}"]`);
 +  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a } = sending, n = ACTS.findIndex(x => x.key === a.key), at = app.querySelector(`[data-ans="${n}"]`);
@@ -156,7 +172,7 @@ index 3510595..c5a2b66 100644
 -  if (at && same(ACTS[n].extra, a.extra)) onItsWay(app.querySelector("text" in body ? `form.say[data-ans="${n}"]` : `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => same(b.body, body))}"]`));
 +  if (at && same(ACTS[n].extra, a.extra)) onItsWay(app.querySelector(`form.say[data-ans="${n}"]`));
  }
-@@ -1986,5 +2051,8 @@ function fitSay() { for (const e of app.querySelectorAll("form.say textarea")) {
+@@ -1951,5 +2022,8 @@ function fitSay() { for (const e of app.querySelectorAll("form.say textarea")) {
  document.addEventListener("keydown", e => {
 -  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.matches || !e.target.matches("form.say textarea")) return;
 +  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.closest) return;

@@ -1,6 +1,6 @@
 "use strict";
-// The Canary experiment open-stub: "Open session" of a worker that waits in its terminal stands on the edge of the ticket, as Send
-// does. The dashboard's own script runs here in a stand-in window; the look was checked in a browser.
+// Part of the Canary experiment todo-send: "Open session" of a worker that waits in its terminal stands on the edge of the ticket, as
+// Send does. The dashboard's own script runs here in a stand-in window; the look was checked in a browser.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -68,8 +68,7 @@ test("the stub has no motion of its own, and Send's lock leaves it alone", () =>
   assert.ok(CANARY.includes('["button.opt", "form.say button.send"]'));
 });
 
-test("the experiment follows todo-send, whose stub it takes, and Stable keeps its button", () => {
-  const { features } = require("../tools/canary/profile.json");
-  assert.ok(features.indexOf("open-stub") > features.indexOf("todo-send"));
+test("it is part of todo-send, whose stub it takes, and Stable keeps its button", () => {
+  assert.match(fs.readFileSync(require("node:path").join(__dirname, "../tools/canary/todo-send.patch"), "utf8"), /openStub/);
   assert.doesNotMatch(page("."), /openStub|send open/);
 });
