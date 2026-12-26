@@ -119,14 +119,14 @@ test("a hub that does not answer is the first to-do: for how long and why, what 
 test("the mark and the count have a place for each worker the cap allows, filled for each occupied slot", async () => {
   const seen = async o => {
     const card = cardOf(await draw(o, session("working"))), n = piece => count(card, piece);
-    return [n('<circle class="nd'), n('<circle class="nd on"'), n('<path class="sg"'), n('<i class="on"></i>'), n("<i></i>"), (card.match(/<span>(Slots [^<]*)/) || [])[1]];
+    return [n('<circle class="nd'), n('<circle class="nd on"'), n('<circle class="ans"'), n('<i class="on"></i>'), n("<i></i>"), (card.match(/<span>(Slots [^<]*)/) || [])[1]];
   };
   assert.deepEqual(await seen({}), [5, 3, 3, 3, 2, "Slots 3/5"], "not the five rows below: one is a review, one rests");
   assert.deepEqual(await seen({ workerCap: 2 }), [2, 2, 2, 2, 0, "Slots 3/2"], "more at work than the cap");
   assert.deepEqual(await seen({ workerCap: undefined }), [3, 3, 3, 0, 0, undefined], "no cap: a place for each one at work");
   assert.match(cardOf(await draw({ lang: "ko" }, session("working"))), /<span>슬롯 3\/5<span class="load" aria-hidden="true">(<i class="on"><\/i>){3}(<i><\/i>){2}<\/span><\/span>/);
   const none = cardOf(await draw({ workerCap: undefined, workers: [] }, { ...session("waiting"), discovered: {} }));
-  assert.deepEqual([count(none, '<circle class="nd'), count(none, " on"), count(none, '<path class="sg"')], [1, 0, 0], "nobody at work and no cap: one empty place");
+  assert.deepEqual([count(none, '<circle class="nd'), count(none, " on"), count(none, '<circle class="ans"')], [1, 0, 0], "nobody at work and no cap: one empty place");
 });
 
 test("the foot holds what happened just now, its time apart, and which items occupy slots", async () => {
@@ -649,8 +649,10 @@ test("what state.js and live.js say is text on the card, the list and the summar
   const [list, sum] = [/<div class="wn tree[\s\S]*?<\/section>/, /<div class="tk sum">[\s\S]*?<div class="track"/].map(part => (page.match(part) || [""])[0]);
   assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 7, 2], "the rows' id, title, state, sentence, ext and command; the summary's line and time");
   const css = fs.readFileSync(PAGE, "utf8").match(/<style>([\s\S]*?)<\/style>/)[1], moves = css.match(/\n@media \(prefers-reduced-motion: no-preference\) \{\n[\s\S]*?\n\}\n/)[0];
-  for (const [state, name] of [["working .mk .sg", "mk-send 1.8s linear infinite"], ["waiting .mk .cr", "mk-breathe 5s ease-in-out infinite"], ["late .mk .cr", "mk-blink 1.6s"]]) assert.ok(moves.includes(`.s-${state} { `) && moves.includes(`animation: ${name}`), name);
-  assert.doesNotMatch(css.replace(moves, ""), /mk-(send|breathe|blink)|\.(opens|tk|hb|mk|tree|wn-(?!dot)[a-z]+)[^{}\n]*\{[^}]*(transition|animation)/, "only in the block for who did not");
+  // The HUB sends a wave, each filled place answers as it arrives, and the HUB takes the answers in; waiting, it breathes; late, it blinks and the answers knock.
+  for (const [state, name] of [["working .mk .wv", "mk-wave 2.8s"], ["working .mk .nd.on", "mk-hit 2.8s linear infinite"], ["working .mk .ans", "mk-answer 2.8s linear infinite"], ["working .mk:has(.ans) .cr", "mk-take 2.8s linear infinite"], ["working .mk .turn", "mk-turn 22s linear infinite"],
+    ["waiting .mk .cr", "mk-breathe 5s ease-in-out infinite"], ["late .mk .cr", "mk-blink 1.6s"], ["late .mk .ans", "mk-knock 2.6s"]]) assert.ok(moves.includes(`.s-${state} { `) && moves.includes(`animation: ${name}`), name);
+  assert.doesNotMatch(css.replace(moves, ""), /mk-(wave|hit|answer|take|turn|busy|knock|breathe|blink)|\.(opens|tk|hb|mk|tree|wn-(?!dot)[a-z]+)[^{}\n]*\{[^}]*(transition|animation)/, "only in the block for who did not");
 });
 
 test("dashboard.md says what the card, the list and the header show and that the hub writes nothing for it, and SKILL.md where waiting messages show", () => {
