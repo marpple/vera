@@ -35,7 +35,7 @@ Run this skill's copy, never `<hub>/diffhash.cjs`: workers write in the hub fold
 
 ## After a rebase
 
-A rebase that resolved a conflict changes the hash, and most often a few lines of the item: a line two pull requests added to one list, a number the base took first. The round after it reviews what the worker made of the conflict, not the whole item again. Before you write the brief of a round whose "Since the last review" names a rebase, run:
+A rebase that resolved a conflict changes the hash, and most often a few lines of the item: a line two pull requests added to one list, a number the base took first. The round after it reviews what the worker made of the conflict, not the whole item again. Before you start a round whose brief names a rebase under "Since the last review", run:
 
 ```bash
 node <this skill's folder>/scripts/rebasedelta.cjs <dir> origin/<base> <head> <the previous round's head> <reviewedDiff>
@@ -43,8 +43,10 @@ node <this skill's folder>/scripts/rebasedelta.cjs <dir> origin/<base> <head> <t
 
 `<dir>`, `origin/<base>` and `<head>` are the three you gave `diffhash.cjs` for this round; the previous round's head is the one the brief names. The script finds the commit that head sat on by the hash itself, the one from which it gives `reviewedDiff`. It has git carry that patch onto the commit the head sits on now (`git merge-tree`: the merge a rebase makes, with conflict markers where git cannot merge), and lists where the head is not that result, where git carried a change over among other lines than it passed with, and which changes of the patch its result does not hold. An item without a `reviewedDiff` passed no round: do not run it.
 
-- A first line that names a tree, then `changed`, `carried` and `dropped` lines: put every line into the brief's slot for them, as printed, and log the first one.
+- A first line that names a tree, then `changed`, `carried` and `dropped` lines: put every line into the brief's slot for them, as printed.
 - `cannot compare:` (exit 2): leave the slot out, and the reviewer reads the whole diff, as it does without this script. The script says so when that head did not pass with `reviewedDiff` (the round before ended in CHANGES), when no rebase came between, when the head is git's own result throughout, with every change among the lines it passed with, when more parts differ than a brief carries, when that head is gone from the clone, and when git is older than 2.40.
+
+The `log` line of the edit that starts the round ("When") says what the script answered, which nothing else in the hub folder keeps: the number of parts its first line names ("N1 review round 2 reads 3 parts after the rebase"), or its reason for none ("N1 review round 2 reads the whole diff: no rebase came between").
 
 Run it again for a round you start again, and never write or shorten a list yourself: a part that is not in the list is a part no reviewer reads.
 

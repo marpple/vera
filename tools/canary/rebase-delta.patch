@@ -1,12 +1,12 @@
 diff --git a/skills/hub/references/review.md b/skills/hub/references/review.md
-index 15f4c8c..4393a65 100644
+index 15f4c8c..d91a350 100644
 --- a/skills/hub/references/review.md
 +++ b/skills/hub/references/review.md
-@@ -35,2 +35,17 @@ Run this skill's copy, never `<hub>/diffhash.cjs`: workers write in the hub fold
+@@ -35,2 +35,19 @@ Run this skill's copy, never `<hub>/diffhash.cjs`: workers write in the hub fold
  
 +## After a rebase
 +
-+A rebase that resolved a conflict changes the hash, and most often a few lines of the item: a line two pull requests added to one list, a number the base took first. The round after it reviews what the worker made of the conflict, not the whole item again. Before you write the brief of a round whose "Since the last review" names a rebase, run:
++A rebase that resolved a conflict changes the hash, and most often a few lines of the item: a line two pull requests added to one list, a number the base took first. The round after it reviews what the worker made of the conflict, not the whole item again. Before you start a round whose brief names a rebase under "Since the last review", run:
 +
 +```bash
 +node <this skill's folder>/scripts/rebasedelta.cjs <dir> origin/<base> <head> <the previous round's head> <reviewedDiff>
@@ -14,13 +14,15 @@ index 15f4c8c..4393a65 100644
 +
 +`<dir>`, `origin/<base>` and `<head>` are the three you gave `diffhash.cjs` for this round; the previous round's head is the one the brief names. The script finds the commit that head sat on by the hash itself, the one from which it gives `reviewedDiff`. It has git carry that patch onto the commit the head sits on now (`git merge-tree`: the merge a rebase makes, with conflict markers where git cannot merge), and lists where the head is not that result, where git carried a change over among other lines than it passed with, and which changes of the patch its result does not hold. An item without a `reviewedDiff` passed no round: do not run it.
 +
-+- A first line that names a tree, then `changed`, `carried` and `dropped` lines: put every line into the brief's slot for them, as printed, and log the first one.
++- A first line that names a tree, then `changed`, `carried` and `dropped` lines: put every line into the brief's slot for them, as printed.
 +- `cannot compare:` (exit 2): leave the slot out, and the reviewer reads the whole diff, as it does without this script. The script says so when that head did not pass with `reviewedDiff` (the round before ended in CHANGES), when no rebase came between, when the head is git's own result throughout, with every change among the lines it passed with, when more parts differ than a brief carries, when that head is gone from the clone, and when git is older than 2.40.
++
++The `log` line of the edit that starts the round ("When") says what the script answered, which nothing else in the hub folder keeps: the number of parts its first line names ("N1 review round 2 reads 3 parts after the rebase"), or its reason for none ("N1 review round 2 reads the whole diff: no rebase came between").
 +
 +Run it again for a round you start again, and never write or shorten a list yourself: a part that is not in the list is a part no reviewer reads.
 +
  ## Who
-@@ -47,2 +62,3 @@ Read `git -C <path> diff origin/<base>...HEAD`, the changed files in that worktr
+@@ -47,2 +64,3 @@ Read `git -C <path> diff origin/<base>...HEAD`, the changed files in that worktr
  <Round 2 or later: previous blocking findings: the `[blocking]` lines of <hub>/reviews/<id>-r<the previous review round>.md<, except the ones the hub set aside: <their places>>. Since the last review: <the worker's "finding → commit" lines, and its reason for each finding it answered without a change | the developer's change request <list> | a rebase that resolved conflicts in <files>>. The previous round reviewed head <the `head` of the previous review round in the walkthrough's `review`, in the previous walkthrough round's file when this round's file is new>: review as reviewer.md, "A later round", says.>
 +<After a rebase, when `rebasedelta.cjs` printed a list ("After a rebase"): Since the patch that round passed, these parts are the ones to read, and no other: <every line it printed>. So read these parts as reviewer.md, "A later round", says for each kind, and what it names for them, in place of the whole diff and the changed files.>
  <After the developer's approval: The developer approved walkthrough round <k>. Since then: <the new round's `changes`>.>
