@@ -470,6 +470,8 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .nw li:hover, .nw li:has(.nw-t:focus-visible) { background: var(--idle-bg); } .nw li:active { background: var(--line); } .nw li:is(:hover, :has(.nw-t:focus-visible)) .nw-s { background: var(--line); } .nw .nw-t::after { content: ""; position: absolute; inset: 0; } .nw .nw-t:focus-visible { outline: none; } .nw .nw-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
 .nw small { display: block; font-size: 13px; } .nw a { color: inherit; text-decoration: none; } .nw .nw-c { position: relative; z-index: 1; padding: 3px 0; } .nw .nw-c:hover { color: var(--text); }
 .nw .nw-t { color: var(--text); font-size: 15px; font-weight: 600; } .nw .nw-t:visited { color: var(--text-3); }
+/* a story that was not read carries a dot under its source, and one that was read is quiet */
+.nw-u { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--clay); } .nw li.read .nw-s { color: var(--text-3); } .nw li.read .nw-t { color: var(--text-3); font-weight: 500; }
 .nw-f { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; margin-top: 2px; padding-left: 2px; font-size: 12px; }
 @media (max-width: 460px) { .nw li > div { padding: 8px 12px; } .none:has([data-run]) > div { padding: 10px 12px; } .none:has([data-run]) b { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .art .orbit { animation: none; } }
@@ -672,12 +674,16 @@ let lastBeat = "";
 // Something to read while there is no to-do, under the ticket that says the hub works on: five stories in each of three lists of
 // Hacker News, and on a Korean page the five newest of GeekNews, with links to its popular and weekly pages. sync.cjs fetches them into reading.js when this page asks (POST /reading), and it asks only while the ticket is
 // empty and the page is on the screen. live.js `reading` says that the sync offers it (VERA_READING=0 turns it off).
+// A story whose title was opened is read: the page tells the sync its number (POST /reading with `read`), which keeps it for every hub of
+// this user, and reading.js names the read ones (`seen`). The unread stories stand first, so a read one gives its place to the next:
+// not under the pointer, but once the page was left for the story, or was drawn from a newer reading.js after another page's mark.
 const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_KEY = "vera-reading-hidden";
 const RUN_ART = `<circle cx="32" cy="32" r="8"/><g class="orbit"><circle cx="32" cy="32" r="22"/><circle class="hi" cx="32" cy="10" r="4.5"/><circle class="hi" cx="51" cy="43" r="4.5"/><circle class="hi" cx="13" cy="43" r="4.5"/></g>`;
 const READ = {
-  ko: { runs: "허브가 스스로 진행하고 있습니다", runsHow: "지금 하실 일은 없습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: ids => `${ids} 진행 중`, h: "기다리는 동안 읽을거리", from: "geeknews", site: "GeekNews", code: "GN", lists: { new: "새 글" }, more: [["인기", "https://news.hada.io/", "GeekNews 인기 글"], ["이번 주", "https://news.hada.io/weekly", "GeekNews Weekly, 매주 월요일에 나오는 주간 모음"]], at: x => `${x} 받음`, hide: "숨기기", show: "읽을거리 보기" },
-  en: { runs: "The hub is working on its own", runsHow: "You have nothing to do now. When it needs a decision or an approval, it asks you right here.", under: ids => `${ids} under way`, h: "Something to read while you wait", from: "hn", site: "Hacker News", code: "HN", lists: { top: "Top", new: "New", best: "This week" }, more: [], points: n => `${n} points`, talk: n => `${n} comments`, at: x => `Fetched ${x}`, hide: "Hide", show: "Show something to read" } };
+  ko: { runs: "허브가 스스로 진행하고 있습니다", runsHow: "지금 하실 일은 없습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: ids => `${ids} 진행 중`, h: "기다리는 동안 읽을거리", from: "geeknews", site: "GeekNews", code: "GN", unread: "안 읽음", lists: { new: "새 글" }, more: [["인기", "https://news.hada.io/", "GeekNews 인기 글"], ["이번 주", "https://news.hada.io/weekly", "GeekNews Weekly, 매주 월요일에 나오는 주간 모음"]], at: x => `${x} 받음`, hide: "숨기기", show: "읽을거리 보기" },
+  en: { runs: "The hub is working on its own", runsHow: "You have nothing to do now. When it needs a decision or an approval, it asks you right here.", under: ids => `${ids} under way`, h: "Something to read while you wait", from: "hn", site: "Hacker News", code: "HN", unread: "Unread", lists: { top: "Top", new: "New", best: "This week" }, more: [], points: n => `${n} points`, talk: n => `${n} comments`, at: x => `Fetched ${x}`, hide: "Hide", show: "Show something to read" } };
 let NEWS = null, readTab = "top", readSrc = "", readIdle = false, readShown = false, readGuard = 0, readAsked = 0, readHide = null;
+const readMine = new Set(), readHeld = new Set(); // the stories opened on this page, and those of them that keep their place until the page is left
 const readHidden = () => { if (readHide === null) try { readHide = localStorage.getItem(READ_KEY) === "1"; } catch { readHide = false; } return readHide; };
 // The lists of this page's own source: a file from another one, such as that of the version before, counts as none.
 const readLists = R => L && L.reading && !liveMissing && NEWS && NEWS.from === R.from && NEWS.lists && Object.keys(R.lists).every(k => Array.isArray(NEWS.lists[k])) ? NEWS.lists : null;
@@ -688,14 +694,18 @@ function reading(R) {
   // The sources of the list: one today. A second one gets a chip in the head, and the list shows the chosen one's stories.
   const srcs = [{ id: R.from, name: R.site, code: R.code }], src = srcs.find(s => s.id === readSrc) || srcs[0];
   const chips = srcs.length > 1 ? `<span class="nw-src">${srcs.map(s => `<button type="button" data-read="src:${s.id}" aria-pressed="${s === src}">${s.name}</button>`).join("")}</span>` : "";
-  const keys = Object.keys(R.lists), tab = keys.includes(readTab) ? readTab : keys[0], stub = `<span class="nw-s">${src.code}</span>`;
+  const keys = Object.keys(R.lists), tab = keys.includes(readTab) ? readTab : keys[0];
   const out = (href, cls, text, tip) => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${tip ? ` title="${esc(tip)}"` : ""}>${text}</a>`;
-  const rows = lists[tab].slice(0, 5).map(s => {
-    const id = encodeURIComponent(s.id), talk = `https://news.ycombinator.com/item?id=${id}`;
-    if (R.from === "geeknews") return `<li>${stub}<div>${out(`https://news.hada.io/topic?id=${id}`, "nw-t", esc(s.title))}<small>${ago(s.at)}</small></div></li>`;
+  // The unread ones first, in the order of the list, then those that were read. One opened here stays where it is while the page is looked at.
+  const seen = new Set(Array.isArray(NEWS.seen) ? NEWS.seen.map(String) : []), isRead = s => seen.has(s.id) || readMine.has(s.id), sunk = s => isRead(s) && !readHeld.has(s.id);
+  const rows = [...lists[tab].filter(s => !sunk(s)), ...lists[tab].filter(sunk)].slice(0, 5).map(s => {
+    const id = encodeURIComponent(s.id), talk = `https://news.ycombinator.com/item?id=${id}`, was = isRead(s);
+    const li = `<li${was ? ' class="read"' : ""}><span class="nw-s">${src.code}${was ? "" : `<i class="nw-u" role="img" aria-label="${R.unread}"></i>`}</span>`, mark = /^\d{1,12}$/.test(s.id) ? ` data-story="${s.id}"` : "";
+    const title = href => `<a class="nw-t" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${mark}>${esc(s.title)}</a>`;
+    if (R.from === "geeknews") return `${li}<div>${title(`https://news.hada.io/topic?id=${id}`)}<small>${ago(s.at)}</small></div></li>`;
     const url = /^https?:\/\//i.test(s.url) ? s.url : talk;
     let site = ""; try { site = new URL(url).hostname.replace(/^www\./, ""); } catch {}
-    return `<li>${stub}<div>${out(url, "nw-t", esc(s.title))}<small>${esc(site)} · ${R.points(esc(s.points))} · ${out(talk, "nw-c", R.talk(esc(s.comments)))}</small></div></li>`;
+    return `${li}<div>${title(url)}<small>${esc(site)} · ${R.points(esc(s.points))} · ${out(talk, "nw-c", R.talk(esc(s.comments)))}</small></div></li>`;
   }).join("");
   const tabs = keys.length > 1 ? keys.map(k => `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${R.lists[k]}</button>`).join("") : `<b>${R.lists[tab]}</b>`;
   return `<div class="nw"><div class="nw-h"><b>${R.h}</b>${chips}<span class="nw-tabs">${tabs}${R.more.map(([text, href, tip]) => out(href, "nw-m", `${text} ↗`, tip)).join("")}</span></div><ol>${rows}</ol>`
@@ -711,10 +721,22 @@ async function readNews() {
   readAsked = Date.now();
   try { await fetch(`http://127.0.0.1:${f.port}/reading`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(5000), body: JSON.stringify({ token: f.token }) }); } catch {}
 }
+// A story's title was opened: the link goes on, the row turns quiet where it stands, and the sync learns the story's number.
+function readStory(id) {
+  if (!/^\d{1,12}$/.test(id) || readMine.has(id)) return;
+  readMine.add(id); readHeld.add(id);
+  setTimeout(render, 0); // after the press, so the link it follows is still in the page
+  const f = answerAt();
+  if (f) fetch(`http://127.0.0.1:${f.port}/reading`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(5000), body: JSON.stringify({ token: f.token, read: id }) }).catch(() => {});
+}
+// The page was left, for the story or for anything else: what was read gives its place to the next when the page is seen again.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible" && readHeld.size) { readHeld.clear(); if (readIdle) render(); } });
+document.addEventListener("auxclick", e => { const a = e.button === 1 && e.target && e.target.closest && Date.now() >= readGuard ? e.target.closest("a[data-story]") : null; if (a) readStory(a.dataset.story); }, true);
 document.addEventListener("click", e => {
   const at = e.target && e.target.closest ? e.target : null;
   if (at && Date.now() < readGuard && at.closest("#requests")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-  const b = at && at.closest("button[data-read]"), to = b && b.dataset.read;
+  const story = at && at.closest("a[data-story]"), b = at && at.closest("button[data-read]"), to = b && b.dataset.read;
+  if (story) return readStory(story.dataset.story);
   if (!to) return;
   if (to.startsWith("src:")) readSrc = to.slice(4);
   else if (to !== "hide" && to !== "show") readTab = to;
