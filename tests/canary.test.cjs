@@ -85,7 +85,7 @@ both("the dashboard's header is one ticket, and a bar of one line takes over onc
   const html = await drawPage(quiet({ project: "Billing", title: "Billing · Refunds", decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, stateAt: at, workers: {}, prs: {} });
   const [ticket, bar] = [html.slice(0, html.indexOf('<div class="mini">')), html.slice(html.indexOf('<div class="mini">'), html.indexOf('id="requests"'))];
   // The run's three figures stand on the stub, and the project is not said twice.
-  assert.match(ticket, /<div class="figs"><b class="pct" aria-hidden="true">62%<\/b><div><span>Steps <b>10<i>\/16<\/i><\/b><\/span><span>Merged <b>1<i>\/2<\/i><\/b><\/span><\/div><\/div>/);
+  assert.match(ticket, /<div class="figs"><b class="pct" aria-hidden="true">62%<\/b><div>(?:<div class="bot [^>]*>.*?<b class="bx"><\/b><\/div>)?<span>Steps <b>10<i>\/16<\/i><\/b><\/span><span>Merged <b>1<i>\/2<\/i><\/b><\/span><\/div><\/div>/);
   assert.match(ticket, /<div class="identity"><b>Billing<\/b>Refunds<\/div><div class="facts"><span title="Autonomy"><svg [^>]*>.*?<\/svg>Autonomy <b>low<\/b><\/span><\/div><a class="next" href="#requests"><span>Q1 · /);
   assert.match(bar, /<b class="pct">62%<\/b><span class="name" title="Billing · Refunds"><small>Billing<\/small><span>Refunds<\/span><\/span><span class="sync">.*<a class="todo" href="#requests">To do 1 ↘<\/a>/);
   // Only a separator after the project's name makes it a prefix.
@@ -106,8 +106,9 @@ both("the dashboard's header is one ticket, and a bar of one line takes over onc
   // The redraw gives the keyboard's focus back, to a button and to a link.
   // (the next test shows it)
   assert.match(page, /html \{ scroll-padding-top: 72px; \}/);
-  // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it.
-  const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line)).join("\n");
+  // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it. In Canary the experiment hub-bot shortens the lines beside the stub
+  // in place of wrapping them, so that the stub keeps its height: its two rules are its own (tests/canary-hub-bot.test.cjs), and the title still wraps.
+  const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line) && !/^\.about \.(pulse, \.about \.sync|next span)/.test(line)).join("\n");
   assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
 });
 
