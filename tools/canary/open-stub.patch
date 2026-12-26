@@ -1,0 +1,31 @@
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 06e12ae..811ed74 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -627,2 +627,4 @@ ol.todo.todo > li:has(form.go) { overflow: clip; } form.go button.send { pointer
+ ol.todo.todo > li:has(form.go) .opts > button.opt[aria-pressed=false] { opacity: .35; }
++/* A card that waits in a terminal opens it from the same stub. It has no motion of its own, since the press puts another window before the page: it keeps its yellow while Orca is asked, and only a failure takes the colour away. */
++button.send.open:disabled { background: var(--clay); color: var(--on-solid); } button.send.open[data-fail] { color: var(--text-2); background: repeating-linear-gradient(-45deg, #ffffff10 0 4px, transparent 4px 8px) var(--idle-bg); }
+ @media (prefers-reduced-motion: no-preference) {
+@@ -1092,2 +1094,5 @@ const SEND_MS = 740; // how long the press of Send shows, from the press to the
+ const PLANE = '<svg class="plane" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><svg class="done" aria-hidden="true" viewBox="0 0 24 24"><path pathLength="1" d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
++// The stub that opens a waiting worker's terminal: one word and a window that an arrow leaves. Its name and its tip say the rest.
++L10N.ko.openWord = "세션"; L10N.en.openWord = "Session"; L10N.ko.openFailWord = "실패"; L10N.en.openFailWord = "Failed";
++const openStub = attrs => `<button type="button" class="send open" ${attrs} title="${T.openSession}"><span class="face"><span>${T.openWord}</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/></svg></span></button>`;
+ function oneSend(act) {
+@@ -1436,3 +1441,3 @@ function render() {
+     if (!focusAt() || !okId(id) || !S.workers.some(w => String(w.item) === id && w.tone !== "done" && String(w.path).startsWith("/"))) return how;
+-    return `${how} <button type="button" class="wn-open" data-focus="${id}" data-terminal="${esc(terminal)}" aria-label="${T.sessionOf(esc(terminal))}">${T.openSession}</button>`;
++    return how + openStub(`data-focus="${id}" data-terminal="${esc(terminal)}" aria-label="${T.sessionOf(esc(terminal))}"`);
+   };
+@@ -2110,3 +2115,4 @@ document.addEventListener("click", e => {
+     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
+-    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`); });
++    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`);
++      if (b.matches && b.matches(".open")) { b.title = T.openFail; b.querySelector(".face > span").textContent = T.openFailWord; } });
+ });
+@@ -2146,3 +2152,3 @@ async function sendAnswer(n, body, label, el) {
+     lastKey = ""; movedAt = Infinity;
+-    for (const q of ["button.opt", "button.send"]) for (const b of app.querySelectorAll(q)) b.disabled = true;
++    for (const q of ["button.opt", "form.say button.send"]) for (const b of app.querySelectorAll(q)) b.disabled = true;
+     // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.

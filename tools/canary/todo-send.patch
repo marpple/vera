@@ -21,15 +21,15 @@ index 3510595..c5a2b66 100644
 +   agent's chat (34px at 640px, its word running down) and grows with the window up to the left stub's width; in a narrow one it lies under the card. */
 +:root { --send: clamp(34px, 34px + (100vw - 640px) * .146, 72px); }
 +ol.todo.todo > li:has(button.send) .request-body { padding-right: calc(var(--send) + 12px); } ol.todo.todo form.say { position: static; } ol.todo.todo > li:nth-child(n) form.say textarea { padding-right: 12px; }
-+button.send { position: absolute; top: 0; right: 0; bottom: 0; width: var(--send); padding: 0; border: 0; border-left: 2px dashed var(--bg); border-radius: 0; background: var(--clay); color: var(--on-solid); font: 800 14px/1.2 var(--sans); cursor: pointer; }
++button.send { position: absolute; top: 0; right: 0; bottom: 0; width: var(--send); padding: 0; border: 0; border-radius: 0; background: var(--clay); color: var(--on-solid); font: 800 14px/1.2 var(--sans); cursor: pointer; }
 +button.send .face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; } button.send .face > span { writing-mode: vertical-rl; letter-spacing: .05em; } :lang(ko) button.send .face > span { text-orientation: upright; letter-spacing: 0; }
 +button.send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } button.send .done, button.send kbd { display: none; }
 +button.send:disabled { cursor: not-allowed; color: var(--text-3); background: repeating-linear-gradient(-45deg, #ffffff10 0 4px, transparent 4px 8px) var(--idle-bg); } button.send:focus-visible { outline: 3px solid var(--on-solid); outline-offset: -6px; }
-+/* under the pointer the stub itself answers, and what stands in it keeps still: a lighter yellow, with a dark edge at the tear line; pressed, it sinks */
-+button.send:enabled:hover { background: #ffef8a; box-shadow: inset 4px 0 0 var(--on-solid); } button.send:enabled:active { background: #e0c200; box-shadow: inset 4px 0 0 var(--on-solid), inset 0 6px 14px #0007; }
++/* under the pointer the stub itself answers, and what stands in it keeps still: a lighter yellow over its whole width, and two corners as on a stub that opens a session; pressed, it sinks */
++button.send:enabled:hover { background: #ffef8a; } button.send:enabled:active { background: #e0c200; box-shadow: inset 0 6px 14px #0007; } button.send::after { content: ""; position: absolute; inset: 6px; --c: linear-gradient(currentColor 0 0) no-repeat; background: var(--c) left bottom / 9px 2px, var(--c) left bottom / 2px 9px, var(--c) right top / 9px 2px, var(--c) right top / 2px 9px; opacity: 0; transform: scale(.8); pointer-events: none; } button.send:enabled:hover::after { opacity: 1; transform: none; }
 +@media (min-width: 901px) { button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; } button.send svg { width: 22px; height: 22px; } button.send:enabled kbd { display: block; font: 700 11px/1 var(--sans); opacity: .7; } }
 +@media (max-width: 460px) {
-+  ol.todo.todo > li:has(button.send) .request-body { padding-right: var(--pad); padding-bottom: 56px; } button.send { top: auto; left: var(--col); width: auto; height: 44px; border-left: 0; border-top: 2px dashed var(--bg); }
++  ol.todo.todo > li:has(button.send) .request-body { padding-right: var(--pad); padding-bottom: 56px; } button.send { top: auto; left: var(--col); width: auto; height: 44px; }
 +  button.send .face { flex-direction: row; } button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; }
 +}
 +/* the chosen row takes a tint and an edge of the colour its letter has, and the letter is filled, as under the pointer: green approves, red says not yet, and yellow is every other choice */
@@ -42,7 +42,7 @@ index 3510595..c5a2b66 100644
 @@ -634,2 +655,9 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
  /* last, so that it holds against every rule above */
 +@media (prefers-reduced-motion: no-preference) {
-+  button.send { transition: background-color var(--t1), color var(--t1), box-shadow var(--t1); } button.send:active { transition-duration: 50ms; }
++  button.send { transition: background-color var(--t1), color var(--t1), box-shadow var(--t1); } button.send:active { transition-duration: 50ms; } button.send::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); }
 +  button.send.woke { animation: s-fill 300ms var(--ease); } @keyframes s-fill { from { background: linear-gradient(var(--clay), var(--clay)) right / 0 100% no-repeat var(--idle-bg); } to { background: linear-gradient(var(--clay), var(--clay)) right / 100% 100% no-repeat var(--idle-bg); } }
 +  form.go button.send .done path { stroke-dasharray: 1; animation: s-draw 240ms var(--ease) 90ms backwards; } @keyframes s-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 +  form.go button.send { animation: s-tear 340ms cubic-bezier(.5, 0, .9, .5) 390ms forwards; } @keyframes s-tear { 25% { transform: translateX(-2px); opacity: 1; } to { transform: translateX(100%) rotate(2deg); opacity: 0; } }
