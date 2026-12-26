@@ -1504,6 +1504,8 @@ function answerRequest(req, res) {
         if (b.ref === "high" && b.confirm !== true) return end(400, { why: "old" });
         a.from = b.from;
       }
+      // One Send for a card: the words in its field go with the row they chose, an approval included. The hub reads them before it acts (walkthrough.md).
+      if (text && ["decision", "walk", "merge", "need"].includes(a.kind)) a.text = text;
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
       const tmp = path.join(ANSWERS, a.id);
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });

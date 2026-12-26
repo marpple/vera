@@ -1,0 +1,176 @@
+diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
+index 843e7d2..7b743ee 100644
+--- a/skills/hub/references/walkthrough.md
++++ b/skills/hub/references/walkthrough.md
+@@ -120,2 +120,8 @@ While the sync runs, each to-do row of the dashboard carries its answer: a butto
+ 
++On the dashboard a press on a row only chooses it. **Send**, one for each card, is the click that answers: it sends the row they chose, the words in the field, or both as one answer. So an `option`, an `explain`, a `walk`, a `merge` and a `need` can carry a `text` beside what the table says. Read it before you act:
++
++- **Beside an approval** (`walk`, `merge`, `need`, or the `option` of `PLAN` and `CODE-<item-id>`): when the words object, ask for a change, ask to wait, or set a condition that is not met, the answer is no approval, on any row and whatever the table says. Start nothing it would set off, take the words as the same words in the chat about that to-do (words that ask to wait set the item's `hold`), say in the chat that you did not take it as the approval and why, and ask again. In doubt it does not count. Otherwise the approval counts: act on it, and answer a question or note a remark in the chat. For an approval that is also open in Plannotator, words that keep it from counting are the chat message that beats Approve ([approvals.md](approvals.md)).
++- **Beside another `option`**: the option is the answer, and the words say how or why. Put both into the decision's `answer`. When they contradict the option, ask which one holds and leave the decision open.
++- **Beside `explain`**: explain, and answer what the words ask.
++
+ | `kind` | What they answered | Do |
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 60d779a..51bf0f9 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -541,2 +541,20 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+ :root { --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms; --t4: 600ms; }
++/* One Send for a card: a stub at the right edge of its ticket, as the id is one at the left. It takes little of the width beside an
++   agent's chat (34px at 640px, its word running down) and grows with the window up to the left stub's width; in a narrow one it lies under the card. */
++:root { --send: clamp(34px, 34px + (100vw - 640px) * .146, 72px); }
++ol.todo.todo > li:has(button.send) .request-body { padding-right: calc(var(--send) + 12px); } ol.todo.todo form.say { position: static; } ol.todo.todo > li:nth-child(n) form.say textarea { padding-right: 12px; }
++button.send { position: absolute; top: 0; right: 0; bottom: 0; width: var(--send); padding: 0; border: 0; border-left: 2px dashed var(--bg); border-radius: 0; background: var(--clay); color: var(--on-solid); font: 800 14px/1.2 var(--sans); cursor: pointer; }
++button.send .face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; } button.send .face > span { writing-mode: vertical-rl; letter-spacing: .05em; } :lang(ko) button.send .face > span { text-orientation: upright; letter-spacing: 0; }
++button.send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } button.send .done, button.send kbd { display: none; }
++button.send:disabled { cursor: not-allowed; color: var(--text-3); background: repeating-linear-gradient(-45deg, #ffffff10 0 4px, transparent 4px 8px) var(--idle-bg); } button.send:focus-visible { outline: 3px solid var(--on-solid); outline-offset: -6px; }
++@media (min-width: 901px) { button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; } button.send svg { width: 22px; height: 22px; } button.send:enabled kbd { display: block; font: 700 11px/1 var(--sans); opacity: .7; } }
++@media (max-width: 460px) {
++  ol.todo.todo > li:has(button.send) .request-body { padding-right: var(--pad); padding-bottom: 56px; } button.send { top: auto; left: var(--col); width: auto; height: 44px; border-left: 0; border-top: 2px dashed var(--bg); }
++  button.send .face { flex-direction: row; } button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; }
++}
++/* the chosen row is paper, and dark on it what was light */
++ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true] { background: var(--text); color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true]::before { border: 1px solid var(--on-solid); background: var(--on-solid); color: var(--text); } ol.todo.todo .opts > button.opt[aria-pressed=true] .tag { color: inherit; }
++/* pressed: Send shows a check, what was not chosen steps back, and the stub tears off */
++ol.todo.todo > li:has(form.go) { overflow: clip; } form.go button.send { pointer-events: none; } form.go .plane { display: none; } form.go button.send .done { display: block; }
++ol.todo.todo > li:has(form.go) .opts > button.opt[aria-pressed=false] { opacity: .35; }
+ @media (prefers-reduced-motion: no-preference) {
+@@ -634,2 +652,10 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
+ /* last, so that it holds against every rule above */
++@media (prefers-reduced-motion: no-preference) {
++  button.send { transition: color var(--t1), box-shadow 90ms; } button.send .face { transition: transform 90ms; } button.send .plane { transition: transform var(--t1); } button.send:enabled:hover .plane { transform: translate(2px, -2px); }
++  button.send:enabled:active { box-shadow: inset 0 0 0 100px #0000001f, inset 3px 0 0 #0005; } button.send:enabled:active .face { transform: scale(.86); }
++  button.send.woke .plane { animation: s-up 520ms var(--ease); } @keyframes s-up { from { transform: translateY(10px); opacity: 0; } }
++  form.go button.send .done path { stroke-dasharray: 1; animation: s-draw 240ms var(--ease) 90ms backwards; } @keyframes s-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
++  form.go button.send { animation: s-tear 340ms cubic-bezier(.5, 0, .9, .5) 390ms forwards; } @keyframes s-tear { 25% { transform: translateX(-2px); opacity: 1; } to { transform: translateX(100%) rotate(2deg); opacity: 0; } }
++}
++@media (max-width: 460px) and (prefers-reduced-motion: no-preference) { form.go button.send { animation-name: s-drop; } @keyframes s-drop { 25% { transform: translateY(-2px); opacity: 1; } to { transform: translateY(100%); opacity: 0; } } }
+ @media (prefers-reduced-motion: reduce) { .wn-dot::after, .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
+@@ -936,2 +962,30 @@ const shut = () => !!movedAt && performance.now() - movedAt < 1000;
+ const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
++// The row they chose and have not sent, by the same key: its place, and what it answers (extra). A row that shows something else since then is chosen anew.
++const PICK = {}, pickOf = a => PICK[a.key] && PICK[a.key].of === JSON.stringify(a.extra) ? PICK[a.key].k : -1;
++L10N.ko.ansPick = "답을 고르거나 적으면 보낼 수 있습니다"; L10N.en.ansPick = "Choose or write an answer to send";
++// An answer that is out, with the words that went with a choice: the row shows both. A choice without words shows as it did.
++const saidWith = (kind, buttons, a) => {
++  const o = a && (a.explain ? T.ansExplain || T.ansAsk : a.kind === "note" ? a.option === "no" && T.ansNo[kind] : a.kind === "decision" ? a.option : buttons[0] && buttons[0].label);
++  return o && (a.text || a.kind === "note") ? { ...a, explain: false, option: [(buttons.find(b => b.label === o) || {}).name || o, a.text].filter(Boolean).join(" \u00b7 ") } : a;
++};
++// A press on a row chooses it, and the one Send of the card sends the choice, the words in the field, or both. The controls of a
++// row come as they are drawn without this: here each says whether it is chosen, and Send leaves the field for the edge of the ticket.
++const SEND_MS = 740; // how long the press of Send shows, from the press to the torn ticket
++const PLANE = '<svg class="plane" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><svg class="done" aria-hidden="true" viewBox="0 0 24 24"><path pathLength="1" d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
++function oneSend(act) {
++  const a = act && ACTS[(/<form class="say" data-ans="(\d+)"/.exec(act.more) || [])[1]];
++  if (!a) return;
++  const k = pickOf(a), off = shut() || k < 0 && !(DRAFT[a.key] || "").trim();
++  act.opts = act.opts.replace(/ data-opt="(\d+)"/g, (x, n) => `${x} aria-pressed="${Number(n) === k}"`);
++  act.more = act.more.replace(/<button class="opt"[\s\S]*?<\/button>/, () => `<button class="send"${off ? " disabled" : ""} title="${off ? T.ansPick : `${T.ansSend} (${SEND_KEY})`}"><span class="face"><span>${T.ansSend}</span>${PLANE}<kbd aria-hidden="true">${SEND_KEY}</kbd></span></button>`);
++}
++// The same on the page, after a press on a row or a letter in the field: a redraw would cut a text being typed.
++function showPick(el) {
++  const li = el && el.closest && el.closest("li"), form = li && li.querySelector("form.say"), a = form && ACTS[form.dataset.ans], send = a && form.querySelector("button.send");
++  if (!send) return;
++  const k = pickOf(a), off = shut() || k < 0 && !(DRAFT[a.key] || "").trim();
++  for (const b of li.querySelectorAll("button[data-opt]")) b.setAttribute("aria-pressed", String(Number(b.dataset.opt) === k));
++  send.classList.toggle("woke", send.disabled && !off);
++  send.disabled = off; send.title = off ? T.ansPick : `${T.ansSend} (${SEND_KEY})`;
++}
+ const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
+@@ -1305,3 +1359,3 @@ function render() {
+     const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
+-    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] + (note.text ? `: ${note.text}` : "") } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
++    const live = saidWith(kind, buttons, note || L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)));
+     const sent = live || mine;
+@@ -1331,2 +1385,3 @@ function render() {
+   ];
++  for (const x of todo) oneSend(x.act);
+   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
+@@ -1835,2 +1890,3 @@ async function sendAnswer(n, body, label, el) {
+   onItsWay(el);
++  const from = performance.now();
+   delete FAIL[a.key];
+@@ -1839,9 +1895,10 @@ async function sendAnswer(n, body, label, el) {
+     const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+-      // What stands in the field goes with a note's button; body itself keeps only what tells the pressed button from the field.
+-      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...(a.extra.kind === "note" && !body.kind && (DRAFT[a.key] || "").trim() ? { text: DRAFT[a.key].trim() } : {}), ...body }) });
++      // body: the fields of the row they chose, the words in the field as text, or both. An approval names its own kind there, in place of the note's.
++      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...body }) });
+     if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
+     // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
+-    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if (!body.kind) delete DRAFT[a.key]; } // an approval does not carry what stands in the field beside it: that stays
++    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; delete PICK[a.key]; } // words they began since then stay
+     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
+   } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
++  if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion()) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
+   const { li } = sending;
+@@ -1852,3 +1909,3 @@ async function sendAnswer(n, body, label, el) {
+     lastKey = ""; movedAt = Infinity;
+-    for (const b of app.querySelectorAll("button.opt")) b.disabled = true;
++    for (const q of ["button.opt", "button.send"]) for (const b of app.querySelectorAll(q)) b.disabled = true;
+     // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
+@@ -1861,8 +1918,14 @@ async function sendAnswer(n, body, label, el) {
+ // Not by a redraw, which would cut a text they began meanwhile.
+-function reopen() { if (!shut()) for (const b of app.querySelectorAll("button.opt:disabled")) b.disabled = false; }
++function reopen() {
++  if (shut()) return;
++  for (const b of app.querySelectorAll("button.opt:disabled")) b.disabled = false;
++  for (const f of app.querySelectorAll("form.say")) showPick(f);
++}
+ document.addEventListener("click", e => {
+   const b = e.target && e.target.closest ? e.target.closest("button[data-ans][data-opt]") : null;
+-  const a = b && ACTS[b.dataset.ans], o = a && a.buttons[b.dataset.opt];
+-  if (!o || sending || shut()) return;
+-  sendAnswer(Number(b.dataset.ans), o.body, o.label, b);
++  const a = b && ACTS[b.dataset.ans], k = b && Number(b.dataset.opt);
++  if (!a || !a.buttons[k] || shut() || sending && sending.a.key === a.key) return;
++  // A press on the chosen row clears it, but not the second click of a double click.
++  if (pickOf(a) !== k) PICK[a.key] = { k, of: JSON.stringify(a.extra) }; else if (!(e.detail > 1)) delete PICK[a.key];
++  showPick(b);
+ });
+@@ -1872,4 +1935,4 @@ document.addEventListener("submit", e => {
+   e.preventDefault();
+-  const text = form.elements.t.value.trim();
+-  if (text && !sending && !shut()) sendAnswer(Number(form.dataset.ans), { text }, text, form);
++  const a = ACTS[form.dataset.ans], o = a && a.buttons[pickOf(a)], text = form.elements.t.value.trim();
++  if ((o || text) && !sending && !shut()) sendAnswer(Number(form.dataset.ans), { ...(o ? o.body : {}), ...(text ? { text } : {}) }, [o && (o.name || o.label), text].filter(Boolean).join(" \u00b7 "), form);
+ });
+@@ -1879,3 +1942,3 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
+   lastInput = Date.now();
+-  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); }
++  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); showPick(form); }
+ });
+@@ -1959,3 +2022,3 @@ function onItsWay(e) {
+   const li = sending.li = e.closest("li"); if (li) li.classList.add("busy");
+-  e.classList.add("go"); if (!("text" in sending.body)) e.disabled = true;
++  e.classList.add("go");
+ }
+@@ -1965,5 +2028,5 @@ function stillOnItsWay() {
+   if (!sending) return;
+-  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a, body } = sending, n = ACTS.findIndex(x => x.key === a.key), at = app.querySelector(`[data-ans="${n}"]`);
++  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a } = sending, n = ACTS.findIndex(x => x.key === a.key), at = app.querySelector(`[data-ans="${n}"]`);
+   sending.li = at && at.closest("li");
+-  if (at && same(ACTS[n].extra, a.extra)) onItsWay(app.querySelector("text" in body ? `form.say[data-ans="${n}"]` : `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => same(b.body, body))}"]`));
++  if (at && same(ACTS[n].extra, a.extra)) onItsWay(app.querySelector(`form.say[data-ans="${n}"]`));
+ }
+@@ -1986,5 +2049,8 @@ function fitSay() { for (const e of app.querySelectorAll("form.say textarea")) {
+ document.addEventListener("keydown", e => {
+-  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.matches || !e.target.matches("form.say textarea")) return;
++  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.closest) return;
++  // From the field, from a row and from Send itself. A repeat of a key that is held down sends nothing.
++  const on = e.target.closest("form.say, .opts > button[data-opt]"), li = on && on.closest("li"), form = li && li.querySelector("form.say");
++  if (!form) return;
+   e.preventDefault();
+-  e.target.form.requestSubmit();
++  if (!e.repeat) form.requestSubmit();
+ });
+diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
+index cb86694..fd798da 100644
+--- a/skills/hub/templates/sync.cjs
++++ b/skills/hub/templates/sync.cjs
+@@ -1506,2 +1506,4 @@ function answerRequest(req, res) {
+       }
++      // One Send for a card: the words in its field go with the row they chose, an approval included. The hub reads them before it acts (walkthrough.md).
++      if (text && ["decision", "walk", "merge", "need"].includes(a.kind)) a.text = text;
+       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });

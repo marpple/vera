@@ -64,7 +64,7 @@ async function open(h, { files, page = read(CANARY, "templates/dashboard.html") 
   const row = id => app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.startsWith(`<span class="stub"><b>${id}</b>`)) || "";
   const buttons = id => [...row(id).matchAll(/<button type="button" class="opt ([a-z]*)" data-ans="(\d+)" data-opt="(\d+)"[^>]*><span>([^<]*)<\/span>/g)].map(m => ({ cls: m[1], ans: m[2], opt: m[3], text: m[4] }));
   return { row, buttons, html: () => app.innerHTML, cycle: () => { for (const fn of ticks) fn(); return settle(); },
-    click: (id, k) => { const b = buttons(id)[k]; for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans: b.ans, opt: b.opt }, classList: { add() {} }, closest: () => null } : null } }); return settle(); } };
+    click: (id, k) => { const b = buttons(id)[k]; for (const fn of on.click) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button[data-ans][data-opt]" ? { dataset: { ans: b.ans, opt: b.opt }, classList: { add() {} }, closest: () => null } : null } }); for (const fn of on.submit) fn({ type: "submit", preventDefault() {}, target: { closest: q => q === "form.say[data-ans]" ? { dataset: { ans: b.ans }, elements: { t: { value: "" } }, classList: { add() {} }, closest: () => null } : null } }); return settle(); } }; // chosen, then sent: canary-todo-send.test.cjs
 }
 
 test("a decision's row ends with a button that chooses nothing, in both locales", async t => {
@@ -100,9 +100,9 @@ test("the sync takes explain only as true, once per to-do, and never as a choice
   for (const explain of ["true", 1, {}, false]) assert.strictEqual((await h.post({ kind: "decision", ref: "K1", explain })).status, 400, JSON.stringify(explain));
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K2", explain: true }).then(r => [r.status, r.why]), [409, "gone"], "a decision only the chat answers");
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K3", explain: true }).then(r => [r.status, r.why]), [409, "gone"], "a closed one");
-  // With an option beside it, it is still a request to explain: the option is not saved, so the hub cannot read a choice in it.
+  // With an option beside it, it is still a request to explain: the option is not saved, so the hub cannot read a choice in it. Their words are (todo-send).
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1", explain: true, option: "Ten", text: "ten" })).status, 201);
-  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.explain, a.option, a.text]), [["K1", true, undefined, undefined]]);
+  assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.explain, a.option, a.text]), [["K1", true, undefined, "ten"]]);
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K1", explain: true }).then(r => [r.status, r.why]), [409, "sent"]);
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K1", option: "Ten" }).then(r => [r.status, r.why]), [409, "sent"], "nor a choice, until the hub marked it");
 });
