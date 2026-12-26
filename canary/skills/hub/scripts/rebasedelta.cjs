@@ -191,10 +191,12 @@ const span = (from, to) => `${from}${to > from ? `-${to}` : ""}`;
 const FILE = new Set(["100644", "100755"]);
 const modes = sides => sides.replace(/^:/, "").split(" ").slice(0, 2);
 // The patch as git carried it, file by file, and where git wrote its markers in a file it could not merge: the first and the last
-// line of each conflict, in the tree, and the line between its two sides, under which the item's lines stand. The first such line
-// counts, so a line of the base that looks like one makes the item's side longer, never shorter. The markers end in the two commits
-// git merged, and in a file with CRLF line ends in a CR. In a file one side renamed they end in the file's two names as well: such
-// a file is not read by its lines, and is listed whole.
+// line of each conflict, in the tree, and the line between its two sides, under which the item's lines stand. The first line of `=`
+// that is new against the base counts, so a line of the item that looks like one stays on the item's side. Where the base has such
+// a line right under a conflict, git's diff can take it for the line between the sides: the item's side is then read as shorter
+// than it is, and the base's own line as a new one under the conflict, which no changed part shows, so its hunk is listed as
+// carried all the same. The markers end in the two commits git merged, and in a file with CRLF line ends in a CR. In a file one
+// side renamed they end in the file's two names as well: such a file is not read by its lines, and is listed whole.
 const after = new Map(files(sits, tree).map(file => [file.bytes, file.sides]));
 const OPEN = new RegExp(`^\\+<+ ${sits}\\r?$`), CLOSE = new RegExp(`^\\+>+ ${was}\\r?$`), SIDES = /^\+=+\r?$/;
 const regions = new Map();

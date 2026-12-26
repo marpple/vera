@@ -512,8 +512,8 @@ test("a conflict git made in a place the file had before is listed as carried to
     "changed gone.js:12-22", "changed moved.js:13-16", "changed title.txt:13-16",
     // No line around these conflicts is new: `list` was in the file before, with these lines. The item's own lines are new in it,
     // which passed in `purge`. In the second file the item's side starts under the first line of `=`, and so holds the item's own.
-    // In gone.js the guard is no new line for git, which reads it as the one `list` had: the lines of `list` under it are gone
-    // from between the markers instead.
+    // In gone.js the guard is no new line for git's diff, which reads it as the one `list` had: the first line of `list`, above
+    // the guard, is gone from between the markers instead.
     "carried gone.js:18-24", "carried moved.js:11-18", "carried title.txt:11-18"]);
   // What a reviewer finds there: the guard stands in a handler the item never guarded, and the one it guarded has none.
   const handlers = name => git(dir, "show", `${head}:${name}`).split("exports.").slice(1).map(body => [body.split(" ")[0], body.includes("requireAdmin")]);
