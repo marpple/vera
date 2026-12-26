@@ -20,7 +20,7 @@ On a no, or when the commands fail (relay what they printed), go on, and record 
 
 ## An update asked for on the dashboard
 
-A hub that runs for days hears of no release at its start. So a sync that holds its own version asks the repository once an hour, and the dashboard shows a newer version beside its own, with one button. A copy of `sync.cjs` whose `OWN_VERSION` is empty never asks, and its dashboard shows no such button: there the developer hears of a release at a hub's start alone. The click reaches you as an answer of the kind `update` ([walkthrough.md](walkthrough.md), "Answers from the pages"), whose `ref` is that version. It is the developer's yes to the question of "Asking", and their request to move this hub to a new session: ask neither again. When they ask for the update in the chat of a running hub, do the same.
+A hub that runs for days hears of no release at its start. So the sync asks the repository once an hour, and the dashboard shows a newer version at its top, with one button. The click reaches you as an answer of the kind `update` ([walkthrough.md](walkthrough.md), "Answers from the pages"), whose `ref` is that version. It is the developer's yes to the question of "Asking", and their request to move this hub to a new session: ask neither again. When they ask for the update in the chat of a running hub, do the same.
 
 An update can take this skill's folder away while you still run from it: Codex removes the old copy at once. So read this part to its end before step 1, and do the steps in order. What needs the folder comes before the commands, and nothing after them does.
 

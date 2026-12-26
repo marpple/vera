@@ -13,7 +13,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
-const { sleep, until, atEnd } = require("./helpers.cjs");
+const { sleep, until, atEnd, unchannel } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const file = (hub, name) => fs.readFileSync(path.join(hub, "templates", name), "utf8");
@@ -595,11 +595,9 @@ test("the sync takes the request only from this hub's own page", async t => {
   assert.strictEqual(await h.ask(undefined, { origin: "null" }), 202);
 });
 
-// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
-const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
 test("Stable shows the same articles, and its sync fetches them the same way", async () => {
   for (const [name, has] of [["dashboard.html", /reading\.js/], ["sync.cjs", /algolia/], ["sync.cjs", /hada\.io/], ["sync.cjs", /VERA_CACHE_DIR/]]) assert.match(file(STABLE, name), has, name);
-  for (const name of ["dashboard.html", "sync.cjs"]) assert.ok(unmark(file(CANARY, name)) === file(STABLE, name), `${name}: the two differ by the channel's names alone`);
+  for (const name of ["dashboard.html", "sync.cjs"]) assert.ok(unchannel(file(CANARY, name)) === unchannel(file(STABLE, name)), `${name}: the two differ by the channel's names alone`);
   assert.deepStrictEqual(titles((await open({ state: state(), live: {}, news: NEWS }, { hub: STABLE })).box()), NEWS.lists.top.map(s => s.title));
   assert.doesNotMatch(file(STABLE, "dashboard.html"), /\.art \.orbit|data-run|nw-src|READ_SRC_KEY/, "nothing is left of the strip and of the chips");
 });

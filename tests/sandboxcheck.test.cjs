@@ -609,6 +609,14 @@ test("a release whose part names every pull request since the last release of it
   const part = (...lines) => r.run(body("### Sandbox run", ...lines));
   const ok = part("Each ran: #12 and #15, each before its merge.");
   assert.strictEqual(ok.code, 0, ok.out);
+  // The sync's own line of the version is part of a release: a release that changes it too is still one that changes only its version.
+  const sync = released(), line = (v) => `// the sync\nconst OWN_VERSION = "${v}";\nconst other = 1;\n`;
+  sync.git("checkout", "-q", "main"); sync.write("skills/hub/templates/sync.cjs", line("1.0.0")); sync.commit("Hold the version in the sync (#16)"); sync.git("checkout", "-q", "-B", "pr");
+  sync.write("skills/hub/VERSION", "1.1.0"); sync.write("skills/hub/templates/sync.cjs", line("1.1.0")); sync.commit("Release 1.1.0");
+  const named = sync.run(body("### Sandbox run", "Each ran: #12 #15 #16"));
+  assert.strictEqual(named.code, 0, named.out);
+  sync.write("skills/hub/templates/sync.cjs", line("1.1.0").replace("other = 1", "other = 2")); sync.commit("and another line");
+  fails(sync.run(body("### Sandbox run", "Each ran: #12 #15 #16")), /"Each ran:" is for a release that changes only its version, and this one changes skills\/hub\/templates\/sync\.cjs/, "another line of the sync has run in no pull request");
   assert.match(ok.out, /names each of the 2 pull request\(s\) merged into this channel since its last release as run before its merge: passed\. A reader checks each of them\./);
   assert.strictEqual(part("Each ran: #15", "Each ran: #12").code, 0, "on two lines");
   fails(part("Each ran: #12"), /leaves out #15, merged into this channel since its last release/, "one left out");

@@ -148,6 +148,12 @@ function repeatsRoot(files, stableFiles, from, head) {
   });
 }
 
+// The sync holds its copy's version in one line, which a release changes with the version: true when that line is all a pull request changes in the file.
+const versionLineOnly = (from, head, file) => {
+  const lines = git(["diff", "-U0", from, head, "--", file]).split("\n").filter((l) => /^[+-](?![+-]{2} )/.test(l));
+  return lines.length > 0 && lines.every((l) => /^[+-]const OWN_VERSION = "\d+\.\d+\.\d+";$/.test(l));
+};
+
 // The pull requests merged into this channel since its last release, by the number the squash merge leaves at the end
 // of a subject, and the subjects that end in none. null when no release is found.
 function sinceRelease(channel, from) {
@@ -209,7 +215,8 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const each = said.map((l) => l.text.match(EACH)).filter(Boolean).map((m) => m[1]);
   if (release && each.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
     // Only a release that changes nothing but its version: a file of the runtime it changes has run in no pull request.
-    const own = files.filter((file) => ![`${channel.paths[0]}/hub/version`, `${channel.root}.claude-plugin/plugin.json`].includes(file.toLowerCase()));
+    const own = files.filter((file) => ![`${channel.paths[0]}/hub/version`, `${channel.root}.claude-plugin/plugin.json`].includes(file.toLowerCase())
+      && !(file.toLowerCase() === `${channel.paths[0]}/hub/templates/sync.cjs` && versionLineOnly(from, HEAD_SHA, file)));
     if (own.length) return fail(say, `${changed} "Each ran:" is for a release that changes only its version, and this one changes ${own.slice(0, MAX_NAMED).join(", ")}. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
     const since = sinceRelease(channel, from);
     if (!since) return fail(say, `${changed} No earlier release of this channel is in the history, so "Each ran:" has nothing to be read against. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);

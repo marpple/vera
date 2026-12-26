@@ -8,6 +8,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { unchannel } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const PAGE = fs.readFileSync(path.join(ROOT, "canary/skills/hub/templates/walkthrough.html"), "utf8");
@@ -181,10 +182,8 @@ test("the line runs out only for who did not ask for less motion, in the time of
   assert.match(PAGE, /\nconst BYE = 3;\n/);
 });
 
-// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
-const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
 test("Stable's page closes its tab the same way", () => {
   const stable = fs.readFileSync(path.join(ROOT, "skills/hub/templates/walkthrough.html"), "utf8");
   for (const has of [/window\.close\(\)/, /function bye\(/, /\nconst BYE = 3;\n/]) assert.match(stable, has);
-  assert.ok(unmark(PAGE) === stable, "the two pages differ by the channel's strip alone");
+  assert.ok(unchannel(PAGE) === unchannel(stable), "the two pages differ by the channel's strip alone");
 });

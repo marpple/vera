@@ -8,6 +8,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { unchannel } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(ROOT, "canary/skills/hub/templates", file), "utf8");
@@ -129,6 +130,6 @@ each("the button stands in the free margin or at the corner, under what floats, 
 each("Stable's page has the same button", file => {
   const stable = fs.readFileSync(path.join(ROOT, "skills/hub/templates", file), "utf8");
   assert.match(stable, /<button id="toTop"/);
-  // The packager adds one strip under the preview's body tag.
-  assert.ok(read(file).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === stable, "the two pages differ by the channel's strip alone");
+  // The packager adds one strip under the preview's body tag, in place of the root dashboard's own lines there.
+  assert.ok(unchannel(read(file)) === unchannel(stable), "the two pages differ by the channel's strip alone");
 });

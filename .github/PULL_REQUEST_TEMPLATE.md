@@ -38,5 +38,5 @@ Run at release: <what the release's run has to reach>
 - [ ] Where the packaged Canary runtime changed, `### Canary sandbox run` records the separate preview run, or the run waits for the release the same way, or every changed Canary file is the root file this pull request also changes.
 - [ ] Where I reworded a sentence a test quotes, I changed the test here and said why above.
 - [ ] Where I added, renamed, or removed a template, I updated all four copy lists.
-- [ ] `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request.
+- [ ] `version` in `.claude-plugin/plugin.json`, `skills/hub/VERSION` and the line `OWN_VERSION` of `skills/hub/templates/sync.cjs` change only in a release pull request.
 - [ ] No commit and no text here names an AI agent.

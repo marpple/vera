@@ -47,7 +47,7 @@ node tools/test-changed.cjs
 - A change to a file under `skills/` or `hooks/` also needs a run of a real hub in the sandbox repo. A release, a promotion, and a change to one of the five points in [AGENTS.md](AGENTS.md#check) run before they merge, written up under `### Sandbox run` in the pull request; the `sandbox` check waits for that part where the change is a release, a promotion, or touches a file on its list. Any other change runs at the next release and needs nothing in the body; the line `Run at release: <reason>` in that part may say what the release's run has to reach. The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in.
 - For changes to `canary/skills/`, `canary/hooks/` or `canary/.claude-plugin/plugin.json`, run the packaged preview separately and report it under `### Canary sandbox run` with the same format and the same rule for when it runs. A change to both runtimes needs both sections, including for releases. One case needs no Canary section: every Canary file the pull request changes is, byte for byte, the root file it also changes, as the packager copies a shared script. The Stable part stands for those files. A Canary release and a change to `tools/canary/profile.json` keep their own run.
 - Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
-- `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request, together.
+- `version` in `.claude-plugin/plugin.json`, `skills/hub/VERSION` and the line `OWN_VERSION` of `skills/hub/templates/sync.cjs` change only in a release pull request, together.
 
 ## 4. Open the pull request
 

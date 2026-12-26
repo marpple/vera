@@ -744,6 +744,8 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 </style>
 </head>
 <body>
+<style>#vs{display:flex;justify-content:flex-end;align-items:center;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.1em}#vs:has(#vera-update:empty){display:none}</style>
+<div id="vs"><span id="vera-update"></span></div>
 <main id="app"></main>
 <script>
 /* Fixed renderer. Never edit this file: the hub edits state.js, sync.cjs writes live.js.

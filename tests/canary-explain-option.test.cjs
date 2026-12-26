@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, atEnd, wholeFetch, shownNow } = require("./helpers.cjs");
+const { sleep, until, atEnd, wholeFetch, shownNow, unchannel } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -153,11 +153,9 @@ test("the hub is told what to do with it: explain in order, approve nothing, lea
   assert.ok(both.includes("counts there as a chat answer that approves, or for a text as a chat message; an answer with `explain` is neither, so explain as its row above says and leave the page open:"), both);
 });
 
-// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
-const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
 test("Stable has the same button, and its sync saves the same explain", () => {
   assert.match(read(STABLE, "templates/dashboard.html"), /ansExplain[^]*unsure/);
   assert.match(read(STABLE, "templates/sync.cjs"), /explain/);
   assert.match(read(STABLE, "references/walkthrough.md"), /with `explain`/);
-  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unmark(read(CANARY, name)) === read(STABLE, name), `${name}: the two differ by the channel's names alone`);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unchannel(read(CANARY, name)) === unchannel(read(STABLE, name)), `${name}: the two differ by the channel's names alone`);
 });

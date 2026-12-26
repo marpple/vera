@@ -283,4 +283,10 @@ function fakeOrca(bin) {
   return { mode: m => fs.writeFileSync(file("mode"), JSON.stringify(m)), tries: () => rows("tries"), stored: () => rows("stored") };
 }
 
-module.exports = { sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };
+// The two copies of the hub skill's files, root and preview, differ by the channel's names, by the version in sync.cjs, and by
+// the lines each dashboard has under <body>: the preview's strip (#vc), the root's own place for the update notice (#vs).
+// What is left of either copy after taking those back is what both must hold.
+const unchannel = text => text.replace(/\n<style>#v[cs]\{.*\n<div id="v[cs]">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA")
+  .replace("main/canary/", "main/").replace(/(const OWN_VERSION = )"[^"]*"/, '$1""');
+
+module.exports = { unchannel, sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };
