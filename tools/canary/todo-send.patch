@@ -12,10 +12,10 @@ index 843e7d2..7b743ee 100644
 +
  | `kind` | What they answered | Do |
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 60d779a..51bf0f9 100644
+index 3510595..c5a2b66 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -541,2 +541,20 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+@@ -541,2 +541,23 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
  :root { --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms; --t4: 600ms; }
 +/* One Send for a card: a stub at the right edge of its ticket, as the id is one at the left. It takes little of the width beside an
 +   agent's chat (34px at 640px, its word running down) and grows with the window up to the left stub's width; in a narrow one it lies under the card. */
@@ -25,29 +25,31 @@ index 60d779a..51bf0f9 100644
 +button.send .face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; } button.send .face > span { writing-mode: vertical-rl; letter-spacing: .05em; } :lang(ko) button.send .face > span { text-orientation: upright; letter-spacing: 0; }
 +button.send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } button.send .done, button.send kbd { display: none; }
 +button.send:disabled { cursor: not-allowed; color: var(--text-3); background: repeating-linear-gradient(-45deg, #ffffff10 0 4px, transparent 4px 8px) var(--idle-bg); } button.send:focus-visible { outline: 3px solid var(--on-solid); outline-offset: -6px; }
++/* under the pointer the stub itself answers, and what stands in it keeps still: a lighter yellow, with a dark edge at the tear line; pressed, it sinks */
++button.send:enabled:hover { background: #ffef8a; box-shadow: inset 4px 0 0 var(--on-solid); } button.send:enabled:active { background: #e0c200; box-shadow: inset 4px 0 0 var(--on-solid), inset 0 6px 14px #0007; }
 +@media (min-width: 901px) { button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; } button.send svg { width: 22px; height: 22px; } button.send:enabled kbd { display: block; font: 700 11px/1 var(--sans); opacity: .7; } }
 +@media (max-width: 460px) {
 +  ol.todo.todo > li:has(button.send) .request-body { padding-right: var(--pad); padding-bottom: 56px; } button.send { top: auto; left: var(--col); width: auto; height: 44px; border-left: 0; border-top: 2px dashed var(--bg); }
 +  button.send .face { flex-direction: row; } button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; }
 +}
-+/* the chosen row is paper, and dark on it what was light */
-+ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true] { background: var(--text); color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true]::before { border: 1px solid var(--on-solid); background: var(--on-solid); color: var(--text); } ol.todo.todo .opts > button.opt[aria-pressed=true] .tag { color: inherit; }
++/* the chosen row takes a tint and an edge of the colour its letter has, and the letter is filled, as under the pointer: green approves, red says not yet, and yellow is every other choice */
++ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true] { --pk: var(--clay); background: color-mix(in srgb, var(--pk) 20%, var(--card)); box-shadow: inset 4px 0 0 var(--pk); color: var(--text); } ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true]::before { border: 1px solid var(--pk); background: var(--pk); color: var(--on-solid); }
++ol.todo.todo > li:is(.tn-go, .tn-do, .tn-ok):nth-child(n) .opts > button.opt[aria-pressed=true]:first-child:not(.unsure) { --pk: var(--good); } ol.todo.todo > li:is(.tn-go, .tn-do):nth-child(n) .opts > button.opt[aria-pressed=true]:nth-child(2):not(.unsure) { --pk: var(--bad); }
 +/* pressed: Send shows a check, what was not chosen steps back, and the stub tears off */
 +ol.todo.todo > li:has(form.go) { overflow: clip; } form.go button.send { pointer-events: none; } form.go .plane { display: none; } form.go button.send .done { display: block; }
 +ol.todo.todo > li:has(form.go) .opts > button.opt[aria-pressed=false] { opacity: .35; }
  @media (prefers-reduced-motion: no-preference) {
-@@ -634,2 +652,10 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
+@@ -634,2 +655,9 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
  /* last, so that it holds against every rule above */
 +@media (prefers-reduced-motion: no-preference) {
-+  button.send { transition: color var(--t1), box-shadow 90ms; } button.send .face { transition: transform 90ms; } button.send .plane { transition: transform var(--t1); } button.send:enabled:hover .plane { transform: translate(2px, -2px); }
-+  button.send:enabled:active { box-shadow: inset 0 0 0 100px #0000001f, inset 3px 0 0 #0005; } button.send:enabled:active .face { transform: scale(.86); }
-+  button.send.woke .plane { animation: s-up 520ms var(--ease); } @keyframes s-up { from { transform: translateY(10px); opacity: 0; } }
++  button.send { transition: background-color var(--t1), color var(--t1), box-shadow var(--t1); } button.send:active { transition-duration: 50ms; }
++  button.send.woke { animation: s-fill 300ms var(--ease); } @keyframes s-fill { from { background: linear-gradient(var(--clay), var(--clay)) right / 0 100% no-repeat var(--idle-bg); } to { background: linear-gradient(var(--clay), var(--clay)) right / 100% 100% no-repeat var(--idle-bg); } }
 +  form.go button.send .done path { stroke-dasharray: 1; animation: s-draw 240ms var(--ease) 90ms backwards; } @keyframes s-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 +  form.go button.send { animation: s-tear 340ms cubic-bezier(.5, 0, .9, .5) 390ms forwards; } @keyframes s-tear { 25% { transform: translateX(-2px); opacity: 1; } to { transform: translateX(100%) rotate(2deg); opacity: 0; } }
 +}
 +@media (max-width: 460px) and (prefers-reduced-motion: no-preference) { form.go button.send { animation-name: s-drop; } @keyframes s-drop { 25% { transform: translateY(-2px); opacity: 1; } to { transform: translateY(100%); opacity: 0; } } }
  @media (prefers-reduced-motion: reduce) { .wn-dot::after, .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
-@@ -936,2 +962,30 @@ const shut = () => !!movedAt && performance.now() - movedAt < 1000;
+@@ -936,2 +964,30 @@ const shut = () => !!movedAt && performance.now() - movedAt < 1000;
  const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 +// The row they chose and have not sent, by the same key: its place, and what it answers (extra). A row that shows something else since then is chosen anew.
 +const PICK = {}, pickOf = a => PICK[a.key] && PICK[a.key].of === JSON.stringify(a.extra) ? PICK[a.key].k : -1;
@@ -78,20 +80,20 @@ index 60d779a..51bf0f9 100644
 +  send.disabled = off; send.title = off ? T.ansPick : `${T.ansSend} (${SEND_KEY})`;
 +}
  const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
-@@ -1305,3 +1359,3 @@ function render() {
+@@ -1305,3 +1361,3 @@ function render() {
      const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
 -    const live = note ? { ...note, ...(note.option === "no" ? { option: T.ansNo[kind] + (note.text ? `: ${note.text}` : "") } : {}) } : L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round));
 +    const live = saidWith(kind, buttons, note || L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)));
      const sent = live || mine;
-@@ -1331,2 +1385,3 @@ function render() {
+@@ -1331,2 +1387,3 @@ function render() {
    ];
 +  for (const x of todo) oneSend(x.act);
    // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
-@@ -1835,2 +1890,3 @@ async function sendAnswer(n, body, label, el) {
+@@ -1835,2 +1892,3 @@ async function sendAnswer(n, body, label, el) {
    onItsWay(el);
 +  const from = performance.now();
    delete FAIL[a.key];
-@@ -1839,9 +1895,10 @@ async function sendAnswer(n, body, label, el) {
+@@ -1839,9 +1897,10 @@ async function sendAnswer(n, body, label, el) {
      const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
 -      // What stands in the field goes with a note's button; body itself keeps only what tells the pressed button from the field.
 -      body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...(a.extra.kind === "note" && !body.kind && (DRAFT[a.key] || "").trim() ? { text: DRAFT[a.key].trim() } : {}), ...body }) });
@@ -105,12 +107,12 @@ index 60d779a..51bf0f9 100644
    } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
 +  if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion()) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
-@@ -1852,3 +1909,3 @@ async function sendAnswer(n, body, label, el) {
+@@ -1852,3 +1911,3 @@ async function sendAnswer(n, body, label, el) {
      lastKey = ""; movedAt = Infinity;
 -    for (const b of app.querySelectorAll("button.opt")) b.disabled = true;
 +    for (const q of ["button.opt", "button.send"]) for (const b of app.querySelectorAll(q)) b.disabled = true;
      // A read that hangs or a draw that fails does not keep them shut: ten seconds at most.
-@@ -1861,8 +1918,14 @@ async function sendAnswer(n, body, label, el) {
+@@ -1861,8 +1920,14 @@ async function sendAnswer(n, body, label, el) {
  // Not by a redraw, which would cut a text they began meanwhile.
 -function reopen() { if (!shut()) for (const b of app.querySelectorAll("button.opt:disabled")) b.disabled = false; }
 +function reopen() {
@@ -129,24 +131,24 @@ index 60d779a..51bf0f9 100644
 +  if (pickOf(a) !== k) PICK[a.key] = { k, of: JSON.stringify(a.extra) }; else if (!(e.detail > 1)) delete PICK[a.key];
 +  showPick(b);
  });
-@@ -1872,4 +1935,4 @@ document.addEventListener("submit", e => {
+@@ -1872,4 +1937,4 @@ document.addEventListener("submit", e => {
    e.preventDefault();
 -  const text = form.elements.t.value.trim();
 -  if (text && !sending && !shut()) sendAnswer(Number(form.dataset.ans), { text }, text, form);
 +  const a = ACTS[form.dataset.ans], o = a && a.buttons[pickOf(a)], text = form.elements.t.value.trim();
 +  if ((o || text) && !sending && !shut()) sendAnswer(Number(form.dataset.ans), { ...(o ? o.body : {}), ...(text ? { text } : {}) }, [o && (o.name || o.label), text].filter(Boolean).join(" \u00b7 "), form);
  });
-@@ -1879,3 +1942,3 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
+@@ -1879,3 +1944,3 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
    lastInput = Date.now();
 -  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); }
 +  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); showPick(form); }
  });
-@@ -1959,3 +2022,3 @@ function onItsWay(e) {
+@@ -1959,3 +2024,3 @@ function onItsWay(e) {
    const li = sending.li = e.closest("li"); if (li) li.classList.add("busy");
 -  e.classList.add("go"); if (!("text" in sending.body)) e.disabled = true;
 +  e.classList.add("go");
  }
-@@ -1965,5 +2028,5 @@ function stillOnItsWay() {
+@@ -1965,5 +2030,5 @@ function stillOnItsWay() {
    if (!sending) return;
 -  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a, body } = sending, n = ACTS.findIndex(x => x.key === a.key), at = app.querySelector(`[data-ans="${n}"]`);
 +  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), { a } = sending, n = ACTS.findIndex(x => x.key === a.key), at = app.querySelector(`[data-ans="${n}"]`);
@@ -154,7 +156,7 @@ index 60d779a..51bf0f9 100644
 -  if (at && same(ACTS[n].extra, a.extra)) onItsWay(app.querySelector("text" in body ? `form.say[data-ans="${n}"]` : `button[data-ans="${n}"][data-opt="${ACTS[n].buttons.findIndex(b => same(b.body, body))}"]`));
 +  if (at && same(ACTS[n].extra, a.extra)) onItsWay(app.querySelector(`form.say[data-ans="${n}"]`));
  }
-@@ -1986,5 +2049,8 @@ function fitSay() { for (const e of app.querySelectorAll("form.say textarea")) {
+@@ -1986,5 +2051,8 @@ function fitSay() { for (const e of app.querySelectorAll("form.say textarea")) {
  document.addEventListener("keydown", e => {
 -  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.matches || !e.target.matches("form.say textarea")) return;
 +  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229 || !e.target.closest) return;

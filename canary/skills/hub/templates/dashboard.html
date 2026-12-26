@@ -285,7 +285,7 @@ li.logrow time { display: grid; place-items: center; padding: 12px 4px; border-r
 /* a to-do's pull request and walkthrough stand in its stub, in the boxes the work flow's items have, and not in its title */
 ol.todo .stub .links { display: grid; gap: 6px; margin: 10px 6px 0; padding-top: 10px; border-top: 1px dashed var(--edge, var(--perf)); }
 ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 min(12px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
-ol.todo .stub .links a:is(:hover, :focus-visible) { border-color: currentColor; text-decoration: underline; text-underline-offset: 3px; }
+ol.todo .stub .links a { transition: background-color 120ms, color 120ms; } ol.todo .stub .links a:is(:hover, :focus-visible) { background: var(--on-solid); border-color: var(--on-solid); color: var(--text); }
 /* Every to-do is the developer's turn alike, so each has the stub in the colour the status list gives that turn, and none is
    lit for standing first: the order says which comes first. The class twice and :nth-child(n) hold these against the rules of the first ticket, wherever they stand. */
 ol.todo.todo > li:nth-child(n) { background: var(--card); color: var(--text); --ink: var(--text); --mute: #8b8d84; --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; }
@@ -537,13 +537,16 @@ button.send { position: absolute; top: 0; right: 0; bottom: 0; width: var(--send
 button.send .face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; } button.send .face > span { writing-mode: vertical-rl; letter-spacing: .05em; } :lang(ko) button.send .face > span { text-orientation: upright; letter-spacing: 0; }
 button.send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } button.send .done, button.send kbd { display: none; }
 button.send:disabled { cursor: not-allowed; color: var(--text-3); background: repeating-linear-gradient(-45deg, #ffffff10 0 4px, transparent 4px 8px) var(--idle-bg); } button.send:focus-visible { outline: 3px solid var(--on-solid); outline-offset: -6px; }
+/* under the pointer the stub itself answers, and what stands in it keeps still: a lighter yellow, with a dark edge at the tear line; pressed, it sinks */
+button.send:enabled:hover { background: #ffef8a; box-shadow: inset 4px 0 0 var(--on-solid); } button.send:enabled:active { background: #e0c200; box-shadow: inset 4px 0 0 var(--on-solid), inset 0 6px 14px #0007; }
 @media (min-width: 901px) { button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; } button.send svg { width: 22px; height: 22px; } button.send:enabled kbd { display: block; font: 700 11px/1 var(--sans); opacity: .7; } }
 @media (max-width: 460px) {
   ol.todo.todo > li:has(button.send) .request-body { padding-right: var(--pad); padding-bottom: 56px; } button.send { top: auto; left: var(--col); width: auto; height: 44px; border-left: 0; border-top: 2px dashed var(--bg); }
   button.send .face { flex-direction: row; } button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; }
 }
-/* the chosen row is paper, and dark on it what was light */
-ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true] { background: var(--text); color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true]::before { border: 1px solid var(--on-solid); background: var(--on-solid); color: var(--text); } ol.todo.todo .opts > button.opt[aria-pressed=true] .tag { color: inherit; }
+/* the chosen row takes a tint and an edge of the colour its letter has, and the letter is filled, as under the pointer: green approves, red says not yet, and yellow is every other choice */
+ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true] { --pk: var(--clay); background: color-mix(in srgb, var(--pk) 20%, var(--card)); box-shadow: inset 4px 0 0 var(--pk); color: var(--text); } ol.todo.todo > li:nth-child(n) .opts > button.opt[aria-pressed=true]::before { border: 1px solid var(--pk); background: var(--pk); color: var(--on-solid); }
+ol.todo.todo > li:is(.tn-go, .tn-do, .tn-ok):nth-child(n) .opts > button.opt[aria-pressed=true]:first-child:not(.unsure) { --pk: var(--good); } ol.todo.todo > li:is(.tn-go, .tn-do):nth-child(n) .opts > button.opt[aria-pressed=true]:nth-child(2):not(.unsure) { --pk: var(--bad); }
 /* pressed: Send shows a check, what was not chosen steps back, and the stub tears off */
 ol.todo.todo > li:has(form.go) { overflow: clip; } form.go button.send { pointer-events: none; } form.go .plane { display: none; } form.go button.send .done { display: block; }
 ol.todo.todo > li:has(form.go) .opts > button.opt[aria-pressed=false] { opacity: .35; }
@@ -641,9 +644,8 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 @media (prefers-reduced-motion: reduce) { .lv-dot, .lv-note > i { animation: none; } }
 /* last, so that it holds against every rule above */
 @media (prefers-reduced-motion: no-preference) {
-  button.send { transition: color var(--t1), box-shadow 90ms; } button.send .face { transition: transform 90ms; } button.send .plane { transition: transform var(--t1); } button.send:enabled:hover .plane { transform: translate(2px, -2px); }
-  button.send:enabled:active { box-shadow: inset 0 0 0 100px #0000001f, inset 3px 0 0 #0005; } button.send:enabled:active .face { transform: scale(.86); }
-  button.send.woke .plane { animation: s-up 520ms var(--ease); } @keyframes s-up { from { transform: translateY(10px); opacity: 0; } }
+  button.send { transition: background-color var(--t1), color var(--t1), box-shadow var(--t1); } button.send:active { transition-duration: 50ms; }
+  button.send.woke { animation: s-fill 300ms var(--ease); } @keyframes s-fill { from { background: linear-gradient(var(--clay), var(--clay)) right / 0 100% no-repeat var(--idle-bg); } to { background: linear-gradient(var(--clay), var(--clay)) right / 100% 100% no-repeat var(--idle-bg); } }
   form.go button.send .done path { stroke-dasharray: 1; animation: s-draw 240ms var(--ease) 90ms backwards; } @keyframes s-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
   form.go button.send { animation: s-tear 340ms cubic-bezier(.5, 0, .9, .5) 390ms forwards; } @keyframes s-tear { 25% { transform: translateX(-2px); opacity: 1; } to { transform: translateX(100%) rotate(2deg); opacity: 0; } }
 }

@@ -198,6 +198,18 @@ test("Send stands at the edge of the ticket, as wide as the window allows, and u
   for (const name of ["s-tear", "s-drop", "s-draw", "s-up"]) for (const m of css.matchAll(new RegExp(`@keyframes ${name} `, "g"))) assert.match(css.slice(css.lastIndexOf("\n@media", m.index), m.index), /prefers-reduced-motion: no-preference/, name);
 });
 
+test("the chosen row has the colour of its letter, and what is under the pointer changes its fill and moves nothing", () => {
+  const css = read(CANARY, "templates/dashboard.html").split("<script>")[0], rules = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]), of = sel => rules.filter(([s]) => s.endsWith(sel)).map(r => r[1]).join(" ");
+  assert.match(of('button.opt[aria-pressed=true]'), /--pk: var\(--clay\); background: color-mix\(in srgb, var\(--pk\) 20%, var\(--card\)\); box-shadow: inset 4px 0 0 var\(--pk\);/);
+  assert.match(of('li:is(.tn-go, .tn-do, .tn-ok):nth-child(n) .opts > button.opt[aria-pressed=true]:first-child:not(.unsure)'), /--pk: var\(--good\)/, "it approves, or says done");
+  assert.match(of('li:is(.tn-go, .tn-do):nth-child(n) .opts > button.opt[aria-pressed=true]:nth-child(2):not(.unsure)'), /--pk: var\(--bad\)/, "it says not yet");
+  assert.match(of("button.send:enabled:hover"), /background: #/);
+  for (const [sel, body] of rules) if (/button\.send.*(:hover|:active)/.test(sel)) assert.doesNotMatch(sel + body, /\.face|\.plane|svg|transform/, "the word and the icon keep still");
+  // The links of the stub, which todo-refs draws.
+  assert.match(of(".stub .links a:is(:hover, :focus-visible)"), /background: var\(--on-solid\);[^}]*color: var\(--text\);/);
+  assert.doesNotMatch(of(".stub .links a:is(:hover, :focus-visible)"), /underline/);
+});
+
 test("Stable still answers with the click, and its sync keeps no words beside an option", async () => {
   assert.doesNotMatch(read(STABLE, "templates/dashboard.html"), /oneSend|class="send"|aria-pressed="\$\{Number/);
   const page = await open(state(), { hub: STABLE });
