@@ -228,7 +228,7 @@ test("with no session to trust the card shows what state.js holds, with no durat
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
-  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" (id="agents"|aria-label="Work flow")[\s\S]*?<\/section>/g, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, "").replace(/<svg class="art[^>]*>.*?<\/svg><\/span><div>.*?<\/div>/, "").replace(/<div class="bot [^>]*>.*?<b class="bx"><\/b><\/div>/, "").replace(/(<svg [^>]*>)(?:(?!<\/svg>).)*(<\/svg>Work flow<\/h2>)/, "$1$2"); // the flow's icon is the experiment page-marks, the header's line is the experiment header-now, and the drawing on the empty ticket and its words the experiment idle-news
+  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" (id="agents"|aria-label="Work flow")[\s\S]*?<\/section>/g, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, "").replace(/(<section class="sec" id="requests"[^>]*>.*?<div class="sec-b">)[\s\S]*?(<\/div><\/section>)/, "$1$2").replace(/<div class="bot [^>]*>.*?<b class="bx"><\/b><\/div>/, "").replace(/(<svg [^>]*>)(?:(?!<\/svg>).)*(<\/svg>Work flow<\/h2>)/, "$1$2"); // the flow's icon is the experiment page-marks, the header's line is the experiment header-now, and what stands in the empty to-do section the experiment idle-news
   assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list, the track and the flow, as the page without this experiment");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>0 working · 2 waiting · 3 unknown<\/span><\/p><div class="wn-row /);
   assert.match(before, banner);
@@ -480,7 +480,7 @@ test("a chip whose item changed its stage moves from its old station to the new 
 
 test("the to-dos fill the height of their strip, with none, one and many", async () => {
   const need = n => Array.from({ length: n }, (_, k) => ({ text: `Thing ${k}` })), body = async n => (await draw({ needs: need(n) })).match(/<section class="sec" id="requests"[\s\S]*?<div class="sec-b"><(\w+) class="(\w+)">([\s\S]*?)<\/section>/).slice(1);
-  assert.deepEqual((await body(0)).slice(0, 2), ["div", "none"]);
+  assert.deepEqual((await body(0)).slice(0, 2), ["div", "rn"]); // the experiment idle-news: the card of a hub that works on, which is higher than the strip's own height
   for (const n of [1, 7]) { const [tag, name, html] = await body(n); assert.deepEqual([tag, name, html.split(/<li(?: class="tn-[a-z]+")?>/).length - 1], ["ol", "todo", n]); }
   assert.match(PAGE_CSS, /\n\.sec-b:has\(> ol\.todo\) \{ display: grid; \}/, "the list is as high as the strip, and its tickets share that");
 });

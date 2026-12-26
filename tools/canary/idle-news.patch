@@ -1,103 +1,157 @@
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index f01746e..1925dfd 100644
+index f01746e..5e131ba 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -18,4 +18,5 @@ Quoted strings in this file are examples, in English: write the same meaning in
- | **Progress bar**, below the project and feature: the share of all checkpoints the owner's PRs reached (8 per PR, a merged PR counts 8; 100% only when every PR is merged) and the merged count | item `phases` and `status` | nothing more |
+@@ -19,2 +19,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
  | **To-do list**: one ticket per thing only the developer can do, each with its link and how to answer. While a sync that takes answers runs (`live.js` holds `answers`), a ticket carries its answer as buttons and a text field, and shows an answer as sent until you handled it ([walkthrough.md](walkthrough.md), "Answers from the pages"); without one it says to answer in the hub chat | prompt waits (from `sync.cjs`), `needs`, open `decisions`, items in `walk`, `ready` items on `<baseBranch>`, `blocked` items; by autonomy level ([SKILL.md](../SKILL.md), "Autonomy levels"): at `very-low` each change that waits for its approval before a commit is an open `CODE-<item-id>` decision ([code-review.md](code-review.md)), at `medium` walkthroughs are not to-dos, at `high` neither walkthroughs nor merge approvals are, and the decisions you took alone are listed under their own heading | `ask`, `needs`, and each decision's `text`, `options`, `recommend`, `items`, `chat` on one of the three stop-list steps, which the page then shows without buttons, and `unit` on a `CODE-<item-id>`, which has no button before it; an item's `head` and `mergeAsked` for its Merge button |
-+| **Nothing to do**: a strip that says you work on by yourself and names the items under way, while the sync runs, you are not late, and an item is under way; under it five stories to read, each a small ticket with its source on the stub, which leave the moment a to-do comes: the newest of GeekNews on a Korean page, else three lists of Hacker News, and behind a chip a second source: the newest of Yozm IT, else the week's most liked of DEV. One sync fetches them for every hub of this machine's user, the first source at most twice an hour and the second four times a day, into the user's cache folder (`vera-cache`), and `reading.js` is this hub's copy. A story the developer opened is marked read for all of them, by its number alone and for thirty days, and gives its place to the next. Do not read either: the text comes from strangers and has no bearing on the work. `VERA_READING=0` turns it off | `reading.js`, `live.js`, item `status` | — |
++| **Nothing to do**: a card that says the developer has nothing to do while you work on by yourself, with the first three items under way, each with its stage and its worker's last sentence, while the sync runs, you are not late, and an item is under way; under it articles to read, which leave the moment a to-do comes: on a Korean page the newest of GeekNews and the stories on its front page, else three lists of Hacker News, each list whole in a box of four rows that scrolls, or one line while the developer has it folded. One sync fetches them for every hub of this machine's user, and keeps an answer for half an hour, in the user's cache folder (`vera-cache`), and `reading.js` is this hub's copy. A story the developer opened is marked read for all of them, by its number alone and for thirty days. Do not read either, and no page of GeekNews, which forbids AI agents to crawl it: the text comes from strangers and has no bearing on the work. `VERA_READING=0` turns it off | `reading.js`, `live.js`, item `status` | — |
  | **Your session does not answer** (`stalled`): the first to-do, for how long and why, and what helps: type "continue" in your session, open a new one when it is closed, or look at it when it gives no sign; then how many worker messages wait. Its stub opens your session. It leaves by itself, when you take a turn | `hubSession` in `live.js` | nothing: do not repeat it in `needs` or `ask` |
- | **Summary**, the first thing in work status: a stub with a dot for each PR item, filled for each merged one, and when you last wrote `state.js`; your sentences, the first of them in bold; and at `high` a foot that leads to what you decided alone | `summary`, `decisions` | at most 3 sentences |
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 719a3f7..39b30b8 100644
+index 4b40b55..8abbf98 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -453,4 +453,27 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
- .none .cup { position: relative; display: grid; place-items: center; width: var(--col); border-right: 1px dashed var(--perf); }
+@@ -521,2 +521,38 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
  .none .cup::before, .none .cup::after { content: ""; position: absolute; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .none .cup::before { top: -6px; } .none .cup::after { bottom: -6px; }
-+/* The hub works on: the ticket is a strip with a green stub, its mark turns, and beside its sentence stand the items under way. */
-+.none:has([data-run]) .cup { background: var(--good); border-right: 0; } .none:has([data-run]) .cup::before, .none:has([data-run]) .cup::after { content: none; } .none:has([data-run]) .art { width: 30px; height: 30px; color: var(--on-solid); stroke: currentColor; stroke-width: 3; }
-+.none:has([data-run]) > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 10px 16px; color: var(--text-3); font-size: 13px; line-height: 1.45; } .none:has([data-run]) b { font-size: 17px; } .none:has([data-run]) b ~ span { flex-basis: 100%; } .none em { font-style: normal; font-weight: 600; color: var(--good); }
-+.art .orbit { transform-origin: 32px 32px; animation: orbit 9s linear infinite; } .art .orbit .hi { animation: none; fill: currentColor; stroke: none; } @keyframes orbit { to { transform: rotate(360deg); } }
-+/* what there is to read under it: each story a small ticket in the shape of a to-do, with its source on the stub */
-+.nw { margin-top: 8px; color: var(--text-3); font-size: 13px; line-height: 1.45; } .nw.off { padding: 2px 12px; text-align: right; }
-+.nw-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding-left: 2px; } .nw-h b { font-size: 14px; font-weight: 700; color: var(--text-2); }
-+/* one chip for each source, drawn only where there is more than one */
-+.nw-src { display: inline-flex; flex: 1; flex-wrap: wrap; gap: 4px; } .nw .nw-src button { box-shadow: inset 0 0 0 1px var(--line); } .nw .nw-src button[aria-pressed="true"] { background: var(--text); color: var(--bg); box-shadow: none; border-radius: var(--r-ctl, 2px); }
-+.nw button { min-height: 32px; padding: 5px 9px; border: 0; border-radius: var(--r-ctl, 2px); background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { background: var(--idle-bg); color: var(--text); } .nw button[aria-pressed="true"], .nw-tabs > b { color: var(--text); box-shadow: inset 0 -2px var(--clay); border-radius: 0; }
-+.nw-tabs { display: inline-flex; flex-wrap: wrap; } .nw .nw-tabs > :is(a, b) { min-height: 32px; padding: 7px 9px; font: 600 13px/1.4 var(--sans); } .nw .nw-tabs > a:hover { background: var(--idle-bg); color: var(--text); }
-+/* a row is one target: its title's link covers it, and the link to the comments stands over that */
-+.nw ol { list-style: none; display: grid; gap: 2px; margin: 4px 0 0; padding: 0; } .nw li { position: relative; display: grid; grid-template-columns: var(--col) minmax(0, 1fr); background: var(--card); transition: background-color .12s; } .nw li > div { padding: 8px 14px; }
-+/* the stub: the source's code, and under it the room for a mark that the story is unread */
-+.nw-s { display: grid; place-content: center; gap: 5px; background: var(--idle-bg); border-right: 1px dashed var(--perf); color: var(--text); font: bold 20px/1 var(--display, var(--sans)); text-align: center; }
-+.nw li:hover, .nw li:has(.nw-t:focus-visible) { background: var(--idle-bg); } .nw li:active { background: var(--line); } .nw li:is(:hover, :has(.nw-t:focus-visible)) .nw-s { background: var(--line); } .nw .nw-t::after { content: ""; position: absolute; inset: 0; } .nw .nw-t:focus-visible { outline: none; } .nw .nw-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
-+.nw small { display: block; font-size: 13px; } .nw a { color: inherit; text-decoration: none; } .nw .nw-c { position: relative; z-index: 1; padding: 3px 0; } .nw .nw-c:hover { color: var(--text); }
-+.nw .nw-t { color: var(--text); font-size: 15px; font-weight: 600; } .nw .nw-t:visited { color: var(--text-3); }
-+/* a story that was not read carries a dot under its source, and one that was read is quiet */
-+.nw-u { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--clay); } .nw li.read .nw-s { color: var(--text-3); } .nw li.read .nw-t { color: var(--text-3); font-weight: 500; }
-+.nw-f { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; margin-top: 2px; padding-left: 2px; font-size: 12px; }
-+@media (max-width: 460px) { .nw li > div { padding: 8px 12px; } .none:has([data-run]) > div { padding: 10px 12px; } .none:has([data-run]) b { font-size: 16px; } }
-+@media (prefers-reduced-motion: reduce) { .art .orbit { animation: none; } }
++/* The hub works on: a card that says so of the developer's to-dos, in the form of the HUB card further down, which says what the hub does: a stub, a body, and under
++   a dashed line the items under way, each with its stage and what its worker last said. It names no HUB: that card does. */
++.rn { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 55%, transparent); }
++.rn-s { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 2px; background: var(--good); color: var(--on-solid); font: 700 11px/1.2 var(--sans); text-align: center; }
++.rn-a { width: calc(var(--col) * .5); height: calc(var(--col) * .5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
++.rn-b { min-width: 0; padding: 16px clamp(14px, 2.4vw, 22px) 14px; } .rn-b > b { display: block; font: 800 clamp(18px, 2.4vw, 21px)/1.2 var(--sans); letter-spacing: -.02em; color: var(--text); } .rn-b > p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
++.rn-f { min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: 13px; line-height: 1.45; color: var(--text-2); } .rn-fh { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 800; color: var(--text-3); }
++/* one row for each item under way: its columns are those of the list, so the stages stand under each other */
++.rn-n { list-style: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0 10px; margin: 0; padding: 0; } .rn-n li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 7px 0 6px; border-top: 1px solid var(--line); }
++.rn-n b { font: bold 19px/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++/* what there is to read under it: a head with a tab for each list, the lists in one place, of which one shows, and a foot */
++.nw { margin-top: 8px; background: var(--card); color: var(--text-3); font-size: 13px; line-height: 1.35; } .nw a { color: inherit; text-decoration: none; } .nw button { border: 0; background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { color: var(--text); }
++.nw-h { display: flex; align-items: stretch; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); } .nw-h > b { margin-right: auto; padding: 12px 0 11px; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
++.nw-h button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; white-space: nowrap; } .nw-h button i { font: 700 11px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--clay); }
++.nw-h button[aria-pressed="true"] { color: var(--text); } .nw-h button[aria-pressed="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--clay); }
++/* folded: the head's one line, through which the titles pass */
++.nw.shut .nw-h { border-bottom: 0; padding-right: 14px; overflow: hidden; } .nw.shut .nw-h > b { margin-right: 0; } .nw-p { flex: 1; min-width: 0; align-self: center; margin-left: 10px; color: var(--text-2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nw-p:is(:hover, :focus-visible) { color: var(--text); }
++/* every list lies in the same place, as high as four rows of the one that needs most (readFit), so that a change of tab moves nothing */
++.nw-w { display: grid; } .nw-l { grid-area: 1 / 1; list-style: none; margin: 0; padding: 0; max-height: var(--four, 188px); overflow-y: auto; overscroll-behavior: contain; } .nw-l:not(.on) { visibility: hidden; }
++/* a row is one target: its title's link covers it, and the link to the comments stands over that. A place of one width for the dot or the rank, and two lines of room at its end, whatever stands there */
++.nw-l li { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 9px 12px 9px 14px; border-bottom: 1px solid var(--line); transition: background-color .12s; } .nw-l li:last-child { border-bottom: 0; }
++.nw-l li:hover, .nw-l li:has(.nw-t:focus-visible) { background: var(--idle-bg); } .nw-l li:active { background: var(--line); }
++.nw-t { color: var(--text); font-weight: 400; } .nw-t span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .nw-t::after { content: ""; position: absolute; inset: 0; } .nw-t:focus-visible { outline: none; } .nw-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
++/* a story that was not read carries a dot, or its rank in yellow, and one that was read is quiet */
++.nw-u { height: 5px; } li:not(.read) > .nw-u { background: radial-gradient(circle at calc(100% - 2.5px) 50%, var(--clay) 2.5px, transparent 3px); } .nw-r { padding-top: 3px; text-align: right; font: bold 15px/1 var(--display, var(--sans)); color: var(--text-3); } li:not(.read) > .nw-r { color: var(--clay); }
++@supports (text-box: trim-both cap alphabetic) { .nw-r { padding-top: 0; text-box: trim-both cap alphabetic; } }
++.nw-l li.read .nw-t { color: var(--text-3); } .nw-l li.read .nw-n { color: var(--text-3); }
++.nw-m { display: grid; justify-items: end; align-content: center; gap: 2px; min-height: 29px; font-size: 10px; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
++.nw-n { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); } .nw-n > * { display: inline-flex; align-items: center; gap: 1px; } .nw-n svg { width: 10px; height: 10px; fill: currentColor; opacity: .75; } .nw .nw-c { position: relative; z-index: 1; } .nw .nw-c:hover { color: var(--text); }
++.nw-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 6px 14px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 40%, var(--card)); font-size: 11px; } .nw-f span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.nw-f button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; font-size: 11px; } .nw-f svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .nw.shut .nw-f svg { transform: rotate(180deg); }
++@media (max-width: 460px) { .rn-n { grid-template-columns: auto minmax(0, 1fr); } .rn-n span { grid-column: 2; } .nw-h { padding-left: 12px; } .nw-h button { padding: 0 8px; } .nw-h button[aria-pressed="true"]::after { left: 8px; right: 8px; } .nw-l li { padding-left: 12px; } .nw-f { padding-left: 12px; } }
++/* what moves: in the folded line a title leaves upward and the next one comes up from below, a little past its place. Not for who asked for less motion. */
++.nw-p.out { animation: nw-out .2s ease-in forwards; } .nw-p.in { animation: nw-in .45s cubic-bezier(.2, 1.5, .4, 1); }
++@keyframes nw-out { to { opacity: 0; transform: translateY(-110%); } } @keyframes nw-in { from { opacity: 0; transform: translateY(110%); } }
++@media (prefers-reduced-motion: reduce) { .nw-p { animation: none; } }
  .none > div { display: grid; align-content: center; gap: 6px; padding: 16px 24px; font-size: 15px; line-height: 1.5; } .none b { font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--text); letter-spacing: -.01em; }
- @media (max-width: 460px) { .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
-@@ -647,4 +670,90 @@ let BAR = false; // the one-line bar is showing: a redraw then draws it in place
- const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
+@@ -715,2 +751,131 @@ const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and pan
  let lastBeat = "";
-+// Something to read while there is no to-do, under the ticket that says the hub works on: five stories in each of three lists of
-+// Hacker News, and on a Korean page the five newest of GeekNews, with links to its popular and weekly pages. A second source stands
-+// behind a chip: the week's most liked of DEV, and on a Korean page the newest of Yozm IT. sync.cjs fetches them into reading.js when this page asks (POST /reading), and it asks only while the ticket is
-+// empty and the page is on the screen. live.js `reading` says that the sync offers it (VERA_READING=0 turns it off).
++// Something to read while there is no to-do, under the card that says so while the hub works on: on a Korean page the newest stories of
++// GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
++// them that scrolls by itself, and a list the sync could not read has no tab. sync.cjs fetches them into reading.js when this page
++// asks (POST /reading), and it asks only while the ticket is empty and the page is on the screen. live.js `reading` says that the
++// sync offers it (VERA_READING=0 turns it off). It starts folded: one line, through which the unread titles pass one at a time.
 +// A story whose title was opened is read: the page tells the sync its number (POST /reading with `read`), which keeps it for every hub of
-+// this user, and reading.js names the read ones (`seen`). The unread stories stand first, so a read one gives its place to the next:
-+// not under the pointer, but once the page was left for the story, or was drawn from a newer reading.js after another page's mark.
-+const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_KEY = "vera-reading-hidden", READ_SRC_KEY = "vera-reading-source";
-+const RUN_ART = `<circle cx="32" cy="32" r="8"/><g class="orbit"><circle cx="32" cy="32" r="22"/><circle class="hi" cx="32" cy="10" r="4.5"/><circle class="hi" cx="51" cy="43" r="4.5"/><circle class="hi" cx="13" cy="43" r="4.5"/></g>`;
++// this user, and reading.js names the read ones (`seen`). A read story keeps its place, and its rank, and turns quiet.
++const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_PEEK_MS = 6000, READ_OUT_MS = 200, READ_KEY = "vera-reading-hidden";
++// The marks before a story's points and comments: arrow-fat-up and chat-circle of Phosphor Icons, in the light weight.
++// MIT License. Copyright (c) 2023 Phosphor Icons. Permission is hereby granted, free of charge, to any person obtaining a copy of this
++// software and associated documentation files (the "Software"), to deal in the Software without restriction, including without
++// limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
++// persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this
++// permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT
++// WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
++// PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
++// WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++// DEALINGS IN THE SOFTWARE.
++const READ_ICON = { up: "M228.24,115.76l-96-96a6,6,0,0,0-8.48,0l-96,96A6,6,0,0,0,32,126H74v82a14,14,0,0,0,14,14h80a14,14,0,0,0,14-14V126h42a6,6,0,0,0,4.24-10.24ZM176,114a6,6,0,0,0-6,6v88a2,2,0,0,1-2,2H88a2,2,0,0,1-2-2V120a6,6,0,0,0-6-6H46.49L128,32.49,209.51,114Z", talk: "M128,26A102,102,0,0,0,38.35,176.69L26.73,211.56a14,14,0,0,0,17.71,17.71l34.87-11.62A102,102,0,1,0,128,26Zm0,192a90,90,0,0,1-45.06-12.08,6.09,6.09,0,0,0-3-.81,6.2,6.2,0,0,0-1.9.31L40.65,217.88a2,2,0,0,1-2.53-2.53L50.58,178a6,6,0,0,0-.5-4.91A90,90,0,1,1,128,218Z" };
++const RUN_ART = `<svg class="rn-a" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.3l2.8 2.8 5.2-6"/></svg>`;
++// `ranked`: the lists that are a ranking, whose rows carry their rank in place of the dot.
 +const READ = {
-+  ko: { runs: "허브가 스스로 진행하고 있습니다", runsHow: "지금 하실 일은 없습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: ids => `${ids} 진행 중`, h: "기다리는 동안 읽을거리", from: "geeknews", site: "GeekNews", code: "GN", unread: "안 읽음", lists: { new: "새 글" }, more: [["인기", "https://news.hada.io/", "GeekNews 인기 글"], ["이번 주", "https://news.hada.io/weekly", "GeekNews Weekly, 매주 월요일에 나오는 주간 모음"]],
-+    also: [{ from: "yozm", site: "요즘IT", code: "IT", lists: { new: "새 글" }, more: [["인기", "https://yozm.wishket.com/magazine/list/popular/", "요즘IT 인기 글"]] }], at: x => `${x} 받음`, hide: "숨기기", show: "읽을거리 보기" },
-+  en: { runs: "The hub is working on its own", runsHow: "You have nothing to do now. When it needs a decision or an approval, it asks you right here.", under: ids => `${ids} under way`, h: "Something to read while you wait", from: "hn", site: "Hacker News", code: "HN", unread: "Unread", lists: { top: "Top", new: "New", best: "This week" }, more: [],
-+    also: [{ from: "devto", site: "DEV", code: "DEV", lists: { week: "This week" }, more: [] }], likes: n => `${n} reactions`, points: n => `${n} points`, talk: n => `${n} comments`, at: x => `Fetched ${x}`, hide: "Hide", show: "Show something to read" } };
-+let NEWS = null, readTab = "top", readSrc = null, readIdle = false, readShown = false, readGuard = 0, readAsked = 0, readHide = null;
-+const readMine = new Set(), readHeld = new Set(); // the stories opened on this page, and those of them that keep their place until the page is left
-+const readHidden = () => { if (readHide === null) try { readHide = localStorage.getItem(READ_KEY) === "1"; } catch { readHide = false; } return readHide; };
-+// The sources this page can show, its own first: each with the part of reading.js that is its own. A part of another source, such as
-+// the file of the version before, counts as none.
-+function readSources(R) {
-+  if (!L || !L.reading || liveMissing || !NEWS) return [];
-+  const parts = [NEWS, ...(Array.isArray(NEWS.also) ? NEWS.also : [])];
-+  return [{ from: R.from, site: R.site, code: R.code, lists: R.lists, more: R.more }, ...R.also].map(s => ({ ...s, news: parts.find(p => p && p.from === s.from && p.lists && Object.keys(s.lists).every(k => Array.isArray(p.lists[k]))) })).filter(s => s.news);
++  ko: { none: "할 일 없음", runsHow: "허브가 스스로 진행하고 있습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: "진행 중인 작업", h: "아티클", from: "geeknews", site: "GeekNews", unread: "안 읽음", lists: { new: "새 글", top: "인기" }, ranked: ["top"],
++    points: n => `추천 ${n}`, talk: n => `댓글 ${n}개`, hours: h => `${h}시간 전`, days: d => `${d}일 전`, at: x => `${x} 받음`, hide: "접기", show: "펼치기" },
++  en: { none: "No to-do", runsHow: "The hub is working on its own. When it needs a decision or an approval, it asks you right here.", under: "Under way", h: "Articles", from: "hn", site: "Hacker News", unread: "Unread", lists: { top: "Top", new: "New", best: "This week" }, ranked: ["top", "best"],
++    points: n => `${n} points`, talk: n => `${n} comments`, hours: h => `${h} h ago`, days: d => `${d} d ago`, at: x => `Fetched ${x}`, hide: "Fold", show: "Unfold" } };
++let NEWS = null, readTab = "", readIdle = false, readShown = false, readGuard = 0, readAsked = 0, readHide = null, readPeek = 0, readFour = 0;
++const readMine = new Set(), readTop = {}; // the stories opened on this page, and how far each list was scrolled
++// Folded until the reader unfolds it: the choice is kept, for every page of this origin.
++const readHidden = () => { if (readHide === null) try { readHide = localStorage.getItem(READ_KEY) !== "0"; } catch { readHide = true; } return readHide; };
++// The lists this page can show, in its own order: those of its source that hold a story. The file of another source, such as the
++// one of the other language or of the version before, counts as none.
++function readLists(R) {
++  if (!L || !L.reading || liveMissing || !NEWS || NEWS.from !== R.from || !NEWS.lists) return null;
++  const keys = Object.keys(R.lists).filter(k => Array.isArray(NEWS.lists[k]) && NEWS.lists[k].length);
++  return keys.length ? keys : null;
 +}
-+// The source the reader chose last, on any page of this origin.
-+const readChosen = () => { if (readSrc === null) try { readSrc = localStorage.getItem(READ_SRC_KEY) || ""; } catch { readSrc = ""; } return readSrc; };
++const readIs = (R, s) => (Array.isArray(NEWS.seen) && NEWS.seen.map(String).includes(s.id)) || readMine.has(`${R.from}:${s.id}`);
++const readTalk = (R, s) => R.from === "hn" ? `https://news.ycombinator.com/item?id=${encodeURIComponent(s.id)}` : "";
++const readHref = (R, s) => R.from === "geeknews" ? `https://news.hada.io/topic?id=${encodeURIComponent(s.id)}` : /^https?:\/\//i.test(s.url) ? s.url : readTalk(R, s);
++const readOut = (href, cls, body, more = "") => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${more}>${body}</a>`;
++const readMark = (R, s) => /^\d{1,12}$/.test(s.id) ? ` data-story="${s.id}" data-from="${R.from}"` : "";
++// How old a story is, in one unit: the row has little room.
++const readAgo = (R, iso) => { const m = mins(iso); return m === null ? "" : m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : m < 1440 ? R.hours(Math.floor(m / 60)) : R.days(Math.floor(m / 1440)); };
++// The title in the folded line: the unread ones of the first list in turn, and all of them once every one was read.
++function readPeekOf(R) {
++  const keys = readLists(R), all = keys ? NEWS.lists[keys[0]] : [], left = all.filter(s => !readIs(R, s)), from = left.length ? left : all, s = from[readPeek % (from.length || 1)];
++  return s ? readOut(readHref(R, s), "nw-p", esc(s.title), readMark(R, s)) : "";
++}
 +function reading(R) {
-+  const srcs = readSources(R);
-+  if (!srcs.length) return "";
-+  if (readHidden()) return `<div class="nw off"><button type="button" data-read="show">${R.show}</button></div>`;
-+  // A second source gets a chip in the head, and the list shows the chosen one's stories.
-+  const src = srcs.find(s => s.from === readChosen()) || srcs[0], lists = src.news.lists;
-+  const chips = srcs.length > 1 ? `<span class="nw-src">${srcs.map(s => `<button type="button" data-read="src:${s.from}" aria-pressed="${s === src}">${s.site}</button>`).join("")}</span>` : "";
-+  const keys = Object.keys(src.lists), tab = keys.includes(readTab) ? readTab : keys[0];
-+  const out = (href, cls, text, tip) => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${tip ? ` title="${esc(tip)}"` : ""}>${text}</a>`;
-+  // The unread ones first, in the order of the list, then those that were read. One opened here stays where it is while the page is looked at.
-+  const seen = new Set(Array.isArray(src.news.seen) ? src.news.seen.map(String) : []), key = s => `${src.from}:${s.id}`, isRead = s => seen.has(s.id) || readMine.has(key(s)), sunk = s => isRead(s) && !readHeld.has(key(s));
-+  const rows = [...lists[tab].filter(s => !sunk(s)), ...lists[tab].filter(sunk)].slice(0, 5).map(s => {
-+    const id = encodeURIComponent(s.id), talk = `https://news.ycombinator.com/item?id=${id}`, was = isRead(s);
-+    const li = `<li${was ? ' class="read"' : ""}><span class="nw-s">${src.code}${was ? "" : `<i class="nw-u" role="img" aria-label="${R.unread}"></i>`}</span>`, mark = /^\d{1,12}$/.test(s.id) ? ` data-story="${s.id}" data-from="${src.from}"` : "";
-+    const title = href => `<a class="nw-t" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${mark}>${esc(s.title)}</a>`;
-+    if (src.from === "geeknews") return `${li}<div>${title(`https://news.hada.io/topic?id=${id}`)}<small>${ago(s.at)}</small></div></li>`;
-+    if (src.from === "yozm") return `${li}<div>${title(`https://yozm.wishket.com/magazine/detail/${id}/`)}<small>${src.site}</small></div></li>`;
-+    if (src.from === "devto") return `${li}<div>${title(/^https:\/\/dev\.to\//.test(s.url) ? s.url : "https://dev.to/")}<small>dev.to · ${R.likes(esc(s.points))} · ${R.talk(esc(s.comments))}</small></div></li>`;
-+    const url = /^https?:\/\//i.test(s.url) ? s.url : talk;
-+    let site = ""; try { site = new URL(url).hostname.replace(/^www\./, ""); } catch {}
-+    return `${li}<div>${title(url)}<small>${esc(site)} · ${R.points(esc(s.points))} · ${out(talk, "nw-c", R.talk(esc(s.comments)))}</small></div></li>`;
-+  }).join("");
-+  const tabs = keys.length > 1 ? keys.map(k => `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${src.lists[k]}</button>`).join("") : `<b>${src.lists[tab]}</b>`;
-+  return `<div class="nw"><div class="nw-h"><b>${R.h}</b>${chips}<span class="nw-tabs">${tabs}${src.more.map(([text, href, tip]) => out(href, "nw-m", `${text} ↗`, tip)).join("")}</span></div><ol>${rows}</ol>`
-+    + `<div class="nw-f"><span>${src.site} · ${R.at(ago(src.news.at))}</span><button type="button" data-read="hide">${R.hide}</button></div></div>`;
++  if (!L || !L.reading || liveMissing) return "";
++  const keys = readLists(R), shut = readHidden();
++  if (!keys && !shut) return "";
++  const foot = `<div class="nw-f"><span>${R.site}${keys ? ` · ${R.at(ago(NEWS.at))}` : ""}</span><button type="button" data-read="${shut ? "show" : "hide"}" aria-expanded="${!shut}">${shut ? R.show : R.hide}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button></div>`;
++  if (shut) return `<div class="nw shut"><div class="nw-h"><b>${R.h}</b>${readPeekOf(R)}</div>${foot}</div>`;
++  const tab = keys.includes(readTab) ? readTab : keys[0];
++  const num = (icon, n, tip, href) => { const body = `<svg viewBox="0 0 256 256" aria-hidden="true"><path d="${READ_ICON[icon]}"/></svg>${esc(n)}`; return href ? readOut(href, "nw-c", body, ` title="${esc(tip)}"`) : `<span title="${esc(tip)}">${body}</span>`; };
++  const row = (k, s, n) => {
++    const was = readIs(R, s), href = readHref(R, s);
++    // Points and comments where the list holds them: a feed of the newest holds neither.
++    const counts = Number.isFinite(s.points) ? `<span class="nw-n">${num("up", s.points, R.points(s.points))}${s.comments > 0 ? num("talk", s.comments, R.talk(s.comments), readTalk(R, s) !== href && readTalk(R, s)) : ""}</span>` : ""; // a link of its own only where the title leads elsewhere
++    let site = ""; if (R.from === "hn") try { site = new URL(href).hostname.replace(/^www\./, ""); } catch {}
++    return `<li${was ? ' class="read"' : ""}>${R.ranked.includes(k) ? `<b class="nw-r">${Number.isInteger(s.rank) ? s.rank : n + 1}</b>` : `<i class="nw-u"${was ? "" : ` role="img" aria-label="${R.unread}"`}></i>`}`
++      + readOut(href, "nw-t", `<span>${esc(s.title)}</span>`, readMark(R, s) + (site ? ` title="${esc(site)}"` : "")) + `<span class="nw-m">${counts}${s.at ? `<time>${readAgo(R, s.at)}</time>` : ""}</span></li>`;
++  };
++  // The list that shows stands first: a story may be in two lists, and what gives the keyboard's focus back after a redraw takes the first link to it.
++  const tabs = keys.map(k => { const n = NEWS.lists[k].filter(s => !readIs(R, s)).length; return `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${R.lists[k]}${n ? `<i>${n}</i>` : ""}</button>`; }).join("");
++  return `<div class="nw"><div class="nw-h"><b>${R.h}</b>${tabs}</div><div class="nw-w"${readFour ? ` style="--four: ${readFour}px"` : ""}>${[tab, ...keys.filter(k => k !== tab)].map(k => `<ol class="nw-l${k === tab ? " on" : ""}" data-list="${k}">${NEWS.lists[k].map((s, n) => row(k, s, n)).join("")}</ol>`).join("")}</div>${foot}</div>`;
 +}
++// After every drawing, and when the window changes its width: the lists are as high as the first four rows of the one that needs
++// most, and each is where it was scrolled to. The height goes into the next drawing, which so starts with it.
++function readFit() {
++  const box = app.querySelector(".nw-w");
++  if (!box) return;
++  let most = 0;
++  for (const l of box.querySelectorAll(".nw-l")) {
++    most = Math.max(most, [...l.children].slice(0, 4).reduce((h, r) => h + r.getBoundingClientRect().height, 0) - (l.children.length > 4 ? 1 : 0)); // without the line under the fourth row, where a fifth follows
++    if (readTop[l.dataset.list]) l.scrollTop = readTop[l.dataset.list];
++  }
++  if (most && Math.ceil(most) !== readFour) box.style.setProperty("--four", `${readFour = Math.ceil(most)}px`);
++}
++// The page's own `app` is declared further down: this line runs before it.
++if (typeof MutationObserver === "function") new MutationObserver(readFit).observe(document.getElementById("app"), { childList: true });
++addEventListener("resize", readFit);
++document.addEventListener("scroll", e => { const l = e.target; if (l && l.classList && l.classList.contains("nw-l")) readTop[l.dataset.list] = l.scrollTop; }, true);
++// Folded, the next title takes the line every few seconds: while the page is seen, and the line is neither under the pointer nor has the focus.
++// For who asked for less motion the line stands still, on the first unread title.
++// The title that stands there leaves first (.out), then the next one comes in its place (.in): a redraw in between shows the next one at once.
++setInterval(() => {
++  const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
++  if (!p || p.matches(":hover, :focus") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
++  readPeek++;
++  p.classList.add("out");
++  setTimeout(() => {
++    const now = S && readShown && readHidden() ? app.querySelector(".nw-p") : null, next = now && readPeekOf(READ[S.lang] || READ.ko);
++    if (next) { now.outerHTML = next; app.querySelector(".nw-p")?.classList.add("in"); }
++  }, READ_OUT_MS);
++}, READ_PEEK_MS);
 +// After a read of the page's files: takes what reading.js holds, and asks the sync for a newer one, once a minute at most.
 +async function readNews() {
-+  if (!readIdle || !L || !L.reading || liveMissing || readHidden() || document.visibilityState !== "visible") return;
++  if (!readIdle || !L || !L.reading || liveMissing || document.visibilityState !== "visible") return;
 +  const n = await load("reading.js", "HUB_READING");
 +  if (n && JSON.stringify(n) !== JSON.stringify(NEWS)) { NEWS = n; if (readIdle) render(); }
 +  const f = answerAt();
@@ -109,13 +163,11 @@ index 719a3f7..39b30b8 100644
 +function readStory(id, from) {
 +  const key = `${from}:${id}`;
 +  if (!/^\d{1,12}$/.test(id) || !/^[a-z]{1,12}$/.test(from || "") || readMine.has(key)) return;
-+  readMine.add(key); readHeld.add(key);
++  readMine.add(key);
 +  setTimeout(render, 0); // after the press, so the link it follows is still in the page
 +  const f = answerAt();
 +  if (f) fetch(`http://127.0.0.1:${f.port}/reading`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(5000), body: JSON.stringify({ token: f.token, read: id, from }) }).catch(() => {});
 +}
-+// The page was left, for the story or for anything else: what was read gives its place to the next when the page is seen again.
-+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible" && readHeld.size) { readHeld.clear(); if (readIdle) render(); } });
 +document.addEventListener("auxclick", e => { const a = e.button === 1 && e.target && e.target.closest && Date.now() >= readGuard ? e.target.closest("a[data-story]") : null; if (a) readStory(a.dataset.story, a.dataset.from); }, true);
 +document.addEventListener("click", e => {
 +  const at = e.target && e.target.closest ? e.target : null;
@@ -123,166 +175,175 @@ index 719a3f7..39b30b8 100644
 +  const story = at && at.closest("a[data-story]"), b = at && at.closest("button[data-read]"), to = b && b.dataset.read;
 +  if (story) return readStory(story.dataset.story, story.dataset.from);
 +  if (!to) return;
-+  if (to.startsWith("src:")) { readSrc = to.slice(4); try { localStorage.setItem(READ_SRC_KEY, readSrc); } catch {} }
-+  else if (to !== "hide" && to !== "show") readTab = to;
-+  else { readHide = to === "hide"; try { localStorage.setItem(READ_KEY, readHide ? "1" : "0"); } catch {} }
++  if (to === "hide" || to === "show") { readHide = to === "hide"; readPeek = 0; try { localStorage.setItem(READ_KEY, readHide ? "1" : "0"); } catch {} }
++  else readTab = to;
 +  render();
 +  app.querySelector(`button[data-read="${to === "hide" ? "show" : to === "show" ? "hide" : to}"]`)?.focus({ preventScroll: true });
 +}, true);
  const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
- /* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown).
-@@ -1118,4 +1227,5 @@ async function tick() {
-   if (key !== lastKey && !typing()) { lastKey = key; S = withArchive(raw, A); render(); }
+@@ -1188,2 +1353,3 @@ async function tick() {
    drawUpdate();
 +  readNews(); // never waited for
  }
- 
-@@ -1637,8 +1747,15 @@ function render() {
-     ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
+@@ -1712,6 +1878,20 @@ function render() {
      : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
 +  // The empty ticket says that the hub works on only where the page knows it: the sync runs, no reading of the hub says it is late, and an item is under way.
 +  const over = !!(allMerged || S.closed), RD = READ[S.lang] || READ.ko, hubBehind = ["late", "stalled"].includes(L?.hubSession?.state);
-+  const under = S.lanes.flatMap(l => l.items).filter(i => !i.hold && !["todo", "merged", "blocked"].includes(i.status)).map(i => esc(i.id));
++  const under = S.lanes.flatMap(l => l.items).filter(i => !i.hold && !["todo", "merged", "blocked"].includes(i.status));
 +  const runs = !over && !stale && !liveMissing && !hubBehind && under.length > 0;
++  // Its card says it of the developer's to-dos, in the words of the plain ticket, and names the first three items under way, each with its stage and its
++  // worker's last sentence (its title without one), and the others by their ids. What the hub itself does stands on the HUB card, among the agents.
++  const runCard = () => {
++    const rows = under.slice(0, 3).map(i => `<li><b>${jump(i.id)}</b><em>${T.stage[stageOf(i)]}</em><span>${esc((W[i.id] && W[i.id].say) || i.title)}</span></li>`).join("")
++      + (under.length > 3 ? `<li><b>+${under.length - 3}</b><em></em><span>${under.slice(3).map(i => esc(i.id)).join(" · ")}</span></li>` : "");
++    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${T.todoNone}</b><p>${RD.runsHow}</p></div><div class="rn-f"><div class="rn-fh"><span>${RD.under}</span><span>${under.length}</span></div><ul class="rn-n">${rows}</ul></div></div>`;
++  };
 +  // A to-do that takes the place of the list gets no press for a moment: one meant for a story must not answer it.
 +  if (todoN && readShown) readGuard = Date.now() + READ_GUARD_MS;
-+  readIdle = !todoN && !over; readShown = readIdle && readSources(RD).length > 0 && !readHidden();
++  readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
    const asks = todoN
      ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
-     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
+-    // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
 -    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`, "requests", T.todoH);
-+    : sec("ask", `${T.todoH}<b>0</b>`, `<div class="none"><span class="cup"><svg class="art"${runs ? " data-run" : ""} viewBox="0 0 64 64" aria-hidden="true">${runs ? RUN_ART : `<path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/>`}</svg></span><div><b>${runs ? RD.runs : T.todoNone}</b>${runs ? `<em>${RD.under(`${under.slice(0, 3).join(" · ")}${under.length > 3 ? ` +${under.length - 3}` : ""}`)}</em>` : ""}${over ? "" : `<span>${runs ? RD.runsHow : T.todoNoneHow}</span>`}</div></div>${over ? "" : reading(RD)}`, "requests", T.todoH);
++    // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on has the card that says so, and under either, what there is to read.
++    : sec("ask", `${T.todoH}<b>0</b>`, (runs ? runCard() : `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`) + (over ? "" : reading(RD)), "requests", T.todoH);
  
-   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index fd798da..1d78435 100644
+index fd798da..f200d3d 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
-@@ -1521,4 +1521,258 @@ function answerRequest(req, res) {
- }
+@@ -1522,2 +1522,290 @@ function answerRequest(req, res) {
  
 +// Something to read while the dashboard has no to-do, written to reading.js, which only the page loads: for a Korean page the
-+// newest stories of GeekNews and of Yozm IT, from the feeds they publish, else three lists of Hacker News, from its public search
-+// API, and the week's most liked articles of DEV, from its public API. GeekNews forbids crawling by AI agents
-+// (news.hada.io/llms.txt): read its feed and never a page of it. A source is one that publishes a feed or an API for programs and
-+// whose robots.txt and terms let a program read it: none is read from its pages.
++// newest stories of GeekNews, from the feed it publishes, and the stories on its front page, else three lists of Hacker News, from
++// its public search API. GeekNews offers its ranking only as that page, and its robots.txt lets a program read it: this script reads
++// the one page by rule (topOf), with no model, at most twice an hour for all the hubs of a user. GeekNews forbids crawling by AI agents
++// (news.hada.io/llms.txt): never read a page of it yourself, and add no page of it here that its robots.txt does not allow.
 +// The titles are text of strangers: they stay out of live.js and of all that the hub reads. The page asks for them (POST /reading)
-+// while its ticket is empty and it is on the screen, so nobody's screen means no request. An answer is kept for as long as its
-+// source says (`every`: half an hour where stories come all day, six hours where a few come a day), one that failed is asked again
-+// after five minutes, and nothing ever waits for it. VERA_READING=0 turns it off.
++// while its ticket is empty and it is on the screen, so nobody's screen means no request. An answer is kept for half an hour
++// (`every`). A source of which no list came is asked again after five minutes, then ten, twenty, and half an hour; a single list
++// that failed beside one that came waits an hour, then two, a day at most (listWait). Nothing ever waits for an answer.
++// VERA_READING=0 turns it off.
 +// The hubs of one user of this machine share the answer: see sharedDir. reading.js is this hub's copy of it.
 +// VERA_READING_URL, VERA_READING_EVERY_MS and VERA_CACHE_DIR are for the tests.
 +const READING = path.join(HUB, "reading.js");
 +const READING_MAX_BYTES = 512 * 1024, HALF_HOUR = 1800000;
 +const readingOn = () => process.env.VERA_READING !== "0";
 +let newsBusy = false;
-+// The sources. `every`: how long an answer is kept. `max`: the longest answer taken, where the usual one is too short for the feed.
-+// `tag`: the source answers a request that names the last answer's ETag with 304 and no body when nothing changed.
++// The sources. `every`: how long an answer is kept. `lists`: for each list where it is asked, as a host and a path, and what reads the answer.
 +const NEWS_FROM = {
-+  geeknews: { base: "https://feeds.feedburner.com", read: feedOf, every: HALF_HOUR, lists: () => ({ new: "/geeknews-feed" }) },
-+  // Its feed carries each article whole, near a megabyte in all: asked four times a day, and mostly answered with 304.
-+  yozm: { base: "https://yozm.wishket.com", read: yozmOf, every: 12 * HALF_HOUR, max: 4 * READING_MAX_BYTES, tag: true, lists: () => ({ new: "/magazine/feed/" }) },
-+  devto: { base: "https://dev.to/api", read: devOf, every: 12 * HALF_HOUR, lists: () => ({ week: "/articles?top=7&per_page=20" }) },
-+  hn: { base: "https://hn.algolia.com/api/v1", read: newsOf, every: HALF_HOUR, lists: () => ({ top: "/search?tags=front_page&hitsPerPage=20", new: "/search_by_date?tags=story&hitsPerPage=20&numericFilters=points%3E5",
-+    best: `/search?tags=story&hitsPerPage=20&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}` }) } };
-+// The sources of a page, its own first: the page shows a chip for each.
-+const NEWS_OF = { ko: ["geeknews", "yozm"], en: ["hn", "devto"] }, newsOfLang = lang => NEWS_OF[lang === "en" ? "en" : "ko"];
++  geeknews: { every: HALF_HOUR, lists: () => ({ new: ["https://feeds.feedburner.com", "/geeknews-feed", feedOf], top: ["https://news.hada.io", "/", topOf] }) },
++  hn: { every: HALF_HOUR, lists: () => { const api = "https://hn.algolia.com/api/v1"; return { top: [api, "/search?tags=front_page&hitsPerPage=20", newsOf], new: [api, "/search_by_date?tags=story&hitsPerPage=20&numericFilters=points%3E5", newsOf],
++    best: [api, `/search?tags=story&hitsPerPage=20&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}`, newsOf] }; } } };
++// The source of a page: GeekNews for a Korean one, else Hacker News.
++const newsOfLang = lang => lang === "en" ? "hn" : "geeknews";
 +// VERA_READING_EVERY_MS, of the tests, is every source's time.
 +const everyOf = from => Number(process.env.VERA_READING_EVERY_MS) || NEWS_FROM[from].every, retryOf = from => Math.min(everyOf(from), 300000);
-+// Gives { stories, tag }, or { same: true } when the source answered that nothing changed since the answer `tag` names.
-+function newsGet(url, read, max = READING_MAX_BYTES, tag = "") {
++// The stories of one list. The request says who asks, so that a source can tell it from a browser and from a crawler.
++function newsGet(url, read) {
 +  return new Promise((resolve, reject) => {
-+    const req = require(url.startsWith("http://") ? "http" : "https").get(url, { headers: { "user-agent": "vera-hub", ...(tag ? { "if-none-match": tag } : {}) } }, res => {
-+      if (tag && res.statusCode === 304) { clearTimeout(timer); res.resume(); return resolve({ same: true }); }
++    const req = require(url.startsWith("http://") ? "http" : "https").get(url, { headers: { "user-agent": "vera-hub (+https://github.com/marpple/vera)" } }, res => {
 +      if (res.statusCode !== 200) { clearTimeout(timer); res.resume(); return reject(new Error(`HTTP ${res.statusCode}`)); }
 +      let body = "";
-+      const etag = typeof res.headers.etag === "string" && res.headers.etag.length <= 200 ? res.headers.etag : "";
 +      res.setEncoding("utf8");
-+      res.on("data", chunk => { body += chunk; if (body.length > max) req.destroy(new Error("too long")); });
-+      res.on("end", () => { clearTimeout(timer); try { resolve({ stories: read(body), tag: etag }); } catch (e) { reject(e); } });
++      res.on("data", chunk => { body += chunk; if (body.length > READING_MAX_BYTES) req.destroy(new Error("too long")); });
++      res.on("end", () => { clearTimeout(timer); try { resolve(read(body)); } catch (e) { reject(e); } });
 +      res.on("error", reject);
 +    });
 +    const timer = setTimeout(() => req.destroy(new Error("timeout")), 8000);
 +    req.on("error", e => { clearTimeout(timer); reject(e); });
 +  });
 +}
-+// A list holds more stories than the five the page shows: one that was read gives its place to the next.
++// What a list keeps: the page shows them all, in a box that scrolls.
 +const READING_KEPT = 20;
 +const someOf = all => { const some = all.filter(Boolean).slice(0, READING_KEPT); if (!some.length) throw new Error("no stories"); return some; };
 +// One story of a source, or null: what the page builds a link from. An answer of the network and a line of the shared file both pass here.
 +const idOf = s => s && typeof s.id === "string" && /^\d{1,12}$/.test(s.id) && typeof s.title === "string" && oneLine(s.title.trim(), 200);
++// A time as the page reads it, or null. Points and comments only where the source gave points: a feed of the newest gives none.
++const whenOf = at => Date.parse(at) ? new Date(Date.parse(at)).toISOString() : null, countOf = n => Number.isFinite(Number(n)) && Number(n) > 0 ? Math.min(Math.floor(Number(n)), 9999999) : 0;
++// Where the source had the story in its list: a row that is left out moves no other row's rank.
++const rankOf = s => Number.isInteger(s.rank) && s.rank > 0 && s.rank < 1000 ? { rank: s.rank } : {};
++const countsOf = s => s.points === undefined || s.points === null || Number.isNaN(Number(s.points)) ? {} : { points: countOf(s.points), comments: countOf(s.comments) };
 +const STORY = {
-+  hn: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), url: typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.url.length <= 2000 ? s.url : "", points: Number(s.points) || 0, comments: Number(s.comments) || 0 } : null,
-+  geeknews: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), at: Date.parse(s.at) ? new Date(Date.parse(s.at)).toISOString() : null } : null,
-+  yozm: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200) } : null,
-+  // An article of DEV is linked only at DEV: an address of another site in its place is no story.
-+  devto: s => idOf(s) && typeof s.url === "string" && /^https:\/\/dev\.to\/\S+$/.test(s.url) && s.url.length <= 2000 ? { id: s.id, title: oneLine(s.title.trim(), 200), url: s.url, points: Number(s.points) || 0, comments: Number(s.comments) || 0 } : null };
++  hn: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), url: typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.url.length <= 2000 ? s.url : "", at: whenOf(s.at), points: countOf(s.points), comments: countOf(s.comments), ...rankOf(s) } : null,
++  geeknews: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), at: whenOf(s.at), ...countsOf(s), ...rankOf(s) } : null };
 +function newsOf(body) {
-+  return someOf(JSON.parse(body).hits.map(h => h && STORY.hn({ id: h.objectID, title: h.title, url: h.url, points: h.points, comments: h.num_comments })));
++  return someOf(JSON.parse(body).hits.map((h, k) => h && STORY.hn({ id: h.objectID, title: h.title, url: h.url, at: h.created_at, points: h.points, comments: h.num_comments, rank: k + 1 })));
 +}
-+function devOf(body) {
-+  return someOf(JSON.parse(body).map(a => a && STORY.devto({ id: String(a.id), title: a.title, url: a.url, points: a.public_reactions_count, comments: a.comments_count })));
-+}
-+// A feed's parts, as text: a CDATA part is escaped first, so no tag inside one is taken for the feed's own, and `xmlOf` reads the text of the first such tag of a part.
-+const xmlParts = (body, tag) => body.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")).split(new RegExp(`<${tag}[\\s>]`)).slice(1);
-+const xmlOf = (part, tag) => ((new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(part) || [])[1] || "").replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(lt|gt|quot|apos|amp));/gi, (all, dec, hex, name) => {
++// The text of a piece of markup: its character references as the characters they name.
++const textOf = s => String(s).replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(lt|gt|quot|apos|amp));/gi, (all, dec, hex, name) => {
 +  if (name) return { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }[name.toLowerCase()];
 +  const n = dec ? Number(dec) : parseInt(hex, 16);
 +  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all; });
++// A feed's parts, as text: a CDATA part is escaped first, so no tag inside one is taken for the feed's own, and `xmlOf` reads the text of the first such tag of a part.
++const xmlParts = (body, tag) => body.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")).split(new RegExp(`<${tag}[\\s>]`)).slice(1);
++const xmlOf = (part, tag) => textOf((new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(part) || [])[1] || "");
 +// An Atom feed, of which an entry's title, number and time count.
 +function feedOf(body) {
 +  return someOf(xmlParts(body, "entry").map(e => STORY.geeknews({ id: (/^https:\/\/news\.hada\.io\/topic\?id=(\d{1,12})$/.exec(xmlOf(e, "id").trim()) || [])[1], title: xmlOf(e, "title"), at: xmlOf(e, "published") })));
 +}
-+// An RSS feed, of which an item's title and the number in its link count: the article it carries is not read.
-+function yozmOf(body) {
-+  return someOf(xmlParts(body, "item").map(e => STORY.yozm({ id: (/^https:\/\/yozm\.wishket\.com\/magazine\/detail\/(\d{1,12})\/?$/.exec(xmlOf(e, "link").trim()) || [])[1], title: xmlOf(e, "title") })));
++// GeekNews' front page, by rule: a story is a row that starts with its number, and its title, time, points and comments stand in
++// the marks the page gives them, before the row ends: what follows the last row is not read. A row without a number or a title is
++// no story, and a page whose rows changed their form gives none at all, which is an error: the dashboard then shows no such list,
++// and never a wrong one.
++function topOf(body) {
++  const at = (row, re) => (re.exec(row) || [])[1];
++  return someOf(body.split("<div class='topic_row' ").slice(1).map((part, k) => { const row = part.split("</div></div>")[0].slice(0, 6000); return STORY.geeknews({ rank: k + 1, id: at(row, /^data-topic-state-id='(\d{1,12})'/), title: textOf(at(row, /<h2 class='topic-title-heading'>([^<]{1,400})<\/h2>/) || ""),
++    at: at(row, /<time [^>]*\bdatetime="([^"]{10,40})"/), points: at(row, /<span id='tp\d{1,12}'>(\d{1,7})<\/span>/), comments: at(row, /\bdata-topic-comment-count='(\d{1,7})'/) }); }));
 +}
-+// What this sync holds of each source: its lists with their time (`news`), when it looks again (`next`), and the answer's tag.
-+const held = {}, heldOf = from => held[from] || (held[from] = { news: null, next: 0, tag: "", looks: 0 });
-+// reading.js: the lists of the page's own source and which of their stories the user has read (`seen`), and the same for each
-+// further source under `also`. Written when something of it changed.
-+let newsKept = "", newsFroms = null;
++// What this sync holds of each source: its lists with their time (`news`), and when it looks again (`next`). Of each list by itself:
++// when it last came (`got`), and how often in a row it failed and until when it is left alone (`miss`). `fails`: the failures in a
++// row of a sync that has no shared folder to count them in.
++const held = {}, heldOf = from => held[from] || (held[from] = { news: null, next: 0, looks: 0, got: {}, miss: {}, fails: 0 });
++// A list that failed is left alone for twice the source's time, then four times, and so on, a day at most: a site that refuses is
++// not asked every half hour for good. Meanwhile the page keeps the list that last came, for three hours.
++const LIST_KEPT_MS = 3 * 3600000, LIST_WAIT_MAX_MS = 86400000;
++const listWait = (from, fails) => Math.min(everyOf(from) * 2 ** Math.min(fails, 10), LIST_WAIT_MAX_MS);
++// The times of a source's lists as a file holds them: only those of its own lists, and only what is a time.
++const timesOf = (from, o, each) => Object.fromEntries(Object.keys(NEWS_FROM[from].lists()).map(k => [k, o && typeof o === "object" ? each(o[k]) : null]).filter(([, v]) => v));
++const gotOf = (from, o) => timesOf(from, o, whenOf), missOf = (from, o) => timesOf(from, o, v => v && Number.isInteger(v.fails) && v.fails > 0 && whenOf(v.until) ? { fails: Math.min(v.fails, 10), until: whenOf(v.until) } : null);
++// reading.js: the lists of the page's source and which of their stories the user has read (`seen`). Written when something of it changed.
++let newsKept = "", newsFrom = "";
 +function keepNews() {
-+  if (!newsFroms) return;
-+  const part = from => {
-+    const n = heldOf(from).news;
-+    if (!n) return null;
-+    const ids = new Set(Object.values(n.lists).flat().map(s => s.id));
-+    return { at: n.at, from, lists: n.lists, seen: seenIds(from).filter(id => ids.has(id)).sort() };
-+  };
-+  const [own, ...also] = newsFroms.map(part);
-+  if (!own && !also.some(Boolean)) return;
-+  const text = `window.HUB_READING = ${JSON.stringify({ ...(own || { at: null, from: newsFroms[0], lists: null, seen: [] }), also: also.filter(Boolean) })};\n`;
++  const n = newsFrom && heldOf(newsFrom).news;
++  if (!n) return;
++  const ids = new Set(Object.values(n.lists).flat().map(s => s.id));
++  const text = `window.HUB_READING = ${JSON.stringify({ at: n.at, from: newsFrom, lists: n.lists, seen: seenIds(newsFrom).filter(id => ids.has(id)).sort() })};\n`;
 +  if (text === newsKept) return;
 +  const tmp = `${READING}.${process.pid}.tmp`;
 +  fs.writeFileSync(tmp, text);
 +  fs.renameSync(tmp, READING);
 +  newsKept = text;
 +}
++// The lists of a source as a file holds them, this hub's own or the shared one: each story passes the check an answer of the network
++// passes, and a list the file lacks is an empty one. null without a story in any.
++function listsOf(from, lists) {
++  const keys = Object.keys(NEWS_FROM[from].lists()), got = Object.fromEntries(keys.map(k => [k, (lists && Array.isArray(lists[k]) ? lists[k] : []).slice(0, 50).map(STORY[from]).filter(Boolean).slice(0, READING_KEPT)]));
++  return keys.some(k => got[k].length) ? got : null;
++}
 +// The hubs of one user of this machine share what one of them fetched: a file for each source in the user's cache folder, outside every
 +// repository and hub folder, so that five hubs ask a feed once and not five times. Its name holds the version of what is in it: a
-+// sync that writes another form writes another folder. The folder holds titles and links of public stories and nothing of a project.
++// sync that writes another form writes another folder, as this one does since a list may be empty and a story may carry its points. The folder holds titles and links of public stories and nothing of a project.
 +// No hub reads it. A sync that cannot write there fetches for its own page alone, as before.
 +const SHARED_LEASE_MS = 60000;
-+function sharedDir() {
++function cacheDir() {
 +  const xdg = process.env.XDG_CACHE_HOME, top = process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
 +    : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
 +    : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache"));
-+  return path.join(top, "vera-cache", "reading-1");
++  return path.join(top, "vera-cache");
 +}
++const sharedDir = () => path.join(cacheDir(), "reading-2");
 +// What the shared file of a source holds: when it was fetched (`at`, 0 without a list), when that was last tried, and how often in a row
 +// it failed. Another process of this user may have written the file, so each story passes the check an answer of the network passes.
 +function sharedRead(from) {
 +  try {
 +    const file = path.join(sharedDir(), `${from}.json`);
 +    if (fs.statSync(file).size > READING_MAX_BYTES) return null;
-+    const j = JSON.parse(fs.readFileSync(file, "utf8")), keys = Object.keys(NEWS_FROM[from].lists()), soon = Date.now() + 60000;
++    const j = JSON.parse(fs.readFileSync(file, "utf8")), soon = Date.now() + 60000;
 +    if (!j || j.v !== 1 || j.source !== from) return null;
 +    const at = Date.parse(j.at), tried = Date.parse(j.tried);
-+    const lists = at <= soon && j.lists && keys.every(k => Array.isArray(j.lists[k])) ? Object.fromEntries(keys.map(k => [k, j.lists[k].slice(0, 50).map(STORY[from]).filter(Boolean).slice(0, READING_KEPT)])) : null;
-+    const whole = !!lists && keys.every(k => lists[k].length);
-+    return { at: whole ? at : 0, lists: whole ? lists : null, tried: tried <= soon ? tried : 0, fails: Number.isInteger(j.fails) && j.fails > 0 ? Math.min(j.fails, 10) : 0,
-+      tag: whole && typeof j.tag === "string" && j.tag.length <= 200 && !/[\r\n]/.test(j.tag) ? j.tag : "" };
++    const lists = at <= soon ? listsOf(from, j.lists) : null;
++    return { at: lists ? at : 0, lists, tried: tried <= soon ? tried : 0, fails: Number.isInteger(j.fails) && j.fails > 0 ? Math.min(j.fails, 10) : 0, got: gotOf(from, j.got), miss: missOf(from, j.miss) };
 +  } catch { return null; }
 +}
 +function sharedWrite(from, j) {
@@ -312,12 +373,13 @@ index fd798da..1d78435 100644
 +// A sync that found another one fetching looks again by itself, a few times: its page asks only once a minute.
 +const SHARED_LOOK_MS = 2000;
 +let sharedOff = false;
-+// The stories the user has read: an empty file for each, named by the story's number, in a folder of its source beside the shared lists.
++// The stories the user has read: an empty file for each, named by the story's number, in a folder of its source. The marks keep the folder
++// they had before the lists moved to another: a mark is a number, in every version.
 +// So a story read on one hub's page is read on every hub's, and nothing is ever rewritten: two syncs cannot lose each other's mark.
 +// A mark holds no title and no address. It is kept for thirty days, the newest five hundred of a source at most, and never leaves
 +// this machine: no hub reads it, and no request carries it. A sync that cannot write the folder remembers for its own page.
 +const SEEN_MS = 30 * 86400000, SEEN_MAX = 500, seenOwn = new Set();
-+const seenDir = from => path.join(sharedDir(), "read", from);
++const seenDir = from => path.join(cacheDir(), "reading-1", "read", from);
 +function seenIds(from) {
 +  let found = [];
 +  try { found = fs.readdirSync(seenDir(from)).filter(n => /^\d{1,12}$/.test(n)); } catch {}
@@ -332,28 +394,40 @@ index fd798da..1d78435 100644
 +    all.forEach(([n, at], k) => { if (k >= SEEN_MAX || Date.now() - at > SEEN_MS) try { fs.unlinkSync(path.join(dir, n)); } catch {} });
 +  } catch { if (seenOwn.size < SEEN_MAX) seenOwn.add(`${from}:${id}`); }
 +}
-+// Every source of the page's language, each by itself: one that fails or is slow keeps none of the others back.
++// The marks of a source that is no more, as the version before had two further ones: each goes when it is thirty days old, as it would
++// have with a next mark, and its folder with the last of them. Once for each run of the sync.
++let seenDropped = false;
++function seenDrop() {
++  if (seenDropped) return;
++  seenDropped = true;
++  for (const from of ["yozm", "devto"]) try {
++    const dir = seenDir(from);
++    for (const n of fs.readdirSync(dir)) if (/^\d{1,12}$/.test(n) && Date.now() - fs.statSync(path.join(dir, n)).mtimeMs > SEEN_MS) fs.unlinkSync(path.join(dir, n));
++    fs.rmdirSync(dir); // only once it is empty
++  } catch {}
++}
++// The source of the page's language. Nothing waits for it, and what fails is said in the log.
 +async function readNews(lang) {
 +  if (newsBusy || !readingOn()) return;
 +  newsBusy = true;
-+  const froms = newsOfLang(lang);
++  const from = newsOfLang(lang);
 +  try {
-+    // A sync that starts again goes on from the file the last one left.
-+    if (!newsFroms) try {
-+      const was = JSON.parse(fs.readFileSync(READING, "utf8").replace(/^window\.HUB_READING = |;\n$/g, ""));
-+      for (const p of [was, ...(Array.isArray(was.also) ? was.also : [])]) if (p && p.lists && Date.parse(p.at) && froms.includes(p.from) && !heldOf(p.from).news) Object.assign(heldOf(p.from), { news: { at: p.at, lists: p.lists }, next: Date.parse(p.at) + everyOf(p.from) });
++    // A sync that starts again goes on from the file the last one left, where that is its own source's.
++    if (!newsFrom) try {
++      const was = JSON.parse(fs.readFileSync(READING, "utf8").replace(/^window\.HUB_READING = |;\n$/g, "")), lists = was && was.from === from && Date.parse(was.at) ? listsOf(from, was.lists) : null;
++      // A file that lacks a list, as the version before wrote it, is shown and asked over at once.
++      if (lists && !heldOf(from).news) Object.assign(heldOf(from), { news: { at: was.at, lists }, next: Object.values(lists).every(l => l.length) ? Date.parse(was.at) + everyOf(from) : 0 });
 +    } catch {}
-+    newsFroms = froms;
-+    await Promise.all(froms.map(from => readFrom(from, lang)));
-+    // What was read on another hub's page reaches this one's with its next request.
-+    keepNews();
++    newsFrom = from;
++    seenDrop();
++    await readFrom(from, lang);
 +  } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }
 +  newsBusy = false;
 +}
 +async function readFrom(from, lang) {
-+  const { base, read, lists, max, tag } = NEWS_FROM[from], h = heldOf(from);
++  const h = heldOf(from);
 +  // The shared list becomes this hub's own when it is the newer one.
-+  const take = shared => { if (shared && shared.lists && !(h.news && Date.parse(h.news.at) >= shared.at)) { h.news = { at: new Date(shared.at).toISOString(), lists: shared.lists }; h.tag = shared.tag; } };
++  const take = shared => { if (shared && shared.lists && !(h.news && Date.parse(h.news.at) >= shared.at)) Object.assign(h, { news: { at: new Date(shared.at).toISOString(), lists: shared.lists }, got: shared.got, miss: shared.miss }); };
 +  let lease = null;
 +  try {
 +    if (!(Date.now() < h.next)) {
@@ -369,30 +443,43 @@ index fd798da..1d78435 100644
 +      else if (lease === false) { if (h.looks++ < 5) setTimeout(() => readNews(lang), SHARED_LOOK_MS).unref(); }
 +      else {
 +        h.next = Date.now() + retryOf(from);
++        // What the shared file says of each list where there is one, else what this sync remembers. It changes only when a list came:
++        // with none, the source itself failed, or the network did, and the source's own wait is the one that counts.
++        const now = Date.now(), was = shared ? { got: shared.got, miss: shared.miss } : { got: h.got, miss: h.miss }, got = { ...was.got }, miss = { ...was.miss };
 +        try {
-+          // The last answer's tag goes with the request only while its list is held: an answer that nothing changed must have a list to stand for.
-+          const found = await Promise.all(Object.entries(lists()).map(async ([k, q]) => [k, await newsGet((process.env.VERA_READING_URL || base) + q, read, max, tag && h.news && h.tag ? h.tag : "")]));
-+          const same = found.every(([, got]) => got.same);
-+          h.news = { at: new Date().toISOString(), lists: same ? h.news.lists : Object.fromEntries(found.map(([k, got]) => [k, got.stories])) };
-+          if (!same) h.tag = tag ? found[0][1].tag : "";
-+          h.next = Date.now() + everyOf(from);
++          // Each list by itself. One that fails beside one that came keeps that one back from no page: the page keeps the list that last came, while that is
++          // no three hours old, and then shows no such list, as it does at once for a list that never came. A list that failed is not
++          // asked with the others again before its own wait is over (listWait).
++          const found = await Promise.all(Object.entries(NEWS_FROM[from].lists()).map(async ([k, [host, q, read]]) => {
++            const kept = () => h.news && now - Date.parse(got[k]) < LIST_KEPT_MS ? h.news.lists[k] || [] : [];
++            if (miss[k] && now < Date.parse(miss[k].until)) return [k, kept(), false];
++            try { const stories = await newsGet((process.env.VERA_READING_URL || host) + q, read); got[k] = new Date().toISOString(); delete miss[k]; return [k, stories, true]; }
++            catch (e) {
++              const fails = (miss[k] ? miss[k].fails : 0) + 1;
++              miss[k] = { fails, until: new Date(now + listWait(from, fails)).toISOString() };
++              console.error(new Date().toISOString(), `reading: ${from} ${k}:`, oneLine(e.message, 120));
++              return [k, kept(), false];
++            } }));
++          if (!found.some(([, , came]) => came)) throw new Error("no list");
++          Object.assign(h, { got, miss, news: { at: new Date().toISOString(), lists: Object.fromEntries(found.map(([k, stories]) => [k, stories])) }, next: Date.now() + everyOf(from), fails: 0 });
 +        } catch (e) {
-+          // The others learn that it failed, and keep the list they had.
-+          if (lease) try { const fails = (shared ? shared.fails : 0) + 1; h.next = Date.now() + sharedWait(from, fails); sharedWrite(from, { at: shared && shared.lists ? new Date(shared.at).toISOString() : null, tried: new Date().toISOString(), fails, lists: shared ? shared.lists : null, tag: shared ? shared.tag : "" }); } catch {}
++          // The others learn that it failed, and keep the list they had. Without a shared folder this sync counts its own failures, and waits longer after each.
++          if (lease) try { const fails = (shared ? shared.fails : 0) + 1; h.next = Date.now() + sharedWait(from, fails); sharedWrite(from, { at: shared && shared.lists ? new Date(shared.at).toISOString() : null, tried: new Date().toISOString(), fails, lists: shared ? shared.lists : null, got: was.got, miss: was.miss }); } catch {}
++          else h.next = Date.now() + sharedWait(from, ++h.fails);
 +          throw e;
 +        }
 +        // The shared file first, then this hub's copy: no page shows a list that the other hubs cannot yet read.
-+        if (lease) try { sharedWrite(from, { at: h.news.at, tried: h.news.at, fails: 0, lists: h.news.lists, tag: h.tag }); } catch (e) { console.error(new Date().toISOString(), "reading: shared cache:", oneLine(e.message, 120)); }
++        if (lease) try { sharedWrite(from, { at: h.news.at, tried: h.news.at, fails: 0, lists: h.news.lists, got: h.got, miss: h.miss }); } catch (e) { console.error(new Date().toISOString(), "reading: shared cache:", oneLine(e.message, 120)); }
 +      }
 +    }
 +  } catch (e) { console.error(new Date().toISOString(), `reading: ${from}:`, oneLine(e.message, 120)); }
-+  // This hub's copy at once, so a source that answers late keeps no other from the page.
++  // What was read on another hub's page reaches this one's with its next request.
 +  try { keepNews(); } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }
 +  if (lease) sharedFree(from);
 +}
 +// The page has no to-do and is on the screen. It is answered at once: the stories come with a later read of reading.js.
 +// With `read`, the number of a story, the user opened that story on the page: it is marked as read for every hub of this user,
-+// under `from`, one of the page's sources (its own without one).
++// under the page's source, which `from` names when it is there.
 +function readingRequest(req, res) {
 +  const end = status => res.writeHead(status, { "cache-control": "no-store", ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end();
 +  if (req.method !== "POST") return end(405);
@@ -406,8 +493,8 @@ index fd798da..1d78435 100644
 +      const s = readState();
 +      if (s.runtime === "claude-app" ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
 +      if (s.closed || !readingOn()) return end(409);
-+      const { read, from = newsOfLang(s.lang)[0] } = JSON.parse(input);
-+      if (read !== undefined && !(typeof read === "string" && /^\d{1,12}$/.test(read) && newsOfLang(s.lang).includes(from))) return end(400);
++      const { read, from = newsOfLang(s.lang) } = JSON.parse(input);
++      if (read !== undefined && !(typeof read === "string" && /^\d{1,12}$/.test(read) && from === newsOfLang(s.lang))) return end(400);
 +      end(202);
 +      if (read) { seenAdd(from, read); try { keepNews(); } catch {} }
 +      readNews(s.lang);
@@ -416,16 +503,11 @@ index fd798da..1d78435 100644
 +}
 +
  // The server of loop mode. A claude-app hub gets its pages from it, read-only: only .html, .js, and .md files inside the
- // hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus, /walk, and /answer: state.js and the token in
-@@ -1539,4 +1793,5 @@ function serve() {
-     if (rel === "walk") return walkRequest(req, res);
+@@ -1540,2 +1828,3 @@ function serve() {
      if (rel === "answer") return answerRequest(req, res);
 +    if (rel === "reading") return readingRequest(req, res);
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
-     if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
-@@ -1593,4 +1848,5 @@ const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch
- function writeLive(live) {
+@@ -1594,2 +1883,3 @@ function writeLive(live) {
    if (STARTED) live.startedAt = STARTED;
 +  if (myPort && readingOn()) live.reading = true; // the page may ask for something to read
    live.syncVersion = OWN_VERSION;
-   if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer

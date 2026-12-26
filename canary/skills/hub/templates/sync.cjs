@@ -1521,127 +1521,135 @@ function answerRequest(req, res) {
 }
 
 // Something to read while the dashboard has no to-do, written to reading.js, which only the page loads: for a Korean page the
-// newest stories of GeekNews and of Yozm IT, from the feeds they publish, else three lists of Hacker News, from its public search
-// API, and the week's most liked articles of DEV, from its public API. GeekNews forbids crawling by AI agents
-// (news.hada.io/llms.txt): read its feed and never a page of it. A source is one that publishes a feed or an API for programs and
-// whose robots.txt and terms let a program read it: none is read from its pages.
+// newest stories of GeekNews, from the feed it publishes, and the stories on its front page, else three lists of Hacker News, from
+// its public search API. GeekNews offers its ranking only as that page, and its robots.txt lets a program read it: this script reads
+// the one page by rule (topOf), with no model, at most twice an hour for all the hubs of a user. GeekNews forbids crawling by AI agents
+// (news.hada.io/llms.txt): never read a page of it yourself, and add no page of it here that its robots.txt does not allow.
 // The titles are text of strangers: they stay out of live.js and of all that the hub reads. The page asks for them (POST /reading)
-// while its ticket is empty and it is on the screen, so nobody's screen means no request. An answer is kept for as long as its
-// source says (`every`: half an hour where stories come all day, six hours where a few come a day), one that failed is asked again
-// after five minutes, and nothing ever waits for it. VERA_READING=0 turns it off.
+// while its ticket is empty and it is on the screen, so nobody's screen means no request. An answer is kept for half an hour
+// (`every`). A source of which no list came is asked again after five minutes, then ten, twenty, and half an hour; a single list
+// that failed beside one that came waits an hour, then two, a day at most (listWait). Nothing ever waits for an answer.
+// VERA_READING=0 turns it off.
 // The hubs of one user of this machine share the answer: see sharedDir. reading.js is this hub's copy of it.
 // VERA_READING_URL, VERA_READING_EVERY_MS and VERA_CACHE_DIR are for the tests.
 const READING = path.join(HUB, "reading.js");
 const READING_MAX_BYTES = 512 * 1024, HALF_HOUR = 1800000;
 const readingOn = () => process.env.VERA_READING !== "0";
 let newsBusy = false;
-// The sources. `every`: how long an answer is kept. `max`: the longest answer taken, where the usual one is too short for the feed.
-// `tag`: the source answers a request that names the last answer's ETag with 304 and no body when nothing changed.
+// The sources. `every`: how long an answer is kept. `lists`: for each list where it is asked, as a host and a path, and what reads the answer.
 const NEWS_FROM = {
-  geeknews: { base: "https://feeds.feedburner.com", read: feedOf, every: HALF_HOUR, lists: () => ({ new: "/geeknews-feed" }) },
-  // Its feed carries each article whole, near a megabyte in all: asked four times a day, and mostly answered with 304.
-  yozm: { base: "https://yozm.wishket.com", read: yozmOf, every: 12 * HALF_HOUR, max: 4 * READING_MAX_BYTES, tag: true, lists: () => ({ new: "/magazine/feed/" }) },
-  devto: { base: "https://dev.to/api", read: devOf, every: 12 * HALF_HOUR, lists: () => ({ week: "/articles?top=7&per_page=20" }) },
-  hn: { base: "https://hn.algolia.com/api/v1", read: newsOf, every: HALF_HOUR, lists: () => ({ top: "/search?tags=front_page&hitsPerPage=20", new: "/search_by_date?tags=story&hitsPerPage=20&numericFilters=points%3E5",
-    best: `/search?tags=story&hitsPerPage=20&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}` }) } };
-// The sources of a page, its own first: the page shows a chip for each.
-const NEWS_OF = { ko: ["geeknews", "yozm"], en: ["hn", "devto"] }, newsOfLang = lang => NEWS_OF[lang === "en" ? "en" : "ko"];
+  geeknews: { every: HALF_HOUR, lists: () => ({ new: ["https://feeds.feedburner.com", "/geeknews-feed", feedOf], top: ["https://news.hada.io", "/", topOf] }) },
+  hn: { every: HALF_HOUR, lists: () => { const api = "https://hn.algolia.com/api/v1"; return { top: [api, "/search?tags=front_page&hitsPerPage=20", newsOf], new: [api, "/search_by_date?tags=story&hitsPerPage=20&numericFilters=points%3E5", newsOf],
+    best: [api, `/search?tags=story&hitsPerPage=20&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}`, newsOf] }; } } };
+// The source of a page: GeekNews for a Korean one, else Hacker News.
+const newsOfLang = lang => lang === "en" ? "hn" : "geeknews";
 // VERA_READING_EVERY_MS, of the tests, is every source's time.
 const everyOf = from => Number(process.env.VERA_READING_EVERY_MS) || NEWS_FROM[from].every, retryOf = from => Math.min(everyOf(from), 300000);
-// Gives { stories, tag }, or { same: true } when the source answered that nothing changed since the answer `tag` names.
-function newsGet(url, read, max = READING_MAX_BYTES, tag = "") {
+// The stories of one list. The request says who asks, so that a source can tell it from a browser and from a crawler.
+function newsGet(url, read) {
   return new Promise((resolve, reject) => {
-    const req = require(url.startsWith("http://") ? "http" : "https").get(url, { headers: { "user-agent": "vera-hub", ...(tag ? { "if-none-match": tag } : {}) } }, res => {
-      if (tag && res.statusCode === 304) { clearTimeout(timer); res.resume(); return resolve({ same: true }); }
+    const req = require(url.startsWith("http://") ? "http" : "https").get(url, { headers: { "user-agent": "vera-hub (+https://github.com/marpple/vera)" } }, res => {
       if (res.statusCode !== 200) { clearTimeout(timer); res.resume(); return reject(new Error(`HTTP ${res.statusCode}`)); }
       let body = "";
-      const etag = typeof res.headers.etag === "string" && res.headers.etag.length <= 200 ? res.headers.etag : "";
       res.setEncoding("utf8");
-      res.on("data", chunk => { body += chunk; if (body.length > max) req.destroy(new Error("too long")); });
-      res.on("end", () => { clearTimeout(timer); try { resolve({ stories: read(body), tag: etag }); } catch (e) { reject(e); } });
+      res.on("data", chunk => { body += chunk; if (body.length > READING_MAX_BYTES) req.destroy(new Error("too long")); });
+      res.on("end", () => { clearTimeout(timer); try { resolve(read(body)); } catch (e) { reject(e); } });
       res.on("error", reject);
     });
     const timer = setTimeout(() => req.destroy(new Error("timeout")), 8000);
     req.on("error", e => { clearTimeout(timer); reject(e); });
   });
 }
-// A list holds more stories than the five the page shows: one that was read gives its place to the next.
+// What a list keeps: the page shows them all, in a box that scrolls.
 const READING_KEPT = 20;
 const someOf = all => { const some = all.filter(Boolean).slice(0, READING_KEPT); if (!some.length) throw new Error("no stories"); return some; };
 // One story of a source, or null: what the page builds a link from. An answer of the network and a line of the shared file both pass here.
 const idOf = s => s && typeof s.id === "string" && /^\d{1,12}$/.test(s.id) && typeof s.title === "string" && oneLine(s.title.trim(), 200);
+// A time as the page reads it, or null. Points and comments only where the source gave points: a feed of the newest gives none.
+const whenOf = at => Date.parse(at) ? new Date(Date.parse(at)).toISOString() : null, countOf = n => Number.isFinite(Number(n)) && Number(n) > 0 ? Math.min(Math.floor(Number(n)), 9999999) : 0;
+// Where the source had the story in its list: a row that is left out moves no other row's rank.
+const rankOf = s => Number.isInteger(s.rank) && s.rank > 0 && s.rank < 1000 ? { rank: s.rank } : {};
+const countsOf = s => s.points === undefined || s.points === null || Number.isNaN(Number(s.points)) ? {} : { points: countOf(s.points), comments: countOf(s.comments) };
 const STORY = {
-  hn: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), url: typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.url.length <= 2000 ? s.url : "", points: Number(s.points) || 0, comments: Number(s.comments) || 0 } : null,
-  geeknews: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), at: Date.parse(s.at) ? new Date(Date.parse(s.at)).toISOString() : null } : null,
-  yozm: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200) } : null,
-  // An article of DEV is linked only at DEV: an address of another site in its place is no story.
-  devto: s => idOf(s) && typeof s.url === "string" && /^https:\/\/dev\.to\/\S+$/.test(s.url) && s.url.length <= 2000 ? { id: s.id, title: oneLine(s.title.trim(), 200), url: s.url, points: Number(s.points) || 0, comments: Number(s.comments) || 0 } : null };
+  hn: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), url: typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.url.length <= 2000 ? s.url : "", at: whenOf(s.at), points: countOf(s.points), comments: countOf(s.comments), ...rankOf(s) } : null,
+  geeknews: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), at: whenOf(s.at), ...countsOf(s), ...rankOf(s) } : null };
 function newsOf(body) {
-  return someOf(JSON.parse(body).hits.map(h => h && STORY.hn({ id: h.objectID, title: h.title, url: h.url, points: h.points, comments: h.num_comments })));
+  return someOf(JSON.parse(body).hits.map((h, k) => h && STORY.hn({ id: h.objectID, title: h.title, url: h.url, at: h.created_at, points: h.points, comments: h.num_comments, rank: k + 1 })));
 }
-function devOf(body) {
-  return someOf(JSON.parse(body).map(a => a && STORY.devto({ id: String(a.id), title: a.title, url: a.url, points: a.public_reactions_count, comments: a.comments_count })));
-}
-// A feed's parts, as text: a CDATA part is escaped first, so no tag inside one is taken for the feed's own, and `xmlOf` reads the text of the first such tag of a part.
-const xmlParts = (body, tag) => body.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")).split(new RegExp(`<${tag}[\\s>]`)).slice(1);
-const xmlOf = (part, tag) => ((new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(part) || [])[1] || "").replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(lt|gt|quot|apos|amp));/gi, (all, dec, hex, name) => {
+// The text of a piece of markup: its character references as the characters they name.
+const textOf = s => String(s).replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(lt|gt|quot|apos|amp));/gi, (all, dec, hex, name) => {
   if (name) return { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }[name.toLowerCase()];
   const n = dec ? Number(dec) : parseInt(hex, 16);
   return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all; });
+// A feed's parts, as text: a CDATA part is escaped first, so no tag inside one is taken for the feed's own, and `xmlOf` reads the text of the first such tag of a part.
+const xmlParts = (body, tag) => body.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")).split(new RegExp(`<${tag}[\\s>]`)).slice(1);
+const xmlOf = (part, tag) => textOf((new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(part) || [])[1] || "");
 // An Atom feed, of which an entry's title, number and time count.
 function feedOf(body) {
   return someOf(xmlParts(body, "entry").map(e => STORY.geeknews({ id: (/^https:\/\/news\.hada\.io\/topic\?id=(\d{1,12})$/.exec(xmlOf(e, "id").trim()) || [])[1], title: xmlOf(e, "title"), at: xmlOf(e, "published") })));
 }
-// An RSS feed, of which an item's title and the number in its link count: the article it carries is not read.
-function yozmOf(body) {
-  return someOf(xmlParts(body, "item").map(e => STORY.yozm({ id: (/^https:\/\/yozm\.wishket\.com\/magazine\/detail\/(\d{1,12})\/?$/.exec(xmlOf(e, "link").trim()) || [])[1], title: xmlOf(e, "title") })));
+// GeekNews' front page, by rule: a story is a row that starts with its number, and its title, time, points and comments stand in
+// the marks the page gives them, before the row ends: what follows the last row is not read. A row without a number or a title is
+// no story, and a page whose rows changed their form gives none at all, which is an error: the dashboard then shows no such list,
+// and never a wrong one.
+function topOf(body) {
+  const at = (row, re) => (re.exec(row) || [])[1];
+  return someOf(body.split("<div class='topic_row' ").slice(1).map((part, k) => { const row = part.split("</div></div>")[0].slice(0, 6000); return STORY.geeknews({ rank: k + 1, id: at(row, /^data-topic-state-id='(\d{1,12})'/), title: textOf(at(row, /<h2 class='topic-title-heading'>([^<]{1,400})<\/h2>/) || ""),
+    at: at(row, /<time [^>]*\bdatetime="([^"]{10,40})"/), points: at(row, /<span id='tp\d{1,12}'>(\d{1,7})<\/span>/), comments: at(row, /\bdata-topic-comment-count='(\d{1,7})'/) }); }));
 }
-// What this sync holds of each source: its lists with their time (`news`), when it looks again (`next`), and the answer's tag.
-const held = {}, heldOf = from => held[from] || (held[from] = { news: null, next: 0, tag: "", looks: 0 });
-// reading.js: the lists of the page's own source and which of their stories the user has read (`seen`), and the same for each
-// further source under `also`. Written when something of it changed.
-let newsKept = "", newsFroms = null;
+// What this sync holds of each source: its lists with their time (`news`), and when it looks again (`next`). Of each list by itself:
+// when it last came (`got`), and how often in a row it failed and until when it is left alone (`miss`). `fails`: the failures in a
+// row of a sync that has no shared folder to count them in.
+const held = {}, heldOf = from => held[from] || (held[from] = { news: null, next: 0, looks: 0, got: {}, miss: {}, fails: 0 });
+// A list that failed is left alone for twice the source's time, then four times, and so on, a day at most: a site that refuses is
+// not asked every half hour for good. Meanwhile the page keeps the list that last came, for three hours.
+const LIST_KEPT_MS = 3 * 3600000, LIST_WAIT_MAX_MS = 86400000;
+const listWait = (from, fails) => Math.min(everyOf(from) * 2 ** Math.min(fails, 10), LIST_WAIT_MAX_MS);
+// The times of a source's lists as a file holds them: only those of its own lists, and only what is a time.
+const timesOf = (from, o, each) => Object.fromEntries(Object.keys(NEWS_FROM[from].lists()).map(k => [k, o && typeof o === "object" ? each(o[k]) : null]).filter(([, v]) => v));
+const gotOf = (from, o) => timesOf(from, o, whenOf), missOf = (from, o) => timesOf(from, o, v => v && Number.isInteger(v.fails) && v.fails > 0 && whenOf(v.until) ? { fails: Math.min(v.fails, 10), until: whenOf(v.until) } : null);
+// reading.js: the lists of the page's source and which of their stories the user has read (`seen`). Written when something of it changed.
+let newsKept = "", newsFrom = "";
 function keepNews() {
-  if (!newsFroms) return;
-  const part = from => {
-    const n = heldOf(from).news;
-    if (!n) return null;
-    const ids = new Set(Object.values(n.lists).flat().map(s => s.id));
-    return { at: n.at, from, lists: n.lists, seen: seenIds(from).filter(id => ids.has(id)).sort() };
-  };
-  const [own, ...also] = newsFroms.map(part);
-  if (!own && !also.some(Boolean)) return;
-  const text = `window.HUB_READING = ${JSON.stringify({ ...(own || { at: null, from: newsFroms[0], lists: null, seen: [] }), also: also.filter(Boolean) })};\n`;
+  const n = newsFrom && heldOf(newsFrom).news;
+  if (!n) return;
+  const ids = new Set(Object.values(n.lists).flat().map(s => s.id));
+  const text = `window.HUB_READING = ${JSON.stringify({ at: n.at, from: newsFrom, lists: n.lists, seen: seenIds(newsFrom).filter(id => ids.has(id)).sort() })};\n`;
   if (text === newsKept) return;
   const tmp = `${READING}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, READING);
   newsKept = text;
 }
+// The lists of a source as a file holds them, this hub's own or the shared one: each story passes the check an answer of the network
+// passes, and a list the file lacks is an empty one. null without a story in any.
+function listsOf(from, lists) {
+  const keys = Object.keys(NEWS_FROM[from].lists()), got = Object.fromEntries(keys.map(k => [k, (lists && Array.isArray(lists[k]) ? lists[k] : []).slice(0, 50).map(STORY[from]).filter(Boolean).slice(0, READING_KEPT)]));
+  return keys.some(k => got[k].length) ? got : null;
+}
 // The hubs of one user of this machine share what one of them fetched: a file for each source in the user's cache folder, outside every
 // repository and hub folder, so that five hubs ask a feed once and not five times. Its name holds the version of what is in it: a
-// sync that writes another form writes another folder. The folder holds titles and links of public stories and nothing of a project.
+// sync that writes another form writes another folder, as this one does since a list may be empty and a story may carry its points. The folder holds titles and links of public stories and nothing of a project.
 // No hub reads it. A sync that cannot write there fetches for its own page alone, as before.
 const SHARED_LEASE_MS = 60000;
-function sharedDir() {
+function cacheDir() {
   const xdg = process.env.XDG_CACHE_HOME, top = process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
     : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
     : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache"));
-  return path.join(top, "vera-canary-cache", "reading-1");
+  return path.join(top, "vera-canary-cache");
 }
+const sharedDir = () => path.join(cacheDir(), "reading-2");
 // What the shared file of a source holds: when it was fetched (`at`, 0 without a list), when that was last tried, and how often in a row
 // it failed. Another process of this user may have written the file, so each story passes the check an answer of the network passes.
 function sharedRead(from) {
   try {
     const file = path.join(sharedDir(), `${from}.json`);
     if (fs.statSync(file).size > READING_MAX_BYTES) return null;
-    const j = JSON.parse(fs.readFileSync(file, "utf8")), keys = Object.keys(NEWS_FROM[from].lists()), soon = Date.now() + 60000;
+    const j = JSON.parse(fs.readFileSync(file, "utf8")), soon = Date.now() + 60000;
     if (!j || j.v !== 1 || j.source !== from) return null;
     const at = Date.parse(j.at), tried = Date.parse(j.tried);
-    const lists = at <= soon && j.lists && keys.every(k => Array.isArray(j.lists[k])) ? Object.fromEntries(keys.map(k => [k, j.lists[k].slice(0, 50).map(STORY[from]).filter(Boolean).slice(0, READING_KEPT)])) : null;
-    const whole = !!lists && keys.every(k => lists[k].length);
-    return { at: whole ? at : 0, lists: whole ? lists : null, tried: tried <= soon ? tried : 0, fails: Number.isInteger(j.fails) && j.fails > 0 ? Math.min(j.fails, 10) : 0,
-      tag: whole && typeof j.tag === "string" && j.tag.length <= 200 && !/[\r\n]/.test(j.tag) ? j.tag : "" };
+    const lists = at <= soon ? listsOf(from, j.lists) : null;
+    return { at: lists ? at : 0, lists, tried: tried <= soon ? tried : 0, fails: Number.isInteger(j.fails) && j.fails > 0 ? Math.min(j.fails, 10) : 0, got: gotOf(from, j.got), miss: missOf(from, j.miss) };
   } catch { return null; }
 }
 function sharedWrite(from, j) {
@@ -1671,12 +1679,13 @@ const sharedWait = (from, fails) => Math.min(retryOf(from) * 2 ** Math.max(0, fa
 // A sync that found another one fetching looks again by itself, a few times: its page asks only once a minute.
 const SHARED_LOOK_MS = 2000;
 let sharedOff = false;
-// The stories the user has read: an empty file for each, named by the story's number, in a folder of its source beside the shared lists.
+// The stories the user has read: an empty file for each, named by the story's number, in a folder of its source. The marks keep the folder
+// they had before the lists moved to another: a mark is a number, in every version.
 // So a story read on one hub's page is read on every hub's, and nothing is ever rewritten: two syncs cannot lose each other's mark.
 // A mark holds no title and no address. It is kept for thirty days, the newest five hundred of a source at most, and never leaves
 // this machine: no hub reads it, and no request carries it. A sync that cannot write the folder remembers for its own page.
 const SEEN_MS = 30 * 86400000, SEEN_MAX = 500, seenOwn = new Set();
-const seenDir = from => path.join(sharedDir(), "read", from);
+const seenDir = from => path.join(cacheDir(), "reading-1", "read", from);
 function seenIds(from) {
   let found = [];
   try { found = fs.readdirSync(seenDir(from)).filter(n => /^\d{1,12}$/.test(n)); } catch {}
@@ -1691,28 +1700,40 @@ function seenAdd(from, id) {
     all.forEach(([n, at], k) => { if (k >= SEEN_MAX || Date.now() - at > SEEN_MS) try { fs.unlinkSync(path.join(dir, n)); } catch {} });
   } catch { if (seenOwn.size < SEEN_MAX) seenOwn.add(`${from}:${id}`); }
 }
-// Every source of the page's language, each by itself: one that fails or is slow keeps none of the others back.
+// The marks of a source that is no more, as the version before had two further ones: each goes when it is thirty days old, as it would
+// have with a next mark, and its folder with the last of them. Once for each run of the sync.
+let seenDropped = false;
+function seenDrop() {
+  if (seenDropped) return;
+  seenDropped = true;
+  for (const from of ["yozm", "devto"]) try {
+    const dir = seenDir(from);
+    for (const n of fs.readdirSync(dir)) if (/^\d{1,12}$/.test(n) && Date.now() - fs.statSync(path.join(dir, n)).mtimeMs > SEEN_MS) fs.unlinkSync(path.join(dir, n));
+    fs.rmdirSync(dir); // only once it is empty
+  } catch {}
+}
+// The source of the page's language. Nothing waits for it, and what fails is said in the log.
 async function readNews(lang) {
   if (newsBusy || !readingOn()) return;
   newsBusy = true;
-  const froms = newsOfLang(lang);
+  const from = newsOfLang(lang);
   try {
-    // A sync that starts again goes on from the file the last one left.
-    if (!newsFroms) try {
-      const was = JSON.parse(fs.readFileSync(READING, "utf8").replace(/^window\.HUB_READING = |;\n$/g, ""));
-      for (const p of [was, ...(Array.isArray(was.also) ? was.also : [])]) if (p && p.lists && Date.parse(p.at) && froms.includes(p.from) && !heldOf(p.from).news) Object.assign(heldOf(p.from), { news: { at: p.at, lists: p.lists }, next: Date.parse(p.at) + everyOf(p.from) });
+    // A sync that starts again goes on from the file the last one left, where that is its own source's.
+    if (!newsFrom) try {
+      const was = JSON.parse(fs.readFileSync(READING, "utf8").replace(/^window\.HUB_READING = |;\n$/g, "")), lists = was && was.from === from && Date.parse(was.at) ? listsOf(from, was.lists) : null;
+      // A file that lacks a list, as the version before wrote it, is shown and asked over at once.
+      if (lists && !heldOf(from).news) Object.assign(heldOf(from), { news: { at: was.at, lists }, next: Object.values(lists).every(l => l.length) ? Date.parse(was.at) + everyOf(from) : 0 });
     } catch {}
-    newsFroms = froms;
-    await Promise.all(froms.map(from => readFrom(from, lang)));
-    // What was read on another hub's page reaches this one's with its next request.
-    keepNews();
+    newsFrom = from;
+    seenDrop();
+    await readFrom(from, lang);
   } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }
   newsBusy = false;
 }
 async function readFrom(from, lang) {
-  const { base, read, lists, max, tag } = NEWS_FROM[from], h = heldOf(from);
+  const h = heldOf(from);
   // The shared list becomes this hub's own when it is the newer one.
-  const take = shared => { if (shared && shared.lists && !(h.news && Date.parse(h.news.at) >= shared.at)) { h.news = { at: new Date(shared.at).toISOString(), lists: shared.lists }; h.tag = shared.tag; } };
+  const take = shared => { if (shared && shared.lists && !(h.news && Date.parse(h.news.at) >= shared.at)) Object.assign(h, { news: { at: new Date(shared.at).toISOString(), lists: shared.lists }, got: shared.got, miss: shared.miss }); };
   let lease = null;
   try {
     if (!(Date.now() < h.next)) {
@@ -1728,30 +1749,43 @@ async function readFrom(from, lang) {
       else if (lease === false) { if (h.looks++ < 5) setTimeout(() => readNews(lang), SHARED_LOOK_MS).unref(); }
       else {
         h.next = Date.now() + retryOf(from);
+        // What the shared file says of each list where there is one, else what this sync remembers. It changes only when a list came:
+        // with none, the source itself failed, or the network did, and the source's own wait is the one that counts.
+        const now = Date.now(), was = shared ? { got: shared.got, miss: shared.miss } : { got: h.got, miss: h.miss }, got = { ...was.got }, miss = { ...was.miss };
         try {
-          // The last answer's tag goes with the request only while its list is held: an answer that nothing changed must have a list to stand for.
-          const found = await Promise.all(Object.entries(lists()).map(async ([k, q]) => [k, await newsGet((process.env.VERA_READING_URL || base) + q, read, max, tag && h.news && h.tag ? h.tag : "")]));
-          const same = found.every(([, got]) => got.same);
-          h.news = { at: new Date().toISOString(), lists: same ? h.news.lists : Object.fromEntries(found.map(([k, got]) => [k, got.stories])) };
-          if (!same) h.tag = tag ? found[0][1].tag : "";
-          h.next = Date.now() + everyOf(from);
+          // Each list by itself. One that fails beside one that came keeps that one back from no page: the page keeps the list that last came, while that is
+          // no three hours old, and then shows no such list, as it does at once for a list that never came. A list that failed is not
+          // asked with the others again before its own wait is over (listWait).
+          const found = await Promise.all(Object.entries(NEWS_FROM[from].lists()).map(async ([k, [host, q, read]]) => {
+            const kept = () => h.news && now - Date.parse(got[k]) < LIST_KEPT_MS ? h.news.lists[k] || [] : [];
+            if (miss[k] && now < Date.parse(miss[k].until)) return [k, kept(), false];
+            try { const stories = await newsGet((process.env.VERA_READING_URL || host) + q, read); got[k] = new Date().toISOString(); delete miss[k]; return [k, stories, true]; }
+            catch (e) {
+              const fails = (miss[k] ? miss[k].fails : 0) + 1;
+              miss[k] = { fails, until: new Date(now + listWait(from, fails)).toISOString() };
+              console.error(new Date().toISOString(), `reading: ${from} ${k}:`, oneLine(e.message, 120));
+              return [k, kept(), false];
+            } }));
+          if (!found.some(([, , came]) => came)) throw new Error("no list");
+          Object.assign(h, { got, miss, news: { at: new Date().toISOString(), lists: Object.fromEntries(found.map(([k, stories]) => [k, stories])) }, next: Date.now() + everyOf(from), fails: 0 });
         } catch (e) {
-          // The others learn that it failed, and keep the list they had.
-          if (lease) try { const fails = (shared ? shared.fails : 0) + 1; h.next = Date.now() + sharedWait(from, fails); sharedWrite(from, { at: shared && shared.lists ? new Date(shared.at).toISOString() : null, tried: new Date().toISOString(), fails, lists: shared ? shared.lists : null, tag: shared ? shared.tag : "" }); } catch {}
+          // The others learn that it failed, and keep the list they had. Without a shared folder this sync counts its own failures, and waits longer after each.
+          if (lease) try { const fails = (shared ? shared.fails : 0) + 1; h.next = Date.now() + sharedWait(from, fails); sharedWrite(from, { at: shared && shared.lists ? new Date(shared.at).toISOString() : null, tried: new Date().toISOString(), fails, lists: shared ? shared.lists : null, got: was.got, miss: was.miss }); } catch {}
+          else h.next = Date.now() + sharedWait(from, ++h.fails);
           throw e;
         }
         // The shared file first, then this hub's copy: no page shows a list that the other hubs cannot yet read.
-        if (lease) try { sharedWrite(from, { at: h.news.at, tried: h.news.at, fails: 0, lists: h.news.lists, tag: h.tag }); } catch (e) { console.error(new Date().toISOString(), "reading: shared cache:", oneLine(e.message, 120)); }
+        if (lease) try { sharedWrite(from, { at: h.news.at, tried: h.news.at, fails: 0, lists: h.news.lists, got: h.got, miss: h.miss }); } catch (e) { console.error(new Date().toISOString(), "reading: shared cache:", oneLine(e.message, 120)); }
       }
     }
   } catch (e) { console.error(new Date().toISOString(), `reading: ${from}:`, oneLine(e.message, 120)); }
-  // This hub's copy at once, so a source that answers late keeps no other from the page.
+  // What was read on another hub's page reaches this one's with its next request.
   try { keepNews(); } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }
   if (lease) sharedFree(from);
 }
 // The page has no to-do and is on the screen. It is answered at once: the stories come with a later read of reading.js.
 // With `read`, the number of a story, the user opened that story on the page: it is marked as read for every hub of this user,
-// under `from`, one of the page's sources (its own without one).
+// under the page's source, which `from` names when it is there.
 function readingRequest(req, res) {
   const end = status => res.writeHead(status, { "cache-control": "no-store", ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end();
   if (req.method !== "POST") return end(405);
@@ -1765,8 +1799,8 @@ function readingRequest(req, res) {
       const s = readState();
       if (s.runtime === "claude-app" ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
       if (s.closed || !readingOn()) return end(409);
-      const { read, from = newsOfLang(s.lang)[0] } = JSON.parse(input);
-      if (read !== undefined && !(typeof read === "string" && /^\d{1,12}$/.test(read) && newsOfLang(s.lang).includes(from))) return end(400);
+      const { read, from = newsOfLang(s.lang) } = JSON.parse(input);
+      if (read !== undefined && !(typeof read === "string" && /^\d{1,12}$/.test(read) && from === newsOfLang(s.lang))) return end(400);
       end(202);
       if (read) { seenAdd(from, read); try { keepNews(); } catch {} }
       readNews(s.lang);
