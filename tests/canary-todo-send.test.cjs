@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment todo-send: a press on a row of a to-do only chooses it, and the one Send of the card sends the row,
+// todo-send, a part of Stable and of the preview: a press on a row of a to-do only chooses it, and the one Send of the card sends the row,
 // the words in the field, or both as one answer. The dashboard's own script runs here in a stand-in window over files of the
 // test, and the sync over a hub folder; the look and the motion were checked in a browser.
 const test = require("node:test");
@@ -217,14 +217,14 @@ test("the chosen row has the colour of its letter, and what is under the pointer
   assert.doesNotMatch(of(".stub .links a:is(:hover, :focus-visible)"), /underline/);
 });
 
-test("Stable still answers with the click, and its sync keeps no words beside an option", async () => {
-  assert.doesNotMatch(read(STABLE, "templates/dashboard.html"), /oneSend|class="send"|aria-pressed="\$\{Number/);
+// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
+const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
+test("Stable's to-do has the same one Send, and its sync keeps the words beside an option", async () => {
   const page = await open(state(), { hub: STABLE });
-  assert.match(page.row("K1"), /<\/textarea><button class="opt" aria-label="Send"/);
-});
-
-// It changes the controls that todo-options draws, so it is promoted with it and stands after it.
-test("the experiment stands after todo-options in the profile", () => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8"));
-  assert.ok(features.indexOf("todo-send") > features.indexOf("todo-options"));
+  await page.press("K1", 1);
+  assert.deepStrictEqual(page.sent, [], "a press on a row sends nothing");
+  await page.type("K1", "On weekdays");
+  await page.send("K1");
+  assert.deepStrictEqual(page.sent.map(a => [a.kind, a.option, a.text]), [["decision", "Twenty", "On weekdays"]]);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs"]) assert.ok(unmark(read(CANARY, name)) === read(STABLE, name), `${name}: the two differ by the channel's names alone`);
 });

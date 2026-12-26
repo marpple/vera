@@ -106,7 +106,7 @@ both("the dashboard's header is one ticket, and a bar of one line takes over onc
   // The redraw gives the keyboard's focus back, to a button and to a link.
   // (the next test shows it)
   assert.match(page, /html \{ scroll-padding-top: 72px; \}/);
-  // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it. In Canary the experiment hub-bot shortens the lines beside the stub
+  // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it. The hub's mascot shortens the lines beside the stub
   // in place of wrapping them, so that the stub keeps its height: its two rules are its own (tests/canary-hub-bot.test.cjs), and the title still wraps.
   const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line) && !/^\.about \.(pulse:not\(:has\(\.pill\)\), \.about|next span)/.test(line)).join("\n");
   assert.doesNotMatch(css, /text-overflow|overflow: hidden/);
@@ -192,12 +192,8 @@ both("the dashboard keeps the documents behind a button and folds the lists that
   assert.equal(ids(high), "D7 D6 D5 D4 D3 D8");
 });
 
-both("the dashboard's status block keeps one height per stage and says nothing when nothing is asked", () => {
+both("the dashboard's status block says nothing when nothing is asked", () => {
   const page = hub("templates/dashboard.html");
-  // A narrow window gives every stage a row of the shared grid; a wide one gives every stage a column of one row.
-  // Canary has a track there, the same at every width (tests/canary-hub-card.test.cjs).
-  if (folder !== CANARY) assert.match(page, /\.stage \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/);
-  if (folder !== CANARY) assert.match(page, /@media \(min-width: 860px\) \{\n  \.stages \{ grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax\(0, 1fr\);/);
   // The to-do list says what there is to do, and one line in its place that there is nothing: no box or headline repeats either.
   assert.doesNotMatch(page, /calm|headNone|headTodo|has nothing to do|할 일은 없/);
 });
@@ -405,20 +401,18 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   const asked = await page([own("A", "active")], { decisions: [q], ask: "Choose the default first." });
   assert.match(asked, /<section class="sec" id="requests" aria-label="What Dev needs to do now · 1"><div class="rail-h">.*?To do<b>1<\/b><\/h2><\/div><div class="sec-b"><ol class="todo">/);
   assert.doesNotMatch(asked, /<h1>|Choose the default first\./);
-  // Nothing to do: no headline and no list. The section stays, with a drawing and one line in place of the tickets. Canary's
-  // experiment idle-news keeps that line while no sync runs, and has a card that names the items under way while one does: tests/canary-idle-news.test.cjs.
+  // Nothing to do: no headline and no list. The section stays, with a card that names the items under way while a sync runs, and
+  // a drawing and one line while none does: tests/canary-idle-news.test.cjs.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, folder === CANARY ? /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/
-    : /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="none"><span class="cup"><svg class="art".*?<\/svg><\/span><div><b>Nothing for you to do now<\/b><span>The hub carries on\./);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
   // What a merge sets off stands in its ticket, beside the button.
   assert.match(await page([own("G", "ready", { pr: 5, ext: "Merging starts the production deploy; the stage check is not done." })], { ask: "Hidden." }),
-    // Canary's experiment todo-refs holds the pull request in the stub, under the kind, and not after the title.
-    folder === CANARY ? /<ol class="todo">.*<span class="links"><span>#5<\/span><\/span><\/span><div class="request-body"><div class="q">[^·]*Title G(?:<\/a>)?<\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/
-    : /<ol class="todo">.*Title G · <span>#5<\/span><\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
+    // The stub holds the pull request, under the kind, and not after the title.
+    /<ol class="todo">.*<span class="links"><span>#5<\/span><\/span><\/span><div class="request-body"><div class="q">[^·]*Title G(?:<\/a>)?<\/div><div class="how">Merging starts the production deploy; the stage check is not done\.<\/div>/);
   assert.match(hub("references/dashboard.md"), /for a merge approval, what the merge sets off \(a deploy, a release, nothing\) and any required step not done or line `unknown`/);
   // So a to-do that no status shows needs a ticket of its own: a decision for a stop-list step, a `needs` row for a message only the chat takes.
   assert.match(hub("SKILL.md"), /it becomes a to-do for the developer \(an `open` decision with the reason in `text`, two `options`, and the step in `chat`: [^\n]*`ask` alone shows no ticket\)/);
@@ -446,7 +440,7 @@ both("the dashboard shows the words of a hold once: in the to-do row that has th
 
 // Merged and waiting cards had the same grey stub, and working, reviewed, and waiting-for-you ones the same yellow
 // (2026-12-23): only a small word told them apart.
-both("each card of the dashboard names its state in a band, one kind per thing to know", async () => {
+both("each card of the dashboard names its state in a badge, one kind per thing to know", async () => {
   const at = new Date().toISOString(), own = (id, status, o = {}) => ({ id, title: id, status, phases: 3, base: "main", ...o }), diff = "a".repeat(40);
   const items = [own("M", "merged"), own("T", "todo"), own("N", "todo"), own("A", "active"), own("P", "active"), own("R", "review"), own("C", "pr", { pr: 4 }),
     own("W", "walk", { walkthrough: "W-w1" }), own("G", "ready", { pr: 5 }), own("H", "ready", { pr: 6, reviewedDiff: diff, mergeApproved: diff }),
@@ -454,17 +448,14 @@ both("each card of the dashboard names its state in a band, one kind per thing t
   const live = { at, workers: { P: { state: "working", at, wait: "Allow push?" } }, discovered: { N: { path: "/w/n" } }, prs: {} };
   const state = (o = {}) => ({ v: 2, title: "Notify", owner: "Dev", lang: "en", autonomy: "low", updatedAt: "2026-12-23 10:00", baseSha: "a1b2c3d", needs: [], summary: [], refs: [], log: [], decisions: [], workers: [],
     lanes: [{ name: "Lane", countsAsPr: true, items }, { name: "Theirs", countsAsPr: false, items: [own("X", "walk")] }], ...o });
-  const bands = html => Object.fromEntries([...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st">(?:<span class="ln">(?:Lane|Theirs)<\/span>)?<span class="sk"><svg [^>]*>.*?<\/svg>([^<]*)<\/span><\/div>/g)].map(m => [m[2], `${m[1]}: ${m[3]}`]));
+  const bands = html => Object.fromEntries([...html.matchAll(/<div class="node k-(\w+)" id="i-(\w+)"><div class="st"><span class="sk"><svg [^>]*>.*?<\/svg>([^<]*)<\/span><\/div>/g)].map(m => [m[2], `${m[1]}: ${m[3]}`]));
   const low = await drawPage(state(), live);
-  // On Canary the words are those of the card's badge, which are shorter.
-  const canary = folder === CANARY, words = { "Waiting for input": "Needs input", "Walkthrough waiting": "Walkthrough", "Waiting for merge OK": "Merge OK?", "Hub carries on": "Hub goes on", "Ready to merge": "Ready", "Needs walkthrough": "Read again" };
-  const said = o => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, canary ? v.replace(/: (.*)/, (all, x) => ": " + (words[x] || x)) : v]));
-  assert.deepEqual(bands(low), said({ M: "done: Merged", T: "wait: Waiting", N: "wait: Activity unknown", A: "wait: Activity unknown", P: "you: Waiting for input", R: "check: In review", C: "check: PR open · CI",
-    W: "you: Walkthrough waiting", G: "you: Waiting for merge OK", H: "work: Hub carries on", S: "ready: Ready to merge", O: "soon: Needs walkthrough", B: "stop: Blocked", K: "wait: On hold", L: "you: On hold", X: "soon: Walkthrough waiting" }));
+  assert.deepEqual(bands(low), { M: "done: Merged", T: "wait: Waiting", N: "wait: Activity unknown", A: "wait: Activity unknown", P: "you: Needs input", R: "check: In review", C: "check: PR open · CI",
+    W: "you: Walkthrough", G: "you: Merge OK?", H: "work: Hub goes on", S: "ready: Ready", O: "soon: Read again", B: "stop: Blocked", K: "wait: On hold", L: "you: On hold", X: "soon: Walkthrough" });
   // At high the hub approves both: neither card asks the developer.
   const high = bands(await drawPage(state({ autonomy: "high" }), live));
-  assert.deepEqual({ W: high.W, G: high.G }, said({ W: "work: Hub carries on", G: "work: Hub carries on" }));
-  // The bands say what they mean, so no legend repeats them, and every kind has an icon and a colour.
+  assert.deepEqual({ W: high.W, G: high.G }, { W: "work: Hub goes on", G: "work: Hub goes on" });
+  // The badges say what they mean, so no legend repeats them, and every kind has an icon and a colour.
   const page = hub("templates/dashboard.html");
   assert.doesNotMatch(page, /legend/);
   for (const kind of new Set([...Object.values(bands(low)).map(v => v.split(":")[0])])) {
@@ -472,9 +463,8 @@ both("each card of the dashboard names its state in a band, one kind per thing t
     assert.doesNotMatch(low, /<svg [^>]*>undefined/);
   }
   assert.doesNotMatch(page, /class="node s-/);
-  // On Stable the lane's name stands in each card's band, so no heading of its own repeats it above them. On Canary it stands once, over the cards.
-  if (canary) assert.match(low, /<div class="lane-t"><b>Theirs<\/b>.*?<div class="node k-soon" id="i-X">/);
-  else assert.match(low, /id="i-X"><div class="st"><span class="ln">Theirs<\/span><span class="sk"><svg [^>]*>.*?<\/svg>Walkthrough waiting<\/span><\/div>/);
+  // The lane's name stands once, over its cards.
+  assert.match(low, /<div class="lane-t"><b>Theirs<\/b>.*?<div class="node k-soon" id="i-X">/);
   assert.doesNotMatch(low, /class="lane-h"/);
   assert.match(await drawPage(state({ flowSummary: "A then B" }), live), /<div class="lane-h">A then B<\/div>/);
 });
@@ -509,7 +499,7 @@ both("each section of the dashboard has its title on a stub at the left that sta
 both("the dashboard says that an approval sent from the walkthrough page is with the hub", async () => {
   const draw = (lang, item, live, autonomy = "low") => drawPage({ ...walkState(item), lang, autonomy }, live);
   const live = round => ({ at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: { A4: { round } } });
-  const said = [/<small>Approval sent<\/small>/, folder === CANARY ? /<span class="sk"><svg [^>]*>.*?<\/svg>Sent<\/span><\/div>/ : /<span class="sk"><svg [^>]*>.*?<\/svg>Approval sent<\/span><\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
+  const said = [/<small>Approval sent<\/small>/, /<span class="sk"><svg [^>]*>.*?<\/svg>Sent<\/span><\/div>/, /The hub is handling the approval sent from the walkthrough page\. If you did not send it, say so in the hub chat at once/];
   const plain = await draw("en", walkItem(), { at: new Date().toISOString(), workers: {}, prs: {} });
   assert.match(plain, /approve or ask in the hub chat/);
   for (const re of said) assert.doesNotMatch(plain, re);
@@ -517,7 +507,7 @@ both("the dashboard says that an approval sent from the walkthrough page is with
   for (const re of said) assert.match(asked, re);
   assert.doesNotMatch(asked, /approve or ask in the hub chat/);
   assert.doesNotMatch(asked, /[ᄀ-ᇿ㄰-㆏가-힯]/, "the English page has no Korean");
-  assert.match(await draw("ko", walkItem(), live("A4-w1")), folder === CANARY ? /<span class="sk"><svg [^>]*>.*?<\/svg>승인보냄<\/span><\/div>/ : /<span class="sk"><svg [^>]*>.*?<\/svg>승인 보냄<\/span><\/div>/);
+  assert.match(await draw("ko", walkItem(), live("A4-w1")), /<span class="sk"><svg [^>]*>.*?<\/svg>승인보냄<\/span><\/div>/);
   assert.match(await draw("en", walkItem({ id: "constructor", walkthrough: undefined }), { at: new Date().toISOString(), workers: {}, prs: {}, walkAsked: {} }), /approve or ask in the hub chat/);
   // The walkthrough page's own line for an approval it sent: the next step is the hub's.
   const page = hub("templates/walkthrough.html");
@@ -601,15 +591,14 @@ both("the dot of a worker's row on the dashboard says whether it runs, waits for
   const page = hub("templates/dashboard.html");
   assert.match(page, /\.wn-dot\.run \{ --d: var\(--good\); \} \.wn-dot\.wait \{ --d: var\(--clay\); \}/);
   assert.match(page, /\.wn-dot\.rest \{ background: none; box-shadow: inset 0 0 0 2px var\(--text-3\); \}/, "still: another shape, not only another colour");
-  // On Stable the dot stands over the row's link, for its tooltip: a click on it follows that link, and does nothing where the row has none. A row of Canary is no link.
-  const jumpy = folder !== CANARY;
-  assert.equal(/\n\.wn-dot:has\(\+ a\.wn-id\) \{ cursor: pointer; \}/.test(page), jumpy, "the pointer says so too");
+  // A row is no link, so its dot follows none.
+  assert.doesNotMatch(page, /\.wn-dot:has\(/);
   let jumps = 0;
-  for (const link of [true, false]) await drawPage(quiet({}), { at: before(0), workers: {}, prs: {} }, [], false, { click: { closest: q => q === ".wn-dot" ? { nextElementSibling: { matches: q => q === "a" && link, click: () => { jumps++; } } } : null } });
-  assert.equal(jumps, jumpy ? 1 : 0);
+  await drawPage(quiet({}), { at: before(0), workers: {}, prs: {} }, [], false, { click: { closest: q => q === ".wn-dot" ? { nextElementSibling: { matches: q => q === "a", click: () => { jumps++; } } } : null } });
+  assert.equal(jumps, 0);
 });
 
-const railOf = html => html.match(/<div class="rail" aria-hidden="true"[^>]*>(.*?)<\/div>/)[1].replace(/<span>[^<]*<\/span>/g, ""); // without the names of the steps, which Canary shows under the pointer
+const railOf = html => html.match(/<div class="rail" aria-hidden="true"[^>]*>(.*?)<\/div>/)[1].replace(/<span>[^<]*<\/span>/g, ""); // without the names of the steps, which show under the pointer
 both("the reached checkpoint of a card on the dashboard pings while the item moves, and a merged row ends in a check mark", async () => {
   for (const k of cases().keys()) {
     const c = cases()[k];
@@ -642,12 +631,12 @@ both("the dashboard takes no worker for working, or for stopped, from a reading 
 
 both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {
   const page = hub("templates/dashboard.html");
-  // Canary's experiment idle-news has a card in the ticket's place while the hub works on, with the ticket's title, which names the item under way; without a sync it keeps the ticket.
+  // While the hub works on, a card with the ticket's title stands in its place and names the item under way; without a sync the ticket stays.
   const ticket = text => `<div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?"[^>]*>.*? class="hi[ "].*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`;
   const card = text => `<div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a"[^>]*>.*?</svg>[^<]+</div><div class="rn-b"><b>${text}</b><p>[^<]+</p></div><div class="rn-f"><div class="rn-fh"><span>[^<]+</span><span>1</span></div><ul class="rn-n"><li><b>(?:<a [^>]*>)?B(?:</a>)?</b><em>[^<]+</em><span>[^<]+</span></li></ul></div></div></div></section>`;
   for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
-    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp((folder === CANARY ? card : ticket)(text)));
-  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]]) assert.match(await drawPage(quiet({ lang }), null), new RegExp(ticket(text)), "no sync: the ticket, in both channels");
+    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(card(text)));
+  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]]) assert.match(await drawPage(quiet({ lang }), null), new RegExp(ticket(text)), "no sync: the ticket");
   assert.match(page, /\.sec-b:has\(> \.none\) \{ display: grid; \}/);
   assert.match(page, /\.none \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\); background: var\(--card\);/);
   assert.match(page, /\.none \.cup \{[^}]*border-right: 1px dashed var\(--perf\);/);
@@ -676,9 +665,9 @@ both("the id and the title of a card on the dashboard open its worker's session 
     await drawPage(quiet({}), { at: before(0), workers: {}, prs: {}, focus: { port: 4321, token: TOKEN } }, [], false, { click: { closest: q => q === "button[data-focus]" ? b : null }, fetch: async (url, init) => { calls.push([url, init.method]); return { ok, status: ok ? 204 : 404 }; } });
     assert.deepEqual([calls, b.textContent, b.dataset.tip, b.dataset.fail, b.label, b.disabled], [[[`http://127.0.0.1:4321/focus/N1?t=${TOKEN}`, "POST"]], "N1", tip, ok ? undefined : tip, name, off]);
   }
-  // #PR took its plain colour from a rule after the hover rule of the same weight, so it never answered the pointer. On Canary it is one of the buttons.
-  const page = hub("templates/dashboard.html"), at = re => page.search(re), canary = folder === CANARY, base = at(canary ? /\.node \.links > \* \{[^}]*color: var\(--text-2\);/ : /\.node \.hd a, \.node \.id span \{[^}]*color: var\(--text\); \}/);
-  assert.ok(base > 0 && at(canary ? /\.node \.links a:is\(:hover, :focus-visible\) \{ color: var\(--clay\);/ : /\.node \.hd a:hover, \.node \.hd a:focus-visible \{ color: var\(--clay\); \}/) > base);
+  // #PR took its plain colour from a rule after the hover rule of the same weight, so it never answered the pointer. It is one of the buttons now.
+  const page = hub("templates/dashboard.html"), at = re => page.search(re), base = at(/\.node \.links > \* \{[^}]*color: var\(--text-2\);/);
+  assert.ok(base > 0 && at(/\.node \.links a:is\(:hover, :focus-visible\) \{ color: var\(--clay\);/) > base);
   assert.match(page, /\.node \.t \.sess\[data-fail\]::after \{ content: attr\(data-fail\);/, "words after the title only once it failed: they move its line");
   assert.doesNotMatch(page, /\.sess[^{}]*\{[^}]*outline: (0|none)/, "the focus ring stays");
 });

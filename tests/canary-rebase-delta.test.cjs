@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment rebase-delta: after a rebase that resolved a conflict, the reviewer reads where the head is not
+// rebase-delta, a part of Stable and of the preview: after a rebase that resolved a conflict, the reviewer reads where the head is not
 // what git makes by itself of the patch the previous round passed, and not the whole diff again.
 // scripts/rebasedelta.cjs names those parts. It runs here on repos the tests build with git, beside the preview's own
 // diffhash.cjs, whose hash it has to find. What a hub and a reviewer do with the list is shown by a run of a real hub.
@@ -773,8 +773,8 @@ function later(source) {
 
 test("the preview's reviewer reads the listed parts after a rebase, each kind in its own diff, and the whole diff where no list came or the item was reshaped", () => {
   const rules = read("canary/skills/hub/references/reviewer.md"), steps = later(rules);
-  assert.equal(steps.length, 4, "one step more than Stable's three");
-  assert.deepEqual(steps.slice(0, 2), later(read("skills/hub/references/reviewer.md")).slice(0, 2), "the first two are Stable's: the previous findings, and the lines changed since that head");
+  assert.equal(steps.length, 4, "the previous findings, the lines changed since that head, the parts after a rebase, and the whole diff");
+  assert.deepEqual(steps, later(read("skills/hub/references/reviewer.md")), "Stable's reviewer has the same four");
   const part = steps[2], whole = steps[3];
   assert.match(part, /^3\. After a rebase the brief may list where the head is not what git makes by itself of the patch the previous round passed\./);
   for (const said of ["The hub's script had git carry that patch onto the new base in one merge, and compared the result with the head, and the patch as git carried it with the patch as it passed; the list's first line names that tree and the patch",
@@ -844,20 +844,16 @@ test("the preview's hub runs the script before the brief of a round after a reba
   assert.ok(slot.includes("Since the patch that round passed, these parts are the ones to read, and no other: <every line it printed>."), slot);
   assert.ok(slot.includes("read these parts as reviewer.md, \"A later round\", says for each kind, and what it names for them, in place of the whole diff and the changed files"), slot);
   assert.ok(slot.length < 600);
-  // Stable's brief line for a later round stays as it is: the slot follows it.
+  // The brief's own line for a later round stands before the slot, in both channels.
   const stable = read("skills/hub/references/review.md");
   const round = l => l.startsWith("<Round 2 or later: previous blocking findings");
-  assert.ok(stable.split("\n").find(round));
-  assert.equal(brief.split("\n").find(round), stable.split("\n").find(round));
+  assert.ok(brief.split("\n").findIndex(round) >= 0 && brief.split("\n").findIndex(round) < brief.split("\n").indexOf(slot));
+  assert.ok(stable === rules, "Stable's hub has the same rule");
 });
 
-test("the experiment is a script and two rule files of the preview, and nothing of Stable or of the worker protocol", () => {
-  const patch = path.join(ROOT, "tools/canary/rebase-delta.patch");
-  assert.ok(JSON.parse(read("tools/canary/profile.json")).features.includes("rebase-delta"), "the profile selects it");
-  const targets = execFileSync("git", ["apply", "--numstat", "-z", patch], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean).map(row => row.split("\t")[2]);
-  assert.deepEqual(targets, ["skills/hub/references/review.md", "skills/hub/references/reviewer.md", "skills/hub/scripts/rebasedelta.cjs"]);
-  assert.ok(!fs.existsSync(path.join(ROOT, "skills/hub/scripts/rebasedelta.cjs")), "Stable ships no such script");
-  for (const file of ["skills/hub/references/review.md", "skills/hub/references/reviewer.md", "skills/hub/SKILL.md"]) assert.ok(!read(file).includes("rebasedelta"), `${file} does not name it`);
-  // protocolhash.cjs hashes parts of worker-spec.md, walkthrough.md and claude-app.md: none is a target, so a hub that resumes
-  // on the preview sends its live workers nothing new.
+test("Stable ships the same script and names it in the same two rule files, and the worker protocol names it nowhere", () => {
+  for (const file of ["scripts/rebasedelta.cjs", "references/review.md", "references/reviewer.md"]) assert.ok(read("skills/hub", file) === read("canary/skills/hub", file), `${file}: one text for both`);
+  for (const file of ["review.md", "reviewer.md"]) assert.match(read("skills/hub/references", file), /rebasedelta|After a rebase the brief may list/, file);
+  // protocolhash.cjs hashes parts of these three: the script is the hub's and its list the reviewer's, so a live worker is told nothing of it.
+  for (const file of ["worker-spec.md", "walkthrough.md", "claude-app.md"]) assert.ok(!read("skills/hub/references", file).includes("rebasedelta"), `${file} does not name it`);
 });

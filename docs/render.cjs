@@ -214,7 +214,8 @@ const STILL = { at: "10:50", s: { ask: "Approve the merge of A1 first. A2 is sta
 const DASH = fs.readFileSync(path.join(TEMPLATES, "dashboard.html"), "utf8");
 const need = (m, what) => { if (!m) throw new Error(`dashboard.html no longer has ${what}: update docs/render.cjs`); return m; };
 const TOKENS = need(DASH.match(/:root \{[\s\S]*?\n\}/), "its :root colour tokens")[0];
-const EN = need(DASH.match(/\n  en: \{[\s\S]*?\n  \}/), "an `en` label table")[0];
+// The page's own label table, L10N: other tables of the page (what to read, a waiting terminal) have an `en` of their own before it.
+const EN = need(DASH.slice(need(DASH.indexOf("\nconst L10N = {") + 1 || null, "its label table, L10N")).match(/\n  en: \{[\s\S]*?\n  \}/), "an `en` label table")[0];
 const literal = (key, what) => vm.runInNewContext("(" + need(EN.match(new RegExp(`\\n    ${key}: (\\[[^\\]]*\\]|\\{[^}]*\\})`)), what)[1] + ")");
 const PHASE = literal("phases", "the `en` phases list");   // the eight checkpoint names
 const ST = literal("st", "the `en` status labels");          // the status in the band of each card

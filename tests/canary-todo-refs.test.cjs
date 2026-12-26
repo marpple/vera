@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment todo-refs: a to-do's pull request and walkthrough stand in its stub, under the id and the kind, in the
+// todo-refs, a part of Stable and of the preview: a to-do's pull request and walkthrough stand in its stub, under the id and the kind, in the
 // boxes the items of the work flow carry them in, and no more as links after its title. Its title does not repeat the id, and
 // every to-do has one look, none lit for standing first: the stub says by its colour what the to-do asks for, the options stand
 // in the frame of the field, and the send key is a sign. The dashboard's own script runs here in a stand-in window; how the
@@ -7,12 +7,10 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
-const ROOT = path.join(__dirname, ".."), NAME = "todo-refs", CANARY = "canary/skills/hub";
+const ROOT = path.join(__dirname, ".."), CANARY = "canary/skills/hub";
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
 const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
 const item = (id, status, more = {}) => ({ id, title: `Item ${id}`, status, phases: 8, base: "main", ...more });
@@ -61,8 +59,8 @@ test("the boxes are the work flow's, in the colour of the stub they stand in", (
 
 test("every to-do has one look, and the first is not lit", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
-  // Stable lights the first ticket: these rules stand before its own in the sheet and hold against them by naming the class twice.
-  assert.ok(css.includes("ol.todo li:first-child { background: var(--text); color: var(--bg); }"), "the rule they replace is still Stable's");
+  // An older rule of the sheet lights the first ticket: these stand before it and hold against it by naming the class twice.
+  assert.ok(css.includes("ol.todo li:first-child { background: var(--text); color: var(--bg); }"), "the rule they outweigh is still there");
   assert.match(css, /^ol\.todo\.todo > li:nth-child\(n\) \{ background: var\(--card\); color: var\(--text\); --ink: var\(--text\);/m);
   assert.match(css, /^ol\.todo\.todo > li:nth-child\(n\) > \.stub \{ background: var\(--bad\); color: var\(--on-solid\);/m, "the colour of the developer's turn in the status list");
   assert.match(css, /ol\.todo\.todo > li:nth-child\(n\) form\.say button\.opt, ol\.todo\.todo > li:nth-child\(n\) form\.say button\.opt:hover \{ background: var\(--clay\); border-color: var\(--clay\); color: var\(--on-solid\); \}/, "the arrow is dark on the yellow button");
@@ -76,7 +74,7 @@ test("a walkthrough to-do says approve under its id in Korean, and its line is s
   assert.match(ko, /<b>N1<\/b><small>승인<\/small>/);
   assert.ok(ko.includes('<div class="how">워크스루를 읽고 허브 대화에서 승인하거나 질문하세요. 승인하면 PR 이 열립니다.</div>'));
   assert.ok(en.includes('<div class="how">Read the walkthrough, then approve or ask in the hub chat. The PR opens once you approve.</div>'));
-  assert.match(await draw("skills/hub", "ko"), /<small>워크스루 승인<\/small>/);
+  for (const lang of ["ko", "en"]) assert.strictEqual(await draw("skills/hub", lang), lang === "ko" ? ko : en, "Stable says the same");
 });
 
 test("the stub names what the to-do asks for: a problem, an approval, a question, or a task of the developer's own", async () => {
@@ -93,7 +91,8 @@ test("the stub names what the to-do asks for: a problem, an approval, a question
   // The red of a problem is the rule every stub has: the three others stand after it and weigh more.
   assert.match(css, /^ol\.todo\.todo > li\.tn-go > \.stub \{ background: var\(--clay\); --edge: #7a6a00; \} ol\.todo\.todo > li:is\(\.tn-ask, \.tn-ok\) > \.stub \{ background: var\(--check\); --edge: #3f6690; \} ol\.todo\.todo > li\.tn-do > \.stub \{ background: var\(--text-3\); --edge: #55574f; \}$/m);
   assert.ok(css.indexOf("li.tn-go > .stub") > css.indexOf("ol.todo.todo > li:nth-child(n) > .stub"));
-  assert.doesNotMatch(page("skills/hub"), /tn-go|toneOf/);
+  assert.deepEqual(tones(await draw("skills/hub", "en", more)), tones(await draw(CANARY, "en", more)), "Stable's stubs have the same classes");
+  assert.ok(page("skills/hub").match(/<style>([\s\S]*?)<\/style>/)[1] === css, "and one style sheet draws both");
 });
 
 test("the options stand in the field's frame, and the box of a letter is a line that fills under the pointer", () => {
@@ -117,28 +116,13 @@ test("the options stand in the field's frame, and the box of a letter is a line 
 });
 
 test("the field names the key that sends it with the sign of Enter", async () => {
-  const sign = async platform => (page(CANARY).match(/const SEND_KEY = [^\n]*/)[0].match(platform ? /\? "([^"]+)"/ : /: "([^"]+)";/) || [])[1];
+  const sign = async (platform, hub = CANARY) => (page(hub).match(/const SEND_KEY = [^\n]*/)[0].match(platform ? /\? "([^"]+)"/ : /: "([^"]+)";/) || [])[1];
   assert.deepEqual([await sign("MacIntel"), await sign("")], ["⌘ + ↵", "Ctrl + ↵"]);
-  assert.match(page("skills/hub"), /"⌘ \+ Enter" : "Ctrl \+ Enter"/);
+  assert.deepEqual([await sign("MacIntel", "skills/hub"), await sign("", "skills/hub")], ["⌘ + ↵", "Ctrl + ↵"], "Stable's too");
 });
 
-test("Stable keeps them after the title", async () => {
+test("Stable has them in the stub too, and none after the title", async () => {
   const got = rows(await draw("skills/hub"));
-  assert.deepStrictEqual(got.map(r => r[1]), ["", "", "", ""]);
-  assert.ok(got[1][2].startsWith('<a href="#i-N2">N2</a> Item N2') && got[1][2].includes(` · ${PR} · ${walk("N2-w2")}`), got[1][2]);
-  assert.doesNotMatch(page("skills/hub"), /ol\.todo \.stub \.links/);
-});
-
-// It changes the line that draws a to-do, which question-card and explain-option change before it, and the line of the send
-// key, which stands beside one of worker-actions: it applies from there on. What stands after it in the profile builds on it.
-test("the experiment applies after worker-actions and each one up to its place in the profile", t => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.slice(0, features.indexOf(NAME)), from = others.indexOf("worker-actions");
-  assert.ok(features.indexOf(NAME) > features.indexOf("worker-actions") && from >= 0);
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-  };
-  for (let k = from; k < others.length; k++) apply([...others.slice(0, k + 1), NAME]);
+  assert.deepStrictEqual(got.map(r => r[1]), [`<span class="links">${walk("N1-w1")}</span>`, `<span class="links">${PR}${walk("N2-w2")}</span>`, `<span class="links"><span>#13</span></span>`, ""]);
+  for (const [id, , title] of got) assert.doesNotMatch(title, /#1[23]|Walkthrough|walkthrough\.html| · /, `${id}: ${title}`);
 });

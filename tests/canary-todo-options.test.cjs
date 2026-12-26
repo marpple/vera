@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment todo-options: no to-do offers one button alone. Beside the approval of a walkthrough or a merge, and
+// todo-options, a part of Stable and of the preview: no to-do offers one button alone. Beside the approval of a walkthrough or a merge, and
 // beside "done" on the developer's own task, stand a button that says not yet, the one that asks to explain, and a field for
 // their own words. Those three reach the hub as a note on the to-do, a kind of its own that approves nothing. The dashboard's
 // own script runs here in a stand-in window, over a hub folder whose sync runs.
@@ -188,13 +188,11 @@ test("the hub is told that a note approves nothing", () => {
   assert.match(text, /^- \*\*No button alone\.\*\* .*of that row, only its first button approves or says done\.$/m);
 });
 
-test("Stable has one button there, and its sync takes no note", () => {
-  assert.doesNotMatch(read(STABLE, "templates/dashboard.html"), /ansNo|kind: "note"/);
-  assert.doesNotMatch(read(STABLE, "templates/sync.cjs"), /KINDS\.push\("note"\)/);
-  assert.doesNotMatch(read(STABLE, "references/walkthrough.md"), /\| `note` \|/);
-});
-
-test("the experiment stands right after todo-refs in the profile, whose colours and labels it builds on", () => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8"));
-  assert.strictEqual(features.indexOf("todo-options"), features.indexOf("todo-refs") + 1);
+// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
+const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
+test("Stable has the same buttons there, and its sync takes the same note", () => {
+  assert.match(read(STABLE, "templates/dashboard.html"), /ansNo[^]*kind: "note"/);
+  assert.match(read(STABLE, "templates/sync.cjs"), /KINDS\.push\("note"\)/);
+  assert.match(read(STABLE, "references/walkthrough.md"), /\| `note` \|/);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unmark(read(CANARY, name)) === read(STABLE, name), `${name}: the two differ by the channel's names alone`);
 });

@@ -1,11 +1,10 @@
 "use strict";
-// The Canary experiment idle-news: with no to-do, the dashboard says that the hub works on by itself, where the page knows it, on a
+// idle-news, a part of Stable and of the preview: with no to-do, the dashboard says that the hub works on by itself, where the page knows it, on a
 // card with the items under way, and shows articles to read: on a Korean page the newest of GeekNews, from its feed, and the stories
 // of its front page, read by rule, else three lists of Hacker News. Each list stands whole in a box of four rows, or folded in one line.
 // The page asks its sync.cjs for them (POST /reading), which fetches them twice an hour at most into reading.js and calls no model.
 // The hubs of one user share the fetch through a file in the user's cache folder: one of them asks, and the others copy.
 // The page's own script runs here in a stand-in window, and the sync as a process, beside a server and a `claude` of the test.
-// Stable has none of it.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -13,7 +12,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { spawn, execFileSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { sleep, until, atEnd } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
@@ -516,7 +515,9 @@ test("the cache folder is the user's own, by the system's rule, and the preview'
   assert.match(src, /const sharedDir = \(\) => path\.join\(cacheDir\(\), "reading-2"\);/);
   assert.match(src, /const seenDir = from => path\.join\(cacheDir\(\), "reading-1", "read", from\);/, "the marks keep the folder they had: what was read stays read");
   assert.doesNotMatch(src, /CLAUDE_CONFIG_DIR|CODEX_HOME/, "a client's own folder is not one place for a user");
-  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "tools/canary/idle-news.patch"), "utf8"), /vera-canary/, "the patch names no channel: the packager does");
+  const stable = file(STABLE, "sync.cjs");
+  assert.match(stable, /return path\.join\(top, "vera-cache"\);/);
+  assert.doesNotMatch(stable, /vera-canary/, "Stable's sync names no other channel's folder: the packager writes the preview's");
 });
 
 test("a story read on one hub's page is read on every hub's, by its number alone", async t => {
@@ -594,12 +595,11 @@ test("the sync takes the request only from this hub's own page", async t => {
   assert.strictEqual(await h.ask(undefined, { origin: "null" }), 202);
 });
 
-test("Stable has none of it, and the experiment is the last of the profile, withdrawn by removing its patch", () => {
-  for (const name of ["dashboard.html", "sync.cjs"]) assert.doesNotMatch(file(STABLE, name), /reading\.js|VERA_READING|ycombinator|algolia|hada\.io|vera-cache|VERA_CACHE_DIR|wishket|dev\.to/);
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8"));
-  assert.strictEqual(features.at(-1), "idle-news");
-  assert.ok(!features.includes("idle-art"));
-  const css = file(CANARY, "dashboard.html");
-  assert.doesNotMatch(css, /\.art \.orbit|data-run|nw-src|READ_SRC_KEY/, "nothing is left of the strip and of the chips");
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", "to-top"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), /^diff --git/);
+// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
+const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
+test("Stable shows the same articles, and its sync fetches them the same way", async () => {
+  for (const [name, has] of [["dashboard.html", /reading\.js/], ["sync.cjs", /algolia/], ["sync.cjs", /hada\.io/], ["sync.cjs", /VERA_CACHE_DIR/]]) assert.match(file(STABLE, name), has, name);
+  for (const name of ["dashboard.html", "sync.cjs"]) assert.ok(unmark(file(CANARY, name)) === file(STABLE, name), `${name}: the two differ by the channel's names alone`);
+  assert.deepStrictEqual(titles((await open({ state: state(), live: {}, news: NEWS }, { hub: STABLE })).box()), NEWS.lists.top.map(s => s.title));
+  assert.doesNotMatch(file(STABLE, "dashboard.html"), /\.art \.orbit|data-run|nw-src|READ_SRC_KEY/, "nothing is left of the strip and of the chips");
 });

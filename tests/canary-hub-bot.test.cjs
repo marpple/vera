@@ -1,16 +1,14 @@
 "use strict";
-// The Canary experiment hub-bot: Claude Code's creature lives on the stub of the dashboard's header, and what it does there
+// hub-bot, a part of Stable and of the preview: Claude Code's creature lives on the stub of the dashboard's header, and what it does there
 // says what the hub does, on a way around the percentage. The dashboard's own script runs here in a stand-in window, over a state.js and a live.js of the
 // test; the mascot's own life (botShow, botTick) runs over a stand-in element that records what the script asks of it.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
-const ROOT = path.join(__dirname, ".."), NAME = "hub-bot", CANARY = "canary/skills/hub";
+const ROOT = path.join(__dirname, ".."), CANARY = "canary/skills/hub";
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
 const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
 const item = (id, status = "todo", o = {}) => ({ id, title: `Item ${id}`, status, phases: 0, base: "main", ...o });
@@ -241,33 +239,8 @@ test("its movements only move, turn or fade a part, and none runs for who asked 
   assert.doesNotMatch(page(CANARY).match(/function botPut[\s\S]*?\nfunction fitIds/)[0], /requestAnimationFrame|setInterval/);
 });
 
-test("Stable's stub has no mascot", async () => {
-  assert.doesNotMatch(page("skills/hub"), /class="bot|BOT_ACTS|botShow/);
-  assert.strictEqual((await draw(state(ITEMS), live(), { hub: "skills/hub" })).mascot, "");
-});
-
-// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME);
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-    return path.join(dir, "skills/hub/templates/dashboard.html");
-  };
-  assert.match(fs.readFileSync(apply([NAME]), "utf8"), /const BOT_ACTS = /);
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, [NAME, ...some], [...some, NAME]]) apply(names); });
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", NAME], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/dashboard\.html /);
-});
-
-test("alone on the root, the page draws the mascot from the workers, as it knows no session of the hub", async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-alone-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-  execFileSync("git", ["apply", "--no-index", path.join(ROOT, "tools/canary", NAME + ".patch")], { cwd: dir, stdio: "pipe" });
-  const hub = path.relative(ROOT, path.join(dir, "skills/hub"));
-  assert.strictEqual((await draw(state(ITEMS), live({ workers: { N1: { state: "working" } } }), { hub })).mascot, drawn("working", "think", "At work"));
-  assert.strictEqual((await draw(state(ITEMS), live(), { hub })).mascot, drawn("waiting", "look", "Waiting"));
+test("Stable's stub has the same mascot, from the hub's session or, without one, from the workers", async () => {
+  assert.match(page("skills/hub"), /const BOT_ACTS = [^]*function botShow\(/);
+  for (const [l, ...is] of [[hubIs("late"), "late", "sweat", "Running late"], [live({ workers: { N1: { state: "working" } } }), "working", "think", "At work"], [live(), "waiting", "look", "Waiting"]])
+    assert.strictEqual((await draw(state(ITEMS), l, { hub: "skills/hub" })).mascot, drawn(...is));
 });

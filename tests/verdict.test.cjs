@@ -503,8 +503,11 @@ test("a later round reviews what changed since the previous head, and the whole 
   const later = reviewer.split("## A later round")[1].split("## Answer")[0];
   assert.match(later, /1\. Check each previous blocking finding the brief lists: fixed, or answered with a reason you accept\. One that is neither stays blocking\./);
   assert.match(later, /2\. Run checks 1-5 on the lines changed since that head \(`git -C <path> diff <that head>\.\.HEAD`\) and the code that calls them or that they call\. Run check 6 on the whole walkthrough: the worker writes it again every round\./);
-  // A rebase or a missing head leaves nothing safe to diff against, so the round falls back to the whole diff rather than to an empty one.
-  assert.match(later, /3\. Run all six checks on the whole diff instead when the brief names no previous head, when that head is not an ancestor of HEAD \(`git -C <path> merge-base --is-ancestor <that head> HEAD` fails: a rebase came between\), or when the changes reshape the item/);
+  // After a rebase the brief may list the parts to read. Without that list, or without a previous head, nothing is safe to diff against, so the round
+  // falls back to the whole diff rather than to an empty one.
+  assert.match(later, /\n3\. After a rebase the brief may list where the head is not what git makes by itself of the patch the previous round passed\./);
+  assert.match(later, /If git does not know that tree in `<path>`, the list is of no use: run all six checks on the whole diff\.\n/);
+  assert.match(later, /\n4\. Run all six checks on the whole diff instead when the brief names no previous head, when that head is not an ancestor of HEAD \(`git -C <path> merge-base --is-ancestor <that head> HEAD` fails: a rebase came between\) and the brief lists no such parts, or when the changes reshape the item/);
   assert.match(later, /A problem you notice in the item's own lines outside what changed is non-blocking, unless the change causes it or it is severe\. Lines the item does not change follow "What blocks"\./);
 });
 

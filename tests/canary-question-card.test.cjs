@@ -1,14 +1,12 @@
 "use strict";
-// The Canary experiment question-card: the to-do card of a question shows its id once, on the stub, with no word under it
+// question-card, a part of Stable and of the preview: the to-do card of a question shows its id once, on the stub, with no word under it
 // that says it is a decision, and its text starts with the question's own words. The dashboard's own script runs here in a
 // stand-in window, over a state.js of the test and no sync.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
@@ -29,7 +27,7 @@ async function draw(s, hub = "canary/skills/hub") {
   const rows = app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).slice(1).map(r => r.split("</li>")[0]).filter(r => r.startsWith('<span class="stub">'));
   return { html: app.innerHTML, rows, row: id => rows.find(r => r.startsWith(`<span class="stub"><b>${id}</b>`)) || "" };
 }
-// The word under the id stays in the row's markup, which another experiment draws: a question's text carries a mark, and this
+// The word under the id stays in the row's markup, as for every other to-do: a question's text carries a mark, and this
 // rule of the page hides the word of the row that holds it. The stand-in window applies no style, so the tests read both.
 const HIDES = "ol.todo li:has(.q > .ask-q) .stub small { display: none; }", MARK = '<div class="q"><span class="ask-q">';
 const QUESTION = { id: "Q13", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", items: ["N2"] };
@@ -65,31 +63,16 @@ test("a change that waits for its commit keeps the number of the change after it
 test("every other kind of to-do keeps the word under its id", async () => {
   const walk = item("N1", { status: "walk", phases: 4, walkthrough: "N1-w1", reviewedDiff: "aa" }), ready = item("N3", { status: "ready", phases: 7, pr: 7, head: "d4e5f6a", walkthrough: "N3-w1", walkApproved: "N3-w1", reviewedDiff: "bb" });
   const d = await draw(state({ items: [walk, ready, item("N4", { status: "blocked", ext: "No key." })], needs: ["Rotate the key"], decisions: [QUESTION] }));
-  assert.match(d.row("N1"), /^<span class="stub"><b>N1<\/b><small>Walkthrough<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/); // the links in the stub: the experiment todo-refs
+  assert.match(d.row("N1"), /^<span class="stub"><b>N1<\/b><small>Walkthrough<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/); // the links in the stub: canary-todo-refs.test.cjs
   assert.match(d.row("N3"), /^<span class="stub"><b>N3<\/b><small>Merge<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/);
   assert.match(d.row("N4"), /^<span class="stub"><b>N4<\/b><small>Blocked<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div/);
   assert.ok(d.rows.some(r => /^<span class="stub"><b>\d\d<\/b><small>Your task<\/small><\/span>/.test(r)), "a task of the developer's own");
   assert.deepStrictEqual(d.rows.filter(r => r.includes("ask-q")).map(r => r.slice(0, 31)), ['<span class="stub"><b>Q13</b><s'], "only the question carries the mark that hides it");
 });
 
-test("Stable's card is as it was: the id before the question, and the word under it", async () => {
-  const d = await draw(state({ decisions: [QUESTION] }), "skills/hub");
-  assert.ok(d.row("Q13").startsWith('<span class="stub"><b>Q13</b><small>Decision</small></span><div class="request-body"><div class="q"><b>Q13</b> Which limit?</div>'), d.row("Q13"));
-  assert.ok(!d.html.includes("ask-q") && !page("skills/hub").includes("ask-q"), "and no rule that hides it");
-});
-
-// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const NAME = "question-card", { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME);
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-  };
-  apply([NAME]);
-  // The first other one, the first two, and so on: a later one may need those before it.
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, [NAME, ...some], [...some, NAME]]) apply(names); });
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", NAME], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/dashboard\.html /);
+test("Stable's card is the same: the id once, on the stub, and the rule that hides the word under it", async () => {
+  const d = await draw(state({ decisions: [QUESTION] }), "skills/hub"), row = d.row("Q13");
+  assert.ok(row.startsWith(`<span class="stub"><b>Q13</b><small>Decision</small></span><div class="request-body">${MARK}Which limit?</span></div>`), row);
+  assert.strictEqual(row.match(/Q13/g).length, 1);
+  assert.ok(page("skills/hub").includes(HIDES));
 });

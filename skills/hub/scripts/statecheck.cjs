@@ -17,6 +17,7 @@
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //     a mergeApproved that is not the item's reviewedDiff;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
+//   - an item in todo with an empty ext that a free place could take (capacity in templates/sync.cjs, by state.js alone);
 //   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
 //     stop-list steps, a walkthrough without reviewedDiff or reviewHead, a merge approval without head;
 //   - a merge approval whose mergeAsked is not the item's head: a click cannot be told from one before your message;
@@ -57,6 +58,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { run, topFields, writeTemp, rename } = require("./statefile.cjs");
+const { capacity } = require("../templates/sync.cjs"); // loaded, it starts nothing
 
 const STATUS = ["todo", "active", "review", "walk", "pr", "ready", "merged", "blocked"];
 const TONE = ["active", "support", "done"];
@@ -159,6 +161,9 @@ function standing(S, src) {
     if (own.has(item) && item.status === "walk" && ["very-low", "low"].includes(S.autonomy || "low") && !item.pr && !item.walkApproved && !(item.reviewedDiff && item.reviewHead)) out.push(`warn: ${id}: it waits for the walkthrough approval without ${item.reviewedDiff ? "reviewHead" : "reviewedDiff"}: the page shows no Approve button until it is set`);
     if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
   }
+  const { free, next } = capacity(S);
+  const held = id => objs(S.decisions).some(d => d.status === "open" && (d.id === "PLAN" || [].concat(d.items ?? []).map(String).includes(id))); // it cannot start yet
+  for (const { id } of free ? next.filter(i => named(i.id) && !String(i.ext || "").trim()) : []) out.push(`warn: ${id}: it is in todo with an empty ext while a place under workerCap is free: ${held(id) ? "" : "start it, or "}write what it waits for`);
   if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
   for (const d of objs(S.decisions)) {
     if (d.status === "open" && [].concat(d.options ?? []).some(o => !(typeof o === "string" ? o : Number.isFinite(o)))) out.push(`warn: ${d.id || "decisions"}: one of its options is not a text: the page draws no button for it`);

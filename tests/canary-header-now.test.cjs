@@ -1,14 +1,12 @@
 "use strict";
-// The Canary experiment header-now: with no to-do, the last line of the dashboard's header says which item the run is at and
+// header-now, a part of Stable and of the preview: with no to-do, the last line of the dashboard's header says which item the run is at and
 // which one starts next, in the place and at the height of the line that leads to a to-do. The dashboard's own script runs
 // here in a stand-in window, over a state.js of the test and no sync.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
@@ -16,7 +14,7 @@ const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r =>
 const item = (id, status = "todo", o = {}) => ({ id, title: `Item ${id}`, status, phases: 0, base: "main", ...o });
 const state = (items, top = {}, more = []) => ({ v: 2, runtime: "orca", runId: "run_1", autonomy: "high", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00", lanes: [{ name: "Lane", countsAsPr: true, items }, ...more], workers: [], decisions: [], needs: [], log: [], ...top });
 
-// What the page draws from that state: the header's last line, the one of this experiment or the one that leads to a to-do.
+// What the page draws from that state: the header's last line, the one these tests are about or the one that leads to a to-do.
 async function draw(s, hub = "canary/skills/hub") {
   const el = () => ({ innerHTML: "", textContent: "", querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {} }), app = el();
   const ctx = { console, performance, setTimeout() {}, clearTimeout() {}, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search: "", hash: "" }, addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: true }) };
@@ -111,36 +109,9 @@ test("the line is as high as the one it stands in for, shortens before it wraps,
   assert.match(motion.split("\n}")[0], /\n  \.hnow \.dot:not\(\.rest\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) infinite; \}/);
 });
 
-test("Stable's header has no such line", async () => {
-  assert.doesNotMatch(page("skills/hub"), /hnow|hnNow/);
-  const d = await draw(state([item("N6", "active"), item("N7")]), "skills/hub");
-  assert.deepStrictEqual([d.line, d.todo], ["", false]);
-});
-
-// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const NAME = "header-now", { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME);
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-    return path.join(dir, "skills/hub/templates/dashboard.html");
-  };
-  // Alone on the root, the page still draws the line: it needs nothing of another experiment.
-  const alone = apply([NAME]);
-  assert.match(fs.readFileSync(alone, "utf8"), /const hnow = /);
-  // The first other one, the first two, and so on: a later one may need those before it.
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, [NAME, ...some], [...some, NAME]]) apply(names); });
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", NAME], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/dashboard\.html /);
-});
-
-test("alone on the root, the page draws the line", async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "header-now-alone-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-  execFileSync("git", ["apply", "--no-index", path.join(ROOT, "tools/canary/header-now.patch")], { cwd: dir, stdio: "pipe" });
-  const d = await draw(state([item("N6", "active"), item("N7")], { workerCap: 2, workers: [{ item: "N6", tone: "active" }] }), path.relative(ROOT, path.join(dir, "skills/hub")));
+test("Stable's header draws the same line", async () => {
+  assert.match(page("skills/hub"), /const hnow = /);
+  const d = await draw(state([item("N6", "active"), item("N7")], { workerCap: 2, workers: [{ item: "N6", tone: "active" }] }), "skills/hub");
   assert.strictEqual(d.line, `<div class="hnow">${REST}${now("N6", "Implementation")}${ARR}${next("N7", "after N6")}<span class="end">Slots <b>1/2</b><span class="load" aria-hidden="true"><i class="on"></i><i></i></span></span></div>`);
+  assert.strictEqual(d.todo, false);
 });

@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment hub-watch on the packaged dashboard: the agents section starts with a HUB card that says whether the hub
+// hub-watch, a part of Stable and of the preview, on the packaged dashboard: the agents section starts with a HUB card that says whether the hub
 // works, waits, is late or does not answer, on what and since when, and its stub opens the hub's session through the sync.
 // The workers hang on it as branches, the summary has its shape, and under it the stages stand as stations on one track.
 // A hub that does not answer is the developer's first to-do.
@@ -228,8 +228,8 @@ test("with no session to trust the card shows what state.js holds, with no durat
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
-  const before = await draw({}, lag), rest = html => html.replace(/<section class="sec" (id="agents"|aria-label="Work flow")[\s\S]*?<\/section>/g, "").replace(/<div class="(stages|track)"[\s\S]*?<\/section>/, "").replace(/<div class="hnow">.*?<\/div>(?=<\/div><\/div>)/, "").replace(/(<section class="sec" id="requests"[^>]*>.*?<div class="sec-b">)[\s\S]*?(<\/div><\/section>)/, "$1$2").replace(/<div class="bot [^>]*>.*?<b class="bx"><\/b><\/div>/, "").replace(/(<svg [^>]*>)(?:(?!<\/svg>).)*(<\/svg>Work flow<\/h2>)/, "$1$2"); // the flow's icon is the experiment page-marks, the header's line is the experiment header-now, and what stands in the empty to-do section the experiment idle-news
-  assert.equal(rest(before), rest(await draw({}, lag, { file: path.join(HUB, "..", "..", "..", "skills", "hub", "templates", "dashboard.html") })), "beside the list, the track and the flow, as the page without this experiment");
+  const before = await draw({}, lag);
+  assert.equal(before, await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>0 working · 2 waiting · 3 unknown<\/span><\/p><div class="wn-row /);
   assert.match(before, banner);
   assert.doesNotMatch(await draw({}, { ...lag, ...session("late") }), banner, "the card names them");
@@ -294,7 +294,7 @@ test("the workers hang on the card under a heading that says how many work and h
   assert.deepEqual((await draws({ workers: [worker("N1", "active")], lanes: [{ name: "Lane", items: [item("N1", "active")] }] }, none))[0][1], "Workers 1<span>0 working · 1 unknown</span>");
   assert.deepEqual(await draws({ workers: [worker("N1", "done")], lanes: [] }, none), [[], []], "nobody left: no heading over nothing");
   // The trunk has the hub's tone, also where the card does not know the state, and in the agents section the count against the cap stands on the card alone
-  // (the experiment header-now says it once more in the header, while there is no to-do).
+  // (header-now says it once more in the header, while there is no to-do).
   assert.deepEqual((await draws({}, { hubSession: null }))[0][0], "wn tree s-none");
   assert.equal(count((await draw({}, session("late"))).match(/<section class="sec" id="agents"[\s\S]*?<\/section>/)[0], "3/5"), 1);
   const rules = PAGE_CSS.split("\n").filter(l => /^\.(wn|tree)\b/.test(l) && !l.startsWith(".wn-dot")).join("\n").match(/[^{}]+\{[^}]*\}/g), of = color => rules.filter(r => r.includes(`var(--${color})`)).map(r => r.split("{")[0].trim());
@@ -480,7 +480,7 @@ test("a chip whose item changed its stage moves from its old station to the new 
 
 test("the to-dos fill the height of their strip, with none, one and many", async () => {
   const need = n => Array.from({ length: n }, (_, k) => ({ text: `Thing ${k}` })), body = async n => (await draw({ needs: need(n) })).match(/<section class="sec" id="requests"[\s\S]*?<div class="sec-b"><(\w+) class="(\w+)">([\s\S]*?)<\/section>/).slice(1);
-  assert.deepEqual((await body(0)).slice(0, 2), ["div", "rn"]); // the experiment idle-news: the card of a hub that works on, which is higher than the strip's own height
+  assert.deepEqual((await body(0)).slice(0, 2), ["div", "rn"]); // idle-news: the card of a hub that works on, which is higher than the strip's own height
   for (const n of [1, 7]) { const [tag, name, html] = await body(n); assert.deepEqual([tag, name, html.split(/<li(?: class="tn-[a-z]+")?>/).length - 1], ["ol", "todo", n]); }
   assert.match(PAGE_CSS, /\n\.sec-b:has\(> ol\.todo\) \{ display: grid; \}/, "the list is as high as the strip, and its tickets share that");
 });
@@ -686,8 +686,7 @@ for (const [channel, file] of [["Stable", path.resolve("skills/hub/templates/das
     const check = (html, n, label) => {
       const summary = html.match(/class="wn-h">(.*?)<\/span>/)[1];
       assert.ok(summary.includes(ko ? n + "명 작업 중" : n + " working"), summary);
-      const slot = file === PAGE ? cardOf(html) : summary;
-      assert.ok(slot.includes(ko ? "슬롯 1/5" : file === PAGE ? "Slots 1/5" : "1 of 5 worker slots in use"), summary);
+      assert.ok(cardOf(html).includes(ko ? "슬롯 1/5" : "Slots 1/5"), summary);
       const row = html.match(/class="wn-row (.*?)<\/div>/)[1];
       assert.equal(row.includes("wn-dot run"), !!n);
       if (label) {
@@ -695,10 +694,8 @@ for (const [channel, file] of [["Stable", path.resolve("skills/hub/templates/das
         assert.ok(html.split('id="i-N1"')[1].includes(label), label);
       }
       assert.equal(row.includes(ko ? "세션 확인" : "Check session"), label === (ko ? "세션 확인" : "Check session"));
-      if (file === PAGE) {
-        assert.equal(row.split('"')[0].endsWith(" on"), !!n);
-        assert.equal(html.includes("t-active at-work"), !!n);
-      }
+      assert.equal(row.split('"')[0].endsWith(" on"), !!n);
+      assert.equal(html.includes("t-active at-work"), !!n);
     };
     check(await page(done), 0, ko ? "세션 확인" : "Check session");
     check(await page(done, {}, {}, { workers: { N1: runs } }), 1);
@@ -753,7 +750,7 @@ for (const [channel, file] of [["Stable", path.resolve("skills/hub/templates/das
     const [replaced, bare] = await Promise.all([[[{ ...worker("N1", "done"), state: "Cleaned up" }], { N1: {} }], [[{ item: "N1", tone: "active" }], {}]].map(([workers, discovered]) =>
       draw({ lang, workers, lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "active")] }] }, { ...session("waiting"), discovered, workers: { N1: { state: "working", at: ago(1), say: null } } }, { file })));
     for (const html of [replaced, bare]) {
-      assert.ok(html.includes(ko ? "슬롯 1/5" : file === PAGE ? "Slots 1/5" : "1 of 5 worker slots in use"));
+      assert.ok(html.includes(ko ? "슬롯 1/5" : "Slots 1/5"));
       assert.match(rows(html)[0], /wn-dot run.*<span class="wn-say">[^<]+</);
       assert.doesNotMatch(rows(html)[0], /Cleaned up/);
     }

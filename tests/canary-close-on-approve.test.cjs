@@ -1,15 +1,13 @@
 "use strict";
-// The Canary experiment close-on-approve: an approval sent from the walkthrough page ends in a count of three seconds, and
+// close-on-approve, a part of Stable and of the preview: an approval sent from the walkthrough page ends in a count of three seconds, and
 // then the page closes its own tab, as Plannotator's page does. The page's own script runs here in a stand-in window with a
 // clock the test moves and a sync that answers what the test says. What that window cannot show (the ticket, the line that
 // runs out, the tab that goes in Orca's browser) is checked in a real browser.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const PAGE = fs.readFileSync(path.join(ROOT, "canary/skills/hub/templates/walkthrough.html"), "utf8");
@@ -183,23 +181,10 @@ test("the line runs out only for who did not ask for less motion, in the time of
   assert.match(PAGE, /\nconst BYE = 3;\n/);
 });
 
-test("Stable's page closes no tab", () => {
+// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
+const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
+test("Stable's page closes its tab the same way", () => {
   const stable = fs.readFileSync(path.join(ROOT, "skills/hub/templates/walkthrough.html"), "utf8");
-  assert.doesNotMatch(stable, /window\.close\(\)|function bye\(/);
-});
-
-// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const NAME = "close-on-approve", { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME);
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-  };
-  apply([NAME]);
-  // The first other one, the first two, and so on: a later one may need those before it.
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, [NAME, ...some], [...some, NAME]]) apply(names); });
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", NAME], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/walkthrough\.html /);
+  for (const has of [/window\.close\(\)/, /function bye\(/, /\nconst BYE = 3;\n/]) assert.match(stable, has);
+  assert.ok(unmark(PAGE) === stable, "the two pages differ by the channel's strip alone");
 });

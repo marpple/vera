@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment keep-followups: a review finding that did not block is a follow-up. The hub sends none to the
+// keep-followups, a part of Stable and of the preview: a review finding that did not block is a follow-up. The hub sends none to the
 // worker unless the developer asked for it, and the walkthrough page shows it as kept for later, not as open work.
 // The page's own script runs here in a stand-in window, as in walkthrough.test.cjs. What a hub does with the rule is
 // shown by a run of a real hub, not here.
@@ -8,7 +8,6 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...f) => fs.readFileSync(path.join(ROOT, ...f), "utf8");
@@ -26,7 +25,7 @@ function step(text, n) {
 test("the preview's hub sends the worker no finding that did not block: not after a PASS, not with a CHANGES, not with FIX-DOC", () => {
   const pass = step(RULES, 3), changes = step(RULES, 4), page = step(RULES, 7);
   assert.match(pass, /^3\. \*\*PASS\*\*/);
-  assert.ok(pass.includes("The non-blocking findings stay in the saved verdict"), "Stable's sentence stays: the final report reads them there");
+  assert.ok(pass.includes("The non-blocking findings stay in the saved verdict"), "the final report reads them there");
   for (const said of ["the non-blocking findings are follow-ups, at every level", "Send the worker none of them, and hold no `APPROVED` back for one",
     "a fix after a PASS moves the head and opens another round", "Leave the `fix` of each empty: the page shows a finding without one as kept for later",
     // The one way in, and where the hub finds it.
@@ -49,18 +48,15 @@ test("the preview's hub sends the worker no finding that did not block: not afte
   }
 });
 
-test("the experiment changes the review rule, the page and the sentence that describes it, and no part of the worker protocol", () => {
-  const patch = path.join(ROOT, "tools/canary/keep-followups.patch");
-  assert.ok(JSON.parse(read("tools/canary/profile.json")).features.includes("keep-followups"), "the profile selects it");
-  const targets = execFileSync("git", ["apply", "--numstat", "-z", patch], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean).map(row => row.split("\t")[2]);
-  assert.deepEqual(targets, ["skills/hub/references/review.md", "skills/hub/references/walkthrough.md", "skills/hub/templates/walkthrough.html"]);
-  // protocolhash.cjs hashes parts of worker-spec.md and claude-app.md, which the experiment leaves alone, and of walkthrough.md
-  // the first js block of "What the worker hands you": that block is Stable's, so a live worker is sent nothing new.
-  const block = text => text.slice(text.indexOf("\n## What the worker hands you")).match(/^```js\n([\s\S]*?)^```$/m)[1];
-  const told = read("canary/skills/hub/references/walkthrough.md");
-  assert.equal(block(told), block(read("skills/hub/references/walkthrough.md")));
+test("Stable has the same review rule, page and sentence that describes it, and the worker protocol says nothing of it", () => {
+  for (const file of ["references/review.md", "references/walkthrough.md"]) assert.ok(read("skills/hub", file) === read("canary/skills/hub", file), `${file}: one text for both`);
+  assert.ok(read("skills/hub/references/review.md").includes("the non-blocking findings are follow-ups, at every level"));
+  assert.ok(PAGE.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === read("skills/hub/templates/walkthrough.html"), "the two pages differ by the channel's strip alone");
+  const told = read("skills/hub/references/walkthrough.md");
   assert.ok(told.includes("Section 1 gathers what is open: findings that are not `non-blocking` (those it counts in one line, as kept for later), what is not verified, promises without a test."), "what the hub is told the first section holds");
-  assert.ok(!read("skills/hub/references/review.md").includes("follow-ups, at every level"), "Stable's rule is as it was");
+  // protocolhash.cjs hashes, of walkthrough.md, the first js block of "What the worker hands you": the rule is the hub's, and that block does not name it.
+  const block = told.slice(told.indexOf("\n## What the worker hands you")).match(/^```js\n([\s\S]*?)^```$/m)[1];
+  assert.doesNotMatch(block, /non-blocking|kept for later/);
 });
 
 // The page's own script with a document that only holds what it writes.
@@ -141,7 +137,7 @@ test("a finding that did not block and was fixed at the developer's request is h
   assert.equal(count(sectionOf(html, 5), `<li class="yes"><span class="stub">✓<small>Handled</small></span>`), 1);
 });
 
-test("a finding whose level is missing or is no word of the form stays open, as on Stable", async () => {
+test("a finding whose level is missing or is no word of the form stays open", async () => {
   const html = await render(walk([{ round: 1, verdict: "CHANGES", head: "abc1234", findings: [{ level: "Blocking", file: "app.js", line: 1, what: "Wrong case" }, { file: "app.js", line: 2, what: "No level" }, { level: "non-blocking", file: "app.js", line: 2, what: "Name the export" }] }]), "en");
   const first = sectionOf(html, 1), review = sectionOf(html, 5);
   assert.match(leadOf(html, 1), /<small>2 to check<\/small>/);

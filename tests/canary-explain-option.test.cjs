@@ -1,5 +1,5 @@
 "use strict";
-// The Canary experiment explain-option: a decision's row on the dashboard ends with one more button, which chooses nothing
+// explain-option, a part of Stable and of the preview: a decision's row on the dashboard ends with one more button, which chooses nothing
 // and asks the hub to explain the question again. The sync saves that as an answer with `explain` and no option, and the
 // hub reads it with --feedback. The dashboard's own script runs here in a stand-in window, over a hub folder whose sync runs.
 const test = require("node:test");
@@ -153,25 +153,11 @@ test("the hub is told what to do with it: explain in order, approve nothing, lea
   assert.ok(both.includes("counts there as a chat answer that approves, or for a text as a chat message; an answer with `explain` is neither, so explain as its row above says and leave the page open:"), both);
 });
 
-test("Stable has no such button, and its sync saves no explain", () => {
-  assert.doesNotMatch(read(STABLE, "templates/dashboard.html"), /ansExplain|unsure/);
-  assert.doesNotMatch(read(STABLE, "templates/sync.cjs"), /explain/);
-  assert.doesNotMatch(read(STABLE, "references/walkthrough.md"), /Explain it more simply|with `explain`/);
-});
-
-// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const NAME = "explain-option", { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME);
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(STABLE, path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-  };
-  apply([NAME]);
-  // The first other one, the first two, and so on: a later one may need those before it.
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, [NAME, ...some], [...some, NAME]]) apply(names); });
-  const diff = execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", NAME], { cwd: ROOT, stdio: "pipe", encoding: "utf8" });
-  for (const file of ["references/walkthrough.md", "templates/dashboard.html", "templates/sync.cjs"]) assert.ok(diff.includes(`diff --git a/skills/hub/${file} `), file);
+// A file of the preview without what the packager writes into it for its channel: what is left is Stable's.
+const unmark = text => text.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA").replace("main/canary/", "main/").replace(/(const OWN_VERSION = )".*"/, '$1""');
+test("Stable has the same button, and its sync saves the same explain", () => {
+  assert.match(read(STABLE, "templates/dashboard.html"), /ansExplain[^]*unsure/);
+  assert.match(read(STABLE, "templates/sync.cjs"), /explain/);
+  assert.match(read(STABLE, "references/walkthrough.md"), /with `explain`/);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unmark(read(CANARY, name)) === read(STABLE, name), `${name}: the two differ by the channel's names alone`);
 });

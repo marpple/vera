@@ -1,15 +1,13 @@
 "use strict";
-// The Canary experiment to-top: on a dashboard or walkthrough that is scrolled by a screen, a button at the bottom right leads
+// to-top, a part of Stable and of the preview: on a dashboard or walkthrough that is scrolled by a screen, a button at the bottom right leads
 // back to the top, and its edge fills as far as the page was scrolled. Each page's own scripts run here in a stand-in window
 // that keeps the rules a browser has: a redraw changes the page's height with no scroll event, and a window its own with only
 // a resize. What that window cannot show (the layout, the keys, the motion) is checked in a real browser.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(ROOT, "canary/skills/hub/templates", file), "utf8");
@@ -128,18 +126,9 @@ each("the button stands in the free margin or at the corner, under what floats, 
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ #toTop, #toTop \* \{ transform: none !important; transition: none !important; \} \}/);
 });
 
-// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== "to-top");
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "to-top-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-  };
-  apply(["to-top"]);
-  // The first other one, the first two, and so on: a later one may need those before it.
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, ["to-top", ...some], [...some, "to-top"]]) apply(names); });
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", "to-top"], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/dashboard\.html /);
+each("Stable's page has the same button", file => {
+  const stable = fs.readFileSync(path.join(ROOT, "skills/hub/templates", file), "utf8");
+  assert.match(stable, /<button id="toTop"/);
+  // The packager adds one strip under the preview's body tag.
+  assert.ok(read(file).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === stable, "the two pages differ by the channel's strip alone");
 });

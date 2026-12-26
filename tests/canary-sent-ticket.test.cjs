@@ -1,15 +1,13 @@
 "use strict";
-// The Canary experiment sent-ticket: the to-do card of an answer that is out looks like a ticket that was punched. Its
+// sent-ticket, a part of Stable and of the preview: the to-do card of an answer that is out looks like a ticket that was punched. Its
 // stub takes the tone of the hub at work and a mark for what the answer is, the question steps back, and the answer
 // stands over a tear line. The dashboard's own script runs here in a stand-in window, over a state.js and a live.js of
 // the test; the look itself was checked in a browser.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
@@ -73,24 +71,10 @@ test("the stub takes the tone and the mark of the answer, with a notch, and the 
   assert.match(moving, /ol\.todo li:has\(\.sent\.in\) \.stub \{ animation: m-flip 380ms var\(--ease\); \}/);
 });
 
-test("Stable's row is as it was", async () => {
+test("Stable's row carries the same mark, under the same style", async () => {
   const row = await draw(state([decision("K1")]), [out("K1", { option: "Ten", late: true })], "skills/hub");
-  assert.match(row("K1"), /<div class="sent" role="status">Saved: Ten · /);
-  assert.doesNotMatch(page("skills/hub"), /data-as|--glyph|m-flip/);
-});
-
-// Each set is applied for real, one patch after the other: `git apply --check a b` compares each with the clean root alone.
-test("the experiment applies to the clean root alone, and before and after the others in the profile's order", t => {
-  const NAME = "sent-ticket", { features } = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/canary/profile.json"), "utf8")), others = features.filter(n => n !== NAME);
-  assert.ok(others.length < features.length, "the profile lists it");
-  const apply = names => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), NAME + "-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.cpSync(path.join(ROOT, "skills/hub"), path.join(dir, "skills/hub"), { recursive: true });
-    for (const n of names) assert.doesNotThrow(() => execFileSync("git", ["apply", "--no-index", "--whitespace=error", path.join(ROOT, "tools/canary", n + ".patch")], { cwd: dir, stdio: "pipe" }), `${n} of ${names.join(", ")}`);
-  };
-  apply([NAME]);
-  // The first other one, the first two, and so on: a later one may need those before it.
-  others.forEach((_, k) => { const some = others.slice(0, k + 1); for (const names of [some, [NAME, ...some], [...some, NAME]]) apply(names); });
-  assert.match(execFileSync(process.execPath, ["tools/package-canary.cjs", "--promotion", NAME], { cwd: ROOT, stdio: "pipe", encoding: "utf8" }), /^diff --git a\/skills\/hub\/templates\/dashboard\.html /);
+  assert.match(row("K1"), /<div class="sent" role="status" data-as="late">Saved: Ten · /);
+  const css = hub => page(hub).match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(css("skills/hub"), /--glyph: url[^]*m-flip/);
+  assert.ok(css("skills/hub") === css("canary/skills/hub"), "one style sheet for both");
 });
