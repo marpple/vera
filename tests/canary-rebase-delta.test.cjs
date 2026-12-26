@@ -824,14 +824,17 @@ test("the preview's hub runs the script before the brief of a round after a reba
   const section = rules.slice(rules.indexOf("\n## After a rebase\n"), rules.indexOf("\n## Who\n"));
   assert.ok(section.length > 0, "the section stands before \"Who\", after the hash it builds on");
   for (const said of ["node <this skill's folder>/scripts/rebasedelta.cjs <dir> origin/<base> <head> <the previous round's head> <reviewedDiff>",
-    "Before you write the brief of a round whose \"Since the last review\" names a rebase, run:",
+    // Before the round starts, so that the edit that starts it can log the answer (the hub of the first sandbox run logged nothing).
+    "Before you start a round whose brief names a rebase under \"Since the last review\", run:",
     "`<dir>`, `origin/<base>` and `<head>` are the three you gave `diffhash.cjs` for this round; the previous round's head is the one the brief names",
     "It has git carry that patch onto the commit the head sits on now (`git merge-tree`: the merge a rebase makes, with conflict markers where git cannot merge), and lists where the head is not that result, where git carried a change over among other lines than it passed with, and which changes of the patch its result does not hold",
     "An item without a `reviewedDiff` passed no round: do not run it",
-    "A first line that names a tree, then `changed`, `carried` and `dropped` lines: put every line into the brief's slot for them, as printed, and log the first one",
+    "A first line that names a tree, then `changed`, `carried` and `dropped` lines: put every line into the brief's slot for them, as printed.\n",
     "`cannot compare:` (exit 2): leave the slot out, and the reviewer reads the whole diff, as it does without this script",
     "when the head is git's own result throughout, with every change among the lines it passed with,", "when git is older than 2.40",
-    // A round started again after a resume has no list in the log: only its first line is there.
+    // A sentence of its own, that names the edit and fits a log line: the count of parts, or why the whole diff is read.
+    "\n\nThe `log` line of the edit that starts the round (\"When\") says what the script answered, which nothing else in the hub folder keeps: the number of parts its first line names (\"N1 review round 2 reads 3 parts after the rebase\"), or its reason for none (\"N1 review round 2 reads the whole diff: no rebase came between\").\n\n",
+    // A round started again after a resume has no list in the log: only the number of its parts is there.
     "Run it again for a round you start again, and never write or shorten a list yourself: a part that is not in the list is a part no reviewer reads"])
     assert.ok(section.includes(said), `After a rebase: ${said}`);
   const brief = rules.slice(rules.indexOf("\n## Brief\n"), rules.indexOf("\n## After the verdict\n"));
