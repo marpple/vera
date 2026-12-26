@@ -18,9 +18,10 @@
      changed <file>               the file as a whole: added, deleted, of another mode or kind than git's own result, left
                                   empty, or with a conflict that is not about its lines (one side deleted or renamed it, a
                                   binary file) or that left no marker in them (a merge driver of the repo's own)
-     carried <file>:<from>-<to>   git's own, but a change of the patch stands in these lines of the file at <head> among
-                                  other lines than it passed with, three counted on each side: where to look for a
-                                  change git put in the wrong one of two places that look alike
+     carried <file>:<from>-<to>   by git's own doing, a change of the patch stands in these lines of the file at <head>
+                                  among other lines than it passed with, three counted on each side: where to look for a
+                                  change git put in the wrong one of two places that look alike. A conflict git made
+                                  among such lines is one too, whatever the worker made of it
      carried <file>               the same for the file as a whole: git's result deletes it with other lines than the
                                   patch deleted, or the file has another mode or kind on a side of the patch than when it
                                   passed (the base added one of that name, or changed its mode), or is no plain file
@@ -32,13 +33,16 @@
    `git diff <tree> <head> -- <file>` shows a changed part: the lines git made, with its conflict markers, against the
    worker's. `git diff <base then>..<previous head> -- <file>` shows a dropped part as it passed. The tree is named with
    all 40 characters, since no ref names it and a reviewer has to find it by them.
+   A file listed whole as changed has no other line in the list, but for a `dropped <file>` when git's result changes
+   nothing in it. Its diff against the tree shows what the worker wrote and nothing git's own merge moved or lost, so
+   the reviewer reads the file's changes as they passed too (reviewer.md, "A later round").
    Or it prints one line "cannot compare: <reason>", and exits 2. It never lists a part then: the whole diff is reviewed.
    The commit <previous head> sat on is not recorded anywhere, and the base branch has moved since. It is the commit
    under <previous head> from which that head gives <reviewedDiff>: the merge base with origin/<base> for an item
    that sat on the base branch, and for one that sat on a parent's branch a commit above it, on the first-parent line.
    When none gives that hash, the previous round did not pass with it, and there is no patch to carry over.
-   What no list shows: a change git itself puts in the wrong place without a conflict, between two places with the same
-   three lines on each side. The hash reads one line on each side, so after a rebase without any conflict nothing shows
+   What no list shows: a change, or a conflict, git itself puts in the wrong one of two places with the same three lines
+   on each side. The hash reads one line on each side, so after a rebase without any conflict nothing shows
    such a change at all (review.md, "Changed-lines hash").
    A part too many is the safe side, and some are listed twice: a conflict over lines the patch only deleted is a
    changed part and a dropped one, and a file the patch renamed and the base changed is carried and dropped.
@@ -187,9 +191,9 @@ const span = (from, to) => `${from}${to > from ? `-${to}` : ""}`;
 const FILE = new Set(["100644", "100755"]);
 const modes = sides => sides.replace(/^:/, "").split(" ").slice(0, 2);
 // The patch as git carried it, file by file, and where git wrote its markers in a file it could not merge: the first and the last
-// line of each conflict, in the tree. The markers end in the two commits it merged.
+// line of each conflict, in the tree. The markers end in the two commits it merged, and in a file with CRLF line ends in a CR.
 const after = new Map(files(sits, tree).map(file => [file.bytes, file.sides]));
-const OPEN = new RegExp(`^\\+<+ ${sits}$`), CLOSE = new RegExp(`^\\+>+ ${was}$`);
+const OPEN = new RegExp(`^\\+<+ ${sits}\\r?$`), CLOSE = new RegExp(`^\\+>+ ${was}\\r?$`);
 const regions = new Map();
 for (const bytes of conflicts) {
   const found = [];
@@ -256,11 +260,13 @@ const carried = [], dropped = [];
 // Every file of either patch, by its name's bytes.
 for (const bytes of [...new Set([...after.keys(), ...before.keys()])].sort()) {
   const then = before.get(bytes), now = after.get(bytes);
-  // Listed whole already, or the same blobs and modes on both sides as when it passed: neither the base nor the merge touched the file.
-  if (entire.has(bytes) || then === now) continue;
+  // The same blobs and modes on both sides as when it passed: neither the base nor the merge touched the file.
+  if (then === now) continue;
   const name = named(bytes);
-  // git's result changes nothing in the file: the base made the whole change too, or a merge driver kept the base's file.
+  // git's result changes nothing in the file: the base made the whole change too, or git or a merge driver kept the base's file.
   if (!now) { dropped.push(`dropped ${name}`); continue; }
+  // A file listed whole is read whole, against the patch as it passed too: no line of it is listed besides.
+  if (entire.has(bytes)) continue;
   // Another mode or kind than it passed with, or no plain file on a side: no line of a hunk says so.
   if ((then && String(modes(then)) !== String(modes(now))) || !plain(now)) { carried.push(`carried ${name}`); continue; }
   const old = then ? hunks(sat, was, name, WIDE) : [], made = hunks(sits, tree, name, WIDE), key = hunk => hunk.lines.join("\n");
@@ -271,13 +277,21 @@ for (const bytes of [...new Set([...after.keys(), ...before.keys()])].sort()) {
   // The changed lines the hunks of git's that are left hold, and those of them that stand in a conflict.
   const held = new Map(), marked = new Map();
   const within = row => (regions.get(bytes) || []).find(region => row.now >= region.from && row.now <= region.to);
+  // A conflict stands where the item's lines passed when, from the file at the previous head to git's result, none of the three lines
+  // above its first marker and under its last is new, and no line is taken out from the first of them to the last. Otherwise git
+  // may have taken another place that looks alike for the item's: the conflict is then a change among other lines than it passed with.
+  const near = regions.has(bytes) ? hunks(was, tree, name, WIDE).flatMap(hunk => hunk.rows) : [];
+  const apart = region => near.some(row => row.text[0] === "+"
+    ? (row.now >= region.from - WIDE && row.now < region.from) || (row.now > region.to && row.now <= region.to + WIDE)
+    : row.text[0] === "-" && row.now > region.from - WIDE && row.now <= region.to + WIDE);
   for (const hunk of moved) for (const row of hunk.rows.filter(signed)) { more(held, row.text, 1); if (within(row)) more(marked, row.text, 1); }
   // carried: a hunk whose changes a changed part shows already is left out. That is a line git added and the worker took out or
-  // wrote anew, and a line of a conflict the worker resolved: the conflict is a part, and its diff shows both sides. A line the worker
-  // only changed the neighbours of is not shown there as the item's, and neither is a line the patch took out.
+  // wrote anew, and a line of a conflict the worker resolved where the item's lines passed: the conflict is a part, and its diff
+  // shows both sides. A line the worker only changed the neighbours of is not shown there as the item's, and neither is a line the
+  // patch took out.
   const out = gone.get(bytes) || new Set();
-  const resolved = region => Boolean(region) && out.has(region.from) && out.has(region.to);
-  const shown = row => row.text[0] === "+" && (out.has(row.now) || resolved(within(row)));
+  const settled = region => Boolean(region) && out.has(region.from) && out.has(region.to) && !apart(region);
+  const shown = row => row.text[0] === "+" && (out.has(row.now) || settled(within(row)));
   let all = false;
   for (const hunk of moved) {
     if (hunk.rows.filter(signed).every(shown)) continue;
