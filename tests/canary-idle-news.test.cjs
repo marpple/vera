@@ -59,6 +59,33 @@ test("the empty ticket says that the hub works on by itself only where the page 
   }
 });
 
+test("the strip names the items under way, three at most, and the plain ticket names none", async () => {
+  const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "active", phases: 2, base: "main", ...o });
+  const lanes = [{ name: "One", countsAsPr: true, items: [item("N1", { status: "review" }), item("N2", { status: "todo", phases: 0 }), item("N<3>")] }, { name: "Two", countsAsPr: true, items: [item("N4", { hold: "until Monday" }), item("N5"), item("N6", { status: "merged", phases: 8 })] }];
+  for (const [lang, three, more] of [["en", "N1 · N&lt;3&gt; · N5 under way", "N1 · N&lt;3&gt; · N5 +1 under way"], ["ko", "N1 · N&lt;3&gt; · N5 진행 중", "N1 · N&lt;3&gt; · N5 +1 진행 중"]]) {
+    const box = async (s, live = {}) => (await open({ state: state({ lang, ...s }), live })).box();
+    assert.ok((await box({ lanes })).includes(`<svg class="art" data-run viewBox="0 0 64 64" aria-hidden="true">`), lang);
+    assert.ok((await box({ lanes })).includes(`<div><b>${RUNS[lang]}</b><em>${three}</em><span>`), `${lang}: those under way, without the one on hold, to do or merged`);
+    assert.ok((await box({ lanes: [...lanes, { name: "Three", countsAsPr: true, items: [item("N7")] }] })).includes(`<em>${more}</em>`), `${lang}: a fourth is counted`);
+    for (const [why, s, live] of [["no sync", { lanes }, null], ["closed", { lanes, closed: true }]]) assert.doesNotMatch(await box(s, live), /<em>|data-run/, `${lang}: ${why}`);
+  }
+  const css = file(CANARY, "dashboard.html");
+  assert.match(css, /\.none:has\(\[data-run\]\) \.cup \{ background: var\(--good\); border-right: 0; \}/, "a green stub, and no green over the whole ticket");
+  assert.doesNotMatch(css, /\.none:has\(\[data-run\]\) \{ background: var\(--good-bg\)/);
+});
+
+test("a story is a small ticket with its source's code on the stub, and one source draws no chip", async () => {
+  const en = (await open({ state: state(), live: {}, news: NEWS })).box(), ko = (await open({ state: state({ lang: "ko" }), live: {}, news: GEEK })).box();
+  assert.strictEqual(en.split(`<li><span class="nw-s">HN</span><div><a class="nw-t"`).length, 6);
+  assert.strictEqual(ko.split(`<li><span class="nw-s">GN</span><div><a class="nw-t"`).length, 6);
+  for (const html of [en, ko]) assert.doesNotMatch(html, /<li><i>|class="nw-src"|data-read="src:/, "no rank, and no chip for the one source");
+  const css = file(CANARY, "dashboard.html");
+  assert.match(css, /\.nw li \{ position: relative; display: grid; grid-template-columns: var\(--col\) minmax\(0, 1fr\); background: var\(--card\);/, "the stub is as wide as a to-do's");
+  assert.match(css, /\.nw-s \{ display: grid; place-content: center; gap: 5px; background: var\(--idle-bg\); border-right: 1px dashed var\(--perf\);/);
+  assert.match(css, /srcs\.length > 1 \? `<span class="nw-src">/, "a chip for each source only where there are two");
+  assert.doesNotMatch(css.match(/function reading\(R\)[\s\S]*?\n}\n/)[0], /localStorage/, "it keeps no record of what was read");
+});
+
 test("five stories of each list stand under the ticket, and leave when a to-do comes", async () => {
   const f = { state: state(), live: {}, news: NEWS }, p = await open(f);
   assert.deepStrictEqual(titles(p.box()), ["Story 1", "Story 2", "Story 3", "Story 4", "Story 5"]);
