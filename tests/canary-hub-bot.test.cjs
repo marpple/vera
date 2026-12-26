@@ -131,6 +131,14 @@ test("with digits as wide as the stub there is no way beside them, and it stays 
     clear(b, WIDE, `step ${k}`); assert.strictEqual(b.y, -6);
     d.run(`BOT.t0 -= ${d.timers[0].ms}`);
   }
+  // A running hub's stub has three lines of figures, which leave the strip over the digits alone: it lives there, and climbs nothing.
+  const three = { width: 150, floor: 110, ink: [48, 28, 106, 94] }, run = await draw(state(ITEMS), hubIs("waiting"), { room: three });
+  assert.strictEqual(run.run("JSON.stringify(botRoom(app.querySelector('.bot')))"), JSON.stringify({ rows: [-6], ways: [0, 118], maxX: 108 }));
+  run.run("BOT.t0 -= 1e6");
+  for (let k = 0, n = 0; k < 120; k++) {
+    run.dice(() => (n = (n * 7 + 3) % 101) / 101); run.timers.pop().f(); const b = run.run("JSON.parse(JSON.stringify(BOT))");
+    clear(b, three, `three lines, step ${k}`); assert.deepStrictEqual([b.y, b.y0, b.wall], [-6, -6, ""]); run.run("BOT.t0 -= BOT.dur");
+  }
   // A stub that leaves no strip either: it keeps its first place.
   const tight = await draw(state(ITEMS), hubIs("waiting"), { room: { width: 150, floor: 100, ink: [10, 12, 140, 90] } });
   assert.strictEqual(tight.run("JSON.stringify(botRoom(app.querySelector('.bot')))"), JSON.stringify({ rows: [0], ways: [], maxX: 108 }));
@@ -188,7 +196,7 @@ test("when the stub's layout changes under it, it takes a place of its new room 
 test("the stub keeps its size at every width of the page, and the header's lines shorten in place of wrapping", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1], narrow = css.match(/@media \(max-width: 460px\) \{ \.ticket \{ --stub: 128px; \}[^\n]*/)[0];
   // What the page changes on a narrow one, each undone by a rule that holds against it.
-  for (const [was, rule] of [[".ticket { --stub: 128px; }", ".top .ticket { --stub: 150px; }"], [".pct { font-size: 78px; }", ".figs .pct { font-size: 92px; }"], [".figs { padding: 12px 11px 9px; }", ".ticket .figs { padding: 12px 14px 10px; }"],
+  for (const [was, rule] of [[".ticket { --stub: 128px; }", ".top .ticket { --stub: 150px; }"], [".pct { font-size: 78px; }", ".figs .pct { font-size: 92px; }"], [".figs { padding: 12px 11px 9px; }", ".ticket .figs { padding: 20px 14px 10px; min-height: 202px; }"],
     [".about { padding: 11px 12px 12px; }", ".ticket .about { padding-block: 12px 13px; }"], [".identity { font-size: 22px; }", ".about .identity { font-size: 25px; }"], [".top .docs { padding: 5px 7px; }", ".top .pulse .docs { padding: 5px 9px; }"]]) {
     assert.ok(narrow.includes(was), `the page still narrows ${was}`); assert.ok(css.includes(rule), rule);
   }

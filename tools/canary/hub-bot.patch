@@ -1,8 +1,8 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 9dc1d05..369a7b8 100644
+index 9dc1d05..4a349f6 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -136,2 +136,66 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin
+@@ -136,2 +136,67 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin
  .figs span b { font: bold 20px/1 var(--display); text-box: trim-both cap alphabetic; } @supports not (text-box: trim-both cap alphabetic) { .figs span b { padding-top: 4px; } } .figs i { font-style: normal; font-size: .65em; opacity: .75; }
 +/* The hub's mascot: Claude Code's own creature, 16 by 10 squares of 2 px, that lives on the stub as in a room of its own. What it does
 +   there says what the hub does (botIs in the script), and it chooses by itself among the things that fit that (BOT_ACTS): the script
@@ -11,9 +11,10 @@ index 9dc1d05..369a7b8 100644
 +   page's own thread. --at is the page's age, set at each redraw: a movement goes on where it was, not from its start. */
 +.figs, .figs .pct { position: relative; } .figs .pct { z-index: 1; }
 +/* Its room keeps its size at every width of the page: the stub is as wide and its figures as large on a narrow page as on a wide one, and the lines
-+   beside it shorten where they wrapped, since the stub is as high as they are. Only a title of two lines still makes it higher. The level's own
++   beside it shorten where they wrapped, since the stub is as high as they are. Only a title of two lines still makes it higher. The stub is as high with two lines of figures as
++   with three, and its padding leaves a strip over the percentage beside all three, where the page left none. The level's own
 +   box (.lv) is not cut, as what it opens hangs out of it. */
-+.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 12px 14px 10px; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
++.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 202px; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
 +.about .pulse, .about .sync, .about .facts { flex-wrap: nowrap; } .about .sync, .about .facts > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .sync, .about .facts > :not(.lv), .about .next span { overflow: hidden; text-overflow: ellipsis; }
 +.about .next span { min-width: 0; white-space: nowrap; } .about .facts > .lv { flex: none; }
 +.bot { position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
@@ -69,15 +70,15 @@ index 9dc1d05..369a7b8 100644
 +@keyframes bot-z { 0%, 10% { opacity: 0; transform: none; } 35%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } } @keyframes bot-z2 { 0%, 35% { opacity: 0; transform: none; } 60%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } }
 +@media (prefers-reduced-motion) { .bot b, .bot b::before, .bot b::after { animation: none !important; transition: none !important; } }
  .about { min-width: 0; display: flex; flex-direction: column; padding: 12px 16px 13px; }
-@@ -496,2 +560,3 @@ const L10N = {
+@@ -496,2 +561,3 @@ const L10N = {
      hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
 +    bot: { working: "작업 중", waiting: "대기 중", ask: "답을 기다리는 중", late: "지연", stalled: "응답 없음", sleep: "동기화 멈춤", done: "완료" },
      docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름",
-@@ -547,2 +612,3 @@ const L10N = {
+@@ -547,2 +613,3 @@ const L10N = {
      hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
 +    bot: { working: "At work", waiting: "Waiting", ask: "Waiting for you", late: "Running late", stalled: "Not answering", sleep: "Sync off", done: "Done" },
      docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow",
-@@ -1022,3 +1088,8 @@ function render() {
+@@ -1022,3 +1089,8 @@ function render() {
    const facts = `<div class="facts">${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener">${GH}${esc(S.repo)}</a>` : ""}${ran ? `<span title="${T.startedL}">${WATCH}<b>${two(began.getMonth() + 1)}/${two(began.getDate())} ${two(began.getHours())}:${two(began.getMinutes())}</b></span>` : ""}<span title="${esc(T.levelTip[SHOWN] || T.levelL)}">${GAUGE}${T.levelL} <b>${T.levelName[SHOWN]}</b></span>${branch ? `<span title="${T.branchL}">${BRANCH}<b>${esc(branch)}</b></span>` : ""}</div>`;
 -  const sinceFig = ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "";
 +  // The mascot on the stub: what the hub does, from its own session where the sync follows it (live.js hubSession), else from the workers. It is drawn at its
@@ -87,11 +88,11 @@ index 9dc1d05..369a7b8 100644
 +  const bot = `<div class="bot b-${botIs} a-${BOT_ACTS[botIs][0][0]}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="be"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bx"></b></div>`;
 +  const sinceFig = bot + (ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "");
    const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
-@@ -1068,2 +1139,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -1068,2 +1140,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    fitIds();
 +  botShow();
    fitSay();
-@@ -1086,2 +1158,76 @@ function spotOf(e) {
+@@ -1086,2 +1159,76 @@ function spotOf(e) {
  // that would shrink below 12 px wraps instead.
 +// The mascot's life on the stub. For what the hub does (the key), the things it can do there: [act, how often against the others, seconds, where]. The
 +// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere. An act of no seconds lasts until the hub does

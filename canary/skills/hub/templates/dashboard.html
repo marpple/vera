@@ -155,9 +155,10 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
    page's own thread. --at is the page's age, set at each redraw: a movement goes on where it was, not from its start. */
 .figs, .figs .pct { position: relative; } .figs .pct { z-index: 1; }
 /* Its room keeps its size at every width of the page: the stub is as wide and its figures as large on a narrow page as on a wide one, and the lines
-   beside it shorten where they wrapped, since the stub is as high as they are. Only a title of two lines still makes it higher. The level's own
+   beside it shorten where they wrapped, since the stub is as high as they are. Only a title of two lines still makes it higher. The stub is as high with two lines of figures as
+   with three, and its padding leaves a strip over the percentage beside all three, where the page left none. The level's own
    box (.lv) is not cut, as what it opens hangs out of it. */
-.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 12px 14px 10px; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
+.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 202px; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
 .about .pulse, .about .sync, .about .facts { flex-wrap: nowrap; } .about .sync, .about .facts > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .sync, .about .facts > :not(.lv), .about .next span { overflow: hidden; text-overflow: ellipsis; }
 .about .next span { min-width: 0; white-space: nowrap; } .about .facts > .lv { flex: none; }
 .bot { position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
