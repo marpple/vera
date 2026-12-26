@@ -10,7 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { until } = require("./helpers.cjs");
+const { until, atEnd } = require("./helpers.cjs");
 
 const HUB = path.join(__dirname, "..", "canary", "skills", "hub"), SYNC = path.join(HUB, "templates", "sync.cjs");
 const STATE = { v: 2, runId: "run_1", lanes: [], workers: [] };
@@ -31,7 +31,7 @@ function hub(t) {
   const dir = path.join(top, "hub"), bin = path.join(top, "bin"), log = path.join(top, "calls"), shown = path.join(top, "shown"), starts = path.join(top, "starts"), out = path.join(top, "out");
   let kid = null;
   const running = () => kid && kid.exitCode === null && kid.signalCode === null;
-  t.after(async () => {
+  atEnd(t, async () => {
     if (running()) kid.kill("SIGKILL");
     await until("the sync to exit before cleanup", () => !running());
     fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 }); // an orca it started can still write its line in the log

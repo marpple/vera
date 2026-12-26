@@ -11,7 +11,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, wholeFetch } = require("./helpers.cjs");
+const { sleep, until, atEnd, wholeFetch } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -30,11 +30,11 @@ async function hub(t, s) {
   write(s);
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0" };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
-  t.after(async () => {
+  atEnd(t, async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
     await until("the sync to exit before cleanup", () => kid.exitCode !== null || kid.signalCode !== null);
-    // A gh the sync had started may still write its call here. A failed removal would skip the hooks after this one, and with
-    // them the end of a test's second sync, which keeps the run from ending.
+    // A gh the sync had started may still write its call here, so the removal tries again. atEnd, not t.after: a removal that
+    // fails all the same does not keep the end of a test's second sync from running (#428).
     fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   const live = () => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); } catch { return null; } };

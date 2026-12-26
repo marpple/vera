@@ -7,7 +7,7 @@ const os = require("node:os");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
-const { until } = require("./helpers.cjs");
+const { until, atEnd } = require("./helpers.cjs");
 const copy = 'S=/private/tmp/review; cp -R . "$S/copy" && rm -f "$S/copy/.git"';
 const script = 'S=/tmp/check; node "$S/db-check.js"; rm -- "$S/db-check.js"';
 const runId = "run_demo", root = "/scratch/work";
@@ -70,7 +70,7 @@ console.log(JSON.stringify({ result: d.uncertain && op === "deny" ? {} : result 
   const child = spawn(process.execPath, [file("sync.cjs")], { env: { PATH: dir, HOME: dir, VERA_CYCLE_MS: "550", VERA_UPDATE_CHECK: "0" } });
   let errors = "";
   child.stderr.on("data", d => errors += d);
-  t.after(async () => {
+  atEnd(t, async () => {
     if (child.exitCode === null && !child.signalCode) { const exit = once(child, "exit"); child.kill("SIGTERM"); await exit; }
     fs.rmSync(dir, { recursive: true, force: true });
   });

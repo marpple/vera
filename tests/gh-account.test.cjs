@@ -11,7 +11,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { sleep, until, SHOW, COLOURED } = require("./helpers.cjs");
+const { sleep, until, atEnd, SHOW, COLOURED } = require("./helpers.cjs");
 
 const HUB = path.join(__dirname, "..", "skills", "hub");
 const SYNC = path.join(HUB, "templates", "sync.cjs"), PREFLIGHT = path.join(HUB, "scripts", "preflight.cjs"), MERGECHECK = path.join(HUB, "scripts", "mergecheck.cjs"), DIFFHASH = path.join(HUB, "templates", "diffhash.cjs");
@@ -58,7 +58,7 @@ function lab(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-gh-account-"))), bin = path.join(root, "bin"), D = path.join(root, "gh");
   // The folder goes only once each sync of it is gone: one that still writes live.js leaves a folder that is not empty.
   const stops = [];
-  t.after(async () => { for (const stop of stops) await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  atEnd(t, async () => { for (const stop of stops) await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   for (const d of [bin, path.join(D, "owner"), path.join(D, "sees"), path.join(D, "pr")]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(bin, "gh"), GH(D), { mode: 0o755 });
   fs.writeFileSync(path.join(bin, "orca"), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
