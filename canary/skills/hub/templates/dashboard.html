@@ -148,6 +148,73 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 @supports (text-box: trim-both cap alphabetic) { .figs .pct { padding: 8px 0 6px; text-box: trim-both cap alphabetic; } }
 .figs span { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(16,17,16,.45); margin-top: 4px; padding-top: 4px; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .figs span b { font: bold 20px/1 var(--display); text-box: trim-both cap alphabetic; } @supports not (text-box: trim-both cap alphabetic) { .figs span b { padding-top: 4px; } } .figs i { font-style: normal; font-size: .65em; opacity: .75; }
+/* The hub's mascot: Claude Code's own creature, 16 by 10 squares of 2 px, that lives on the stub as in a room of its own. What it does
+   there says what the hub does (botIs in the script), and it chooses by itself among the things that fit that (BOT_ACTS): the script
+   only names the next one, every few seconds, in a class (a-...), and the way it faces on a walk (d-...). It walks around the
+   percentage, never over it (botRoom). Its parts are boxes that only move, turn or fade, which the compositor draws without the
+   page's own thread. --at is the page's age, set at each redraw: a movement goes on where it was, not from its start. */
+.figs, .figs .pct { position: relative; } .figs .pct { z-index: 1; }
+/* Its room keeps its size at every width of the page: the stub is as wide and its figures as large on a narrow page as on a wide one, and the lines
+   beside it shorten where they wrapped, since the stub is as high as they are. Only a title of two lines still makes it higher. The stub is as high with two lines of figures as
+   with three, and leaves a strip over the percentage and one under it beside all three, where the page left none: the percentage stands at the top of
+   what is free, not in its middle. The level's own
+   box (.lv) is not cut, as what it opens hangs out of it, and a sync line that holds a notice (.pill: an error of the sync, a hub that is late) wraps
+   as before, so that the notice is read whole: the stub is higher while it shows. */
+.top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
+.about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync, .about .facts { flex-wrap: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .facts > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .facts > :not(.lv), .about .next span { overflow: hidden; text-overflow: ellipsis; }
+.about .next span { min-width: 0; white-space: nowrap; } .about .facts > .lv { flex: none; }
+.bot { position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
+.bot b { position: absolute; display: block; }
+.bot b, .bot b::before, .bot b::after { animation: 0s ease-in-out var(--at, 0s) infinite; }
+.bot .bb::before, .bot .bb::after, .bot .be::before, .bot .be::after, .bot .bx::before, .bot .bx::after { content: ""; position: absolute; }
+.bot .bg { left: 0; top: 12px; width: 32px; height: 20px; transform-origin: 16px 10px; transition: transform .25s ease-in-out; }
+.bot .bb { left: 4px; top: 0; width: 24px; height: 16px; background: currentColor; transform-origin: bottom; }
+.bot .bb::before, .bot .bb::after { left: -4px; top: 8px; width: 4px; height: 4px; background: currentColor; transform-origin: right; } .bot .bb::after { left: 24px; transform-origin: left; }
+.bot .be { left: 4px; top: 4px; width: 16px; height: 4px; transform-origin: bottom; transition: transform .2s ease-out; }
+.bot .be::before, .bot .be::after { left: 0; bottom: 0; width: 2px; height: 4px; background: var(--on-solid); } .bot .be::after { left: 14px; }
+.bot .bl { left: 6px; top: 16px; width: 2px; height: 4px; background: currentColor; box-shadow: 14px 0 currentColor; } .bot .bl + .bl { left: 10px; }
+.bot .bx { left: 28px; top: 8px; width: 12px; height: 12px; color: var(--on-solid); font: 800 12px/12px var(--sans); text-align: center; }
+/* on its way: it sways from leg to leg and looks where it goes; late, it leans into its run */
+:is(.a-walk, .a-run) .bg { animation-name: bot-sway; animation-duration: .8s; } :is(.a-walk, .a-run) .bl { animation-name: bot-up; animation-duration: .4s; } :is(.a-walk, .a-run) .bl + .bl { animation-name: bot-up2; }
+.a-run .bl { animation-duration: .2s; } .a-run .bg { animation-duration: .4s; } .a-run.d-r .bg { animation-name: bot-lean; } .a-run.d-l .bg { animation-name: bot-lean2; } :is(.d-u, .d-d) .bg { animation-name: none; }
+/* on a way beside the digits it turns a quarter and climbs the stub's edge, its legs on it; what it shows beside its head waits for the strip, and for room at the right */
+.wall-l .bg { transform: translateX(-4px) rotate(90deg); } .wall-r .bg { transform: translateX(4px) rotate(-90deg); } :is(.wall-l, .wall-r, .far) .bx { opacity: 0; }
+.wall-l.d-d .be, .wall-r.d-u .be { transform: translateX(2px); } .wall-l.d-u .be, .wall-r.d-d .be { transform: translateX(-2px); }
+.d-r .be { transform: translateX(2px); } .d-l .be { transform: translateX(-2px); } .d-u .be { transform: translateY(-2px); } .d-d .be { transform: translateY(2px); }
+/* thinking, beside the spinner of a Claude Code turn, and typing, behind its laptop */
+.a-think .be { transform: translate(2px, -2px); } .a-think .bx::before, .a-think .bx::after, .b-done .bx::before { left: 5px; top: 5px; width: 2px; height: 2px; background: currentColor; box-shadow: 0 -2px, 0 -4px, 0 2px, 0 4px, -2px 0, -4px 0, 2px 0, 4px 0; }
+.a-think .bx::after { box-shadow: -2px -2px, -4px -4px, 2px -2px, 4px -4px, -2px 2px, -4px 4px, 2px 2px, 4px 4px; animation-name: bot-off; animation-duration: .8s; animation-timing-function: steps(1); } .a-think .bx::before { animation-name: bot-on; animation-duration: .8s; animation-timing-function: steps(1); }
+.a-think .bb { animation-name: bot-breathe; animation-duration: 2.4s; }
+.a-type .bx { left: 9px; top: 22px; } .a-type .bx::before { left: 0; top: 0; width: 14px; height: 8px; background: #3a3c36; box-shadow: inset 0 -2px #6d7067; } .a-type .bx::after { left: -2px; top: 8px; width: 18px; height: 2px; background: var(--on-solid); }
+.a-type .bb::before { animation-name: bot-tap; animation-duration: .3s; } .a-type .bb::after { animation-name: bot-tap2; animation-duration: .3s; } .a-type .be { transform: translateY(2px); }
+/* at rest: it looks around and blinks, tilts its head, sits down, stretches, jumps, and sleeps */
+:is(.a-look, .a-wave, .a-sit) .be { animation-name: bot-look; animation-duration: 6s; } :is(.a-look, .a-sit, .a-nap, .a-wave) .bb { animation-name: bot-breathe; animation-duration: 3.2s; }
+:is(.a-sit, .a-nap) .bb { top: 2px; } :is(.a-nap, .a-flip) .be::before, :is(.a-nap, .a-flip) .be::after { width: 4px; height: 2px; } :is(.a-nap, .a-flip) .be::after { left: 12px; }
+.a-nap .bx { font-size: 9px; } .a-nap .bx::before, .a-nap .bx::after { content: "z"; left: 0; top: 3px; animation-name: bot-z; animation-duration: 3.2s; } .a-nap .bx::after { left: 6px; top: -4px; font-size: 11px; animation-name: bot-z2; }
+:is(.a-stretch, .a-cheer) .bb::before, :is(.a-stretch, .a-cheer) .bb::after { animation-name: bot-arms; animation-duration: 1s; } .a-cheer .bb::before, .a-cheer .bb::after { top: 0; animation-duration: 3s; }
+.a-hop .bg { transform-origin: 16px 20px; animation-name: bot-hop; animation-duration: .62s; } .a-tilt .bg { animation-name: bot-tilt; animation-duration: 2.4s; } .a-tilt .be { animation-name: bot-look; animation-duration: 6s; } .a-cheer .bg { animation-name: bot-hops; animation-duration: 3s; }
+/* what it shows beside its head: its question while the developer's answer is awaited, a drop of sweat while it is late, a star once all is merged */
+.a-wave .bb::after { animation-name: bot-wave; animation-duration: .7s; } .b-ask .bx::before { content: "?"; position: static; }
+.b-late .bx::before { left: 1px; top: -2px; width: 2px; height: 4px; background: #1c6fd0; animation-name: bot-drop; animation-duration: 1.6s; } .a-sweat .bg { animation-name: bot-shake; animation-duration: 2s; }
+.b-done .bx::before { animation-name: bot-on; animation-duration: 1.6s; animation-timing-function: steps(1); }
+/* not answering: on its back, and a leg twitches */
+.a-flip .bg { transform: rotate(180deg); } .a-flip .bl { animation-name: bot-twitch; animation-duration: 3s; }
+.bot.still b, .bot.still b::before, .bot.still b::after { animation: none; }
+@keyframes bot-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } } @keyframes bot-lean { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(11deg); } } @keyframes bot-lean2 { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(-11deg); } }
+@keyframes bot-up { 0%, 100% { transform: none; } 50% { transform: translateY(-2px); } } @keyframes bot-up2 { 0%, 100% { transform: translateY(-2px); } 50% { transform: none; } }
+@keyframes bot-on { 50% { opacity: 0; } } @keyframes bot-off { 0% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes bot-tap { 0%, 100% { transform: none; } 50% { transform: translateY(2px); } } @keyframes bot-tap2 { 0%, 100% { transform: translateY(2px); } 50% { transform: none; } }
+@keyframes bot-breathe { 0%, 100% { transform: none; } 50% { transform: scaleY(.94); } }
+@keyframes bot-look { 0%, 34%, 56%, 66%, 82%, 94%, 98%, 100% { transform: none; } 40%, 52% { transform: translateX(2px); } 71%, 78% { transform: translateX(-2px); } 96% { transform: scaleY(.1); } }
+@keyframes bot-wave { 0%, 100% { transform: rotate(-15deg); } 50% { transform: rotate(-70deg); } } @keyframes bot-arms { 0%, 100% { transform: none; } 50% { transform: translateY(-6px); } }
+@keyframes bot-hop { 0%, 100% { transform: scale(1.1, .84); animation-timing-function: ease-out; } 50% { transform: translateY(-7px) scale(.94, 1.08); animation-timing-function: ease-in; } }
+@keyframes bot-tilt { 0%, 45%, 55%, 100% { transform: none; } 15%, 30% { transform: rotate(-12deg); } 70%, 85% { transform: rotate(12deg); } }
+@keyframes bot-hops { 0%, 10%, 20%, 100% { transform: none; animation-timing-function: ease-out; } 5%, 15% { transform: translateY(-4px); animation-timing-function: ease-in; } }
+@keyframes bot-shake { 0%, 20%, 100% { transform: none; } 4%, 12% { transform: translateX(-2px); } 8%, 16% { transform: translateX(2px); } }
+@keyframes bot-drop { 0% { opacity: 0; transform: none; } 10% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translateY(9px); } 55%, 100% { opacity: 0; transform: translateY(9px); } }
+@keyframes bot-twitch { 0%, 86%, 91%, 96%, 100% { transform: none; } 89%, 93% { transform: translateY(-2px); } }
+@keyframes bot-z { 0%, 10% { opacity: 0; transform: none; } 35%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } } @keyframes bot-z2 { 0%, 35% { opacity: 0; transform: none; } 60%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion) { .bot b, .bot b::before, .bot b::after { animation: none !important; transition: none !important; } }
 .about { min-width: 0; display: flex; flex-direction: column; padding: 12px 16px 13px; }
 .pulse { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 12px; }
 .sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 12px; color: var(--text-2); }
@@ -774,6 +841,7 @@ const L10N = {
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
     hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
+    bot: { working: "작업 중", waiting: "대기 중", ask: "답을 기다리는 중", late: "지연", stalled: "응답 없음", sleep: "동기화 멈춤", done: "완료" },
     docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름",
     checkH: "PR별 체크포인트", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
@@ -840,6 +908,7 @@ const L10N = {
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
+    bot: { working: "At work", waiting: "Waiting", ask: "Waiting for you", late: "Running late", stalled: "Not answering", sleep: "Sync off", done: "Done" },
     docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow",
     checkH: "Steps per PR", thPr: "PR", thLane: "Lane",
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
@@ -1685,7 +1754,12 @@ function render() {
   const branch = Object.keys(bases).sort((a, b) => bases[b] - bases[a])[0] || "";
   const since = ran ? `<span class="since" title="${T.elapsedL}">${WATCH}<b></b></span>` : "";
   const facts = `<div class="facts">${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener">${GH}${esc(S.repo)}</a>` : ""}${ran ? `<span title="${T.startedL}">${WATCH}<b>${two(began.getMonth() + 1)}/${two(began.getDate())} ${two(began.getHours())}:${two(began.getMinutes())}</b></span>` : ""}<span title="${esc(T.levelTip[SHOWN] || T.levelL)}">${GAUGE}${T.levelL} <b>${T.levelName[SHOWN]}</b></span>${branch ? `<span title="${T.branchL}">${BRANCH}<b>${esc(branch)}</b></span>` : ""}</div>`;
-  const sinceFig = ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "";
+  // The mascot on the stub: what the hub does, from its own session where the sync follows it (live.js hubSession), else from the workers. It is drawn at its
+  // first place with the one act that says so, which is all a reader who asked for less motion sees; botShow gives it its life. A closed run's stands still.
+  const botHub = !stale && !liveMissing && L && L.hubSession ? L.hubSession.state : "";
+  const botIs = S.closed || allMerged ? "done" : stale || liveMissing ? "sleep" : botHub === "stalled" ? "stalled" : botHub === "late" ? "late" : todoN ? "ask" : botHub === "working" || !botHub && Object.values(W).some(isWorking) ? "working" : "waiting";
+  const bot = `<div class="bot b-${botIs} a-${BOT_ACTS[botIs][0][0]}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="be"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bx"></b></div>`;
+  const sinceFig = bot + (ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "");
   const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
   // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
   // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
@@ -1750,6 +1824,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
   placeMini();
   fitIds();
+  botShow();
   fitSay();
   drawLevel();
   clock();
@@ -1770,6 +1845,84 @@ function spotOf(e) {
 }
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
+// The mascot's life on the stub. For what the hub does (the key), the things it can do there: [act, how often against the others, seconds, where]. The
+// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere, and a jump is made on the upper strip ("up"), which has the stub's edge over it and not the digits. An act of no seconds lasts until the hub does
+// something else. botTick chooses the next one when the last is over, so the page's script runs once in a few seconds, and not at all behind another tab.
+const BOT_ACTS = {
+  working: [["think", 3, 5], ["type", 5, 8, "desk"], ["walk", 3, 0, "any"], ["tilt", 1, 2.4]],
+  waiting: [["look", 3, 4], ["walk", 5, 0, "any"], ["tilt", 2, 2.4], ["hop", 2, 1.86, "up"], ["sit", 2, 5], ["stretch", 1, 2], ["nap", 1, 8]],
+  ask: [["wave", 5, 6, "right"], ["hop", 3, 1.86, "up"], ["walk", 2, 0, "any"], ["tilt", 1, 2.4]],
+  late: [["sweat", 2, 3], ["run", 4, 0, "any"]],
+  stalled: [["flip", 1, 0]],
+  sleep: [["nap", 1, 0, "home"]],
+  done: [["cheer", 3, 5, "up"], ["walk", 3, 0, "any"], ["hop", 3, 1.86, "up"], ["stretch", 1, 2]] };
+// Where it is or goes (x, y), from where and since when, the corners still before it (path), and what it does on arrival (then).
+const BOT = { hub: "", act: "", dir: "", wall: "", far: false, x: 4, y: 0, x0: 4, y0: 0, t0: 0, dur: 0, path: [], then: null, timer: 0, fit: 0 };
+// Its room is what the percentage leaves free of the stub, above the lines of figures: the strip over the digits and the one under them, where it
+// stays, and beside the digits the ways between the two, each only where the creature fits turned a quarter, as it climbs them (20 px, and 2 to the edge). From the page as it is laid out, since the digits'
+// width follows the number and the font: null for a strip or a way that is too narrow.
+function botRoom(el) {
+  const figs = el.closest(".figs"), pct = figs.querySelector(".pct"), box = figs.getBoundingClientRect(), line = pct.getBoundingClientRect(), css = getComputedStyle(pct), text = document.createRange();
+  text.selectNodeContents(pct);
+  const ink = text.getBoundingClientRect(), w = figs.clientWidth, floor = el.parentNode.offsetTop, even = v => Math.floor(v / 2) * 2;
+  const over = line.top - box.top + parseFloat(css.paddingTop), under = line.bottom - box.top - parseFloat(css.paddingBottom), l = ink.left - box.left, r = ink.right - box.left;
+  const rows = [over >= 24 ? even(over - 33) : null, floor - under >= 24 ? even(floor - 34) : null].filter(v => v !== null);
+  return { rows: rows.length ? rows : [0], ways: [l >= 24 ? 0 : null, w - r >= 24 ? even(w - 32) : null].filter(v => v !== null), maxX: Math.max(4, even(w - 42)) };
+}
+// The mascot of this redraw takes over what the one before did, at the place its way has reached.
+function botPut(el) {
+  const now = performance.now(), at = (x, y) => `translate(${x}px, ${y}px)`;
+  el.className = `bot b-${BOT.hub} a-${BOT.act}${BOT.dir && " d-" + BOT.dir}${BOT.wall && " wall-" + BOT.wall}${BOT.far ? " far" : ""}`;
+  el.style.setProperty("--at", -Math.round(now) + "ms");
+  el.style.transform = at(BOT.x, BOT.y);
+  for (const a of el.getAnimations()) a.cancel();
+  if (now < BOT.t0 + BOT.dur) el.animate([{ transform: at(BOT.x0, BOT.y0) }, { transform: at(BOT.x, BOT.y) }], { duration: BOT.dur, easing: "linear" }).currentTime = now - BOT.t0;
+}
+// Whether a place is in its room: on a strip, not past its end, or on a way beside the digits.
+const botIn = (x, y, rows, ways, maxX) => rows.includes(y) ? x <= maxX || ways.includes(x) : ways.includes(x);
+function botTick() {
+  clearTimeout(BOT.timer);
+  const el = app.querySelector(".bot");
+  if (!el || document.hidden || el.classList.contains("still")) { BOT.hub = ""; return; } // botShow starts it again
+  const now = performance.now(), k = BOT.dur ? Math.min(1, (now - BOT.t0) / BOT.dur) : 1, was = Math.round(BOT.x0 + (BOT.x - BOT.x0) * k), at = Math.round(BOT.y0 + (BOT.y - BOT.y0) * k);
+  // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it.
+  const { rows, ways, maxX } = botRoom(el), near = rows.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a), lost = !botIn(was, at, rows, ways, maxX), x0 = lost ? Math.min(was, maxX) : was, y0 = lost ? near : at, acts = BOT_ACTS[BOT.hub], go = BOT.hub === "late" ? "run" : "walk";
+  let pick = null;
+  if (!BOT.path.length) {
+    pick = BOT.then || (r => acts.find(a => (r -= a[1]) < 0) || acts[0])(Math.random() * acts.reduce((n, a) => n + a[1], 0));
+    const place = pick[3], x = place === "up" && BOT.then ? Math.min(x0, maxX) : place === "any" || place === "up" ? 4 + Math.floor(Math.random() * (maxX - 2) / 2) * 2 : place === "right" ? maxX : 4, y = rows[place === "any" ? Math.floor(Math.random() * rows.length) : place === "desk" ? rows.length - 1 : 0];
+    // To the other strip it goes by the nearer way beside the digits, and stays on its strip where there is none; from a way, where a new state of the hub can find it, it first goes on to a strip, the nearer one for an act that has no place.
+    const way = ways.slice().sort((a, b) => Math.abs(x0 - a) + Math.abs(x - a) - Math.abs(x0 - b) - Math.abs(x - b))[0];
+    // A way is climbed turned a quarter (the third of a corner says so), and the turn takes the 6 px over the lower strip: turned, it is 12 px higher than upright.
+    const climb = (w, a, b) => b > a ? [[w, Math.max(a, b - 6), 1], [w, b]] : [...(rows.includes(a) ? [[w, a - 6]] : []), [w, b, 1]];
+    const path = !place ? rows.includes(y0) ? [] : climb(x0, y0, near) : y === y0 ? [[x, y]] : !rows.includes(y0) ? [...climb(x0, y0, y), [x, y]] : way === undefined ? [[x, y0]] : [[way, y0], ...climb(way, y0, y), [x, y]];
+    BOT.path = path.filter((p, n) => Math.hypot(p[0] - (n ? path[n - 1] : [x0, y0])[0], p[1] - (n ? path[n - 1] : [x0, y0])[1]) >= 2);
+    BOT.then = BOT.path.length && (pick[0] !== go || !place) ? pick : null;
+  }
+  const [x, y, turned] = BOT.path.shift() || [x0, y0], d = Math.hypot(x - x0, y - y0), act = d ? go : pick[0] === go ? "look" : pick[0];
+  Object.assign(BOT, { x, y, x0, y0, t0: now, dur: d / (go === "run" ? 64 : 24) * 1000, act, dir: !d ? "" : Math.abs(x - x0) >= Math.abs(y - y0) ? x > x0 ? "r" : "l" : y > y0 ? "d" : "u", wall: turned ? x ? "r" : "l" : "", far: Math.max(x, x0) > maxX });
+  botPut(el);
+  const ms = d ? BOT.dur : pick[2] * 1000 || (acts.length > 1 ? 1000 : 0);
+  if (ms) BOT.timer = setTimeout(botTick, ms + (d ? 120 : 200));
+}
+function botShow() {
+  const el = app.querySelector(".bot");
+  if (!el) return;
+  // Without its life, on a closed run or for who asked for less motion, it stands over the digits at the left, as the page drew it.
+  if (el.classList.contains("still") || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // A run that closes while it lives: the act that was to come is dropped with its timer, or it would go on as before.
+    clearTimeout(BOT.timer); BOT.hub = "";
+    return void (el.style.transform = `translate(4px, ${botRoom(el).rows[0]}px)`);
+  }
+  const hub = /\bb-(\w+)/.exec(el.className)[1];
+  // The same state: it goes on, unless the stub's layout changed under it and where it is or goes is no place of its room any more.
+  // On its way from strip to strip, that takes the way beside the digits it is on.
+  if (hub === BOT.hub && (r => botIn(BOT.x, BOT.y, r.rows, r.ways, r.maxX) && (BOT.y === BOT.y0 || performance.now() >= BOT.t0 + BOT.dur || r.ways.includes(BOT.x)))(botRoom(el))) return botPut(el);
+  Object.assign(BOT, { hub, then: null, path: [] });
+  botTick();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S) botShow(); });
+addEventListener("resize", () => { clearTimeout(BOT.fit); BOT.fit = setTimeout(() => { if (S) botShow(); }, 200); }); // once the page has its new width
 function fitIds() {
   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
   for (const b of app.querySelectorAll(".figs .pct, .tk-stub > b")) {
