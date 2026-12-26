@@ -35,18 +35,18 @@ Run this skill's copy, never `<hub>/diffhash.cjs`: workers write in the hub fold
 
 ## After a rebase
 
-A rebase that resolved a conflict changes the hash, and most often a few lines of the item: a line two pull requests added to one list, a number the base took first. The round after it reviews the parts that differ, not the whole item again. Before you write the brief of a round whose "Since the last review" names a rebase, run:
+A rebase that resolved a conflict changes the hash, and most often a few lines of the item: a line two pull requests added to one list, a number the base took first. The round after it reviews what the worker made of the conflict, not the whole item again. Before you write the brief of a round whose "Since the last review" names a rebase, run:
 
 ```bash
 node <this skill's folder>/scripts/rebasedelta.cjs <dir> origin/<base> <head> <the previous round's head> <reviewedDiff>
 ```
 
-`<dir>`, `origin/<base>` and `<head>` are the three you gave `diffhash.cjs` for this round; the previous round's head is the one the brief names. The script finds the commit that head sat on by the hash itself, the one from which it gives `reviewedDiff`, and compares the two patches part by part: a part is one change with the unchanged line on each side of it, as the hash reads it. An item without a `reviewedDiff` passed no round: do not run it.
+`<dir>`, `origin/<base>` and `<head>` are the three you gave `diffhash.cjs` for this round; the previous round's head is the one the brief names. The script finds the commit that head sat on by the hash itself, the one from which it gives `reviewedDiff`. It has git carry that patch onto the commit the head sits on now (`git merge-tree`: the merge a rebase makes, with conflict markers where git cannot merge), and lists where the head is not that result, and where git carried a change over among other lines than it passed with. An item without a `reviewedDiff` passed no round: do not run it.
 
-- A first line that ends in two commits, then `changed` and `gone` lines: put every line into the brief's slot for them, as printed, and log the first one.
-- `cannot compare:` (exit 2): leave the slot out, and the reviewer reads the whole diff, as it does without this script. The script says so when that head did not pass with `reviewedDiff` (the round before ended in CHANGES), when no rebase came between, when more parts differ than a brief carries, and when that head is gone from the clone.
+- A first line that names a tree, then `changed` and `carried` lines: put every line into the brief's slot for them, as printed, and log the first one.
+- `cannot compare:` (exit 2): leave the slot out, and the reviewer reads the whole diff, as it does without this script. The script says so when that head did not pass with `reviewedDiff` (the round before ended in CHANGES), when no rebase came between, when the head is git's own result throughout, among the lines it passed with, when more parts differ than a brief carries, when that head is gone from the clone, and when git is older than 2.40.
 
-Run it once a round and never write a list yourself: a part that is not in the list is a part no reviewer reads.
+Run it again for a round you start again, and never write or shorten a list yourself: a part that is not in the list is a part no reviewer reads.
 
 ## Who
 
@@ -63,7 +63,7 @@ Review item <id> of <repo owner/name>: the commits in the worktree <path> (head 
 At every level, decide for yourself whether to remove your own temporary review artifacts with `rm`. This only permits cleanup of your own disposable scratch files outside the reviewed tree, such as a temporary validation script or the `.git` file in a scratch copy you made. Verify each expanded path, ownership and parent symlinks first. Never remove the original `.git`, user files or shared data. Stop for ambiguous targets, the stop list or stricter policy. Do not bypass any runtime check.
 Read `git -C <path> diff origin/<base>...HEAD`, the changed files in that worktree, the task spec <hub>/specs/<id>.md (Spec, Outcome, Scope, Not in this PR, Evidence required), the walkthrough the developer will read <hub>/walkthroughs/<id>-w<n>.js, and these repo rules, each as it is on the base, not as this item left it: <for each rule document, `git -C <path> show origin/<base>:<its path in the repo>`>.
 <Round 2 or later: previous blocking findings: the `[blocking]` lines of <hub>/reviews/<id>-r<the previous review round>.md<, except the ones the hub set aside: <their places>>. Since the last review: <the worker's "finding → commit" lines, and its reason for each finding it answered without a change | the developer's change request <list> | a rebase that resolved conflicts in <files>>. The previous round reviewed head <the `head` of the previous review round in the walkthrough's `review`, in the previous walkthrough round's file when this round's file is new>: review as reviewer.md, "A later round", says.>
-<After a rebase, when `rebasedelta.cjs` printed a list ("After a rebase"): Of the item's patch these parts differ from what that round passed, and no other: <every line it printed>. So read these parts and what reviewer.md, "A later round", names for them, in place of the whole diff and the changed files.>
+<After a rebase, when `rebasedelta.cjs` printed a list ("After a rebase"): Since the patch that round passed, these parts of the head are the ones to read, and no other: <every line it printed>. So read these parts as reviewer.md, "A later round", says for each kind, and what it names for them, in place of the whole diff and the changed files.>
 <After the developer's approval: The developer approved walkthrough round <k>. Since then: <the new round's `changes`>.>
 Follow <this skill's folder>/references/reviewer.md: it holds the six checks, in order, and the form of your answer. If you cannot read that file, answer only `CANNOT READ reviewer.md` and stop.
 Write your answer, in that form, to <hub>/reviews/<id>-r<n>.md, then answer with one line: `VERDICT: <PASS|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of that file. If you cannot write that file, answer with the whole answer instead.
