@@ -1116,7 +1116,9 @@ L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 �
 const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
 // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
 const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
-const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
+// A Markdown file of the hub folder opens in doc.html, which draws it in the pages' design.
+const docHref = h => /^[A-Za-z0-9_.\/-]+\.md$/.test(String(h)) && !/\/\//.test(String(h)) ? `doc.html?f=${h}` : h;
+const refLink = (href, label) => safeRef(href) ? `<a href="${esc(docHref(href))}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
 const okId = id => /^[A-Za-z0-9_-]+$/.test(String(id || ""));
 const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude app takes in claude://code/continue?session=
 // live.js focus: where the sync takes "Open session" on an Orca hub (sync.cjs, POST /focus). Null when no sync serves it.

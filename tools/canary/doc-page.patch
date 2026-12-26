@@ -1,0 +1,573 @@
+diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
+index 8542fb1..27a4527 100644
+--- a/skills/hub/SKILL.md
++++ b/skills/hub/SKILL.md
+@@ -98,7 +98,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
+ 
+ | File | Who writes it |
+ |---|---|
+-| `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, `highlight.min.js` | copied from this skill's `templates/`, never edited |
++| `dashboard.html`, `sync.cjs`, `walkthrough.html`, `doc.html`, `walkcheck.cjs`, `diffhash.cjs`, `highlight.min.js` | copied from this skill's `templates/`, never edited |
+ | `code-review/<item-id>/` | `scripts/codereview.cjs`, only at `very-low`: each change of that item it showed the developer before a commit, and what they decided ([references/code-review.md](references/code-review.md)) |
+ | `spec.md` | you, once at the start, from this conversation; amended when the developer decides something, and when you learn something a later item needs (its notes for the plan, H lines) |
+ | `spec-review/` | `scripts/specreview.cjs`, only when Plannotator is installed: one round per look at `spec.md` in its page at [references/start.md](references/start.md) step 3 (`r<n>.json`, the developer's decision; `r<n>.log`; `open.json` while a page is open, with the `spec.md` it shows) |
+@@ -111,6 +111,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
+ | `report.md` | you, at the close: the final report as given in the chat ([references/cleanup.md](references/cleanup.md), "Closing the hub") |
+ | `live.js`, `sync.pid`, `sync.log`, `sync.port` | `sync.cjs`: worker activity, prompt waits, and CI, every 15-60 s; `sync.port` is the port on `127.0.0.1` where it takes the dashboard's "Open session" request, which shows a worker's worktree in Orca |
+ | `wakes.json` | `sync.cjs`: how often and when it woke you for what was overdue |
++| `md/<path>.js` | `sync.cjs`: a copy of each Markdown file the pages link, which `doc.html?f=<path>` draws; never edited by you |
+ | `protocol.md` | you, from [references/worker-spec.md](references/worker-spec.md): at step 5 of [references/start.md](references/start.md), and again on a resume after the protocol changed |
+ | `specs/<item-id>.md` | you, one per worker |
+ | `walkthroughs/<item-id>-w<n>.js` | workers, one per walkthrough round: the data `walkthrough.html?w=<item-id>-w<n>` shows; you write the review result into its `review` and append the developer's questions and answers to its `qa` |
+@@ -128,7 +129,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
+    - Run `node <this skill's folder>/scripts/trimlog.cjs <hub>` first: it moves the log lines after the 30th from `state.js` to `<hub>/log.md` and changes nothing else. Then run `node <this skill's folder>/scripts/archive.cjs <hub>`: it moves merged items' fields, the answered decisions about them, and their done worker rows from `state.js` to `<hub>/archive.js` ([references/dashboard.md](references/dashboard.md), "archive.js"). Both keep the file you read next small. A `refused:` line leaves `state.js` as it was: go on, and tell the developer its reason at the next checkpoint. Read `state.js` and `spec.md` once the check below printed `ok:`.
+    - Run `node <this skill's folder>/scripts/statecheck.cjs <hub> --resume` ("Checking `state.js`" below), and never go on from a refused file. Pass `--resume` on every run until one prints `ok:`, and on no other: it ends the copies' generation and prints every warning again.
+    - Stop-list steps, before the next bullet (or an upgrade) gives an older hub pages with buttons for them: give each `open` decision that asks for one of the three stop-list steps and has no `chat` the step's name in `chat`. Write a hit in `ask` or `needs` that waits for their yes, and that no `open` decision asks about, as such a decision ("Stop list at High"); that hit keeps no `needs` row. A row for what only they can do (a login, a secret to type in) is no hit and stays. Change nothing else, and give no other decision `chat`.
+-   - No `v: 2`, or no `hubWorktree`, `hubWorktreeOldName`, or `hubWorktreeOldNameMode` field in `state.js`: it was built by an older version of this skill; upgrade it first ([references/upgrade.md](references/upgrade.md)). Otherwise copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, and `highlight.min.js` from `templates/` again (they are never edited, so this only brings them up to date). If `sync.cjs` changed, stop the running copy with `node <hub>/sync.cjs --stop` (it ends only a sync, whatever has the pid in `sync.pid`).
++   - No `v: 2`, or no `hubWorktree`, `hubWorktreeOldName`, or `hubWorktreeOldNameMode` field in `state.js`: it was built by an older version of this skill; upgrade it first ([references/upgrade.md](references/upgrade.md)). Otherwise copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `doc.html`, `walkcheck.cjs`, `diffhash.cjs`, and `highlight.min.js` from `templates/` again (they are never edited, so this only brings them up to date). If `sync.cjs` changed, stop the running copy with `node <hub>/sync.cjs --stop` (it ends only a sync, whatever has the pid in `sync.pid`).
+    - In the repo's folder, run `node <this skill's folder>/scripts/preflight.cjs` (with `--runtime claude-app` on the Claude app) and handle its `missing:` lines as for a new hub, before `run-use`. Then run `node <this skill's folder>/scripts/latest.cjs` and handle what it prints ("A newer Vera" below).
+    - `orca orchestration run-use --id <runId>`, `orca orchestration worker-list --run <runId>`, `gh pr list --author @me --state open`, and `orca orchestration inbox --terminal run:<runId> --limit 50 --json --full`. Look at the messages whose `sequence` is above that of the message `lastMsgId` names (all of them when `lastMsgId` is empty). Reconcile each against `state.js` rather than replaying it: one whose effect `state.js` already shows (the item is past that phase, the decision is answered) needs nothing; the rest are handled now as in the loop (a message's `id` is what `reply --id` takes). Reconcile the worker list and open PRs into `state.js` too: a worker whose `done` row is in `archive.js` has its row.
+    - Finish what a cut left half done: the marks of dashboard.md, "Cut off between 2 and 3".
+diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
+index c5fe965..8de9ceb 100644
+--- a/skills/hub/references/dashboard.md
++++ b/skills/hub/references/dashboard.md
+@@ -85,6 +85,7 @@ Write every field the way you would say it to a colleague who was not here.
+ - **PR**: set `pr` and `prUrl` in the same edit that records `pr-open`. A PR number without its URL is a dead end.
+ - **Walkthrough**: set `walkthrough` the moment the review passes (walkthrough.md); the card, the checkpoint table, and the to-do row all link to it.
+ - **Task spec**: the card links `specs/<id>.md` once the item has a `workers` row, so write that file before the row.
++- **A document's page**: a link to a Markdown file of the hub folder (the task spec, `spec.md`, `protocol.md`, a file in `refs`) opens `doc.html?f=<path>`, which draws the file in the pages' design from the copy `sync.cjs` keeps in `md/`, within a cycle of the file's change. You write the Markdown as before and never the copy. On a task spec's page the protocol at its end is one line that links `protocol.md`.
+ - **Governing documents**: `refs` holds what this run obeys beyond `spec.md` and `protocol.md`: the repo's `AGENTS.md`/`CLAUDE.md`, the product or design document the spec was written from, a ticket. `{ label, href }`, the label saying what the document is ("Repo rules"), the href `https://…` (the file on GitHub: `https://github.com/<repo>/blob/<baseBranch>/<path>`) or a path inside the hub folder. Add one when a decision or a review finding cites a rule the list lacks.
+ - **Dependencies across lanes**: `after: ["N3"]` on the dependent item, so its card links to the one it waits for. Keep it true when an item is split or dropped.
+ 
+diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
+index 7aa6ff0..f977927 100644
+--- a/skills/hub/references/start.md
++++ b/skills/hub/references/start.md
+@@ -43,7 +43,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ 
+    **Hand over here.** Read [handover.md](handover.md), "Who hands over", now: a session that held the discussion prepares the handover and stops, and the fresh session it opens does steps 4-6.
+ 4. **Plan items** with [splitting.md](splitting.md): one item = one PR = one worktree = one worker, each passing its seven checks, cut in dependency order, with an estimate and a size budget. Each remaining open question becomes an `open` decision. Waiting items are `todo`; `blocked` is only for something that stops work. You write the plan into `state.js` in step 5.
+-5. **Build the folder.** Run `orca orchestration run-create --objective "<feature>"` and store `runId`. `mkdir -p <hub>/specs <hub>/handoff <hub>/walkthroughs <hub>/reviews`. Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, `highlight.min.js`, and `state.js` from this skill's `templates/`, fill `state.js` by [dashboard.md](dashboard.md) (with `updatedAt` and its first `log` line from the clock, read in the command that writes it or in one right before, `owner` from the account the `ok:` line of `preflight.cjs` names (run it again in the repo's folder when you no longer have it), the person running this hub on this machine, never the repo's owner or a name from another file, `autonomy` from the standing choices, `approvals` from the S line of `spec.md` ([approvals.md](approvals.md); `""` when it was not asked), `workerCap` by [splitting.md](splitting.md), "How many workers at once", never the template's number, at `low`, the open `PLAN` decision ("The work plan" below), `refs` to the repo rules and product documents the spec names, `repo` from `gh repo view --json nameWithOwner -q .nameWithOwner`, `baseBranch` ("The base branch" below), `baseSha` from `git -C <repo path> fetch origin && git -C <repo path> rev-parse --short origin/<baseBranch>`), write `protocol.md` with the standing choices (keep rule 7's "At low" sentence at every level: the level can change while the hub runs), and set `protocolFrom` in `state.js` to the line `node <this skill's folder>/scripts/protocolhash.cjs` prints (with `--runtime claude-app` on the Claude app; a `cannot hash:` line is not a hash: leave `protocolFrom` "" and tell the developer its reason). Then run `node <this skill's folder>/scripts/statecheck.cjs <hub>` ([SKILL.md](../SKILL.md), "Checking `state.js`"). Start the live sync: `node <hub>/sync.cjs --start`, which returns once it runs (its output goes to `<hub>/sync.log`); on a `not started:` line, tell the developer what the log says and go on. Open the page with `orca tab create --url "file://<hub>/dashboard.html" --split right --json`; it re-reads its files every 5 s, so it never needs a reload. Give the run one parent in Orca's sidebar, so the hub and its workers show as one tree, in this order:
++5. **Build the folder.** Run `orca orchestration run-create --objective "<feature>"` and store `runId`. `mkdir -p <hub>/specs <hub>/handoff <hub>/walkthroughs <hub>/reviews`. Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `doc.html`, `walkcheck.cjs`, `diffhash.cjs`, `highlight.min.js`, and `state.js` from this skill's `templates/`, fill `state.js` by [dashboard.md](dashboard.md) (with `updatedAt` and its first `log` line from the clock, read in the command that writes it or in one right before, `owner` from the account the `ok:` line of `preflight.cjs` names (run it again in the repo's folder when you no longer have it), the person running this hub on this machine, never the repo's owner or a name from another file, `autonomy` from the standing choices, `approvals` from the S line of `spec.md` ([approvals.md](approvals.md); `""` when it was not asked), `workerCap` by [splitting.md](splitting.md), "How many workers at once", never the template's number, at `low`, the open `PLAN` decision ("The work plan" below), `refs` to the repo rules and product documents the spec names, `repo` from `gh repo view --json nameWithOwner -q .nameWithOwner`, `baseBranch` ("The base branch" below), `baseSha` from `git -C <repo path> fetch origin && git -C <repo path> rev-parse --short origin/<baseBranch>`), write `protocol.md` with the standing choices (keep rule 7's "At low" sentence at every level: the level can change while the hub runs), and set `protocolFrom` in `state.js` to the line `node <this skill's folder>/scripts/protocolhash.cjs` prints (with `--runtime claude-app` on the Claude app; a `cannot hash:` line is not a hash: leave `protocolFrom` "" and tell the developer its reason). Then run `node <this skill's folder>/scripts/statecheck.cjs <hub>` ([SKILL.md](../SKILL.md), "Checking `state.js`"). Start the live sync: `node <hub>/sync.cjs --start`, which returns once it runs (its output goes to `<hub>/sync.log`); on a `not started:` line, tell the developer what the log says and go on. Open the page with `orca tab create --url "file://<hub>/dashboard.html" --split right --json`; it re-reads its files every 5 s, so it never needs a reload. Give the run one parent in Orca's sidebar, so the hub and its workers show as one tree, in this order:
+    1. Find the parent: the `path` that `orca worktree current --json` gives, or, when it gives none (`selector_not_found`: the hub runs in a floating terminal), the `path` of the row of `orca worktree list --repo id:<repoId> --json` with `isMainWorktree: true`.
+    2. Read that row's `displayName` and `displayNameMode` from `orca worktree list --repo id:<repoId> --json`.
+    3. A parent whose name already has a hub's `<Hub> · <feature>` form belongs to another hub: ask the developer which name to give back, and use their answer as the name with mode `fixed`.
+diff --git a/skills/hub/references/upgrade.md b/skills/hub/references/upgrade.md
+index 024f7e7..a1094e1 100644
+--- a/skills/hub/references/upgrade.md
++++ b/skills/hub/references/upgrade.md
+@@ -18,7 +18,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ 
+ The older layout walked the developer through the code first and reviewed it after the PR opened. Now the review comes first, the walkthrough stays linked from the dashboard, and changes after the approval get a new walkthrough round.
+ 
+-1. **Templates.** Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, and `highlight.min.js` from this skill's `templates/` over the old ones (they are never edited, so nothing is lost), then stop a running sync, which still runs the old copy: `node <hub>/sync.cjs --stop`. `mkdir -p <hub>/walkthroughs <hub>/reviews`. Older walkthrough files still open in the new page; a section whose data they lack says so.
++1. **Templates.** Copy `dashboard.html`, `sync.cjs`, `walkthrough.html`, `doc.html`, `walkcheck.cjs`, `diffhash.cjs`, and `highlight.min.js` from this skill's `templates/` over the old ones (they are never edited, so nothing is lost), then stop a running sync, which still runs the old copy: `node <hub>/sync.cjs --stop`. `mkdir -p <hub>/walkthroughs <hub>/reviews`. Older walkthrough files still open in the new page; a section whose data they lack says so.
+ 2. **state.js.** Add `v: 2`. For each item:
+    - `phases`, from the old order (… verified 3, walkthrough approved 4, pr-open 5, ci-green 6, reviewed 7, merged 8) to the new one (… verified 3, reviewed 4, walkthrough approved 5, pr-open 6, ci-green 7, merged 8): 0-3, 7, and 8 stay; old 4 becomes 5, old 5 becomes 6, old 6 becomes 7. An item moved this way (old 4, 5, or 6) passed the review's place without a review: set `reviewPending: true` (the dashboard marks the review box late and holds its merge approval).
+    - An item whose walkthrough was approved: set `walkApproved` to its `walkthrough`.
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 09136a3..ed9ad42 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -1116,7 +1116,9 @@ L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 
+ const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
+ // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
+ const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
+-const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
++// A Markdown file of the hub folder opens in doc.html, which draws it in the pages' design.
++const docHref = h => /^[A-Za-z0-9_.\/-]+\.md$/.test(String(h)) && !/\/\//.test(String(h)) ? `doc.html?f=${h}` : h;
++const refLink = (href, label) => safeRef(href) ? `<a href="${esc(docHref(href))}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
+ const okId = id => /^[A-Za-z0-9_-]+$/.test(String(id || ""));
+ const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude app takes in claude://code/continue?session=
+ // live.js focus: where the sync takes "Open session" on an Orca hub (sync.cjs, POST /focus). Null when no sync serves it.
+diff --git a/skills/hub/templates/doc.html b/skills/hub/templates/doc.html
+new file mode 100644
+index 0000000..aefce62
+--- /dev/null
++++ b/skills/hub/templates/doc.html
+@@ -0,0 +1,441 @@
++<!doctype html>
++<html lang="ko">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Document</title>
++<style>
++:root {
++  color-scheme: dark;
++  --bg: #101110; --card: #1c1e1b; --soft: #222420; --code-bg: #0c0d0c;
++  --text: #f5f4ed; --text-2: #d2d3ca; --text-3: #bcbeb5; --line: #40423d; --idle-bg: #30332d;
++  --band: #c7c8bf; --clay: #ffdc00; --on-solid: #101110; --good: #85dfa1; --bad: #ff9487;
++  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
++  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
++  --display: "DIN Condensed", "Arial Narrow", var(--sans);
++  --r-full: 999rem; --perf: #64665d; --pad: 16px;
++  --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms;
++}
++* { box-sizing: border-box; }
++:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
++html { scroll-padding-top: 74px; }
++body { margin: 0; padding-top: 20px; background: var(--bg); color: var(--text); font: 15px/1.6 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
++main { max-width: 1200px; margin: 0 auto; padding: 0 20px 40px; }
++h1, h2, h3, h4, h5, p, ul, ol, blockquote, pre, table { margin: 0; padding: 0; } ul, ol { list-style: none; }
++a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
++.mono { font: 12px/1.5 var(--mono); }
++.warn { background: var(--bad); color: var(--on-solid); padding: 10px var(--pad); margin-bottom: 12px; font-weight: 600; } .warn a { color: inherit; }
++/* header ticket, as on the walkthrough page: the stub says which document this is, the rest what it is about and where it leads */
++.ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); margin-bottom: 18px; }
++.ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); } .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
++.figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; padding: 12px 14px 8px; border-right: 1px dashed var(--perf); }
++.figs > b { margin: auto 0; padding: 14px 0 10px; font: bold 60px/.9 var(--display); text-align: center; white-space: nowrap; letter-spacing: -.02em; }
++.figs span { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-top: 1px solid rgba(16,17,16,.45); margin-top: 3px; padding-top: 3px; font-size: 12px; font-weight: 800; white-space: nowrap; }
++.figs span b { font: bold 18px/1 var(--display); }
++.home { display: flex; align-items: center; gap: 7px; font: 800 17px/1 var(--sans); letter-spacing: -.02em; color: var(--on-solid); text-decoration: none; white-space: nowrap; } .home i { font: 800 21px/1 var(--sans); } .figs .home { margin: -12px -14px 0; padding: 13px 12px 12px; border-bottom: 1px dashed rgba(16,17,16,.6); } .home:hover { background: var(--on-solid); color: var(--clay); }
++.about { min-width: 0; padding: 12px var(--pad) 13px; display: flex; flex-direction: column; }
++.kind { font-size: 13px; font-weight: 800; color: var(--clay); }
++h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.3; margin: 2px 0 10px; text-wrap: balance; }
++.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 16px; margin-bottom: 12px; font-size: 13px; color: var(--text-3); } .facts > * { display: inline-flex; align-items: center; gap: 6px; min-width: 0; } .facts svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .facts .mono { color: var(--text); }
++.act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 11px; }
++.act a { padding: 4px 9px; border: 1px solid var(--line); border-radius: 2px; color: var(--text-2); font-size: 13px; line-height: 1.4; text-decoration: none; } .act a:hover, .act a:focus-visible { color: var(--clay); border-color: currentColor; }
++.say { color: var(--text-2); } .say + .say { margin-top: 6px; }
++/* once the ticket scrolled away, one line keeps the way back, the name and the sections in view */
++.mini { position: fixed; z-index: 6; inset: 0 0 auto; background: var(--card); border-bottom: 1px dashed var(--perf); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); } .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
++.mini > div { max-width: 1200px; height: 56px; margin: 0 auto; padding-right: 20px; display: flex; align-items: center; gap: 14px; }
++.mini > div > b { align-self: stretch; display: grid; place-items: center; background: var(--clay); color: var(--on-solid); font: bold 30px/1 var(--display); padding: 5px 14px 0 20px; white-space: nowrap; }
++.mini .home { flex: none; font-size: 13px; color: var(--clay); } .mini .home:hover { background: none; text-decoration: underline; }
++.mini .nm { flex: 1; min-width: 0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.toc { position: relative; flex: 1; min-width: 0; display: flex; align-self: stretch; overflow-x: auto; } .toc a { display: flex; align-items: center; padding: 3px 9px 0; border-bottom: 3px solid transparent; color: var(--text-2); font-weight: 600; font-size: 13px; text-decoration: none; white-space: nowrap; } .toc a:hover { color: var(--text); } .toc a[aria-current] { color: var(--clay); border-color: var(--clay); }
++/* sections: the strip of the dashboard. A section is what stands under one heading of the document, and its number stays in view on the stub */
++.sec { --rail: 54px; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 104px; }
++.rail-h { position: relative; padding-bottom: 30px; background: var(--band); color: var(--bg); border-right: 1px dashed var(--perf); }
++.rail-h::before { content: ""; position: absolute; top: 40px; bottom: 20px; left: calc(var(--rail) / 2 - 1px); width: 1px; background: var(--bg); }
++.rail-h::after, .rail-h > div::after { content: ""; position: absolute; left: calc(var(--rail) / 2 - 6px); bottom: 14px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .rail-h > div::after { bottom: 0; }
++.rail-h > div { position: sticky; z-index: 1; top: 60px; padding: 15px 1px 20px; background: var(--band); text-align: center; } .rail-h > div b { display: block; font: bold 32px/.9 var(--display); } .rail-h > div svg { display: block; width: 22px; height: 22px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2; }
++.sec-b { min-width: 0; padding: 22px 0 34px var(--pad); } .sec:first-of-type > .sec-b { padding-top: 6px; } .sec:last-of-type > .sec-b { padding-bottom: 0; }
++.sec + .sec > * { border-top: 1px dashed var(--perf); }
++.sec + .sec > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .sec + .sec > .rail-h > i:first-child { right: auto; left: -6px; }
++.calm { background: var(--card); padding: 14px var(--pad); color: var(--text-2); } .calm a { margin-left: 8px; white-space: nowrap; }
++/* the document's own text. Its lines are as long as a line of a book, whatever the window: the page holds no wall of text */
++.md { color: var(--text-2); } .md > * { max-width: 78ch; } .md > .cb, .md > .tw { max-width: none; } .md > :first-child { margin-top: 0; }
++.md h2 { margin-bottom: 14px; font-size: 21px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; color: var(--text); text-wrap: balance; }
++.md h3 { margin: 26px 0 8px; font-size: 16px; font-weight: 800; color: var(--text); } .md h4, .md h5 { margin: 20px 0 6px; font-size: 13px; font-weight: 800; color: var(--text-3); }
++.md p, .md .ls, .md .cb, .md .tw, .md blockquote { margin-top: 10px; } .md b { color: var(--text); font-weight: 700; } .md s { color: var(--text-3); }
++.md a { color: var(--text); text-decoration-color: var(--text-3); text-decoration-thickness: 1px; } .md a:hover { color: var(--clay); }
++.md code { font: .9em var(--mono); background: var(--idle-bg); color: var(--text); padding: 1px 4px; border-radius: 2px; }
++.md hr { height: 0; margin: 22px 0; border: 0; border-top: 1px dashed var(--perf); }
++.md blockquote { padding: 2px 0 2px 14px; border-left: 3px solid var(--line); color: var(--text-3); } .md blockquote > :first-child { margin-top: 0; }
++/* a list: the mark stands in a column of its own, so a second line starts under the first word and not under the mark */
++.ls > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 9px; } .ls > li + li { margin-top: 6px; }
++.ls > li > i { min-width: 1.1em; font: 700 .93em/1.72 var(--sans); color: var(--text-3); text-align: right; white-space: nowrap; } .ls.by-n > li > i, .ls.by-a > li > i { color: var(--clay); font-variant-numeric: tabular-nums; }
++.ls > li > div > :first-child { margin-top: 0; } .ls .ls { margin-top: 6px; }
++.ls > li.todo > i, .ls > li.done > i { align-self: start; width: 14px; min-width: 14px; height: 14px; margin-top: 5px; border: 1.5px solid var(--text-3); } .ls > li.done > i { border-color: var(--good); background: var(--good) linear-gradient(var(--on-solid), var(--on-solid)) center / 6px 6px no-repeat; } .ls > li.done > div { color: var(--text-3); }
++/* code: its lines never wrap; a longer one scrolls sideways inside the box */
++.cb { position: relative; background: var(--code-bg); border: 1px solid var(--line); } .cb > i { position: absolute; top: 0; right: 0; padding: 2px 7px; background: var(--line); color: var(--text-2); font: 700 10px/1.5 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
++.cb pre { padding: 12px 14px; overflow-x: auto; } .cb code { display: block; width: max-content; min-width: 100%; padding: 0; background: none; font: 12.5px/1.6 var(--mono); color: var(--text-2); white-space: pre; tab-size: 2; }
++.k { color: #ff9ecb; } .s { color: #b6e88d; } .n { color: #ffb77a; } .c { color: #999c91; font-style: italic; } .f { color: #8cc4ff; } .t { color: #7fdcd0; } .at { color: #ffdc7a; } .v { color: #d9c4ff; }
++.tw { overflow-x: auto; } .md table { border-collapse: collapse; font-size: 14px; } .md th, .md td { padding: 7px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; min-width: 7em; } .md th { background: var(--soft); color: var(--text); font-weight: 800; white-space: nowrap; }
++@media (max-width: 600px) {
++  main { padding: 0 12px 24px; } h1 { font-size: 22px; } .mini > div { padding-right: 12px; } .mini .home { display: none; }
++  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; padding: 0 12px 8px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 6px; padding: 12px; font-size: 15px; } .figs > b { grid-row: 2 / span 3; align-self: center; margin: 0; padding: 6px 0 0; font-size: 44px; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; }
++  .sec { --rail: 34px; } .rail-h > div b { font-size: 22px; } .sec-b { padding-left: 12px; }
++}
++@media (prefers-reduced-motion: no-preference) {
++  html { scroll-behavior: smooth; }
++  a, .home { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease); }
++  /* the page as it opens, once */
++  .boot .ticket { animation: m-drop var(--t3) var(--ease) backwards; }
++  .boot .sec { animation: m-lift var(--t3) var(--ease) backwards; animation-delay: calc(140ms + var(--k, 0) * 60ms); }
++  @keyframes m-drop { from { opacity: 0; transform: translateY(-8px); } } @keyframes m-lift { from { opacity: 0; transform: translateY(10px); } }
++}
++/* Scrollbars: the native ones are hidden, so none takes room. A thin thumb floats over whatever scrolls. */
++:root, :root * { scrollbar-width: none; } :root::-webkit-scrollbar, :root *::-webkit-scrollbar { display: none; }
++.sb { position: fixed; z-index: 9; border-radius: var(--r-full); background: var(--text-3); opacity: 0; pointer-events: none; transition: opacity .45s ease, height .15s ease, width .15s ease, margin .15s ease; touch-action: none; }
++.sb::before { content: ""; position: absolute; inset: -7px; }
++.sb-x { height: 3px; } .sb-y { width: 3px; }
++.sb.on { opacity: .5; pointer-events: auto; transition-duration: .12s, .15s, .15s, .15s; }
++.sb.on:hover, .sb.drag { opacity: .85; }
++.sb-x.on:hover, .sb-x.drag { height: 6px; margin-top: -3px; } .sb-y.on:hover, .sb-y.drag { width: 6px; margin-left: -3px; }
++#toTop { position: fixed; z-index: 4; bottom: 20px; right: max(16px, calc(50% - 668px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
++#toTop[inert] { visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity var(--t2), transform var(--t2), visibility 0s var(--t2); }
++#toTop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t1); }
++#toTop .edge { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--line); stroke-width: 3; stroke-linecap: butt; stroke-linejoin: miter; } #toTop .edge path + path { stroke: var(--clay); }
++#toTop:hover { background: var(--soft); } #toTop:hover .edge + svg { transform: translateY(-2px); }
++@media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
++</style>
++</head>
++<body>
++<main id="app"></main>
++<script src="highlight.min.js"></script>
++<script>
++/* doc.html?f=<path> draws one Markdown file of the hub folder in the pages' design: spec.md, protocol.md, specs/<item-id>.md, or a
++   file that `refs` in state.js names. A file:// page cannot read a .md file, so sync.cjs copies each of them to md/<path>.js as
++   window.HUB_DOC = { path, at, text }, and this page reads that copy again every 5 s. Without a copy (no sync runs, or it has
++   not come round yet) the page says so and links the file itself. Whatever the file holds is text: nothing in it becomes markup. */
++const POLL_MS = 5000;
++/* Every text the page writes itself, per language. HUB_STATE.lang picks one ("ko" when absent or unknown). */
++const L10N = {
++  ko: {
++    lang: "ko", home: "대시보드", toTop: "맨 위로", docTitle: (name, kind) => `${name} · ${kind}`,
++    kind: { task: "작업명세", feature: "기능 명세", protocol: "작업자 규약", other: "문서" }, word: { feature: "명세", protocol: "규약", other: "문서" },
++    figs: ["구획", "줄", "수정"], file: "파일", card: "대시보드 카드", walk: "워크스루", pr: n => `PR #${n}`,
++    wait: "동기화가 이 문서를 아직 복사하지 않았습니다.", waitHow: "동기화가 실행 중이면 몇 초 안에 여기에 나타납니다.", raw: "파일을 텍스트로 열기",
++    bad: "이 주소에는 이 허브의 문서 이름이 없습니다.", empty: "이 문서는 비어 있습니다.",
++    proto: n => `파일에는 이 뒤에 작업자 규약 ${n}줄이 이어집니다. 이 허브의 모든 작업자에게 같은 내용입니다.`, protoLink: "작업자 규약 읽기", intro: "머리말"
++  },
++  en: {
++    lang: "en", home: "Dashboard", toTop: "Back to top", docTitle: (name, kind) => `${name} · ${kind}`,
++    kind: { task: "Task spec", feature: "Feature spec", protocol: "Worker protocol", other: "Document" }, word: { feature: "SPEC", protocol: "RULES", other: "DOC" },
++    figs: ["Sections", "Lines", "Updated"], file: "File", card: "Card on the dashboard", walk: "Walkthrough", pr: n => `PR #${n}`,
++    wait: "The sync has not copied this document yet.", waitHow: "It appears here within a few seconds while the sync runs.", raw: "Open the file as plain text",
++    bad: "This address names no document of this hub.", empty: "This document is empty.",
++    proto: n => `The worker protocol follows here in the file: ${n} lines, the same for every worker of this hub.`, protoLink: "Read the worker protocol", intro: "Opening"
++  }
++};
++let T = L10N.ko;
++const app = document.getElementById("app");
++const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
++const arr = x => Array.isArray(x) ? x : [];
++// The file this page draws: a path inside the hub folder, as the dashboard's own check of a link reads it.
++const F = new URLSearchParams(location.search).get("f") || "";
++const OK = /^[A-Za-z0-9_.\/-]+\.md$/.test(F) && !/^\/|\.\.|\/\//.test(F);
++const TASK = /^specs\/([A-Za-z0-9_-]+)\.md$/.exec(F)?.[1] || "", KIND = TASK ? "task" : F === "spec.md" ? "feature" : F === "protocol.md" ? "protocol" : "other";
++let S = null, DOC = null, PROTO = "", lastKey = null, booted = false;
++
++// Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error), undefined when it is missing.
++function load(src, global) {
++  return new Promise(res => {
++    window[global] = undefined;
++    const s = document.createElement("script");
++    s.src = `${src}?t=${Date.now()}`;
++    s.onload = () => { s.remove(); res(window[global] ?? null); };
++    s.onerror = () => { s.remove(); res(undefined); };
++    document.head.appendChild(s);
++  });
++}
++// The sync's copy of a Markdown file. A page the sync serves (the Claude app) can also read the file itself.
++async function copyOf(file) {
++  const d = await load(`md/${file}.js`, "HUB_DOC");
++  if (d && typeof d.text === "string") return { at: String(d.at || ""), text: d.text };
++  if (/^https?:$/.test(location.protocol)) try { const r = await fetch(`${file}?t=${Date.now()}`); if (r.ok) return { at: "", text: await r.text() }; } catch {}
++  return null;
++}
++
++// ---- Markdown, as much of it as the hub writes: headings, lists (also the a. b. c. under a numbered rule), code, tables, quotes.
++// A link leaves the page only for https; one to another Markdown file of the hub folder opens that file in this page.
++function resolve(p) {
++  if (!/^[A-Za-z0-9_.\/-]+$/.test(p) || p.startsWith("/")) return "";
++  const out = F.split("/").slice(0, -1);
++  for (const seg of p.split("/")) { if (!seg || seg === ".") continue; if (seg !== "..") out.push(seg); else if (!out.length) return ""; else out.pop(); }
++  return out.join("/");
++}
++function link(text, href) {
++  const t = inline(text);
++  if (/^https:\/\/\S+$/.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
++  const to = resolve(href.split("#")[0]);
++  if (/\.md$/.test(to)) return `<a href="doc.html?f=${esc(to)}">${t}</a>`;
++  return text === href ? `<code>${esc(href)}</code>` : `${t} <code>${esc(href)}</code>`;
++}
++const INLINE = "(`+)(?!`)([\\s\\S]*?[^`])\\1(?!`)|\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)|<(https:\\/\\/[^\\s<>]+)>|(https:\\/\\/[^\\s<>`]+)|\\*\\*(?=\\S)([\\s\\S]+?\\S)\\*\\*|~~(?=\\S)([\\s\\S]+?\\S)~~|\\*(?=[^\\s*])([^*\\n]*?[^\\s*])\\*";
++function inline(src) {
++  const s = String(src), re = new RegExp(INLINE, "g");
++  let out = "", at = 0, m;
++  while ((m = re.exec(s))) {
++    let h;
++    if (m[1]) h = `<code>${esc(m[2].replace(/^ ([\s\S]*\S[\s\S]*) $/, "$1"))}</code>`;
++    else if (m[3]) h = link(m[3], m[4]);
++    else if (m[5]) h = `<a href="${esc(m[5])}" target="_blank" rel="noopener">${esc(m[5])}</a>`;
++    else if (m[6]) { const u = m[6].replace(/[.,;:!?)\]'"]+$/, ""); re.lastIndex = m.index + u.length; h = `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`; }
++    else if (m[7] != null) h = `<b>${inline(m[7])}</b>`;
++    else if (m[8] != null) h = `<s>${inline(m[8])}</s>`;
++    else { // *one star*: only around words, so 2 * 3 * 4 and *.md stay as they are
++      const word = /[\p{L}\p{N}_]/u;
++      if (word.test(s[m.index - 1] || "") || word.test(s[re.lastIndex] || "")) { re.lastIndex = m.index + 1; continue; }
++      h = `<i>${inline(m[9])}</i>`;
++    }
++    out += esc(s.slice(at, m.index)) + h; at = re.lastIndex;
++  }
++  return out + esc(s.slice(at));
++}
++const HL = { keyword: "k", built_in: "f", string: "s", number: "n", comment: "c", quote: "c", title: "f", name: "t", tag: "t", attr: "at", attribute: "at", property: "at", "selector-class": "t", "selector-tag": "t", "selector-id": "t", "selector-pseudo": "v", "selector-attr": "at", literal: "n", type: "t", variable: "v", "template-variable": "v", regexp: "v", symbol: "v", meta: "k", section: "k", bullet: "n", code: "s", link: "s" };
++function code(text, lang) {
++  const hl = window.hljs;
++  let body = esc(text);
++  // highlight.js writes the text escaped and its own spans around it: only the class of a span is rewritten.
++  if (hl && lang && hl.getLanguage(lang)) try { body = hl.highlight(text, { language: lang, ignoreIllegals: true }).value.replace(/<span class="([^"]*)">/g, (_, c) => `<span class="${HL[c.split(" ")[0].replace("hljs-", "")] || ""}">`); } catch {}
++  return `<div class="cb">${lang ? `<i>${esc(lang)}</i>` : ""}<pre><code>${body}</code></pre></div>`;
++}
++const indentOf = l => /^ */.exec(l)[0].length;
++const dedent = (lines, n = Math.min(...lines.filter(l => l.trim()).map(indentOf))) => lines.map(l => l.slice(Math.min(n, indentOf(l))));
++const FENCE = /^ *(`{3,}|~{3,}) *([\w+#.-]*) *$/, HEAD = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/, RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/;
++// A list's item: its indent, its kind (b: a bullet, n: a number, a: a letter, which counts only under another item) and its mark.
++function item(line, nested) {
++  const m = /^( *)([-*+]|\d{1,3}[.)]|[a-z][.)])\s+(.*)$/.exec(line);
++  if (!m) return null;
++  const kind = /\d/.test(m[2]) ? "n" : /[a-z]/.test(m[2]) ? "a" : "b";
++  return kind === "a" && !nested ? null : { indent: m[1].length, kind, mark: m[2], text: m[3] };
++}
++const row = l => { const cells = [""]; for (let k = 0; k < l.length; k++) l[k] === "\\" && l[k + 1] === "|" ? cells[cells.length - 1] += l[++k] : l[k] === "|" ? cells.push("") : cells[cells.length - 1] += l[k]; if (!cells[0].trim()) cells.shift(); if (cells.length && !cells[cells.length - 1].trim()) cells.pop(); return cells.map(c => c.trim()); };
++const tableAt = (lines, i) => lines[i].includes("|") && i + 1 < lines.length && /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/.test(lines[i + 1]) && lines[i + 1].includes("|");
++const starts = (lines, i, nested) => FENCE.test(lines[i]) || HEAD.test(lines[i]) || RULE.test(lines[i]) || /^ {0,3}>/.test(lines[i]) || !!item(lines[i], nested) || tableAt(lines, i);
++function blocks(lines, nested) {
++  let h = "", i = 0, m;
++  while (i < lines.length) {
++    const line = lines[i];
++    if (!line.trim()) { i++; continue; }
++    if ((m = FENCE.exec(line))) {
++      const end = new RegExp(`^ *${m[1][0]}{${m[1].length},} *$`), body = [];
++      for (i++; i < lines.length && !end.test(lines[i]); i++) body.push(lines[i]);
++      i++; h += code(dedent(body, indentOf(line)).join("\n"), m[2]);
++    } else if ((m = HEAD.exec(line))) { const n = Math.min(Math.max(m[1].length, 3), 5); h += `<h${n}>${inline(m[2])}</h${n}>`; i++; }
++    else if (RULE.test(line)) { h += "<hr>"; i++; }
++    else if (/^ {0,3}>/.test(line)) {
++      const q = [];
++      for (; i < lines.length && /^ {0,3}>/.test(lines[i]); i++) q.push(lines[i].replace(/^ {0,3}> ?/, ""));
++      h += `<blockquote>${blocks(q, nested)}</blockquote>`;
++    } else if (tableAt(lines, i)) {
++      const head = row(line), body = [];
++      for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes("|"); i++) body.push(row(lines[i]));
++      h += `<div class="tw"><table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${head.map((_, k) => `<td>${inline(r[k] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
++    } else if ((m = item(line, nested))) {
++      const base = m.indent, kind = m.kind, items = [];
++      for (let it; i < lines.length && (it = item(lines[i], nested)) && it.indent === base && it.kind === kind;) {
++        const rest = [];
++        // What follows belongs to the item while it is indented under it. A line that is not, right after a line of the item
++        // and no start of something else, is the same paragraph going on: a command that was broken in two, say.
++        for (i++; i < lines.length; i++) {
++          const next = lines.slice(i).find(l => l.trim());
++          if (!lines[i].trim() ? !(next && indentOf(next) > base) : indentOf(lines[i]) <= base && (!lines[i - 1].trim() || starts(lines, i, nested))) break;
++          rest.push(lines[i]);
++        }
++        const box = /^\[([ xX])\]\s+(.*)$/.exec(it.text);
++        items.push(`<li${box ? ` class="${box[1] === " " ? "todo" : "done"}"` : ""}><i>${box ? "" : kind === "b" ? "•" : esc(it.mark)}</i><div>${blocks([box ? box[2] : it.text, ...(rest.some(l => l.trim()) ? dedent(rest) : [])], true)}</div></li>`);
++        // An empty line between two items of one list does not end it.
++        let j = i; while (j < lines.length && !lines[j].trim()) j++;
++        const next = j < lines.length && item(lines[j], nested);
++        if (next && next.indent === base && next.kind === kind) i = j;
++      }
++      h += `<ul class="ls by-${kind}">${items.join("")}</ul>`;
++    } else {
++      const p = [line.trim()];
++      for (i++; i < lines.length && lines[i].trim() && !starts(lines, i, nested); i++) p.push(lines[i].trim());
++      h += `<p>${inline(p.join("\n")).replace(/\n/g, "<br>")}</p>`;
++    }
++  }
++  return h;
++}
++// The document in parts: its title (the first # heading), what stands before the first ## heading, and one section per ## heading.
++function parts(text) {
++  const lines = String(text).replace(/\r\n?/g, "\n").replace(/\t/g, "  ").split("\n"), secs = [{ title: "", lines: [] }];
++  let title = "", fence = null;
++  for (const line of lines) {
++    const f = FENCE.exec(line), m = fence ? null : HEAD.exec(line);
++    if (f && !fence) fence = f[1]; else if (f && fence && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2]) fence = null;
++    if (m && m[1].length === 1 && !title && secs.length === 1 && !secs[0].lines.some(l => l.trim())) title = m[2];
++    else if (m && m[1].length === 2) secs.push({ title: m[2], lines: [] });
++    else secs[secs.length - 1].lines.push(line);
++  }
++  return { title, lead: secs[0].lines, secs: secs.slice(1), count: lines.findLastIndex(l => l.trim()) + 1 }; // its lines up to the last one that holds something
++}
++
++const ICON = { doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>', file: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>' };
++const items = () => arr(S && S.lanes).flatMap(l => arr(l && l.items));
++const when = at => { const d = new Date(at); if (!at || isNaN(d)) return ""; const p = n => String(n).padStart(2, "0"); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
++const rail = (k, n) => `<div class="rail-h"><i></i><i></i><div>${n ? `<b>${n}</b>` : `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.doc}</svg>`}</div></div>`;
++// The ways on from here: the item's card, walkthrough and PR for a task spec, and the hub's other two documents.
++function ways(me) {
++  const safe = /^[A-Za-z0-9_-]+$/, a = (href, text, out) => `<a href="${esc(href)}"${out ? ' target="_blank" rel="noopener"' : ""}>${esc(text)}</a>`;
++  return [me && safe.test(String(me.id)) ? a(`dashboard.html#i-${me.id}`, T.card) : "",
++    me && /^[A-Za-z0-9_-]+-w\d+$/.test(String(me.walkthrough || "")) ? a(`walkthrough.html?w=${me.walkthrough}`, T.walk) : "",
++    me && me.pr && /^https:\/\/\S+$/.test(String(me.prUrl || "")) ? a(me.prUrl, T.pr(me.pr), true) : "",
++    KIND !== "feature" ? a("doc.html?f=spec.md", T.kind.feature) : "", KIND !== "protocol" ? a("doc.html?f=protocol.md", T.kind.protocol) : ""].join("");
++}
++function render() {
++  T = (S && L10N[S.lang]) || L10N.ko;
++  document.documentElement.lang = T.lang;
++  if (!OK) { document.title = T.kind.other; app.innerHTML = `<div class="warn">${T.bad} <a href="dashboard.html">${T.home}</a></div>`; return; }
++  const kind = T.kind[KIND], name = TASK || T.word[KIND], me = TASK ? items().find(i => i && i.id === TASK) || null : null;
++  const size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length))}px` : "";
++  const file = `<span title="${T.file}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.file}</svg><span class="mono">${esc(F)}</span></span>`;
++  const home = `<a class="home" href="dashboard.html"><i>←</i>${T.home}</a>`;
++  if (!DOC) {
++    document.title = T.docTitle(name, kind);
++    app.innerHTML = `<header class="ticket"><div class="figs">${home}<b style="${size}">${esc(name)}</b></div>
++<div class="about"><p class="kind">${kind}</p><h1>${esc(me?.title || F)}</h1><div class="facts">${file}</div><p class="say">${T.wait}</p><p class="say">${T.waitHow} <a href="${esc(F)}">${T.raw}</a></p><div class="act">${ways(me)}</div></div></header>`;
++    return;
++  }
++  // A task spec ends with the hub's whole protocol, the same text in every spec: the page names it in one line and links it.
++  let text = DOC.text, proto = 0;
++  const tail = KIND === "task" ? PROTO.trim() : "", cut = tail ? text.indexOf(tail) : -1;
++  if (cut > 0) { proto = tail.split("\n").length; text = text.slice(0, cut) + text.slice(cut + tail.length); }
++  const P = parts(text), title = P.title || me?.title || F, lead = P.lead.some(l => l.trim());
++  document.title = T.docTitle(name, kind);
++  const secs = [...(lead ? [{ lead: true, html: blocks(P.lead) }] : []), ...P.secs.map((s, k) => ({ n: k + 1, title: s.title, html: `<h2>${inline(s.title)}</h2>${blocks(s.lines)}` })),
++    ...(proto ? [{ html: `<p class="calm">${T.proto(proto)}<a href="doc.html?f=protocol.md">${T.protoLink}</a></p>`, plain: true }] : [])];
++  const figs = [[T.figs[0], P.secs.length], [T.figs[1], P.count], ...(when(DOC.at) ? [[T.figs[2], when(DOC.at)]] : [])].map(([k, v]) => `<span>${k}<b>${esc(v)}</b></span>`).join("");
++  const toc = P.secs.length > 1 ? `<nav class="toc">${P.secs.map((s, k) => `<a href="#s${k + 1}">${inline(s.title)}</a>`).join("")}</nav>` : `<span class="nm">${inline(title)}</span>`;
++  app.innerHTML = `<header class="ticket"><div class="figs">${home}<b style="${size}">${esc(name)}</b>${figs}</div>
++<div class="about"><p class="kind">${kind}</p><h1>${inline(title)}</h1><div class="facts">${file}</div><div class="act">${ways(me)}</div></div></header>
++<div class="mini" id="mini"><div><b>${esc(name)}</b>${home}${toc}</div></div>
++${secs.length ? secs.map((s, k) => `<section class="sec" style="--k:${k}"${s.n ? ` id="s${s.n}"` : ""}${s.lead ? ` aria-label="${T.intro}"` : ""}>${rail(k, s.n)}<div class="sec-b${s.plain ? "" : " md"}">${s.html}</div></section>`).join("") : `<p class="calm">${T.empty}</p>`}`;
++  if (!booted) { booted = true; app.classList.add("boot"); setTimeout(() => app.classList.remove("boot"), 1600); }
++  peek();
++}
++// The bar that stays once the ticket scrolled away, and in it the section the reader is in.
++function peek() {
++  const t = app.querySelector?.(".ticket"), m = document.getElementById("mini");
++  if (!t || !m) return;
++  m.classList.toggle("on", t.getBoundingClientRect().bottom < 0);
++  const links = [...m.querySelectorAll(".toc a")];
++  if (!links.length) return;
++  const tops = links.map((_, k) => document.getElementById("s" + (k + 1))?.getBoundingClientRect().top ?? Infinity);
++  const at = scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? links.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1);
++  links.forEach((a, k) => k === at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
++  // The list of sections scrolls sideways when it is longer than the bar: the one the reader is in stays in view.
++  const a = links[at], box = a.parentElement;
++  if (a.offsetLeft < box.scrollLeft) box.scrollLeft = a.offsetLeft; else if (a.offsetLeft + a.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = a.offsetLeft + a.offsetWidth - box.clientWidth;
++}
++async function tick() {
++  const s = await load("state.js", "HUB_STATE");
++  if (s) S = s;
++  if (OK) {
++    const d = await copyOf(F);
++    if (d) DOC = d;
++    if (KIND === "task") { const p = await copyOf("protocol.md"); if (p) PROTO = p.text; }
++  }
++  const key = JSON.stringify([DOC, PROTO, S && S.lang, TASK && items().filter(i => i && i.id === TASK).map(i => [i.title, i.pr, i.prUrl, i.walkthrough])]);
++  if (key !== lastKey) { lastKey = key; render(); }
++}
++window.addEventListener("resize", peek);
++window.addEventListener("scroll", peek, { passive: true });
++tick();
++setInterval(tick, POLL_MS);
++
++// The page's own scrollbars (the native ones are hidden): one floating thumb per direction, outside #app so that a redraw
++// never removes it. It follows whatever scrolled last or is under the pointer, shows while that moves, and fades once it rests.
++(() => {
++  const root = document.scrollingElement, REST = 900;
++  const bar = axis => { const el = document.createElement("div"); el.className = `sb sb-${axis}`; el.setAttribute("aria-hidden", "true"); document.body.appendChild(el); return { axis, el, of: null, timer: 0, hold: false }; };
++  const X = bar("x"), Y = bar("y"), last = new WeakMap();
++  const geo = b => {
++    const e = b.of;
++    if (!e || !e.isConnected) return null;
++    const [size, client, pos] = b.axis === "x" ? [e.scrollWidth, e.clientWidth, e.scrollLeft] : [e.scrollHeight, e.clientHeight, e.scrollTop];
++    if (size <= client + 1) return null;
++    const r = e === root ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : e.getBoundingClientRect();
++    const track = (b.axis === "x" ? r.right - r.left : r.bottom - r.top) - 4, len = Math.max(28, track * client / size);
++    return { r, size, client, pos, track, len };
++  };
++  const place = b => {
++    const g = geo(b);
++    if (!g) { b.el.classList.remove("on"); return false; }
++    const off = (g.track - g.len) * g.pos / (g.size - g.client);
++    Object.assign(b.el.style, b.axis === "x" ? { left: g.r.left + 2 + off + "px", top: g.r.bottom - 5 + "px", width: g.len + "px" } : { top: g.r.top + 2 + off + "px", left: g.r.right - 5 + "px", height: g.len + "px" });
++    return true;
++  };
++  const show = (b, e) => {
++    if (e) b.of = e;
++    if (!place(b)) return;
++    b.el.classList.add("on");
++    clearTimeout(b.timer);
++    b.timer = setTimeout(() => { if (!b.hold) b.el.classList.remove("on"); }, REST);
++  };
++  document.addEventListener("scroll", ev => {
++    const e = ev.target === document ? root : ev.target;
++    if (!(e instanceof Element)) return;
++    const was = last.get(e) || [0, 0];
++    last.set(e, [e.scrollLeft, e.scrollTop]);
++    if (e.scrollLeft !== was[0]) show(X, e);
++    if (e.scrollTop !== was[1]) show(Y, e);
++    place(X); place(Y); // the thumb of a box inside the page moves with the page
++  }, { capture: true, passive: true });
++  // The pointer over something that scrolls sideways shows that it does.
++  let over = null;
++  document.addEventListener("mouseover", ev => {
++    let e = ev.target instanceof Element ? ev.target : null;
++    for (; e && e !== document.body; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) break;
++    if (e === document.body) e = null;
++    if (e && e !== over) show(X, e);
++    over = e;
++  }, { passive: true });
++  for (const b of [X, Y]) {
++    b.el.addEventListener("pointerenter", () => { b.hold = true; clearTimeout(b.timer); });
++    b.el.addEventListener("pointerleave", () => { if (!b.el.classList.contains("drag")) { b.hold = false; show(b); } });
++    b.el.addEventListener("pointerdown", ev => {
++      const g = geo(b);
++      if (!g) return;
++      ev.preventDefault(); b.el.setPointerCapture(ev.pointerId); b.el.classList.add("drag"); b.hold = true;
++      const from = b.axis === "x" ? ev.clientX : ev.clientY, per = (g.size - g.client) / (g.track - g.len);
++      const move = m => { const to = g.pos + ((b.axis === "x" ? m.clientX : m.clientY) - from) * per; if (b.axis === "x") b.of.scrollLeft = to; else b.of.scrollTop = to; };
++      const up = () => { b.el.classList.remove("drag"); b.hold = false; b.el.removeEventListener("pointermove", move); show(b); };
++      b.el.addEventListener("pointermove", move);
++      b.el.addEventListener("pointerup", up, { once: true }); b.el.addEventListener("pointercancel", up, { once: true });
++    });
++  }
++  addEventListener("resize", () => { place(X); place(Y); });
++})();
++</script>
++<button id="toTop" type="button" inert><svg class="edge" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 1.5H46.5V46.5H1.5V1.5Z"/><path pathLength="100" stroke-dasharray="0 100" d="M24 1.5H46.5V46.5H1.5V1.5Z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
++<script>
++// Back to the top. The button stands outside #app, so a redraw neither removes it nor takes its focus.
++(() => {
++  const b = document.getElementById("toTop"), edge = b.querySelector(".edge path + path"), root = document.documentElement;
++  const place = () => {
++    const far = root.scrollHeight - innerHeight, on = scrollY >= innerHeight * .8;
++    // Before it hides: a hidden button would drop the focus at the end of the page, where it stands.
++    if (!on && document.activeElement === b) { app.tabIndex = -1; app.focus({ preventScroll: true }); }
++    b.toggleAttribute("inert", !on);
++    b.title = T.toTop; b.setAttribute("aria-label", T.toTop);
++    edge.setAttribute("stroke-dasharray", `${far > 0 ? Math.min(100, Math.max(0, scrollY / far * 100)) : 0} 100`);
++  };
++  addEventListener("scroll", place, { passive: true });
++  // No scroll event comes when the window changes its height, or when a redraw or an unfolding changes the page's.
++  addEventListener("resize", place);
++  new ResizeObserver(place).observe(document.body);
++  new MutationObserver(place).observe(app, { childList: true }); // a redraw in another language can keep the height
++  b.addEventListener("click", () => scrollTo({ top: 0 }));
++})();
++</script>
++</body>
++</html>
+diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
+index 9d3adc5..44fb660 100644
+--- a/skills/hub/templates/sync.cjs
++++ b/skills/hub/templates/sync.cjs
+@@ -1853,6 +1853,30 @@ function serve() {
+   });
+ }
+ 
++// The Markdown files the pages link, each copied to md/<path>.js as window.HUB_DOC for doc.html, which draws it: a file://
++// page cannot read a .md file. They are spec.md, protocol.md, every specs/<item-id>.md, and a file of the hub folder that
++// `refs` names. A copy is written again only when its file changed, and one whose file is gone stays, as the file's last text.
++const DOC_MAX = 1024 * 1024, docSeen = new Map();
++function copyDocs(S) {
++  const names = new Set(["spec.md", "protocol.md"]);
++  try { for (const f of fs.readdirSync(path.join(HUB, "specs"))) if (/^[A-Za-z0-9_-]+\.md$/.test(f)) names.add(`specs/${f}`); } catch {}
++  for (const r of arr(S.refs)) { const h = String((r && r.href) || ""); if (/^[A-Za-z0-9_.\/-]+\.md$/.test(h) && !/^\/|\.\.|\/\//.test(h) && !h.startsWith("md/")) names.add(h); }
++  let root;
++  try { root = fs.realpathSync(HUB); } catch { return; }
++  for (const name of names) try {
++    // The real path, so a link inside the hub folder cannot copy a file outside it.
++    const file = fs.realpathSync(path.join(HUB, name)), st = fs.statSync(file), out = path.join(HUB, "md", `${name}.js`);
++    if (!file.startsWith(root + path.sep) || !st.isFile() || st.size > DOC_MAX) continue;
++    const key = `${st.mtimeMs}:${st.size}`;
++    if (docSeen.get(name) === key && fs.existsSync(out)) continue;
++    fs.mkdirSync(path.dirname(out), { recursive: true });
++    const tmp = `${out}.${process.pid}.tmp`;
++    fs.writeFileSync(tmp, `window.HUB_DOC = ${JSON.stringify({ path: name, at: new Date(st.mtimeMs).toISOString(), text: fs.readFileSync(file, "utf8") })};\n`);
++    fs.renameSync(tmp, out); // atomic: the page never reads half a file
++    docSeen.set(name, key);
++  } catch {} // a file that is not there yet, or cannot be read: the next cycle tries again
++}
++
+ // What gh said last about the item's own PR. By the item, since PRs in two repos can have one number; and only while the item
+ // has that PR: a replacement worker opens another one.
+ const lastPr = i => { const p = prev.prs[i.id]; return p && p.pr === i.pr ? p : null; };
+@@ -2145,6 +2169,7 @@ if (require.main !== module) {
+     if (missing >= MISSING_CYCLES) stop();
+     let S = null;
+     try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
++    if (S) copyDocs(S); // before a closed hub's sync leaves: its documents stay readable
+     if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
+     if (S) register(S);
+     if (S) { wakeOverdue(S); tellDeveloper(S); }

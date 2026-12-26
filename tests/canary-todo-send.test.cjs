@@ -10,7 +10,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { until, atEnd, shownNow, unchannel } = require("./helpers.cjs");
+const { until, atEnd, shownNow, unchannel, asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -224,5 +224,5 @@ test("Stable's to-do has the same one Send, and its sync keeps the words beside 
   await page.type("K1", "On weekdays");
   await page.send("K1");
   assert.deepStrictEqual(page.sent.map(a => [a.kind, a.option, a.text]), [["decision", "Twenty", "On weekdays"]]);
-  for (const name of ["templates/dashboard.html", "templates/sync.cjs"]) assert.ok(unchannel(read(CANARY, name)) === unchannel(read(STABLE, name)), `${name}: the two differ by the channel's names alone`);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs"]) assert.ok(unchannel(read(CANARY, name)) === unchannel(asPreview(name)), `${name}: the two differ by the channel's names and the preview's experiments alone`);
 });

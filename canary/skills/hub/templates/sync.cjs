@@ -1853,6 +1853,30 @@ function serve() {
   });
 }
 
+// The Markdown files the pages link, each copied to md/<path>.js as window.HUB_DOC for doc.html, which draws it: a file://
+// page cannot read a .md file. They are spec.md, protocol.md, every specs/<item-id>.md, and a file of the hub folder that
+// `refs` names. A copy is written again only when its file changed, and one whose file is gone stays, as the file's last text.
+const DOC_MAX = 1024 * 1024, docSeen = new Map();
+function copyDocs(S) {
+  const names = new Set(["spec.md", "protocol.md"]);
+  try { for (const f of fs.readdirSync(path.join(HUB, "specs"))) if (/^[A-Za-z0-9_-]+\.md$/.test(f)) names.add(`specs/${f}`); } catch {}
+  for (const r of arr(S.refs)) { const h = String((r && r.href) || ""); if (/^[A-Za-z0-9_.\/-]+\.md$/.test(h) && !/^\/|\.\.|\/\//.test(h) && !h.startsWith("md/")) names.add(h); }
+  let root;
+  try { root = fs.realpathSync(HUB); } catch { return; }
+  for (const name of names) try {
+    // The real path, so a link inside the hub folder cannot copy a file outside it.
+    const file = fs.realpathSync(path.join(HUB, name)), st = fs.statSync(file), out = path.join(HUB, "md", `${name}.js`);
+    if (!file.startsWith(root + path.sep) || !st.isFile() || st.size > DOC_MAX) continue;
+    const key = `${st.mtimeMs}:${st.size}`;
+    if (docSeen.get(name) === key && fs.existsSync(out)) continue;
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    const tmp = `${out}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, `window.HUB_DOC = ${JSON.stringify({ path: name, at: new Date(st.mtimeMs).toISOString(), text: fs.readFileSync(file, "utf8") })};\n`);
+    fs.renameSync(tmp, out); // atomic: the page never reads half a file
+    docSeen.set(name, key);
+  } catch {} // a file that is not there yet, or cannot be read: the next cycle tries again
+}
+
 // What gh said last about the item's own PR. By the item, since PRs in two repos can have one number; and only while the item
 // has that PR: a replacement worker opens another one.
 const lastPr = i => { const p = prev.prs[i.id]; return p && p.pr === i.pr ? p : null; };
@@ -2145,6 +2169,7 @@ if (require.main !== module) {
     if (missing >= MISSING_CYCLES) stop();
     let S = null;
     try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
+    if (S) copyDocs(S); // before a closed hub's sync leaves: its documents stay readable
     if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
     if (S) register(S);
     if (S) { wakeOverdue(S); tellDeveloper(S); }

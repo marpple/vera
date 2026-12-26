@@ -85,6 +85,7 @@ Write every field the way you would say it to a colleague who was not here.
 - **PR**: set `pr` and `prUrl` in the same edit that records `pr-open`. A PR number without its URL is a dead end.
 - **Walkthrough**: set `walkthrough` the moment the review passes (walkthrough.md); the card, the checkpoint table, and the to-do row all link to it.
 - **Task spec**: the card links `specs/<id>.md` once the item has a `workers` row, so write that file before the row.
+- **A document's page**: a link to a Markdown file of the hub folder (the task spec, `spec.md`, `protocol.md`, a file in `refs`) opens `doc.html?f=<path>`, which draws the file in the pages' design from the copy `sync.cjs` keeps in `md/`, within a cycle of the file's change. You write the Markdown as before and never the copy. On a task spec's page the protocol at its end is one line that links `protocol.md`.
 - **Governing documents**: `refs` holds what this run obeys beyond `spec.md` and `protocol.md`: the repo's `AGENTS.md`/`CLAUDE.md`, the product or design document the spec was written from, a ticket. `{ label, href }`, the label saying what the document is ("Repo rules"), the href `https://…` (the file on GitHub: `https://github.com/<repo>/blob/<baseBranch>/<path>`) or a path inside the hub folder. Add one when a decision or a review finding cites a rule the list lacks.
 - **Dependencies across lanes**: `after: ["N3"]` on the dependent item, so its card links to the one it waits for. Keep it true when an item is split or dropped.
 

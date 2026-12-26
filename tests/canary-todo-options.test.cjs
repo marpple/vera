@@ -11,7 +11,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, atEnd, wholeFetch, unchannel } = require("./helpers.cjs");
+const { sleep, until, atEnd, wholeFetch, unchannel, asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -192,5 +192,5 @@ test("Stable has the same buttons there, and its sync takes the same note", () =
   assert.match(read(STABLE, "templates/dashboard.html"), /ansNo[^]*kind: "note"/);
   assert.match(read(STABLE, "templates/sync.cjs"), /KINDS\.push\("note"\)/);
   assert.match(read(STABLE, "references/walkthrough.md"), /\| `note` \|/);
-  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unchannel(read(CANARY, name)) === unchannel(read(STABLE, name)), `${name}: the two differ by the channel's names alone`);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unchannel(read(CANARY, name)) === unchannel(asPreview(name)), `${name}: the two differ by the channel's names and the preview's experiments alone`);
 });

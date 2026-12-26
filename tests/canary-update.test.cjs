@@ -12,7 +12,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until, atEnd, unchannel } = require("./helpers.cjs");
+const { sleep, until, atEnd, unchannel, asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -248,8 +248,8 @@ test("the packaging writes the preview's version into its sync and a place for t
   assert.match(stable("references", "update.md"), /^## An update asked for on the dashboard$/m);
   assert.match(stable("references", "walkthrough.md"), /`update` answer|\| `update` \|/);
   for (const text of [sync0, page0, stable("references", "update.md"), stable("references", "walkthrough.md"), stable("references", "dashboard.md")]) assert.doesNotMatch(text, /vera-canary|VERA CANARY|VERA_CANARY|_hub-canary/);
-  assert.ok(unchannel(page) === unchannel(page0), "the pages differ by the lines under the body tag alone");
-  assert.ok(unchannel(sync) === unchannel(sync0), "and the syncs by its names and version");
+  assert.ok(unchannel(page) === unchannel(asPreview("templates/dashboard.html")), "the pages differ by the lines under the body tag and the preview's experiments alone");
+  assert.ok(unchannel(sync) === unchannel(asPreview("templates/sync.cjs")), "and the syncs by its names, its version and the preview's experiments");
 });
 
 // The packaged dashboard's own script on a stand-in document, with the header's place for the notice. state.js and live.js
