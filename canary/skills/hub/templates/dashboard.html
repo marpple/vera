@@ -458,7 +458,8 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 /* what there is to read under it, quieter than the ticket */
 .nw { margin-top: 8px; padding: 12px 20px 8px; background: var(--card); color: var(--text-3); font-size: 13px; line-height: 1.45; } .nw.off { padding: 2px 12px; background: none; text-align: right; }
 .nw-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; } .nw-h b { font-size: 14px; font-weight: 700; color: var(--text-2); }
-.nw button { min-height: 32px; padding: 5px 9px; border: 0; border-radius: var(--r-ctl, 2px); background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { background: var(--idle-bg); color: var(--text); } .nw button[aria-pressed="true"] { color: var(--text); box-shadow: inset 0 -2px var(--clay); border-radius: 0; }
+.nw button { min-height: 32px; padding: 5px 9px; border: 0; border-radius: var(--r-ctl, 2px); background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { background: var(--idle-bg); color: var(--text); } .nw button[aria-pressed="true"], .nw-tabs > b { color: var(--text); box-shadow: inset 0 -2px var(--clay); border-radius: 0; }
+.nw-tabs { display: inline-flex; flex-wrap: wrap; } .nw .nw-tabs > :is(a, b) { min-height: 32px; padding: 7px 9px; font: 600 13px/1.4 var(--sans); } .nw .nw-tabs > a:hover { background: var(--idle-bg); color: var(--text); }
 /* a row is one target: its title's link covers it, and the link to the comments stands over that */
 .nw ol { list-style: none; margin: 4px -12px 0; padding: 0; } .nw li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); padding: 8px 12px; transition: background-color .12s; } .nw li + li { border-top: 1px solid var(--line); }
 .nw li:hover, .nw li:has(.nw-t:focus-visible) { background: var(--idle-bg); } .nw li:active { background: var(--line); } .nw .nw-t::after { content: ""; position: absolute; inset: 0; } .nw .nw-t:focus-visible { outline: none; } .nw .nw-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
@@ -663,30 +664,34 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 let BAR = false; // the one-line bar is showing: a redraw then draws it in place, so it does not slide in again
 const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
 let lastBeat = "";
-// Something to read while there is no to-do: five stories of Hacker News in each of three lists, under the ticket that says the
-// hub works on. sync.cjs fetches them into reading.js when this page asks (POST /reading), and it asks only while the ticket is
+// Something to read while there is no to-do, under the ticket that says the hub works on: five stories in each of three lists of
+// Hacker News, and on a Korean page the five newest of GeekNews, with links to its popular and weekly pages. sync.cjs fetches them into reading.js when this page asks (POST /reading), and it asks only while the ticket is
 // empty and the page is on the screen. live.js `reading` says that the sync offers it (VERA_READING=0 turns it off).
-const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_LISTS = ["top", "new", "best"], READ_KEY = "vera-reading-hidden";
+const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_KEY = "vera-reading-hidden";
 const RUN_ART = `<circle cx="32" cy="32" r="8"/><g class="orbit"><circle cx="32" cy="32" r="22"/><circle class="hi" cx="32" cy="10" r="4.5"/><circle class="hi" cx="51" cy="43" r="4.5"/><circle class="hi" cx="13" cy="43" r="4.5"/></g>`;
 const READ = {
-  ko: { runs: "허브가 스스로 진행하고 있습니다", runsHow: "지금 하실 일은 없습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", h: "기다리는 동안 읽을거리", top: "인기", new: "새 글", best: "이번 주", points: n => `${n}점`, talk: n => `댓글 ${n}개`, at: x => `${x} 받음`, by: "제목 번역: Sonnet", hide: "숨기기", show: "읽을거리 보기" },
-  en: { runs: "The hub is working on its own", runsHow: "You have nothing to do now. When it needs a decision or an approval, it asks you right here.", h: "Something to read while you wait", top: "Top", new: "New", best: "This week", points: n => `${n} points`, talk: n => `${n} comments`, at: x => `Fetched ${x}`, by: "", hide: "Hide", show: "Show something to read" } };
+  ko: { runs: "허브가 스스로 진행하고 있습니다", runsHow: "지금 하실 일은 없습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", h: "기다리는 동안 읽을거리", from: "geeknews", site: "GeekNews", lists: { new: "새 글" }, more: [["인기", "https://news.hada.io/", "GeekNews 인기 글"], ["이번 주", "https://news.hada.io/weekly", "GeekNews Weekly, 매주 월요일에 나오는 주간 모음"]], at: x => `${x} 받음`, hide: "숨기기", show: "읽을거리 보기" },
+  en: { runs: "The hub is working on its own", runsHow: "You have nothing to do now. When it needs a decision or an approval, it asks you right here.", h: "Something to read while you wait", from: "hn", site: "Hacker News", lists: { top: "Top", new: "New", best: "This week" }, more: [], points: n => `${n} points`, talk: n => `${n} comments`, at: x => `Fetched ${x}`, hide: "Hide", show: "Show something to read" } };
 let NEWS = null, readTab = "top", readIdle = false, readShown = false, readGuard = 0, readAsked = 0, readHide = null;
 const readHidden = () => { if (readHide === null) try { readHide = localStorage.getItem(READ_KEY) === "1"; } catch { readHide = false; } return readHide; };
-const readLists = () => L && L.reading && !liveMissing && NEWS && NEWS.lists && READ_LISTS.every(k => Array.isArray(NEWS.lists[k])) ? NEWS.lists : null;
+// The lists of this page's own source: a file from another one, such as that of the version before, counts as none.
+const readLists = R => L && L.reading && !liveMissing && NEWS && NEWS.from === R.from && NEWS.lists && Object.keys(R.lists).every(k => Array.isArray(NEWS.lists[k])) ? NEWS.lists : null;
 function reading(R) {
-  const lists = readLists();
+  const lists = readLists(R);
   if (!lists) return "";
   if (readHidden()) return `<div class="nw off"><button type="button" data-read="show">${R.show}</button></div>`;
-  const ko = R === READ.ko && NEWS.ko || {}, own = id => Object.hasOwn(ko, id) ? ko[id] : "";
-  const rows = lists[readTab].slice(0, 5).map((s, k) => {
-    const talk = `https://news.ycombinator.com/item?id=${encodeURIComponent(s.id)}`, url = /^https?:\/\//i.test(s.url) ? s.url : talk, said = own(s.id);
+  const keys = Object.keys(R.lists), tab = keys.includes(readTab) ? readTab : keys[0];
+  const out = (href, cls, text, tip) => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${tip ? ` title="${esc(tip)}"` : ""}>${text}</a>`;
+  const rows = lists[tab].slice(0, 5).map((s, k) => {
+    const id = encodeURIComponent(s.id), talk = `https://news.ycombinator.com/item?id=${id}`;
+    if (R.from === "geeknews") return `<li><i>${k + 1}</i><div>${out(`https://news.hada.io/topic?id=${id}`, "nw-t", esc(s.title))}<small>${ago(s.at)}</small></div></li>`;
+    const url = /^https?:\/\//i.test(s.url) ? s.url : talk;
     let site = ""; try { site = new URL(url).hostname.replace(/^www\./, ""); } catch {}
-    const out = (href, cls, text, tip) => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${tip ? ` title="${esc(tip)}"` : ""}>${text}</a>`;
-    return `<li><i>${k + 1}</i><div>${out(url, "nw-t", esc(said || s.title), said && said !== s.title ? s.title : "")}<small>${esc(site)} · ${R.points(esc(s.points))} · ${out(talk, "nw-c", R.talk(esc(s.comments)))}</small></div></li>`;
+    return `<li><i>${k + 1}</i><div>${out(url, "nw-t", esc(s.title))}<small>${esc(site)} · ${R.points(esc(s.points))} · ${out(talk, "nw-c", R.talk(esc(s.comments)))}</small></div></li>`;
   }).join("");
-  return `<div class="nw"><div class="nw-h"><b>${R.h}</b><span class="nw-tabs">${READ_LISTS.map(k => `<button type="button" data-read="${k}" aria-pressed="${k === readTab}">${R[k]}</button>`).join("")}</span></div><ol>${rows}</ol>`
-    + `<div class="nw-f"><span>Hacker News · ${R.at(ago(NEWS.at))}${R.by && lists[readTab].some(s => own(s.id)) ? ` · ${R.by}` : ""}</span><button type="button" data-read="hide">${R.hide}</button></div></div>`;
+  const tabs = keys.length > 1 ? keys.map(k => `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${R.lists[k]}</button>`).join("") : `<b>${R.lists[tab]}</b>`;
+  return `<div class="nw"><div class="nw-h"><b>${R.h}</b><span class="nw-tabs">${tabs}${R.more.map(([text, href, tip]) => out(href, "nw-m", `${text} ↗`, tip)).join("")}</span></div><ol>${rows}</ol>`
+    + `<div class="nw-f"><span>${R.site} · ${R.at(ago(NEWS.at))}</span><button type="button" data-read="hide">${R.hide}</button></div></div>`;
 }
 // After a read of the page's files: takes what reading.js holds, and asks the sync for a newer one, once a minute at most.
 async function readNews() {
@@ -703,7 +708,7 @@ document.addEventListener("click", e => {
   if (at && Date.now() < readGuard && at.closest("#requests")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   const b = at && at.closest("button[data-read]"), to = b && b.dataset.read;
   if (!to) return;
-  if (READ_LISTS.includes(to)) readTab = to;
+  if (to !== "hide" && to !== "show") readTab = to;
   else { readHide = to === "hide"; try { localStorage.setItem(READ_KEY, readHide ? "1" : "0"); } catch {} }
   render();
   app.querySelector(`button[data-read="${to === "hide" ? "show" : to === "show" ? "hide" : to}"]`)?.focus({ preventScroll: true });
@@ -1704,7 +1709,7 @@ function render() {
   const runs = !over && !stale && !liveMissing && !hubBehind && S.lanes.some(l => l.items.some(i => !i.hold && !["todo", "merged", "blocked"].includes(i.status)));
   // A to-do that takes the place of the list gets no press for a moment: one meant for a story must not answer it.
   if (todoN && readShown) readGuard = Date.now() + READ_GUARD_MS;
-  readIdle = !todoN && !over; readShown = readIdle && !!readLists() && !readHidden();
+  readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD) && !readHidden();
   const asks = todoN
     ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${t.kind}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${t.kind}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on says that the hub carries on.
