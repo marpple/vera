@@ -36,10 +36,12 @@ function write(dir, files) {
     fs.rmSync(file, { force: true });
     if (body === null) continue;
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    if (typeof body === "string" || Buffer.isBuffer(body)) fs.writeFileSync(file, body); else fs.symlinkSync(body.link, file);
+    if (typeof body === "string" || Buffer.isBuffer(body)) fs.writeFileSync(file, body);
+    else if (body.run !== undefined) fs.writeFileSync(file, body.run, { mode: 0o755 });
+    else fs.symlinkSync(body.link, file);
   }
 }
-// Writes the files (null deletes one, { link } makes a symbolic link) on the branch, which starts at `from` when it is new, and commits.
+// Writes the files (null deletes one, { link } makes a symbolic link, { run } a file one may run) on the branch, which starts at `from` when it is new, and commits.
 function commit(dir, branch, from, files) {
   if (from) git(dir, "checkout", "-q", "-b", branch, from);
   else if (spawnSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { env }).status === 0) git(dir, "checkout", "-q", branch);
@@ -78,6 +80,14 @@ function listed(dir, base, head, was, passed, { then, now }) {
 
 // A list every item appends to and a module: what the items of one feature share.
 const list = (...more) => text("# Status", "", "- first", "- second", more);
+// Two handlers that look alike, and lines between them and the imports so that each is a part of its own.
+const handler = (name, last, ...guard) => [`exports.${name} = (req) => {`, "  const id = parse(req);", ...guard, last, "};", ""];
+const file = (imports, ...handlers) => text(imports, "", "// 1", "// 2", "// 3", "// 4", "", handlers.flat(), "// end");
+// Numbered lines, with the item's or the base's in place of some: an empty one takes the line out, and one with a line break adds a line.
+const numbered = (n, own = {}) => text(Array.from({ length: n }, (_, k) => own[k + 1] === undefined ? `line ${k + 1}` : own[k + 1]).filter(Boolean));
+const twenty = own => numbered(20, own);
+// Two blocks that differ in the third line above the place of a change, or in nothing when that line is "b" too.
+const twins = (third, ...x) => text("s1", "b", "c", "d", x, "e", "f", "g", lines(8, i => `m${i}`).trimEnd(), "s2", third, "c", "d", x, "e", "f", "g");
 const module_ = (...own) => lines(30, i => own.includes(i) ? `line ${i} of the item` : i === 15 && own.includes("other") ? "line 15 of the other" : `line ${i}`);
 function feature(t, name) {
   const dir = repo(t, name);
@@ -118,7 +128,37 @@ test("after a rebase that resolved a conflict it lists the lines the worker wrot
   assert.deepEqual(listed(dir, "main", head, item, passed, { then: m0, now: m1 }), r);
 });
 
-test("a head that is git's own result throughout has no part to list, and a line the worker adds to such a head is the one part", (t) => {
+test("a conflict the worker resolved is one part from its first line to its last, also where it kept the lines of both sides", (t) => {
+  const dir = repo(t, "both");
+  const five = who => lines(5, i => `${who} ${i}`).trimEnd();
+  const m0 = commit(dir, "main", null, { "half.txt": twenty(), "keep.txt": twenty(), "show.txt": twenty() });
+  // The item and the base each put five lines in place of line 10. In show.txt both change line 3, and the item puts a sample of a
+  // conflict in place of line 12: marker lines of its own, which name no commit.
+  const sample = text("<<<<<<< ours", five("sample"), ">>>>>>> theirs").trimEnd();
+  const item = commit(dir, "item", m0, { "half.txt": twenty({ 10: five("item") }), "keep.txt": twenty({ 10: five("item") }), "show.txt": twenty({ 3: "line 3 of the item", 12: sample }) });
+  const passed = hash(dir, "main", item);
+  const m1 = commit(dir, "main", null, { "half.txt": twenty({ 10: five("other") }), "keep.txt": twenty({ 10: five("other") }), "show.txt": twenty({ 3: "line 3 of the other" }) });
+  // The worker keeps the five lines of each side. In keep.txt it takes the three marker lines out, and in half.txt it leaves the last
+  // one, written here as git's own merge writes it. In show.txt it resolves line 3 and takes the two marker lines out of the sample.
+  const head = rebase(dir, "item", ["main"], ["half.txt", "keep.txt", "show.txt"], { "show.txt": twenty({ 3: "line 3 of both", 12: five("sample") }),
+    "half.txt": twenty({ 10: text(five("other"), five("item"), `>>>>>>> ${item}`).trimEnd() }), "keep.txt": twenty({ 10: text(five("other"), five("item")).trimEnd() }) });
+  const r = listed(dir, "main", head, item, passed, { then: m0, now: m1 });
+  // Against git's result the worker only took marker lines out, each a part of two lines: the one above its place and the one under.
+  assert.deepEqual(git(dir, "diff", "--unified=0", r.tree, head, "--", "keep.txt").split("\n").filter(line => /^[-+][^-+]/.test(line)), [`-<<<<<<< ${m1}`, "-=======", `->>>>>>> ${item}`]);
+  assert.deepEqual(r.parts, [
+    // The conflict the worker left: the places of the two lines it took out, and no part that shows its two sides.
+    "changed half.txt:9-10", "changed half.txt:14-15",
+    // The resolved one: from the line above the first marker's place to the line under the last's, with the eight lines between that
+    // are in no part of their own. That the item's five now stand under the base's five is the worker's choice.
+    "changed keep.txt:9-20",
+    // The conflict in line 3, and the two lines of the sample: git wrote neither of those, so the five lines between them are no
+    // conflict the worker resolved, and each line it took out is a part of its own.
+    "changed show.txt:2-4", "changed show.txt:11-12", "changed show.txt:16-17",
+    "carried half.txt:7-23"]);
+  assert.deepEqual(git(dir, "show", `${head}:keep.txt`).split("\n").slice(8, 20), ["line 9", ...five("other").split("\n"), ...five("item").split("\n"), "line 11"], "lines 9 to 20 of the head");
+});
+
+test("a head that is git's own result throughout, with every change among the lines it passed with, has no part to list", (t) => {
   const { dir, item, passed } = feature(t, "clean");
   commit(dir, "main", null, { "src/a.js": module_("other"), "docs/other.md": "other\n" });
   git(dir, "checkout", "-q", "item");
@@ -126,82 +166,159 @@ test("a head that is git's own result throughout has no part to list, and a line
   assert.equal(hash(dir, "main", "item"), passed, "a rebase without a conflict keeps the hash");
   const r = delta(dir, "main", "item", item, passed);
   assert.deepEqual([r.code, r.out.length], [2, 1]);
-  assert.match(r.out[0], /^cannot compare: item is what git makes by itself of [0-9a-f]{12}\.\.[0-9a-f]{12} on [0-9a-f]{12}, among the lines it passed with: there is no part to list$/);
+  assert.match(r.out[0], /^cannot compare: item is what git makes by itself of [0-9a-f]{12}\.\.[0-9a-f]{12} on [0-9a-f]{12}, with every change among the lines it passed with: there is no part to list$/);
+});
 
-  // The base made one of the item's two changes itself, so git applies the item without a conflict and the item's patch is one
-  // file shorter: the hash moves, and no line of the head is the worker's. The reviewer reads the whole diff, as without this script.
-  const two = repo(t, "same");
-  const own = lines(12, i => i === 5 ? "line 5 of the item" : `line ${i}`);
-  const m0 = commit(two, "main", null, { "f.txt": lines(12), "g.txt": lines(12) });
-  const was = commit(two, "item", m0, { "f.txt": own, "g.txt": own });
-  const then = hash(two, "main", was);
-  const m1 = commit(two, "main", null, { "f.txt": own });
-  git(two, "checkout", "-q", "item");
-  git(two, "rebase", "-q", "main");
-  assert.notEqual(hash(two, "main", "item"), then);
-  assert.match(delta(two, "main", "item", was, then).out[0], /^cannot compare: item is what git makes by itself of /);
-  // A line the worker then adds is the one part.
-  const head = commit(two, "item", null, { "g.txt": own + "a line of the worker\n" });
-  assert.deepEqual(listed(two, "main", head, was, then, { then: m0, now: m1 }).parts, ["changed g.txt:12-13"]);
+test("a change of the passed patch that git's result does not hold is listed as dropped, at its lines of the previous head, also beside a conflict", (t) => {
+  const dir = repo(t, "dropped");
+  const own = (...at) => numbered(20, Object.fromEntries(at.map(i => [i, `line ${i} of the item`])));
+  // A file the repo merges with a driver of its own, which keeps the base's file: the known setup for a schema dump or a changelog.
+  git(dir, "config", "merge.ours.driver", "true");
+  const m0 = commit(dir, "main", null, { ".gitattributes": "db/schema.sql merge=ours\nunion.txt merge=union\n", "db/schema.sql": lines(6, i => `table ${i}`), "union.txt": twenty(),
+    "all.txt": twenty(), "one.txt": twenty(), "twins.txt": twins("b"),
+    "same.txt": numbered(30), "del.txt": twenty(), "api.js": file(["import a", "import z"], handler("remove", "  return run(id);")) });
+  // The item changes line 5 of one file and lines 5 and 15 of another, adds a table, adds the same line to two blocks that read the
+  // same and to two places that do not, deletes line 10 of a file, and guards `remove` with an import for it. It changes line 10
+  // of a file git merges by keeping the lines of both sides, into lines that show what conflict markers look like.
+  const shows = text("<<<<<<< ours", "line 10 of the item", "=======", "line 10 of another", ">>>>>>> theirs").trimEnd();
+  const item = commit(dir, "item", m0, { "db/schema.sql": lines(7, i => i === 7 ? "table of the item" : `table ${i}`), "union.txt": twenty({ 10: shows }), "all.txt": own(5), "one.txt": own(5, 15), "twins.txt": twins("b", "x of the item"),
+    "same.txt": numbered(30, { 5: "line 5\nsame", 20: "line 20\nsame" }), "del.txt": twenty({ 10: "" }),
+    "api.js": file(["import a", "import guard", "import z"], handler("remove", "  return run(id);", GUARD)) });
+  const passed = hash(dir, "main", item);
+  // The base made the first file's change itself, and one of the two of the second; it adds a table too, the line to the first of the
+  // two blocks and to the first of the two places, and changes the third line under the second place and the line the item deleted.
+  // Before `remove` it puts a handler with the same first lines and the same guard, and it changes the end of `remove`: for git
+  // the item's guard is then a change the base made too, and `remove` is left without one.
+  const m1 = commit(dir, "main", null, { "db/schema.sql": lines(7, i => i === 1 ? "table of the other" : `table ${i - 1}`), "union.txt": twenty({ 10: "line 10 of the other" }),
+    "all.txt": own(5), "one.txt": own(5),
+    "twins.txt": text("s1", "b", "c", "d", "x of the item", "e", "f", "g", lines(8, i => `m${i}`).trimEnd(), "s2", "b", "c", "d", "e", "f", "g"),
+    "same.txt": numbered(30, { 5: "line 5\nsame", 23: "line 23 of the other" }), "del.txt": twenty({ 10: "line 10 of the other" }),
+    "api.js": file(["import a", "import other", "import z"], handler("health", "  return run(id);", GUARD), handler("remove", "  return run(id, req.user);")) });
+  // git stops on the imports and on the deleted line. The worker resolves the two, and leaves the rest as git made it.
+  const made = file(["import a", "import other", "import guard", "import z"], handler("health", "  return run(id);", GUARD), handler("remove", "  return run(id, req.user);"));
+  const head = rebase(dir, "item", ["main"], ["api.js", "del.txt"], { "api.js": made, "del.txt": twenty({ 10: "" }) });
+  assert.notEqual(hash(dir, "main", head), passed);
+  assert.deepEqual(git(dir, "diff", "--name-only", "main", head).split("\n"), ["api.js", "del.txt", "one.txt", "same.txt", "twins.txt", "union.txt"], "all.txt and the schema are no longer in the item's patch");
+  assert.deepEqual(git(dir, "show", `${head}:union.txt`).split("\n").slice(8, 17), ["line 9", "line 10 of the other", ...shows.split("\n"), "line 11", "line 12"], "git kept the lines of both, with no conflict");
+  assert.ok(!git(dir, "diff", "main", head, "--", "api.js").includes("requireAdmin"), "and neither is the guard: `remove` has none at the head");
+  const r = listed(dir, "main", head, item, passed, { then: m0, now: m1 });
+  assert.deepEqual(r.parts, [
+    // What the worker wrote: the imports, and the place of the deleted line.
+    "changed api.js:1-4", "changed del.txt:9-10",
+    // The second place of the line stands above the base's line now, and the item's line 10 under the base's.
+    "carried same.txt:19-25", "carried union.txt:8-18",
+    // Nothing of the file's change is in git's result: the base made it, or the driver kept the base's file.
+    "dropped all.txt",
+    // The guard, three lines on each side, as the previous head held it. The import above it stands in the conflict, and is not listed.
+    "dropped api.js:9-15", "dropped db/schema.sql",
+    // A conflict over lines the patch only deleted is listed twice: no line of the item stands between the markers to say it is the same change.
+    "dropped del.txt:7-12",
+    // One of the file's two changes, and the other is git's as it passed.
+    "dropped one.txt:2-8",
+    // Two hunks ask for the line and git's result holds one: which of the two it is cannot be read from the lines, so both are listed.
+    "dropped same.txt:3-9", "dropped same.txt:19-25",
+    // The two blocks read the same, and one hunk of the two is left: both.
+    "dropped twins.txt:2-8", "dropped twins.txt:18-24",
+    // The item put its lines in place of line 10, and git's result puts them under the base's: the line it took out is no line git
+    // takes out, and its new lines stand between no markers of git's that would say why. The markers they show are the item's own.
+    "dropped union.txt:7-17"]);
+  // The patch the first line names shows a dropped part as it passed, at those lines.
+  const range = / of ([0-9a-f]{12}\.\.[0-9a-f]{12}) on /.exec(delta(dir, "main", head, item, passed).out[0])[1];
+  assert.equal(range, `${short(m0)}..${short(item)}`);
+  assert.ok(git(dir, "diff", range, "--", "api.js").includes(`\n exports.remove = (req) => {\n   const id = parse(req);\n+${GUARD}\n   return run(id);\n`), "the guard under `remove`");
+  assert.deepEqual(git(dir, "show", `${item}:api.js`).split("\n").slice(8, 15), ["", "exports.remove = (req) => {", "  const id = parse(req);", GUARD, "  return run(id);", "};", ""], "lines 9 to 15 of the previous head");
+  // A line the worker then adds stands beside them.
+  const more = commit(dir, "item", null, { "one.txt": own(5, 15) + "a line of the worker\n" });
+  const again = listed(dir, "main", more, item, passed, { then: m0, now: m1 }).parts;
+  assert.deepEqual(again, [...r.parts.slice(0, 2), "changed one.txt:20-21", ...r.parts.slice(2)]);
 });
 
 test("a change git carried over by itself among other lines than it passed with is listed as carried, at its lines of the head", (t) => {
-  // Two handlers that look alike, and lines between them and the imports so that each is a part of its own.
-  const handler = (name, last, ...guard) => [`exports.${name} = (req) => {`, "  const id = parse(req);", ...guard, last, "};", ""];
-  const file = (imports, ...handlers) => text(imports, "", "// 1", "// 2", "// 3", "// 4", "", handlers.flat(), "// end");
-  // Twenty lines, with the item's or the base's in place of some: an empty one takes the line out.
-  const twenty = (own = {}) => text(Array.from({ length: 20 }, (_, k) => own[k + 1] === undefined ? `line ${k + 1}` : own[k + 1]).filter(Boolean));
-  // Two blocks that differ in the third line above the place of a change.
-  const twins = (third, ...x) => text("s1", "b", "c", "d", x, "e", "f", "g", lines(8, i => `m${i}`).trimEnd(), "s2", third, "c", "d", x, "e", "f", "g");
-  // The same with an empty line two above line 10.
+  // Twenty lines with an empty line two above line 10.
   const blank = own => twenty(own).replace("line 8\n", "\n");
   const dir = repo(t, "carried");
   const m0 = commit(dir, "main", null, { "api.js": file(["import a", "import z"], handler("remove", "  return run(id);")), "far.txt": twenty(), "near.txt": twenty(), "over.txt": twenty(), "twins.txt": twins("b2"),
-    "pair.txt": twenty(), "edge.txt": twenty(), "blank.txt": blank() });
+    "pair.txt": twenty(), "edge.txt": twenty(), "blank.txt": blank(), "self.txt": blank(), "between.txt": twenty(), "shift.txt": numbered(40),
+    "again.txt": twenty(), "anew.txt": twenty(), "left.txt": numbered(40) });
+  const added = { 10: "line 10\na line of the item" };
   // The item guards `remove`, changes line 10 of one file and line 5 of another, deletes line 10 of a third, adds a line to both
-  // blocks, changes two lines four apart, and changes line 10 of two more files.
+  // blocks, changes two lines four apart, changes line 10 of two more files, adds a line under line 10 of two, changes line 30 of
+  // one, line 10 of another, and lines 5 and 30 of the last.
   const item = commit(dir, "item", m0, { "api.js": file(["import a", "import guard", "import z"], handler("remove", "  return run(id);", GUARD)),
     "far.txt": twenty({ 10: "line 10 of the item" }), "near.txt": twenty({ 10: "" }), "over.txt": twenty({ 5: "line 5 of the item" }), "twins.txt": twins("b2", "x of the item"),
-    "pair.txt": twenty({ 5: "line 5 of the item", 9: "line 9 of the item" }), "edge.txt": twenty({ 10: "line 10 of the item" }), "blank.txt": blank({ 10: "line 10 of the item" }) });
+    "pair.txt": twenty({ 5: "line 5 of the item", 9: "line 9 of the item" }), "edge.txt": twenty({ 10: "line 10 of the item" }), "blank.txt": blank({ 10: "line 10 of the item" }),
+    "self.txt": blank(added), "anew.txt": twenty(added), "between.txt": twenty(added), "shift.txt": numbered(40, { 30: "line 30 of the item" }),
+    "again.txt": twenty({ 10: "line 10 of the item" }), "left.txt": numbered(40, { 5: "line 5 of the item", 18: "line 18 of the item", 30: "line 30 of the item" }) });
   const passed = hash(dir, "main", item);
   // The base puts a handler with the same first lines before `remove` and changes the end of `remove`, so that for git the old
   // `remove` is now `health`. In the other files it changes a line four lines, three lines and two lines from the item's change,
-  // makes the two blocks alike, takes one of the two lines four apart, and changes a line two or three under the last files'.
+  // makes the two blocks alike, takes one of the two lines four apart, and changes a line two or three under the other files'. In
+  // the last file it changes the item's two lines itself.
   const m1 = commit(dir, "main", null, { "api.js": file(["import a", "import other", "import z"], handler("health", "  return run(id);"), handler("remove", "  return run(id, req.user);")),
     "far.txt": twenty({ 14: "line 14 of the other" }), "near.txt": twenty({ 13: "line 13 of the other" }), "over.txt": twenty({ 7: "line 7 of the other" }), "twins.txt": twins("b"),
-    "pair.txt": twenty({ 5: "line 5 of the other" }), "edge.txt": twenty({ 12: "line 12 of the other" }), "blank.txt": blank({ 13: "line 13 of the other" }) });
+    "pair.txt": twenty({ 5: "line 5 of the other" }), "edge.txt": twenty({ 12: "line 12 of the other" }), "blank.txt": blank({ 13: "line 13 of the other" }),
+    "self.txt": blank({ 13: "line 13 of the other" }), "anew.txt": twenty({ 13: "line 13 of the other" }), "between.txt": twenty({ 13: "line 13 of the other" }), "shift.txt": numbered(40, { 33: "line 33 of the other" }),
+    "again.txt": twenty({ 13: "line 13 of the other" }), "left.txt": numbered(40, { 5: "line 5 of the other", 18: "line 18 of the other", 30: "line 30 of the other" }) });
   // git stops on the imports and on the line both took. The worker resolves the two, leaves the handlers as git made them, with
   // the guard on `health`, puts one line in place of six a little under its change in over.txt, and changes the line above its
-  // change in edge.txt and the line under it in blank.txt.
+  // change in edge.txt and the line under it in blank.txt. It writes the line the item added anew in self.txt, under a line of its
+  // own near the top, and in anew.txt, with the line two above it. It changes the line on each side of it in between.txt, and far above the item's change in shift.txt it adds two
+  // lines and takes one out. In again.txt it writes the item's line once more. In left.txt it resolves the first of three
+  // conflicts, takes only the last marker out of the second and only the first out of the third, each written here as git's own
+  // merge writes it. (A rebase writes other names on its markers, and those lines are then the worker's: a changed part.)
   const made = file(["import a", "import other", "import guard", "import z"], handler("health", "  return run(id);", GUARD), handler("remove", "  return run(id, req.user);"));
   const over = twenty({ 5: "line 5 of the item", 7: "line 7 of the other", 9: "a line of the worker", 10: "", 11: "", 12: "", 13: "", 14: "" });
-  const head = rebase(dir, "item", ["main"], ["api.js", "pair.txt"], { "api.js": made, "over.txt": over, "pair.txt": twenty({ 5: "line 5 of both", 9: "line 9 of the item" }),
+  const markers = git(dir, "show", `${m1}:left.txt`).split("\n").slice(0, 40);
+  markers.splice(29, 1, "line 30 of the other", "=======", "line 30 of the item", `>>>>>>> ${item}`);
+  markers.splice(17, 1, `<<<<<<< ${m1}`, "line 18 of the other", "=======", "line 18 of the item");
+  markers[4] = "line 5 of both";
+  const head = rebase(dir, "item", ["main"], ["api.js", "left.txt", "pair.txt"], { "api.js": made, "over.txt": over, "pair.txt": twenty({ 5: "line 5 of both", 9: "line 9 of the item" }),
     "edge.txt": twenty({ 9: "line 9 of the worker", 10: "line 10 of the item", 12: "line 12 of the other" }),
-    "blank.txt": blank({ 10: "line 10 of the item", 11: "line 11 of the worker", 13: "line 13 of the other" }) });
+    "blank.txt": blank({ 10: "line 10 of the item", 11: "line 11 of the worker", 13: "line 13 of the other" }),
+    "self.txt": blank({ 2: "line 2\na line more", 10: "line 10\na line of the worker", 13: "line 13 of the other" }),
+    "anew.txt": twenty({ 9: "line 9 of the worker", 10: "line 10\na line of the worker", 13: "line 13 of the other" }),
+    "again.txt": twenty({ 10: "line 10 of the worker", 13: "line 13 of the other" }), "left.txt": text(markers),
+    "between.txt": twenty({ 10: "line 10 of the worker\na line of the item", 11: "line 11 of the worker", 13: "line 13 of the other" }),
+    "shift.txt": numbered(40, { 5: "line 5\nw1\nw2", 15: "", 30: "line 30 of the item", 33: "line 33 of the other" }) });
   const at = made.split("\n");
   assert.deepEqual([at[10], at[12], at[16]], ["exports.health = (req) => {", GUARD, "exports.remove = (req) => {"], "lines 11, 13 and 17 of the head");
   const r = listed(dir, "main", head, item, passed, { then: m0, now: m1 });
   assert.deepEqual(r.parts, [
     // What the worker wrote: the imports, the line under its change and the line above it, the one line for six, and the line both took.
-    "changed api.js:1-4", "changed blank.txt:10-12", "changed edge.txt:8-10", "changed over.txt:8-10", "changed pair.txt:4-6",
+    "changed again.txt:9-11", "changed anew.txt:8-12", "changed api.js:1-4", "changed between.txt:9-13", "changed blank.txt:10-12", "changed edge.txt:8-10",
+    // The first conflict, resolved, and the places of the one marker the worker took out of the second and of the third.
+    "changed left.txt:4-6", "changed left.txt:21-22", "changed left.txt:32-33", "changed over.txt:8-10", "changed pair.txt:4-6",
+    // A line of its own near the top, the line the item added, written anew, and the two places far above its change.
+    "changed self.txt:2-4", "changed self.txt:11-13", "changed shift.txt:5-8", "changed shift.txt:16-17",
+    // The worker wrote the item's new line again. Its part shows that, and not the line the item took out there, among other lines than
+    // it passed with.
+    "carried again.txt:7-13",
     // The guard is git's own, under a handler it did not pass under. Its lines of the head are three above those of the tree, which
     // holds the conflict markers.
     "carried api.js:10-16",
-    // blank.txt and edge.txt have no line here: their changes have other lines around them too, and stand in the part the worker
-    // changed, which is listed.
+    // The worker changed the line on each side of the item's, or one beside it: the part it changed shows the item's line as a line
+    // it left alone, and not that it stands among other lines than it passed with. So the change is listed as carried too.
+    "carried between.txt:8-14", "carried blank.txt:7-13", "carried edge.txt:7-13",
+    // The two conflicts the worker left: one marker of each is no line the worker took out, so no changed part shows its two sides.
+    "carried left.txt:15-24", "carried left.txt:30-39",
     // far.txt is not listed: the three lines on each side of its change are the ones it passed with. In near.txt the third line under
     // the deleted one is the base's.
     "carried near.txt:7-12",
     // Its change stands above what the worker rewrote, and the last of its three lines is in that part.
     "carried over.txt:2-10",
-    // One of the two changes is in the worker's part, and the other, three lines under it, is not.
+    // One of the two changes stands in the conflict the worker resolved, and the other, three lines under it, does not.
     "carried pair.txt:2-12",
+    // self.txt has no line here: the one line git carried over is the line the worker took out, which its part shows. That line is
+    // line 11 of git's result, three lines under an empty one. In anew.txt it is the second line the worker took out in one part.
+    // The two lines more and the one line less above it move the part down by one: line 30 with three on each side.
+    "carried shift.txt:28-34",
     // Both blocks now have the lines the first passed with, and only one change passed with them.
     "carried twins.txt:18-24"]);
-  assert.deepEqual(git(dir, "diff", "--name-only", r.tree, head).split("\n"), ["api.js", "blank.txt", "edge.txt", "over.txt", "pair.txt"], "only what the worker wrote differs from the tree");
+  assert.deepEqual(git(dir, "show", `${head}:shift.txt`).split("\n").slice(27, 34), ["line 27", "line 28", "line 29", "line 30 of the item", "line 31", "line 32", "line 33 of the other"], "lines 28 to 34 of the head");
+  assert.deepEqual(git(dir, "diff", "--name-only", r.tree, head).split("\n"), ["again.txt", "anew.txt", "api.js", "between.txt", "blank.txt", "edge.txt", "left.txt", "over.txt", "pair.txt", "self.txt", "shift.txt"], "only what the worker wrote differs from the tree");
   assert.ok(!git(dir, "diff", r.tree, head).includes("requireAdmin"), "the diff against the tree does not show the guard: git put it there");
-  // With this setting git prints an empty unchanged line with nothing before it, as in blank.txt two lines above the change: the
-  // list is the same.
+  // With this setting git prints an empty unchanged line with nothing before it, as in blank.txt and self.txt above the change: the
+  // list is the same, and so the line of self.txt is still counted as line 11.
   git(dir, "config", "diff.suppressBlankEmpty", "true");
   assert.deepEqual(listed(dir, "main", head, item, hash(dir, "main", item), { then: m0, now: m1 }), r);
 });
@@ -281,14 +398,15 @@ test("a file of another kind or mode than git's result, one the worker added, mo
   const m0 = commit(dir, "main", null, { "CLAUDE.md": text("# Rules", "one"), "AGENTS.md": text("# Rules", "one"), "docs/status.md": list(), "old.js": lines(6, i => `old ${i}`), "run.sh": lines(6, i => `echo ${i}`),
     "empty.txt": "x\n", "gone.js": lines(8), "kept.js": lines(8), "link": { link: "AGENTS.md" } });
   // The item turns CLAUDE.md into a link to AGENTS.md, and changes gone.js and kept.js.
-  const item = commit(dir, "item", m0, { "CLAUDE.md": { link: "AGENTS.md" }, "docs/status.md": list("- item"), "gone.js": kept, "kept.js": kept });
+  const item = commit(dir, "item", m0, { "CLAUDE.md": { link: "AGENTS.md" }, "docs/status.md": list("- item"), "gone.js": kept, "kept.js": kept, "both.txt": "of the item\n" });
   const passed = hash(dir, "main", item);
-  // The base adds a rule to the file the item replaced, takes the same place of the list, and deletes the two files the item changed.
-  const m1 = commit(dir, "main", null, { "CLAUDE.md": text("# Rules", "one", "two: never drop a table"), "docs/status.md": list("- other"), "gone.js": null, "kept.js": null });
+  // The base adds a rule to the file the item replaced, takes the same place of the list, deletes the two files the item changed,
+  // and adds a file of the name of one the item added.
+  const m1 = commit(dir, "main", null, { "CLAUDE.md": text("# Rules", "one", "two: never drop a table"), "docs/status.md": list("- other"), "gone.js": null, "kept.js": null, "both.txt": "of the other\n" });
   // What the worker left: the link, so the base's new rule is gone with the file; the item's version of one deleted file as git
   // kept it, and of the other with one more line changed; a file moved to another name, a file left empty, a link to another
   // file, and a script with another mode and another line.
-  commit(dir, "rebased", m1, { "CLAUDE.md": { link: "AGENTS.md" }, "docs/status.md": list("- other", "- item"), "gone.js": kept, "kept.js": kept.replace("line 7\n", "line 7 of the worker\n"),
+  commit(dir, "rebased", m1, { "CLAUDE.md": { link: "AGENTS.md" }, "docs/status.md": list("- other", "- item"), "gone.js": kept, "kept.js": kept.replace("line 7\n", "line 7 of the worker\n"), "both.txt": "of both\n",
     "old.js": null, "moved.js": lines(6, i => `old ${i}`), "empty.txt": "", "link": { link: "CLAUDE.md" }, "run.sh": lines(6, i => i === 3 ? "echo 3 of the worker" : `echo ${i}`) });
   git(dir, "update-index", "--chmod=+x", "run.sh");
   git(dir, "commit", "-q", "-m", "mode");
@@ -297,9 +415,47 @@ test("a file of another kind or mode than git's result, one the worker added, mo
   // git set the base's CLAUDE.md aside under a name of its own, which the head does not hold: that is where the base's rule went.
   // kept.js differs from the tree in one line, and is whole all the same: the conflict was whether the file stays.
   // CLAUDE.md and gone.js are at the head what git kept, so only git's report of the two conflicts puts them in the list.
-  assert.deepEqual(r.parts, [`changed CLAUDE.md~${m1}`, "changed docs/status.md:4-6", "changed empty.txt", "changed kept.js", "changed link", "changed moved.js", "changed old.js", "changed run.sh", "changed CLAUDE.md", "changed gone.js"]);
+  // both.txt holds git's markers, so the worker's line is listed as a line. That both sides added the file is no line's to say: the
+  // patch added it when it passed and changes the base's file now, so the last line of the list names it whole.
+  assert.ok(git(dir, "show", `${r.tree}:both.txt`).startsWith(`<<<<<<< ${m1}\nof the other\n=======\nof the item\n>>>>>>> ${item}`));
+  assert.deepEqual(r.parts, [`changed CLAUDE.md~${m1}`, "changed both.txt:1", "changed docs/status.md:4-6", "changed empty.txt", "changed kept.js", "changed link", "changed moved.js", "changed old.js", "changed run.sh", "changed CLAUDE.md", "changed gone.js", "carried both.txt"]);
   assert.equal(git(dir, "diff", "--name-only", r.tree, "rebased", "--", "gone.js", "CLAUDE.md"), "");
   assert.ok(git(dir, "show", `${r.tree}:CLAUDE.md~${m1}`).endsWith("two: never drop a table"));
+});
+
+test("a file one side moved while the other changed it is listed at both names, and a conflict that left no marker in the file lists it whole", (t) => {
+  const dir = repo(t, "moved");
+  // A driver of the repo's own that reports a conflict and writes no marker: the file stays as the base has it.
+  git(dir, "config", "merge.keep.driver", "false");
+  const script = n => lines(6, i => i === n ? `echo ${i} of the item` : `echo ${i}`);
+  const m0 = commit(dir, "main", null, { ".gitattributes": "a.lock merge=keep\n", "a.lock": twenty(), "config": twenty(), "lib.js": twenty(), "run.sh": script() });
+  // The item changes two lines of the lock file, makes `config` a folder with the file in it, changes line 10 of lib.js, and makes
+  // run.sh a file one may run, with another third line.
+  const item = commit(dir, "item", m0, { "a.lock": twenty({ 3: "line 3 of the item", 17: "line 17 of the item" }), "config": null, "config/default": twenty(), "lib.js": twenty({ 10: "line 10 of the item" }),
+    "run.sh": { run: script(3) } });
+  const passed = hash(dir, "main", item);
+  // The base changes a line of the lock file and of `config`, moves lib.js to another name, and makes run.sh a file one may run too.
+  const m1 = commit(dir, "main", null, { "a.lock": twenty({ 10: "line 10 of the other" }), "config": twenty({ 10: "line 10 of the other" }), "lib.js": null, "core.js": twenty(), "run.sh": { run: script() } });
+  assert.deepEqual([m0, item, m1].map(c => git(dir, "ls-tree", c, "run.sh").slice(0, 6)), ["100644", "100755", "100755"]);
+  // git stops on the lock file alone. The worker writes one of its two lines again, and loses the other.
+  const head = rebase(dir, "item", ["main"], ["a.lock"], { "a.lock": twenty({ 3: "line 3 of the item", 10: "line 10 of the other" }) });
+  assert.ok(!git(dir, "show", `${head}:a.lock`).includes("line 17 of the item"));
+  const r = listed(dir, "main", head, item, passed, { then: m0, now: m1 });
+  assert.ok(!git(dir, "show", `${r.tree}:a.lock`).includes("<<<<<<<"), "git's result holds no marker in the lock file");
+  assert.deepEqual(r.parts, [
+    // The one line the worker wrote differs from git's result, and the file is whole all the same: no line of it says where the conflict was.
+    "changed a.lock",
+    // git moved the base's change into the file's new place: the deleted file had other lines than it passed with, and so has the new one.
+    // `config` names the file, not the folder of that name at the head with the file in it.
+    "carried config", "carried config/default:1-20",
+    // The item's change stands in the file the base moved lib.js to.
+    "carried core.js:7-13",
+    // The file's new mode is the base's now and its new line the item's: the patch changes it otherwise than it passed, and no line says how.
+    "carried run.sh",
+    // The line the base changed is no line the item adds any more, and git's result changes nothing under the old name.
+    "dropped config/default:1-20", "dropped lib.js"]);
+  assert.equal(git(dir, "show", `${head}:config/default`), twenty({ 10: "line 10 of the other" }).trimEnd());
+  assert.equal(git(dir, "show", `${head}:core.js`), twenty({ 10: "line 10 of the item" }).trimEnd());
 });
 
 test("an item that sat on a parent's branch is carried over from the parent's old head, found by the hash, and lists none of the parent's lines", (t) => {
@@ -378,6 +534,23 @@ test("a name that no line of the list can carry ends the comparison: not UTF-8, 
   const after = plumbing(dir, m1, [["a.txt", "3\n"], ["other.txt", "y\n"]]);
   git(dir, "update-ref", "refs/heads/plain", m1);
   assert.deepEqual(delta(dir, "plain", after, item, hash(dir, m0, item)).out.slice(1), ["changed a.txt:1"]);
+
+  // A name stored decomposed, as a clone from Linux can hold one. On macOS git composes the names it is given by default, so it
+  // finds no such file: the script says so, and does not go on without the file. With that setting off the file is listed.
+  const nfd = "상태.txt".normalize("NFD");
+  assert.notEqual(nfd, "상태.txt");
+  const d0 = plumbing(dir, null, [[nfd, "1\n"], plain[1]]);
+  const stored = [plumbing(dir, d0, [[nfd, "2\n"], plain[1]]), plumbing(dir, d0, [[nfd, "1\n"], ["other.txt", "y\n"]])];
+  const dAfter = plumbing(dir, stored[1], [[nfd, "3\n"], ["other.txt", "y\n"]]);
+  git(dir, "update-ref", "refs/heads/decomposed", stored[1]);
+  for (const composes of ["true", "false"]) {
+    git(dir, "config", "core.precomposeUnicode", composes);
+    const r = delta(dir, "decomposed", dAfter, stored[0], hash(dir, d0, stored[0]));
+    if (composes === "true" && process.platform === "darwin") {
+      assert.deepEqual([r.code, r.out.length], [2, 1], r.out.join("|"));
+      assert.match(r.out[0], /^cannot compare: git shows no diff between [0-9a-f]{12} and [0-9a-f]{12} for a file that differs there \("/);
+    } else assert.deepEqual(r.out.slice(1), [`changed ${nfd}:1`], r.out.join("|"));
+  }
 });
 
 test("cannot compare: every case prints one line, exits 2, and lists no part", (t) => {
@@ -470,18 +643,21 @@ test("the preview's reviewer reads the listed parts after a rebase, each kind in
   assert.deepEqual(steps.slice(0, 2), later(read("skills/hub/references/reviewer.md")).slice(0, 2), "the first two are Stable's: the previous findings, and the lines changed since that head");
   const part = steps[2], whole = steps[3];
   assert.match(part, /^3\. After a rebase the brief may list where the head is not what git makes by itself of the patch the previous round passed\./);
-  for (const said of ["The hub's script had git carry that patch onto the new base in one merge, and compared the result with the head; the list's first line names that tree",
+  for (const said of ["The hub's script had git carry that patch onto the new base in one merge, and compared the result with the head, and the patch as git carried it with the patch as it passed; the list's first line names that tree and the patch",
     "Run checks 1-5 on the listed parts and the code that calls them or that they call, in place of step 2's lines, and check 6 on the whole walkthrough",
-    // Why the rest needs no second look, in the rule's own terms.
-    "Every other line of the head is git's own result, among the lines it passed with: a rebase without a conflict there, after which a review still holds",
-    // A reviewer in a clone of its own has no such tree.
-    "If git does not know that tree in `<path>`, the list is of no use: go on as step 4 says"])
+    // Why the rest needs no second look, in the rule's own terms: both the lines of the head and the changes of the patch.
+    "Every other line of the head is git's own result, and every other change of the patch stands among the three lines on each side it passed with: a rebase without a conflict there, after which a review still holds",
+    // A reviewer in a clone of its own has no such tree. Step 4's condition does not hold then, so the step says what to do itself.
+    "If git does not know that tree in `<path>`, the list is of no use: run all six checks on the whole diff."])
     assert.ok(part.includes(said), `step 3: ${said}`);
-  // The two kinds of part stand under the step, each with the diff that shows it.
+  // The three kinds of part stand under the step, each with the diff that shows it, and then what holds for all of them.
   const kinds = rules.slice(rules.indexOf(part) + part.length, rules.indexOf(whole)).split("\n").filter(Boolean);
-  assert.equal(kinds.length, 2);
+  assert.equal(kinds.length, 4);
   assert.match(kinds[0], /^   - `changed <file>:<from>-<to>` names lines of the file at HEAD that are not git's own, and a file named without lines differs as a whole\./);
-  for (const said of ["`git -C <path> diff <that tree> HEAD -- <file>` shows them",
+  for (const said of [
+    // The lines between two markers the worker took out are part of the resolution, also those it kept as git wrote them.
+    "A conflict the worker resolved is one part from its first line to its last, with the lines of either side that the worker kept as they were.",
+    "`git -C <path> diff <that tree> HEAD -- <file>` shows them",
     "on the `-` lines what git made, with its conflict markers where it could not merge (the base's lines first, then the item's as they passed), and on the `+` lines what the worker wrote",
     // A line the worker dropped, or a line of the base it did not keep, is in no line of the head.
     "Read the part in that diff, since a line the worker dropped is only there"])
@@ -489,6 +665,13 @@ test("the preview's reviewer reads the listed parts after a rebase, each kind in
   assert.match(kinds[1], /^   - `carried <file>:<from>-<to>` names lines that are git's own, where a change of the item stands among other lines than it passed with\./);
   // The diff against the tree shows nothing there, so the rule names the diff that does.
   assert.ok(kinds[1].includes("Read them in `git -C <path> diff origin/<base>...HEAD -- <file>` and check that the change stands in the right place: git can put one in the wrong one of two places that look alike."), kinds[1]);
+  assert.match(kinds[2], /^   - `dropped <file>:<from>-<to>` names lines of the file at the previous round's head, where a change that round passed is no change of git's result: the base made the same change, or git's merge left it out\./);
+  for (const said of ["`git -C <path> diff <the two commits the first line names, with the two dots between them> -- <file>` shows the change as it passed",
+    // The case the kind is for: the base's line reads the same and stands under another handler.
+    "Check at HEAD that what it did is still done, and in the place where it did it: a line of the base that reads the same can stand in another place."])
+    assert.ok(kinds[2].includes(said), `dropped: ${said}`);
+  // The limit of the list is in the rule, for a reviewer who does not read the script.
+  assert.equal(kinds[3], "   - A `carried` or `dropped` part without lines names the file as a whole. No list shows a change that git put, without a conflict, in the wrong one of two places with the same three lines on each side.");
   assert.match(whole, /^4\. Run all six checks on the whole diff instead when the brief names no previous head, when that head is not an ancestor of HEAD \(`git -C <path> merge-base --is-ancestor <that head> HEAD` fails: a rebase came between\) and the brief lists no such parts, or when the changes reshape the item, such as a new module, or a changed contract, schema, or state machine\.$/);
   assert.ok(rules.includes("\nA problem you notice in the item's own lines outside what changed is non-blocking, unless the change causes it or it is severe."), "the sentence after the steps stays");
   for (const line of [part, whole, ...kinds]) assert.ok(line.length < 1000, "no new long line");
@@ -501,18 +684,19 @@ test("the preview's hub runs the script before the brief of a round after a reba
   for (const said of ["node <this skill's folder>/scripts/rebasedelta.cjs <dir> origin/<base> <head> <the previous round's head> <reviewedDiff>",
     "Before you write the brief of a round whose \"Since the last review\" names a rebase, run:",
     "`<dir>`, `origin/<base>` and `<head>` are the three you gave `diffhash.cjs` for this round; the previous round's head is the one the brief names",
-    "It has git carry that patch onto the commit the head sits on now (`git merge-tree`: the merge a rebase makes, with conflict markers where git cannot merge), and lists where the head is not that result, and where git carried a change over among other lines than it passed with",
+    "It has git carry that patch onto the commit the head sits on now (`git merge-tree`: the merge a rebase makes, with conflict markers where git cannot merge), and lists where the head is not that result, where git carried a change over among other lines than it passed with, and which changes of the patch its result does not hold",
     "An item without a `reviewedDiff` passed no round: do not run it",
-    "A first line that names a tree, then `changed` and `carried` lines: put every line into the brief's slot for them, as printed, and log the first one",
+    "A first line that names a tree, then `changed`, `carried` and `dropped` lines: put every line into the brief's slot for them, as printed, and log the first one",
     "`cannot compare:` (exit 2): leave the slot out, and the reviewer reads the whole diff, as it does without this script",
-    "when the head is git's own result throughout, among the lines it passed with,", "when git is older than 2.40",
+    "when the head is git's own result throughout, with every change among the lines it passed with,", "when git is older than 2.40",
     // A round started again after a resume has no list in the log: only its first line is there.
     "Run it again for a round you start again, and never write or shorten a list yourself: a part that is not in the list is a part no reviewer reads"])
     assert.ok(section.includes(said), `After a rebase: ${said}`);
   const brief = rules.slice(rules.indexOf("\n## Brief\n"), rules.indexOf("\n## After the verdict\n"));
   const slot = brief.split("\n").find(l => l.startsWith("<After a rebase, when `rebasedelta.cjs` printed a list"));
   assert.ok(slot, "a line of its own in the brief");
-  assert.ok(slot.includes("Since the patch that round passed, these parts of the head are the ones to read, and no other: <every line it printed>."), slot);
+  // A dropped part names lines of the previous head, so the slot does not call the parts the head's.
+  assert.ok(slot.includes("Since the patch that round passed, these parts are the ones to read, and no other: <every line it printed>."), slot);
   assert.ok(slot.includes("read these parts as reviewer.md, \"A later round\", says for each kind, and what it names for them, in place of the whole diff and the changed files"), slot);
   assert.ok(slot.length < 600);
   // Stable's brief line for a later round stays as it is: the slot follows it.
