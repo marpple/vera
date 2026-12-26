@@ -1534,8 +1534,8 @@ const readingOn = () => process.env.VERA_READING !== "0";
 let news = null, newsNext = 0, newsBusy = false;
 const NEWS_FROM = {
   geeknews: { base: "https://feeds.feedburner.com", read: feedOf, lists: () => ({ new: "/geeknews-feed" }) },
-  hn: { base: "https://hn.algolia.com/api/v1", read: newsOf, lists: () => ({ top: "/search?tags=front_page&hitsPerPage=10", new: "/search_by_date?tags=story&hitsPerPage=10&numericFilters=points%3E5",
-    best: `/search?tags=story&hitsPerPage=10&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}` }) } };
+  hn: { base: "https://hn.algolia.com/api/v1", read: newsOf, lists: () => ({ top: "/search?tags=front_page&hitsPerPage=20", new: "/search_by_date?tags=story&hitsPerPage=20&numericFilters=points%3E5",
+    best: `/search?tags=story&hitsPerPage=20&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}` }) } };
 function newsGet(url, read) {
   return new Promise((resolve, reject) => {
     const req = require(url.startsWith("http://") ? "http" : "https").get(url, { headers: { "user-agent": "vera-hub" } }, res => {
@@ -1550,14 +1550,16 @@ function newsGet(url, read) {
     req.on("error", e => { clearTimeout(timer); reject(e); });
   });
 }
-const fiveOf = all => { const five = all.filter(Boolean).slice(0, 5); if (!five.length) throw new Error("no stories"); return five; };
+// A list holds more stories than the five the page shows: one that was read gives its place to the next.
+const READING_KEPT = 20;
+const someOf = all => { const some = all.filter(Boolean).slice(0, READING_KEPT); if (!some.length) throw new Error("no stories"); return some; };
 // One story of a source, or null: what the page builds a link from. An answer of the network and a line of the shared file both pass here.
 const idOf = s => s && typeof s.id === "string" && /^\d{1,12}$/.test(s.id) && typeof s.title === "string" && oneLine(s.title.trim(), 200);
 const STORY = {
   hn: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), url: typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.url.length <= 2000 ? s.url : "", points: Number(s.points) || 0, comments: Number(s.comments) || 0 } : null,
   geeknews: s => idOf(s) ? { id: s.id, title: oneLine(s.title.trim(), 200), at: Date.parse(s.at) ? new Date(Date.parse(s.at)).toISOString() : null } : null };
 function newsOf(body) {
-  return fiveOf(JSON.parse(body).hits.map(h => h && STORY.hn({ id: h.objectID, title: h.title, url: h.url, points: h.points, comments: h.num_comments })));
+  return someOf(JSON.parse(body).hits.map(h => h && STORY.hn({ id: h.objectID, title: h.title, url: h.url, points: h.points, comments: h.num_comments })));
 }
 // An Atom feed, of which an entry's title, number and time count. A CDATA part is escaped first, so no tag inside one is taken for the feed's own.
 function feedOf(body) {
@@ -1566,15 +1568,22 @@ function feedOf(body) {
     if (name) return { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }[name.toLowerCase()];
     const n = dec ? Number(dec) : parseInt(hex, 16);
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all; });
-  return fiveOf(xml.split(/<entry[\s>]/).slice(1).map(e => {
+  return someOf(xml.split(/<entry[\s>]/).slice(1).map(e => {
     const of = tag => (new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`).exec(e) || [])[1] || "";
     return STORY.geeknews({ id: (/^https:\/\/news\.hada\.io\/topic\?id=(\d{1,12})$/.exec(of("id").trim()) || [])[1], title: text(of("title")), at: of("published") });
   }));
 }
+// reading.js: the lists, and which of their stories the user has read (`seen`). Written when one of the two changed.
+let newsKept = "";
 function keepNews() {
+  if (!news) return;
+  const ids = new Set(Object.values(news.lists).flat().map(s => s.id)), from = news.from;
+  const text = `window.HUB_READING = ${JSON.stringify({ ...news, seen: seenIds(from).filter(id => ids.has(id)).sort() })};\n`;
+  if (text === newsKept) return;
   const tmp = `${READING}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `window.HUB_READING = ${JSON.stringify(news)};\n`);
+  fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, READING);
+  newsKept = text;
 }
 // The hubs of one user of this machine share what one of them fetched: a file for each source in the user's cache folder, outside every
 // repository and hub folder, so that five hubs ask a feed once and not five times. Its name holds the version of what is in it: a
@@ -1596,7 +1605,7 @@ function sharedRead(from) {
     const j = JSON.parse(fs.readFileSync(file, "utf8")), keys = Object.keys(NEWS_FROM[from].lists()), soon = Date.now() + 60000;
     if (!j || j.v !== 1 || j.source !== from) return null;
     const at = Date.parse(j.at), tried = Date.parse(j.tried);
-    const lists = at <= soon && j.lists && keys.every(k => Array.isArray(j.lists[k])) ? Object.fromEntries(keys.map(k => [k, j.lists[k].slice(0, 50).map(STORY[from]).filter(Boolean).slice(0, 5)])) : null;
+    const lists = at <= soon && j.lists && keys.every(k => Array.isArray(j.lists[k])) ? Object.fromEntries(keys.map(k => [k, j.lists[k].slice(0, 50).map(STORY[from]).filter(Boolean).slice(0, READING_KEPT)])) : null;
     const whole = !!lists && keys.every(k => lists[k].length);
     return { at: whole ? at : 0, lists: whole ? lists : null, tried: tried <= soon ? tried : 0, fails: Number.isInteger(j.fails) && j.fails > 0 ? Math.min(j.fails, 10) : 0 };
   } catch { return null; }
@@ -1628,6 +1637,26 @@ const sharedWait = fails => Math.min(READING_RETRY_MS * 2 ** Math.max(0, fails -
 // A sync that found another one fetching looks again by itself, a few times: its page asks only once a minute.
 const SHARED_LOOK_MS = 2000;
 let sharedOff = false, sharedLooks = 0;
+// The stories the user has read: an empty file for each, named by the story's number, in a folder of its source beside the shared lists.
+// So a story read on one hub's page is read on every hub's, and nothing is ever rewritten: two syncs cannot lose each other's mark.
+// A mark holds no title and no address. It is kept for thirty days, the newest five hundred of a source at most, and never leaves
+// this machine: no hub reads it, and no request carries it. A sync that cannot write the folder remembers for its own page.
+const SEEN_MS = 30 * 86400000, SEEN_MAX = 500, seenOwn = new Set();
+const seenDir = from => path.join(sharedDir(), "read", from);
+function seenIds(from) {
+  let found = [];
+  try { found = fs.readdirSync(seenDir(from)).filter(n => /^\d{1,12}$/.test(n)); } catch {}
+  return [...new Set([...found, ...[...seenOwn].filter(k => k.startsWith(from + ":")).map(k => k.slice(from.length + 1))])];
+}
+function seenAdd(from, id) {
+  const dir = seenDir(from);
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(dir, id), "", { mode: 0o600 });
+    const all = fs.readdirSync(dir).filter(n => /^\d{1,12}$/.test(n)).map(n => { try { return [n, fs.statSync(path.join(dir, n)).mtimeMs]; } catch { return null; } }).filter(Boolean).sort((a, b) => b[1] - a[1]);
+    all.forEach(([n, at], k) => { if (k >= SEEN_MAX || Date.now() - at > SEEN_MS) try { fs.unlinkSync(path.join(dir, n)); } catch {} });
+  } catch { if (seenOwn.size < SEEN_MAX) seenOwn.add(`${from}:${id}`); }
+}
 async function readNews(lang) {
   if (newsBusy || !readingOn()) return;
   newsBusy = true;
@@ -1637,7 +1666,7 @@ async function readNews(lang) {
   let lease = null;
   try {
     // A sync that starts again goes on from the file the last one left.
-    if (!news) try { const was = JSON.parse(fs.readFileSync(READING, "utf8").replace(/^window\.HUB_READING = |;\n$/g, "")); if (was.lists && was.from === from) { news = was; newsNext = Date.parse(was.at) + READING_EVERY_MS; } } catch {}
+    if (!news) try { const { seen, ...was } = JSON.parse(fs.readFileSync(READING, "utf8").replace(/^window\.HUB_READING = |;\n$/g, "")); if (was.lists && was.from === from) { news = was; newsNext = Date.parse(was.at) + READING_EVERY_MS; } } catch {}
     if (news && news.from !== from) { news = null; newsNext = 0; } // the hub's language changed
     if (!(Date.now() < newsNext)) {
       let shared = sharedRead(from);
@@ -1668,9 +1697,12 @@ async function readNews(lang) {
     }
   } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }
   if (lease) sharedFree(from);
+  // What was read on another hub's page reaches this one's with its next request.
+  try { if (news && news.from === from) keepNews(); } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }
   newsBusy = false;
 }
 // The page has no to-do and is on the screen. It is answered at once: the stories come with a later read of reading.js.
+// With `read`, the number of a story, the user opened that story on the page: it is marked as read for every hub of this user.
 function readingRequest(req, res) {
   const end = status => res.writeHead(status, { "cache-control": "no-store", ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end();
   if (req.method !== "POST") return end(405);
@@ -1684,7 +1716,10 @@ function readingRequest(req, res) {
       const s = readState();
       if (s.runtime === "claude-app" ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
       if (s.closed || !readingOn()) return end(409);
+      const { read } = JSON.parse(input);
+      if (read !== undefined && !(typeof read === "string" && /^\d{1,12}$/.test(read))) return end(400);
       end(202);
+      if (read) { seenAdd(s.lang === "en" ? "hn" : "geeknews", read); try { keepNews(); } catch {} }
       readNews(s.lang);
     } catch { if (!res.headersSent) end(400); }
   });
