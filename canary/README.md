@@ -22,6 +22,8 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 
 `keep-followups` keeps a review finding that did not block as a follow-up: the hub sends the worker none, after a PASS or with the blocking ones, unless you ask for the fix, so a passed review is not opened again for them. The walkthrough page counts as open only what blocks, says in one line how many it keeps, and the final report lists them.
 
+`rebase-delta` has the review after a rebase read what the rebase changed. When a rebase resolved a conflict, the hub lists the parts of the pull request's patch that differ from the patch the last review passed, and the reviewer checks those parts and the code they touch, not the whole diff again. A part the rebase carried over with the same lines and the same neighbours is not read twice. Where no list can be made, or the rebase changed much of the item, the whole diff is reviewed as before.
+
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
