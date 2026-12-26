@@ -120,10 +120,10 @@ index 719a3f7..843505a 100644
  
    // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index fd798da..0900806 100644
+index fd798da..0e57b68 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
-@@ -1521,4 +1521,173 @@ function answerRequest(req, res) {
+@@ -1521,4 +1521,174 @@ function answerRequest(req, res) {
  }
  
 +// Something to read while the dashboard has no to-do, written to reading.js, which only the page loads: for a Korean page the
@@ -262,13 +262,14 @@ index fd798da..0900806 100644
 +          const found = await Promise.all(Object.entries(lists()).map(async ([k, q]) => [k, await newsGet((process.env.VERA_READING_URL || base) + q, read)]));
 +          news = { at: new Date().toISOString(), from, lists: Object.fromEntries(found) };
 +          newsNext = Date.now() + READING_EVERY_MS;
-+          keepNews();
 +        } catch (e) {
 +          // The others learn that it failed, and keep the list they had.
 +          if (lease) try { const fails = (shared ? shared.fails : 0) + 1; newsNext = Date.now() + sharedWait(fails); sharedWrite(from, { at: shared && shared.lists ? new Date(shared.at).toISOString() : null, tried: new Date().toISOString(), fails, lists: shared ? shared.lists : null }); } catch {}
 +          throw e;
 +        }
-+        if (lease) sharedWrite(from, { at: news.at, tried: news.at, fails: 0, lists: news.lists });
++        // The shared file first, then this hub's copy: no page shows a list that the other hubs cannot yet read.
++        if (lease) try { sharedWrite(from, { at: news.at, tried: news.at, fails: 0, lists: news.lists }); } catch (e) { console.error(new Date().toISOString(), "reading: shared cache:", oneLine(e.message, 120)); }
++        keepNews();
 +      }
 +    }
 +  } catch (e) { console.error(new Date().toISOString(), "reading:", oneLine(e.message, 120)); }
@@ -297,13 +298,13 @@ index fd798da..0900806 100644
 +
  // The server of loop mode. A claude-app hub gets its pages from it, read-only: only .html, .js, and .md files inside the
  // hub folder. An Orca hub's pages are file:// pages, so there it serves no file, only /focus, /walk, and /answer: state.js and the token in
-@@ -1539,4 +1708,5 @@ function serve() {
+@@ -1539,4 +1709,5 @@ function serve() {
      if (rel === "walk") return walkRequest(req, res);
      if (rel === "answer") return answerRequest(req, res);
 +    if (rel === "reading") return readingRequest(req, res);
      const focus = /^focus\/([A-Za-z0-9_-]+)$/.exec(rel);
      if (focus) return focusWorker(req, res, focus[1], url.searchParams.get("t"));
-@@ -1593,4 +1763,5 @@ const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch
+@@ -1593,4 +1764,5 @@ const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch
  function writeLive(live) {
    if (STARTED) live.startedAt = STARTED;
 +  if (myPort && readingOn()) live.reading = true; // the page may ask for something to read
