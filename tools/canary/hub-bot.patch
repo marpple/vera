@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 9dc1d05..03bda77 100644
+index 9dc1d05..4d2e40d 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -136,2 +136,69 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin
@@ -94,7 +94,7 @@ index 9dc1d05..03bda77 100644
    fitIds();
 +  botShow();
    fitSay();
-@@ -1086,2 +1161,76 @@ function spotOf(e) {
+@@ -1086,2 +1161,80 @@ function spotOf(e) {
  // that would shrink below 12 px wraps instead.
 +// The mascot's life on the stub. For what the hub does (the key), the things it can do there: [act, how often against the others, seconds, where]. The
 +// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere, and a jump is made on the upper strip ("up"), which has the stub's edge over it and not the digits. An act of no seconds lasts until the hub does
@@ -134,7 +134,7 @@ index 9dc1d05..03bda77 100644
 +function botTick() {
 +  clearTimeout(BOT.timer);
 +  const el = app.querySelector(".bot");
-+  if (!el || document.hidden) { BOT.hub = ""; return; } // botShow starts it again
++  if (!el || document.hidden || el.classList.contains("still")) { BOT.hub = ""; return; } // botShow starts it again
 +  const now = performance.now(), k = BOT.dur ? Math.min(1, (now - BOT.t0) / BOT.dur) : 1, was = Math.round(BOT.x0 + (BOT.x - BOT.x0) * k), at = Math.round(BOT.y0 + (BOT.y - BOT.y0) * k);
 +  // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it.
 +  const { rows, ways, maxX } = botRoom(el), near = rows.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a), lost = !botIn(was, at, rows, ways, maxX), x0 = lost ? Math.min(was, maxX) : was, y0 = lost ? near : at, acts = BOT_ACTS[BOT.hub], go = BOT.hub === "late" ? "run" : "walk";
@@ -160,7 +160,11 @@ index 9dc1d05..03bda77 100644
 +  const el = app.querySelector(".bot");
 +  if (!el) return;
 +  // Without its life, on a closed run or for who asked for less motion, it stands over the digits at the left, as the page drew it.
-+  if (el.classList.contains("still") || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return void (el.style.transform = `translate(4px, ${botRoom(el).rows[0]}px)`);
++  if (el.classList.contains("still") || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) {
++    // A run that closes while it lives: the act that was to come is dropped with its timer, or it would go on as before.
++    clearTimeout(BOT.timer); BOT.hub = "";
++    return void (el.style.transform = `translate(4px, ${botRoom(el).rows[0]}px)`);
++  }
 +  const hub = /\bb-(\w+)/.exec(el.className)[1];
 +  // The same state: it goes on, unless the stub's layout changed under it and where it is or goes is no place of its room any more.
 +  // On its way from strip to strip, that takes the way beside the digits it is on.

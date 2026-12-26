@@ -219,6 +219,14 @@ test("it does nothing behind another tab, for who asked for less motion, or once
   for (const d of [await draw(state(ITEMS), hubIs("waiting"), { room, calm: true }), await draw(state(ITEMS, { closed: true }), null, { room })]) {
     assert.strictEqual(d.timers.length, 0); assert.strictEqual(d.bot.style.transform, "translate(4px, -6px)", "over the digits, not on them"); assert.strictEqual(d.bot.ways.length, 0);
   }
+  // A run that closes while it lives, as a hub in the sandbox repo showed: the redraw draws it still, and the act that was to come never does.
+  const live = await draw(state(ITEMS), hubIs("waiting"), { room });
+  assert.strictEqual(live.timers.length, 1);
+  live.bot.className = "bot b-done a-cheer still"; live.run("botShow()");
+  assert.deepStrictEqual([live.bot.style.transform, live.run("BOT.hub")], ["translate(4px, -6px)", ""]);
+  assert.match(page(CANARY), /clearTimeout\(BOT\.timer\); BOT\.hub = "";\n    return void/, "its timer is dropped");
+  live.timers.pop().f(); // and a timer that fires all the same changes nothing
+  assert.deepStrictEqual([live.bot.className, live.timers.length], ["bot b-done a-cheer still", 0]);
 });
 
 test("its movements only move, turn or fade a part, and none runs for who asked for less motion", () => {

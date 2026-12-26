@@ -1873,7 +1873,7 @@ const botIn = (x, y, rows, ways, maxX) => rows.includes(y) ? x <= maxX || ways.i
 function botTick() {
   clearTimeout(BOT.timer);
   const el = app.querySelector(".bot");
-  if (!el || document.hidden) { BOT.hub = ""; return; } // botShow starts it again
+  if (!el || document.hidden || el.classList.contains("still")) { BOT.hub = ""; return; } // botShow starts it again
   const now = performance.now(), k = BOT.dur ? Math.min(1, (now - BOT.t0) / BOT.dur) : 1, was = Math.round(BOT.x0 + (BOT.x - BOT.x0) * k), at = Math.round(BOT.y0 + (BOT.y - BOT.y0) * k);
   // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it.
   const { rows, ways, maxX } = botRoom(el), near = rows.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a), lost = !botIn(was, at, rows, ways, maxX), x0 = lost ? Math.min(was, maxX) : was, y0 = lost ? near : at, acts = BOT_ACTS[BOT.hub], go = BOT.hub === "late" ? "run" : "walk";
@@ -1899,7 +1899,11 @@ function botShow() {
   const el = app.querySelector(".bot");
   if (!el) return;
   // Without its life, on a closed run or for who asked for less motion, it stands over the digits at the left, as the page drew it.
-  if (el.classList.contains("still") || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return void (el.style.transform = `translate(4px, ${botRoom(el).rows[0]}px)`);
+  if (el.classList.contains("still") || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // A run that closes while it lives: the act that was to come is dropped with its timer, or it would go on as before.
+    clearTimeout(BOT.timer); BOT.hub = "";
+    return void (el.style.transform = `translate(4px, ${botRoom(el).rows[0]}px)`);
+  }
   const hub = /\bb-(\w+)/.exec(el.className)[1];
   // The same state: it goes on, unless the stub's layout changed under it and where it is or goes is no place of its room any more.
   // On its way from strip to strip, that takes the way beside the digits it is on.
