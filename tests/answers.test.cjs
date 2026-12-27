@@ -74,7 +74,7 @@ const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", 
 async function openPage(h, file, search = "", edit = x => x) {
   let busy = 0;
   const track = p => { const done = () => { busy--; }; busy++; p.then(done, done); return p; }, settle = async () => { for (let calm = 0; calm < 3; calm = busy ? 0 : calm + 1) await sleep(20); };
-  const on = {}, ticks = [], el = () => { const kids = {}; return { innerHTML: "", textContent: "", querySelector: q => q === "textarea" || q[0] === "." ? null : kids[q] ||= el(), querySelectorAll: () => [], contains: () => false, append() {}, after() {}, close() {}, showModal() {} }; };
+  const on = {}, ticks = [], el = () => { const kids = {}; return { innerHTML: "", textContent: "", querySelector: q => q === "textarea" || q[0] === "." ? null : kids[q] ||= el(), querySelectorAll: () => [], contains: () => false, append() {}, after() {}, close() {}, showModal() {}, show() {}, focus() {} }; };
   const parts = { app: el(), reviewDock: el(), composer: el() }, listen = (type, fn) => (on[type] ||= []).push(fn);
   parts.app.querySelector = () => null;
   const ctx = { console, performance, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), fetch: (...a) => track(wholeFetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };

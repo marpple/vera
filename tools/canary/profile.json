@@ -1,4 +1,4 @@
 {
   "version": "0.1.18",
-  "features": ["doc-page"]
+  "features": ["doc-page", "walk-focus"]
 }

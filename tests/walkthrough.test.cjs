@@ -523,9 +523,13 @@ test("a kept note counts once: one on the walkthrough file in the last round onl
   const html = await render(walk(d => { d.review = [
     { round: 1, verdict: "PASS", head: "aaa1111", findings: [note("The note stands one line early", "(hub)/walkthroughs/S9-w1.js"), note("Name it better — it reads as a count"), note("Only once")] },
     { round: 2, verdict: "PASS", head: "abc1234", findings: [note("The title says too much", "/tmp/hub/walkthroughs/S9-w1.js"), note("Name it better — said again")] }]; }), { diff: DIFF, state: EN });
-  assert.ok(sectionOf(html, 1).includes("3 review notes did not block"), "one of round 1 and the two of round 2");
-  assert.ok(sectionOf(html, 5).includes("Round 2 passed<small>2 findings · 0 handled · 2 kept for later</small>"));
-  assert.ok(sectionOf(html, 5).includes("Round 1 passed · 3 findings · 0 handled · 1 kept for later · 2 left out of the count"), "each finding is in one part of the count");
+  // The preview's experiment walk-focus tells the kept note on the walkthrough file apart from the two on the code, and calls those
+  // set aside: this case runs on both pages (walkthrough-canary.test.cjs), and counts as the page under test does.
+  const apart = page.includes("docNoteH"), [first, last, before] = apart ? ["2 review notes did not block", "1 set aside · 1 about this page", "1 set aside"] : ["3 review notes did not block", "2 kept for later", "1 kept for later"];
+  assert.ok(sectionOf(html, 1).includes(first), "one of round 1 and the two of round 2");
+  if (apart) assert.ok(sectionOf(html, 1).includes("The reviewer found 1 place where this walkthrough's own text is not exact."), "the one on the walkthrough file, in a line of its own");
+  assert.ok(sectionOf(html, 5).includes(`Round 2 passed<small>2 findings · 0 handled · ${last}</small>`));
+  assert.ok(sectionOf(html, 5).includes(`Round 1 passed · 3 findings · 0 handled · ${before} · 2 left out of the count`), "each finding is in one part of the count");
   assert.match(sectionOf(html, 5), /old page<\/small>[\s\S]*?A note on the walkthrough of an earlier round[\s\S]*?raised again<\/small>[\s\S]*?A later round raises the same note/);
   // Whatever became of the note in the later round, it is that round's: handled there, or raised to one that blocks.
   const later = async second => sectionOf(await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [note("Name it better")] }, { round: 2, verdict: second.fix ? "PASS" : "CHANGES", head: "abc1234", findings: [second] }]; }), { diff: DIFF, state: EN }), 1);
