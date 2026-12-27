@@ -1403,7 +1403,7 @@ function updateResult(how, id) {
   if (!marked(id, "done.json")) fail("not closed: the answer could not be moved");
   console.log(`closed ${id}`);
 }
-// One launch the hub makes by itself, after a launched session whose shell ended at once (references/update.md, "A shell that died"):
+// One launch the hub makes by itself, after a launched session whose process ended at once and left the shell at its prompt (references/update.md, "A shell that died"):
 // AUTO_RELAUNCHES for a request, whatever else happens to it. The hub says which terminal it read as dead. The sync allows the launch
 // only where it can check the rest itself, and says no in every doubt: a no costs a question to the developer, a wrong yes a second hub.
 const AUTO_RELAUNCHES = 1, RELAUNCH_AFTER_MS = 120000;
