@@ -311,7 +311,7 @@ test("a press opens what an update does, and only its button sends the answer, o
   const p = await page(state(), liveWith());
   await p.press("open");
   assert.deepStrictEqual(mark(p.mount.innerHTML).slice(0, 2), ["up-b", "true"], "open, and not coming down a second time");
-  assert.match(p.mount.innerHTML, new RegExp(`<div class="up-note" id="up-note" role="group" aria-label="Version ${NEWER.replaceAll(".", "\\.")} is out"><b>Version ${NEWER.replaceAll(".", "\\.")} is out</b><p>The hub finishes the step it is on, updates, and goes on in a new session\\. The workers keep running\\.</p><button type="button" class="up-go" data-up="go">Update now</button></div>$`));
+  assert.match(p.mount.innerHTML, new RegExp(`<div class="up-note" id="up-note" role="group" aria-label="Version ${NEWER.replaceAll(".", "\\.")} is out"><b>Version ${NEWER.replaceAll(".", "\\.")} is out</b><ol class="up-steps"><li class="todo">Request<span class="sr"> \\(to come\\)</span></li><li class="todo">Install<span class="sr"> \\(to come\\)</span></li><li class="todo">New session<span class="sr"> \\(to come\\)</span></li></ol><p>The hub finishes the step it is on, updates, and goes on in a new session\\. The workers keep running\\.</p><button type="button" class="up-go" data-up="go">Update now</button></div>$`));
   assert.deepStrictEqual(p.posts, [], "opening it asks for nothing");
   await p.elsewhere();
   assert.doesNotMatch(p.mount.innerHTML, /class="up-note"/, "a press elsewhere closes it");
@@ -330,7 +330,8 @@ test("a press opens what an update does, and only its button sends the answer, o
   assert.deepStrictEqual(p.posts, [{ url: "http://127.0.0.1:4567/answer", method: "POST", body: { token: "a".repeat(32), kind: "update", ref: NEWER } }], "an answer, and no command");
   assert.deepStrictEqual(mark(p.mount.innerHTML), ["up-b asked", "true", "Update requested", NEWER]);
   assert.strictEqual(p.focused.at(-1), "true", "the keyboard is on the mark again, whose button is gone");
-  assert.match(p.mount.innerHTML, /<div class="said">The hub was asked to update\. It finishes the step it is on first, then opens a new session\.<\/div><\/div>$/);
+  // What was asked is the note's head now, the first step is done, and no box repeats the words under it.
+  assert.match(p.mount.innerHTML, new RegExp(`<b>Update to ${NEWER.replaceAll(".", "\\.")} requested</b><ol class="up-steps"><li class="done">✓ Request<span class="sr"> \\(done\\)</span></li><li class="now" aria-current="step">Install<span class="sr"> \\(in progress\\)</span></li><li class="todo">New session<span class="sr"> \\(to come\\)</span></li></ol><p>The hub finishes the step it is on first, then installs and opens a new session\\.</p></div>$`));
   assert.doesNotMatch(p.mount.innerHTML, /data-up="go"/, "no second request");
   // The sync lists the answer, then the hub marks it and updates: the mark goes on saying so.
   await p.cycle(liveWith({ answers: [{ id: "x", at: 1, kind: "update", ref: NEWER }] }));
@@ -339,7 +340,7 @@ test("a press opens what an update does, and only its button sends the answer, o
   const ko = await page(state({ lang: "ko" }), liveWith({ answers: [{ id: "x", at: 1, kind: "update", ref: NEWER, late: true }] }));
   await ko.press("open");
   assert.deepStrictEqual(mark(ko.mount.innerHTML), ["up-b asked", "true", "업데이트 요청됨", NEWER], "an answer from another tab shows here too");
-  assert.match(ko.mount.innerHTML, /<b>[\d.]+ 버전이 나왔습니다<\/b><p>허브가 진행 중인 단계를 마친 뒤 업데이트하고, 새 세션에서 이어 갑니다\. 작업자는 그대로 실행됩니다\.<\/p><div class="said">저장했지만 허브에 아직 알리지 못했습니다\./, "and says when the hub could not be told yet");
+  assert.match(ko.mount.innerHTML, /<b>[\d.]+ 업데이트를 요청했습니다<\/b><ol class="up-steps">.*<\/ol><p>허브가 진행 중인 단계를 먼저 마친 뒤 설치하고 새 세션을 엽니다\.<\/p><div class="said">저장했지만 허브에 아직 알리지 못했습니다\./, "and says when the hub could not be told yet");
 });
 
 test("the note says why an update could not be asked for, and sends the developer to the chat without a sync that takes answers", async () => {
@@ -405,12 +406,12 @@ test("the notice's labels are in both locales, and its motion stops for who aske
   const html = preview("templates", "dashboard.html");
   for (const k of ["upNew", "upAsked", "upHead", "upBody", "upGo", "upAskedNote", "upChat", "upGone"]) assert.strictEqual(html.split(` ${k}:`).length - 1, 2, `${k} in ko and en`);
   assert.match(html, /\.up-b i::after \{[^}]*animation: wn-ping 2\.4s var\(--ease\) infinite; \}/, "the mark of a version that waits moves");
-  assert.match(html, /\.up-b\.asked i::after \{ content: none; \}/, "and rests once the update is asked for");
+  assert.match(html, /\.up-b\.asked i::after, \.up-b\.go i::after, \.up-b\.warn i::after, \.up-b\.fail i::after \{ content: none; \}/, "and rests once the update is asked for, in every state after that");
   const [, less] = html.match(/@media \(prefers-reduced-motion: reduce\) \{ ([^{]*) \{ animation: none !important; \}/);
   assert.ok(less.split(", ").includes(".up-b i::after"), less);
   const [, some] = html.match(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}\n/);
   assert.match(some, /\.up-b\.in \{ animation: m-drop /, "the mark comes down only for who did not ask for less motion");
-  assert.match(html, /@media \(max-width: 460px\) \{ \.up-b \.w \{ display: none; \} \}/, "a narrow header keeps the version and drops the word");
+  assert.match(html, /@media \(max-width: 460px\) \{ \.up-b \.w \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \} \}/, "a narrow header keeps the version and takes the word from the eye, not from the button's name");
 });
 
 test("the instructions say in which order the hub acts on an update answer", () => {
@@ -508,7 +509,7 @@ test("a stalled move and an old tab never offer another install", async () => {
   for (const lang of ["en", "ko"]) {
     const p = await page(state({ lang }), liveWith({ update: { version: NEWER, installedAt: Date.now() - 121000 } }));
     await p.press("open");
-    assert.match(p.mount.innerHTML, lang === "ko" ? /인수 미확인/ : /Takeover unconfirmed/);
+    assert.match(p.mount.innerHTML, lang === "ko" ? /새 세션 확인 필요/ : /Check the new session/);
     assert.match(p.mount.innerHTML, /\/hooks/);
     assert.doesNotMatch(p.mount.innerHTML, /data-up="go"/);
     await p.cycle(liveWith({ syncVersion: NEWER, update: undefined }));
@@ -528,7 +529,7 @@ test("a page of the new copy offers no update to its own version while the old s
     assert.deepStrictEqual(p.posts, [], "and it sends no request for it");
     // A pending move still shows on it, and a version newer than the page still asks.
     await p.cycle(liveWith({ update: { version: NEWER, installedAt: Date.now() } }));
-    assert.match(p.mount.innerHTML, lang === "ko" ? /인수 대기/ : /Awaiting takeover/);
+    assert.match(p.mount.innerHTML, lang === "ko" ? /<span class="w">이동 중<\/span>/ : /<span class="w">Moving<\/span>/);
     await p.cycle(liveWith({ update: { version: NEXT } }));
     assert.strictEqual(mark(p.mount.innerHTML)[3], NEXT);
     // The old sync of a copy that names its version: for the moment it runs on, the reloaded page asks for nothing.
@@ -538,7 +539,7 @@ test("a page of the new copy offers no update to its own version while the old s
     assert.strictEqual(q.mount.innerHTML, "");
     // The move the page showed is confirmed: its mark goes at once, and does not turn into an install button for two minutes.
     await q.cycle(liveWith({ syncVersion: NEWER, update: { version: NEWER, installedAt: Date.now() } }));
-    assert.match(q.mount.innerHTML, lang === "ko" ? /인수 대기/ : /Awaiting takeover/);
+    assert.match(q.mount.innerHTML, lang === "ko" ? /<span class="w">이동 중<\/span>/ : /<span class="w">Moving<\/span>/);
     await q.cycle(liveWith({ syncVersion: NEWER, update: undefined }));
     assert.strictEqual(q.mount.innerHTML, "");
   }
@@ -558,7 +559,7 @@ test("a move the developer gave up is closed by its own command, and on the Clau
   for (const lang of ["en", "ko"]) {
     const p = await page(state({ lang, runtime: "claude-app" }), liveWith({ update: { version: NEWER, installedAt: Date.now() - 3600000 } }));
     await p.press("open");
-    assert.match(p.mount.innerHTML, lang === "ko" ? /인수 대기/ : /Awaiting takeover/, "hours of waiting for the developer are no fault");
+    assert.match(p.mount.innerHTML, lang === "ko" ? /이동 대기/ : /Waiting to move/, "hours of waiting for the developer are no fault");
     assert.match(p.mount.innerHTML, lang === "ko" ? /허브 대화에서 허브를 옮기라고/ : /once you tell it to in its chat/);
     assert.doesNotMatch(p.mount.innerHTML, /\/hooks|data-up="go"/);
   }
