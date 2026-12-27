@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Checks a walkthrough data file against the worker's committed head, before anyone shows it to the developer.
    Usage: node <hub>/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>
-   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok". Exit 2: the check could not run (wrong arguments, or the
+   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok", and under it at most one line "note: ..." about the
+   writing, which is no problem of the file. Exit 2: the check could not run (wrong arguments, or the
    data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
    about how it was run, not about the walkthrough. It never changes the worktree.
    On "ok" it also writes <id>-w<n>.diff.js beside the data file: the per-file diff and the lines of the code guide the page shows,
@@ -221,11 +222,21 @@ const nameOf = w => { const t = Object.hasOwn(terms, w) ? terms[w] : null, n = i
 // The page draws a name as it stands, backticks too, so the name counts in full where it is added.
 const full = t => [...String(t ?? "").normalize("NFC")].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
 const nameWide = t => [...t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(NAMED)].reduce((n, [w]) => n + (specIds.has(w) ? 0 : full(nameOf(w))), 0);
+// The template asks for one register, and in Korean for the formal polite style, whose sentences end in "-mnida". A sentence that ends in
+// "-da" is in the plain form unless "-mni" stands before it: PLAIN reads the letters apart (NFD), where the polite ending is the closing
+// "b" of a syllable (U+11B8), then "ni", then "da". So "anida" is plain and "animnida" is not. A quoted line or a name can end so too, and a
+// script cannot tell them from a sentence: such a text is named in a note under "ok", and is no problem. A label is no sentence, and what
+// stands in backticks is left out, as in the width. A sentence ends at a stop, also one that a quote or a bracket closes, and at a line
+// break; what closes it is passed over, and so is a bracket at its end ("... (D4).").
+const PLAIN = /(?<!\u11B8\u1102\u1175)\u1103\u1161$/, CLOSES = /[\s.?!"'\u2019\u201D\u2026)\]\u300D\u300F:;,]/, plain = [];
+const open = s => { let e = s.length; while (e && CLOSES.test(s[e - 1])) e--; return s.slice(0, e); };
+const plainEnd = t => t.normalize("NFC").replace(/`[^`]*`/g, "x").split(/(?<=[.?!]["'\u2019\u201D)\]\u300D\u300F]{0,3})\s+|\n+/).some(s => { const e = open(s); return [e, open(e.replace(/[(\[][^()\[\]]*$/, ""))].some(x => PLAIN.test(x.normalize("NFD"))); });
 // bare: a text into which the page writes no name.
 const fit = (max, where, t, bare) => {
   if (typeof t !== "string") return;
   const named = bare ? 0 : nameWide(t), w = wide(t) + named;
-  if (w > max) problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
+  if (w <= max) { if (max > 50 && plainEnd(t)) plain.push(where); return; } // a text over its number is a problem, and no note is printed beside one
+  problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
 };
 const each = (xs, where, f) => arr(xs).forEach((x, i) => { if (isObj(x)) f(x, `${where}[${i}]`); });
 fit(80, "title", D.title);
@@ -287,3 +298,4 @@ try {
   fs.renameSync(`${out}.${process.pid}.tmp`, out);
 } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
 console.log("ok");
+if (plain.length) console.log(`note: ${plain.length} text${plain.length > 1 ? "s hold" : " holds"} a Korean sentence that ends in the plain form ("-da"), where the template asks for the formal polite one ("-mnida"): ${plain.slice(0, 8).join("; ")}${plain.length > 8 ? `; and ${plain.length - 8} more` : ""}. Write each again in the polite form, unless it ends in words it quotes.`);

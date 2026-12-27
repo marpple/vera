@@ -156,6 +156,38 @@ test("walkcheck takes each text at its number and names the field, its width and
   assert.equal(check(d => { d.title = text(81); d.files[0].role = text(51); }).out.trim().split("\n").length, 2);
 });
 
+test("walkcheck names a Korean sentence that ends in the plain form in a note under ok, and passes the file", () => {
+  const NOTE = (n, where) => `ok\nnote: ${n} a Korean sentence that ends in the plain form ("-da"), where the template asks for the formal polite one ("-mnida"): ${where}. Write each again in the polite form, unless it ends in words it quotes.\n`;
+  // A walkthrough in Korean with every sentence in the formal polite style.
+  const ko = change => check(d => {
+    Object.assign(d, { title: "합계에 1을 더합니다" }); Object.assign(d.purpose, { why: "합계가 하나 모자랐습니다.", after: "합계가 맞습니다." });
+    d.terms.D4 = { name: "반올림 규칙", means: "합계를 반올림하지 않습니다." }; d.flow[0].title = "1을 더합니다";
+    Object.assign(d.guide[0], { title: "합계를 봅니다", text: "D4를 따릅니다." }); d.guide[0].parts[0].notes[0].text = "1을 더합니다."; change?.(d);
+  });
+  assert.equal(ko().out, "ok\n", "the polite form has no note");
+  const diff = path.join(fixture().walks, "S9-w1.diff.js"); fs.rmSync(diff, { force: true });
+  const one = ko(d => { d.title = "합계에 1을 더한다"; });
+  assert.deepEqual([one.code, one.out, fs.existsSync(diff)], [0, NOTE("1 text holds", "title"), true], "a note is no problem: exit 0, and the diff file is written");
+  assert.equal(ko(d => { d.title = "합계에 1을 더한다"; d.flow[0].title = "1을 더했다."; }).out, NOTE("2 texts hold", "title; flow[0].title"));
+  // Where a sentence ends: before what closes it, and inside a text too.
+  for (const t of ["먼저 1을 더한다. 그 뒤 저장합니다.", "1을 더한다)", "문구는 \"저장했다\"", "1을 더한다…", "1을 더한다\n저장합니다", "1을 더한다".normalize("NFD"),
+    "저장하는 방식이 아니다.", "\"저장한다.\" 그 뒤 끝냅니다.", "(저장한다.) 그 뒤 끝냅니다.", "값을 더한다(D4).", "값을 더한다 [D4]"])
+    assert.equal(ko(d => { d.purpose.why = t; }).out, NOTE("1 text holds", "purpose.why"), JSON.stringify(t));
+  for (const t of ["1을 더합니다.)", "1을 더합니까?", "1을 더하십시오.", "문구는 `저장했다`", "기록 `1을 더한다. 끝`을 남깁니다.", "It adds one to the sum.", "1을 더함", "합계마다 1을 더합니다", "저장하는 방식이 아닙니다.", "값을 더합니다(D4).", "\"저장합니다.\" 그 뒤 끝냅니다."])
+    assert.equal(ko(d => { d.purpose.why = t; }).out, "ok\n", JSON.stringify(t));
+  // A label, a name and a role are no sentences.
+  assert.equal(ko(d => { d.purpose.spec[0].title = "하나를 더한다"; d.terms.D4.name = "람다"; d.map.nodes[0].label = "더한다"; d.files[0].role = "합계를 더한다"; d.edges = [{ name: "넘친다", steps: [{ title: "오류를 냅니다", file: "app.js", line: 2 }] }]; }).out, "ok\n");
+  // Every other text the width is measured of is read, and a long list is cut after eight.
+  const many = ko(d => { d.followups = Array.from({ length: 11 }, (x, i) => `${i}번을 나중에 고친다`); d.risks = [{ area: "money", guard: "상한이 막는다" }]; }).out;
+  assert.equal(many, NOTE("12 texts hold", "risks[0].guard; " + Array.from({ length: 7 }, (x, i) => `followups[${i}]`).join("; ") + "; and 4 more"));
+  // With a problem in the file the output is the problems, as before.
+  const bad = ko(d => { d.title = "합계에 1을 더한다"; delete d.files; });
+  assert.equal(bad.code, 1); assert.ok(!bad.out.includes("note:") && !bad.out.includes("ok"), bad.out);
+  // The worker and the hub are told what the line is.
+  assert.match(read("references/worker-spec.md"), /until it prints `ok`\. A line starting `note:` under `ok` names sentences to write again as it says: do so, and run it again\./);
+  assert.match(read("references/walkthrough.md"), /\n- Under `ok`, walkcheck may print one line starting `note:`\.[^\n]*it is no problem of the file: send the texts it names as `FIX-DOC`, unless each ends in words it quotes\.\n/);
+});
+
 test("a code that terms explains counts with its name, as the page draws it, and the line says how much of the width the names are", () => {
   // D4 is "the rounding rule", 17 wide: the page writes it before the code.
   const role = (text, change) => check(d => { change?.(d); d.files[0].role = text; }).out, a = n => "a".repeat(n);
