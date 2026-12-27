@@ -39,38 +39,48 @@ const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r =>
 
 // The page in a window that holds what it writes: its sections, its dock and the form of an answer. chapters: the ones read before.
 // level: the autonomy level the sync answers with, or null where no sync runs and the page has no dock. diff: the round's diff file.
-async function open(data, { lang = "en", page = PAGE, chapters = [], level = "low", diff = DIFF } = {}) {
+// ready, mail: whether the sync offers the approval, and what it says still waits for the hub. tops: where the head of each section stands in the window.
+async function open(data, { lang = "en", page = PAGE, chapters = [], level = "low", diff = DIFF, ready = true, mail = [], tops = null } = {}) {
   const on = {}, win = {}, sent = [], scrolled = [], listen = (type, fn) => (on[type] ||= []).push(fn), kept = { "vera-read-/hub/walkthrough.html#S9-w1": JSON.stringify(chapters) };
   const has = (html, q) => {
     const m = /^(?:\[([\w-]+)(?:=(\w+))?\]|#(\w+)|\.(\w+)|(\w+))$/.exec(q);
     assert.ok(m, `a selector this stand-in knows: ${q}`);
     return m[1] ? html.includes(m[2] ? ` ${m[1]}="${m[2]}"` : ` ${m[1]}`) : m[3] ? html.includes(` id="${m[3]}"`) : m[4] ? new RegExp(`class="[^"]*\\b${m[4]}\\b`).test(html) : html.includes("<" + m[5]);
   };
-  const part = () => ({ textContent: null, hidden: false, value: "", classList: { add() {}, remove() {} }, setAttribute() {}, focus() {}, reportValidity() {} });
+  let focused = null, gate = null;
+  const part = () => { const p = { textContent: null, hidden: false, value: "", attrs: {}, classList: { add() {}, remove() {} }, setAttribute: (k, v) => { p.attrs[k] = v; }, focus() { focused = p; }, reportValidity() {}, requestSubmit: () => p.onsubmit({ preventDefault() {} }) }; return p; };
+  // modal: how the page opened the box, with showModal (Stable's dialog) or with show (the sheet, which leaves the page in reach).
   const box = () => { let html = "", parts = {}; const b = { open: false, className: "", classList: { add() {}, remove() {} }, append() {}, after() {}, contains: () => false, querySelectorAll: () => [], scrollIntoView() {},
-    querySelector: q => has(html, q) ? parts[q] ||= part() : null, showModal() { b.open = true; }, close() { b.open = false; } };
+    querySelector: q => has(html, q) ? parts[q] ||= part() : null, attrs: {}, setAttribute: (k, v) => { b.attrs[k] = v; }, showModal() { b.open = b.modal = true; }, show() { b.open = true; b.modal = false; }, close() { const was = b.open; b.open = false; if (was) b.onclose?.(); } };
     Object.defineProperty(b, "innerHTML", { get: () => html, set: v => { html = v; parts = {}; } }); return b; };
   const app = box(), dock = box(), composer = box(), secs = {};
   app.querySelector = () => null;
   const item = { id: "S9", title: "Sum", status: "walk", phases: 4, base: "main", walkthrough: "S9-w1", reviewedDiff: "aa", head: "abc1234", pr: 7 };
   const files = { "state.js": ["HUB_STATE", { v: 2, title: "F", repo: "o/r", lang, autonomy: "low", lanes: [{ name: "L", countsAsPr: true, items: [item] }], workers: [], decisions: [], log: [] }],
     "walkthroughs/S9-w1.js": ["HUB_WALK", data], "walkthroughs/S9-w1.diff.js": ["HUB_DIFF", diff], "live.js": ["HUB_LIVE", { ...(level ? { walk: { port: 1, token: "t" } } : {}), answers: [], prs: {} }] };
-  const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: listen,
-    getElementById: k => ({ app, reviewDock: dock, composer })[k] || (/^((s|b|ch)\d+|risks)$/.test(k) ? secs[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView() { scrolled.push(k); } } : null),
+  const document = { title: "", activeElement: null, documentElement: { style: {}, scrollHeight: 9000 }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: listen,
+    getElementById: k => ({ app, reviewDock: dock, composer })[k] || (/^((s|b|ch)\d+|risks)$/.test(k) ? secs[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView() { scrolled.push(k); }, ...(tops && /^s\d$/.test(k) ? { getBoundingClientRect: () => ({ top: tops[k.slice(1) - 1] }) } : {}) } : null),
     head: { appendChild(s) { const [name, v] = files[s.src.split("?")[0]] || []; queueMicrotask(() => { if (!v) return s.onerror?.(); ctx[name] = structuredClone(v); s.onload(); }); } } };
   const fetch = async (url, o) => {
     const b = JSON.parse(o.body), what = b.action || b.kind;
     if (what !== "read") sent.push(b);
-    return { ok: true, status: what !== "read" && url.endsWith("/answer") ? 201 : 200, json: async () => what === "read" ? { mail: [], ready: true, canOpen: true, level } : {} };
+    if (what !== "read" && gate) await gate;
+    return { ok: true, status: what !== "read" && url.endsWith("/answer") ? 201 : 200, json: async () => what === "read" ? { mail, ready, canOpen: true, level } : {} };
   };
   const ctx = { console: { ...console, error() {} }, performance, fetch, AbortSignal, URLSearchParams, queueMicrotask, CSS: { escape: x => x }, navigator: { platform: "" }, location: { search: "?w=S9-w1", pathname: "/hub/walkthrough.html", hash: "" },
-    localStorage: { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = String(v); } }, addEventListener: (type, fn) => { win[type] = fn; }, setInterval() {}, setTimeout: () => 0, clearTimeout() {}, matchMedia: () => ({ matches: true }), document, close() {} };
+    localStorage: { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = String(v); } }, addEventListener: (type, fn) => { win[type] = fn; }, setInterval() {}, setTimeout: () => 0, clearTimeout() {}, matchMedia: () => ({ matches: true }), document, close() {}, ...(tops ? { scrollY: 0, innerHeight: 800 } : {}) };
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
   const press = async dataset => { for (const fn of on.click || []) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button" ? { dataset, closest: () => null } : null } }); await settle(); };
-  return { html: app.innerHTML, now: () => app.innerHTML, ctx, sent, composer, press, scrolled, section: n => secs["b" + n].innerHTML,
+  return { html: app.innerHTML, now: () => app.innerHTML, ctx, sent, composer, dock, press, scrolled, section: n => secs["b" + n].innerHTML, focused: () => focused,
+    // A key pressed while the focus is inside the sheet or outside it, and a click on one of the sheet's own buttons.
+    key: async (e, inside = true) => { composer.contains = () => inside; for (const fn of on.keydown || []) fn({ type: "keydown", isComposing: false, preventDefault() {}, ...e }); await settle(); },
+    pick: async dataset => { composer.onclick({ target: { closest: q => q === "button" ? { dataset } : null } }); await settle(); },
+    type: text => { const field = composer.querySelector("textarea"); field.value = text; field.oninput(); },
+    // The sync keeps its answer to what is sent from now on, until the function this returns is called.
+    hold: () => { let free; gate = new Promise(r => { free = r; }); return async () => { gate = null; free(); await settle(); }; },
     go: async hash => { scrolled.length = 0; ctx.location.hash = hash; win.hashchange(); await settle(); },
     // One of the dock's buttons, and the form it opens.
     ask: async action => { await press({ review: action }); assert.strictEqual(composer.open, true, "the form opened"); return composer.innerHTML; },
@@ -349,29 +359,30 @@ test("an edge case in the lanes is the card Stable draws, shown as one line besi
 });
 
 const SKIPPED = { en: { read: "You have read 1 of 2 chapters.", none: "You have read none of the 2 chapters.", first: '"Look first" holds 2 to check.' }, ko: { read: "해설 2장 중 1장을 읽었습니다.", none: "해설 2장을 아직 읽지 않았습니다.", first: "‘먼저 볼 것’에 확인할 것이 2건 있습니다." } };
-for (const lang of ["en", "ko"]) test(`${lang}: the approval's dialog says what was not read and what is still to check, and sends what Stable sends`, async () => {
-  const S = SKIPPED[lang], open2 = d => { d.unverified = ["Load with many users", "A full disk"]; };
+for (const lang of ["en", "ko"]) test(`${lang}: the approval's ticket says what was not read and what is still to check, each a way to its section, and sends what Stable sends`, async () => {
+  const S = SKIPPED[lang], open2 = d => { d.unverified = ["Load with many users", "A full disk"]; }, line = (...says) => `<p class="skipped">${says.map(([to, s]) => `<a href="#s${to}">${s}</a>`).join(" ")}</p>`;
   const page = await open(walk(open2), { lang, chapters: [0] }), form = await page.ask("proceed");
-  assert.match(form, new RegExp(`<p>[^<]+</p><p class="skipped">${S.read} ${S.first}</p><div role="alert">`), "one line under the question, before the buttons");
+  assert.ok(form.includes(`</ol>${line([4, S.read], [1, S.first])}<div role="alert">`), "under what the approval sets off, before the buttons: the guide, then the first section");
   await page.send();
   const stable = await open(walk(open2), { lang, page: STABLE, chapters: [0] });
   assert.ok(!(await stable.ask("proceed")).includes("skipped"));
   await stable.send();
   assert.equal(page.sent.length, 1);
   assert.deepEqual(page.sent, stable.sent, "the line holds nothing back and adds nothing to the answer");
-  assert.ok((await (await open(walk(open2), { lang, chapters: [0, 1] })).ask("proceed")).includes(`<p class="skipped">${S.first}</p>`), "every chapter read");
-  assert.ok((await (await open(walk(), { lang, chapters: [0] })).ask("proceed")).includes(`<p class="skipped">${S.read}</p>`), "nothing to check");
-  assert.ok((await (await open(walk(), { lang })).ask("proceed")).includes(`<p class="skipped">${S.none}</p>`), "no chapter read");
-  if (lang === "en") assert.ok((await (await open(walk(d => { d.guide.pop(); }))).ask("proceed")).includes('<p class="skipped">You have not read the chapter.</p>'), "the only one");
+  assert.ok((await (await open(walk(open2), { lang, chapters: [0, 1] })).ask("proceed")).includes(line([1, S.first])), "every chapter read");
+  assert.ok((await (await open(walk(), { lang, chapters: [0] })).ask("proceed")).includes(line([4, S.read])), "nothing to check");
+  assert.ok((await (await open(walk(), { lang })).ask("proceed")).includes(line([4, S.none])), "no chapter read");
+  if (lang === "en") assert.ok((await (await open(walk(d => { d.guide.pop(); }))).ask("proceed")).includes(line([4, "You have not read the chapter."])), "the only one");
   assert.ok(!(await (await open(walk(), { lang, chapters: [0, 1] })).ask("proceed")).includes("skipped"), "nothing skipped, nothing said");
-  assert.ok((await (await open(walk(), { lang, chapters: [0, 7] })).ask("proceed")).includes(`<p class="skipped">${S.read}</p>`), "a chapter an earlier round had and this one has not is not one that was read");
-  assert.ok((await (await open(walk(), { lang, chapters: ["0", null] })).ask("proceed")).includes(`<p class="skipped">${S.none}</p>`), "what is kept of the reading is counted as the guide counts it");
+  assert.ok((await (await open(walk(), { lang, chapters: [0, 7] })).ask("proceed")).includes(line([4, S.read])), "a chapter an earlier round had and this one has not is not one that was read");
+  assert.ok((await (await open(walk(), { lang, chapters: ["0", null] })).ask("proceed")).includes(line([4, S.none])), "what is kept of the reading is counted as the guide counts it");
   for (const other of ["merge", "change", "ask"]) assert.ok(!(await (await open(walk(open2), { lang })).ask(other)).includes("skipped"), `not on ${other}`);
 });
 
-test("an entry of the walkthrough that the page cannot read costs the dialog its line, and never the approval", async () => {
+test("an entry of the walkthrough that the page cannot read costs the ticket its line and the bar its count, and never the approval", async () => {
   for (const broken of [d => { d.guide.push(null); }, d => { d.tests.push(null); }, d => { delete d.guide; d.flow.push(null); }]) {
     const page = await open(walk(d => { d.unverified = ["Load with many users"]; broken(d); })), stable = await open(walk(d => { d.unverified = ["Load with many users"]; broken(d); }), { page: STABLE });
+    assert.ok(page.dock.innerHTML.includes('data-review="proceed"') && !page.dock.innerHTML.includes('class="rd"'), "the bar keeps its buttons without the count");
     assert.ok(!(await page.ask("proceed")).includes("skipped"), "no line");
     await page.send();
     await stable.ask("proceed");
@@ -381,10 +392,300 @@ test("an entry of the walkthrough that the page cannot read costs the dialog its
   }
 });
 
+// The bar at the foot of the window and the sheet that takes an answer.
+const SHEET = {
+  en: { ask: "Ask", change: "Request changes", proceed: "Approve · open the PR", whole: "The whole PR", send: "Send to hub", wait: "Awaiting hub", reply: "Reply", aimL: "About", read: "Guide 1/2 read", first: "2 to check",
+    hold: "Until it comes, the approval is not offered.", over: "Too long with the place before the words. Shorten them, or choose the whole PR.", name: "Flow",
+    after: { ask: "The hub writes its answer under Q&A.", change: "The hub hands it to the worker. When the code changes, a new round of the walkthrough follows." },
+    ph: { ask: "What do you want to know?", change: "What should change, and how?" }, here: "In view · Flow", about: 'Section 3 of the walkthrough, "Flow"', facts: ["Round", "Reviewed commit", "Lines"],
+    confirm: ["Approve this round.", "The hub has the PR opened at once.", "The merge is asked separately."], merge: ["Approve merging this PR.", "The hub merges it at once, after its checks."] },
+  ko: { ask: "질문", change: "수정 요청", proceed: "승인 · PR 열기", whole: "이 PR 전체", send: "허브에 보내기", wait: "허브 답변 대기", reply: "답변", aimL: "대상", read: "해설 1/2장", first: "확인할 것 2건",
+    hold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’를 골라 주세요.", name: "흐름",
+    after: { ask: "허브가 답하면 ‘질의응답’에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
+    ph: { ask: "무엇이 궁금한지 적어 주세요.", change: "무엇을 어떻게 바꿔야 하는지 적어 주세요." }, here: "지금 보는 곳 · 흐름", about: "워크스루 3구역 ‘실행 흐름’", facts: ["회차", "검토한 커밋", "바뀐 줄"],
+    confirm: ["이 회차를 승인합니다.", "허브가 바로 PR 생성을 진행합니다.", "병합 승인은 따로 묻습니다."], merge: ["이 PR의 병합을 승인합니다.", "허브가 병합 전 확인을 거쳐 바로 병합합니다."] } };
+const WHOLE = { token: "t", round: "S9-w1", head: "abc1234", diff: "aa", level: "low" };
+const buttons = bar => [...bar.matchAll(/<button data-review="(\w+)">([^<]+)<\/button>/g)].map(m => [m[1], m[2]]);
+const field = page => page.composer.querySelector("textarea");
+
+for (const lang of ["en", "ko"]) test(`${lang}: the answers stand in a bar of their own, with how much of the guide was read and what is still to check, each a way to its section`, async () => {
+  const S = SHEET[lang], open2 = d => { d.unverified = ["Load with many users", "A full disk"]; };
+  const page = await open(walk(open2), { lang, chapters: [0] }), bar = page.dock.innerHTML;
+  assert.equal(page.dock.hidden, false);
+  assert.ok(bar.startsWith('<div class="strip"><div role="status"></div><div class="meter">'), "first what the hub says, which is nothing yet");
+  assert.ok(bar.includes(`<a class="rd" href="#s4">${S.read}</a><a class="rd" href="#s1">${S.first}</a></div><div class="commands">`), "the guide, then the first section");
+  assert.deepEqual(buttons(bar), [["ask", S.ask], ["change", S.change], ["proceed", S.proceed]]);
+  assert.ok(!/<button data-review="\w+">/.test(page.html), "the page's own ticket holds no second set of them");
+  assert.ok(!(await open(walk(), { lang, chapters: [0] })).dock.innerHTML.includes('href="#s1"'), "nothing to check, nothing counted");
+  // What may be answered is what the level and the sync allow, as on Stable's page.
+  assert.deepEqual(buttons((await open(walk(open2), { lang, level: "medium" })).dock.innerHTML).map(b => b[0]), ["ask", "change", "proceed"]);
+  assert.deepEqual(buttons((await open(walk(open2), { lang, level: "high" })).dock.innerHTML).map(b => b[0]), ["proceed"]);
+  assert.deepEqual(buttons((await open(walk(open2), { lang, ready: false })).dock.innerHTML).map(b => b[0]), ["ask", "change"]);
+  // A bar with nothing to press and nothing to say is not drawn, and neither is one where no sync runs.
+  assert.equal((await open(walk(open2), { lang, level: "high", ready: false })).dock.hidden, true);
+  assert.equal((await open(walk(open2), { lang, level: null })).dock.hidden, true);
+  // The hub's last answer to a request from this page is a way to the section that holds it.
+  const answered = await open(walk(d => { d.qa = [{ q: "Why two?", a: "One was short.", feedbackId: "f1" }]; }), { lang, level: "high", ready: false });
+  assert.equal(answered.dock.hidden, false);
+  assert.ok(answered.dock.innerHTML.includes(`<a href="#s6" title="One was short.">${S.reply} ↗</a>`));
+});
+
+for (const lang of ["en", "ko"]) test(`${lang}: what waits for the hub is one count in the bar that opens to the requests, and it stays open when the bar is drawn again`, async () => {
+  const S = SHEET[lang], mail = [{ id: "1", action: "ask", text: "Why two?" }, { id: "2", action: "change", file: "app.js", line: 2, text: "Name <it>" }];
+  const page = await open(walk(), { lang, ready: false, mail }), bar = page.dock.innerHTML;
+  assert.ok(bar.includes(`<details class="mail"><summary>${S.wait} 2</summary><div><p><b>${S.wait} · ${S.ask}</b> S9-w1<br>Why two?</p><p><b>${S.wait} · ${S.change}</b> app.js:2<br>Name &lt;it&gt;</p></div></details>`));
+  assert.deepEqual(buttons(bar).map(b => b[0]), ["ask", "change"], "the approval is not offered while a request waits");
+  assert.ok(!(await open(walk(), { lang })).dock.innerHTML.includes('class="mail"'), "nothing waits, no count");
+  page.dock.querySelector(".mail").open = true;
+  vm.runInContext("updateDock()", page.ctx);
+  assert.equal(page.dock.querySelector(".mail").open, true);
+});
+
+for (const lang of ["en", "ko"]) test(`${lang}: a question or a request is written in a sheet that leaves the page in reach, two tabs over one field, and sends what Stable sends`, async () => {
+  const S = SHEET[lang], page = await open(walk(), { lang }), form = await page.ask("ask");
+  assert.equal(page.composer.modal, false, "the page behind the sheet scrolls and takes clicks");
+  assert.equal(page.dock.inert, true, "the bar under the sheet takes none");
+  assert.equal(page.composer.attrs["aria-label"], S.ask);
+  assert.ok(form.includes(`<button type="button" data-kind="ask" aria-pressed="true">${S.ask}</button><button type="button" data-kind="change" aria-pressed="false">${S.change}</button></div><p class="after">${S.after.ask} ${S.hold}</p>`), "the tab says what is sent, and the line under it what follows");
+  assert.ok((await (await open(walk(), { lang, ready: false })).ask("ask")).includes(`<p class="after">${S.after.ask}</p>`), "where no approval is offered, a question holds none back");
+  assert.ok(form.includes(`<span>${S.aimL}</span><b>S9-w1 · ${S.whole}</b>`) && !form.includes("data-aim"), "where the sections cannot be measured, the form is about the whole pull request");
+  assert.ok(form.includes(`aria-describedby="room" placeholder="${S.ph.ask}" maxlength="2000"`) && form.includes('<span class="count" id="room">'), "the count is said with the field");
+  assert.ok(form.includes('<kbd>Esc</kbd></button><button class="go plane">') && form.includes(`</svg>${S.send}<kbd>`), "the way out and the one button that sends, each with its name and its key");
+  assert.equal(page.focused(), field(page), "the field has the focus");
+  assert.equal(page.composer.querySelector(".count").textContent, "0 / 2,000");
+  // The other tab: the same words go out as a request.
+  page.type("Why two?");
+  assert.equal(page.composer.querySelector(".count").textContent, "8 / 2,000");
+  await page.pick({ kind: "change" });
+  await page.pick({ kind: "ask" });
+  assert.equal(page.composer.querySelector(".after").textContent, S.after.ask + " " + S.hold);
+  await page.pick({ kind: "change" });
+  assert.deepEqual([page.composer.querySelector(".after").textContent, page.composer.attrs["aria-label"], field(page).attrs.placeholder, field(page).value], [S.after.change, S.change, S.ph.change, "Why two?"]);
+  await page.send();
+  assert.deepEqual(page.sent, [{ ...WHOLE, action: "change", label: `S9-w1 · ${S.whole}`, text: "Why two?" }]);
+  assert.deepEqual([page.composer.open, page.dock.inert], [false, false], "the sheet is gone, and the bar takes keys again");
+  const stable = await open(walk(), { lang, page: STABLE });
+  await stable.ask("change");
+  assert.equal(stable.composer.modal, true);
+  await stable.send("Why two?");
+  assert.deepEqual(page.sent, stable.sent, "no field more and none less");
+});
+
+test("the words of a form that was closed come back with the form of the same place, until they are sent", async () => {
+  const page = await open(walk());
+  await page.ask("ask");
+  page.type("Half a thou");
+  let inert;
+  const close = page.composer.close;
+  page.composer.close = () => { inert = page.dock.inert; close(); };
+  await page.key({ key: "Escape" }, false);
+  assert.equal(page.composer.open, false, "Escape closes the sheet, wherever the focus is");
+  assert.equal(inert, false, "the bar takes keys again before the sheet goes: the focus returns to the button that opened it");
+  await page.ask("change");
+  assert.equal(field(page).value, "Half a thou", "under either tab");
+  // The form of a line is about another place: it opens empty, names its place and offers no other.
+  const byLine = { file: 0, line: 2, label: "app.js:2" };
+  await page.press({ review: "change", t: JSON.stringify(byLine) });
+  assert.equal(field(page).value, "");
+  assert.ok(page.composer.innerHTML.includes("<b>app.js:2</b>") && !page.composer.innerHTML.includes("data-aim"));
+  await page.ask("ask");
+  assert.equal(field(page).value, "Half a thou", "a form that nothing was written in takes no words away");
+  await page.send();
+  assert.equal(page.sent[0].text, "Half a thou");
+  await page.ask("ask");
+  assert.equal(field(page).value, "", "what was sent is not offered again");
+});
+
+for (const lang of ["en", "ko"]) test(`${lang}: a form opened from the bar may be about the section in view, which then goes before the words and takes its room`, async () => {
+  const S = SHEET[lang], page = await open(walk(), { lang, tops: [-900, -400, 60, 700, 1100, 1500] }), form = await page.ask("ask"), room = 2000 - (S.about.length + 1);
+  assert.ok(form.includes(`<span>${S.aimL}</span><button type="button" data-aim="" aria-pressed="true">${S.whole}</button><button type="button" data-aim="2" aria-pressed="false">${S.here}</button></div>`), "the whole pull request, unless the developer says otherwise");
+  page.type("Why two?");
+  await page.pick({ aim: "2" });
+  assert.deepEqual([field(page).attrs.maxlength, page.composer.querySelector(".count").textContent, field(page).value], [room, `8 / ${room.toLocaleString("en")}`, "Why two?"]);
+  await page.send();
+  assert.deepEqual(page.sent, [{ ...WHOLE, action: "ask", label: `S9-w1 · ${S.whole}`, text: S.about + "\nWhy two?" }], "the place is the first line of the words: no field the sync does not know");
+  // The choice can be taken back.
+  await page.ask("change");
+  await page.pick({ aim: "2" });
+  await page.pick({ aim: "" });
+  assert.equal(field(page).attrs.maxlength, 2000);
+  await page.send("Name it");
+  assert.equal(page.sent[1].text, "Name it");
+  // Words that fill the room before the place is chosen: nothing goes out cut short, and the count says why.
+  await page.ask("ask");
+  page.type("x".repeat(2000));
+  await page.pick({ aim: "2" });
+  await page.send();
+  assert.deepEqual([page.sent.length, page.composer.open, page.composer.querySelector(".count").className, page.composer.querySelector("[role=alert]").textContent], [2, true, "count over", S.over]);
+  await page.pick({ aim: "" });
+  assert.equal(page.composer.querySelector("[role=alert]").textContent, "", "the sentence goes with its cause");
+  await page.send();
+  assert.deepEqual([page.sent.length, page.sent[2].text.length, page.composer.querySelector(".count").className], [3, 2000, "count"]);
+  // The top of the page is its first section, and the form of an approval offers no place.
+  assert.ok((await (await open(walk(), { lang, tops: [300, 900, 1500, 2100, 2700, 3300] })).ask("ask")).includes('data-aim="0"'));
+  assert.ok(!(await page.ask("proceed")).includes("data-aim"));
+});
+
+test("each place keeps its own words: two notes on one line, a note without a file and the bar never show one another's", async () => {
+  const round = d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [note("Name the export"), note("Name the constant"), { level: "non-blocking", what: "Say why" }] }]; };
+  const page = await open(walk(round)), [first, second, bare] = requests(sectionOf(page.html, 5)), button = t => page.press({ review: "change", t: JSON.stringify(t) });
+  assert.deepEqual([first.label, second.label, bare.label], ["app.js:1", "app.js:1", "S9-w1 · The whole PR"], "two notes with one label, and one with the bar's");
+  await button(first);
+  page.type("Fix the first, please");
+  await page.key({ key: "Escape" });
+  await button(second);
+  assert.equal(field(page).value, "Fix this review note now: Name the constant", "the second note opens with its own words");
+  page.type("And the second");
+  await page.key({ key: "Escape" });
+  await page.ask("ask");
+  assert.equal(field(page).value, "", "the bar's form has none of them");
+  page.type("Why two?");
+  await page.key({ key: "Escape" });
+  await button(bare);
+  assert.equal(field(page).value, "Fix this review note now: Say why", "a note without a file is not the bar");
+  // A form sent as it opened takes no other place's words with it.
+  await page.send();
+  await button(first);
+  assert.equal(field(page).value, "Fix the first, please");
+  await button(second);
+  assert.equal(field(page).value, "And the second");
+  await page.send();
+  await page.ask("change");
+  assert.equal(field(page).value, "Why two?", "words that were not sent are kept, whatever was sent since");
+  await button(second);
+  assert.equal(field(page).value, "Fix this review note now: Name the constant", "and the sent ones are gone: the note opens as it first did");
+  // Words taken out of a form are not kept as nothing.
+  await button(first);
+  page.type("");
+  await page.key({ key: "Escape" });
+  await button(first);
+  assert.equal(field(page).value, "Fix this review note now: Name the export");
+});
+
+for (const lang of ["en", "ko"]) test(`${lang}: the section chosen for the words comes back with them, also when another is in view by then`, async () => {
+  const S = SHEET[lang], tops = [-900, -400, 60, 700, 1100, 1500], page = await open(walk(), { lang, tops }), room = 2000 - (S.about.length + 1);
+  const choice = (name, on) => `<button type="button" data-aim="" aria-pressed="${!on}">${S.whole}</button><button type="button" data-aim="2" aria-pressed="${on}">${name}</button>`;
+  await page.ask("ask");
+  await page.pick({ aim: "2" });
+  page.type("Why two?");
+  await page.key({ key: "Escape" });
+  assert.ok((await page.ask("ask")).includes(choice(S.here, true) + "</div>"), "still in view, and still chosen");
+  assert.ok(page.composer.innerHTML.includes(`maxlength="${room}"`));
+  await page.key({ key: "Escape" });
+  tops.splice(0, 6, -2900, -2400, -1900, -1300, 60, 500); // the developer read on, to section 5
+  const form = await page.ask("change");
+  assert.ok(form.includes(choice(S.name, true) + "</div>") && !form.includes(S.here), "by its name alone, since it is no longer the one in view");
+  assert.equal(field(page).value, "Why two?");
+  await page.send();
+  assert.equal(page.sent[0].text, S.about + "\nWhy two?", "the words go out about the section they were written about");
+  assert.ok((await page.ask("ask")).includes('data-aim="4" aria-pressed="false"'), "once they are sent, the form offers the section in view again");
+  // The whole pull request, chosen again, is kept as well.
+  await page.pick({ aim: "4" });
+  page.type("And here?");
+  await page.pick({ aim: "" });
+  await page.key({ key: "Escape" });
+  assert.ok((await page.ask("ask")).includes('data-aim="" aria-pressed="true"'));
+  await page.send();
+  assert.equal(page.sent[1].text, "And here?");
+});
+
+test("while an answer is on its way no other form opens, so that its return closes no form but its own", async () => {
+  const page = await open(walk()), byLine = JSON.stringify({ file: 0, line: 2, label: "app.js:2" });
+  await page.ask("ask");
+  page.type("Why two?");
+  const free = page.hold(), sending = page.send(), first = page.composer.innerHTML;
+  await page.press({ review: "change", t: byLine });
+  assert.equal(page.composer.innerHTML, first, "the form that is being sent stays");
+  await free();
+  await sending;
+  assert.deepEqual([page.sent.length, page.composer.open], [1, false]);
+  await page.press({ review: "change", t: byLine });
+  assert.ok(page.composer.open && page.composer.innerHTML.includes("<b>app.js:2</b>"), "and the next one opens once the answer is in");
+  // A form closed while its words were on their way: they are gone from it once the sync took them, and its answer closes nothing.
+  page.type("Name it");
+  const free2 = page.hold(), sending2 = page.send();
+  await page.key({ key: "Escape" });
+  let closes = 0;
+  const close = page.composer.close;
+  page.composer.close = () => { closes++; close(); };
+  await free2();
+  await sending2;
+  assert.equal(closes, 0, "nothing is closed a second time");
+  await page.press({ review: "change", t: byLine });
+  assert.equal(field(page).value, "");
+});
+
+for (const lang of ["en", "ko"]) test(`${lang}: the approval is a ticket that names the round and its commit, and shows the sentences the approval carries`, async () => {
+  const S = SHEET[lang], page = await open(walk(), { lang, chapters: [0, 1] }), form = await page.ask("proceed"), told = f => [f.match(/<strong>([^<]+)<\/strong>/)[1], ...[...f.matchAll(/<(?:li|p)>([^<]+)<\/(?:li|p)>/g)].map(m => m[1])];
+  assert.equal(page.composer.modal, false);
+  assert.ok(form.startsWith(`<form class="tk"><div class="tks"><b>S9</b><dl><dt>${S.facts[0]}</dt><dd>1</dd><dt>${S.facts[1]}</dt><dd>abc1234</dd><dt>${S.facts[2]}</dt><dd>+1 −1</dd></dl></div><div class="tkb"><strong>`));
+  assert.deepEqual(told(form), S.confirm, "what is approved, then what follows, in its order");
+  assert.ok(form.includes("<ol><li>") && form.includes(`<kbd>Esc</kbd></button><button class="go">${S.proceed}<kbd>`), "the button says what it does");
+  assert.equal(page.focused(), page.composer.querySelector("[data-x]"), "the focus is on the way out");
+  assert.equal(page.composer.attrs["aria-label"], S.proceed);
+  await page.send();
+  assert.deepEqual(page.sent, [{ ...WHOLE, action: "proceed", text: S.confirm.join(" ") }], "what the ticket shows is what the approval carries");
+  // The merge names its pull request too, and what follows it is one sentence.
+  const merge = await (await open(walk(), { lang })).ask("merge");
+  assert.ok(merge.includes(`<dt>PR</dt><dd>#7</dd><dt>${S.facts[1]}</dt>`) && !merge.includes("<ol>"));
+  assert.deepEqual(told(merge), S.merge);
+  // A file that only lost lines, and one that says no number.
+  const lines = async files => (await (await open(walk(d => { d.files = files; }), { lang })).ask("proceed")).match(new RegExp(`<dt>${S.facts[2]}</dt><dd>([^<]*)</dd>`))[1];
+  assert.equal(await lines([{ path: "app.js", added: 3, removed: 0, role: "the sum" }, { path: "b.js", role: "new" }]), "+3");
+});
+
+test("the keys send only from inside the sheet, a question as an approval", async () => {
+  const page = await open(walk());
+  await page.ask("ask");
+  page.type("Why two?");
+  await page.key({ key: "Enter", metaKey: true }, false);
+  assert.equal(page.sent.length, 0, "the page behind the sheet is being read: a key pressed there sends nothing");
+  await page.key({ key: "Enter" });
+  assert.equal(page.sent.length, 0, "Enter alone is a new line");
+  await page.key({ key: "Enter", ctrlKey: true, isComposing: true });
+  assert.equal(page.sent.length, 0, "and the Enter that ends a composition sends nothing");
+  await page.key({ key: "Enter", ctrlKey: true });
+  assert.deepEqual(page.sent.map(s => [s.action, s.text]), [["ask", "Why two?"]]);
+  await page.ask("proceed");
+  await page.key({ key: "Enter", metaKey: true }, false);
+  assert.equal(page.sent.length, 1);
+  await page.key({ key: "Escape" }, false);
+  assert.deepEqual([page.composer.open, page.sent.length], [false, 1], "Escape approves nothing");
+  await page.ask("proceed");
+  await page.key({ key: "Enter", metaKey: true });
+  assert.equal(page.sent[1].action, "proceed");
+});
+
+test("the bar is fixed at the foot of the window under the sheet, and the page and the way to the top end above both", () => {
+  const z = s => Number(rule(s).match(/z-index: (\d+)/)[1]);
+  for (const s of ["#reviewDock", "#composer"]) assert.match(rule(s), /position: fixed; z-index: \d+; inset: auto 0 0;/, s);
+  assert.ok(z("#toTop") < z("#reviewDock") && z("#reviewDock") < z("#composer") && z("#composer") < z("#tip"), "the sheet lies over the bar, and a tip over the sheet");
+  assert.match(rule("main"), /margin: 0 auto var\(--dock, 0px\);/, "the page's last lines end above them");
+  assert.match(rule("#toTop"), /bottom: calc\(20px \+ var\(--dock, 0px\)\);/);
+  assert.match(rule("html"), /scroll-padding: 74px 0 var\(--dock, 0px\);/, "what takes the focus is scrolled to above them, never under");
+  assert.ok(!CSS.includes("::backdrop") && !CSS.includes("#000b"), "nothing is drawn over the page while the sheet is open");
+  assert.match(rule("#composer"), /max-height: 82vh;[^}]*overflow: auto;/, "a long form scrolls inside the sheet, which leaves the top of the page in sight");
+  // A button of the sheet has a display of its own, which would show a hidden one: the rule for hidden comes after it.
+  assert.match(rule("#composer [hidden]"), /display: none;/);
+  assert.ok(CSS.indexOf("#composer [hidden] {") > CSS.indexOf("#composer .go {") && CSS.indexOf("#composer [hidden] {") > CSS.indexOf("#composer .x {"), "after the rules that give the buttons their display");
+  // The list of what waits opens from the bar's own edge, as wide as the bar lets it: it never leaves the window.
+  assert.match(rule("#reviewDock .strip"), /position: relative;/);
+  assert.match(rule("#reviewDock .mail > div"), /position: absolute; left: 12px; bottom: calc\(100% \+ 5px\); width: min\(520px, calc\(100% - 24px\)\);/);
+  assert.ok(!/#reviewDock \.mail \{[^}]*position/.test(CSS), "and not from the count, which stands wherever the line of the reading ends");
+  // In a narrow window the buttons take the bar's width, and the count of the reading gives way to them.
+  const narrow = CSS.split("\n").find(l => l.startsWith("@media (max-width: 600px)") && l.includes("#reviewDock .strip"));
+  assert.ok(narrow.includes("#reviewDock .meter > a.rd { display: none; }") && narrow.includes("#reviewDock .commands button { flex: 1"));
+  // The sheet moves only for who did not ask for less motion.
+  const moves = CSS.split("\n").filter(l => l.includes("m-sheet"));
+  assert.ok(moves.length >= 2 && moves.every(l => l.startsWith("  ")), "inside the block of prefers-reduced-motion: no-preference");
+  assert.ok(CSS.split("\n").some(l => l.startsWith("@media (prefers-reduced-motion: no-preference)")));
+});
+
 test("the experiment is the preview's alone: one patch of the walkthrough page, which the profile names", () => {
   const patch = read("tools/canary/walk-focus.patch");
   assert.deepEqual([...patch.matchAll(/^diff --git a\/(\S+)/gm)].map(m => m[1]), ["skills/hub/templates/walkthrough.html"]);
   assert.ok(JSON.parse(read("tools/canary/profile.json")).features.includes("walk-focus"));
-  for (const part of ["walk-focus", "docNoteH", 'class="skipped"', 'class="areas"', 'class="pfs', "data-hold", 'id="risks"', 'class="fx"', "fixDraft", "(hover: none)"]) assert.ok(PAGE.includes(part) && !STABLE.includes(part), part);
+  for (const part of ["walk-focus", "docNoteH", 'class="skipped"', 'class="areas"', 'class="pfs', "data-hold", 'id="risks"', 'class="fx"', "fixDraft", "(hover: none)", 'class="strip"', 'class="kinds"', 'class="tk"', "composer.show()", "--dock"]) assert.ok(PAGE.includes(part) && !STABLE.includes(part), part);
+  assert.ok(STABLE.includes("composer.showModal()") && !PAGE.includes("showModal"), "Stable keeps its dialog");
   assert.ok(read("canary/README.md").includes("`walk-focus`"), "the preview's guide says what it tries");
 });

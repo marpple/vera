@@ -30,7 +30,7 @@ async function open({ lang = "en", refuse = 0, wait = null } = {}) {
   };
   const part = () => { const p = { textContent: null, hidden: false, value: "", attrs: {}, classes: [], classList: { add: c => p.classes.push(c) }, setAttribute: (k, v) => { p.attrs[k] = v; }, focus: () => { focused = p; }, reportValidity() {} }; return p; };
   const box = () => { let html = "", parts = {}; const b = { open: false, className: "", classList: { add() {}, remove() {} }, append() {}, after() {}, contains: () => false, querySelectorAll: () => [],
-    querySelector: q => has(html, q) ? parts[q] ||= part() : null, showModal() { b.open = true; }, close() { b.open = false; } };
+    querySelector: q => has(html, q) ? parts[q] ||= part() : null, showModal() { b.open = true; }, show() { b.open = true; }, close() { b.open = false; } };
     Object.defineProperty(b, "innerHTML", { get: () => html, set: v => { html = v; parts = {}; } }); return b; };
   const app = box(), dock = box(), composer = box();
   app.querySelector = () => null;
@@ -61,6 +61,8 @@ async function open({ lang = "en", refuse = 0, wait = null } = {}) {
     // The clock goes on by ms, and what falls due on the way runs in its order.
     pass: async ms => { for (const end = now + ms; ;) { const due = timers.filter(t => t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!due) { now = end; break; } timers.splice(timers.indexOf(due), 1); now = due.at; due.fn(); await settle(); } },
     press: async key => { fire("keydown", { key, isComposing: false }); await settle(); },
+    // A click on something that is no button, in the sheet or on the page behind it.
+    click: async inSheet => { composer.contains = () => inSheet; fire("click", { target: { closest: () => null } }); await settle(); },
     // A click on one of the dock's buttons, and the form it opens sent.
     send: async (action, text) => {
       fire("click", { target: { closest: q => q === "button" ? { dataset: { review: action }, closest: () => null } : null } });
@@ -112,6 +114,19 @@ for (const [name, leave] of [["Keep it open", page => page.find("[data-stay]").o
     assert.strictEqual(page.counting(), 0, "nothing still waits to close it");
     assert.deepStrictEqual(page.sent, ["proceed"], "the page told the hub nothing more");
   });
+
+// The preview counts in a sheet that leaves the page in reach (walk-focus): who goes on reading there keeps the tab.
+test("a click on the page behind the count keeps the tab, and one in the sheet does not stop it", async () => {
+  const page = await open();
+  await page.send("proceed");
+  await page.pass(1500);
+  await page.click(true);
+  assert.strictEqual(page.composer.open, true, "the count goes on");
+  await page.click(false);
+  assert.strictEqual(page.composer.open, false, "the count is gone");
+  await page.pass(10000);
+  assert.deepStrictEqual([page.closed(), page.counting(), page.sent], [0, 0, ["proceed"]], "the tab stays, and the page told the hub nothing more");
+});
 
 test("Close now closes the tab at once, and no second time", async () => {
   const page = await open();

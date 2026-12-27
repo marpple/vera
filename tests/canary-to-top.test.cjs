@@ -33,7 +33,7 @@ async function open(file, { height = LONG, lang = "en" } = {}) {
   const attrs = new Map([...tag.matchAll(/ ([\w-]+)(?:="([^"]*)")?/g)].slice(1).map(m => [m[1], m[2] || ""]));
   const button = { setAttribute: (k, v) => attrs.set(k, String(v)), toggleAttribute: (k, on) => { if (on) attrs.set(k, ""); else attrs.delete(k); }, set title(v) { attrs.set("title", v); },
     querySelector: q => { assert.strictEqual(q, ".edge path + path"); return ring; }, addEventListener: (type, fn) => { assert.strictEqual(type, "click"); clicks.push(fn); } };
-  const body = {}, documentElement = { clientHeight: SCREEN, scrollHeight: height };
+  const body = {}, documentElement = { clientHeight: SCREEN, scrollHeight: height, style: {} };
   const document = { title: "", body, documentElement, scrollingElement: documentElement, activeElement: body, addEventListener() {}, createElement: () => ({ remove() {} }),
     getElementById: k => k === "app" ? app : k === "toTop" ? button : k === "reviewDock" || k === "composer" ? el() : null,
     head: { appendChild(s) {

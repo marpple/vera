@@ -18,9 +18,9 @@
 }
 * { box-sizing: border-box; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
-html { scroll-padding-top: 74px; }
+html { scroll-padding: 74px 0 var(--dock, 0px); } /* what the browser scrolls into view stops under the bar at the top, and above the one at the foot */
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-main { max-width: 1200px; margin: 0 auto; padding: 0 20px 40px; }
+main { max-width: 1200px; margin: 0 auto var(--dock, 0px); padding: 0 20px 40px; } /* --dock: the page ends above the bar at the foot of the window, or above the sheet while it is open */
 h1, h2, h3, p, ul, ol, dl { margin: 0; padding: 0; } ul, ol { list-style: none; }
 a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 button { font: 600 13px/1.3 var(--sans); border: 1px solid var(--line); border-radius: 2px; background: var(--card); color: var(--text); padding: 6px 10px; cursor: pointer; }
@@ -46,7 +46,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
 .facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 10px 0 10px; color: var(--text-3); }
 .act { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 11px; } .say { font-weight: 600; }
 .say.stop { color: var(--bad); }
-#reviewDock { margin-top: 10px; } #reviewDock .commands { display: flex; flex-wrap: wrap; gap: 6px; } #reviewDock .commands button { font-size: 15px; padding: 8px 16px; } #reviewDock :is([data-review=proceed], [data-review=merge]) { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #reviewDock p { margin-top: 10px; font-size: 13px; white-space: pre-wrap; color: var(--text-2); } #reviewDock p b { color: var(--clay); } #reviewDock [role=status]:not(:empty) { margin-top: 10px; font-size: 13px; }
+#reviewDock { position: fixed; z-index: 5; inset: auto 0 0; margin: 0; background: var(--card); border-top: 1px dashed var(--perf); } #reviewDock .commands { display: flex; justify-content: flex-end; gap: 6px; } #reviewDock .commands button { font-size: 15px; padding: 8px 16px; white-space: nowrap; } #reviewDock :is([data-review=proceed], [data-review=merge]) { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #reviewDock p { margin-top: 10px; font-size: 13px; white-space: pre-wrap; color: var(--text-2); } #reviewDock p b { color: var(--clay); } #reviewDock [role=status] { grid-column: 1 / -1; font-size: 13px; } #reviewDock [role=status]:empty { display: none; }
 /* once the ticket scrolled away, one line keeps the way back and the name in view */
 .mini { position: fixed; z-index: 6; inset: 0 0 auto; background: var(--card); border-bottom: 1px dashed var(--perf); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); } .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
 .mini > div { max-width: 1200px; height: 56px; margin: 0 auto; padding-right: 20px; display: flex; align-items: center; gap: 14px; }
@@ -115,15 +115,38 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .nodiff { padding: 10px var(--pad); color: var(--text-2); font-size: 13px; }
 /* decisions, tests, review */
 .log { margin: 4px 0 8px; font-size: 13px; color: var(--good); }
-#composer { width: min(94vw, 560px); background: var(--card); color: var(--text); padding: 0; border: 0; border-top: 3px solid var(--clay); } #composer::backdrop { background: #000b; } #composer form { padding: 16px; position: relative; } #composer form > b { color: var(--clay); font-size: 15px; } #composer p { margin: 4px 0 10px; font-size: 13px; color: var(--text-2); } #composer textarea { display: block; width: 100%; background: var(--soft); color: inherit; border: 1.5px solid var(--line); border-radius: 2px; padding: 11px 12px; font: inherit; resize: none; field-sizing: content; min-height: 108px; max-height: 260px; } #composer textarea:focus { outline: none; border-color: var(--clay); } #composer [role=alert]:not(:empty) { margin: 8px 0 0; color: var(--bad); font-size: 13px; }
-#composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } kbd { font: 700 12px/1 var(--sans); border: 1px solid currentColor; border-radius: 2px; padding: 2px 5px; opacity: .75; } #composer .x { border: 0; background: none; color: var(--text-3); } #composer .x:hover { color: var(--clay); }
-#composer .go, #composer .plane { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #composer .go:hover, #composer .plane:hover { filter: brightness(1.1); }
-#composer .commands { display: flex; justify-content: flex-end; gap: 8px; } #composer .commands .go { font-size: 15px; padding: 9px 16px; } #composer .commands kbd { margin-left: 9px; }
+#composer { position: fixed; z-index: 7; inset: auto 0 0; width: 100%; max-width: none; max-height: 82vh; margin: 0; overflow: auto; background: var(--card); color: var(--text); padding: 0; border: 0; border-top: 3px solid var(--clay); box-shadow: 0 -16px 36px #0009; } #composer form { padding: 12px 20px 16px; } #composer p { margin: 4px 0 10px; font-size: 13px; color: var(--text-2); } #composer textarea { display: block; width: 100%; background: var(--soft); color: inherit; border: 1.5px solid var(--line); border-radius: 2px; padding: 11px 12px; font: inherit; resize: none; field-sizing: content; min-height: 84px; max-height: 34vh; } #composer textarea:focus { outline: none; border-color: var(--text-3); } #composer [role=alert]:not(:empty) { margin: 8px 0 0; color: var(--bad); font-size: 13px; }
+#composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } kbd { font: 700 12px/1 var(--sans); border: 1px solid currentColor; border-radius: 2px; padding: 2px 5px; opacity: .75; } #composer .x { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--text-3); } #composer .x:hover { color: var(--clay); }
+#composer .go { display: inline-flex; align-items: center; gap: 8px; background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #composer .go:hover { filter: brightness(1.1); } #composer [hidden] { display: none; }
+#composer .commands { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; } #composer .commands .go { font-size: 15px; padding: 9px 16px; } #composer .commands kbd { margin-left: 2px; }
 /* After an approval the form is a ticket that counts down to the closing of the tab: the seconds on its stub, and a line under it that runs out with them. */
 .bye { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); } .bye > b { display: grid; place-items: center; padding-top: 8px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); font: bold 76px/1 var(--display); }
 .bye > div { display: grid; gap: 14px; padding: 16px; } .bye strong { display: block; font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; } #composer .bye p { margin: 4px 0 0; }
 .bye > i { position: absolute; inset: auto 0 0; height: 3px; background: var(--text); transform: scaleX(0); transform-origin: left; } .bye.over > b { background: var(--idle-bg); color: var(--text-3); }
-.look-a textarea { padding-right: 60px !important; } .look-a .plane { position: absolute; right: 25px; bottom: 61px; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; } .look-a .foot { display: flex; align-items: center; gap: 6px; margin-top: 9px; height: 28px; font-size: 12px; color: var(--text-3); } .look-a .x { margin-left: auto; } .look-a [role=alert]:not(:empty) { position: absolute; bottom: 18px; left: 150px; margin: 0 !important; }
+/* The answers stay in reach: the dock is a bar at the foot of the window, wherever the page is scrolled to. On its left, what is read and what is left to check. */
+/* Over the buttons, what the page says about an approval. The page ends above the bar (--dock), and so does the way to the top. */
+#reviewDock .strip { position: relative; max-width: 1200px; margin: 0 auto; padding: 9px 20px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; }
+#reviewDock .meter { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; min-width: 0; font-size: 13px; color: var(--text-2); }
+#reviewDock .meter > a { color: inherit; text-decoration: none; white-space: nowrap; } #reviewDock .meter > a:hover { color: var(--text); text-decoration: underline; }
+#reviewDock .mail > summary { cursor: pointer; white-space: nowrap; color: var(--clay); font-weight: 800; }
+#reviewDock .mail > div { position: absolute; left: 12px; bottom: calc(100% + 5px); width: min(520px, calc(100% - 24px)); max-height: 50vh; overflow: auto; padding: 2px 14px 14px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--clay); }
+/* The form is a sheet that rises from the foot of the window and is not modal: the page behind it scrolls, and what the words are about stays in sight. */
+/* Yellow is the line over the sheet and the one button that sends. */
+#composer form, #composer .bye { max-width: 760px; margin: 0 auto; }
+#composer .kinds { display: flex; gap: 18px; } #composer .kinds button { padding: 4px 1px 6px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-size: 16px; font-weight: 800; color: var(--text-3); }
+#composer .kinds button:hover { color: var(--text); } #composer .kinds button[aria-pressed=true] { color: var(--text); border-bottom-color: var(--clay); }
+#composer .after { margin: 10px 0; } #composer .aim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--text-3); }
+#composer .aim button { padding: 4px 10px; font-size: 13px; color: var(--text-2); } #composer .aim button[aria-pressed=true] { border-color: var(--text); color: var(--text); } #composer .aim b { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+#composer .count { margin-right: auto; font-size: 12px; color: var(--text-3); } #composer .count.over { color: var(--bad); font-weight: 800; }
+/* The approval is a ticket: on its stub what is approved, the item, the round, the commit and its size, and beside it what follows, in the order it follows. */
+#composer form.tk { display: grid; grid-template-columns: 148px minmax(0, 1fr); padding: 0; }
+.tk > .tks { padding: 12px 12px 14px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); } .tk > .tks > b { display: block; padding-top: 4px; font: bold 44px/1 var(--display); overflow-wrap: anywhere; }
+.tk dl { margin: 8px 0 0; font-size: 11px; font-weight: 700; } .tk dt { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(16,17,16,.35); } .tk dd { margin: 0; font: 800 13px/1.4 var(--mono); overflow-wrap: anywhere; }
+.tk > .tkb { display: grid; align-content: start; gap: 8px; padding: 16px 20px; } .tk strong { font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; }
+.tk ol { margin: 0; padding-left: 20px; list-style: decimal; font-size: 14px; color: var(--text-2); } #composer .tk p { margin: 0; font-size: 14px; }
+#composer .tk .skipped { display: grid; gap: 3px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--soft); font-size: 13px; } .tk .skipped a { color: var(--text); }
+@media (max-width: 600px) { #reviewDock .strip { grid-template-columns: minmax(0, 1fr); padding: 8px 12px; } #reviewDock .meter > a.rd { display: none; } #reviewDock .commands { justify-content: stretch; } #reviewDock .commands button { flex: 1; padding: 8px 6px; }
+  #composer form { padding: 10px 12px 12px; } #composer form.tk { grid-template-columns: minmax(0, 1fr); } .tk > .tks { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; border-right: 0; border-bottom: 1px dashed var(--perf); } .tk > .tks > b { font-size: 30px; } .tk dl { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; } .tk dt { margin: 0; padding: 0; border: 0; } .tk dd { margin-right: 4px; } .tk > .tkb { padding: 12px; } }
 /* the way back, large; and what is known about the pull request */
 .home { display: flex; align-items: center; gap: 7px; font: 800 17px/1 var(--sans); letter-spacing: -.02em; color: var(--on-solid); text-decoration: none; white-space: nowrap; } .home i { font: 800 21px/1 var(--sans); } .figs .home { margin: -12px -14px 0; padding: 13px 12px 12px; border-bottom: 1px dashed rgba(16,17,16,.6); } .home:hover { background: var(--on-solid); color: var(--clay); }
 .mini > div > .home { align-self: stretch; background: var(--clay); padding: 0 14px 0 20px; border-right: 1px dashed rgba(16,17,16,.6); font-size: 15px; margin-right: -14px; } .mini > div > .home:hover { background: var(--on-solid); color: var(--clay); } .mini > div > b { padding: 5px 16px 0 !important; }
@@ -177,13 +200,12 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
   button, .fcs > b, .toc a, .pr, .home, .chips > *, .sec a, .stub, details > summary { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), transform var(--t1) var(--ease); }
   button:not(.chh, .fh, .fcs, .ifc, .r > *):active { transform: translateY(1px); }
   .toc .ind { transition: transform var(--t2) var(--ease); }
-  /* the form to ask or to approve comes up from below with its backdrop, and leaves the same way; what was sent flies off */
-  #composer[open] { animation: m-dlg var(--t2) var(--ease); } #composer[open]::backdrop { animation: m-fade var(--t2) ease-out; }
-  #composer.out { animation: m-dlg-out var(--t1) ease-in forwards; } #composer.out::backdrop { animation: m-fade-out var(--t1) ease-in forwards; }
+  /* the sheet to ask or to approve rises from the foot of the window by its own height, and goes down the same way; what was sent flies off */
+  #composer[open] { animation: m-sheet var(--t2) var(--ease); }
+  #composer.out { animation: m-sheet-out var(--t1) ease-in forwards; }
   #composer .plane { overflow: hidden; } #composer .plane.fly svg { animation: m-fly var(--t2) ease-in forwards; }
   .bye:not(.over) > i { animation: m-bye var(--s) linear; } @keyframes m-bye { from { transform: scaleX(1); } }
-  @keyframes m-dlg { from { opacity: 0; transform: translateY(10px); } } @keyframes m-fade { from { opacity: 0; } }
-  @keyframes m-dlg-out { to { opacity: 0; transform: translateY(10px); } } @keyframes m-fade-out { to { opacity: 0; } } @keyframes m-fly { to { transform: translate(26px, -26px); opacity: 0; } }
+  @keyframes m-sheet { from { transform: translateY(100%); } } @keyframes m-sheet-out { to { transform: translateY(100%); } } @keyframes m-fly { to { transform: translate(26px, -26px); opacity: 0; } }
   /* the page as it opens, once */
   .boot .ticket { animation: m-drop var(--t3) var(--ease) backwards; }
   .boot .sec { animation: m-lift var(--t3) var(--ease) backwards; animation-delay: calc(140ms + var(--k, 0) * 70ms); }
@@ -201,7 +223,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 /* Back to the top: in the margin beside the content where the window has one, else at the corner. It stands over the page: the page keeps no room for it. Its edge fills as far as
    the page was scrolled (the script at the end of the page). */
 #app:focus { outline: none; } /* it takes the focus of the button that went, and is nothing to press */
-#toTop { position: fixed; z-index: 4; bottom: 20px; right: max(16px, calc(50% - 668px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
+#toTop { position: fixed; z-index: 4; bottom: calc(20px + var(--dock, 0px)); right: max(16px, calc(50% - 668px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
 #toTop[inert] { visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity var(--t2), transform var(--t2), visibility 0s var(--t2); }
 #toTop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t1); }
 #toTop .edge { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--line); stroke-width: 3; stroke-linecap: butt; stroke-linejoin: miter; } #toTop .edge path + path { stroke: var(--clay); }
@@ -366,7 +388,13 @@ const L10N = {
     readUndo: "읽음 취소",
     badPart: t => `‘${t}’에 읽을 수 없는 내용이 있어서 이 구역을 표시하지 못했습니다. 허브 대화에 알려 주세요.`,
     copyPath: "경로 복사",
-    keySend: "키로 보내기",
+    // The bar and the sheet: what the bar says of the reading, what follows a question or a request, and what the form is about.
+    dockRead: (r, n) => `해설 ${r}/${n}장`, dockFirst: n => `확인할 것 ${n}건`,
+    after: { ask: "허브가 답하면 ‘질의응답’에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
+    ph: { ask: "무엇이 궁금한지 적어 주세요.", change: "무엇을 어떻게 바꿔야 하는지 적어 주세요." },
+    kindsL: "보낼 것", aimL: "대상", aimHere: s => `지금 보는 곳 · ${s}`, secAbout: (n, s) => `워크스루 ${n}구역 ‘${s}’`,
+    count: (n, of) => `${n.toLocaleString("ko")} / ${of.toLocaleString("ko")}`,
+    afterHold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’를 골라 주세요.",
     riskL: "영향: ",
     checkL: "확인: ",
     keptBy: "테스트 없이 지킨 방법: ",
@@ -532,7 +560,12 @@ const L10N = {
     readUndo: "Mark as unread",
     badPart: t => `Something under "${t}" cannot be read, so this section is not shown. Tell the hub in the chat.`,
     copyPath: "Copy the path",
-    keySend: "to send",
+    dockRead: (r, n) => `Guide ${r}/${n} read`, dockFirst: n => `${n} to check`,
+    after: { ask: "The hub writes its answer under Q&A.", change: "The hub hands it to the worker. When the code changes, a new round of the walkthrough follows." },
+    ph: { ask: "What do you want to know?", change: "What should change, and how?" },
+    kindsL: "What to send", aimL: "About", aimHere: s => `In view · ${s}`, secAbout: (n, s) => `Section ${n} of the walkthrough, "${s}"`,
+    count: (n, of) => `${n.toLocaleString("en")} / ${of.toLocaleString("en")}`,
+    afterHold: "Until it comes, the approval is not offered.", over: "Too long with the place before the words. Shorten them, or choose the whole PR.",
     riskL: "Risk: ",
     checkL: "Check: ",
     keptBy: "Kept without a test: ",
@@ -966,12 +999,13 @@ function secReview() {
 ${arr(D.risks).length ? `<p class="h" id="risks">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(Object.hasOwn(T.areas, r.area) ? T.areas[r.area] : r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
 ${arr(D.followups).length ? `<p class="h">${T.followupsH}</p><ul class="rows"><li>${stub(arr(D.followups).length, T.followL)}<div class="in"><ul class="pl">${arr(D.followups).map(u => `<li>${say(u)}</li>`).join("")}</ul></div><span></span></li></ul>` : ""}`;
 }
-// What the developer has not read or looked at yet, in one line of the approval's dialog. It asks for nothing: the approval goes as it is.
+// What the developer has not read or looked at yet, on the approval's ticket, each a link to its section: the sheet stays open while they go there.
+// It asks for nothing: the approval goes as it is.
 function skipped() {
   try {
     const cs = chapters(), read = cs.filter((_, k) => READ.has(k)).length, n = firstCount(), says = [];
-    if (cs.length && read < cs.length) says.push(T.readSoFar(read, cs.length));
-    if (n) says.push(T.firstHolds(n));
+    if (cs.length && read < cs.length) says.push(`<a href="#s4">${T.readSoFar(read, cs.length)}</a>`);
+    if (n) says.push(`<a href="#s1">${T.firstHolds(n)}</a>`);
     return says.length ? '<p class="skipped">' + says.join(" ") + '</p>' : '';
   } catch (e) { console.error(e); return ''; } // an entry the page cannot read costs this line, never the approval
 }
@@ -1038,6 +1072,7 @@ function shut(sent) {
   if (byeT) clearTimeout(byeT);
   byeT = 0;
   if (shutT) clearTimeout(shutT);
+  if (dock) dock.inert = false; // the bar takes keys again before the sheet goes, so that the focus can go back to the button that opened it
   if (lessMotion()) return composer.close();
   const plane = sent && composer.querySelector(".plane");
   if (plane) plane.classList.add("fly");
@@ -1091,8 +1126,7 @@ async function request(action, target = {}, text = "") {
 function updateDock() {
   if (!dock) return;
   dock.hidden = !inbox;
-  if (inbox) document.getElementById("slot")?.append(dock);
-  if (!inbox) return;
+  if (!inbox) return foot();
   const t = T.actions;
   const btn = a => '<button data-review="'+a+'">'+t[a]+'</button>';
   const enabled = ["very-low","low","medium"].includes(inbox.level);
@@ -1109,14 +1143,35 @@ function updateDock() {
   // Between the approval of the round and the merge there is nothing to press: the page says so, and that the button comes back.
   const between = !!i && i.walkthrough === id && i.walkApproved === id && ["walk","active","review","pr"].includes(i.status) && onBase(i) && inbox.level !== "high" && !inbox.ready;
   const last = arr(D.qa).filter(q => q.feedbackId).at(-1);
-  dock.innerHTML =     '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
-    (inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "")+'</div><div role="status">'+(late ? esc(t.late) : merging ? esc(t.mergeSent) : stop ? esc(stop) : i && i.hold ? esc(t.held + i.hold) : inbox.approved ? esc(t.approved) : between ? esc(t.between) : canMerge && i.walkApproved && i.walkApproved !== id ? esc(t.mergeChanged) : "")+'</div>'+
-    inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
-    (last ? '<p><a href="#s6">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
+  const open = !!dock.querySelector(".mail")?.open; // the list of what waits stays open when the bar is drawn again
+  const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : "";
+  const buttons = (enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
+  dock.hidden = !(buttons || says || inbox.mail.length || last); // a bar with nothing to press and nothing to say is not drawn: the count of the reading alone is no reason for it
+  dock.innerHTML = '<div class="strip"><div role="status">'+esc(says)+'</div><div class="meter">'+meter()+
+    (inbox.mail.length ? '<details class="mail"><summary>'+t.wait+' '+inbox.mail.length+'</summary><div>'+inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+'</div></details>' : "")+
+    (last ? '<a href="#s6" title="'+esc(last.a)+'">'+t.answer+' ↗</a>' : "")+'</div><div class="commands">'+buttons+'</div></div>';
+  if (open && dock.querySelector(".mail")) dock.querySelector(".mail").open = true;
+  foot();
 }
+// What the bar says of the reading: the chapters read and what section 1 holds to check, each a link to its section.
+// An entry the page cannot read costs these two, never a button.
+function meter() {
+  try {
+    const cs = chapters(), read = cs.filter((_, k) => READ.has(k)).length, n = firstCount();
+    return (cs.length ? `<a class="rd" href="#s4">${T.dockRead(read, cs.length)}</a>` : "") + (n ? `<a class="rd" href="#s1">${T.dockFirst(n)}</a>` : "");
+  } catch (e) { console.error(e); return ""; }
+}
+// The page ends above the bar, or above the sheet while it is open, so that neither covers its last lines.
+// The open sheet lies over the bar, which takes no key and no click until the sheet leaves.
+const foot = () => { dock.inert = !!composer.open && !shutT; document.documentElement.style.setProperty?.("--dock", Math.max(dock.hidden ? 0 : dock.offsetHeight || 0, composer.open ? composer.offsetHeight || 0 : 0) + "px"); };
+if (composer) composer.onclose = foot;
+if (dock && composer && typeof ResizeObserver === "function") for (const e of [dock, composer]) new ResizeObserver(foot).observe(e);
+const kept = new Map(); // the words of each form that was closed before it was sent, and the section chosen for them, by what the form is about
 async function act(b, a, target) {
     if (!inbox && a !== "copy") return;
-    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, draft, ...to } = target, label = to.label, room = 2000 - (about ? String(about).length + 1 : 0); // draft: the words the form opens with; room: what the sync takes, less the place that is sent before the words
+    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, draft, near, ...to } = target, label = to.label, key = JSON.stringify(target); // draft: the words the form opens with; near: the form may be about the section in view; key: what the form is about, a note's own words included, since two notes may stand on one line
+    let aim = about; // the place that is sent before the words: a note's, or the section the developer chose
+    const room = () => 2000 - (aim ? String(aim).length + 1 : 0); // what the sync takes, less that place
     if (a === "open" || a === "copy") {
       b.disabled = true;
       try {
@@ -1126,24 +1181,49 @@ async function act(b, a, target) {
       finally { b.disabled = false; }
       return;
     }
+    if (sending) return; // one answer at a time: the answer of the form before would close this one
     // The approval is for the merge this dialog shows on this round, whatever state.js holds by the time it is sent.
     const i = me() || {}, shown = { kind: "merge", ref: i.id, head: i.head, shownHash: shownHash({ ...i, walkthrough: id }) };
     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
+    // The section the kept words were written about stays chosen, also when another is in view by now.
+    const was = !plain && kept.get(key), cur = !plain && near && !about ? inView() : -1, pressed = on => ' aria-pressed="'+on+'"';
+    let chosen = near && !about && was && was.aim || "";
+    const sec = chosen ? Number(chosen) : cur, after = k => T.after[k] + (k === "ask" && inbox?.ready ? " " + T.afterHold : ""); // a question holds the approval back only where one is offered
+    if (chosen) aim = T.secAbout(sec + 1, T.steps[sec]);
+    // The approval's ticket shows the sentences the approval carries, split where they end: the first says what is approved, the others what follows.
+    const says = (a === "merge" ? t.confirmMerge : t.confirm).split(/(?<=\.)\s+/), sum = k => arr(D.files).reduce((s, f) => s + (Number(f[k]) || 0), 0), fact = (k, v) => '<dt>'+k+'</dt><dd>'+v+'</dd>';
     if (byeT) clearTimeout(byeT);
     byeT = 0;
     if (shutT) clearTimeout(shutT);
     shutT = 0; composer.classList?.remove("out");
-    composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
-      (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>'+(a === "proceed" ? skipped() : '')+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : '') : '<textarea aria-label="'+t[a]+'" maxlength="'+room+'" required rows="4"></textarea>')+
-      '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
-    composer.className = plain ? "plain" : "look-a";
+    composer.close(); composer.innerHTML = plain ?
+      '<form class="tk"><div class="tks"><b>'+esc(D.item)+'</b><dl>'+fact(T.roundL, esc(D.round))+(a === "merge" ? fact("PR", "#"+esc(me()?.pr)) : "")+fact(T.commitT, esc(head))+fact(T.figs[1], "+"+sum("added")+(sum("removed") ? " −"+sum("removed") : ""))+'</dl></div>'+
+      '<div class="tkb"><strong>'+says[0]+'</strong>'+(says.length > 2 ? '<ol>'+says.slice(1).map(s => '<li>'+s+'</li>').join("")+'</ol>' : says[1] ? '<p>'+says[1]+'</p>' : "")+(a === "proceed" ? skipped() : "")+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : "")+
+      '<div role="alert"></div>'+sendBar(t, plain, a)+'</div></form>' :
+      // A question and a request are two tabs over one field. A form opened from the bar is about the whole pull request or the section in view; one opened from a line or a note names its place.
+      '<form><div class="kinds" role="group" aria-label="'+T.kindsL+'">'+["ask", "change"].map(k => '<button type="button" data-kind="'+k+'"'+pressed(k === a)+'>'+t[k]+'</button>').join("")+'</div><p class="after">'+after(a)+'</p>'+
+      '<div class="aim"><span>'+T.aimL+'</span>'+(sec >= 0 ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button><button type="button" data-aim="'+sec+'"'+pressed(!!chosen)+'>'+(sec === cur ? T.aimHere(T.toc[sec]) : T.toc[sec])+'</button>' : '<b>'+esc(label)+'</b>')+'</div>'+
+      '<textarea aria-label="'+t[a]+'" aria-describedby="room" placeholder="'+T.ph[a]+'" maxlength="'+room()+'" required rows="3"></textarea><div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
+    composer.className = plain ? "plain" : "write";
+    composer.setAttribute?.("aria-label", t[a]);
     composer.querySelector("[data-x]").onclick = () => shut();
+    const field = composer.querySelector("textarea"), alert = composer.querySelector("[role=alert]"), keep = () => { if (field.value) kept.set(key, { words: field.value, aim: chosen }); else kept.delete(key); };
+    const count = () => { const c = composer.querySelector(".count"), over = field.value.length > room(); if (c) { c.textContent = T.count(field.value.length, room()); c.className = "count" + (over ? " over" : ""); } if (!over && alert.textContent === T.over) alert.textContent = ""; };
+    // The tab says what is sent, and the choice beside it what it is about: neither touches the words.
+    composer.onclick = e => {
+      const d = e.target.closest?.("button")?.dataset, each = (q, on) => composer.querySelectorAll(q).forEach(x => x.setAttribute("aria-pressed", String(on(x.dataset))));
+      if (plain || !d || d.kind == null && d.aim == null) return;
+      if (d.kind != null) { a = d.kind === "change" ? "change" : "ask"; each("[data-kind]", x => x.kind === a); composer.querySelector(".after").textContent = after(a); composer.setAttribute?.("aria-label", t[a]); field.setAttribute("aria-label", t[a]); field.setAttribute("placeholder", T.ph[a]); }
+      else { chosen = d.aim; aim = chosen === "" ? undefined : T.secAbout(Number(chosen) + 1, T.steps[chosen]); each("[data-aim]", x => x.aim === chosen); field.setAttribute("maxlength", room()); keep(); count(); }
+      field.focus();
+    };
     // The form this answer was sent from. Escape closes it while the answer is on its way, and another may open in its place: the count is for a reader who still looks at this one.
     const form = composer.querySelector("form"), here = () => composer.open && composer.querySelector("form") === form;
     form.onsubmit = async e => {
       e.preventDefault();
       const text = plain ? t.confirm : composer.querySelector("textarea").value.trim();
       if (sending || shutT) return;
+      if (!plain && text.length > room()) { count(); alert.textContent = T.over; shake(); return; } // the place chosen after the words were written took their room: nothing goes out cut short
       if (!text) {
         composer.querySelector("textarea").value = "";
         composer.querySelector("textarea").reportValidity();
@@ -1165,27 +1245,31 @@ async function act(b, a, target) {
           updateDock();
           return;
         }
-        await request(a, a === "proceed" ? {} : to, !plain && about ? about + "\n" + text : text);
+        await request(a, a === "proceed" ? {} : to, !plain && aim ? aim + "\n" + text : text);
         if (plain) { if (here()) bye(T.approved); refreshMail(); return; }
-        shut(true);
+        kept.delete(key);
+        if (here()) shut(true);
         await refreshMail();
       } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
       finally { sending = false; }
     };
-    composer.showModal();
-    if (draft && composer.querySelector("textarea")) composer.querySelector("textarea").value = String(draft).slice(0, room);
-    composer.querySelector("textarea")?.focus();
+    composer.show();
+    // The words written for a place come back with its form, until they are sent.
+    if (field) { field.value = was ? was.words : draft ? String(draft).slice(0, room()) : ""; field.oninput = () => { keep(); count(); }; count(); }
+    (field || composer.querySelector("[data-x]")).focus();
+    foot();
 }
 const PLANE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg>', KEY = /Mac|iP/.test(navigator.platform || "") ? "⌘ ↵" : "Ctrl ↵";
+// One row under either form: how much of the sync's room the words take, the way out, and the one button that sends, which says what it does.
 function sendBar(t, plain, a) {
-  const x = '<button type="button" data-x class="x" aria-label="' + t.cancel + '">' + t.cancel + '</button>', kbd = "<kbd>" + KEY + "</kbd>";
-  if (plain) return '<div class="commands">' + x + '<button class="go">' + t[a] + kbd + '</button></div>';
-  return '<button class="plane" aria-label="' + t.send + '" title="' + t.send + '">' + PLANE + '</button><div class="foot">' + kbd + " " + T.keySend + x + '</div>';
+  const x = '<button type="button" data-x class="x" aria-label="' + t.cancel + '">' + t.cancel + '<kbd>Esc</kbd></button>', kbd = "<kbd>" + KEY + "</kbd>";
+  return '<div class="commands">' + (plain ? x + '<button class="go">' + t[a] : '<span class="count" id="room"></span>' + x + '<button class="go plane">' + PLANE + t.send) + kbd + '</button></div>';
 }
 document.addEventListener("keydown", e => {
   if (!composer?.open) return;
   if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); shut(); return; }
   if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return; // the Enter that ends a Korean composition sends nothing
+  if (!composer.contains(document.activeElement)) return; // the sheet is not modal: the keys send only from inside it, not while the page behind it is read
   e.preventDefault(); composer.querySelector("form")?.requestSubmit();
 });
 async function refreshMail() {
@@ -1230,9 +1314,15 @@ ${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[
   reveal = null;
   updateDock(); peek(); boot();
 }
+// The section the reader is in: the last one whose head passed under the bar at the top, and the last of all at the foot of the page.
+// Where the sections cannot be measured it is none (-1), and a form is then about the whole pull request.
+function inView() {
+  try { const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top); return scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1); }
+  catch { return -1; }
+}
 function peek() { const t = app.querySelector?.(".ticket"), m = document.getElementById("mini"); if (t && m) m.classList.toggle("on", t.getBoundingClientRect().bottom < 0);
   if (!m) return;
-  const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top), at = scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1);
+  const at = inView();
   m.querySelectorAll(".toc a").forEach((a, k) => k === at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
   // The line under it: a bar drawn anew is put in place at once, and slides from then on.
   const ind = m.querySelector?.(".ind"), a = ind && m.querySelectorAll(".toc a")[at];
@@ -1279,14 +1369,15 @@ function navigateToStep() {
 }
 function clicked(e) {
   if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
+  if (byeT && !composer.contains(e.target)) shut(); // the page is being used again: the count after an approval stops, and the tab stays
   const b = e.target.closest?.("button"); if (!b || !D) return;
   const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
-  if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole });
+  if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole, near: true }); // a button of the bar names no place
   if (d.read != null) { // read: this chapter closes and the next unread one opens
     const k = Number(d.read), n = chapters().length;
     if (READ.has(k)) { READ.delete(k); cur = k; } else { READ.add(k); const next = [...Array(n).keys()].find(j => j > k && !READ.has(j)) ?? [...Array(n).keys()].find(j => !READ.has(j)); cur = next ?? -1; }
     const read = READ.has(k);
-    foldCh(() => { keep(); lit = null; repaint(4);
+    foldCh(() => { keep(); lit = null; repaint(4); updateDock();
       const to = document.getElementById("ch" + (cur >= 0 ? cur : k)); if (cur >= 0) growCh(to); if (read) stampCh(document.getElementById("ch" + k));
       to?.scrollIntoView({ block: "start" }); to?.querySelector("button")?.focus({ preventScroll: true }); });
   }
