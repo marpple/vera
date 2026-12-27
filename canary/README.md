@@ -10,6 +10,8 @@ Under `walk-focus` the page's answers (a question, a request for changes, the ap
 
 `flow-summary` lets the developer summarize the dashboard's work flow. A button in the band of each lane summarizes that lane, and one beside the line that heads the section summarizes all of them. A summarized lane draws a short row for each card in place of the card: the icon of its state, the id and the title, the eight checkpoints as dots and the pull request's number, and under them one sentence of where the item stands (why it is held, what its worker says while it builds the item, what the hub wrote about it, what was done so far, or what must finish first) with the card's pills. A merged item keeps the first line alone. A press on a row, or on any link to a card of a summarized lane, shows that lane in full again and goes to the card. Every lane starts in full, and the choice is the page's own: it holds through each redraw and ends with the tab.
 
+`hub-plan` redraws the foot of the HUB card on the dashboard. Stable shows its four parts (the last entry of the log, the items that occupy a place, what comes next, what comes later) as boxes that wrap by width, mostly two by two. In the preview they are rows in the order of time: the labels in one column, the ids and the time of the last entry in a second, the words in a third. An item that occupies a place has its title beside its id. The count of places moves from the corner of the foot onto the card's stub, under "HUB": how many are taken of how many, and a box for each.
+
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
