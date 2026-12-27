@@ -207,7 +207,8 @@ for (const [w, at] of unexplained) problems.push(`terms: ${w} (in ${[...at].join
 // counts 2 and any other 1, about as wide as the page draws them. A name or a path in backticks is left out, since the writer cannot shorten
 // it: a span with a space in it is a command or a phrase, and counts. The page writes a term's name before its code (walkthrough.html,
 // say()), so each code that "terms" explains counts with the width of its name: a sentence is measured as wide as it is drawn. A spec line's
-// id gets no name there, and neither does a term's code in its own meaning.
+// id gets no name there. The page writes no name into a term's name, into its meaning, which stands in a tooltip, or into the result's
+// first sentence, which it draws as it stands: those are measured by their own letters.
 // The numbers are the template's: a label 50, the title 80, a chapter's text 210, every other sentence 140.
 // The spec line's own text, code, commands, test names, a red and what the hub writes (qa, review) have none.
 // walkthrough.html holds the same WIDE and the same wide(), for the result of the full check: change both together.
@@ -217,11 +218,13 @@ const wide = t => [...String(t ?? "").normalize("NFC").replace(/`[^`\s]*`/g, "")
 const NAMED = /(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g;
 const specIds = new Set(spec.map(s => String(s.id)));
 const nameOf = w => { const t = Object.hasOwn(terms, w) ? terms[w] : null, n = isObj(t) && typeof t.name === "string" ? t.name : ""; return n.replace(/\s*[(（]\s*([A-Za-z0-9_-]+)\s*[)）]\s*$/, (m, c) => c === w ? "" : m).trim() || n; };
-const nameWide = (t, self) => [...t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(NAMED)].reduce((n, [w]) => n + (w !== self && !specIds.has(w) ? wide(nameOf(w)) : 0), 0);
-// self: the code whose own text this is, or true for a text the page draws as it stands (a term's name).
-const fit = (max, where, t, self) => {
+// The page draws a name as it stands, backticks too, so the name counts in full where it is added.
+const full = t => [...String(t ?? "").normalize("NFC")].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
+const nameWide = t => [...t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(NAMED)].reduce((n, [w]) => n + (specIds.has(w) ? 0 : full(nameOf(w))), 0);
+// bare: a text into which the page writes no name.
+const fit = (max, where, t, bare) => {
   if (typeof t !== "string") return;
-  const named = self === true ? 0 : nameWide(t, self), w = wide(t) + named;
+  const named = bare ? 0 : nameWide(t), w = wide(t) + named;
   if (w > max) problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
 };
 const each = (xs, where, f) => arr(xs).forEach((x, i) => { if (isObj(x)) f(x, `${where}[${i}]`); });
@@ -230,7 +233,7 @@ for (const k of ["why", "after"]) fit(140, `purpose.${k}`, purpose[k]);
 for (const s of spec) { fit(50, `purpose.spec ${s.id}: title`, s.title); fit(140, `purpose.spec ${s.id}: check`, s.check); }
 each(purpose.notHere, "purpose.notHere", (x, at) => fit(140, `${at}.what`, x.what));
 each(D.changes, "changes", (x, at) => { fit(140, `${at}.what`, x.what); fit(140, `${at}.why`, x.why); });
-for (const [k, t] of Object.entries(terms)) if (isObj(t)) { fit(50, `terms ${k}: name`, t.name, true); fit(140, `terms ${k}: means`, t.means, k); }
+for (const [k, t] of Object.entries(terms)) if (isObj(t)) { fit(50, `terms ${k}: name`, t.name, true); fit(140, `terms ${k}: means`, t.means, true); }
 each(map.nodes, "map.nodes", (x, at) => fit(50, `${at}.label`, x.label));
 each(map.links, "map.links", (x, at) => fit(50, `${at}.label`, x.label));
 each(D.flow, "flow", (x, at) => { fit(140, `${at}.title`, x.title); fit(140, `${at}.note`, x.note); });
@@ -240,7 +243,7 @@ each(D.design, "design", (x, at) => { for (const k of ["decision", "why", "rejec
 each(D.data, "data", (x, at) => { fit(140, `${at}.stores`, x.stores); fit(140, `${at}.safe`, x.safe); });
 each(D.tests, "tests", (x, at) => fit(140, `${at}.asserts`, x.asserts));
 each(D.injections, "injections", (x, at) => fit(140, `${at}.broke`, x.broke));
-fit(140, "verify.summary", isObj(D.verify) ? D.verify.summary : undefined);
+fit(140, "verify.summary", isObj(D.verify) ? D.verify.summary : undefined, true);
 each(D.risks, "risks", (x, at) => fit(140, `${at}.guard`, x.guard));
 arr(D.unverified).forEach((u, i) => { if (isObj(u)) for (const k of ["what", "risk", "check"]) fit(140, `unverified[${i}].${k}`, u[k]); else fit(140, `unverified[${i}]`, u); });
 arr(D.followups).forEach((t, i) => fit(140, `followups[${i}]`, t));
