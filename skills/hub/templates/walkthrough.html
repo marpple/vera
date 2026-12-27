@@ -556,7 +556,7 @@ const KIND = { keyword: "k", built_in: "f", string: "s", number: "n", comment: "
 const LANG = { mjs: "javascript", cjs: "javascript", vue: "xml", svelte: "xml", svg: "xml" };
 // The text as lines of [class, text] pieces, so that a colour that runs over several lines, a diff mark and a button can share one line.
 function paintLines(text, file) {
-  const hl = window.hljs, ext = base(file).split(".").pop().toLowerCase(), lang = LANG[ext] || ext, out = [[]];
+  const hl = window.hljs, ext = base(file).split(".").pop().toLowerCase(), lang = Object.hasOwn(LANG, ext) ? LANG[ext] : ext, out = [[]];
   const put = (c, s) => s.split("\n").forEach((x, i) => { if (i) out.push([]); if (x) out[out.length - 1].push([c, x]); });
   if (!hl || !hl.getLanguage(lang)) { put("", text); return out; }
   const t = document.createElement("template");
@@ -609,7 +609,7 @@ function fileDiff(path) {
   return DIFF && !stale ? arr(DIFF.files).find(x => x.path === path) || null : null;
 }
 function rowsOf(path) {
-  if (DR.of !== DIFF) DR = { of: DIFF, by: {} };
+  if (DR.of !== DIFF) DR = { of: DIFF, by: Object.create(null) };
   const f = fileDiff(path);
   return f && Array.isArray(f.lines) ? DR.by[path] ||= diffRows(f.lines, path) : [];
 }
@@ -801,7 +801,7 @@ function secPromise() {
   const whole = String(v.summary ?? "").trim(), cutAt = wide(whole.replaceAll("`", "'")) > 140 ? opening(whole).length : whole.length, sum = { head: whole.slice(0, cutAt).trim(), rest: whole.slice(cutAt).trim() };
   const notHere = arr(p.notHere).map(x => { const i = allItems().find(y => y.id === x.item), href = i && walkHref(i.walkthrough); return `<li>${stub(x.item)}<div class="in"><p>${say(x.what)}</p></div><div class="end">${href ? `<a href="${href}">${T.walkLink}</a>` : ""}</div></li>`; }).join("");
   const where = lanes.map(l => `<p class="h">${esc(l.name)}</p><div class="chips">${arr(l.items).map(i => {
-    const here = i.id === D.item, href = here ? "" : walkHref(i.walkthrough), inner = `<b>${esc(i.id)}</b> ${esc(i.title)} <span class="dim">${esc(hubReviews(i) ? T.st.review : T.st[i.status] || T.st.todo)}</span>`, cls = here ? "here" : i.status === "merged" ? "done" : "";
+    const here = i.id === D.item, href = here ? "" : walkHref(i.walkthrough), inner = `<b>${esc(i.id)}</b> ${esc(i.title)} <span class="dim">${esc(hubReviews(i) ? T.st.review : Object.hasOwn(T.st, String(i.status)) ? T.st[i.status] : T.st.todo)}</span>`, cls = here ? "here" : i.status === "merged" ? "done" : "";
     return href ? `<a class="${cls}" href="${href}">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
   }).join("")}</div>`).join("");
   return `${(spec.length || n) && !docs ? `<div class="stats">${tile(spec.length - bare().length, keptSpec.length === spec.length ? null : spec.length - keptSpec.length, T.stat[0], keptSpec.length ? T.keptSpecN(keptSpec.length) : "", keptSpec.length === spec.length ? "none" : undefined)}${tile(reds, null, T.stat[1], n > reds ? T.heldN(n - reds) : "", reds ? "" : n && !["mechanical", "docs"].includes(D.kind) ? "part" : "none")}${tile(names.filter(x => by(x).length).length, n || null, T.stat[2], "", n ? undefined : "none")}</div>` : ""}
@@ -1110,7 +1110,7 @@ function prChip(i, small) {
 }
 const facts = (i, rounds) => `<div class="facts">${prChip(i)}${repoUrl() ? `<a class="repo" href="${repoUrl()}" target="_blank" rel="noopener">${esc(S.repo)}</a>` : ""}${fact("branch", T.branchT, `<b>${esc(D.branch)}</b> → ${esc(D.base)}`)}${fact("commit", T.commitT, `<b>${esc(D.head)}</b>`)}${fact("who", T.whoT, `${esc(D.worker)} → ${esc(D.owner)}`)}${fact("when", T.whenT, esc(D.date))}</div>`;
 function render() {
-  T = (S && L10N[S.lang]) || L10N.ko;
+  T = S && Object.hasOwn(L10N, String(S.lang)) ? L10N[S.lang] : L10N.ko;
   document.documentElement.lang = T.lang;
   document.title = T.pageTitle;
   if (!ID_RE.test(id)) { app.innerHTML = `<div class="warn">${T.badAddress}</div>`; return; }
