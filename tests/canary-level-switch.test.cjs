@@ -149,7 +149,7 @@ async function page(s, live, o = {}) {
   const on = {}, ticks = [], posts = [], files = { "state.js": ["HUB_STATE", s], "live.js": ["HUB_LIVE", live] };
   const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
   let html = "", draws = 0;
-  const LV_AT = /<span class="lv" id="lv">[\s\S]*?(?=<span title="(?:Base branch|기준 브랜치)">)/, PLAIN = /<span title="[^"]*"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0"\/><path d="M12 14l4-5"\/><\/svg>[^<]*<b>[^<]*<\/b><\/span>/;
+  const LV_AT = /<span class="lv" id="lv">[\s\S]*?(?=<\/span><\/div>)/, PLAIN = /<span title="[^"]*"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0"\/><path d="M12 14l4-5"\/><\/svg>[^<]*<b>[^<]*<\/b><\/span>/;
   const el = at => { const m = html.match(at); return m ? { set outerHTML(v) { html = html.replace(m[0], () => v); }, contains: () => false, querySelector: () => null } : null; };
   const app = { get innerHTML() { return html; }, set innerHTML(v) { html = v; draws++; }, querySelectorAll: () => [],
     querySelector: q => q === "#lv" ? el(LV_AT) : q.startsWith(".ticket .facts path") && el(PLAIN) ? { closest: () => el(PLAIN) } : null };
