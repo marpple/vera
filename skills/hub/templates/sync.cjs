@@ -597,7 +597,7 @@ let wakes = {};
 try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
 const keepWakes = () => { const tmp = `${WAKES}.${process.pid}.tmp`; try { fs.writeFileSync(tmp, JSON.stringify(wakes)); fs.renameSync(tmp, WAKES); } catch {} };
 const keep = (name, at) => { if (wakes[name] !== at) { wakes[name] = at; keepWakes(); } }; // undefined: forget it
-const unanswered = at => at > (wakes.turn || 0); // no turn ended well since then
+const unanswered = at => at > Math.max(wakes.turn || 0, wakes.since || 0); // no turn ended well since then, and no other session took the hub
 
 // The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
 // workspace. null when Orca lists none there (the session is closed) or names no coordinator: some agents have no address either.
@@ -607,6 +607,10 @@ const unanswered = at => at > (wakes.turn || 0); // no turn ended well since the
 function hubState(ps, handle, open, sure, read) {
   const a = handle && rows(result(ps).worktrees).flatMap(r => rows(r.agents)).find(x => x.address === handle), now = tick();
   if (!a && !sure) return [handle ? hubSession : null, []];
+  // Another terminal holds the Run than the one before: a session took the hub. What that one left unanswered (a stall, a wake Orca
+  // refused, the notification of either) says nothing of this one, which is read and told anew. The counts of the wakes stay: a wake's
+  // request id is made of its count, and Orca answers an id it knows from its receipt, without a message.
+  if (sure && wakes.holder !== handle) { if (wakes.holder) wakes.since = now; keep("holder", handle); }
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
   const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state } = a || {}, main = mainAgent || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
@@ -1982,10 +1986,24 @@ async function syncPrs(S, errors) {
 
 // When the hub's folder was made: the dashboard counts the run's time from it.
 const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch { return null; } })();
+// Which page this folder holds, for a tab that was opened before a resume or an upgrade copied the templates: FNV-1a (32 bits) over the
+// text of dashboard.html's first script, as the page works it out of the script it runs. A tab that reads another value than its own runs
+// an older script, which may not read what this sync writes, and asks for a reload. Line ends as a browser reads them.
+const fnv = text => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, "0"); };
+let pageRead = ["", ""]; // the file as it was hashed last (its time and size), and the hash
+function pageHash() {
+  try {
+    const file = path.join(HUB, "dashboard.html"), st = fs.statSync(file), as = `${st.mtimeMs} ${st.size}`;
+    if (pageRead[0] !== as) { const m = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")); pageRead = [as, m ? fnv(m[1]) : ""]; }
+    return pageRead[1];
+  } catch { return ""; } // no page in the folder, or one being copied: the next cycle reads it
+}
 function writeLive(live) {
   if (STARTED) live.startedAt = STARTED;
   if (myPort && readingOn()) live.reading = true; // the page may ask for something to read
   live.syncVersion = OWN_VERSION;
+  const page = pageHash();
+  if (page) live.pageHash = page; else delete live.pageHash;
   if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };

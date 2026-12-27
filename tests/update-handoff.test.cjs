@@ -31,6 +31,9 @@ const agent = (address, main, o = {}) => ({ address, state: main.state, stateSta
 const idle = (m, handle = "term_hub") => agent(handle, { state: "done", stateStartedAt: at(m) });
 const failed = (m, handle = "term_hub") => agent(handle, { state: "done", stateStartedAt: at(m) }, { programStatus: { state: "error" }, lastAssistantMessage: "API Error: 529" });
 const working = (m, handle = "term_hub") => agent(handle, { state: "working", stateStartedAt: at(m) }, { toolName: "Bash" });
+const silent = (m, handle = "term_hub") => agent(handle, { state: "working", stateStartedAt: at(m) }); // in a turn, with no tool named and no sign since that minute
+// The hash sync.cjs writes for a page: FNV-1a, 32 bits, over the UTF-16 units of its script.
+const fnv = text => { let h = 0x811c9dc5; for (const c of Array.from({ length: text.length }, (_, i) => text.charCodeAt(i))) h = Math.imul(h ^ c, 0x01000193); return (h >>> 0).toString(16).padStart(8, "0"); };
 const worktrees = (...agents) => ({ result: { worktrees: [{ path: "/w/hub", agents }] } });
 const coordinator = handle => ({ result: { run: { id: "run_1", coordinator_handle: handle } } });
 const mail = (n, m) => ({ id: `msg_${n}`, sequence: n, type: "status", subject: "N1: pr-open", body: "", from_handle: "dispatch:ctx_1", created_at: new Date(at(m)).toISOString() });
@@ -43,7 +46,8 @@ async function hub(t, skill, more = {}) {
   for (const d of [dir, bin, answers]) fs.mkdirSync(d);
   const put = (file, text, mode = 0o644) => { fs.writeFileSync(file + ".tmp", text, { mode }); fs.renameSync(file + ".tmp", file); };
   put(path.join(bin, "orca"), `#!/bin/sh\necho "$*" >> "${log}"\nf="${bin}/$2.json"\n[ -f "$f" ] || { echo '{}'; exit 0; }\n[ -s "$f" ] || { echo "error: runtime_unavailable: no" >&2; exit 1; }\ncat "$f"\n`, 0o755);
-  for (const name of ["gh", "osascript"]) put(path.join(bin, name), "#!/bin/sh\necho '{}'\n", 0o755);
+  put(path.join(bin, "gh"), "#!/bin/sh\necho '{}'\n", 0o755);
+  put(path.join(bin, "osascript"), `#!/bin/sh\necho "$*" >> "${path.join(top, "notices")}"\n`, 0o755); // the one notification the sync shows: the hub does not answer
   put(path.join(bin, "machine.cjs"), `const fs = require("fs"), now = Date.now;\nDate.now = () => { try { return Number(fs.readFileSync(${JSON.stringify(path.join(bin, "time"))}, "utf8")) || now(); } catch { return now(); } };\n`);
   const own = fs.readFileSync(path.join(skill, "VERSION"), "utf8").trim(), [major, minor, patch] = own.split(".").map(Number), newer = `${major}.${minor}.${patch + 1}`;
   const file = path.join(dir, "sync.cjs"), source = fs.readFileSync(path.join(skill, "templates", "sync.cjs"), "utf8");
@@ -87,7 +91,8 @@ async function hub(t, skill, more = {}) {
   });
   // The copy the receiving session brings: the same file with the version that was asked for.
   const upgrade = () => { assert.strictEqual(source.split(`const OWN_VERSION = "${own}";`).length, 2); put(file, source.replace(`const OWN_VERSION = "${own}";`, `const OWN_VERSION = "${newer}";`)); };
-  return { dir, answers, own, newer, orca, clock, start, first, stop, live, next, see, run, runAs, calls, wakes, body, asked, timed, installed, lost, post, upgrade, feedback: () => JSON.parse(run("--feedback")) };
+  return { dir, answers, own, newer, orca, clock, start, first, stop, live, next, see, run, runAs, calls, wakes, body, asked, timed, installed, lost, post, upgrade, feedback: () => JSON.parse(run("--feedback")),
+    notices: () => { try { return fs.readFileSync(path.join(top, "notices"), "utf8").trim().split("\n"); } catch { return []; } } };
 }
 const refused = (h, pattern, ...args) => assert.throws(() => h.run(...args), e => pattern.test(e.stderr) && !/\n\s+at /.test(e.stderr), `${args.join(" ")} is refused in one line`);
 const GENERIC = /Handle it now, before lastMsgId moves past it: /;
@@ -338,6 +343,49 @@ for (const [channel, skill] of CHANNELS) {
     other.upgrade();
     assert.strictEqual(other.feedback()[0].installedBy, undefined);
     assert.match(other.runAs("term_hub", "--answered", id3), /^answered /);
+  });
+
+  test(`${channel}: a session that takes the hub starts anew: the stall of the one before it is not its own, and its own is told again`, { timeout: 180000 }, async t => {
+    const told = async n => { if (process.platform === "darwin") await until(`${n} notification(s)`, () => h.notices().length === n); }; // the sync notifies on macOS only
+    const h = await hub(t, skill), id = h.asked(1, 0);
+    h.installed(id, 0, "term_hub");
+    await h.start();
+    for (const m of [10, 15]) await h.see(m);
+    assert.strictEqual((await h.see(21)).hubSession.state, "stalled");
+    await told(1);
+    // Another terminal takes the Run, and gives no sign in its first turn.
+    h.orca("run-show", coordinator("term_new"));
+    h.orca("ps", worktrees(idle(-1), silent(22, "term_new")));
+    assert.strictEqual((await h.see(22)).hubSession.state, "working");
+    const quiet = await h.see(26);
+    assert.deepStrictEqual([quiet.hubSession.state, quiet.hubSession.cause], ["late", "silent"], "three minutes of silence are late, and not the stall of the session before it");
+    assert.deepStrictEqual([(await h.see(34, 59)).hubSession.state, h.wakes().length], ["late", 2], "a session in its turn is not woken, and the count of the wakes stays");
+    const own = await h.see(35);
+    assert.deepStrictEqual([own.hubSession.state, own.hubSession.cause], ["stalled", "silent"], "thirteen minutes of its own are a stall of its own");
+    await told(2);
+    if (process.platform === "darwin") assert.match(h.notices()[1], /The hub does not answer\. Look at its session: it goes on by itself once its connection is back\./, "and the developer hears of that one too");
+    // The same terminal goes on holding the Run: no third start.
+    await h.see(40);
+    await told(2);
+    assert.deepStrictEqual(Object.entries(JSON.parse(fs.readFileSync(path.join(h.dir, "wakes.json"), "utf8"))).filter(([k]) => ["holder", "since"].includes(k)), [["holder", "term_new"], ["since", at(22)]]);
+  });
+
+  test(`${channel}: live.js names the page the folder holds by its script, and anew once the file is replaced`, { timeout: 120000 }, async t => {
+    assert.deepStrictEqual([fnv(""), fnv("a"), fnv("foobar")], ["811c9dc5", "e40c292c", "bf9cf968"], "FNV-1a as it is published, which the page works out too");
+    const h = await hub(t, skill), page = text => fs.writeFileSync(path.join(h.dir, "dashboard.html"), text);
+    await h.start();
+    assert.strictEqual("pageHash" in h.live(), false, "a folder without a page names none");
+    page("<html><style>a {}</style><script>\nlet a = 1; // é\n</script><script>let b;</script></html>");
+    assert.strictEqual((await h.next()).pageHash, fnv("\nlet a = 1; // é\n"), "the first script, whatever stands around it");
+    page("<html>\r\n<script>\r\nlet a = 1; // é\r\n</script>\r\n</html>");
+    assert.strictEqual((await h.next()).pageHash, fnv("\nlet a = 1; // é\n"), "line ends as a browser reads them");
+    page("<html><script>\nlet a = 2; // é\n</script></html>");
+    assert.strictEqual((await h.next()).pageHash, fnv("\nlet a = 2; // é\n"), "a page that was replaced has another one");
+    const own = fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8");
+    page(own);
+    assert.strictEqual((await h.next()).pageHash, fnv(own.match(/<script>([\s\S]*?)<\/script>/)[1]), "and so has this skill's own page");
+    page("<html>no script</html>");
+    assert.strictEqual("pageHash" in (await h.next()), false);
   });
 
   test(`${channel}: a hub folder as the release before left it is carried on: its install mark, its wakes.json and its state.js`, { timeout: 180000 }, async t => {
