@@ -408,6 +408,16 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
+  // A hub wrote "nothing is needed now" there, and the page counted it as a to-do (#461). The page cannot read a sentence, so the rule says it,
+  // where the hub writes the field and where it reads how; a field of spaces alone, and a row without words, ask for nothing.
+  for (const blank of [{ ask: "  " }, { ask: "\n" }, { needs: [{ text: " " }, "", " "] }]) assert.match(await page([own("A", "active")], blank), /To do<b>0<\/b><\/h2>.*?<b>Nothing for you to do now<\/b>/, JSON.stringify(blank));
+  assert.match(await page([own("A", "active")], { ask: " Log in. " }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in\.<\/div>/);
+  const askRow = hub("references/dashboard.md").split("\n").find(l => l.startsWith("| `ask` |")), needsRow = hub("references/dashboard.md").split("\n").find(l => l.startsWith("| `needs` |"));
+  assert.match(askRow, /while the to-do list has no ticket the page shows it as a to-do and counts one, whatever it says/);
+  assert.match(askRow, /empty with no to-do or only one \(the row already says it\), never a sentence that says nothing is needed/);
+  assert.doesNotMatch(askRow, /would not show it/);
+  assert.match(needsRow, /remove it when done or put off, never reworded to say nothing is needed/);
+  assert.match(hub("templates/state.js"), /Empty with no to-do or only one:\n  \/\/   with no ticket in the list the page counts it as one to-do, so never write here that nothing is needed\./);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
   // What a merge sets off stands in its ticket, beside the button.
   assert.match(await page([own("G", "ready", { pr: 5, ext: "Merging starts the production deploy; the stage check is not done." })], { ask: "Hidden." }),
