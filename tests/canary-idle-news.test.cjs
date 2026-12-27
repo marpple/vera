@@ -24,12 +24,12 @@ const story = (id, o = {}) => ({ id: String(id), title: `Story ${id}`, url: `htt
 const NEWS = { at: "2026-12-24T09:00:00.000Z", from: "hn", lists: { top: [1, 2, 3, 4, 5, 6].map(n => story(n)), new: [story(7, { at: "2026-12-22T07:00:00.000Z" })], best: [story(8)] } };
 const GEEK = { at: "2026-12-24T09:00:00.000Z", from: "geeknews", lists: { new: [1, 2, 3, 4, 5, 6].map(n => ({ id: String(n), title: `소식 ${n}`, at: "2026-12-24T07:00:00.000Z" })),
   top: [{ id: "11", title: "인기 11", at: "2026-12-24T09:35:00.000Z", points: 6, comments: 3 }, { id: "12", title: "인기 12", at: "2026-12-20T07:00:00.000Z", points: 0, comments: 0 }] } };
-const RUNS = { en: "The hub is working on its own.", ko: "허브가 스스로 진행하고 있습니다." }, PLAIN = { en: "Nothing for you to do now", ko: "지금 할 일이 없습니다" }, ON = { en: "The hub carries on.", ko: "허브가 이어서 진행합니다." };
+const RUNS = { en: "The hub is working on its own.", ko: "허브가 스스로 진행하고 있습니다." }, PLAIN = { en: "Take it easy for now", ko: "지금은 편히 계셔도 됩니다" }, ON = { en: "The hub carries on.", ko: "허브가 이어서 진행합니다." };
 
 // A page that is open over the files `f` holds: undefined is a file that is not there. `click` presses what the selector map names.
 // The list of articles starts folded on every page, so a page of these tests has it unfolded by a press unless the test says `folded`.
 // `stored`: what a page of this origin kept, which the page must neither read nor write.
-async function open(f, { visible = "visible", folded = false, stored = {}, hub = CANARY } = {}) {
+async function open(f, { visible = "visible", folded = false, stored = {}, hub = CANARY, random = () => 0 } = {}) {
   const el = () => ({ innerHTML: "", textContent: "", querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {} }), app = el();
   const at = { now: Date.parse("2026-12-24T10:00:00Z") }, polls = [], clicks = [], posts = [], loads = [], timers = [];
   const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(at.now); } static now() { return at.now; } };
@@ -42,6 +42,7 @@ async function open(f, { visible = "visible", folded = false, stored = {}, hub =
     head: { appendChild: e => queueMicrotask(() => { const name = e.src.split("?")[0], [global, get] = files[name] || [], v = get && get(); loads.push(name); if (!v) return e.onerror(); ctx[global] = structuredClone(v); e.onload(); }) } };
   ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext("Math", ctx).random = random; // 0: the first wording of the empty ticket
   vm.runInContext(file(hub, "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   const settle = async () => { for (let k = 0; k < 40; k++) await new Promise(r => setImmediate(r)); };
   await settle();
@@ -55,6 +56,28 @@ const titles = html => [...((/<ol class="nw-l on"[^>]*>([\s\S]*?)<\/ol>/.exec(ht
 const tabs = html => [...html.matchAll(/<button type="button" data-read="([a-z]+)" aria-pressed="(true|false)">([^<]*)(?:<i>(\d+)<\/i>)?<\/button>/g)].map(m => m.slice(1));
 // What the empty section says: the first sentence under the card's title, or the title of a card that holds no more.
 const said = html => (/<div class="rn">.*?<div class="rn-b"><b>[^<]*<\/b><p>([^.]*\.)/.exec(html) || /<div class="rn">.*?<div class="rn-b"><b>([^<]*)<\/b><\/div><\/div>/.exec(html))[1];
+
+test("the empty ticket draws one of nine wordings when the to-dos run out, and keeps it until there is one again", async () => {
+  const title = p => /<div class="rn-b"><b>([^<]*)<\/b>/.exec(p.html())?.[1];
+  for (const hub of [STABLE, CANARY]) for (const lang of ["en", "ko"]) {
+    const at = async (r, o = {}, live = {}) => title(await open({ state: state({ lang, ...o }), live }, { hub, random: () => r }));
+    const all = [], shut = [];
+    for (let k = 0; k < 9; k++) { all.push(await at((k + 0.5) / 9)); shut.push(await at((k + 0.5) / 9, { closed: true })); }
+    assert.strictEqual(new Set(all).size, 9, `${lang}: nine wordings`);
+    assert.strictEqual(all[0], PLAIN[lang]);
+    assert.deepStrictEqual(shut, [...all.slice(0, 8), all[0]], `${lang}: a hub that is closed has nothing to leave it to`);
+    assert.strictEqual(await at(0.99, {}, undefined), all[8]);
+    assert.strictEqual(title(await open({ state: state({ lang }) }, { hub, random: () => 0.99 })), all[0], `${lang}: no sync, so the page does not know that the hub works on`);
+    // Each number is used once: a redraw that drew again would change the wording.
+    let n = 0; const f = { state: state({ lang }), live: {} }, page = await open(f, { hub, random: () => (n++ % 9 + 0.5) / 9 }), first = title(page);
+    f.state = state({ lang, updatedAt: "2026-12-24 10:01" }); await page.poll();
+    assert.strictEqual(title(page), first, `${lang}: a redraw keeps it`);
+    f.state = state({ lang, ...ASKED }); await page.poll();
+    assert.strictEqual(title(page), undefined, "a to-do takes the card's place");
+    f.state = state({ lang }); await page.poll();
+    assert.ok(all.includes(title(page)) && title(page) !== first, `${lang}: drawn again`);
+  }
+});
 
 test("the empty ticket is one card in every state, and says that the hub works on by itself only where the page knows it", async () => {
   for (const lang of ["en", "ko"]) {

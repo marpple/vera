@@ -36,7 +36,7 @@ async function render(html, { states, live, ticks = states.length, fetch }) {
     } }
   };
   vm.createContext(ctx);
-  vm.runInContext(`Date.now = () => ${NOW};`, ctx);
+  vm.runInContext(`Date.now = () => ${NOW}; Math.random = () => 0;`, ctx); // 0: the first wording of the empty ticket
   vm.runInContext(scriptOf(html) + "\n;globalThis.__L10N = typeof L10N === 'undefined' ? undefined : L10N;", ctx);
   const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
   await settle();
@@ -565,10 +565,10 @@ for (const channel of [".", "canary"]) {
     }
     // The empty ticket is a card that says the hub works on.
     const none = (h, words) => h.includes('<div class="rn">') && h.includes(words);
-    assert.ok(none(html, t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
+    assert.ok(none(html, t.todoNone[0]) && !html.includes('class="next"'), "zero after the need and decision clear");
     assert.ok(!html.match(/id="requests"[\s\S]*?<\/section>/)[0].includes(ask));
     const ko = await draw(null, { lang: "ko", ask: "검토자 터미널에서 권한 요청을 확인해 주세요." });
-    assert.ok(none(ko.html, ko.table.ko.todoNone));
+    assert.ok(none(ko.html, ko.table.ko.todoNone[0]));
     for (const other of ["Log in to staging.", "Choose the reviewer permission policy.", "Check the terminal logs.", "권한 설정 방식을 결정해 주세요.",
       "Check the terminal permission settings.", "Edit the terminal permission prompt.", "Check the terminal permission request logs.",
       "검토자 터미널에서 권한 요청 문구를 확인해 주세요.", "터미널에서 권한을 확인하고 로그인해 주세요.", ask + " Log in to staging."]) {
