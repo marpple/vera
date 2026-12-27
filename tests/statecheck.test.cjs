@@ -335,6 +335,54 @@ test("each warning is one line after the first, and changes neither the first li
   });
 });
 
+// A hub wrote "nothing is needed now" into ask, and its page counted that sentence as a to-do (#461): with no ticket the page counts any
+// ask with words. The check reads what the page lists from state.js, by the level as the page does.
+test("an ask with words warns while state.js holds nothing the page lists for the developer", async t => {
+  const ASK = "No device action is needed now.";
+  const warn = ask => `warn: ask: it is ${JSON.stringify(ask)}, and state.js holds nothing the page lists for the developer (a needs row, an open decision, a blocked item, a walkthrough or a merge that waits for them at this level): the page counts it as one to-do. Empty it, or move what only they can do to needs or an open decision`;
+  const own = S => { S.lanes[0].countsAsPr = true; return S; };
+  const ready = { status: "ready", phases: 7, base: "main", pr: 3, head: HASH, mergeAsked: HASH, reviewedDiff: HASH }, walk = { status: "walk", phases: 5, reviewedDiff: HASH, reviewHead: HASH };
+  const CASES = [
+    ["alone", S => {}, true],
+    ["a value the page takes for none", S => { S.ask = 0; }],
+    ["blank", S => { S.ask = " \n"; }],
+    ["empty, absent, or null", S => { S.ask = ""; }], ["absent", S => { delete S.ask; }], ["null", S => { S.ask = null; }],
+    ["beside a needs row", S => { S.needs = [{ text: "Log in to the staging DB." }]; }],
+    ["beside a needs row that is a text", S => { S.needs = ["Log in to the staging DB."]; }],
+    ["beside needs that is one text", S => { S.needs = "Log in to the staging DB."; }],
+    ["beside needs rows without words", S => { S.needs = [{ text: " " }, "", {}, null]; }, true],
+    ["beside an open decision", S => { S.decisions.push({ id: "Q1", status: "open", text: "Default off?", options: ["off", "on"] }); }],
+    ["beside an answered and a watched decision", S => { S.decisions.push({ id: "Q1", status: "answered" }, { id: "Q2", status: "watching" }); }, true],
+    ["beside a blocked item of another owner", S => { item(S, "A3").status = "blocked"; }],
+    ["beside a walkthrough at low", S => { Object.assign(item(own(S), "A3"), walk); }],
+    ["beside a walkthrough at very-low", S => { Object.assign(item(own(S), "A3"), walk); S.autonomy = "very-low"; }],
+    ["beside a walkthrough at medium, which the hub leads", S => { Object.assign(item(own(S), "A3"), walk); S.autonomy = "medium"; }, true],
+    ["beside a walkthrough at medium that is on hold", S => { Object.assign(item(own(S), "A3"), walk, { hold: "until Friday" }); S.autonomy = "medium"; }],
+    ["beside a walkthrough of another owner", S => { Object.assign(item(S, "A3"), walk); }, true],
+    ["beside a merge approval at medium", S => { Object.assign(item(own(S), "A3"), ready); S.autonomy = "medium"; }],
+    ["beside a merge at high, which the hub runs", S => { Object.assign(item(own(S), "A3"), ready); S.autonomy = "high"; }, true],
+    ["beside a merge at high that is on hold", S => { Object.assign(item(own(S), "A3"), ready, { hold: "until Friday" }); S.autonomy = "high"; }],
+    ["beside a merge they approved", S => { Object.assign(item(own(S), "A3"), ready, { mergeApproved: HASH }); }, true],
+    ["beside a ready item on another base", S => { Object.assign(item(own(S), "A3"), ready, { base: "feat/a2" }); }, true],
+    ["beside a ready item whose walkthrough is pending", S => { Object.assign(item(own(S), "A3"), ready, { walkPending: true }); }, true],
+    ["beside a ready item on the hub's base branch", S => { Object.assign(item(own(S), "A3"), ready, { base: "develop" }); S.baseBranch = "develop"; }],
+  ];
+  for (const [name, change, warns] of CASES) await t.test(name, () => {
+    const S = { ...plan(), ask: ASK };
+    change(S);
+    const first = S.decisions.length ? PLAN.replace("0 decisions", `${S.decisions.length} decision${S.decisions.length === 1 ? "" : "s"}`) : PLAN;
+    assert.deepStrictEqual(checks(state(S)), [0, first, ...(warns === undefined ? [] : [warn(S.ask)])]);
+  });
+  // As every warning that stands: once, and again on --resume.
+  const dir = hub("");
+  put(dir, state({ ...plan(), ask: ASK }));
+  assert.deepStrictEqual(check(dir), [0, PLAN, warn(ASK)]);
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN, warn(ASK)]);
+  // The template's sample asks for a merge that waits, and the comment above its ask says what this warning says.
+  assert.deepStrictEqual(checks(TEMPLATE), [0, ...SAMPLE]);
+});
+
 test("a field of an unmerged item that held a value in state.good.js of the same run and is now empty warns once", () => {
   const S = plan(), dir = hub(""), fields = { reviewedDiff: HASH, walkDiff: HASH, walkApproved: "A2-w1", walkthrough: "A2-w1", pr: 12, branch: "feat/a2" };
   const fill = () => { Object.assign(item(S, "A2"), fields); Object.assign(item(S, "A1"), { pr: 11, branch: "feat/a1" }); put(dir, state(S)); };
