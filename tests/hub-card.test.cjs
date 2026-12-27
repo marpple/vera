@@ -533,7 +533,7 @@ test("one band heads each group: the lists of decisions and the checkpoint table
   const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).at(-1), band = ["--gh-bg", "--gh-ink", "--gh-edge"], h3 = ".sec-b h3", head = ".tablewrap thead th";
   assert.deepEqual(band.map(p => the(":root", p)), ["var(--idle-bg)", "var(--band)", "inset 0 0 0 1px #4a4d45"], "dark grey, words in the colour of the stubs, a thin edge");
   for (const name of [h3, head]) assert.deepEqual(["background", "color", "position", "top"].map(p => the(name, p)), ["var(--gh-bg)", "var(--gh-ink)", "sticky", "var(--bar)"], name);
-  assert.deepEqual([the(":root", "--bar"), the(h3, "box-shadow").split(", ")[0], the(head, "border-bottom"), the(h3, "margin"), the(h3, "align-items"), the(h3 + " i", "color")], ["68px", "var(--gh-edge)", "0", "0", "center", undefined], "no edge under the table's head, no gap under a heading, the count level with the words and in their colour");
+  assert.deepEqual([the(":root", "--bar"), the(h3, "box-shadow").split(", ")[0], the(head, "border-bottom"), the(h3, "margin"), the(h3, "align-items"), the(h3 + " i", "color")], ["66px", "var(--gh-edge)", "0", "0", "center", undefined], "no edge under the table's head, no gap under a heading, the count level with the words and in their colour");
   assert.equal(the(h3 + " i", "flex"), "none", "a count of two digits stays in one piece beside words that take two lines");
   // Nothing around them may scroll by itself or say another place, background or colour: the head row would stick to that box, or not at all.
   assert.deepEqual(RULES.filter(r => /tablewrap|\bsec-b$|\.sec$|\.grp/.test(r.name) && /^overflow/.test(r.prop)), []);
@@ -568,10 +568,25 @@ test("a lane is one band with its name and how many of its PRs are merged, over 
     assert.ok(flow.includes(band("Data " + SAFE, "2/3", 1, 0, 1)) && flow.includes(band("Theirs", "0/1", 0)), flow);
     assert.deepEqual([count(flow, SAFE), count(flow, "Theirs"), count(flow, 'class="lane"'), flow.includes("<img")], [1, 1, 2, false], "each name once, and no band over nothing");
   }
-  assert.deepEqual([the(".flow", "grid-template-columns"), the(".flow", "gap"), the(".flow", "margin-top")], [[["", "minmax(0, 1fr)"]], [["", "4px"]], []], "one column, right under the band");
+  assert.deepEqual([the(".flow", "grid-template-columns"), the(".flow", "gap"), the(".flow", "margin-top")], [[["", "minmax(0, 1fr)"]], [["", "var(--gap)"]], []], "one column, right under the band");
   assert.deepEqual([the(".lane-t", "position"), the(".lane-t", "top"), the(".lane-t", "background"), the(".lane-t", "color")], [[["", "sticky"]], [["", "var(--bar)"]], [["", "var(--gh-bg)"]], [["", "var(--gh-ink)"]]]);
   assert.deepEqual([the(".lane:last-child", "margin-bottom"), the(".lane", "overflow")], [[["", "0"]], []], "the last lane ends with the rail, and nothing keeps a band from sticking");
   assert.deepEqual(the(".node, .node :is(a, button)", "scroll-margin-top"), [["", "64px"], ["@media (max-width: 600px)", "86px"]], "a jump to a card, or to a button in it, lands under the band: of two lines, and of three on a narrow page");
+});
+
+test("the page is one long ticket: one seam between any two pieces, and the same room on each side of the line where a section tears off", () => {
+  assert.deepEqual(["--gap", "--cut", "--pad"].map(p => the(":root", p)), [[["", "2px"]], [["", "6px"]], [["", "16px"]]]);
+  const seam = [["", "var(--gap)"]];
+  for (const [name, prop] of [[".flow", "gap"], ["ul.decs", "gap"], [".lane", "margin-bottom"], [".tk", "margin-bottom"], [".wn-row + .wn-row", "margin-top"], ["ul.items li.logrow + li", "margin-top"],
+    ["ul.decs + ul.decs", "margin-top"], [".grp + .grp", "margin-top"], [".nw", "margin-top"]]) assert.deepEqual(the(name, prop), seam, `${name} ${prop}`);
+  for (const [name, prop] of [["ol.todo", "gap"], [".fold", "margin-top"]]) assert.deepEqual(the(name, prop).at(-1), seam[0], `${name} ${prop}`);
+  assert.deepEqual(the(".sec-b", "padding"), [["", "var(--cut) 0 var(--cut) var(--gap)"]], "the strip at the left is a piece too, on a narrow page as on a wide one");
+  assert.deepEqual(RULES.filter(r => /\.sec-b$/.test(r.name) && r.prop === "padding-left"), []);
+  // A band stays a seam below the bar at the top of the window: 58px, and 6px more where the page has the code strip.
+  const px = v => Number(v.match(/^(\d+)px$/)[1]), last = (name, prop) => the(name, prop).at(-1)[1], line = px(last(".mini > .line", "height")), strip = px(last(".mprog", "height")), gap = px(last(":root", "--gap"));
+  assert.deepEqual([the(":root", "--bar"), the(":root:not(:has(.mprog))", "--bar")], [[["", `${line + strip + gap}px`]], [["", `${line + gap}px`]]]);
+  // Its shadow hides what passes in that seam. A higher one would lie over the end of the piece before the band, or over the line above its section.
+  for (const name of [".lane-t", ".sec-b h3", ".tablewrap thead th"]) assert.equal(last(name, "box-shadow").split(", ").at(-1), "0 calc(-1 * var(--gap)) 0 var(--bg)", name);
 });
 
 test("a card's badge names each of the fifteen states in a short label, and the stages and the workers' rows keep their words", async () => {
