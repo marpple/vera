@@ -68,6 +68,9 @@ test("the experiment's styles stand in a sheet of their own, after the page's, a
   assert.ok(own.length === 1 && own[0] !== all[0]);
   assert.match(own[0], /^\.hb \.plan \{ display: grid; grid-template-columns: max-content max-content minmax\(0, 1fr\);/m);
   assert.match(own[0], /^\.hb \.plan > div \{ grid-column: 1 \/ -1; display: grid; grid-template-columns: subgrid;/m);
+  // Four boxes to a row (four of 10px and three gaps of 3px), and fewer stand in the middle, under the count.
+  assert.match(own[0], /\.hb-slots \.load \{ display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 49px;/);
+  assert.match(own[0], /\.hb-slots \.load i \{ width: 10px;/);
   // The preview's other sheets reach none of the words this one adds to the card.
   for (const name of ["heard", "said", "ids", "free", "rest", "hb-slots"]) for (const other of all.slice(1).filter(s => s !== own[0])) assert.doesNotMatch(other, new RegExp("\\." + name + "\\b"), name);
   assert.ok(!STABLE.includes("hb-slots"));
