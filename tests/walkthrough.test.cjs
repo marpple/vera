@@ -170,9 +170,10 @@ test("walkcheck names a Korean sentence that ends in the plain form in a note un
   assert.deepEqual([one.code, one.out, fs.existsSync(diff)], [0, NOTE("1 text holds", "title"), true], "a note is no problem: exit 0, and the diff file is written");
   assert.equal(ko(d => { d.title = "합계에 1을 더한다"; d.flow[0].title = "1을 더했다."; }).out, NOTE("2 texts hold", "title; flow[0].title"));
   // Where a sentence ends: before what closes it, and inside a text too.
-  for (const t of ["먼저 1을 더한다. 그 뒤 저장합니다.", "1을 더한다)", "문구는 \"저장했다\"", "1을 더한다…", "1을 더한다\n저장합니다", "1을 더한다".normalize("NFD")])
+  for (const t of ["먼저 1을 더한다. 그 뒤 저장합니다.", "1을 더한다)", "문구는 \"저장했다\"", "1을 더한다…", "1을 더한다\n저장합니다", "1을 더한다".normalize("NFD"),
+    "저장하는 방식이 아니다.", "\"저장한다.\" 그 뒤 끝냅니다.", "(저장한다.) 그 뒤 끝냅니다.", "값을 더한다(D4).", "값을 더한다 [D4]"])
     assert.equal(ko(d => { d.purpose.why = t; }).out, NOTE("1 text holds", "purpose.why"), JSON.stringify(t));
-  for (const t of ["1을 더합니다.)", "1을 더합니까?", "1을 더하십시오.", "문구는 `저장했다`", "기록 `1을 더한다. 끝`을 남깁니다.", "It adds one to the sum.", "1을 더함", "합계마다 1을 더합니다"])
+  for (const t of ["1을 더합니다.)", "1을 더합니까?", "1을 더하십시오.", "문구는 `저장했다`", "기록 `1을 더한다. 끝`을 남깁니다.", "It adds one to the sum.", "1을 더함", "합계마다 1을 더합니다", "저장하는 방식이 아닙니다.", "값을 더합니다(D4).", "\"저장합니다.\" 그 뒤 끝냅니다."])
     assert.equal(ko(d => { d.purpose.why = t; }).out, "ok\n", JSON.stringify(t));
   // A label, a name and a role are no sentences.
   assert.equal(ko(d => { d.purpose.spec[0].title = "하나를 더한다"; d.terms.D4.name = "람다"; d.map.nodes[0].label = "더한다"; d.files[0].role = "합계를 더한다"; d.edges = [{ name: "넘친다", steps: [{ title: "오류를 냅니다", file: "app.js", line: 2 }] }]; }).out, "ok\n");
@@ -199,11 +200,23 @@ test("a code that terms explains counts with its name, as the page draws it, and
   assert.equal(role("D4/D5 " + a(25), two), "ok\n", "two codes with a slash between them are two names");
   assert.equal(role("D4/D5 " + a(26), two), over(51, 19));
   assert.equal(role("D4 " + a(30), d => { d.terms.D4.name = "the rounding rule (D4)"; }), "ok\n", "the page leaves out the code a name repeats at its end");
-  // What the page draws without a name: a spec line's id, a term's code in its own meaning, and a term's name.
+  // A name counts as the page draws it: a wide letter as 2, backticks too, and a name that is nothing but its code as it stands.
+  assert.equal(role("D4 " + a(36), d => { d.terms.D4.name = "반올림 규칙"; }), "ok\n");
+  assert.equal(role("D4 " + a(37), d => { d.terms.D4.name = "반올림 규칙"; }), over(51, 11));
+  assert.equal(role("D4 " + a(31), d => { d.terms.D4.name = "the `a/b.js` file"; }), over(51, 17), "the page draws a name's backticks, so they count");
+  assert.equal(role("D4 " + a(44), d => { d.terms.D4.name = "(D4)"; }), over(51, 4));
+  // Each kind of text the page writes a name into, at its own number.
+  for (const [where, max, put] of [["title", 80, (d, t) => { d.title = t; }], ["purpose.why", 140, (d, t) => { d.purpose.why = t; }], ["guide[0].text", 210, (d, t) => { d.guide[0].text = t; }]]) {
+    assert.equal(check(d => put(d, "D4 " + a(max - 20))).out, "ok\n", where);
+    assert.match(check(d => put(d, "D4 " + a(max - 19))).out, new RegExp(`^${where.replace(/[[\].]/g, "\\$&")}: ${max + 1} wide, at most ${max} .* before its code: 17 of the ${max + 1}\\)`), where);
+  }
+  // What the page draws without a name: a spec line's id, a term's name, its meaning (in a tooltip), and the result's first sentence.
   assert.equal(role("C1 " + a(47), d => { d.terms.C1 = { name: a(40), means: "m" }; }), "ok\n");
-  assert.equal(check(d => { d.terms.D4.means = "D4 " + a(137); }).out, "ok\n");
-  assert.match(check(d => { two(d); d.terms.D4.means = "D5 " + a(136); }).out, /^terms D4: means: 141 wide, at most 140 .* before its code: 2 of the 141\)/, "another term's code in a meaning has its name");
   assert.equal(check(d => { d.terms.D5 = { name: "D4 " + a(47), means: "m" }; }).out, "ok\n");
+  for (const put of [(d, t) => { d.terms.D5 = { name: "bb", means: t }; }, (d, t) => { d.verify = { summary: t }; }]) {
+    assert.equal(check(d => put(d, "D4 " + a(137))).out, "ok\n");
+    assert.match(check(d => put(d, "D4 " + a(138))).out, /: 141 wide, at most 140 \(a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none\): say less/, "its own letters alone");
+  }
   // The page finds a code and reaches its name as the check does.
   const page = fs.readFileSync(path.join(HUB, "templates", "walkthrough.html"), "utf8"), own = fs.readFileSync(path.join(HUB, "templates", "walkcheck.cjs"), "utf8");
   const named = own.match(/const NAMED = (\/.+\/g);/)[1], strip = own.match(/n\.replace\((\/.+?\$\/), \(m, c\) => c === w \? "" : m\)/)[1];
@@ -682,23 +695,25 @@ test("an entry the page cannot read costs its section, not the page", async () =
   assert.ok(sectionOf(html, 6).includes("Still here?") && sectionOf(html, 1).includes("has no linked test") === false);
 });
 
-test("a note a later round raises again in other words counts once: at the same line when half of it is the same, and near it only when nearly all is", async () => {
+test("a note a later round raises again in other words counts once, where it stands at the same line and three quarters of it are the same", async () => {
   const note = (what, line = 1, file = "app.js") => ({ level: "non-blocking", file, line, what });
   // How many notes the first section says did not block, for a note of round 1 and one of round 2.
   const kept = async (first, second) => Number(sectionOf(await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [first] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [second] }]; }), { diff: DIFF, state: EN }), 1).match(/(\d+) review notes? did not block/)[1]);
   const OLD = "The test only checks that the value is empty and never that the cookie is cleared";
   assert.equal(await kept(note(OLD), note("As noted in round 1, the test only checks that the value is empty and never that the cookie is cleared")), 1, "said again with a word before it");
-  assert.equal(await kept(note(OLD), note("The test still only checks that the value is empty — the cookie may stay")), 1, "said again in fewer words, with another reason");
+  assert.equal(await kept(note(OLD), note("The test still only checks that the value is empty and never that the cookie is cleared — it may stay")), 1, "said again with a word in it, and another reason");
+  // Under three quarters both count: a note counted twice costs less than one that is gone.
+  assert.equal(await kept(note(OLD), note("The test still only checks that the value is empty")), 2, "said again in far fewer words");
+  assert.equal(await kept(note("No test covers the empty title"), note("No test covers the missing date")), 2, "two notes in one frame of sentence");
+  assert.equal(await kept(note("The error message does not name the file"), note("The error message does not say what to do")), 2);
   assert.equal(await kept(note(OLD), note("The name of the helper hides that it also reads the clock")), 2, "another note at the same line");
-  assert.equal(await kept(note(OLD, 3), note(OLD.replace("never", "not"), 9)), 1, "nearly the same words, at a line the code above it moved");
-  assert.equal(await kept(note("Before the rollout the six months must go back to one year, and the list of open points does not say so", 3), note("Before the rollout the count for one year must be checked, and the list of open points does not say so", 9)), 2, "a like sentence near it can be another note");
-  assert.equal(await kept(note(OLD, 3), note(OLD.replace("never", "not"), 40)), 2, "far from it, only the same words are the same note");
-  assert.equal(await kept(note(OLD, 3), note(OLD, 40)), 1, "as they are");
-  assert.equal(await kept(note(OLD), note("As noted in round 1, the test only checks that the value is empty", 1, "other.js")), 2, "a note of another file is another note");
+  // At another line, in another file and without a line, only the same words are the same note.
+  assert.equal(await kept(note(OLD, 3), note(OLD.replace("never", "not"), 4)), 2, "nearly the same words one line on");
+  assert.equal(await kept(note(OLD, 3), note(OLD, 40)), 1, "the same words, wherever the line went");
+  assert.equal(await kept(note(OLD), note("As noted in round 1, " + OLD, 1, "other.js")), 2, "a note of another file is another note");
+  for (const line of [undefined, null, "", "1"]) assert.equal(await kept({ ...note(OLD), line }, { ...note("As noted in round 1, " + OLD), line }), 2, `a line of ${JSON.stringify(line)} is no place to go by`);
   const WHY = " — the digest job calls it with the clock of the server, so a user in another time zone is told at night, and the log never says which clock it read";
   assert.equal(await kept(note("The helper reads the clock twice" + WHY), note("A name hides the weekday check" + WHY)), 2, "what is wrong is compared, not the reason after it");
-  const bare = what => ({ level: "non-blocking", file: "app.js", what });
-  assert.equal(await kept(bare(OLD), bare("As noted in round 1, " + OLD)), 2, "without a line there is no place to go by");
   // The note of the earlier round says why it is not counted.
   const html = await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [note(OLD)] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [note("As noted in round 1, " + OLD)] }]; }), { diff: DIFF, state: EN });
   assert.match(sectionOf(html, 5), /Round 1 passed · 1 finding · 0 handled · 1 left out of the count[\s\S]*?raised again<\/small>[\s\S]*?A later round raises the same note again/);
@@ -711,6 +726,25 @@ test("a risk area that is none of the six is shown as it is written, also one na
     assert.equal(await stub("<b>", lang), "&lt;b&gt;", "as text");
   }
   assert.equal(await stub("money", "ko"), "비용", "one of the six has its name of the table");
+});
+
+test("a name from the data that every object has as a property is read from none of the page's tables: a status, a language, a file's ending, a file's path", async () => {
+  // An item of the state file with such a status reads as one not started, as every status the page does not know.
+  const other = status => ({ ...EN, lanes: [{ name: "l", items: [EN.lanes[0].items[0], { id: "N2", title: "Next", status }] }] });
+  const [odd, unknown] = [await render(walk(), { diff: DIFF, state: other("constructor") }), await render(walk(), { diff: DIFF, state: other("no such status") })];
+  assert.ok(!odd.includes("native code") && odd.includes("<b>N2</b> Next"), "no function in the list of the items");
+  assert.equal(odd, unknown);
+  // A language the page has no table for is the default one, as before.
+  assert.equal(await render(walk(), { diff: DIFF, state: { ...EN, lang: "constructor" } }), await render(walk(), { diff: DIFF, state: { ...EN, lang: "xx" } }));
+  // A file whose ending or whose whole path is such a name: its code is coloured as plain text and its diff is drawn.
+  const lib = read("templates/highlight.min.js");
+  for (const file of ["a.constructor", "constructor", "toString", "__proto__"]) {
+    const w = walk(d => { d.flow[0].file = file; d.guide[0].parts[0].file = file; d.files[0].path = file; d.map.nodes[0].file = file; d.tests[0].file = file; });
+    const p = await open(w, { diff: { ...DIFF, files: [{ ...DIFF.files[0], path: file }], code: [{ ...DIFF.code[0], file }] }, state: EN, library: lib });
+    p.click({ f: file });
+    assert.ok(!/Something under/.test(p.html + p.code()), `${file}: every section is drawn`);
+    assert.match(p.code(), /class="r add/, `${file}: the lines of its diff`);
+  }
 });
 
 test("the colour library is the one the page loads, runs by itself, and ships with its licence", async () => {
