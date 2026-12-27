@@ -38,21 +38,46 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
 
   test(`${channel}: splitting.md says when to look, and names each event that can let an item start`, () => {
     const when = sub("When to look.");
-    for (const words of ["After every event you handle", "a `pr-open` or `ci-green` status", "a report", "an approval", "a merge", "an answered decision", "a park or a drop", "a changed ceiling or level",
-      "the last step of a resume and of the steps after a compaction", "before you end a turn to wait", "by step 6 of [start.md](start.md)", "until no place is free or none can start"]) assert.ok(when.includes(words), words);
+    for (const words of ["After every event you handle", "a `pr-open` or `ci-green` status", "a report", "an approval", "a merge", "an answered decision", "a park or a drop", "a changed ceiling or level", "a worker you just started, a worker that ended",
+      "count the places first: `node <this skill's folder>/scripts/startcheck.cjs <hub>` prints how many are free under the ceiling", "the last step of a resume and of the steps after a compaction", "before you end a turn to wait", "by step 6 of [start.md](start.md)", "until no place is free or none can start"]) assert.ok(when.includes(words), words);
   });
 
   test(`${channel}: a PR that opened with no check is decided at once, and only "No CI runs here" starts the item behind it`, () => {
     const opened = sub("A PR that just opened.");
     assert.match(opened, /With checks that run, the item behind it waits for them/, "waiting for CI is not a free place");
     assert.match(opened, /shows no check at `pr-open`[^\n]*read the table of \[no-ci\.md\]\(no-ci\.md\) now, not at the worker's report/);
-    assert.match(opened, /Only \*\*No CI runs here\*\* lets the item start, and only when the PR's head is the `reviewHead` of its item/);
+    assert.match(opened, /Only \*\*No CI runs here\*\* lets the item start, and only on the `ok:` of `startcheck\.cjs` \("The reviewed head" above\)/);
     assert.match(opened, /For every other case do nothing of that file yet, and do not reopen the PR/);
     const early = read("references/no-ci.md").split("\n## Before the worker's report\n")[1] || "";
     assert.match(early, /5 minutes after its push/);
-    assert.match(early, /\*\*No CI runs here\*\*, with the PR's head equal to its item's `reviewHead`: the item behind it can start now/);
+    assert.match(early, /\*\*No CI runs here\*\*, and `startcheck\.cjs` prints `ok:` for the item behind it \(\[splitting\.md\]\(splitting\.md\), "The reviewed head"\): it can start now/);
     assert.match(early, /The PR's own item stays `pr` until its worker's report/);
     assert.match(early, /Any other case: wait for the report, and do not reopen the PR for it\./);
+  });
+
+  // The case of the second run: the PR opened with a line pushed after the approval, the hub knew that its head was not the
+  // reviewed one, and started both items behind it by the rule on what can start, which named only CI. The rule on the head
+  // stood in the part about a PR that just opened, and in no-ci.md.
+  test(`${channel}: every start, by any rule, waits for the ok of startcheck.cjs on the reviewed head`, () => {
+    const text = read("references/splitting.md"), lines = text.split("\n"), at = lines.findIndex(l => l.startsWith("- An item **can start**"));
+    const head = lines[at + 1];
+    assert.match(head, /^- \*\*The reviewed head\.\*\* An item stacks only on a PR whose head holds the lines a review passed\./, "the rule stands right under the rule on what can start");
+    assert.match(head, /Right before each start, at every level, from the loop, a resume or a wake, with green CI or with none \(\[no-ci\.md\]\(no-ci\.md\)\), run `node <this skill's folder>\/scripts\/startcheck\.cjs <hub> <item-id> <repo path>`/);
+    assert.match(head, /Start the item only on an `ok:` it printed in this turn\./);
+    assert.match(head, /`held:` and `cannot check:` leave the item in `todo`: write the reason into its `ext`, start nothing on that branch/);
+    assert.match(head, /Your own reading of the head, of a message or of `state\.js` never stands in for it, and no flag passes over it\.$/);
+    // Step 6, which every start goes through, and the Loop say it without the reference.
+    const step6 = read("references/start.md").split("\n").filter(l => l.startsWith("   0. "));
+    assert.strictEqual(step6.length, 1);
+    assert.match(step6[0], /^   0\. Run `node <this skill's folder>\/scripts\/startcheck\.cjs <hub> <item-id> <repo path>`, and go on to 1 only on its `ok:`\./);
+    assert.match(step6[0], /`held:` \(the PR it would stack on holds lines no review passed[^\n]*\) or `cannot check:`: the item stays `todo`, its `ext` says why, and nothing below is done for it\./);
+    const loop = read("SKILL.md").split("\n"), bullet = loop.findIndex(l => l.startsWith("- After every event, a `pr-open` or `ci-green` status included"));
+    assert.match(loop[bullet + 1], /^- At each of those moments, a worker's start and a worker's end included, count the places: `node <this skill's folder>\/scripts\/startcheck\.cjs <hub>` prints how many are free, who holds the others, and which items come next\.$/);
+    assert.match(loop[bullet + 2], /^- No item starts without the `ok:` of `node <this skill's folder>\/scripts\/startcheck\.cjs <hub> <item-id> <repo path>`, run right before its start \(start\.md, step 6, 0\)/);
+    assert.match(loop[bullet + 2], /an item never stacks on a PR whose head holds lines no review passed, on a resume too, with CI or without\. `held:` and `cannot check:` leave it in `todo`\.$/);
+    // The older words for the same condition are gone: one rule, one check.
+    for (const f of ["references/splitting.md", "references/no-ci.md"]) assert.doesNotMatch(read(f), /PR's head (is|equal to) (the|its item's) `reviewHead`/, f);
+    assert.ok(fs.existsSync(path.join(__dirname, "..", folder, "scripts", "startcheck.cjs")));
   });
 
   test(`${channel}: an item starts once, and a free place is no reason to make work or pass over a rule`, () => {

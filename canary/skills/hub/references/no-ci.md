@@ -72,5 +72,5 @@ Item `pr`, `phases` 6. Close and reopen the PR once: `gh pr close <n> && gh pr r
 
 A worker reports that no check came only 5 minutes after its push (protocol rule 10). When an item in `todo` waits for nothing but this PR and a place under the ceiling is free ([splitting.md](splitting.md), "A free place"), decide the case at `pr-open` instead, with the commands above.
 
-- **No CI runs here**, with the PR's head equal to its item's `reviewHead`: the item behind it can start now, stacked on the PR's branch. Say in its `ext` and in the log that no CI ran on its parent. The PR's own item stays `pr` until its worker's report, and nothing else of this file is done for it yet.
+- **No CI runs here**, and `startcheck.cjs` prints `ok:` for the item behind it ([splitting.md](splitting.md), "The reviewed head"): it can start now, stacked on the PR's branch. Say in its `ext` and in the log that no CI ran on its parent. The PR's own item stays `pr` until its worker's report, and nothing else of this file is done for it yet.
 - Any other case: wait for the report, and do not reopen the PR for it.
