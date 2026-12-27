@@ -408,6 +408,20 @@ codex plugin marketplace remove vera
 
 An install made with `npx skills` has no marketplace: run `npx skills remove hub`, then add the skill again.
 
+## Statusline
+
+The Stable Vera plugin also provides a terminal statusline for Claude Code and Codex on macOS and Linux. It displays the model, workspace, context and usage, with six-cell gauges that turn towards red as the available capacity decreases. Codex also shows the Fast service tier when active.
+
+| Action | Claude Code | Codex |
+|---|---|---|
+| Status | `/vera:statusline` | `$vera:statusline` |
+| Install or update | `/vera:statusline install` | `$vera:statusline install` |
+| Diagnose | `/vera:statusline doctor` | `$vera:statusline doctor` |
+| Restore prior settings | `/vera:statusline uninstall` | `$vera:statusline uninstall` |
+
+Install Vera as above, then invoke the install action. Claude Code also needs Claude HUD 0.23.0 or newer and Node 22.18 or newer; the skill guides you through installing that dependency. Codex needs a CLI version that supports an MCP statusline provider. Open a new session after installation. The installer saves the prior settings in the current client's configuration directory and uses those when you uninstall. Rerun install after updating Vera to refresh the local renderer. An optional macOS usage bridge is available on request for users who want Claude's existing OAuth usage windows reconciled with the footer.
+
+
 ## Releasing
 
 For maintainers, and for an agent asked to release. A merge to `main` does not reach anyone's install: Claude Code and Codex keep the plugin in a cache named by its version, so installs stay on the old copy until the version changes. Each release runs a hub of its own, so gather the merged changes of a channel into one release; a fix users wait for is released alone.

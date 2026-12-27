@@ -11,6 +11,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 
 | File | Description |
 |------|-------------|
+| `statusline.test.cjs` | Claude and Codex statusline rendering, configuration, install, doctor, upgrade, and restore |
 | `agents-md.test.cjs` | The root `AGENTS.md` and the directory guides: the paths they name exist, they name the check command and CI's Node versions, and every place that repeats the oldest supported Node names `MIN_NODE` of `preflight.cjs` |
 | `test-changed.test.cjs` | `tools/test-changed.cjs`: it picks a changed test, the tests that name a changed file (a packaged copy by the name of its root file) and the tests of the whole repo, lists without running, and the rule documents send the check before a push to it |
 | `review-stats.test.cjs` | `tools/review-stats.cjs`: it reads the saved verdicts of hub folders in the form `reviewer.md` gives, counts the rounds per item, the rounds after a PASS and the ones the walkthrough page alone blocked, leaves out and names an item with a verdict in another form or a round that is not saved, reads a hub folder once, and prints the same numbers with `--json`; with `--repo`, on a repo the test builds with git, it says what moved the head before each later round (the same head, new commits, a rebase) and how many lines of the item's own patch differ, keeps a parent item's lines out of a stacked item's patch, and counts a round with no known head as unknown |

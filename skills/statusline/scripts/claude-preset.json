@@ -1,0 +1,65 @@
+{
+  "lineLayout": "expanded",
+  "showSeparators": false,
+  "gitStatus": {
+    "enabled": true,
+    "showDirty": true,
+    "showAheadBehind": false,
+    "showFileStats": false,
+    "showWorktree": true
+  },
+  "colors": {
+    "barFilled": "▰",
+    "barEmpty": "▱"
+  },
+  "elementOrder": [
+    "project",
+    "addedDirs",
+    "context",
+    "usage",
+    "compactions",
+    "promptCache",
+    "cacheHitRate",
+    "memory",
+    "environment",
+    "tools",
+    "skills",
+    "mcp",
+    "agents",
+    "todos",
+    "sessionTime"
+  ],
+  "display": {
+    "mergeGroups": [
+      [
+        "context",
+        "usage",
+        "compactions"
+      ]
+    ],
+    "showModel": true,
+    "showContextBar": true,
+    "showTools": true,
+    "showAgents": true,
+    "showTodos": true,
+    "showProject": true,
+    "showConfigCounts": false,
+    "showTokenBreakdown": false,
+    "showUsage": true,
+    "usageBarEnabled": true,
+    "showDuration": true,
+    "showSpeed": false,
+    "showSessionName": false,
+    "showSessionTokens": false,
+    "sevenDayThreshold": 0,
+    "showEffortLevel": true,
+    "effortFormat": "text",
+    "modelFormat": "short",
+    "showResetLabel": false,
+    "showCompactions": true,
+    "showAgentCount": true,
+    "externalUsagePath": "${CLAUDE_CONFIG_DIR}/hud-usage.json",
+    "externalUsageFreshnessMs": 86400000,
+    "usageValue": "remaining"
+  }
+}
