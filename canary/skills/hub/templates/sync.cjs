@@ -21,8 +21,8 @@
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
    since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" (optional) }. It comes from the
    same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. null: Orca lists no such
-   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last or the
-   tool it runs. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late: something is
+   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last, null
+   before it said anything. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late: something is
    overdue, and the session is idle, is gone, or says working and gave no sign for 3 minutes, for 15 while Orca names a tool, which it
    also does after the tool ended (never one that asks the developer); since is when that thing became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
    it and when last. stalled: as late, once the hub does not answer: 5 minutes passed since its second wake or a later one with no
@@ -608,7 +608,7 @@ function hubState(ps, handle, open, sure, read) {
     return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : oldest.at), say: oldest.say + (failed && said ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
   return [a ? { state: works ? "working" : "waiting", since: iso(turn),
-    say: (works ? flat(said, 200) || toolOf(a) : oneLine(said, 200)) || null, wakes: woken } : null, []];
+    say: (works ? flat(said, 200) : oneLine(said, 200)) || null, wakes: woken } : null, []];
 }
 
 // Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due
