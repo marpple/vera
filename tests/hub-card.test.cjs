@@ -536,7 +536,8 @@ test("one band heads each group: the lists of decisions and the checkpoint table
   assert.deepEqual([the(":root", "--bar"), the(h3, "box-shadow").split(", ")[0], the(head, "border-bottom"), the(h3, "margin"), the(h3, "align-items"), the(h3 + " i", "color")], ["66px", "var(--gh-edge)", "0", "0", "center", undefined], "no edge under the table's head, no gap under a heading, the count level with the words and in their colour");
   assert.equal(the(h3 + " i", "flex"), "none", "a count of two digits stays in one piece beside words that take two lines");
   // Nothing around them may scroll by itself or say another place, background or colour: the head row would stick to that box, or not at all.
-  assert.deepEqual(RULES.filter(r => /tablewrap|\bsec-b$|\.sec$|\.grp/.test(r.name) && /^overflow/.test(r.prop)), []);
+  // overflow-wrap is no such rule: it says where a word may break, and makes no box that scrolls.
+  assert.deepEqual(RULES.filter(r => /tablewrap|\bsec-b$|\.sec$|\.grp/.test(r.name) && /^overflow(-x|-y|-inline|-block)?$/.test(r.prop)), []);
   assert.deepEqual(RULES.filter(r => /tablewrap.*(th|:first-child)$/.test(r.name) && r.name !== head && /^(position|left|top|background|color)$/.test(r.prop)).map(r => r.name), []);
   assert.deepEqual(RULES.filter(r => r.name.startsWith(h3) && r.name.endsWith("::after")), [], "no line of its own beside the words");
   // Each heading stands in one box with its own list, which ends its stay.
@@ -653,11 +654,17 @@ test("the line of the checkpoints is coloured up to the reached point, and charg
 });
 
 test("each checkpoint names its step in a small slanted label over it, on a dark ground", async () => {
-  const steps = { en: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"], ko: ["시험 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"] };
+  const steps = { en: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"], ko: ["테스트 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"] };
   for (const lang of ["en", "ko"]) for (const status of ["active", "merged"])
     assert.deepEqual([...railOf(nodeOf(await draw({ lang, lanes: [lane(item("N1", status))] }), "N1"))[1].matchAll(/<i class="[^"]*">(?:<svg .*?<\/svg>)?<span>(.*?)<\/span><\/i>/g)].map(m => m[1]), steps[lang], `${lang} ${status}`);
   assert.deepEqual([the(".rail i > span", "opacity"), the(".rail i:hover > span", "opacity"), the(".rail i > span", "background"), the(".rail i:hover > span", "transform"), the(".rail i > span", "pointer-events")].flat().map(r => r[1]), ["0", "1", "var(--idle-bg)", "rotate(-32deg)", "none"]);
   assert.match(the(".rail i > span", "bottom").join(), /100%/, "over the point, where the pointer does not cover it");
+});
+
+// The table's head held two characters to a line, for names made of words of two. A word of three was cut in the middle.
+test("the table's Korean checkpoint names break between their words, never inside one", () => {
+  assert.deepEqual([the(".tablewrap:lang(ko) .ph", "width"), the(".tablewrap:lang(ko) .ph", "word-break"), the(".tablewrap:lang(ko) .ph", "overflow-wrap")].flat().map(r => r[1]), ["min-content", "keep-all", "normal"]);
+  assert.match(the("body", "overflow-wrap").join(), /anywhere/, "which the page allows everywhere else, so the head has to say otherwise");
 });
 
 test("a hub that wrote nothing for 30 minutes while a worker works keeps the header's amber mark on its words", async () => {
