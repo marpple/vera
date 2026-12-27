@@ -293,6 +293,11 @@ test("its movements only move, turn or fade a part, and none runs for who asked 
   assert.match(css, /\.bot b, \.bot b::before, \.bot b::after \{ animation: 0s steps\(1\) var\(--at, 0s\) infinite; \}/);
   assert.match(css, /\.bot\.once :is\(\.bg, \.be, \.ba, \.bm\), [^{]*\{ animation-duration: var\(--d, 1s\); animation-timing-function: ease-in-out; animation-iteration-count: 1; animation-fill-mode: both; \}/);
   assert.match(css, /\.bot\.off, \.bot\.off b, \.bot\.off b::before, \.bot\.off b::after \{ animation-play-state: paused; \}/, "out of the window nothing runs");
+  // On a closed run nothing of it moves, against every rule of an act: the sparks of the cheer, which a closed run is drawn with, are named with one class more than this rule has,
+  // and were lit once at each redraw. No rule of an act says the same word against this one.
+  assert.match(css, /\n\.bot\.still, \.bot\.still b, \.bot\.still b::before, \.bot\.still b::after \{ animation: none !important; \}/);
+  const own = css.slice(css.indexOf("\n.bot { contain"), css.indexOf("@media (prefers-reduced-motion) { .bot"));
+  assert.strictEqual(own.split("!important").length - 1, 1, "the one rule of the mascot's style that holds against the others");
   assert.match(css, /@media \(prefers-reduced-motion\) \{ \.bot, \.bot b, \.bot b::before, \.bot b::after \{ animation: none !important; transition: none !important; \} \}/);
   // Its way is a movement of the style, under two names that are one movement, and the script makes none: the stand-in element of this file has no animate().
   const way = n => css.match(new RegExp(`@keyframes ${n} \\{ (0% \\{ transform: translate\\(var\\(--x0\\), var\\(--y0\\)\\); \\} 100% \\{ transform: translate\\(var\\(--x\\), var\\(--y\\)\\); \\}) \\}`));
@@ -409,6 +414,8 @@ test("past the end of the upper strip, at the head of the right way, it first go
   d.run("BOT.t0 -= 1e6"); d.timers.pop().f(); assert.strictEqual(d.bot.className, "bot b-waiting a-startle m-bang once");
   // Found in the middle of the few steps between the two, it walks on from where it is.
   d.park(113, -6); d.run("botDo('startle')"); assert.deepStrictEqual(d.get("[BOT.act, BOT.x0, BOT.x, BOT.then[0]]"), ["walk", 113, 108, "startle"]);
+  // One px past the end is the end: a way of one px is none, and it would start there with its mark hidden.
+  d.park(109, -6); d.run("botDo('startle')"); assert.deepStrictEqual([d.get("[BOT.act, BOT.x, BOT.far]"), d.bot.className, d.bot.style.transform], [["startle", 108, false], "bot b-waiting a-startle m-bang once", "translate(108px, -6px)"]);
 });
 
 test("back in the window or before the other tabs, it plays what the hub reached meanwhile, and its wait goes on from before", async () => {

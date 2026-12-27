@@ -280,7 +280,8 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .m-heart .bx::before { left: 0; top: 0; width: 2px; height: 2px; box-shadow: 3px 1px #e0457b, 7px 1px #e0457b, 1px 3px #e0457b, 3px 3px #e0457b, 5px 3px #e0457b, 7px 3px #e0457b, 9px 3px #e0457b, 1px 5px #e0457b, 3px 5px #e0457b, 5px 5px #e0457b, 7px 5px #e0457b, 9px 5px #e0457b, 3px 7px #e0457b, 5px 7px #e0457b, 7px 7px #e0457b, 5px 9px #e0457b; animation: bot-float var(--d, 2s) ease-out var(--at, 0s) 1 both; }
 .m-bulb .bx::before { left: 0; top: 0; width: 2px; height: 2px; transform-origin: 6px 10px; box-shadow: 4px 0 var(--text), 6px 0 var(--text), 2px 2px var(--text), 4px 2px var(--text), 6px 2px var(--text), 8px 2px var(--text), 2px 4px var(--text), 4px 4px var(--text), 6px 4px var(--text), 8px 4px var(--text), 4px 6px var(--text), 6px 6px var(--text), 4px 8px #2b2d28, 6px 8px #2b2d28; animation: bot-pop .3s ease-out var(--at, 0s) 1 both; }
 .m-conf .bx::before { left: 0; top: 0; width: 2px; height: 2px; transform-origin: 6px 6px; box-shadow: 4px 0 #12857a, 0 2px #e0457b, 10px 2px #2a7de1, 6px 4px var(--text), 2px 6px #2a7de1, 10px 6px #e0457b, 4px 8px #e0457b, 8px 8px #12857a; animation: bot-burst var(--d, 1.4s) ease-out var(--at, 0s) 1 both; }
-.bot.still, .bot.still b, .bot.still b::before, .bot.still b::after { animation: none; } .bot.off, .bot.off b, .bot.off b::before, .bot.off b::after { animation-play-state: paused; }
+/* against every rule of an act, also one with more classes than these: the sparks of the cheer, which a closed run is drawn with, would be lit once at each redraw */
+.bot.still, .bot.still b, .bot.still b::before, .bot.still b::after { animation: none !important; } .bot.off, .bot.off b, .bot.off b::before, .bot.off b::after { animation-play-state: paused; }
 @keyframes bot-go { 0% { transform: translate(var(--x0), var(--y0)); } 100% { transform: translate(var(--x), var(--y)); } } @keyframes bot-go2 { 0% { transform: translate(var(--x0), var(--y0)); } 100% { transform: translate(var(--x), var(--y)); } }
 @keyframes bot-breathe { 0%, 100% { transform: none; } 50% { transform: scaleY(.9375); } } @keyframes bot-pant { 0%, 100% { transform: none; } 50% { transform: scaleY(.875); } }
 @keyframes bot-blink { 0%, 28%, 32%, 74%, 78%, 82%, 86%, 100% { transform: none; } 30%, 76%, 84% { transform: scaleY(.25); } }
@@ -2216,8 +2217,9 @@ function botTick() {
   const el = app.querySelector(".bot");
   if (!el || document.hidden || BOT.away || el.classList.contains("still") || botCalm()) { BOT.hub = ""; return; } // botShow starts it again
   const now = performance.now(), k = BOT.dur ? Math.min(1, (now - BOT.t0) / BOT.dur) : 1, was = Math.round(BOT.x0 + (BOT.x - BOT.x0) * k), at = Math.round(BOT.y0 + (BOT.y - BOT.y0) * k);
-  // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it.
-  const { rows, ways, maxX } = BOT.room || (BOT.room = botRoom(el)), near = rows.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a), lost = !botIn(was, at, rows, ways, maxX), x0 = lost ? Math.min(was, maxX) : was, y0 = lost ? near : at, acts = BOT_ACTS[BOT.hub], foot = BOT.hub === "late" ? "run" : "walk";
+  // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it. One px past a strip's end is that end:
+  // a way of one px is none, and it would act there without its mark.
+  const { rows, ways, maxX } = BOT.room || (BOT.room = botRoom(el)), near = rows.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a), lost = !botIn(was, at, rows, ways, maxX), x0 = lost || was === maxX + 1 ? Math.min(was, maxX) : was, y0 = lost ? near : at, acts = BOT_ACTS[BOT.hub], foot = BOT.hub === "late" ? "run" : "walk";
   let pick = null;
   if (!BOT.path.length) {
     // What it was to do on arrival, else what follows its last act, else one of those whose time has come, by their weights, and not the last one again.
