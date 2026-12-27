@@ -59,7 +59,7 @@ The page recognizes common English and Korean terminal permission reminders from
 Write every field the way you would say it to a colleague who was not here.
 
 1. **A whole plain sentence, in the developer's language.** Subject, verb, ending. "N2 is stacked on N1, so N1 has to merge first", not "N1 first". No clever or compressed phrasing.
-2. **The page's own words for stages**: Test fails, Code passes, Full check, Review passed, Walkthrough OK, PR open, CI passed, Merged (the `ko` table has the Korean ones). Never the protocol's (`ci-green`, `worker_done`, `r2`, "phase 6"), a dispatch id, or a bare commit hash without what it is.
+2. **The page's own words for stages**: Test fails, Code passes, Full check, Review passed, Walkthrough OK, PR open, CI passed, Merged (the `ko` table has the Korean ones). Never yours ([voice.md](voice.md)): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a script, or a bare commit hash without what it is.
 3. **Name the thing**: the item id, and the PR number once it exists ("N1 (#41)"). "That PR", "the task above" mean nothing on a page read alone.
 4. **Say the consequence, not only the fact.** A wait says what it waits for and what starts after; a risk says what could break; a decision says what depends on the answer.
 5. **Each fact once among what is current.** `ask` does not repeat the rows under it. `summary` does not repeat a card or a decision. Never copy what `sync.cjs` shows live: CI pass and fail counts, what GitHub says about the PR, the worker's current command. `log` is history, so an event appears there as well as in the field it changed.
