@@ -36,10 +36,12 @@ window.HUB_STATE = {
   // lookAgain: { at: "2026-11-09 17:40", why: "CI of N1's PR" }: only while you wait for something that sends you no message. On Orca sync.cjs wakes you at that local time, once (SKILL.md, "Loop"); remove it when you have looked.
   closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
   // Every sentence in this file is read by the developer: write it by references/dashboard.md.
-  // ask: one sentence saying which of the developer's to-dos comes first and why. Empty with no to-do or only one.
+  // ask: one sentence saying which of the developer's to-dos comes first and why. Empty with no to-do or only one:
+  //   with no ticket in the list the page counts it as one to-do, so never write here that nothing is needed.
   //   The page lists the to-dos under it by itself: open decisions, walkthroughs, merge approvals, prompt waits, blocked items.
   ask: "Approve the merge of N1 first. N2 is stacked on it.",
-  // needs: what only a human can do and no status shows (a login, a secret). Each becomes a to-do row. Usually empty.
+  // needs: what only a human can do and no status shows (a login, a secret). Each becomes a to-do row. Usually empty:
+  //   remove a row once it is done or put off.
   needs: [],   // e.g. [{ text: "Put the staging DB secret into the N3 worker's terminal.", how: "Open N3 in the Orca sidebar." }]
   // summary: at most 3 sentences the developer should know now and the cards do not show. Replace them; do not pile them up.
   summary: [
