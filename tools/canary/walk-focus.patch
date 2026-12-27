@@ -1,0 +1,233 @@
+diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
+index 1485c11..22b795a 100644
+--- a/skills/hub/templates/walkthrough.html
++++ b/skills/hub/templates/walkthrough.html
+@@ -74,6 +74,20 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+ /* names in place of codes */
+ .tm { color: inherit; } .tm small { font: 400 .78em var(--mono); color: var(--text-3); margin-left: 3px; } .on .tm, .on .tm small { color: inherit; }
+ /* flow */
++/* walk-focus */
++.areas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font: 600 12px/1.4 var(--sans); color: var(--text-2); } .areas b { margin-right: 4px; color: var(--text); } .areas a { text-decoration: none; max-width: 100%; overflow-wrap: anywhere; } .areas a.pill:hover { color: var(--on-solid); text-decoration: underline; }
++.pl.few { margin-top: 6px; color: var(--text-2); } .pl.few .dim { list-style: none; color: var(--text-3); }
++.in > .pfs { max-width: none; } .pfs > summary { cursor: pointer; font: 600 13px/1.5 var(--sans); color: var(--good); } .pfs.un > summary { color: var(--text-3); } .pfs > .ok { display: grid; gap: 4px; margin-top: 4px; } .pfs + .ok { margin-top: 6px; }
++.skipped { color: var(--text-2); font-size: 13px; }
++.cd.ex .r { grid-template-columns: 42px 16px minmax(0, 1fr); } .cd.ex .r > .o { display: none; }
++/* An edge case is a side branch of the path: one line that leaves the yellow line, which goes on beside it. Its steps show once it is chosen, with the focus, and under a pointer that stays on it: one that only passes moves nothing. */
++.lrow .ifc { position: relative; justify-self: start; width: auto; max-width: calc(50% - 18px); margin-left: calc(50% + 18px); border: 0; background: none; padding: 1px 0; font-size: 12px; } .lrow .ifc.on { background: none; }
++.lanes.one .lrow .ifc { max-width: calc(100% - 36px); margin-left: 36px; }
++.lrow .ifc > small { background: none; color: var(--edge); padding: 0; margin-right: 6px; } .lrow .ifc b { font-weight: 600; color: var(--text-2); }
++.lrow .ifc > span { max-height: 0; overflow: hidden; margin-top: 0; } .lrow .ifc:is(:focus-visible, .on) > span { max-height: none; } .lrow .ifc:hover:not(:focus-visible, .on) > span { max-height: 30em; transition: max-height .15s .3s; } .lrow .ifc:is(:hover, :focus-visible, .on) b { color: var(--text); }
++.lrow .ifc::before { content: ""; position: absolute; left: -18px; top: -5px; bottom: 0; width: 2px; margin-left: -1px; background: var(--clay); } .lrow:last-child .ifc::before { display: none; }
++.lrow .ifc::after { content: ""; position: absolute; left: -17px; top: .75em; width: 11px; border-top: 1px solid var(--edge); }
++@media (max-width: 640px) { .lrow .ifc, .lanes.one .lrow .ifc { max-width: calc(100% - 42px); margin-left: 42px; } }
+ .ifc { display: block; width: 100%; text-align: left; border: 1px solid var(--edge); background: #16202a; padding: 8px 12px; font: 400 13px/1.45 var(--sans); color: var(--text-2); } .ifc > small { display: inline-block; background: var(--edge); color: var(--on-solid); font: 800 11px/1.5 var(--sans); padding: 0 6px; margin-right: 7px; } .ifc b { color: var(--text); } .ifc > span { display: block; margin-top: 2px; } .ifc.on { background: #23405c; }
+ .ifs { display: grid; gap: 6px; align-content: center; } .h + .ifs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); } .h + .ifs .ifc { height: 100%; } .ifs.row { margin-top: 10px; } .ifs .ifc:hover { border-color: var(--text); }
+ .ln-s { overflow-x: auto; }
+@@ -299,8 +313,8 @@ const L10N = {
+     changedS: "바뀐 것",
+     calm: "남은 지적, 확인하지 못한 것, 테스트가 없는 약속이 없습니다.",
+     noTestH: n => `약속 ${n}개에 연결된 테스트가 없습니다.`,
+-    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않고 후속 작업으로 남깁니다.`,
+-    keptN: n => `후속 ${n}건`,
++    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않습니다. 허브가 최종 보고서에 후속 작업으로 모읍니다. 지금 고치려면 허브에 수정을 요청하세요.`,
++    keptN: n => `미룬 지적 ${n}건`,
+     seeReview: "‘리뷰와 위험’에서 보기",
+     more: n => `나머지 ${n}개 보기`,
+     exc: "예외",
+@@ -324,6 +338,16 @@ const L10N = {
+     leadN: [n => `확인할 것 ${n}건`, n => `약속 ${n}개`, n => `${n}단계`, n => `${n}장`, n => `남은 지적 ${n}건`, n => `${n}건`],
+     roundL: "회차",
+     followL: "후속",
++    heldL: "미룬 지적",
++    docNoteL: "문서 오류",
++    docNoteN: n => `문서 오류 ${n}건`,
++    docNoteH: n => `리뷰어가 이 워크스루의 설명에서 정확하지 않다고 본 곳이 ${n}건 있습니다. 코드가 아니라 이 문서의 문장에 대한 지적이며, 고쳐지지 않았습니다.`,
++    areasAt: "위험 영역",
++    andMore: n => `외 ${n}건`,
++    proofSum: (n, ok, tried) => !tried ? `테스트 ${n}건 · 망가뜨려 보지 않음` : ok === n ? `테스트 ${n}건 · 모두 망가뜨려 확인` : `테스트 ${n}건 · ${ok}건 망가뜨려 확인`,
++    untoldFold: n => `해설에 나오지 않은 파일 ${n}개 더 보기`,
++    readSoFar: (r, n) => r ? `해설 ${n}장 중 ${r}장을 읽었습니다.` : `해설 ${n}장을 아직 읽지 않았습니다.`,
++    firstHolds: n => `‘먼저 볼 것’에 확인할 것이 ${n}건 있습니다.`,
+     noTestHd: "테스트가 없는 약속",
+     noTestHs: n => `${n}개 · 테스트가 필요 없는 약속인지 확인해 주세요.`,
+     scopeH: n => `이 PR이 맡지 않는 일${n ? ` ${n}건` : ""}과, 전체 작업에서 이 PR의 위치 보기`,
+@@ -453,9 +477,9 @@ const L10N = {
+     changedS: "Changed",
+     calm: "No open notes, nothing unverified, and every spec line has a test.",
+     noTestH: n => n === 1 ? "1 promise has no linked test." : `${n} promises have no linked test.`,
+-    keptH: n => n === 1 ? "1 review note did not block. It is kept as a follow-up, not fixed in this PR." : `${n} review notes did not block. They are kept as follow-ups, not fixed in this PR.`,
++    keptH: n => n === 1 ? "1 review note did not block. It is not fixed in this PR: the hub lists it in the final report as a follow-up. To have it fixed now, ask the hub for the change." : `${n} review notes did not block. They are not fixed in this PR: the hub lists them in the final report as follow-ups. To have one fixed now, ask the hub for the change.`,
+     seeReview: "See them under Review",
+-    keptN: n => `${n} kept for later`,
++    keptN: n => `${n} set aside`,
+     more: n => `Show ${n} more`,
+     exc: "Edge case",
+     excOut: "Other cases it handles",
+@@ -471,13 +495,24 @@ const L10N = {
+     inCode: "See it in the code",
+     left: (n, d) => `${n} ${n === 1 ? "finding" : "findings"} · ${d} handled`,
+     whole: "The whole PR",
+-    areas: {  },
++    // \u00AD: where a name may break in the narrow column that holds it, with a hyphen, in place of anywhere.
++    areas: { money: "Money", migration: "Mi\u00ADgra\u00ADtion", permissions: "Per\u00ADmis\u00ADsions", "personal data": "Per\u00ADson\u00ADal data", concurrency: "Con\u00ADcur\u00ADrency", "irreversible send": "Ir\u00ADre\u00ADvers\u00ADible send" },
+     stat: ["Promises with a test", "Tests that failed before", "Tests that failed when broken"],
+     seePromise: "See them under Promises",
+     redL: "Before",
+     leadN: [n => `${n} to check`, n => `${n} ${n === 1 ? "promise" : "promises"}`, n => `${n} ${n === 1 ? "step" : "steps"}`, n => `${n} ${n === 1 ? "chapter" : "chapters"}`, n => `${n} open`, n => `${n}`],
+     roundL: "Round",
+     followL: "later",
++    heldL: "Set aside",
++    docNoteL: "Page note",
++    docNoteN: n => `${n} about this page`,
++    docNoteH: n => n === 1 ? "The reviewer found 1 place where this walkthrough's own text is not exact. It is about a sentence of this page, not the code, and it is not corrected." : `The reviewer found ${n} places where this walkthrough's own text is not exact. They are about sentences of this page, not the code, and they are not corrected.`,
++    areasAt: "Risk areas",
++    andMore: n => `and ${n} more`,
++    proofSum: (n, ok, tried) => !tried ? `${n} tests · never broken` : ok === n ? `${n} tests · all confirmed by a break` : `${n} tests · ${ok} confirmed by a break`,
++    untoldFold: n => `Show ${n} more files the guide does not explain`,
++    readSoFar: (r, n) => r ? `You have read ${r} of ${n} chapters.` : n === 1 ? "You have not read the chapter." : `You have read none of the ${n} chapters.`,
++    firstHolds: n => `"Look first" holds ${n} to check.`,
+     noTestHd: "Promises without a test",
+     noTestHs: n => `${n} · check whether ${n === 1 ? "it needs" : "they need"} one.`,
+     scopeH: n => `Show what this PR leaves to others${n ? ` (${n})` : ""} and where it sits in the feature`,
+@@ -669,7 +704,7 @@ function targetAt(path, line) {
+   const label = path + ":" + line, flow = arr(D.flow).findIndex(f => f?.file === path && includesLine(f, line)), file = fileIndex(path);
+   return flow >= 0 ? { flow, line, label } : file >= 0 ? { file, line, label } : { label, about: label };
+ }
+-const said = (path, line) => [...findings().filter(f => f.now && f.state !== "old" && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.state === "again" ? "" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.state === "again" ? T.againL(esc(f.next)) : f.level === "blocking" ? T.blocking : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
++const said = (path, line) => [...findings().filter(f => f.now && f.state !== "old" && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.state === "again" || f.state === "kept" ? "" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.state === "again" ? T.againL(esc(f.next)) : f.level === "blocking" ? T.blocking : f.state === "kept" ? T.heldL : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
+   ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${esc(q.q)}</summary><p>${say(q.a)}</p></details></div>`)];
+ const UI = { ask: '<path d="M4 4h16v12H10l-5 4v-4H4z"/>', change: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', open: '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>', copy: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>' };
+ const ui = k => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[k]}</svg>`;
+@@ -696,7 +731,8 @@ function under(r, path) {
+   return (pt >= 0 ? `<div class="cm"><b class="pn">${pt + 1}</b><span>${say(PTS[pt][1])}</span></div>` : "") + (wantsNote(r, path) ? noteBox(path, r.n) : "");
+ }
+ function codeHtml(R, path) {
+-  if (!split || PTS) return `<div class="cd${R.some(r => r.o) ? "" : " new"}">${R.map(r => rowHtml(r, path) + under(r, path)).join("")}</div>`;
++  // In the guide a line outside the diff has one number and a line inside it two: one column there, the head's.
++  if (!split || PTS) return `<div class="cd${R.some(r => r.o) ? "" : " new"}${PTS ? " ex" : ""}">${R.map(r => rowHtml(r, path) + under(r, path)).join("")}</div>`;
+   let h = "";
+   for (let x = 0; x < R.length;) {
+     if (R[x].k === "hunk") { h += rowHtml(R[x++], path, "rt0"); continue; }
+@@ -768,15 +804,24 @@ function changeItem(c) {
+ }
+ // What is not verified: a sentence, as an earlier template has it, or what, what can go wrong because of it, and who can check it.
+ const unverItem = u => u && typeof u === "object" ? `<li>${say(u.what)}${u.risk ? `<span class="d">${T.riskL}${say(u.risk)}</span>` : ""}${u.check ? `<span class="d">${T.checkL}${say(u.check)}</span>` : ""}</li>` : `<li>${say(u)}</li>`;
++// A kept note about the walkthrough's own file is no follow-up of the code: nobody corrects it after the merge, so it is told apart.
++const docF = () => keptF().filter(onPage), laterF = () => keptF().filter(f => !onPage(f));
++// The first few of what a row counts, by name, so that the row can be read where it stands.
++const firstFew = (xs, f) => { const names = xs.map(f).filter(Boolean).slice(0, 3); return names.length ? `<ul class="pl few">${names.map(n => `<li>${n}</li>`).join("")}${xs.length > names.length ? `<li class="dim">${T.andMore(xs.length - names.length)}</li>` : ""}</ul>` : ""; };
++const areasOf = () => [...new Set(arr(D.risks).map(r => r && r.area).filter(a => typeof a === "string" || typeof a === "number").map(String).filter(a => a.trim()))];
+ function secFirst() {
+-  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = untested(), ch = arr(D.changes);
++  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), later = laterF(), kept = later.length, doc = docF(), unv = arr(D.unverified), no = untested(), ch = arr(D.changes), areas = areasOf();
++  // A row the heading does not count carries a sign in place of a number.
++  const note = (mark, label, body) => `<li class="">${stub(mark, label)}<div class="in">${body}</div><span></span></li>`;
+   const li = (cls, n, label, body) => n ? `<li class="${cls}">${stub(n, label)}<div class="in">${body}</div><span></span></li>` : "";
+   const list = li(D.afterApproval ? "hot" : "no", ch.length, T.changedS, `<ul class="pl">${ch.map(changeItem).join("")}</ul>`)
+     + li(open.some(f => f.level === "blocking") ? "hot" : "no", open.length, T.openF, more(open, f => `<li class="tt">${f.level === "blocking" ? `<span class="pill bad">${T.blocking}</span> ` : ""}${say(claim(f.what))} ${f.now ? seeCode(f.file, f.line) : ""}</li>`, 5, "pl"))
+     + li("", unv.length, T.unver, more(unv, unverItem, 5, "pl"))
+-    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`)
+-    + li("", kept, T.followL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>`);
+-  return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${docsOnly() ? T.calmDocs : T.calm}</div>`;
++    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>${firstFew(no, x => say(specTitle(x), x.id))}`)
++    + (doc.length ? note("–", T.docNoteL, `<p>${T.docNoteH(doc.length)} <a href="#s5">${T.seeReview}</a></p>${firstFew(doc, x => say(claim(x.what)))}`) : "")
++    + (kept ? note("→", T.heldL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>${firstFew(later, x => say(claim(x.what)))}`) : "");
++  const at = areas.length ? `<p class="areas"><b>${T.areasAt}</b>${areas.map(a => `<a class="pill watch" href="#risks">${esc(Object.hasOwn(T.areas, a) ? T.areas[a] : a)}</a>`).join("")}</p>` : "";
++  return at + (list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${docsOnly() ? T.calmDocs : T.calm}</div>`);
+ }
+ // What was promised, and under each promise the tests that prove it.
+ function secPromise() {
+@@ -786,7 +831,9 @@ function secPromise() {
+   // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
+   const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
+   const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd><dt>${T.redL}</dt><dd>${t.red ? say(t.red) : T.heldS}</dd><dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
+-  const row = (cls, n, title, id, text, ts, kept) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}${kept ? `<p>${T.keptBy}${kept}</p>` : ""}</div><span></span></li>`;
++  // Up to three proofs stand as they are. Of more, the ones a break confirmed are counted in one line and folded: the eye goes to what nothing confirmed.
++  const proofs = ts => { if (ts.length <= 3) return ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""; const ok = ts.filter(t => by(t.test).length), rest = inj.length ? ts.filter(t => !by(t.test).length) : [], folded = inj.length ? ok : ts; return `${folded.length ? `<details class="pfs${inj.length ? "" : " un"}"><summary>${T.proofSum(ts.length, ok.length, inj.length)}</summary><ul class="ok">${folded.map(proof).join("")}</ul></details>` : ""}${rest.length ? `<ul class="ok">${rest.map(proof).join("")}</ul>` : ""}`; };
++  const row = (cls, n, title, id, text, ts, kept) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${proofs(ts)}${kept ? `<p>${T.keptBy}${kept}</p>` : ""}</div><span></span></li>`;
+   const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
+   const docs = docsOnly(), one = s => { const ts = specTests(s); return row(ts.length ? "yes" : docs || checked(s) ? "" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts, checked(s) ? say(s.check) : ""); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
+   const keptSpec = docs ? [] : bare().filter(checked), rows = spec.filter(s => specTests(s).length).map(one).concat(others.length ? [row("yes", others.length, T.otherT, "", "", others)] : [], keptSpec.map(one)), none = bare().filter(s => docs || !checked(s)).map(one);
+@@ -862,24 +909,39 @@ function ruleRef(rule) {
+   if (at >= 0) return `<a class="mono" href="#4:${at}:0">${esc(rule)}</a>`;
+   return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${esc(rule)}</a>` : say(rule);
+ }
++// The files a chapter explains come first, and with them a file that has an open note. More than three others stand behind one line, open while one of them is.
++function fileRows(files, told) {
++  const rows = xs => `<ul class="rows">${xs.map(f => fileItem(f, told(f))).join("")}</ul>`, noted = f => openF().some(x => x.now && x.file === f.path), yes = files.filter(f => told(f) || noted(f)), no = files.filter(f => !told(f) && !noted(f));
++  if (!files.some(told) || no.length <= 3) return rows(files);
++  return `${rows(yes)}<details class="fold"${no.some(f => openFiles.has(f.path)) ? " open data-hold" : ""}><summary><span class="stub">+${no.length}</span><span class="in">${T.untoldFold(no.length)}</span></summary>${rows(no)}</details>`;
++}
+ function secGuide() {
+   const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
+-  return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><p class="tt">${say(d.decision)}</p><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></div><span></span></li>`).join("")}</ul>` : ""}
++  return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><details class="src"><summary class="tt">${say(d.decision)}</summary><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></details></div><span></span></li>`).join("")}</ul>` : ""}
+ ${data.length ? `<p class="h">${T.dataH}</p><ul class="rows">${data.map(d => `<li>${stub(d.table)}<div class="in"><p class="tt">${d.column ? `${esc(d.column)} ` : ""}${say(d.stores)}</p>${d.safe ? `<p>${T.safe}${say(d.safe)}</p>` : ""}</div><span></span></li>`).join("")}</ul>` : ""}
+ ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</small></p><ol class="rows">${cs.map((c, k) => chapter(c, k, cs, k === o)).join("")}</ol>` : ""}
+-<div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div><ul class="rows">${files.map(f => fileItem(f, told(f))).join("")}</ul>`;
++<div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div>${fileRows(files, told)}`;
+ }
+ function secReview() {
+-  const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (of(r, "kept") ? ` · ${T.keptN(of(r, "kept"))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
++  const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, later = r => r.findings.filter(f => f.state === "kept" && !onPage(f)).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (later(r) ? ` · ${T.keptN(later(r))}` : "") + (of(r, "kept") - later(r) ? ` · ${T.docNoteN(of(r, "kept") - later(r))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
+   // What the stub of a finding shows, and the sentence that says why it is neither open nor kept.
+-  const sign = f => ({ fixed: ["✓", T.fixed], again: ["→", T.againL(esc(f.next))], old: ["–", onPage(f) ? T.oldPage : T.oldSame], kept: ["→", T.followL] }[f.state] || ["!", f.level === "blocking" ? T.blocking : T.openL]);
++  const sign = f => ({ fixed: ["✓", T.fixed], again: ["→", T.againL(esc(f.next))], old: ["–", onPage(f) ? T.oldPage : T.oldSame], kept: onPage(f) ? ["–", T.docNoteL] : ["→", T.heldL] }[f.state] || ["!", f.level === "blocking" ? T.blocking : T.openL]);
+   const why = f => f.state === "again" ? T.againS(esc(f.next)) : f.state === "old" ? onPage(f) ? T.oldPageS : T.oldSameS : "";
+   const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
+   const round = r => r.findings.length ? `<ul class="rows">${r.findings.map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
+   return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
+-${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
++${arr(D.risks).length ? `<p class="h" id="risks">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
+ ${arr(D.followups).length ? `<p class="h">${T.followupsH}</p><ul class="rows"><li>${stub(arr(D.followups).length, T.followL)}<div class="in"><ul class="pl">${arr(D.followups).map(u => `<li>${say(u)}</li>`).join("")}</ul></div><span></span></li></ul>` : ""}`;
+ }
++// What the developer has not read or looked at yet, in one line of the approval's dialog. It asks for nothing: the approval goes as it is.
++function skipped() {
++  try {
++    const cs = chapters(), read = cs.filter((_, k) => READ.has(k)).length, n = firstCount(), says = [];
++    if (cs.length && read < cs.length) says.push(T.readSoFar(read, cs.length));
++    if (n) says.push(T.firstHolds(n));
++    return says.length ? '<p class="skipped">' + says.join(" ") + '</p>' : '';
++  } catch (e) { console.error(e); return ''; } // an entry the page cannot read costs this line, never the approval
++}
+ function citation(ref) {
+   const m = /^(.+):(\d+)$/.exec(String(ref)), file = m ? fileIndex(m[1]) : -1, flow = m ? arr(D.flow).findIndex(f => f?.file === m[1] && includesLine(f, Number(m[2]))) : -1;
+   return file >= 0 || flow >= 0 ? `<a class="mono" href="#${file >= 0 ? "4:" + file : "3:" + flow}:${m[2]}">${esc(base(m[1]))}:${m[2]}</a>` : `<span class="mono dim" title="${esc(ref)}">${esc(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
+@@ -899,8 +961,9 @@ const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9
+ // One entry the page cannot read costs its section, not the page.
+ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.error(e); return `<div class="warn">${T.badPart(T.steps[k])}</div>`; } }
+ // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
++// A fold that holds what the page is showing (data-hold) is open whatever it was.
+ function folds(box) { const n = {}; return [...box.querySelectorAll("details")].map(d => { const own = d.closest(".ch, .fi"), t = [d.closest(".sec")?.id, own?.id || own?.dataset.file, d.querySelector("summary")?.textContent].join("|"); return [t + "#" + (n[t] = (n[t] || 0) + 1), d]; }); }
+-function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = html; for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k); }
++function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = html; for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k) || d.dataset.hold != null; }
+ const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
+ function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
+   const el = document.getElementById("b" + n); if (!el) return;
+@@ -1037,7 +1100,7 @@ async function act(b, a, target) {
+     if (shutT) clearTimeout(shutT);
+     shutT = 0; composer.classList?.remove("out");
+     composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
+-      (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>'+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : '') : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
++      (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>'+(a === "proceed" ? skipped() : '')+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : '') : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
+       '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
+     composer.className = plain ? "plain" : "look-a";
+     composer.querySelector("[data-x]").onclick = () => shut();
+@@ -1168,7 +1231,7 @@ function toCode(path) {
+ // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
+ const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
+ function navigateToStep() {
+-  const s = /^#s([1-6])$/.exec(location.hash), m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]), sec = s ? Number(s[1]) : STEP[n] || 0;
++  const s = /^#s([1-6])$/.exec(location.hash), m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]), guards = location.hash === "#risks", sec = s ? Number(s[1]) : guards ? 5 : STEP[n] || 0; // #risks: the guards of section 5, from the areas of section 1
+   navigate = !D;
+   let path = "";
+   if (m?.[2] && n === 3 && arr(D?.flow)[k]) { const f = D.flow[k]; at = { k }; path = f.file; showCode(path, line || f.line, line || f.line, line); }
+@@ -1176,7 +1239,7 @@ function navigateToStep() {
+   render();
+   if (!app.querySelector || !sec) return;
+   if (path && line) return toCode(path);
+-  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
++  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
+ }
+ function clicked(e) {
+   if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change

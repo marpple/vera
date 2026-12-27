@@ -8,7 +8,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { unchannel } = require("./helpers.cjs");
+const { unchannel, asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const PAGE = fs.readFileSync(path.join(ROOT, "canary/skills/hub/templates/walkthrough.html"), "utf8");
@@ -185,5 +185,5 @@ test("the line runs out only for who did not ask for less motion, in the time of
 test("Stable's page closes its tab the same way", () => {
   const stable = fs.readFileSync(path.join(ROOT, "skills/hub/templates/walkthrough.html"), "utf8");
   for (const has of [/window\.close\(\)/, /function bye\(/, /\nconst BYE = 3;\n/]) assert.match(stable, has);
-  assert.ok(unchannel(PAGE) === unchannel(stable), "the two pages differ by the channel's strip alone");
+  assert.ok(unchannel(PAGE) === unchannel(asPreview("templates/walkthrough.html")), "the two pages differ by the channel's strip and the preview's experiments alone");
 });
