@@ -14,9 +14,9 @@
 //   check and record gave, minus those named in --except.
 // comment exit 0: the round for its PR comment, written for a reader of the pull request, who never saw the hub. A file in the verdict
 //   form is printed without its VERDICT: line (the heading the hub writes says the verdict): the blocking findings as a list under
-//   the --blocking label, the others under the --non-blocking label, each "- `<file>:<line>` — <the parts as written>", and no
-//   finding about a file of the hub folder (the walkthrough or a spec, which are not in the repo): the last entry of each list,
-//   "- <the --page label>: <how many>", counts the ones of its level. The labels are the hub's, in the PR language; left out, they
+//   the --blocking label, the others under the --non-blocking label, each "- `<file>:<line>` — <the parts as written>". A
+//   finding about a file of the hub folder (the walkthrough or a spec, which are not in the repo) keeps its parts and its place in
+//   the list, with the --page label where the file and the line stood. The labels are the hub's, in the PR language; left out, they
 //   are English. A round with no finding prints nothing. A file that is not in the form, or whose verdict its findings
 //   contradict (PASS with a blocking finding, CHANGES with none), is printed as it is. Either way the hub folder, the worktree, and the home folder
 //   are not named in it, because the reviewer cites files by the absolute paths its brief gave it: "(hub)" for the hub folder (the
@@ -122,29 +122,28 @@ function record(v, walkFile, round, head, fromFile) {
   return w.review;
 }
 
-const LABELS = { "--blocking": "Must change before the merge", "--non-blocking": "Notes", "--page": "In documents the developer approves, which are not in this repo" };
+const LABELS = { "--blocking": "Must change before the merge", "--non-blocking": "Notes", "--page": "A document the developer approves, which is not in this repo" };
 
 // The saved round as a reader of the pull request gets it, or undefined when the text is not in the verdict form.
 // `text` already names no folder of the machine, so a file of the hub folder starts with "(hub)".
 function forReaders(text, labels) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
   if (lines[0] !== "VERDICT: PASS" && lines[0] !== "VERDICT: CHANGES") return undefined;
-  const lists = { blocking: [], "non-blocking": [] }, page = { blocking: 0, "non-blocking": 0 }, found = { blocking: 0, "non-blocking": 0 };
+  const lists = { blocking: [], "non-blocking": [] }, found = { blocking: 0, "non-blocking": 0 };
   for (const l of lines.slice(1)) {
     const m = FINDING.exec(l);
     if (!m) return undefined;
     found[m[1]]++;
     const where = `${m[2]}:${m[3]}${m[4] ? "-" + m[4] : ""}`;
-    if (m[2] === "(hub)" || m[2].startsWith("(hub)/")) { page[m[1]]++; continue; }
-    // The parts stay as the reviewer wrote them; a place that holds a backtick cannot stand in code font.
-    lists[m[1]].push(`- ${where.includes("`") ? where : "`" + where + "`"}${l.slice(l.indexOf(where) + where.length)}`);
+    // The parts stay as the reviewer wrote them. The reader cannot open a file of the hub folder, so the label says what kind of
+    // file it is in place of a name; a place that holds a backtick cannot stand in code font.
+    const place = m[2] === "(hub)" || m[2].startsWith("(hub)/") ? labels["--page"] : where.includes("`") ? where : "`" + where + "`";
+    lists[m[1]].push(`- ${place}${l.slice(l.indexOf(where) + where.length)}`);
   }
   // A verdict its own findings contradict is not in the form (parseVerdict refuses it): it is printed as it is, so the reader sees it.
   if ((lines[0] === "VERDICT: PASS") !== (found.blocking === 0)) return undefined;
   const parts = [];
   for (const [level, label] of [["blocking", labels["--blocking"]], ["non-blocking", labels["--non-blocking"]]]) {
-    // The count stands in the list of its level, so the reader sees whether what is left out blocks.
-    if (page[level]) lists[level].push(`- ${labels["--page"]}: ${page[level]}`);
     if (lists[level].length) parts.push(`**${label}**\n\n${lists[level].join("\n")}`);
   }
   return parts.length ? parts.join("\n\n") + "\n" : "";

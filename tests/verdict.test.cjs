@@ -803,24 +803,26 @@ test("comment prints a round for a reader of the pull request: two labelled list
   const r = m.comment(m.file, "--worktree", m.wt);
   assert.strictEqual(r.status, 0, r.out);
   // The blocking findings first, in the file's order, then the others; the parts and their separators stay as the reviewer wrote
-  // them, a two-part finding included. The findings about the walkthrough and the spec are counted and not shown, however the file
-  // was named, each in the list of its level: the reader sees whether what is left out blocks the merge.
+  // them, a two-part finding included. A finding about the walkthrough or the spec keeps its parts and its place, however the file
+  // was named, and a label stands where its file and line stood: the reader cannot open that file.
   assert.strictEqual(r.out, [
     "**Must change before the merge**",
     "",
+    "- A document the developer approves, which is not in this repo — the flow says twice — the code retries three times — correct the sentence",
     "- `src/a.js:42` – night hours are compared in UTC – a user in Seoul is notified at 4 am – compare in the user's time zone – as src/b.js does",
     "- `src/c.js:3-9` — the lock is taken twice — release it",
-    "- In documents the developer approves, which are not in this repo: 1",
     "",
     "**Notes**",
     "",
     "- `src/a.js:12` — the name hides the weekday check — a reader skips it — rename it",
-    "- In documents the developer approves, which are not in this repo: 2",
+    "- A document the developer approves, which is not in this repo — the title is long — it wraps — shorten it",
+    "- A document the developer approves, which is not in this repo — the outcome names two things — a reviewer checks one — split it",
   ].join("\n") + "\n");
   assert.doesNotMatch(r.out, /VERDICT|\[blocking\]|\[non-blocking\]|walkthroughs/);
   // The hub passes the labels in the PR language, as it passes the heading: the script knows no language.
-  const ko = m.comment(m.file, "--worktree", m.wt, "--blocking", "병합 전에 고칠 것", "--non-blocking", "참고", "--page", "저장소에 없는 설명 글에 대한 지적");
-  assert.strictEqual(ko.out.split("\n").filter(l => /^\*\*|: \d+$/.test(l)).join("|"), "**병합 전에 고칠 것**|- 저장소에 없는 설명 글에 대한 지적: 1|**참고**|- 저장소에 없는 설명 글에 대한 지적: 2");
+  const ko = m.comment(m.file, "--worktree", m.wt, "--blocking", "병합 전에 고칠 것", "--non-blocking", "참고", "--page", "저장소에 없는 설명 글");
+  assert.strictEqual(ko.out.split("\n").filter(l => /^\*\*|^- 저장소/.test(l)).join("|"), "**병합 전에 고칠 것**|- 저장소에 없는 설명 글 — the flow says twice — the code retries three times — correct the sentence|**참고**|- 저장소에 없는 설명 글 — the title is long — it wraps — shorten it|- 저장소에 없는 설명 글 — the outcome names two things — a reviewer checks one — split it");
+  assert.doesNotMatch(ko.out, /\(hub\)|N1-w1|specs\//, "no file of the hub folder is named");
   for (const bad of [["--blocking", ""], ["--blocking", "  "], ["--page", "a\nb"], ["--non-blocking"], ["--notes", "x"], ["--blocking", "a", "--blocking", "b"]]) {
     const refused = m.comment(m.file, "--worktree", m.wt, ...bad);
     assert.strictEqual(refused.status, 2, bad.join(" "));
@@ -828,7 +830,7 @@ test("comment prints a round for a reader of the pull request: two labelled list
   }
 });
 
-test("comment prints nothing for a round with no finding, only the count when every finding is about the hub's files, and a file outside the form as it is", () => {
+test("comment prints nothing for a round with no finding, a label for the file of a finding about the hub's files, and a file outside the form as it is", () => {
   const m = machine(() => "VERDICT: PASS\n");
   assert.deepStrictEqual(m.comment(m.file, "--worktree", m.wt), { status: 0, out: "" });
   // The heading the hub writes is then the whole comment.
@@ -836,13 +838,13 @@ test("comment prints nothing for a round with no finding, only the count when ev
   const posted = spawnSync("sh", ["-c", cmd, "sh", process.execPath, SCRIPT, m.file, m.wt, "Round 2: passed"], { encoding: "utf8", env: { ...process.env, HOME: m.home } });
   assert.strictEqual(posted.stdout.trim(), "## Round 2: passed");
   fs.writeFileSync(m.file, `VERDICT: CHANGES\n[blocking] ${m.hub}/walkthroughs/N1-w1.js:4 — a — b — c\n`);
-  assert.strictEqual(m.comment(m.file, "--worktree", m.wt, "--page", "About the description").out, "**Must change before the merge**\n\n- About the description: 1\n");
+  assert.strictEqual(m.comment(m.file, "--worktree", m.wt, "--page", "About the description").out, "**Must change before the merge**\n\n- About the description — a — b — c\n");
   // A hub file the reviewer named through a link of the machine is a hub file all the same.
   const link = path.join(m.root, "link");
   fs.symlinkSync(m.home, link);
   fs.writeFileSync(m.file, `VERDICT: PASS\n[non-blocking] ${path.join(link, path.relative(m.home, m.hub))}/walkthroughs/N1-w1.js:4 — a — b — c\n`);
   // The hub folder is known under the name the command gives it and the one the disk resolves: the file is named through the link here.
-  assert.strictEqual(m.comment(path.join(link, path.relative(m.home, m.file)), "--worktree", m.wt).out, "**Notes**\n\n- In documents the developer approves, which are not in this repo: 1\n");
+  assert.strictEqual(m.comment(path.join(link, path.relative(m.home, m.file)), "--worktree", m.wt).out, "**Notes**\n\n- A document the developer approves, which is not in this repo — a — b — c\n");
   // A verdict its own findings contradict is what check and record refuse: the reader gets the file as it is, and sees it.
   for (const text of ["VERDICT: PASS\n[blocking] src/a.js:1 — a — b — c\n", "VERDICT: CHANGES\n", "VERDICT: CHANGES\n[non-blocking] src/a.js:1 — a — b — c\n"]) {
     fs.writeFileSync(m.file, text);
@@ -870,9 +872,9 @@ test("review.md posts a round through comment, and reviewer.md asks for paths th
   const standard = fs.readFileSync(SCRIPT, "utf8").match(/const LABELS = \{ "--blocking": "([^"]+)", "--non-blocking": "([^"]+)", "--page": "([^"]+)" \};/);
   assert.ok(standard, "verdict.cjs has no LABELS line in the form this test reads");
   assert.ok(after.includes(`the labels "${standard[1]}", "${standard[2]}", "${standard[3]}")`), "review.md does not quote the script's own labels");
-  assert.match(after, /The script prints the round for a reader of the pull request, who never saw the hub: the findings as two lists under your labels, in each list a count under the third label in place of its findings about a file of the hub folder/);
-  // A finding about the page that turns out to be about the code is in the posted round only as a count: the hub says it.
-  assert.match(after, /With the PR open, say in a PR comment which line of the code is wrong and what it must do: the posted round shows that finding only in a count\./);
+  assert.match(after, /The script prints the round for a reader of the pull request, who never saw the hub: the findings as two lists under your labels, a finding about a file of the hub folder with the third label where its file stood, which that reader cannot open/);
+  // A finding about the page that turns out to be about the code is in the posted round as one about a document: the hub says which code line it is.
+  assert.match(after, /With the PR open, say in a PR comment which line of the code is wrong and what it must do: the posted round shows that finding as one about a document\./);
   assert.match(after, /A round with no finding prints nothing: its comment is the heading\./);
   assert.ok(!after.includes("$(cat "), "a saved verdict is still posted as it is");
   assert.match(after, /Never post the saved file itself: the reviewer cites files by the paths the brief gave it, and those name folders of the developer's machine\./);

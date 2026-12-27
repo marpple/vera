@@ -1580,12 +1580,17 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: the worker protocol names the hub's base branch, and filled with main it says what it said`, () => {
     const spec = doc("references/worker-spec.md"), [protocol, task] = spec.split("\n## protocol.md")[1].split("\n## Task part");
     assert.match(protocol, /`<hub base branch>` is `<baseBranch>`\. [^\n]*What differs per item \(its own base, parent SHA, size budget\) goes in the task part, never here\./);
-    for (const said of ["applies cleanly on a database at main's schema.", "the hub retargets it to main after #<n> merges",
+    for (const said of ["applies cleanly on a database at main's schema.", "it is retargeted to main after #<n> merges",
       "When the hub tells you main moved under a PR based on main (behind or conflicting): `git fetch origin && git rebase origin/main`."]) {
       assert.ok(!protocol.includes(said), `main is written into the protocol: ${said}`);
       assert.ok(protocol.replaceAll("<hub base branch>", "main").includes(said), said);
     }
     assert.match(task, /PR base: `<hub base branch \| parent branch>`\. Record origin\/<hub base branch> SHA\./);
+    // A pull request's readers never saw the hub (voice.md, "On GitHub"): the worker's body holds none of its words, and a worker
+    // that opened its body under the old text does not rewrite it.
+    assert.match(protocol, /with a body in <PR language>: what\/why, the walkthrough's `purpose` and `flow` written as Markdown/);
+    assert.match(protocol, /\n {6}PR READERS\. Whoever reads that body never saw this protocol: write no item id in it, and call nothing "hub", "worker" or "walkthrough" as this protocol does \(where the repo itself uses one of those words, it stays\)\. A body already open stays as it is\.\n/);
+    assert.doesNotMatch(protocol, /the hub retargets it/);
   });
 }
 
