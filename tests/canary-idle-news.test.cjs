@@ -24,11 +24,12 @@ const story = (id, o = {}) => ({ id: String(id), title: `Story ${id}`, url: `htt
 const NEWS = { at: "2026-12-24T09:00:00.000Z", from: "hn", lists: { top: [1, 2, 3, 4, 5, 6].map(n => story(n)), new: [story(7, { at: "2026-12-22T07:00:00.000Z" })], best: [story(8)] } };
 const GEEK = { at: "2026-12-24T09:00:00.000Z", from: "geeknews", lists: { new: [1, 2, 3, 4, 5, 6].map(n => ({ id: String(n), title: `소식 ${n}`, at: "2026-12-24T07:00:00.000Z" })),
   top: [{ id: "11", title: "인기 11", at: "2026-12-24T09:35:00.000Z", points: 6, comments: 3 }, { id: "12", title: "인기 12", at: "2026-12-20T07:00:00.000Z", points: 0, comments: 0 }] } };
-const RUNS = { en: "The hub is working on its own.", ko: "허브가 스스로 진행하고 있습니다." }, PLAIN = { en: "Nothing for you to do now", ko: "지금 할 일이 없습니다" };
+const RUNS = { en: "The hub is working on its own.", ko: "허브가 스스로 진행하고 있습니다." }, PLAIN = { en: "Nothing for you to do now", ko: "지금 할 일이 없습니다" }, ON = { en: "The hub carries on.", ko: "허브가 이어서 진행합니다." };
 
 // A page that is open over the files `f` holds: undefined is a file that is not there. `click` presses what the selector map names.
-// `stored`: what the page kept before. The list of articles starts folded, so a page of these tests has it unfolded unless the test says otherwise.
-async function open(f, { visible = "visible", stored = { "vera-reading-hidden": "0" }, hub = CANARY } = {}) {
+// The list of articles starts folded on every page, so a page of these tests has it unfolded by a press unless the test says `folded`.
+// `stored`: what a page of this origin kept, which the page must neither read nor write.
+async function open(f, { visible = "visible", folded = false, stored = {}, hub = CANARY } = {}) {
   const el = () => ({ innerHTML: "", textContent: "", querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {} }), app = el();
   const at = { now: Date.parse("2026-12-24T10:00:00Z") }, polls = [], clicks = [], posts = [], loads = [], timers = [];
   const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(at.now); } static now() { return at.now; } };
@@ -45,39 +46,51 @@ async function open(f, { visible = "visible", stored = { "vera-reading-hidden": 
   const settle = async () => { for (let k = 0; k < 40; k++) await new Promise(r => setImmediate(r)); };
   await settle();
   const press = near => { const seen = []; for (const fn of clicks) fn({ target: { closest: s => near[s] || null }, preventDefault: () => seen.push("prevented"), stopImmediatePropagation: () => seen.push("stopped") }); return seen; };
+  if (!folded) press({ "button[data-read]": { dataset: { read: "show" } } });
   return { html: () => app.innerHTML, box: () => (/<section class="sec" id="requests"[\s\S]*?<\/section>/.exec(app.innerHTML) || [""])[0], posts, loads, stored, press,
     read: to => press({ "button[data-read]": { dataset: { read: to } } }), story: (id, from = "hn") => press({ "a[data-story]": { dataset: { story: id, from } } }), later: () => { for (const fn of timers.splice(0)) fn(); }, poll: async (ms = 5000) => { at.now += ms; await polls[0](); await settle(); } };
 }
 // The stories of the list that shows, in its order.
 const titles = html => [...((/<ol class="nw-l on"[^>]*>([\s\S]*?)<\/ol>/.exec(html) || ["", ""])[1]).matchAll(/<a class="nw-t"[^>]*><span>([^<]*)<\/span><\/a>/g)].map(m => m[1]);
 const tabs = html => [...html.matchAll(/<button type="button" data-read="([a-z]+)" aria-pressed="(true|false)">([^<]*)(?:<i>(\d+)<\/i>)?<\/button>/g)].map(m => m.slice(1));
-// What the empty section says: the card's first sentence under its title, or the plain ticket's title.
-const said = html => (/<div class="rn">.*?<div class="rn-b"><b>[^<]*<\/b><p>([^.]*\.)/.exec(html) || /<div class="none">.*?<div><b>([^<]*)<\/b>/.exec(html))[1];
+// What the empty section says: the first sentence under the card's title, or the title of a card that holds no more.
+const said = html => (/<div class="rn">.*?<div class="rn-b"><b>[^<]*<\/b><p>([^.]*\.)/.exec(html) || /<div class="rn">.*?<div class="rn-b"><b>([^<]*)<\/b><\/div><\/div>/.exec(html))[1];
 
-test("the empty ticket says that the hub works on by itself only where the page knows it", async () => {
+test("the empty ticket is one card in every state, and says that the hub works on by itself only where the page knows it", async () => {
   for (const lang of ["en", "ko"]) {
     const says = async (s, live = {}) => said((await open({ state: state({ lang, ...s }), live })).box());
     const lanes = o => ({ lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Item N1", status: "active", phases: 2, base: "main", ...o }] }] });
     assert.strictEqual(await says({}), RUNS[lang]);
     assert.strictEqual(await says(lanes({ status: "review" })), RUNS[lang]);
-    for (const [why, s, live] of [["nothing started", lanes({ status: "todo", phases: 0 })], ["on hold", lanes({ hold: "until Monday" })], ["closed", { closed: true }], ["no sync", {}, null],
+    for (const [why, s, live] of [["nothing started", lanes({ status: "todo", phases: 0 })], ["on hold", lanes({ hold: "until Monday" })], ["no sync", {}, null],
       ["a sync that stopped", {}, { at: "2026-12-24T09:50:00Z" }], ["a late hub", {}, { hubSession: { state: "late", since: "2026-12-24T09:50:00Z", say: "x", wakes: { count: 1, at: null } } }]])
-      assert.strictEqual(await says(s, live), PLAIN[lang], `${lang}: ${why}`);
+      assert.strictEqual(await says(s, live), ON[lang], `${lang}: ${why}`);
+    assert.strictEqual(await says({ closed: true }), PLAIN[lang], `${lang}: closed, the title alone`);
+    // The same card with the check mark on its green stub, and never the plain ticket with a cup that stood here before.
+    for (const [s, live, list] of [[lanes({ status: "todo", phases: 0 }), {}, "next"], [{ closed: true }, {}, ""], [{}, null, "under"]]) {
+      const box = (await open({ state: state({ lang, ...s }), live })).box();
+      assert.match(box, /<div class="rn"><div class="rn-s"><svg class="rn-a" viewBox="0 0 24 24" aria-hidden="true">.*?<\/svg>[^<]+<\/div><div class="rn-b"><b>[^<]+<\/b>(?:<p>[^<]+<\/p>)?<\/div>(?:<div class="rn-f">|<\/div>)/);
+      assert.doesNotMatch(box, /class="none"|class="cup"/);
+      assert.deepStrictEqual([...box.matchAll(/data-list="(\w+)"/g)].map(m => m[1]), list ? [list] : [], `${lang}: the one list there is, and no bar for it`);
+      assert.doesNotMatch(box, /class="rn-d"/);
+    }
   }
 });
 
-test("the card names the first three items under way, each with its stage and what its worker last said, and the plain ticket names none", async () => {
+test("the card names the first three items under way, each with its stage and what its worker last said, and none where the hub does not work on", async () => {
   const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "active", phases: 2, base: "main", ...o });
   const lanes = [{ name: "One", countsAsPr: true, items: [item("N1", { status: "review" }), item("N2", { status: "todo", phases: 0 }), item("N<3>")] }, { name: "Two", countsAsPr: true, items: [item("N4", { hold: "until Monday" }), item("N5"), item("N6", { status: "merged", phases: 8 })] }];
   const workers = { N5: { state: "working", at: "2026-12-24T09:59:00Z", say: "Reads <the> diff", tool: "Read", wait: null } };
   for (const [lang, review, work, none, head] of [["en", "Review", "Implementation", "No to-do", "Under way"], ["ko", "독립 리뷰", "구현 단계", "할 일 없음", "진행 중인 작업"]]) {
     const box = async (s, live = { workers }) => (await open({ state: state({ lang, ...s }), live })).box();
     const card = await box({ lanes });
-    assert.match(card, new RegExp(`<div class="rn"><div class="rn-s"><svg class="rn-a" viewBox="0 0 24 24" aria-hidden="true">.*?</svg>${none}</div><div class="rn-b"><b>${PLAIN[lang]}</b><p>${RUNS[lang].replace(".", "\\.")} [^<]+</p></div><div class="rn-f"><div class="rn-fh"><span>${head}</span><span>3</span></div><ul class="rn-n">`), `${lang}: the plain ticket's title, and no HUB on the stub: the HUB card among the agents names it`);
+    assert.match(card, new RegExp(`<div class="rn"><div class="rn-s"><svg class="rn-a" viewBox="0 0 24 24" aria-hidden="true">.*?</svg>${none}</div><div class="rn-b"><b>${PLAIN[lang]}</b><p>${RUNS[lang].replace(".", "\\.")} [^<]+</p></div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>${head}</span><span>3</span></div><ul class="rn-n">`), `${lang}: the plain ticket's title, and no HUB on the stub: the HUB card among the agents names it`);
     assert.ok(card.includes(`<ul class="rn-n"><li><b><a href="#i-N1">N1</a></b><em>${review}</em><span>Item N1</span></li><li><b>N&lt;3&gt;</b><em>${work}</em><span>Item N&lt;3&gt;</span></li><li><b><a href="#i-N5">N5</a></b><em>${work}</em><span>Reads &lt;the&gt; diff</span></li></ul>`),
       `${lang}: those under way, without the one on hold, to do or merged; the worker's sentence, else the item's title`);
     assert.ok((await box({ lanes: [...lanes, { name: "Three", countsAsPr: true, items: [item("N7"), item("N<8>")] }] })).includes(`<span>5</span></div><ul class="rn-n">`) && (await box({ lanes: [...lanes, { name: "Three", countsAsPr: true, items: [item("N7"), item("N<8>")] }] })).includes(`<li><b>+2</b><em></em><span>N7 · N&lt;8&gt;</span></li></ul>`), `${lang}: the others by their ids, and all of them in the count`);
-    for (const [why, s, live] of [["no sync", { lanes }, null], ["closed", { lanes, closed: true }]]) assert.doesNotMatch(await box(s, live), /class="rn/, `${lang}: ${why}`);
+    const dark = await box({ lanes }, null), shut = await box({ lanes, closed: true });
+    assert.ok(/data-list="under"><div class="rn-fh"><span>(Started|시작한 작업)<\/span>/.test(dark) && dark.includes("<span>Item N5</span>") && !dark.includes("Reads"), `${lang}: no sync: the items that were started, without a sentence nobody renews`);
+    assert.deepStrictEqual([...shut.matchAll(/data-list="(\w+)"/g)].map(m => m[1]), ["merged"], `${lang}: closed: what was merged, and nothing that would still go on`);
   }
   const css = file(CANARY, "dashboard.html");
   assert.doesNotMatch((await open({ state: state({ lanes, workerCap: 4 }), live: { workers, stateAt: "2026-12-24T09:58:00Z" } })).box(), /Slots|Hub updated|Merged \d/, "what the hub itself does and counts stands on the HUB card, and not twice");
@@ -85,9 +98,65 @@ test("the card names the first three items under way, each with its stage and wh
   assert.match(css, /\.rn-s \{[^}]*background: var\(--good\); color: var\(--on-solid\);/, "a green stub, and no green over the whole card");
   assert.match(css, /\.rn-f \{[^}]*border-top: 1px dashed var\(--perf\);/, "the items stand under a dashed line, as the HUB card's foot does");
   assert.match(css, /\.rn-n li \{ display: grid; grid-column: 1 \/ -1; grid-template-columns: subgrid;/, "the stages stand under each other");
-  // The card holds nothing that moves. The title that takes the folded line does, and stands still for who asked for less motion.
+  // What moves: the list that leaves the card and the one that takes its place, and the title that takes the folded line. Each stands still for who asked for less motion.
   assert.match(css, /\n@media \(prefers-reduced-motion: reduce\) \{ \.nw-p \{ animation: none; \} \}\n/);
-  assert.deepStrictEqual([...css.matchAll(/(\.[\w.-]+(?: \.\w+)?) \{ animation: ((?:rn|nw)-[a-z]+) /g)].map(m => m.slice(1).join(" ")), [".nw-p.out nw-out", ".nw-p.in nw-in"], "all that moves is of the folded line");
+  assert.match(css, /\n@media \(prefers-reduced-motion: reduce\) \{ \.rn-p \{ animation: none; \} \}\n/);
+  assert.deepStrictEqual([...css.matchAll(/(\.[\w.-]+(?: \.\w+)?) \{ animation: ((?:rn|nw)-[a-z]+) /g)].map(m => m.slice(1).join(" ")), [".rn-p.out rn-out", ".rn-p.in rn-in", ".nw-p.out nw-out", ".nw-p.in nw-in"], "all that moves is of the board and of the folded line");
+});
+
+test("the card holds a list for each kind of item there is, one showing, and the next takes its place at each beat or at a press of its bar", async () => {
+  const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "active", phases: 2, base: "main", ...o });
+  const lanes = [{ name: "One", countsAsPr: true, items: [item("N1", { status: "merged", phases: 8, pr: 7, prUrl: "https://github.com/a/b/pull/7" }), item("N2"), item("N3", { status: "todo", phases: 0 }), item("N4", { status: "todo", phases: 0 })] },
+    { name: "Two", countsAsPr: true, items: [item("N5", { status: "todo", phases: 0, hold: "until <Monday>" }), item("N6", { hold: true }), item("N7", { status: "todo", phases: 0, after: ["N4"] })] }];
+  const shown = html => [...html.matchAll(/<div class="rn-p( on)?" data-list="(\w+)"><div class="rn-fh"><span>([^<]*)<\/span><span>(\d+)<\/span>/g)].map(m => [m[2], !!m[1], m[3], Number(m[4])]);
+  const f = { state: state({ lanes }), live: {} }, p = await open(f), box = p.box();
+  assert.deepStrictEqual(shown(box), [["under", true, "Under way", 1], ["next", false, "Up next", 3], ["held", false, "Stopped", 2], ["merged", false, "Merged PRs", 1]], "in this order, the first one showing");
+  assert.ok(box.includes(`data-list="next"><div class="rn-fh"><span>Up next</span><span>3</span></div><ul class="rn-n"><li><b><a href="#i-N3">N3</a></b><em>Waiting</em><span>Item N3</span></li><li><b><a href="#i-N4">N4</a></b><em>After N3</em><span>Item N4</span></li><li><b><a href="#i-N7">N7</a></b><em>After N4</em><span>Item N7</span></li></ul>`), "the one that can start first, then each with the item it follows");
+  assert.ok(box.includes(`<li><b><a href="#i-N5">N5</a></b><em>On hold</em><span>until &lt;Monday&gt;</span></li><li><b><a href="#i-N6">N6</a></b><em>On hold</em><span>Item N6</span></li>`), "on hold with its reason, or its title where state.js gives none");
+  assert.ok(box.includes(`<li><b><a href="#i-N1">N1</a></b><em><a href="https://github.com/a/b/pull/7" target="_blank" rel="noopener">#7</a></em><span>Item N1</span></li>`), "a merged item with its PR");
+  assert.ok(box.includes(`<div class="rn-d"><button type="button" data-board="under" aria-pressed="true" aria-label="Under way" title="Under way"></button><button type="button" data-board="next" aria-pressed="false" aria-label="Up next" title="Up next"></button>`), "a bar for each list");
+  const board = to => p.press({ "button[data-board]": { dataset: { board: to } } });
+  board("held");
+  assert.deepStrictEqual(shown(p.box()).filter(l => l[1]).map(l => l[0]), ["held"]);
+  await p.poll();
+  assert.deepStrictEqual(shown(p.box()).filter(l => l[1]).map(l => l[0]), ["held"], "and so after a redraw");
+  f.state = state({ lanes: lanes.slice(0, 1) });
+  await p.poll();
+  assert.deepStrictEqual(shown(p.box()).filter(l => l[1]).map(l => l[0]), ["under"], "its list is gone: the first one");
+  const ko = (await open({ state: state({ lang: "ko", lanes }), live: {} })).box();
+  assert.deepStrictEqual(shown(ko).map(l => l[2]), ["진행 중인 작업", "다음 작업", "멈춰 있는 작업", "병합한 PR"]);
+  assert.ok(ko.includes("<em>N3 뒤</em>") && ko.includes("<em>보류</em>"));
+  // The beat: that of the folded line. In place, and never while the card is under the pointer or has the focus, nor for who asked for less motion.
+  const css = file(CANARY, "dashboard.html");
+  assert.match(css, /setInterval\(\(\) => \{\n  boardTurn\(\);\n/);
+  assert.match(css, /if \(ps\.length < 2 \|\| w\.parentNode\.matches\(":hover, :focus-within"\) \|\| \(typeof matchMedia === "function" && matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\)\) return;/);
+  // The turn itself, over stand-ins for the card: the next list, the last one back to the first, and a redraw in between that left the list out.
+  const el = (list, on) => { const c = new Set(on ? ["on"] : []); return { dataset: { list, board: list }, pressed: "", classList: { contains: k => c.has(k), add: k => c.add(k), remove: (...k) => k.forEach(x => c.delete(x)), toggle: (k, v) => v ? c.add(k) : c.delete(k) }, setAttribute(k, v) { this.pressed = v; }, has: k => c.has(k) }; };
+  const turn = (ps, { hover = false, calm = false } = {}) => {
+    const later = [], card = { matches: () => hover }, w = { parentNode: card, querySelectorAll: () => ps.now }, bars = ps.now.map(p => el(p.dataset.list));
+    const ctx = { S: {}, READ_OUT_MS: 200, document: { visibilityState: "visible" }, matchMedia: () => ({ matches: calm }), setTimeout: fn => later.push(fn),
+      app: { querySelector: () => w, querySelectorAll: q => q === ".rn-p" ? ps.now : bars } };
+    vm.runInNewContext(css.match(/let boardAt = "";\n[\s\S]*?\nfunction boardTurn\(\) \{[\s\S]*?\n\}\n/)[0] + "\nboardTurn();", ctx);
+    return { later, bars, state: () => ps.now.map(p => [p.dataset.list, ["on", "out", "in"].filter(k => p.has(k)).join(" ")]) };
+  };
+  let ps = { now: [el("under", true), el("next"), el("merged")] }, t = turn(ps);
+  assert.deepStrictEqual(t.state(), [["under", "on out"], ["next", ""], ["merged", ""]], "the one that shows leaves first");
+  t.later[0]();
+  assert.deepStrictEqual([t.state(), t.bars.map(b => b.pressed)], [[["under", ""], ["next", "on in"], ["merged", ""]], ["false", "true", "false"]], "then the next one comes in, and its bar says so");
+  ps = { now: [el("under"), el("next"), el("merged", true)] }; t = turn(ps); t.later[0]();
+  assert.deepStrictEqual(t.state(), [["under", "on in"], ["next", ""], ["merged", ""]], "after the last one, the first");
+  ps = { now: [el("under", true), el("next")] }; t = turn(ps); ps.now = [el("under", true), el("merged")]; t.later[0]();
+  assert.deepStrictEqual(ps.now.map(p => p.has("on")), [true, false], "a redraw that left the next list out keeps what it drew");
+  for (const [why, o, list] of [["under the pointer or with the focus", { hover: true }], ["less motion", { calm: true }], ["one list", {}, [el("under", true)]]]) {
+    ps = { now: list || [el("under", true), el("next")] }; t = turn(ps, o);
+    assert.deepStrictEqual([t.later.length, ps.now[0].has("on"), ps.now[0].has("out")], [0, true, false], why);
+  }
+  // A worker that started on an item state.js still has in todo: the item is under way, and not next.
+  const early = (await open({ state: state({ lanes: [{ name: "One", countsAsPr: true, items: [item("N1", { status: "todo", phases: 0 }), item("N2", { status: "todo", phases: 0 })] }], workers: [{ lane: "One", item: "N1", worktree: "w", path: "/w", state: "", tone: "active" }] }), live: {} })).box();
+  assert.deepStrictEqual([...early.matchAll(/data-list="(\w+)"><div class="rn-fh"><span>[^<]*<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b>(?:<a [^>]*>)?(N\d)/g)].map(m => m.slice(1)), [["under", "N1"], ["next", "N2"]]);
+  assert.match(css, /e\.dataset\.open \|\| e\.dataset\.focus \|\| e\.dataset\.board \|\| /, "a redraw gives the focus back to the same bar: the bars hold no text to tell them apart");
+  assert.match(css, /if \(todoN && readIdle\) readGuard = Date\.now\(\) \+ READ_GUARD_MS;/, "a to-do that takes the card\u0027s place takes no press for a moment, with or without a list of articles under it");
+  assert.match(css, /\.rn-w \{ display: grid; overflow: hidden; \} \.rn-p \{ grid-area: 1 \/ 1; min-width: 0; visibility: hidden; \}/, "every list in one cell: the card is as high with each, and a hidden list takes no focus");
 });
 
 test("every story of a list stands under the card, each list in the same place and one of them showing, and they leave when a to-do comes", async () => {
@@ -177,22 +246,26 @@ test("a story that is opened is told to the sync once and turns quiet where it s
   assert.doesNotMatch((await open({ state: state(), live: {}, news: { ...NEWS, lists: { top: [story("9x")], new: [], best: [] } } })).box(), /data-story/, "a story without a number is a link and no more");
 });
 
-test("the list starts folded: one line is left through which the unread titles pass, and the reader's choice holds in the next tab", async () => {
-  const stored = {}, f = { state: state(), live: {}, news: { ...NEWS, seen: ["1"] } }, p = await open(f, { stored });
-  assert.match(p.box(), /<div class="nw shut">/, "a reader who never chose");
+test("the list starts folded on every page: one line is left through which the unread titles pass, and the reader's choice ends with the tab", async () => {
+  const stored = { "vera-reading-hidden": "0" }, f = { state: state(), live: {}, news: { ...NEWS, seen: ["1"] } }, p = await open(f, { stored, folded: true });
+  assert.match(p.box(), /<div class="nw shut">/, "folded, whatever a page of the version before kept for this origin");
   p.read("show");
-  assert.deepStrictEqual([stored["vera-reading-hidden"], titles(p.box()).length, titles((await open(f, { stored })).box()).length], ["0", 6, 6], "unfolded, and so in the next tab");
+  assert.strictEqual(titles(p.box()).length, 6, "unfolded");
+  await p.poll();
+  assert.strictEqual(titles(p.box()).length, 6, "and so after a redraw");
+  assert.match((await open(f, { stored, folded: true })).box(), /<div class="nw shut">/, "the next tab starts folded again");
   p.read("hide");
-  assert.strictEqual(stored["vera-reading-hidden"], "1");
+  assert.deepStrictEqual(stored, { "vera-reading-hidden": "0" }, "the page keeps nothing");
+  assert.doesNotMatch(file(CANARY, "dashboard.html"), /localStorage|vera-reading-hidden/);
   const out = 'target="_blank" rel="noopener noreferrer"';
   assert.ok(p.box().includes(`<div class="nw shut"><div class="nw-h"><b>Articles</b><a class="nw-p" href="https://www.example.com/2" ${out} data-story="2" data-from="hn">Story 2</a></div><div class="nw-f"><span>Hacker News · Fetched 1 h 0 min ago</span><button type="button" data-read="show" aria-expanded="false">Unfold<svg `), "the first unread one of the first list");
   assert.doesNotMatch(p.box(), /class="nw-l|data-read="top"/, "no list and no tab");
-  const read = (await open({ ...f, news: { ...NEWS, seen: ["1", "2", "3", "4", "5", "6"] } }, { stored })).box();
+  const read = (await open({ ...f, news: { ...NEWS, seen: ["1", "2", "3", "4", "5", "6"] } }, { folded: true })).box();
   assert.match(read, /<a class="nw-p" [^>]*>Story 1<\/a>/, "every one was read: all of them pass");
   // A page that opens folded before a list came still says how to unfold it.
-  assert.match((await open({ state: state(), live: {} }, { stored })).box(), /<div class="nw shut"><div class="nw-h"><b>Articles<\/b><\/div><div class="nw-f"><span>Hacker News<\/span><button type="button" data-read="show" aria-expanded="false">Unfold/);
+  assert.match((await open({ state: state(), live: {} }, { folded: true })).box(), /<div class="nw shut"><div class="nw-h"><b>Articles<\/b><\/div><div class="nw-f"><span>Hacker News<\/span><button type="button" data-read="show" aria-expanded="false">Unfold/);
   p.read("show");
-  assert.deepStrictEqual([stored["vera-reading-hidden"], titles(p.box()).length], ["0", 6]);
+  assert.strictEqual(titles(p.box()).length, 6);
   // The next title takes the line by itself: in place, and never while the line is under the pointer or has the focus, nor for who asked for less motion.
   const css = file(CANARY, "dashboard.html");
   assert.match(css, /READ_PEEK_MS = 6000/);
@@ -256,9 +329,8 @@ test("the page asks the sync only while it is on the screen without a to-do, onc
   p.read("hide");
   await p.poll(120000);
   assert.strictEqual(p.posts.length, 3, "folded, a title of it still shows: it is asked for as before");
-  const again = await open({ ...f }, { stored: p.stored });
-  assert.match(again.box(), /class="nw shut"/); assert.strictEqual(again.posts.length, 1, "and it stays folded in the next tab");
-  assert.match(file(CANARY, "dashboard.html"), /readHide = localStorage\.getItem\(READ_KEY\) !== "0"; \} catch \{ readHide = true; \}/, "folded also where the page cannot keep a choice");
+  const again = await open({ ...f }, { folded: true });
+  assert.match(again.box(), /class="nw shut"/); assert.strictEqual(again.posts.length, 1, "and a tab that opens folded asks too");
   for (const [why, g, o] of [["a to-do", { ...f, state: state(ASKED) }], ["another tab in front", f, { visible: "hidden" }], ["turned off", { ...f, live: { reading: undefined } }], ["closed", { ...f, state: state({ closed: true }) }]]) {
     const q = await open(g, o);
     assert.deepStrictEqual([q.posts, q.loads.includes("reading.js")], [[], false], why);
