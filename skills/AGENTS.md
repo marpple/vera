@@ -5,7 +5,7 @@
 
 ## Purpose
 
-The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; today there is one, `hub/`. Everything under this folder is installed on a user's machine, so this file is the only guide here: a guide inside `hub/` would be copied by `npx skills`, and one inside `hub/templates/` or `hub/references/` would be counted as a template or a reference by the tests.
+The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; there are two, `hub/` and `statusline/`. Everything under this folder is installed on a user's machine, so this file is the only guide here: a guide inside `hub/` would be copied by `npx skills`, and one inside `hub/templates/` or `hub/references/` would be counted as a template or a reference by the tests.
 
 ## Key Files
 
@@ -14,6 +14,21 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `hub/SKILL.md` | What the hub agent follows: the five rules for every PR, the runtime, autonomy levels, the hub folder, finding or resuming a hub, and the loop. The hub reads it whole at the start and after every compaction, so the steps a new hub follows (the loop reads step 6 of them again for each worker it starts) and the allow list are references |
 | `hub/agents/openai.yaml` | How Codex shows the skill, and the policy that keeps it direct-invocation only |
 | `hub/VERSION` | The skill's own version, equal to `version` in `.claude-plugin/plugin.json`; a release changes both. `latest.cjs` reads it, because an install made with `npx skills` holds only this folder |
+
+### `statusline/`
+
+| File | Description |
+|------|-------------|
+| `statusline/SKILL.md` | Direct invocation and setup actions for the terminal status line |
+| `statusline/agents/openai.yaml` | Codex invocation policy |
+| `statusline/scripts/setup.cjs` | Install, diagnose, update, and restore the current client's settings |
+| `statusline/scripts/codex-config.cjs` | Reads and edits Codex's user configuration through app-server |
+| `statusline/scripts/codex-hud.cjs` | MCP provider for the Codex terminal footer |
+| `statusline/scripts/claude-hud.cjs` | Runs the installed Claude HUD and filters its output |
+| `statusline/scripts/claude-filter.cjs` | Restyles Claude HUD output and reconciles usage |
+| `statusline/scripts/claude-preset.json` | Claude HUD display settings |
+| `statusline/scripts/claude-usage.cjs` | Optional macOS usage cache with the existing Claude OAuth credentials |
+| `statusline/scripts/style.cjs` | Shared six-cell health palette |
 
 ## Subdirectories
 
