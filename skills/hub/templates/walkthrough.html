@@ -125,7 +125,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .in details > summary { list-style: none; position: relative; } .in details > summary::-webkit-details-marker { display: none; } .in details:not(.pf) > summary::before { content: ""; position: absolute; left: -11px; top: calc(.75em - 4px); border: 4px solid transparent; border-left: 6px solid var(--text-3); border-right: 0; transition: transform var(--t1); } .in details[open]:not(.pf) > summary::before { transform: rotate(90deg); } .in details[open] > summary { margin-bottom: 5px; }
 .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin-top: 5px; } .kv dt { font-size: 12px; font-weight: 700; line-height: 1.7; color: var(--text-3); white-space: nowrap; } .kv dd { margin: 0; }
 /* promises and their proof */
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-bottom: var(--gap); } .stats > div { background: var(--card); padding: 9px var(--pad) 6px; display: flex; align-items: baseline; gap: 10px; } .stats b { font: bold 28px/1 var(--display); color: var(--good); white-space: nowrap; } .stats i { font-style: normal; font-size: 18px; opacity: .7; margin-left: 2px; } .stats .part b { color: var(--amber); } .stats span { font-size: 12px; color: var(--text-2); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-bottom: var(--gap); } .stats > div { background: var(--card); padding: 9px var(--pad) 6px; display: flex; align-items: baseline; gap: 10px; } .stats b { font: bold 28px/1 var(--display); color: var(--good); white-space: nowrap; } .stats i { font-style: normal; font-size: 18px; opacity: .7; margin-left: 2px; } .stats .part b { color: var(--amber); } .stats span { font-size: 12px; color: var(--text-2); } .stats small { display: block; font-size: inherit; color: var(--text-3); } .stats .none b { color: var(--text-2); }
 .in > .ok { display: grid; gap: 4px; margin-top: 6px; max-width: none; } .pf > summary { display: grid; grid-template-columns: minmax(0, 46em) minmax(max-content, 1fr); gap: 16px; align-items: start; font-weight: 400; color: var(--text-2); margin: 0 !important; } .pf > summary::before { content: "✓"; position: absolute; left: -14px; color: var(--good); font-weight: 800; font-size: 12px; line-height: 1.7; } .pf > summary:hover { color: var(--clay); } .pf > .kv { margin: 3px 0 8px; padding-left: 10px; border-left: 2px solid var(--line); max-width: 46em; }
 .st { justify-self: end; font-size: 12px; font-weight: 400; color: var(--text-3); white-space: nowrap; } .st.y { color: var(--good); }
 /* flow: lanes */
@@ -145,7 +145,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .ans { white-space: pre-wrap; } .refs { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; } .log { margin: 8px 0; font-size: 13px; color: var(--good); }
 @media (max-width: 640px) { .rows > li:not(.ch, .fi), .chh { grid-template-columns: 56px minmax(0, 1fr); } .stub { grid-row: 1 / 3; } .end { grid-column: 2; padding: 0 var(--pad) 10px 14px; text-align: left; } .end:empty, .rows > li > span:empty { display: none; } .stats > div { padding: 9px 10px 8px; display: block; } .stats span { display: block; } .pf > summary { grid-template-columns: minmax(0, 1fr); gap: 0; } .st { justify-self: start; } }
 @media (max-width: 600px) { main { padding: 0 12px 24px; } h1 { font-size: 22px; } .whys { grid-template-columns: minmax(0, 1fr); gap: 0; } .nb { margin-left: 12px; } .nb.bare { min-width: 0; } .rel li { grid-template-columns: minmax(0, 1fr); gap: 4px; } .rel i { transform: none; border: 0; padding: 0; } .rel i::before { content: '↓ '; } .rel i::after { display: none; } .mini > div { padding-right: 12px; }
-  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; padding: 0 12px 8px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 6px; padding: 12px; font-size: 15px; } .figs > b { grid-row: 2 / span 4; align-self: center; margin: 0; padding: 6px 0 0; font-size: 44px; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; } /* the first figure stands under the dashed line of the link home: no second line over it */
+  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; padding: 0 12px 8px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 6px; padding: 12px; font-size: 15px; } .figs > b { grid-row: 2 / span 4; align-self: center; margin: 0; padding: 6px 0 0; font-size: 44px; text-align: left; } .figs.kinded > b { grid-row: 2 / span 5; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; } /* the first figure stands under the dashed line of the link home: no second line over it */
   .sec { grid-template-columns: minmax(0, 1fr); } .rail-h { padding: 0; border-right: 0; } .rail-h::before, .rail-h::after, .rail-h h2::after, .sec + .sec > .rail-h > i { display: none; } .rail-h h2 { position: static; display: flex; align-items: center; gap: 8px; padding: 5px 12px 4px; font-size: 13px; text-align: left; } .rail-h h2 svg { width: 18px; height: 18px; margin: 0; } .rail-h h2 .w { display: none; } .rail-h h2 .n { display: inline; } .rail-h h2 b { order: -1; font-size: 24px; padding: 3px 0 0; } .sec + .sec > .sec-b { border-top: 0; } .sec-b, .sec:first-of-type > .sec-b { padding: 10px 0 14px; } .lead b { font-size: 0; } .lead small { margin: 0; font-size: 13px; }
   .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 46px minmax(0, 1fr); } .stub { font-size: 20px; } .stub small { font-size: 10px; } .stub.word, .fi.eg .stub { font-size: 11px; padding-inline: 2px; } .in { padding: 10px 12px 10px 22px; } /* 22px: the mark of a test stands 14px left of its line, clear of the stub's dashed edge */ .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 4px; } .gt { padding-left: 14px; } }
 .rail-h h2 svg { overflow: visible; } .rail-h h2 .n { color: inherit; } @media (min-width: 601px) { .rail-h h2 .n { display: none; } } .i-draw { stroke-dasharray: 1; animation: i-draw 4.5s ease-in-out infinite; } .i-draw + .i-draw { animation-delay: .35s; } .i-draw + .i-draw + .i-draw { animation-delay: .7s; }
@@ -276,7 +276,7 @@ const L10N = {
     untriedS: "코드를 일부러 망가뜨려 보지 않았습니다. 잘못을 정말 잡아내는지는 확인되지 않았습니다.",
     untriedL: "망가뜨려 보지 않음",
     unnamedS: "이 회차에서 코드를 일부러 망가뜨려 보았지만, 이 시험이 실패했다는 기록이 없습니다. 잘못을 정말 잡아내는지는 확인되지 않았습니다.",
-    unnamedL: "실패한 기록 없음",
+    unnamedL: "잡아내는지 미확인",
     looseH: "위 시험과 연결되지 않은 망가뜨리기",
     wentRed: "실패한 시험",
     strayRed: "함께 실패했지만 이 회차에 없는 시험",
@@ -285,7 +285,7 @@ const L10N = {
     otherT: "약속에 연결되지 않은 시험",
     approvedLog: "✓ 이 회차를 승인했습니다.",
     askWhole: "이 PR에 대해 질문하기",
-    leads: ["승인하기 전에 직접 판단해야 하는 내용만 모았습니다.", "약속마다 그것을 증명하는 시험을 붙였습니다. 줄을 누르면 자세한 내용이 열립니다.", "세로 칸은 부품이고, 노란 선을 따라 위에서 아래로 실행됩니다. 단계를 누르면 해설의 해당 코드로 이동합니다.", "한 번에 한 장씩 읽습니다. 줄 번호를 누르면 그 줄에 대해 질문할 수 있습니다.", "코드를 쓰지 않은 독립 리뷰어의 지적과 처리 결과입니다.", "이 페이지나 허브 대화에서 주고받은 질문과 답이 여기에 쌓입니다."],
+    leads: ["승인하기 전에 직접 판단해야 하는 내용만 모았습니다.", "약속마다 그것을 증명하는 시험을 붙였습니다. 줄을 누르면 자세한 내용이 열립니다.", "노란 선을 따라 위에서 아래로 실행됩니다. 단계를 누르면 해설의 해당 코드로 이동합니다.", "한 번에 한 장씩 읽습니다. 줄 번호를 누르면 그 줄에 대해 질문할 수 있습니다.", "코드를 쓰지 않은 독립 리뷰어의 지적과 처리 결과입니다.", "이 페이지나 허브 대화에서 주고받은 질문과 답이 여기에 쌓입니다."],
     toc: ["먼저 볼 것", "약속", "흐름", "해설", "리뷰", "질의응답"],
     readAsk: "읽어 보고 승인해 주세요. 승인하면 허브가 PR을 엽니다.",
     leadDone: "이 PR을 읽을 때 주의할 내용입니다.",
@@ -336,7 +336,21 @@ const L10N = {
     readUndo: "읽음 취소",
     badPart: t => `‘${t}’에 읽을 수 없는 내용이 있어서 이 구역을 표시하지 못했습니다. 허브 대화에 알려 주세요.`,
     copyPath: "경로 복사",
-    keySend: "키로 보내기"
+    keySend: "키로 보내기",
+    kindL: "종류",
+    kinds: { behaviour: "동작 변경", mechanical: "구조 변경", schema: "스키마", docs: "문서" },
+    docsLead: n => n ? "문서만 바꾸는 회차라서 시험이 없습니다. 이 PR이 약속한 내용입니다." : "문서만 바꾸는 회차라서 시험이 없습니다.",
+    calmDocs: "남은 지적과 확인하지 못한 것이 없습니다.",
+    heldN: n => `실패 기록 없음 ${n}`,
+    heldS: "구현 전에 실패한 기록이 없습니다. 이미 있던 동작을 확인하는 시험은 구현 전에도 통과하지만, 새 동작의 시험이라면 실패한 기록이 있어야 합니다.",
+    againL: r => r === "" ? "다시 확인함" : `${r}회차 확인`,
+    againN: n => `다음 회차에서 확인 ${n}건`,
+    againS: r => `${r === "" ? "다음 회차의" : `${r}회차`} 리뷰가 이 지적을 다시 확인했습니다. 고쳐지지 않았다면 그 회차에 다시 나옵니다.`,
+    oldN: n => `집계 제외 ${n}건`,
+    oldPage: "이전 문서",
+    oldPageS: "이전 회차의 워크스루 문서에 대한 지적입니다. 그 뒤로 문서가 다시 쓰였을 수 있고, 리뷰어는 회차마다 문서 전체를 다시 확인합니다.",
+    oldSame: "다시 지적",
+    oldSameS: "이후 회차에서 같은 지적이 다시 나왔습니다. 그 회차의 지적으로 한 번만 셉니다."
   },
   en: {
     actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with its base branch, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed under Look first, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", moved:"Nothing was sent: this merge changed or no longer waits for your approval. Close this window to see how it stands now.", failed:"Not completed. Check the connection and latest review round.", approved:"This round was approved already. The hub is handling it." },
@@ -419,7 +433,7 @@ const L10N = {
     otherT: "Tests of no spec line",
     approvedLog: "✓ This round was approved.",
     askWhole: "Ask about this PR",
-    leads: ["Only what you must judge yourself before you approve.", "Under each promise, the tests that prove it. Click a line for the details.", "A column is a part, and the yellow line runs from top to bottom. Click a step to see its code in the guide.", "One chapter at a time. Click a line number to ask about that line.", "Findings of a reviewer who did not write this code, and what became of them.", "Questions from this page or the hub chat, and their answers, collect here."],
+    leads: ["Only what you must judge yourself before you approve.", "Under each promise, the tests that prove it. Click a line for the details.", "The yellow line runs from top to bottom. Click a step to see its code in the guide.", "One chapter at a time. Click a line number to ask about that line.", "Findings of a reviewer who did not write this code, and what became of them.", "Questions from this page or the hub chat, and their answers, collect here."],
     toc: ["Look first", "Promises", "Flow", "Guide", "Review", "Q&A"],
     readAsk: "Read it, then approve. The hub opens the PR once you do.",
     leadDone: "What to keep in mind about this PR.",
@@ -470,7 +484,21 @@ const L10N = {
     readUndo: "Mark as unread",
     badPart: t => `Something under "${t}" cannot be read, so this section is not shown. Tell the hub in the chat.`,
     copyPath: "Copy the path",
-    keySend: "to send"
+    keySend: "to send",
+    kindL: "Kind",
+    kinds: { behaviour: "Behaviour", mechanical: "Mechanical", schema: "Schema", docs: "Docs" },
+    docsLead: n => n ? "A docs round holds no test. These are the lines it promises." : "A docs round holds no test.",
+    calmDocs: "No open notes and nothing unverified.",
+    heldN: n => `${n} with none recorded`,
+    heldS: "No failure before the code is recorded. A test of behaviour that was already there passes before too, but a test of new behaviour should name its failure.",
+    againL: r => r === "" ? "seen again" : `seen in ${r}`,
+    againN: n => `${n} checked in the next round`,
+    againS: r => `${r === "" ? "The next review round" : `Review round ${r}`} checked this finding again. Had it not been dealt with, that round would list it again.`,
+    oldN: n => `${n} left out of the count`,
+    oldPage: "old page",
+    oldPageS: "A note on the walkthrough of an earlier round. It may have been written again since, and the reviewer reads the whole of it in every round.",
+    oldSame: "raised again",
+    oldSameS: "A later round raises the same note again. It counts once, as that round's."
   }
 };
 let T = L10N.ko;
@@ -602,10 +630,23 @@ function say(s, self) {
   return esc(s).split(/(`[^`]+`)/).map((t, i) => i % 2 ? `<code class="q">${t.slice(1, -1)}</code>` : apart(t).replace(/(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g, w => { const name = w !== self && !spec.has(w) && inlineTerm(w); if (name) return name; const tip = w === self || w === D.item ? "" : (self !== "*" && spec.get(w)) || item.get(w); return tip ? `<span class="tip" tabindex="0" data-tip="${esc(w + " · " + tip)}">${w}</span>` : w; })).join("");
 }
 const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "").split(" — ").slice(1).join(" — ");
-const findings = () => arr(D.review).flatMap(r => arr(r.findings).map(f => ({ ...f, round: r.round, now: sameHead(r) })));
-// A finding the reviewer marked non-blocking is kept as a follow-up while it has no fix: nobody fixes it in this PR unless the developer asks.
-// Every other finding without a fix is open, one whose level is missing or is no word of the form included.
-const isKept = f => !f.fix && f.level === "non-blocking", openF = () => findings().filter(f => !f.fix && !isKept(f)), keptF = () => findings().filter(isKept);
+// What became of a finding, by the round it stands in, with the rounds in the order `verdict.cjs record` keeps them: by number. One with a
+// fix is `fixed`. One the reviewer marked non-blocking is `kept` as a follow-up: nobody fixes it in this PR unless the developer asks.
+// A blocking one of an earlier round is `again`: the reviewer checks each of them in the next round, and one that is neither fixed nor
+// answered stays blocking there (reviewer.md, "A later round"), so the last round holds what still blocks. Every other finding without a
+// fix is `open`: the last round's, and one of any round whose level is missing or is no word of the form, which no later round is told
+// of. A kept one counts once. It is `old` when it is a note on the walkthrough file of an earlier round, which the reviewer reads whole
+// in every round, and when a later round raises it again in the same words, whatever became of it there.
+const onPage = f => /(?:^|\/)walkthroughs\/[^/]+-w\d+\.js$/.test(String(f.file ?? "")), sameNote = (a, b) => !!claim(a.what) && String(a.file ?? "") === String(b.file ?? "") && claim(a.what) === claim(b.what);
+const reviewRounds = () => { const num = r => !!r && typeof r.round === "number"; return arr(D.review).slice().sort((a, b) => num(a) && num(b) ? a.round - b.round : num(a) ? -1 : num(b) ? 1 : 0); };
+const verdicts = () => {
+  const rs = reviewRounds(), last = rs.length - 1, soft = f => !f.fix && f.level === "non-blocking", later = (k, f) => rs.slice(k + 1).some(r => arr(r.findings).some(x => sameNote(x, f)));
+  // The round that took a finding up is named only when it has a number of its own.
+  const next = k => { const a = rs[k].round, b = rs[k + 1]?.round; return b == null || b === "" || b === a ? "" : b; };
+  return rs.map((r, k) => ({ ...r, findings: arr(r.findings).map(f => ({ ...f, round: r.round, now: sameHead(r), next: next(k), state: f.fix ? "fixed" : soft(f) ? (k < last && (onPage(f) || later(k, f)) ? "old" : "kept") : f.level === "blocking" && k < last ? "again" : "open" })) }));
+};
+const findings = () => verdicts().flatMap(r => r.findings);
+const isKept = f => f.state === "kept", openF = () => findings().filter(f => f.state === "open"), keptF = () => findings().filter(isKept);
 // The lines of an earlier round's findings are those of an older commit, so only the current head's stand beside the code.
 const sameHead = r => !!r.head && !!D.head && (String(r.head).startsWith(D.head) || String(D.head).startsWith(r.head));
 const canAsk = () => !!inbox && ["very-low", "low", "medium"].includes(inbox.level);
@@ -616,7 +657,7 @@ function targetAt(path, line) {
   const label = path + ":" + line, flow = arr(D.flow).findIndex(f => f?.file === path && includesLine(f, line)), file = fileIndex(path);
   return flow >= 0 ? { flow, line, label } : file >= 0 ? { file, line, label } : { label, about: label };
 }
-const said = (path, line) => [...findings().filter(f => f.now && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.level === "blocking" ? T.blocking : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
+const said = (path, line) => [...findings().filter(f => f.now && f.state !== "old" && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.state === "again" ? "" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.state === "again" ? T.againL(esc(f.next)) : f.level === "blocking" ? T.blocking : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
   ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${esc(q.q)}</summary><p>${say(q.a)}</p></details></div>`)];
 const UI = { ask: '<path d="M4 4h16v12H10l-5 4v-4H4z"/>', change: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', open: '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>', copy: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>' };
 const ui = k => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[k]}</svg>`;
@@ -689,20 +730,22 @@ const seeCode = (path, line) => fileIndex(path) >= 0 ? `<a href="#4:${fileIndex(
 const place = (path, line) => path ? `<span class="mono dim" title="${esc(path)}">${esc(base(path))}${line ? ":" + esc(line) : ""}</span>` : "";
 const first = s => String(s ?? "").split(/(?<=다\.|[a-z]\.) /)[0];
 const specTitle = s => s.title || first(s.text);
-const firstCount = () => openF().length + arr(D.unverified).length + bare().length + arr(D.changes).length;
+// A docs round holds its purpose and its files only: while it has no test, a spec line without one is no gap, and nothing about tests is drawn.
+const docsOnly = () => D.kind === "docs" && !arr(D.tests).length, untested = () => docsOnly() ? [] : bare();
+const firstCount = () => openF().length + arr(D.unverified).length + untested().length + arr(D.changes).length;
 function changeItem(c) {
   if (typeof c === "string") return `<li>${esc(c)}</li>`;
   return `<li>${say(c.what)}${c.removed ? ` <span class="pill bad">${T.removed}</span>` : ""} ${place(c.file, c.line)}${c.why ? `<span class="d">${say(c.why)}</span>` : ""}</li>`;
 }
 function secFirst() {
-  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = bare(), ch = arr(D.changes);
+  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = untested(), ch = arr(D.changes);
   const li = (cls, n, label, body) => n ? `<li class="${cls}">${stub(n, label)}<div class="in">${body}</div><span></span></li>` : "";
   const list = li(D.afterApproval ? "hot" : "no", ch.length, T.changedS, `<ul class="pl">${ch.map(changeItem).join("")}</ul>`)
     + li(open.some(f => f.level === "blocking") ? "hot" : "no", open.length, T.openF, more(open, f => `<li class="tt">${f.level === "blocking" ? `<span class="pill bad">${T.blocking}</span> ` : ""}${say(claim(f.what))} ${f.now ? seeCode(f.file, f.line) : ""}</li>`, 5, "pl"))
     + li("", unv.length, T.unver, more(unv, u => `<li>${say(u)}</li>`, 5, "pl"))
     + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`)
     + li("", kept, T.followL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>`);
-  return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${T.calm}</div>`;
+  return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${docsOnly() ? T.calmDocs : T.calm}</div>`;
 }
 // What was promised, and under each promise the tests that prove it.
 function secPromise() {
@@ -711,22 +754,25 @@ function secPromise() {
   const cut = (r, n) => typeof r === "string" && !!r.trim() && typeof n === "string" && n.startsWith(r) && /^\s/.test(n.slice(r.length)), by = n => inj.filter(i => arr(i.red).some(r => r === n || cut(r, n))), red = n => tests.some(t => t.test === n && t.red);
   // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
   const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
-  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd>${t.red ? `<dt>${T.redL}</dt><dd>${say(t.red)}</dd>` : ""}<dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
+  const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd><dt>${T.redL}</dt><dd>${t.red ? say(t.red) : T.heldS}</dd><dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
   const row = (cls, n, title, id, text, ts) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}</div><span></span></li>`;
   const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
-  const one = s => { const ts = specTests(s); return row(ts.length ? "yes" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
+  const docs = docsOnly(), one = s => { const ts = specTests(s); return row(ts.length ? "yes" : docs ? "" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
   const rows = spec.filter(s => specTests(s).length).map(one).concat(others.length ? [row("yes", others.length, T.otherT, "", "", others)] : []), none = bare().map(one);
   // An injection whose names are no test's is still what the worker broke: it stands on its own, with the names as written.
   const loose = inj.filter(i => !names.some(n => by(n).includes(i))).map(i => { const reds = [].concat(i.red ?? []); return `<li>${stub("–")}<div class="in"><p class="tt">${say(i.broke)}</p>${reds.length ? `<dl class="kv"><dt>${T.wentRed}</dt><dd>${reds.map(esc).join("<br>")}</dd></dl>` : ""}</div><span></span></li>`; });
-  const tile = (a, b, label) => `<div class="${a < b ? "part" : ""}"><b>${a}<i>/${b}</i></b><span>${label}</span></div>`, n = names.length;
+  // A tile counts a share of a whole, in amber while the share is not all of it. The tests that failed before the code are no share: a test of behaviour
+  // that was already there passes before too, so that tile counts them and says beside it how many name no failure. With none it is never green:
+  // amber where each behaviour needs one (worker-spec.md, rule 4), and without a colour in a round whose proof is the suite as it was.
+  const tile = (a, b, label, sub, cls) => `<div class="${cls ?? (b != null && a < b ? "part" : "")}"><b>${a}${b == null ? "" : `<i>/${b}</i>`}</b><span>${label}${sub ? `<small>${sub}</small>` : ""}</span></div>`, n = names.length, reds = names.filter(red).length;
   const notHere = arr(p.notHere).map(x => { const i = allItems().find(y => y.id === x.item), href = i && walkHref(i.walkthrough); return `<li>${stub(x.item)}<div class="in"><p>${say(x.what)}</p></div><div class="end">${href ? `<a href="${href}">${T.walkLink}</a>` : ""}</div></li>`; }).join("");
   const where = lanes.map(l => `<p class="h">${esc(l.name)}</p><div class="chips">${arr(l.items).map(i => {
     const here = i.id === D.item, href = here ? "" : walkHref(i.walkthrough), inner = `<b>${esc(i.id)}</b> ${esc(i.title)} <span class="dim">${esc(hubReviews(i) ? T.st.review : T.st[i.status] || T.st.todo)}</span>`, cls = here ? "here" : i.status === "merged" ? "done" : "";
     return href ? `<a class="${cls}" href="${href}">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
   }).join("")}</div>`).join("");
-  return `${spec.length || n ? `<div class="stats">${tile(spec.length - bare().length, spec.length, T.stat[0])}${tile(names.filter(red).length, n, T.stat[1])}${tile(names.filter(x => by(x).length).length, n, T.stat[2])}</div>` : ""}
+  return `${(spec.length || n) && !docs ? `<div class="stats">${tile(spec.length - bare().length, spec.length, T.stat[0])}${tile(reds, null, T.stat[1], n > reds ? T.heldN(n - reds) : "", reds ? "" : n && !["mechanical", "docs"].includes(D.kind) ? "part" : "none")}${tile(names.filter(x => by(x).length).length, n, T.stat[2])}</div>` : ""}
 ${rows.length ? list(rows, 10) : none.length ? "" : `<div class="calm">${T.none}</div>`}
-${none.length ? `<p class="h">${T.noTestHd}<small>${T.noTestHs(none.length)}</small></p>${list(none, 4)}` : ""}
+${none.length ? docs ? list(none, 10) : `<p class="h">${T.noTestHd}<small>${T.noTestHs(none.length)}</small></p>${list(none, 4)}` : ""}
 ${loose.length ? `<p class="h">${T.looseH}</p>${list(loose, 4)}` : ""}
 ${v.summary ? `<p class="h">${T.verifyH}</p><ul class="rows"><li class="yes">${stub("✓", T.passed)}<div class="in"><p class="tt">${esc(v.summary)}</p>${v.command ? `<details><summary>${T.cmd}</summary><p class="mono" style="white-space:pre-wrap">${esc(v.command)}</p></details>` : ""}</div><span></span></li></ul>` : ""}
 ${notHere || where ? fold("＋", T.scopeH(arr(p.notHere).length), `${notHere ? `<ul class="rows">${notHere}</ul>` : ""}${where ? `<div class="calm">${where}</div>` : ""}`) : ""}`;
@@ -790,9 +836,12 @@ ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</smal
 <div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div><ul class="rows">${files.map(f => fileItem(f, told(f))).join("")}</ul>`;
 }
 function secReview() {
-  const rs = arr(D.review).slice().reverse(), kept = r => arr(r.findings).filter(isKept).length, count = r => T.left(arr(r.findings).length, arr(r.findings).filter(f => f.fix).length) + (kept(r) ? ` · ${T.keptN(kept(r))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
-  const item = r => f => `<li class="${f.fix ? "yes" : f.level === "blocking" ? "hot" : isKept(f) ? "" : "no"}">${stub(f.fix ? "✓" : isKept(f) ? "→" : "!", f.fix ? T.fixed : f.level === "blocking" ? T.blocking : isKept(f) ? T.followL : T.openL)}<div class="in">${proof(f.what) || f.fix ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
-  const round = r => arr(r.findings).length ? `<ul class="rows">${arr(r.findings).map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
+  const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (of(r, "kept") ? ` · ${T.keptN(of(r, "kept"))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
+  // What the stub of a finding shows, and the sentence that says why it is neither open nor kept.
+  const sign = f => ({ fixed: ["✓", T.fixed], again: ["→", T.againL(esc(f.next))], old: ["–", onPage(f) ? T.oldPage : T.oldSame], kept: ["→", T.followL] }[f.state] || ["!", f.level === "blocking" ? T.blocking : T.openL]);
+  const why = f => f.state === "again" ? T.againS(esc(f.next)) : f.state === "old" ? onPage(f) ? T.oldPageS : T.oldSameS : "";
+  const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
+  const round = r => r.findings.length ? `<ul class="rows">${r.findings.map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
   return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
 ${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
 ${arr(D.followups).length ? `<p class="h">${T.followupsH}</p><ul class="rows"><li>${stub(arr(D.followups).length, T.followL)}<div class="in"><ul class="pl">${arr(D.followups).map(u => `<li>${say(u)}</li>`).join("")}</ul></div><span></span></li></ul>` : ""}`;
@@ -808,7 +857,7 @@ function secQa() {
 function includesLine(f, line) {
   return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
 }
-const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b><span>${done ? T.leadDone : T.leads[k]}</span></div>`; };
+const lead = k => { const i = me(), done = k === 0 && i && (i.walkApproved === id || i.status === "merged"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); const text = done ? T.leadDone : k === 1 && docsOnly() ? T.docsLead(arr(D.purpose?.spec).length) : k === 2 && !arr(D.flow).length ? "" : T.leads[k]; return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b>${text ? `<span>${text}</span>` : ""}</div>`; };
 const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
 const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
   mark("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M6.7 6H11q3 0 3 3t3 3", "i-draw") + mark("M6.7 18H11q3 0 3-3", "i-draw") + mark("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
@@ -1033,13 +1082,13 @@ function render() {
   if (!ID_RE.test(id)) { app.innerHTML = `<div class="warn">${T.badAddress}</div>`; return; }
   if (!D) { app.innerHTML = `<div class="warn">${T.noWalk(esc(id))}</div>`; return; }
   document.title = T.docTitle(D.item, D.round);
-  const files = arr(D.files), sum = k => files.reduce((s, f) => s + (Number(f[k]) || 0), 0), i = me(), reviews = arr(D.review), last = reviews[reviews.length - 1], p = D.purpose || {};
+  const files = arr(D.files), sum = k => files.reduce((s, f) => s + (Number(f[k]) || 0), 0), i = me(), reviews = reviewRounds(), last = reviews[reviews.length - 1], p = D.purpose || {};
   const latest = Math.min(99, Math.max(Number(D.round) || 1, i && ID_RE.test(String(i.walkthrough || "")) ? Number(String(i.walkthrough).split("-w").pop()) : 0)); // a wrong number must not draw a link per round
   const rounds = `<span class="rounds">${T.roundL}<b>${latest > 1 ? Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<u>${k + 1}</u>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("") : esc(D.round)}</b></span>`;
-  const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length))}px` : "";
+  const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length))}px` : "", kind = Object.hasOwn(T.kinds, String(D.kind)) ? T.kinds[D.kind] : "";
   if (dock && app.contains(dock)) app.after(dock);
   draw(app, `${broken ? `<div class="warn">${T.broken}</div>` : ""}
-<header class="ticket"><div class="figs"><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b style="${size}">${esc(D.item)}</b>${rounds}<span>${T.figs[0]}<b>${files.length}</b></span><span>${T.figs[1]}<b>+${sum("added")}${sum("removed") ? ` −${sum("removed")}` : ""}</b></span><span>${T.figs[3]}<b>${last ? (last.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</b></span></div>
+<header class="ticket"><div class="figs${kind ? " kinded" : ""}"><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b style="${size}">${esc(D.item)}</b>${rounds}${kind ? `<span>${T.kindL}<b>${kind}</b></span>` : ""}<span>${T.figs[0]}<b>${files.length}</b></span><span>${T.figs[1]}<b>+${sum("added")}${sum("removed") ? ` −${sum("removed")}` : ""}</b></span><span>${T.figs[3]}<b>${last ? (last.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</b></span></div>
 <div class="about"><h1>${say(D.title)}</h1>
 <dl class="whys"><dt>${T.why}</dt><dd>${say(p.why)}</dd><dt>${T.then}</dt><dd>${say(p.after)}</dd></dl>
 ${facts(i, rounds)}

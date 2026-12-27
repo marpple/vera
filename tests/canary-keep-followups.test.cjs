@@ -53,7 +53,7 @@ test("Stable has the same review rule, page and sentence that describes it, and 
   assert.ok(read("skills/hub/references/review.md").includes("the non-blocking findings are follow-ups, at every level"));
   assert.ok(PAGE.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, "") === read("skills/hub/templates/walkthrough.html"), "the two pages differ by the channel's strip alone");
   const told = read("skills/hub/references/walkthrough.md");
-  assert.ok(told.includes("Section 1 gathers what is open: findings that are not `non-blocking` (those it counts in one line, as kept for later), what is not verified, promises without a test."), "what the hub is told the first section holds");
+  assert.ok(told.includes("Section 1 gathers what is open: findings that still block (the `non-blocking` ones it counts in one line, as kept for later), what is not verified, promises without a test."), "what the hub is told the first section holds");
   // protocolhash.cjs hashes, of walkthrough.md, the first js block of "What the worker hands you": the rule is the hub's, and that block does not name it.
   const block = told.slice(told.indexOf("\n## What the worker hands you")).match(/^```js\n([\s\S]*?)^```$/m)[1];
   assert.doesNotMatch(block, /non-blocking|kept for later/);
@@ -150,7 +150,8 @@ test("a finding whose level is missing or is no word of the form stays open", as
 });
 
 test("the open notes a file's row counts are those of the commit the page shows, not of a round before it", async () => {
-  const html = await render(walk([{ round: 1, verdict: "CHANGES", head: "aaa1111", findings: [{ level: "blocking", file: "app.js", line: 1, what: "One short" }] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [] }]), "en");
-  assert.ok(sectionOf(html, 1).includes("One short"), "the first section still holds it: it has no fix");
+  // The last review round, at a commit before the one the page shows: its finding is open (a round after it would have checked it again).
+  const html = await render(walk([{ round: 1, verdict: "CHANGES", head: "aaa1111", findings: [{ level: "blocking", file: "app.js", line: 1, what: "One short" }] }]), "en");
+  assert.ok(sectionOf(html, 1).includes("One short"), "the first section still holds it: it is the last round's and has no fix");
   assert.ok(!sectionOf(html, 4).includes("Open notes"), "its line is of an older commit, so the file's row does not count it");
 });
