@@ -518,10 +518,21 @@ test("beside a line of code, a finding the next round checked is no red note, an
   assert.equal(sectionOf(html, 4).split("Name it better").length - 1, 1, "the round that raised it again shows it");
 });
 
+test("a file of the repo that is named like another item's walkthrough is code, not the page", async () => {
+  const note = (what, file) => ({ level: "non-blocking", file, line: 1, what });
+  const html = await render(walk(d => { d.review = [
+    { round: 1, verdict: "PASS", head: "aaa1111", findings: [note("Rename the fixture", "T1-w1.js"), note("Say it once", "S9-w1.js")] },
+    { round: 2, verdict: "PASS", head: "abc1234", findings: [] }]; }), { diff: DIFF, state: EN });
+  // A kept note on the page is of its round alone; one on the code stays until the last round.
+  assert.ok(sectionOf(html, 5).includes("Rename the fixture"));
+  assert.match(sectionOf(html, 1), /1 review note did not block/, "the one on the code counts, the one on the page of an earlier round does not");
+});
+
 test("a kept note counts once: one on the walkthrough file in the last round only, and one a later round raises again in that round", async () => {
+  // A reviewer names the walkthrough file with its folder or by its name alone (round 1 here): both are the page's own file.
   const note = (what, file = "app.js") => ({ level: "non-blocking", file, line: 1, what });
   const html = await render(walk(d => { d.review = [
-    { round: 1, verdict: "PASS", head: "aaa1111", findings: [note("The note stands one line early", "(hub)/walkthroughs/S9-w1.js"), note("Name it better — it reads as a count"), note("Only once")] },
+    { round: 1, verdict: "PASS", head: "aaa1111", findings: [note("The note stands one line early", "S9-w1.js"), note("Name it better — it reads as a count"), note("Only once")] },
     { round: 2, verdict: "PASS", head: "abc1234", findings: [note("The title says too much", "/tmp/hub/walkthroughs/S9-w1.js"), note("Name it better — said again")] }]; }), { diff: DIFF, state: EN });
   // The preview's experiment walk-focus tells the kept note on the walkthrough file apart from the two on the code, and calls those
   // set aside: this case runs on both pages (walkthrough-canary.test.cjs), and counts as the page under test does.
