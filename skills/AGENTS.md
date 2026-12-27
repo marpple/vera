@@ -42,6 +42,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; to
 | `review.md` | an item needs its independent review |
 | `reviewer.md` | the reviewer reads it, for the six checks, what blocks, and the form of its answer; the hub reads "What blocks" for which findings are severe |
 | `walkthrough.md` | a worker is ready for review, a review passes, or lines change after an approval |
+| `voice.md` | before its first message to the developer, on a resume too: what a message is about, which words are the hub's own and what stands in their place, how long a message is, how it says its own mistake, and when a name is said |
 | `dashboard.md` | it fills `state.js`: every sentence on the dashboard; and when it copies back a saved `state.js` ("state.good.js") |
 | `merging.md` | it asks for a merge approval, and before it merges |
 | `no-ci.md` | a pull request that should have green CI shows no check: whether no CI runs there, or it has not started, and what the hub does in each case |

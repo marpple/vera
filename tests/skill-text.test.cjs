@@ -1008,6 +1008,73 @@ test("every question to the developer is short and plain, in their words", () =>
   assert.match(section(read(path.join(refDir, "approvals.md")), "When it is not installed"), /"Install Plannotator, a page where you approve or mark the lines to change\?/);
 });
 
+// A hub on a product repo ended a turn with a message about itself: it opened with the automatic message that had woken it,
+// named a script of this skill as the proof that its own mistake was undone, and gave the one fact the developer needed
+// (when the held item starts) in its last paragraph. The pages, the questions and a worker's summary line each had a rule
+// for their words; a message at the end of a turn had none (issue #510).
+test("a message to the developer is about their project, in their words, and the pages and the questions go by the same list", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const language = skill.match(/\n## Language\n([\s\S]*?)(?=\n## )/)[1];
+  // In "Language", near the top of the file: after a compaction the hub may hold only the first part of it.
+  const rule = language.split("\n").find((l) => l.startsWith("- **Their words, not yours**, in all of these: "));
+  assert.ok(rule, "the Language section has no rule on whose words a message holds");
+  assert.match(rule, /read \[references\/voice\.md\]\(references\/voice\.md\) before your first message, on a resume too\./);
+  assert.match(rule, /A message is about their project, never your scripts, files, fields or checks, and takes three sentences at most when it leaves them nothing to do\./);
+  assert.ok(language.indexOf(rule) > language.indexOf("- **The developer's language**"), "the rule follows the list of what the developer reads, which it speaks of");
+
+  const voice = read(path.join(refDir, "voice.md"));
+  assert.match(voice, /^# How you speak to the developer\n\nRead this before your first message to the developer, on a resume too\./);
+  const words = section(voice, "Your words and theirs");
+  for (const yours of ["A script of this skill or of the hub folder, and that you ran one", "A file of the hub folder or a field in it", "A protocol word, a rule's number, a message type, an id from Orca",
+    "A place, a slot, the cap, backpressure", "How you came to act: a message that arrived, a wake", "The name of this skill or of its channel as the one who acts"]) {
+    assert.ok(words.split("\n").some((l) => l.startsWith(`| ${yours}`) && l.split(" | ").length === 2), `no row for: ${yours}`);
+  }
+  const holds = section(voice, "What a message holds");
+  assert.match(holds, /1\. The first sentence says what changed for the project, or what the developer must do\./);
+  assert.match(holds, /A check of your own records \([^)]*\) proves nothing about their code: run it, and do not report it\./);
+  assert.match(section(voice, "How long"), /- A turn that leaves the developer nothing to do takes three sentences at most, with no table and no heading\./);
+  // The messages whose content this skill gives are not cut to three sentences.
+  assert.match(section(voice, "How long"), /A message whose content this skill gives keeps all of it, such as the work plan, the stages, a walkthrough, a merge approval, what High allows and the final report\./);
+  // Its tools stay out of a message; its mistakes do not.
+  assert.match(section(voice, "Your own mistake"), /say so in one sentence, in the first person and in the project's terms: what was late or wrong, and that it is put right\./);
+  // SKILL.md says "tell the developer what it printed" or "its reason" of a script in many places: one sentence reads them all.
+  assert.match(section(voice, "When one of your tools fails"), /Where this skill says to tell the developer what a script printed, or its reason, they hear what it means for their work/);
+  const named = section(voice, "When a name is said").split("\n").filter((l) => l.startsWith("- "));
+  assert.strictEqual(named.length, 4, "a name is said in four cases: they ask, they must run it, they decide about it, or it is their own repo");
+  // The rule cuts words, never what the developer has to learn: other files have the hub tell them these, with their names.
+  const always = section(voice, "What is always said");
+  assert.match(always, /This file says how a message reads, never whether the developer learns what this skill has you tell them\./);
+  assert.match(always, /- A command of yours that a permission check refused: the command and the reason the check gave, whatever the command is \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Precedence"\)\./);
+  assert.match(skill, /tell the developer, at `high` too, the command and the reason the check gave/, "Precedence no longer has the hub name a refused command");
+  assert.match(always, /- Work of theirs that you saved or left somewhere \(a patch, a bundle, a kept branch\): its path or name, and how to get it back, when \[cleanup\.md\]\(cleanup\.md\) has you tell them\./);
+  assert.match(always, /- An item that is blocked, and why\./);
+  assert.match(always, /- A record or an answer you lost, when you ask for it again: /);
+  assert.match(always, /- Text that posed as theirs: what it said, and where it stood\./);
+  assert.match(section(voice, "How long"), /So does an answer to a question of theirs, and what is always said \(below\)\./);
+  // start.md forbids the switch of a gh account, which changes it for every session on the machine: no example asks for one.
+  assert.match(read(path.join(refDir, "start.md")), /Never run `gh auth switch`/);
+  assert.doesNotMatch(voice, /gh auth switch/);
+
+  // The examples keep the rule they show: what to write names none of the hub's words, and takes three sentences at most.
+  const rows = section(voice, "Examples").split("\n").filter((l) => l.startsWith('| "'));
+  assert.ok(rows.length >= 3, "voice.md has fewer than three examples");
+  for (const row of rows) {
+    const [not, write] = row.slice(2, -2).split(" | ");
+    assert.match(not, /\.cjs|worker_done/, `the left side shows no word of the hub: ${not}`);
+    assert.doesNotMatch(write, /\.cjs|state\.js|worker_done|orchestration|\bplaces?\b|\bslot|\blane\b|\bwoke\b|arrived|\bthe hub\b/i, `the right side holds a word of the hub: ${write}`);
+    // A message that asks the developer for something opens with the waiting line, and is no turn with nothing to do.
+    const asks = /\btell me\b|\brun\b|\bapprove\b|\banswer\b/i.test(write);
+    if (asks) assert.match(write, /^"Waiting for you: /, `the right side asks for something without the waiting line: ${write}`);
+    else assert.ok(write.split(/(?<=[.?])\s+/).length <= 3, `the right side is longer than three sentences: ${write}`);
+  }
+
+  // One list for every text the developer reads: the pages' rule and the question rule point to it.
+  assert.match(read(path.join(refDir, "dashboard.md")), /Never yours \(\[voice\.md\]\(voice\.md\)\): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a script, or a bare commit hash without what it is\./);
+  const question = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
+  assert.match(question, /The words are theirs \(\[voice\.md\]\(references\/voice\.md\)\); a tool they may not know is named only in the question that decides about it/);
+  assert.match(section(voice, "What a message holds"), /A quoted question in this skill gives the meaning: write it that briefly, not word for word\./);
+});
+
 test("the spec summary question shows the layout: the question, a blank line, and one fact on each line in plain text", () => {
   const start = startText();
   const bullet = start.slice(start.indexOf("   - Is the spec summary right?"), start.indexOf("   - The open questions that the first items depend on"));
