@@ -651,7 +651,12 @@ const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "
 // fix is `open`: the last round's, and one of any round whose level is missing or is no word of the form, which no later round is told
 // of. A kept one counts once. It is `old` when it is a note on the walkthrough file of an earlier round, which the reviewer reads whole
 // in every round, and when a later round raises it again in the same words, whatever became of it there.
-const onPage = f => /(?:^|\/)walkthroughs\/[^/]+-w\d+\.js$/.test(String(f.file ?? "")), sameNote = (a, b) => !!claim(a.what) && String(a.file ?? "") === String(b.file ?? "") && claim(a.what) === claim(b.what);
+const onPage = f => /(?:^|\/)walkthroughs\/[^/]+-w\d+\.js$/.test(String(f.file ?? "")), sameNote = (a, b) => { if (!claim(a.what) || String(a.file ?? "") !== String(b.file ?? "")) return false; if (claim(a.what) === claim(b.what)) return true; const far = Math.abs(Number(a.line) - Number(b.line)), like = alike(a.what, b.what); return far === 0 ? like >= .5 : far <= 10 && like >= .8; };
+// A reviewer that raises a note again seldom repeats it word for word ("as noted in round 1", "still"). Two notes of one file say the same
+// when their first parts share enough of their pairs of letters: half at the same line, four fifths up to ten lines away, where the code
+// above the line may have moved it and a like sentence may be another note. Further away only the same words count.
+const pairs = s => { const t = [...claim(s).toLowerCase().replace(/[\s`'".,:;()\[\]]+/gu, "")], m = new Map(); for (let i = 0; i + 1 < t.length; i++) m.set(t[i] + t[i + 1], (m.get(t[i] + t[i + 1]) || 0) + 1); return m; };
+const alike = (a, b) => { const x = pairs(a), y = pairs(b); let both = 0, n = 0; for (const [k, v] of x) { n += v; both += Math.min(v, y.get(k) || 0); } for (const v of y.values()) n += v; return n ? 2 * both / n : 0; };
 const reviewRounds = () => { const num = r => !!r && typeof r.round === "number"; return arr(D.review).slice().sort((a, b) => num(a) && num(b) ? a.round - b.round : num(a) ? -1 : num(b) ? 1 : 0); };
 const verdicts = () => {
   const rs = reviewRounds(), last = rs.length - 1, soft = f => !f.fix && f.level === "non-blocking", later = (k, f) => rs.slice(k + 1).some(r => arr(r.findings).some(x => sameNote(x, f)));

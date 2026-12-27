@@ -647,6 +647,28 @@ test("an entry the page cannot read costs its section, not the page", async () =
   assert.ok(sectionOf(html, 6).includes("Still here?") && sectionOf(html, 1).includes("has no linked test") === false);
 });
 
+test("a note a later round raises again in other words counts once: at the same line when half of it is the same, and near it only when nearly all is", async () => {
+  const note = (what, line = 1, file = "app.js") => ({ level: "non-blocking", file, line, what });
+  // How many notes the first section says did not block, for a note of round 1 and one of round 2.
+  const kept = async (first, second) => Number(sectionOf(await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [first] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [second] }]; }), { diff: DIFF, state: EN }), 1).match(/(\d+) review notes? did not block/)[1]);
+  const OLD = "The test only checks that the value is empty and never that the cookie is cleared";
+  assert.equal(await kept(note(OLD), note("As noted in round 1, the test only checks that the value is empty and never that the cookie is cleared")), 1, "said again with a word before it");
+  assert.equal(await kept(note(OLD), note("The test still only checks that the value is empty — the cookie may stay")), 1, "said again in fewer words, with another reason");
+  assert.equal(await kept(note(OLD), note("The name of the helper hides that it also reads the clock")), 2, "another note at the same line");
+  assert.equal(await kept(note(OLD, 3), note(OLD.replace("never", "not"), 9)), 1, "nearly the same words, at a line the code above it moved");
+  assert.equal(await kept(note("Before the rollout the six months must go back to one year, and the list of open points does not say so", 3), note("Before the rollout the count for one year must be checked, and the list of open points does not say so", 9)), 2, "a like sentence near it can be another note");
+  assert.equal(await kept(note(OLD, 3), note(OLD.replace("never", "not"), 40)), 2, "far from it, only the same words are the same note");
+  assert.equal(await kept(note(OLD, 3), note(OLD, 40)), 1, "as they are");
+  assert.equal(await kept(note(OLD), note("As noted in round 1, the test only checks that the value is empty", 1, "other.js")), 2, "a note of another file is another note");
+  const WHY = " — the digest job calls it with the clock of the server, so a user in another time zone is told at night, and the log never says which clock it read";
+  assert.equal(await kept(note("The helper reads the clock twice" + WHY), note("A name hides the weekday check" + WHY)), 2, "what is wrong is compared, not the reason after it");
+  const bare = what => ({ level: "non-blocking", file: "app.js", what });
+  assert.equal(await kept(bare(OLD), bare("As noted in round 1, " + OLD)), 2, "without a line there is no place to go by");
+  // The note of the earlier round says why it is not counted.
+  const html = await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [note(OLD)] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [note("As noted in round 1, " + OLD)] }]; }), { diff: DIFF, state: EN });
+  assert.match(sectionOf(html, 5), /Round 1 passed · 1 finding · 0 handled · 1 left out of the count[\s\S]*?raised again<\/small>[\s\S]*?A later round raises the same note again/);
+});
+
 test("a risk area that is none of the six is shown as it is written, also one named like a property every object has", async () => {
   const stub = async (area, lang) => sectionOf(await render(walk(d => { d.risks = [{ area, guard: "A cap holds it" }]; }), { diff: DIFF, state: { ...EN, lang } }), 5).match(/<span class="stub word">(.*?)<\/span>/s)?.[1];
   for (const lang of ["en", "ko"]) {
