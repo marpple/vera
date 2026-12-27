@@ -58,7 +58,10 @@ test("the card says in words and in colour whether the hub works, waits, is late
   const say = "Reading the review of N3", old = { wakes: { count: 1, at: ago(3) } }, woke = { ...old, since: ago(6), say: "N4: ci-green" }, long = { since: ago(89), say: "API Error", wakes: { count: 2, at: ago(81) } };
   const en = "2 worker messages not handled yet (N4)", ko = "아직 처리하지 않은 작업자 메시지 2건 (N4)";
   for (const [lang, state, o, words, head] of [
-    ["en", "working", old, ["[hub]Working", say, "", en], "HUB working"], ["ko", "working", old, ["[hub]작업 중", say, "", ko], "HUB 작업 중"],
+    ["en", "working", old, ["[hub]Working", say, "for <b>12</b> min", en], "HUB working"], ["ko", "working", old, ["[hub]작업 중", say, "<b>12</b>분째", ko], "HUB 작업 중"],
+    // With nothing said yet in its turn the card names the worker messages the turn has before it, once: no tool, and no second count under it.
+    ["en", "working", { say: null }, ["[hub]Working", "Handling 2 worker messages (N4)", "for <b>12</b> min"], "HUB working"], ["ko", "working", { say: null }, ["[hub]작업 중", "작업자 메시지 2건을 처리하는 중 (N4)", "<b>12</b>분째"], "HUB 작업 중"],
+    ["en", "working", { say: null, since: ago(0) }, ["[hub]Working", "Handling 2 worker messages (N4)"], "HUB working"],
     ["en", "waiting", old, ["[wait]Waiting", say, "for <b>12</b> min", en], "HUB waiting for 12 min"], ["ko", "waiting", old, ["[wait]기다리는 중", say, "<b>12</b>분째", ko], "HUB 대기 12분째"],
     ["en", "late", woke, ["[late]Late, and woken again", "2 worker messages are not handled yet (N4)", "for <b>6</b> min", "The sync woke it once · last 3 min ago"], '<span class="pill watch">HUB late for 6 min</span>'],
     ["ko", "late", woke, ["[late]지연되어 다시 깨웠습니다", "작업자 메시지 2건이 처리되지 않았습니다 (N4)", "<b>6</b>분째", "동기화가 1번 깨웠습니다 · 마지막 3분 전"], '<span class="pill watch">HUB 지연 6분째</span>'],
@@ -69,6 +72,7 @@ test("the card says in words and in colour whether the hub works, waits, is late
     assert.deepEqual(bodyOf(html), ["s-" + state, body(...words)], `${lang}: ${state}`);
     assert.equal(headOf(html), head, `${lang}: ${state}`);
   }
+  assert.deepEqual(bodyOf(await draw({}, session("working", { say: null }))), ["s-working", body("[hub]Working", "", "for <b>12</b> min")], "nothing said and no message waits: the state and its time alone");
   // Late over a message (its time is `since`), the card counts what waits and never writes the message's subject. Another overdue thing, and the
   // error an API gave, stand in their own words, and the messages under them once they are old enough for the page's banner.
   const counted = "2 worker messages are not handled yet (N4)", N4 = lag.hub, one = { count: 1, items: {}, oldestAt: ago(6) }, fresh = { ...N4, count: 1, oldestAt: ago(1) };
@@ -329,10 +333,10 @@ test("the card names reserved slots independently of activity, also while the sy
   assert.deepEqual(await seen({ ...next, lanes: lane(item("N1", "active"), item("N5", "merged")) }), reserved("N1"), "of a merged item: in neither");
 });
 
-test("a row says the worker's sentence, command and age beside its dot, and its id opens the session as the HUB's stub does", async () => {
+test("a row says the worker's sentence and age beside its dot, without the tool it runs, and its id opens the session as the HUB's stub does", async () => {
   const at = (runtime, focus = LIVE.focus, o = {}) => draw({ runtime, workers: [{ ...worker("N1", "active"), path: "/w/n1", session: "local_n1" }, worker("N4", "support")] }, { ...session("working"), discovered: {}, focus, workers: { N1: { state: "working", at: ago(1), say: "Writes the test", tool: "Bash: node --test" } }, ...o });
   const html = await at(), name = 'aria-label="N1, open session"';
-  assert.match(signs(html), /<\/button><div class="wn-main"><div class="wn-text"><span class="wn-dot run" role="img" aria-label="Running" title="Running">\[run\]<\/span><b class="wn-what">Title N1<\/b><span class="wn-say">Writes the test<\/span><span class="wn-tool mono">Bash: node --test<\/span><\/div><span class="wn-age">1 min ago<\/span><\/div><\/div>/);
+  assert.match(signs(html), /<\/button><div class="wn-main"><div class="wn-text"><span class="wn-dot run" role="img" aria-label="Running" title="Running">\[run\]<\/span><b class="wn-what">Title N1<\/b><span class="wn-say">Writes the test<\/span><\/div><span class="wn-age">1 min ago<\/span><\/div><\/div>/);
   const button = `<button type="button" class="wn-id opens" data-focus="N1" title="Shows this worker's worktree in Orca" ${name}>`, link = `<a class="wn-id opens" href="claude://code/continue?session=local_n1" title="Opens this worker's session in the Claude app" ${name}>`;
   for (const [why, page, tag] of [["Orca", html, button], ["the Claude app", await at("claude-app"), link], ["the Claude app, a sync that stopped", await at("claude-app", null, { at: ago(20) }), link], ["no sync serves it", await at(undefined, null), '<span class="wn-id">'], ["a sync that stopped", await at(undefined, LIVE.focus, { at: ago(20) }), '<span class="wn-id">']])
     assert.deepEqual(rowsOf(page).filter(r => r[0] !== "N3").map(r => r[3]), [tag, '<span class="wn-id">'], why + "; N4 has no path and no session");
@@ -354,7 +358,7 @@ test("a worker on the HUB card does not run, or stay on one step, from a reading
 });
 
 test("a row names its item's work in short and under it what happens now: the hub's own sentence while the item is in review", async () => {
-  const said = async (items, live = {}, lang = "en", workers = items.map(i => worker(i.id, "active"))) => [...signs(await draw({ lang, workers, lanes: [lane(...items)] }, { ...session("working"), discovered: {}, ...live })).matchAll(/<div class="wn-text"><span class="wn-dot[^>]*>\[[a-z]+\]<\/span>(.*?)<span class="wn-tool/g)].map(m => m[1]);
+  const said = async (items, live = {}, lang = "en", workers = items.map(i => worker(i.id, "active"))) => [...signs(await draw({ lang, workers, lanes: [lane(...items)] }, { ...session("working"), discovered: {}, ...live })).matchAll(/<div class="wn-text"><span class="wn-dot[^>]*>\[[a-z]+\]<\/span>(.*?)<\/div><span class="wn-age/g)].map(m => m[1]);
   const row = (title, does) => (title && `<b class="wn-what">${title}</b>`) + `<span class="wn-say">${does}</span>`, N3 = o => ({ ...item("N3", "review"), ...o }), prompt = { workers: { N3: { state: "working", at: ago(1), wait: "Allow push?" } } };
   for (const [lang, status, asks] of [["en", "In review", /<span class="wn-say">[^<]*Allow push\?/], ["ko", "리뷰 중", /<span class="wn-say">[^<]*Allow push\?/]]) {
     assert.deepEqual(await said([item("N1", "active")], { workers: { N1: { state: "working", at: ago(1) } } }, lang), [row("Title N1", "At it")], "at work");
@@ -687,7 +691,7 @@ test("what state.js and live.js say is text on the card, the list and the summar
   assert.deepEqual([queue.includes("<img"), count(queue, safe)], [false, 4], "the id and the sentence of what is next, an id left over, an id of later");
   const page = await draw({ summary: [bad], updatedAt: bad, workers: [worker("N1", "active"), { ...worker(bad, "support"), state: bad, path: "/w" }], lanes: [{ name: "Lane", countsAsPr: true, items: [{ ...item("N1", "active"), title: bad }, { ...item("N3", "review"), title: bad, ext: bad }] }] }, { ...session("working"), stateAt: null, discovered: {}, workers: { N1: { state: "working", at: ago(1), say: bad, tool: bad } } });
   const [list, sum] = [/<div class="wn tree[\s\S]*?<\/section>/, /<div class="tk sum">[\s\S]*?<div class="track"/].map(part => (page.match(part) || [""])[0]);
-  assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 7, 2], "the rows' id, title, state, sentence, ext and command; the summary's line and time");
+  assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 6, 2], "the rows' id, title, state, sentence and ext, and never the tool; the summary's line and time");
   const css = fs.readFileSync(PAGE, "utf8").match(/<style>([\s\S]*?)<\/style>/)[1], moves = css.match(/\n@media \(prefers-reduced-motion: no-preference\) \{\n[\s\S]*?\n\}\n/)[0];
   // The HUB sends a wave, each filled place answers as it arrives, and the HUB takes the answers in; waiting, it breathes; late, it blinks and the answers knock.
   for (const [state, name] of [["working .mk .wv", "mk-wave 2.8s"], ["working .mk .nd.on", "mk-hit 2.8s linear infinite"], ["working .mk .ans", "mk-answer 2.8s linear infinite"], ["working .mk:has(.ans) .cr", "mk-take 2.8s linear infinite"], ["working .mk .turn", "mk-turn 22s linear infinite"],

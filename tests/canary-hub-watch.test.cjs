@@ -74,11 +74,11 @@ function seen(t, ...agents) {
   return h.once().hubSession;
 }
 
-test("a hub in its turn works, since its turn began, and says what it said last or the tool it runs", t => {
+test("a hub in its turn works, since its turn began, and says what it said last and never the tool it runs", t => {
   const turn = { state: "working", stateStartedAt: min(2) };
   assert.deepStrictEqual(seen(t, agent("term_hub", turn, { lastAssistantMessage: "Reading the review\n\nof N2.", toolName: "Bash", toolInput: "git fetch" })),
     { state: "working", since: "2026-12-24T08:02:00.000Z", say: "Reading the review of N2.", wakes: NO_WAKES });
-  assert.strictEqual(seen(t, agent("term_hub", turn, { toolName: "Bash", toolInput: "git fetch\ngit log" })).say, "Bash: git fetch");
+  assert.strictEqual(seen(t, agent("term_hub", turn, { toolName: "Bash", toolInput: "git fetch\ngit log" })).say, null, "a tool and its input are a piece of a command, not a sentence for the card");
   assert.strictEqual(seen(t, agent("term_hub", turn)).say, null, "nothing said and no tool yet");
   assert.strictEqual(seen(t, agent("term_hub", null, { state: "working" })).since, "2026-12-24T08:01:00.000Z", "a row that does not name its own turn");
 });
@@ -329,7 +329,7 @@ test("a turn after the wake shows as working; once nothing is overdue the hub wa
   const h = await undone(t);
   await h.see(3);
   h.is(agent("term_hub", { state: "working", stateStartedAt: at(3, 5) }, { updatedAt: at(4), toolName: "Bash" }));
-  assert.deepStrictEqual(await h.see(4), { state: "working", since: isoAt(3, 5), say: "Bash", wakes: { count: 1, at: isoAt(3) } });
+  assert.deepStrictEqual(await h.see(4), { state: "working", since: isoAt(3, 5), say: null, wakes: { count: 1, at: isoAt(3) } });
   h.is(done(5));
   assert.deepStrictEqual(await h.see(6), late(1, 3), "its turn ended and left the message");
   h.write(HANDLED);
