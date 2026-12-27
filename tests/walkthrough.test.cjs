@@ -170,9 +170,10 @@ test("walkcheck names a Korean sentence that ends in the plain form in a note un
   assert.deepEqual([one.code, one.out, fs.existsSync(diff)], [0, NOTE("1 text holds", "title"), true], "a note is no problem: exit 0, and the diff file is written");
   assert.equal(ko(d => { d.title = "합계에 1을 더한다"; d.flow[0].title = "1을 더했다."; }).out, NOTE("2 texts hold", "title; flow[0].title"));
   // Where a sentence ends: before what closes it, and inside a text too.
-  for (const t of ["먼저 1을 더한다. 그 뒤 저장합니다.", "1을 더한다)", "문구는 \"저장했다\"", "1을 더한다…", "1을 더한다\n저장합니다", "1을 더한다".normalize("NFD")])
+  for (const t of ["먼저 1을 더한다. 그 뒤 저장합니다.", "1을 더한다)", "문구는 \"저장했다\"", "1을 더한다…", "1을 더한다\n저장합니다", "1을 더한다".normalize("NFD"),
+    "저장하는 방식이 아니다.", "\"저장한다.\" 그 뒤 끝냅니다.", "(저장한다.) 그 뒤 끝냅니다.", "값을 더한다(D4).", "값을 더한다 [D4]"])
     assert.equal(ko(d => { d.purpose.why = t; }).out, NOTE("1 text holds", "purpose.why"), JSON.stringify(t));
-  for (const t of ["1을 더합니다.)", "1을 더합니까?", "1을 더하십시오.", "문구는 `저장했다`", "기록 `1을 더한다. 끝`을 남깁니다.", "It adds one to the sum.", "1을 더함", "합계마다 1을 더합니다"])
+  for (const t of ["1을 더합니다.)", "1을 더합니까?", "1을 더하십시오.", "문구는 `저장했다`", "기록 `1을 더한다. 끝`을 남깁니다.", "It adds one to the sum.", "1을 더함", "합계마다 1을 더합니다", "저장하는 방식이 아닙니다.", "값을 더합니다(D4).", "\"저장합니다.\" 그 뒤 끝냅니다."])
     assert.equal(ko(d => { d.purpose.why = t; }).out, "ok\n", JSON.stringify(t));
   // A label, a name and a role are no sentences.
   assert.equal(ko(d => { d.purpose.spec[0].title = "하나를 더한다"; d.terms.D4.name = "람다"; d.map.nodes[0].label = "더한다"; d.files[0].role = "합계를 더한다"; d.edges = [{ name: "넘친다", steps: [{ title: "오류를 냅니다", file: "app.js", line: 2 }] }]; }).out, "ok\n");

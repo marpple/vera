@@ -223,17 +223,20 @@ const nameOf = w => { const t = Object.hasOwn(terms, w) ? terms[w] : null, n = i
 const full = t => [...String(t ?? "").normalize("NFC")].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
 const nameWide = t => [...t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(NAMED)].reduce((n, [w]) => n + (specIds.has(w) ? 0 : full(nameOf(w))), 0);
 // The template asks for one register, and in Korean for the formal polite style, whose sentences end in "-mnida". A sentence that ends in
-// "-da" without "-ni" before it is in the plain form. A quoted line or a name can end so too, and a script cannot tell them from a
-// sentence: such a text is named in a note under "ok", and is no problem. A label is no sentence, and what stands in backticks is left
-// out, as in the width.
-const PLAIN = /(?<!\uB2C8)\uB2E4$/, plain = [];
-const plainEnd = t => t.normalize("NFC").replace(/`[^`]*`/g, "x").split(/(?<=[.?!])\s+|\n+/).some(s => PLAIN.test(s.replace(/[\s.?!"'\u2019\u201D\u2026)\]\u300D\u300F:;,]+$/u, "")));
+// "-da" is in the plain form unless "-mni" stands before it: PLAIN reads the letters apart (NFD), where the polite ending is the closing
+// "b" of a syllable (U+11B8), then "ni", then "da". So "anida" is plain and "animnida" is not. A quoted line or a name can end so too, and a
+// script cannot tell them from a sentence: such a text is named in a note under "ok", and is no problem. A label is no sentence, and what
+// stands in backticks is left out, as in the width. A sentence ends at a stop, also one that a quote or a bracket closes, and at a line
+// break; what closes it is passed over, and so is a bracket at its end ("... (D4).").
+const PLAIN = /(?<!\u11B8\u1102\u1175)\u1103\u1161$/, CLOSES = /[\s.?!"'\u2019\u201D\u2026)\]\u300D\u300F:;,]/, plain = [];
+const open = s => { let e = s.length; while (e && CLOSES.test(s[e - 1])) e--; return s.slice(0, e); };
+const plainEnd = t => t.normalize("NFC").replace(/`[^`]*`/g, "x").split(/(?<=[.?!]["'\u2019\u201D)\]\u300D\u300F]{0,3})\s+|\n+/).some(s => { const e = open(s); return [e, open(e.replace(/[(\[][^()\[\]]*$/, ""))].some(x => PLAIN.test(x.normalize("NFD"))); });
 // bare: a text into which the page writes no name.
 const fit = (max, where, t, bare) => {
   if (typeof t !== "string") return;
-  if (max > 50 && plainEnd(t)) plain.push(where);
   const named = bare ? 0 : nameWide(t), w = wide(t) + named;
-  if (w > max) problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
+  if (w <= max) { if (max > 50 && plainEnd(t)) plain.push(where); return; } // a text over its number is a problem, and no note is printed beside one
+  problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
 };
 const each = (xs, where, f) => arr(xs).forEach((x, i) => { if (isObj(x)) f(x, `${where}[${i}]`); });
 fit(80, "title", D.title);
