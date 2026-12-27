@@ -80,13 +80,34 @@ test("Stable's pages keep room over their header, and on Canary the channel's ma
   }
 });
 
+// The facts under the title stood on one line at every width: in a narrow window the repository, the start and the branch were cut inside a letter, since an ellipsis does nothing on a flex box (#473).
+both("the facts under the title break into two lines, and only a long name ends in an ellipsis", async () => {
+  const page = hub("templates/dashboard.html"), at = new Date().toISOString(), two = n => String(n).padStart(2, "0"), began = new Date(2026, 11, 27, 10, 24);
+  const facts = async (state, live = {}) => (await drawPage(quiet(state), { at, workers: {}, prs: {}, ...live })).match(/<div class="facts">(.*?)<\/div>/)[1].replace(/<svg.*?<\/svg>/g, "");
+  const items = base => [{ name: "Lane", countsAsPr: true, items: [{ id: "B", title: "Title B", status: "active", phases: 2, base }] }];
+  const day = `${two(began.getMonth() + 1)}/${two(began.getDate())}`, runs = `<span class="runs"><span title="Started: ${day} 10:24"><b><span class="day">${day} </span>10:24</b></span><span title="Autonomy">Autonomy <b>low</b></span></span>`;
+  // Where the run lives stands in one group, when it began and how it runs in the other. What a narrow page leaves out, a title says.
+  const lives = (branch, cls = "") => `<span class="lives"><a class="repo" href="https://github.com/acme/app" target="_blank" rel="noopener" title="acme/app"><span><span class="own">acme/</span>app</span></a><span${cls} title="Base branch: ${branch}"><b>${branch}</b></span></span>`;
+  assert.equal(await facts({ repo: "acme/app", lanes: items("main") }, { startedAt: began.toISOString() }), lives("main", ' class="whole"') + runs, "a short branch is never cut");
+  assert.equal(await facts({ repo: "acme/app", lanes: items("feat/saved-searches") }, { startedAt: began.toISOString() }), lives("feat/saved-searches") + runs);
+  assert.equal(await facts({}), '<span class="runs"><span title="Autonomy">Autonomy <b>low</b></span></span>', "no empty group without a repository and a branch");
+  // The groups break where they do not fit, at any length of a name; the ellipsis stands on the box of the text, inside each flex box.
+  assert.match(page, /\n\.facts \{ display: flex; flex-wrap: wrap; [^}]*\}/);
+  assert.match(page, /\n\.facts > \* \{ display: flex; [^}]*min-width: 0; max-width: 100%; \} \.facts \.runs \{ flex-wrap: wrap; \}/);
+  assert.ok(page.includes(".facts .lives > * > :is(span, b) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }"));
+  assert.ok(page.includes(".facts .lives > .whole { flex: none; }"));
+  assert.doesNotMatch(page, /\.facts[^{}]*\{[^}]*flex-wrap: nowrap|\.facts > [^{}]*\{[^}]*overflow: hidden/, "no rule holds them on one line, or cuts a group: what the level opens hangs out of it");
+  // The level's button takes the place of the level alone, not of its group.
+  assert.ok(page.includes('plain.closest(".facts span")'));
+});
+
 both("the dashboard's header is one ticket, and a bar of one line takes over once it scrolled away", async () => {
   const page = hub("templates/dashboard.html"), at = new Date().toISOString();
   const html = await drawPage(quiet({ project: "Billing", title: "Billing · Refunds", decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, stateAt: at, workers: {}, prs: {} });
   const [ticket, bar] = [html.slice(0, html.indexOf('<div class="mini">')), html.slice(html.indexOf('<div class="mini">'), html.indexOf('id="requests"'))];
   // The run's three figures stand on the stub, and the project is not said twice.
   assert.match(ticket, /<div class="figs"><b class="pct" aria-hidden="true">62%<\/b><div>(?:<div class="bot [^>]*>.*?<b class="bx"><\/b><\/div>)?<span>Steps <b>10<i>\/16<\/i><\/b><\/span><span>Merged <b>1<i>\/2<\/i><\/b><\/span><\/div><\/div>/);
-  assert.match(ticket, /<div class="identity"><b>Billing<\/b>Refunds<\/div><div class="facts"><span title="Autonomy"><svg [^>]*>.*?<\/svg>Autonomy <b>low<\/b><\/span><\/div><a class="next" href="#requests"><span>Q1 · /);
+  assert.match(ticket, /<div class="identity"><b>Billing<\/b>Refunds<\/div><div class="facts"><span class="runs"><span title="Autonomy"><svg [^>]*>.*?<\/svg>Autonomy <b>low<\/b><\/span><\/span><\/div><a class="next" href="#requests"><span>Q1 · /);
   assert.match(bar, /<b class="pct">62%<\/b><span class="name" title="Billing · Refunds"><small>Billing<\/small><span>Refunds<\/span><\/span><span class="sync">.*<a class="todo" href="#requests">To do 1 ↘<\/a>/);
   // Only a separator after the project's name makes it a prefix.
   for (const [project, title, want] of [["Notify", "Notify me later", "<b>Notify</b>Notify me later"], ["Notify", "Notify", "Notify"], ["Notify", "Notify: quiet hours", "<b>Notify</b>quiet hours"], ["Notify", "Notify · ", "<b>Notify</b>Notify · "],
@@ -409,6 +430,16 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
+  // A hub wrote "nothing is needed now" there, and the page counted it as a to-do (#461). The page cannot read a sentence, so the rule says it,
+  // where the hub writes the field and where it reads how; a field of spaces alone, and a row without words, ask for nothing.
+  for (const blank of [{ ask: "  " }, { ask: "\n" }, { needs: [{ text: " " }, "", " "] }]) assert.match(await page([own("A", "active")], blank), /To do<b>0<\/b><\/h2>.*?<b>Nothing for you to do now<\/b>/, JSON.stringify(blank));
+  assert.match(await page([own("A", "active")], { ask: " Log in. " }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in\.<\/div>/);
+  const askRow = hub("references/dashboard.md").split("\n").find(l => l.startsWith("| `ask` |")), needsRow = hub("references/dashboard.md").split("\n").find(l => l.startsWith("| `needs` |"));
+  assert.match(askRow, /while the to-do list has no ticket the page shows it as a to-do and counts one, whatever it says/);
+  assert.match(askRow, /empty with no to-do or only one \(the row already says it\), never a sentence that says nothing is needed/);
+  assert.doesNotMatch(askRow, /would not show it/);
+  assert.match(needsRow, /remove it when done or put off, never reworded to say nothing is needed/);
+  assert.match(hub("templates/state.js"), /Empty with no to-do or only one:\n  \/\/   with no ticket in the list the page counts it as one to-do, so never write here that nothing is needed\./);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
   // What a merge sets off stands in its ticket, beside the button.
   assert.match(await page([own("G", "ready", { pr: 5, ext: "Merging starts the production deploy; the stage check is not done." })], { ask: "Hidden." }),
