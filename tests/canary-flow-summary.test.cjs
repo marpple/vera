@@ -73,6 +73,11 @@ test("a row says the state, the id and the title, the checkpoints and the pull r
   assert.ok(one[1].endsWith(`${dots(2)}<div class="sr-l"><span><b>▸</b> Runs &lt;all&gt; tests</span><span class="pills"><span class="pill watch">migration</span></span></div></div>`), "what the worker says now, before what was done");
   assert.ok(two[0].endsWith(`${dots(0)}<div class="sr-l"><span>Must finish first: <a href="#i-N2">N2</a></span></div></div>`), "with nothing else to say, what must finish first");
   assert.ok(two[1].endsWith(`${dots(0)}<div class="sr-l"><span>Needs &lt;the key&gt;</span></div></div>`), "the hub's own words about the item");
+  // The worker's line leads only while the item is built: later it is the worker's last report, and the hub's words say where the item stands.
+  const at = new Date().toISOString(), said = { at, stateAt: at, workers: { N5: { at, state: "working", say: "All done, the pull request is open" } }, prs: {}, hub: { count: 0, items: {} }, answers: [] };
+  const later = await draw(state([["One", item("N5", "pr", { phases: 6, pr: 9, ext: "Waits for its checks", done: "Counts them." })]]), { live: said });
+  later.press(0);
+  assert.match(later.lanes()[0].rows[0], /<div class="sr-l"><span>Waits for its checks<\/span>/);
   // Without a worker's line: what was done so far. An id that cannot be a link is no link.
   const still = await draw(state([["One", item("N2", "active", { phases: 2, done: "Four tests pass." }), item("N 9", "todo", { hold: "the key is missing." })]]));
   still.press(0);

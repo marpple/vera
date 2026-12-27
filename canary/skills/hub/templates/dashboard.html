@@ -1927,10 +1927,11 @@ function render() {
   const pillsOf = i => `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${(i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("")}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
   const afterOf = i => (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
   // A card's row in a summarized lane. Its sentence is the first of these that the item has: why it is held (unless a to-do says it), what its worker says now, what the hub wrote
-  // about it, what was done so far, and what must finish first.
+  // about it, what was done so far, and what must finish first. The worker's line counts while the item is being built: after that it is the worker's last report,
+  // and the hub's words say where the item stands.
   const brief = i => {
-    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i);
-    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
+    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
     const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
     return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
   };

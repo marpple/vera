@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 6f90ab4..15952c2 100644
+index 6f90ab4..3a73ed1 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -865,6 +865,30 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
@@ -60,17 +60,18 @@ index 6f90ab4..15952c2 100644
      checkH: "Steps per PR", thPr: "PR", thLane: "Lane",
      decidedH: "Decided so far", decidedNone: "Nothing decided yet",
      marks: ["Done", "In progress", "Waiting", "Recheck required"], statusH: "Work status", summaryH: "Summary", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
-@@ -1896,13 +1922,24 @@ function render() {
+@@ -1896,13 +1922,25 @@ function render() {
      if (!S.closed && !atPrompt && (i.status === "active" || (i.status === "todo" && NEW[i.id])) && !i.hold && !i.walkPending && !i.reviewPending && paceOf(String(i.id)) !== "run") return ["wait", activityLabel(String(i.id))];
      return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
    };
 +  const pillsOf = i => `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${(i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("")}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
 +  const afterOf = i => (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
 +  // A card's row in a summarized lane. Its sentence is the first of these that the item has: why it is held (unless a to-do says it), what its worker says now, what the hub wrote
-+  // about it, what was done so far, and what must finish first.
++  // about it, what was done so far, and what must finish first. The worker's line counts while the item is being built: after that it is the worker's last report,
++  // and the hub's words say where the item stands.
 +  const brief = i => {
-+    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i);
-+    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
++    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
++    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
 +    const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
 +    return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
 +  };
@@ -88,7 +89,7 @@ index 6f90ab4..15952c2 100644
      // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
      const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
      const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
-@@ -2117,8 +2154,8 @@ ${asks}
+@@ -2117,8 +2155,8 @@ ${asks}
  ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
  ${track}`)}
  ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
@@ -99,7 +100,7 @@ index 6f90ab4..15952c2 100644
  ${sec("check", T.checkH, `<div class="tablewrap"><table>
      <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
      <tbody>${rows}</tbody>
-@@ -2145,7 +2182,7 @@ function spotOf(e) {
+@@ -2145,7 +2183,7 @@ function spotOf(e) {
    for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
    const sec = e.closest("section");
    return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
@@ -108,7 +109,7 @@ index 6f90ab4..15952c2 100644
  }
  // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
  // that would shrink below 12 px wraps instead.
-@@ -2336,6 +2373,29 @@ document.addEventListener("click", e => {
+@@ -2336,6 +2374,29 @@ document.addEventListener("click", e => {
    // Folding a long list would leave the window far below it.
    if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
  });
