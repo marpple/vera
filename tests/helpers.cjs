@@ -289,4 +289,23 @@ function fakeOrca(bin) {
 const unchannel = text => text.replace(/\n<style>#v[cs]\{.*\n<div id="v[cs]">.*/, "").replaceAll("vera-canary", "vera").replaceAll("VERA_CANARY", "VERA")
   .replace("main/canary/", "main/").replace(/(const OWN_VERSION = )"[^"]*"/, '$1""');
 
-module.exports = { unchannel, sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };
+// A file of the root's skills/hub as the preview packages it before the channel's names go in: with the experiments that
+// tools/canary/profile.json names applied to it, as tools/package-canary.cjs applies them. With no experiment it is the
+// root's own file. A test that says the two channels hold the same file compares the preview's copy with this one: the
+// preview then differs from Stable by its experiments and its names and by nothing else, and an experiment that changes
+// the file does not turn every such test red.
+let withExperiments = null;
+function asPreview(name) {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), { execFileSync } = require("node:child_process");
+  const root = path.join(__dirname, ".."), { features } = JSON.parse(fs.readFileSync(path.join(root, "tools/canary/profile.json"), "utf8"));
+  if (!features.length) return fs.readFileSync(path.join(root, "skills/hub", name), "utf8");
+  if (!withExperiments) {
+    withExperiments = fs.mkdtempSync(path.join(os.tmpdir(), "vera-as-preview-"));
+    process.on("exit", () => fs.rmSync(withExperiments, { recursive: true, force: true }));
+    fs.cpSync(path.join(root, "skills/hub"), path.join(withExperiments, "skills/hub"), { recursive: true });
+    execFileSync("git", ["apply", "--no-index", ...features.map(feature => path.join(root, "tools/canary", `${feature}.patch`))], { cwd: withExperiments });
+  }
+  return fs.readFileSync(path.join(withExperiments, "skills/hub", name), "utf8");
+}
+
+module.exports = { unchannel, asPreview, sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };

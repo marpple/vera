@@ -233,7 +233,8 @@ test("with no session to trust the card shows what state.js holds, with no durat
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
   const before = await draw({}, lag);
-  assert.equal(before, await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
+  // But for the preview's doc-page experiment: there a link to a Markdown file of the hub folder opens doc.html, which draws it.
+  assert.equal(before.replaceAll("doc.html?f=", ""), await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>.*?<\/span><\/p><div class="wn-row /);
   assert.equal(listOf(before)[1], "Workers 5<span>0 working · 2 waiting · 3 unknown</span>");
   assert.match(before, banner);
@@ -610,7 +611,7 @@ test("the PR number, the walkthrough and the task spec are three buttons in that
   const links = async (lang, o, workers = [worker("N1", "active")]) => (nodeOf(await draw({ lang, workers, lanes: [lane({ ...item("N1", "pr"), ...o })] }), "N1").match(/<div class="hd"><span class="id"><b>N1<\/b><\/span>(.*?)<\/div>(?:<\/div>)?<div class="bd">/) || [])[1];
   const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`, pr = { pr: 7, prUrl: "https://example.com/7" }, walk = { walkthrough: "N1-w1" };
   for (const [lang, w, s] of [["en", "Walkthrough", "Task spec"], ["ko", "워크스루", "작업명세"]]) {
-    const all = [a("https://example.com/7", "#7"), a("walkthrough.html?w=N1-w1#1", w.replace("kt", "k&shy;t")), a("specs/N1.md", s)], box = (...x) => `<div class="links">${x.join("")}`;
+    const all = [a("https://example.com/7", "#7"), a("walkthrough.html?w=N1-w1#1", w.replace("kt", "k&shy;t")), a("doc.html?f=specs/N1.md", s)], box = (...x) => `<div class="links">${x.join("")}`;
     assert.equal(await links(lang, { ...pr, ...walk }), box(...all), lang);
     assert.equal(await links(lang, walk), box(...all.slice(1)), "no PR");
     assert.equal(await links(lang, { pr: BAD }, []), box(`<span>#${SAFE}</span>`), "a PR without an address, and no document");

@@ -7,7 +7,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { unchannel } = require("./helpers.cjs");
+const { unchannel, asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, ".."), page = dir => fs.readFileSync(path.join(ROOT, dir, "skills/hub/templates/dashboard.html"), "utf8"), PAGES = { Stable: page("."), Canary: page("canary") };
 const STATUSES = ["todo", "active", "review", "walkthrough", "pr", "ready", "merged", "blocked"];
@@ -118,5 +118,5 @@ for (const [channel, html] of Object.entries(PAGES)) {
 }
 
 test("the preview's signs are Stable's", () => {
-  assert.ok(unchannel(PAGES.Canary) === unchannel(PAGES.Stable), "the two pages differ by the channel's names alone");
+  assert.ok(unchannel(PAGES.Canary) === unchannel(asPreview("templates/dashboard.html")), "the two pages differ by the channel's names and the preview's experiments alone");
 });

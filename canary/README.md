@@ -1,6 +1,8 @@
 # Vera Canary
 
-A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests, and it names nothing today: every experiment the preview held is part of Stable, and [Vera's own guide](../README.md#more-that-the-pages-and-the-hub-do) says what each one does. Until the next experiment the preview is Stable under its own names, with its own hub folders and its own version.
+A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests. Every experiment the preview held before is part of Stable, and [Vera's own guide](../README.md#more-that-the-pages-and-the-hub-do) says what each one does. But for the one below, the preview is Stable under its own names, with its own hub folders and its own version.
+
+`doc-page` gives the hub's documents a page. On the dashboard, the task spec of a card, the feature spec and the worker protocol are links to Markdown files, which a browser shows as bare text. In the preview each of them opens `doc.html`, which draws the file in the design of the other two pages: a ticket that says which document it is and leads on to the item's card, walkthrough and pull request, then one strip per section, with lists, tables and coloured code. On a task spec's page the protocol at its end, the same text in every spec, is one line that links it. A page opened from disk cannot read a Markdown file, so the sync keeps a copy of each one in the hub folder's `md/`, written again when the file changes.
 
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.

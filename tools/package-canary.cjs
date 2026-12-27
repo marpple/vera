@@ -27,7 +27,7 @@ function namespace(target) {
     .replace("/hub <slug>` when the skill was installed without the plugin, `$vera-canary:hub <slug>` or `$hub <slug>", "$vera-canary:hub <slug>");
   // The sync asks the repository for a newer version than its own, which only the packaging knows.
   if (/templates\/sync\.cjs$/.test(target)) text = text.replace(/const OWN_VERSION = "[^"]*";/, 'const OWN_VERSION = "' + version + '";');
-  if (/templates\/(dashboard|walkthrough)\.html$/.test(target)) {
+  if (/templates\/(dashboard|walkthrough|doc)\.html$/.test(target)) {
     // The channel mark: small, on the left edge of the page's content. At the right, the preview's version is a link to the repository.
     // On the dashboard, the place before that link is where the page's own script shows a newer version (live.js update).
     const repo = require("../.claude-plugin/plugin.json").repository, place = /dashboard\.html$/.test(target) ? '<span id="vera-update"></span>' : "";

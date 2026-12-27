@@ -12,7 +12,7 @@ const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
-const { until, atEnd, unchannel } = require("./helpers.cjs");
+const { until, atEnd, unchannel, asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -409,5 +409,5 @@ test("the instructions say what the hub does with a level answer", () => {
 test("Stable has the same button, answer and instructions", () => {
   const stable = (...p) => read("skills", "hub", ...p);
   for (const [name, has] of [["templates/dashboard.html", /data-lv[^]*lvRows/], ["templates/sync.cjs", /^KINDS\.push\("level"\);$/m], ["SKILL.md", /^\*\*The level from the dashboard\.\*\*/m], ["references/walkthrough.md", /^\| `level` \|/m], ["references/dashboard.md", /a `level` answer in `live\.js`/]]) assert.match(stable(name), has, name);
-  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unchannel(preview(name)) === unchannel(stable(name)), `${name}: the two differ by the channel's names alone`);
+  for (const name of ["templates/dashboard.html", "templates/sync.cjs", "references/walkthrough.md"]) assert.ok(unchannel(preview(name)) === unchannel(asPreview(name)), `${name}: the two differ by the channel's names and the preview's experiments alone`);
 });
