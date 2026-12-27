@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Checks a walkthrough data file against the worker's committed head, before anyone shows it to the developer.
    Usage: node <hub>/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>
-   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok". Exit 2: the check could not run (wrong arguments, or the
+   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok", and under it at most one line "note: ..." about the
+   writing, which is no problem of the file. Exit 2: the check could not run (wrong arguments, or the
    data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
    about how it was run, not about the walkthrough. It never changes the worktree.
    On "ok" it also writes <id>-w<n>.diff.js beside the data file: the per-file diff and the lines of the code guide the page shows,
@@ -218,9 +219,16 @@ const NAMED = /(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g;
 const specIds = new Set(spec.map(s => String(s.id)));
 const nameOf = w => { const t = Object.hasOwn(terms, w) ? terms[w] : null, n = isObj(t) && typeof t.name === "string" ? t.name : ""; return n.replace(/\s*[(（]\s*([A-Za-z0-9_-]+)\s*[)）]\s*$/, (m, c) => c === w ? "" : m).trim() || n; };
 const nameWide = (t, self) => [...t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(NAMED)].reduce((n, [w]) => n + (w !== self && !specIds.has(w) ? wide(nameOf(w)) : 0), 0);
+// The template asks for one register, and in Korean for the formal polite style, whose sentences end in "-mnida". A sentence that ends in
+// "-da" without "-ni" before it is in the plain form. A quoted line or a name can end so too, and a script cannot tell them from a
+// sentence: such a text is named in a note under "ok", and is no problem. A label is no sentence, and what stands in backticks is left
+// out, as in the width.
+const PLAIN = /(?<!\uB2C8)\uB2E4$/, plain = [];
+const plainEnd = t => t.normalize("NFC").replace(/`[^`]*`/g, "x").split(/(?<=[.?!])\s+|\n+/).some(s => PLAIN.test(s.replace(/[\s.?!"'\u2019\u201D\u2026)\]\u300D\u300F:;,]+$/u, "")));
 // self: the code whose own text this is, or true for a text the page draws as it stands (a term's name).
 const fit = (max, where, t, self) => {
   if (typeof t !== "string") return;
+  if (max > 50 && plainEnd(t)) plain.push(where);
   const named = self === true ? 0 : nameWide(t, self), w = wide(t) + named;
   if (w > max) problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
 };
@@ -284,3 +292,4 @@ try {
   fs.renameSync(`${out}.${process.pid}.tmp`, out);
 } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
 console.log("ok");
+if (plain.length) console.log(`note: ${plain.length} text${plain.length > 1 ? "s hold" : " holds"} a Korean sentence that ends in the plain form ("-da"), where the template asks for the formal polite one ("-mnida"): ${plain.slice(0, 8).join("; ")}${plain.length > 8 ? `; and ${plain.length - 8} more` : ""}. Write each again in the polite form, unless it ends in words it quotes.`);
