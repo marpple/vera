@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index adb6fa4..db0a689 100644
+index adb6fa4..e2b8ee0 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -18,9 +18,9 @@
@@ -398,7 +398,7 @@ index adb6fa4..db0a689 100644
 +    (last ? '<a href="#s6" title="'+esc(last.a)+'">'+t.answer+' ↗</a>' : "")+'</div><div class="commands">'+buttons+'</div></div>';
 +  if (open && dock.querySelector(".mail")) dock.querySelector(".mail").open = true;
 +  foot();
- }
++}
 +// What the bar says of the reading: the chapters read and what section 1 holds to check, each a link to its section.
 +// An entry the page cannot read costs these two, never a button.
 +function meter() {
@@ -406,7 +406,7 @@ index adb6fa4..db0a689 100644
 +    const cs = chapters(), read = cs.filter((_, k) => READ.has(k)).length, n = firstCount();
 +    return (cs.length ? `<a class="rd" href="#s4">${T.dockRead(read, cs.length)}</a>` : "") + (n ? `<a class="rd" href="#s1">${T.dockFirst(n)}</a>` : "");
 +  } catch (e) { console.error(e); return ""; }
-+}
+ }
 +// The page ends above the bar, or above the sheet while it is open, so that neither covers its last lines.
 +// The open sheet lies over the bar, which takes no key and no click until the sheet leaves.
 +const foot = () => { dock.inert = !!composer.open && !shutT; document.documentElement.style.setProperty?.("--dock", Math.max(dock.hidden ? 0 : dock.offsetHeight || 0, composer.open ? composer.offsetHeight || 0 : 0) + "px"); };
@@ -422,7 +422,7 @@ index adb6fa4..db0a689 100644
      if (a === "open" || a === "copy") {
        b.disabled = true;
        try {
-@@ -1036,24 +1179,49 @@ async function act(b, a, target) {
+@@ -1036,24 +1179,51 @@ async function act(b, a, target) {
        finally { b.disabled = false; }
        return;
      }
@@ -433,8 +433,10 @@ index adb6fa4..db0a689 100644
 +    // The section the kept words were written about stays chosen, also when another is in view by now.
 +    const was = !plain && kept.get(key), cur = !plain && near && !about ? inView() : -1, pressed = on => ' aria-pressed="'+on+'"';
 +    let chosen = near && !about && was && was.aim || "";
-+    const sec = chosen ? Number(chosen) : cur, after = k => T.after[k] + (k === "ask" && inbox?.ready ? " " + T.afterHold : ""); // a question holds the approval back only where one is offered
-+    if (chosen) aim = T.secAbout(sec + 1, T.steps[sec]);
++    // The form offers that section, and beside it the one in view where that is another.
++    const secs = [...new Set([chosen ? Number(chosen) : -1, cur])].filter(s => s >= 0), sect = s => T.secAbout(Number(s) + 1, T.steps[s]);
++    const after = k => T.after[k] + (k === "ask" && inbox?.ready ? " " + T.afterHold : ""); // a question holds the approval back only where one is offered
++    if (chosen) aim = sect(chosen);
 +    // The approval's ticket shows the sentences the approval carries, split where they end: the first says what is approved, the others what follows.
 +    const says = (a === "merge" ? t.confirmMerge : t.confirm).split(/(?<=\.)\s+/), sum = k => arr(D.files).reduce((s, f) => s + (Number(f[k]) || 0), 0), fact = (k, v) => '<dt>'+k+'</dt><dd>'+v+'</dd>';
      if (byeT) clearTimeout(byeT);
@@ -450,8 +452,8 @@ index adb6fa4..db0a689 100644
 +      '<div class="tkb"><strong>'+says[0]+'</strong>'+(says.length > 2 ? '<ol>'+says.slice(1).map(s => '<li>'+s+'</li>').join("")+'</ol>' : says[1] ? '<p>'+says[1]+'</p>' : "")+(a === "proceed" ? skipped() : "")+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : "")+
 +      '<div role="alert"></div>'+sendBar(t, plain, a)+'</div></form>' :
 +      // A question and a request are two tabs over one field. A form opened from the bar is about the whole pull request or the section in view; one opened from a line or a note names its place.
-+      '<form><div class="kinds" role="group" aria-label="'+T.kindsL+'">'+["ask", "change"].map(k => '<button type="button" data-kind="'+k+'"'+pressed(k === a)+'>'+t[k]+'</button>').join("")+'</div><p class="after">'+after(a)+'</p>'+
-+      '<div class="aim"><span>'+T.aimL+'</span>'+(sec >= 0 ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button><button type="button" data-aim="'+sec+'"'+pressed(!!chosen)+'>'+(sec === cur ? T.aimHere(T.toc[sec]) : T.toc[sec])+'</button>' : '<b>'+esc(label)+'</b>')+'</div>'+
++      '<form novalidate><div class="kinds" role="group" aria-label="'+T.kindsL+'">'+["ask", "change"].map(k => '<button type="button" data-kind="'+k+'"'+pressed(k === a)+'>'+t[k]+'</button>').join("")+'</div><p class="after">'+after(a)+'</p>'+
++      '<div class="aim"><span>'+T.aimL+'</span>'+(secs.length ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button>'+secs.map(s => '<button type="button" data-aim="'+s+'"'+pressed(String(s) === chosen)+'>'+(s === cur ? T.aimHere(T.toc[s]) : T.toc[s])+'</button>').join("") : '<b>'+esc(label)+'</b>')+'</div>'+
 +      '<textarea aria-label="'+t[a]+'" aria-describedby="room" placeholder="'+T.ph[a]+'" maxlength="'+room()+'" required rows="3"></textarea><div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
 +    composer.className = plain ? "plain" : "write";
 +    composer.setAttribute?.("aria-label", t[a]);
@@ -463,7 +465,7 @@ index adb6fa4..db0a689 100644
 +      const d = e.target.closest?.("button")?.dataset, each = (q, on) => composer.querySelectorAll(q).forEach(x => x.setAttribute("aria-pressed", String(on(x.dataset))));
 +      if (plain || !d || d.kind == null && d.aim == null) return;
 +      if (d.kind != null) { a = d.kind === "change" ? "change" : "ask"; each("[data-kind]", x => x.kind === a); composer.querySelector(".after").textContent = after(a); composer.setAttribute?.("aria-label", t[a]); field.setAttribute("aria-label", t[a]); field.setAttribute("placeholder", T.ph[a]); }
-+      else { chosen = d.aim; aim = chosen === "" ? undefined : T.secAbout(Number(chosen) + 1, T.steps[chosen]); each("[data-aim]", x => x.aim === chosen); field.setAttribute("maxlength", room()); keep(); count(); }
++      else { chosen = d.aim; aim = chosen === "" ? undefined : sect(chosen); each("[data-aim]", x => x.aim === chosen); field.setAttribute("maxlength", room()); keep(); count(); }
 +      field.focus();
 +    };
      // The form this answer was sent from. Escape closes it while the answer is on its way, and another may open in its place: the count is for a reader who still looks at this one.
@@ -476,7 +478,7 @@ index adb6fa4..db0a689 100644
        if (!text) {
          composer.querySelector("textarea").value = "";
          composer.querySelector("textarea").reportValidity();
-@@ -1075,26 +1243,31 @@ async function act(b, a, target) {
+@@ -1075,26 +1245,36 @@ async function act(b, a, target) {
            updateDock();
            return;
          }
@@ -486,8 +488,14 @@ index adb6fa4..db0a689 100644
 -        shut(true);
 +        kept.delete(key);
 +        if (here()) shut(true);
++        sending = false; // the answer is in: the next form does not wait for the list of what waits
          await refreshMail();
-       } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
+-      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
++      } catch (e) {
++        const why = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed, bar = dock.querySelector("[role=status]");
++        composer.querySelector('[role=alert]').textContent = why; shake();
++        if (!here() && bar) bar.textContent = why; // the form was closed while its answer was on its way: the bar says what its own line can no longer show
++      }
        finally { sending = false; }
      };
 -    composer.showModal();
@@ -515,7 +523,7 @@ index adb6fa4..db0a689 100644
    e.preventDefault(); composer.querySelector("form")?.requestSubmit();
  });
  async function refreshMail() {
-@@ -1136,11 +1309,18 @@ ${facts(i, rounds)}
+@@ -1136,11 +1316,18 @@ ${facts(i, rounds)}
  <div class="act">${banner()}<div id="slot"></div></div></div></header>
  <div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}<i class="ind"></i></nav>${prChip(i, true)}</div></div>
  ${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}`);
@@ -535,7 +543,7 @@ index adb6fa4..db0a689 100644
    m.querySelectorAll(".toc a").forEach((a, k) => k === at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
    // The line under it: a bar drawn anew is put in place at once, and slides from then on.
    const ind = m.querySelector?.(".ind"), a = ind && m.querySelectorAll(".toc a")[at];
-@@ -1161,7 +1341,7 @@ let navigate = true;
+@@ -1161,7 +1348,7 @@ let navigate = true;
  function showCode(path, from, to, pickLine) {
    lit = { path, from, to };
    const c = chapterOf(path, from);
@@ -544,7 +552,7 @@ index adb6fa4..db0a689 100644
    pick = pickLine ? { key: path, line: pickLine } : null;
  }
  function toCode(path) {
-@@ -1175,26 +1355,27 @@ function toCode(path) {
+@@ -1175,26 +1362,29 @@ function toCode(path) {
  // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
  const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
  function navigateToStep() {
@@ -561,9 +569,11 @@ index adb6fa4..db0a689 100644
 -  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
 +  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
  }
++// The page behind the sheet is being used again, with a click, the wheel or a finger: the count after an approval stops, and the tab stays.
++const used = e => { if (byeT && !composer.contains(e.target)) shut(); };
  function clicked(e) {
++  used(e);
    if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
-+  if (byeT && !composer.contains(e.target)) shut(); // the page is being used again: the count after an approval stops, and the tab stays
    const b = e.target.closest?.("button"); if (!b || !D) return;
    const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
 -  if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole });
@@ -577,7 +587,7 @@ index adb6fa4..db0a689 100644
        const to = document.getElementById("ch" + (cur >= 0 ? cur : k)); if (cur >= 0) growCh(to); if (read) stampCh(document.getElementById("ch" + k));
        to?.scrollIntoView({ block: "start" }); to?.querySelector("button")?.focus({ preventScroll: true }); });
    }
-@@ -1206,7 +1387,7 @@ function clicked(e) {
+@@ -1206,7 +1396,7 @@ function clicked(e) {
      showCode(f.file, from, from + n - 1); repaint(3); repaint(4); toCode(f.file);
    }
    else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
@@ -586,3 +596,11 @@ index adb6fa4..db0a689 100644
    else if (d.line) { const line = Number(d.line); pick = pick && pick.key === d.path && pick.line === line ? null : { key: d.path, line }; const box = b.closest(".ch, .fi"); repaint(4); (box?.id ? document.getElementById(box.id) : [...app.querySelectorAll(".fi")].find(x => x.dataset.file === box?.dataset.file))?.querySelector(`[data-line="${line}"]`)?.focus({ preventScroll: true }); }
  }
  // The hub adds to `review` and `qa` after walkcheck ran: an entry that is no record is left out.
+@@ -1250,6 +1440,7 @@ window.addEventListener("scroll", peek, { passive: true });
+ for (const k of ["mouseover", "focusin", "focusout"]) document.addEventListener(k, hint);
+ window.addEventListener("scroll", hint, { passive: true });
+ document.addEventListener("click", clicked);
++for (const k of ["wheel", "touchmove"]) document.addEventListener(k, used, { passive: true });
+ tick();
+ setInterval(tick, POLL_MS);
+ </script>

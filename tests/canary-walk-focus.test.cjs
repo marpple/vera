@@ -47,7 +47,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
     assert.ok(m, `a selector this stand-in knows: ${q}`);
     return m[1] ? html.includes(m[2] ? ` ${m[1]}="${m[2]}"` : ` ${m[1]}`) : m[3] ? html.includes(` id="${m[3]}"`) : m[4] ? new RegExp(`class="[^"]*\\b${m[4]}\\b`).test(html) : html.includes("<" + m[5]);
   };
-  let focused = null, gate = null;
+  let focused = null, gate = null, slow = null;
   const part = () => { const p = { textContent: null, hidden: false, value: "", attrs: {}, classList: { add() {}, remove() {} }, setAttribute: (k, v) => { p.attrs[k] = v; }, focus() { focused = p; }, reportValidity() {}, requestSubmit: () => p.onsubmit({ preventDefault() {} }) }; return p; };
   // modal: how the page opened the box, with showModal (Stable's dialog) or with show (the sheet, which leaves the page in reach).
   const box = () => { let html = "", parts = {}; const b = { open: false, className: "", classList: { add() {}, remove() {} }, append() {}, after() {}, contains: () => false, querySelectorAll: () => [], scrollIntoView() {},
@@ -65,6 +65,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
     const b = JSON.parse(o.body), what = b.action || b.kind;
     if (what !== "read") sent.push(b);
     if (what !== "read" && gate) await gate;
+    if (what === "read" && slow) await slow;
     return { ok: true, status: what !== "read" && url.endsWith("/answer") ? 201 : 200, json: async () => what === "read" ? { mail, ready, canOpen: true, level } : {} };
   };
   const ctx = { console: { ...console, error() {} }, performance, fetch, AbortSignal, URLSearchParams, queueMicrotask, CSS: { escape: x => x }, navigator: { platform: "" }, location: { search: "?w=S9-w1", pathname: "/hub/walkthrough.html", hash: "" },
@@ -81,6 +82,8 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
     type: text => { const field = composer.querySelector("textarea"); field.value = text; field.oninput(); },
     // The sync keeps its answer to what is sent from now on, until the function this returns is called.
     hold: () => { let free; gate = new Promise(r => { free = r; }); return async () => { gate = null; free(); await settle(); }; },
+    // The same for what the page reads: the list of what waits.
+    holdRead: () => { let free; slow = new Promise(r => { free = r; }); return async () => { slow = null; free(); await settle(); }; },
     go: async hash => { scrolled.length = 0; ctx.location.hash = hash; win.hashchange(); await settle(); },
     // One of the dock's buttons, and the form it opens.
     ask: async action => { await press({ review: action }); assert.strictEqual(composer.open, true, "the form opened"); return composer.innerHTML; },
@@ -397,12 +400,12 @@ const SHEET = {
   en: { ask: "Ask", change: "Request changes", proceed: "Approve · open the PR", whole: "The whole PR", send: "Send to hub", wait: "Awaiting hub", reply: "Reply", aimL: "About", read: "Guide 1/2 read", first: "2 to check",
     hold: "Until it comes, the approval is not offered.", over: "Too long with the place before the words. Shorten them, or choose the whole PR.", name: "Flow",
     after: { ask: "The hub writes its answer under Q&A.", change: "The hub hands it to the worker. When the code changes, a new round of the walkthrough follows." },
-    ph: { ask: "What do you want to know?", change: "What should change, and how?" }, here: "In view · Flow", about: 'Section 3 of the walkthrough, "Flow"', facts: ["Round", "Reviewed commit", "Lines"],
+    ph: { ask: "What do you want to know?", change: "What should change, and how?" }, here: "In view · Flow", here5: "In view · Review", about: 'Section 3 of the walkthrough, "Flow"', facts: ["Round", "Reviewed commit", "Lines"],
     confirm: ["Approve this round.", "The hub has the PR opened at once.", "The merge is asked separately."], merge: ["Approve merging this PR.", "The hub merges it at once, after its checks."] },
   ko: { ask: "질문", change: "수정 요청", proceed: "승인 · PR 열기", whole: "이 PR 전체", send: "허브에 보내기", wait: "허브 답변 대기", reply: "답변", aimL: "대상", read: "해설 1/2장", first: "확인할 것 2건",
     hold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’를 골라 주세요.", name: "흐름",
     after: { ask: "허브가 답하면 ‘질의응답’에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
-    ph: { ask: "무엇이 궁금한지 적어 주세요.", change: "무엇을 어떻게 바꿔야 하는지 적어 주세요." }, here: "지금 보는 곳 · 흐름", about: "워크스루 3구역 ‘실행 흐름’", facts: ["회차", "검토한 커밋", "바뀐 줄"],
+    ph: { ask: "무엇이 궁금한지 적어 주세요.", change: "무엇을 어떻게 바꿔야 하는지 적어 주세요." }, here: "지금 보는 곳 · 흐름", here5: "지금 보는 곳 · 리뷰", about: "워크스루 3구역 ‘실행 흐름’", facts: ["회차", "검토한 커밋", "바뀐 줄"],
     confirm: ["이 회차를 승인합니다.", "허브가 바로 PR 생성을 진행합니다.", "병합 승인은 따로 묻습니다."], merge: ["이 PR의 병합을 승인합니다.", "허브가 병합 전 확인을 거쳐 바로 병합합니다."] } };
 const WHOLE = { token: "t", round: "S9-w1", head: "abc1234", diff: "aa", level: "low" };
 const buttons = bar => [...bar.matchAll(/<button data-review="(\w+)">([^<]+)<\/button>/g)].map(m => [m[1], m[2]]);
@@ -449,6 +452,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: a question or a request is writt
   assert.ok(form.includes(`<button type="button" data-kind="ask" aria-pressed="true">${S.ask}</button><button type="button" data-kind="change" aria-pressed="false">${S.change}</button></div><p class="after">${S.after.ask} ${S.hold}</p>`), "the tab says what is sent, and the line under it what follows");
   assert.ok((await (await open(walk(), { lang, ready: false })).ask("ask")).includes(`<p class="after">${S.after.ask}</p>`), "where no approval is offered, a question holds none back");
   assert.ok(form.includes(`<span>${S.aimL}</span><b>S9-w1 · ${S.whole}</b>`) && !form.includes("data-aim"), "where the sections cannot be measured, the form is about the whole pull request");
+  assert.ok(form.startsWith("<form novalidate>"), "the page says itself why words do not fit: a browser's own check of the length would stop the sending before it, in the browser's words");
   assert.ok(form.includes(`aria-describedby="room" placeholder="${S.ph.ask}" maxlength="2000"`) && form.includes('<span class="count" id="room">'), "the count is said with the field");
   assert.ok(form.includes('<kbd>Esc</kbd></button><button class="go plane">') && form.includes(`</svg>${S.send}<kbd>`), "the way out and the one button that sends, each with its name and its key");
   assert.equal(page.focused(), field(page), "the field has the focus");
@@ -574,7 +578,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: the section chosen for the words
   await page.key({ key: "Escape" });
   tops.splice(0, 6, -2900, -2400, -1900, -1300, 60, 500); // the developer read on, to section 5
   const form = await page.ask("change");
-  assert.ok(form.includes(choice(S.name, true) + "</div>") && !form.includes(S.here), "by its name alone, since it is no longer the one in view");
+  assert.ok(form.includes(choice(S.name, true) + `<button type="button" data-aim="4" aria-pressed="false">${S.here5}</button></div>`) && !form.includes(S.here), "by its name, since it is no longer the one in view, which stands beside it");
   assert.equal(field(page).value, "Why two?");
   await page.send();
   assert.equal(page.sent[0].text, S.about + "\nWhy two?", "the words go out about the section they were written about");
@@ -613,6 +617,16 @@ test("while an answer is on its way no other form opens, so that its return clos
   assert.equal(closes, 0, "nothing is closed a second time");
   await page.press({ review: "change", t: byLine });
   assert.equal(field(page).value, "");
+  // The answer is in, and the list of what waits is still being read: the next form opens.
+  page.type("And this");
+  const read = page.holdRead(), sending3 = page.send();
+  await settle();
+  assert.deepEqual([page.sent.length, page.composer.open], [3, false]);
+  await page.ask("ask");
+  assert.ok(page.composer.open, "the buttons do not wait for that list");
+  await read();
+  await sending3;
+  assert.ok(page.composer.open, "and the list, once read, closes nothing");
 });
 
 for (const lang of ["en", "ko"]) test(`${lang}: the approval is a ticket that names the round and its commit, and shows the sentences the approval carries`, async () => {

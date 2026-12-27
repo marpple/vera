@@ -1188,8 +1188,10 @@ async function act(b, a, target) {
     // The section the kept words were written about stays chosen, also when another is in view by now.
     const was = !plain && kept.get(key), cur = !plain && near && !about ? inView() : -1, pressed = on => ' aria-pressed="'+on+'"';
     let chosen = near && !about && was && was.aim || "";
-    const sec = chosen ? Number(chosen) : cur, after = k => T.after[k] + (k === "ask" && inbox?.ready ? " " + T.afterHold : ""); // a question holds the approval back only where one is offered
-    if (chosen) aim = T.secAbout(sec + 1, T.steps[sec]);
+    // The form offers that section, and beside it the one in view where that is another.
+    const secs = [...new Set([chosen ? Number(chosen) : -1, cur])].filter(s => s >= 0), sect = s => T.secAbout(Number(s) + 1, T.steps[s]);
+    const after = k => T.after[k] + (k === "ask" && inbox?.ready ? " " + T.afterHold : ""); // a question holds the approval back only where one is offered
+    if (chosen) aim = sect(chosen);
     // The approval's ticket shows the sentences the approval carries, split where they end: the first says what is approved, the others what follows.
     const says = (a === "merge" ? t.confirmMerge : t.confirm).split(/(?<=\.)\s+/), sum = k => arr(D.files).reduce((s, f) => s + (Number(f[k]) || 0), 0), fact = (k, v) => '<dt>'+k+'</dt><dd>'+v+'</dd>';
     if (byeT) clearTimeout(byeT);
@@ -1201,8 +1203,8 @@ async function act(b, a, target) {
       '<div class="tkb"><strong>'+says[0]+'</strong>'+(says.length > 2 ? '<ol>'+says.slice(1).map(s => '<li>'+s+'</li>').join("")+'</ol>' : says[1] ? '<p>'+says[1]+'</p>' : "")+(a === "proceed" ? skipped() : "")+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : "")+
       '<div role="alert"></div>'+sendBar(t, plain, a)+'</div></form>' :
       // A question and a request are two tabs over one field. A form opened from the bar is about the whole pull request or the section in view; one opened from a line or a note names its place.
-      '<form><div class="kinds" role="group" aria-label="'+T.kindsL+'">'+["ask", "change"].map(k => '<button type="button" data-kind="'+k+'"'+pressed(k === a)+'>'+t[k]+'</button>').join("")+'</div><p class="after">'+after(a)+'</p>'+
-      '<div class="aim"><span>'+T.aimL+'</span>'+(sec >= 0 ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button><button type="button" data-aim="'+sec+'"'+pressed(!!chosen)+'>'+(sec === cur ? T.aimHere(T.toc[sec]) : T.toc[sec])+'</button>' : '<b>'+esc(label)+'</b>')+'</div>'+
+      '<form novalidate><div class="kinds" role="group" aria-label="'+T.kindsL+'">'+["ask", "change"].map(k => '<button type="button" data-kind="'+k+'"'+pressed(k === a)+'>'+t[k]+'</button>').join("")+'</div><p class="after">'+after(a)+'</p>'+
+      '<div class="aim"><span>'+T.aimL+'</span>'+(secs.length ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button>'+secs.map(s => '<button type="button" data-aim="'+s+'"'+pressed(String(s) === chosen)+'>'+(s === cur ? T.aimHere(T.toc[s]) : T.toc[s])+'</button>').join("") : '<b>'+esc(label)+'</b>')+'</div>'+
       '<textarea aria-label="'+t[a]+'" aria-describedby="room" placeholder="'+T.ph[a]+'" maxlength="'+room()+'" required rows="3"></textarea><div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
     composer.className = plain ? "plain" : "write";
     composer.setAttribute?.("aria-label", t[a]);
@@ -1214,7 +1216,7 @@ async function act(b, a, target) {
       const d = e.target.closest?.("button")?.dataset, each = (q, on) => composer.querySelectorAll(q).forEach(x => x.setAttribute("aria-pressed", String(on(x.dataset))));
       if (plain || !d || d.kind == null && d.aim == null) return;
       if (d.kind != null) { a = d.kind === "change" ? "change" : "ask"; each("[data-kind]", x => x.kind === a); composer.querySelector(".after").textContent = after(a); composer.setAttribute?.("aria-label", t[a]); field.setAttribute("aria-label", t[a]); field.setAttribute("placeholder", T.ph[a]); }
-      else { chosen = d.aim; aim = chosen === "" ? undefined : T.secAbout(Number(chosen) + 1, T.steps[chosen]); each("[data-aim]", x => x.aim === chosen); field.setAttribute("maxlength", room()); keep(); count(); }
+      else { chosen = d.aim; aim = chosen === "" ? undefined : sect(chosen); each("[data-aim]", x => x.aim === chosen); field.setAttribute("maxlength", room()); keep(); count(); }
       field.focus();
     };
     // The form this answer was sent from. Escape closes it while the answer is on its way, and another may open in its place: the count is for a reader who still looks at this one.
@@ -1249,8 +1251,13 @@ async function act(b, a, target) {
         if (plain) { if (here()) bye(T.approved); refreshMail(); return; }
         kept.delete(key);
         if (here()) shut(true);
+        sending = false; // the answer is in: the next form does not wait for the list of what waits
         await refreshMail();
-      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
+      } catch (e) {
+        const why = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed, bar = dock.querySelector("[role=status]");
+        composer.querySelector('[role=alert]').textContent = why; shake();
+        if (!here() && bar) bar.textContent = why; // the form was closed while its answer was on its way: the bar says what its own line can no longer show
+      }
       finally { sending = false; }
     };
     composer.show();
@@ -1367,9 +1374,11 @@ function navigateToStep() {
   if (path && line) return toCode(path);
   (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
 }
+// The page behind the sheet is being used again, with a click, the wheel or a finger: the count after an approval stops, and the tab stays.
+const used = e => { if (byeT && !composer.contains(e.target)) shut(); };
 function clicked(e) {
+  used(e);
   if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
-  if (byeT && !composer.contains(e.target)) shut(); // the page is being used again: the count after an approval stops, and the tab stays
   const b = e.target.closest?.("button"); if (!b || !D) return;
   const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
   if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole, near: true }); // a button of the bar names no place
@@ -1433,6 +1442,7 @@ window.addEventListener("scroll", peek, { passive: true });
 for (const k of ["mouseover", "focusin", "focusout"]) document.addEventListener(k, hint);
 window.addEventListener("scroll", hint, { passive: true });
 document.addEventListener("click", clicked);
+for (const k of ["wheel", "touchmove"]) document.addEventListener(k, used, { passive: true });
 tick();
 setInterval(tick, POLL_MS);
 </script>
