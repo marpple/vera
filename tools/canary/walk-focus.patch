@@ -1,13 +1,15 @@
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index 1485c11..22b795a 100644
+index 1485c11..2947560 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
-@@ -74,6 +74,20 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+@@ -74,6 +74,23 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
  /* names in place of codes */
  .tm { color: inherit; } .tm small { font: 400 .78em var(--mono); color: var(--text-3); margin-left: 3px; } .on .tm, .on .tm small { color: inherit; }
  /* flow */
 +/* walk-focus */
 +.areas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font: 600 12px/1.4 var(--sans); color: var(--text-2); } .areas b { margin-right: 4px; color: var(--text); } .areas a { text-decoration: none; max-width: 100%; overflow-wrap: anywhere; } .areas a.pill:hover { color: var(--on-solid); text-decoration: underline; }
++.fx { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 2px 8px; font-size: 12px; vertical-align: 1px; white-space: nowrap; } .end > .fx:first-child { margin-left: 0; }
++.pl.few > li.fxr { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; } .pl.few > li.fxr > .fx { flex: none; margin: 0; }
 +.pl.few { margin-top: 6px; color: var(--text-2); } .pl.few .dim { list-style: none; color: var(--text-3); }
 +.in > .pfs { max-width: none; } .pfs > summary { cursor: pointer; font: 600 13px/1.5 var(--sans); color: var(--good); } .pfs.un > summary { color: var(--text-3); } .pfs > .ok { display: grid; gap: 4px; margin-top: 4px; } .pfs + .ok { margin-top: 6px; }
 +.skipped { color: var(--text-2); font-size: 13px; }
@@ -20,28 +22,30 @@ index 1485c11..22b795a 100644
 +.lrow .ifc::before { content: ""; position: absolute; left: -18px; top: -5px; bottom: 0; width: 2px; margin-left: -1px; background: var(--clay); } .lrow:last-child .ifc::before { display: none; }
 +.lrow .ifc::after { content: ""; position: absolute; left: -17px; top: .75em; width: 11px; border-top: 1px solid var(--edge); }
 +@media (max-width: 640px) { .lrow .ifc, .lanes.one .lrow .ifc { max-width: calc(100% - 42px); margin-left: 42px; } }
++@media (hover: none) { .lrow .ifc > span { max-height: none; } } /* a touch screen: no pointer rests on the card, and a press already leads to the code */
  .ifc { display: block; width: 100%; text-align: left; border: 1px solid var(--edge); background: #16202a; padding: 8px 12px; font: 400 13px/1.45 var(--sans); color: var(--text-2); } .ifc > small { display: inline-block; background: var(--edge); color: var(--on-solid); font: 800 11px/1.5 var(--sans); padding: 0 6px; margin-right: 7px; } .ifc b { color: var(--text); } .ifc > span { display: block; margin-top: 2px; } .ifc.on { background: #23405c; }
  .ifs { display: grid; gap: 6px; align-content: center; } .h + .ifs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); } .h + .ifs .ifc { height: 100%; } .ifs.row { margin-top: 10px; } .ifs .ifc:hover { border-color: var(--text); }
  .ln-s { overflow-x: auto; }
-@@ -299,8 +313,8 @@ const L10N = {
+@@ -299,8 +316,8 @@ const L10N = {
      changedS: "바뀐 것",
      calm: "남은 지적, 확인하지 못한 것, 테스트가 없는 약속이 없습니다.",
      noTestH: n => `약속 ${n}개에 연결된 테스트가 없습니다.`,
 -    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않고 후속 작업으로 남깁니다.`,
 -    keptN: n => `후속 ${n}건`,
-+    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않습니다. 허브가 최종 보고서에 후속 작업으로 모읍니다. 지금 고치려면 허브에 수정을 요청하세요.`,
++    keptH: (n, can) => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않습니다. 허브가 최종 보고서에 후속 작업으로 모읍니다. ${can ? "지금 고치려면 그 지적의 ‘수정 요청’을 누르세요." : "지금 고치려면 허브에 수정을 요청하세요."}`,
 +    keptN: n => `미룬 지적 ${n}건`,
      seeReview: "‘리뷰와 위험’에서 보기",
      more: n => `나머지 ${n}개 보기`,
      exc: "예외",
-@@ -324,6 +338,16 @@ const L10N = {
+@@ -324,6 +341,17 @@ const L10N = {
      leadN: [n => `확인할 것 ${n}건`, n => `약속 ${n}개`, n => `${n}단계`, n => `${n}장`, n => `남은 지적 ${n}건`, n => `${n}건`],
      roundL: "회차",
      followL: "후속",
 +    heldL: "미룬 지적",
 +    docNoteL: "문서 오류",
 +    docNoteN: n => `문서 오류 ${n}건`,
-+    docNoteH: n => `리뷰어가 이 워크스루의 설명에서 정확하지 않다고 본 곳이 ${n}건 있습니다. 코드가 아니라 이 문서의 문장에 대한 지적이며, 고쳐지지 않았습니다.`,
++    docNoteH: (n, can) => `리뷰어가 이 워크스루의 설명에서 정확하지 않다고 본 곳이 ${n}건 있습니다. 코드가 아니라 이 문서의 문장에 대한 지적이며, 고쳐지지 않았습니다.${can ? " 바로잡으려면 그 지적의 ‘수정 요청’을 누르세요." : ""}`,
++    fixDraft: (what, page) => (page ? "워크스루의 이 설명을 바로잡아 주세요: " : "리뷰어가 남긴 이 지적을 지금 고쳐 주세요: ") + what,
 +    areasAt: "위험 영역",
 +    andMore: n => `외 ${n}건`,
 +    proofSum: (n, ok, tried) => !tried ? `테스트 ${n}건 · 망가뜨려 보지 않음` : ok === n ? `테스트 ${n}건 · 모두 망가뜨려 확인` : `테스트 ${n}건 · ${ok}건 망가뜨려 확인`,
@@ -51,19 +55,19 @@ index 1485c11..22b795a 100644
      noTestHd: "테스트가 없는 약속",
      noTestHs: n => `${n}개 · 테스트가 필요 없는 약속인지 확인해 주세요.`,
      scopeH: n => `이 PR이 맡지 않는 일${n ? ` ${n}건` : ""}과, 전체 작업에서 이 PR의 위치 보기`,
-@@ -453,9 +477,9 @@ const L10N = {
+@@ -453,9 +481,9 @@ const L10N = {
      changedS: "Changed",
      calm: "No open notes, nothing unverified, and every spec line has a test.",
      noTestH: n => n === 1 ? "1 promise has no linked test." : `${n} promises have no linked test.`,
 -    keptH: n => n === 1 ? "1 review note did not block. It is kept as a follow-up, not fixed in this PR." : `${n} review notes did not block. They are kept as follow-ups, not fixed in this PR.`,
-+    keptH: n => n === 1 ? "1 review note did not block. It is not fixed in this PR: the hub lists it in the final report as a follow-up. To have it fixed now, ask the hub for the change." : `${n} review notes did not block. They are not fixed in this PR: the hub lists them in the final report as follow-ups. To have one fixed now, ask the hub for the change.`,
++    keptH: (n, can) => (n === 1 ? "1 review note did not block. It is not fixed in this PR: the hub lists it in the final report as a follow-up. To have it fixed now, " : `${n} review notes did not block. They are not fixed in this PR: the hub lists them in the final report as follow-ups. To have one fixed now, `) + (can ? "press Request changes on it." : "ask the hub for the change."),
      seeReview: "See them under Review",
 -    keptN: n => `${n} kept for later`,
 +    keptN: n => `${n} set aside`,
      more: n => `Show ${n} more`,
      exc: "Edge case",
      excOut: "Other cases it handles",
-@@ -471,13 +495,24 @@ const L10N = {
+@@ -471,13 +499,25 @@ const L10N = {
      inCode: "See it in the code",
      left: (n, d) => `${n} ${n === 1 ? "finding" : "findings"} · ${d} handled`,
      whole: "The whole PR",
@@ -79,7 +83,8 @@ index 1485c11..22b795a 100644
 +    heldL: "Set aside",
 +    docNoteL: "Page note",
 +    docNoteN: n => `${n} about this page`,
-+    docNoteH: n => n === 1 ? "The reviewer found 1 place where this walkthrough's own text is not exact. It is about a sentence of this page, not the code, and it is not corrected." : `The reviewer found ${n} places where this walkthrough's own text is not exact. They are about sentences of this page, not the code, and they are not corrected.`,
++    docNoteH: (n, can) => (n === 1 ? "The reviewer found 1 place where this walkthrough's own text is not exact. It is about a sentence of this page, not the code, and it is not corrected." : `The reviewer found ${n} places where this walkthrough's own text is not exact. They are about sentences of this page, not the code, and they are not corrected.`) + (can ? (n === 1 ? " To have it corrected, press Request changes on it." : " To have one corrected, press Request changes on it.") : ""),
++    fixDraft: (what, page) => (page ? "Correct this in the walkthrough: " : "Fix this review note now: ") + what,
 +    areasAt: "Risk areas",
 +    andMore: n => `and ${n} more`,
 +    proofSum: (n, ok, tried) => !tried ? `${n} tests · never broken` : ok === n ? `${n} tests · all confirmed by a break` : `${n} tests · ${ok} confirmed by a break`,
@@ -89,7 +94,15 @@ index 1485c11..22b795a 100644
      noTestHd: "Promises without a test",
      noTestHs: n => `${n} · check whether ${n === 1 ? "it needs" : "they need"} one.`,
      scopeH: n => `Show what this PR leaves to others${n ? ` (${n})` : ""} and where it sits in the feature`,
-@@ -669,7 +704,7 @@ function targetAt(path, line) {
+@@ -550,6 +590,7 @@ const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="$
+ // ---- code: highlight.js colours it, the page draws the diff
+ let split = false, pick = null, DR = { of: null, by: {} };
+ const openFiles = new Set();
++let reveal = false; // a link has just opened a file: the fold that holds it opens once, and is the developer's again after that
+ try { split = localStorage.getItem("vera-diff") === "two"; } catch {}
+ const base = p => String(p ?? "").split("/").pop(), dir = p => String(p ?? "").split("/").slice(0, -1).join("/");
+ const KIND = { keyword: "k", built_in: "f", string: "s", number: "n", comment: "c", quote: "c", title: "f", name: "t", tag: "t", attr: "at", attribute: "at", property: "at", "selector-class": "t", "selector-tag": "t", "selector-id": "t", "selector-pseudo": "v", "selector-attr": "at", literal: "n", type: "t", variable: "v", "template-variable": "v", regexp: "v", symbol: "v", meta: "k", section: "k", bullet: "n", code: "s", link: "s" };
+@@ -669,7 +710,7 @@ function targetAt(path, line) {
    const label = path + ":" + line, flow = arr(D.flow).findIndex(f => f?.file === path && includesLine(f, line)), file = fileIndex(path);
    return flow >= 0 ? { flow, line, label } : file >= 0 ? { file, line, label } : { label, about: label };
  }
@@ -98,7 +111,7 @@ index 1485c11..22b795a 100644
    ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${esc(q.q)}</summary><p>${say(q.a)}</p></details></div>`)];
  const UI = { ask: '<path d="M4 4h16v12H10l-5 4v-4H4z"/>', change: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', open: '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>', copy: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>' };
  const ui = k => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[k]}</svg>`;
-@@ -696,7 +731,8 @@ function under(r, path) {
+@@ -696,7 +737,8 @@ function under(r, path) {
    return (pt >= 0 ? `<div class="cm"><b class="pn">${pt + 1}</b><span>${say(PTS[pt][1])}</span></div>` : "") + (wantsNote(r, path) ? noteBox(path, r.n) : "");
  }
  function codeHtml(R, path) {
@@ -108,14 +121,18 @@ index 1485c11..22b795a 100644
    let h = "";
    for (let x = 0; x < R.length;) {
      if (R[x].k === "hunk") { h += rowHtml(R[x++], path, "rt0"); continue; }
-@@ -768,15 +804,24 @@ function changeItem(c) {
+@@ -768,15 +810,30 @@ function changeItem(c) {
  }
  // What is not verified: a sentence, as an earlier template has it, or what, what can go wrong because of it, and who can check it.
  const unverItem = u => u && typeof u === "object" ? `<li>${say(u.what)}${u.risk ? `<span class="d">${T.riskL}${say(u.risk)}</span>` : ""}${u.check ? `<span class="d">${T.checkL}${say(u.check)}</span>` : ""}</li>` : `<li>${say(u)}</li>`;
 +// A kept note about the walkthrough's own file is no follow-up of the code: nobody corrects it after the merge, so it is told apart.
 +const docF = () => keptF().filter(onPage), laterF = () => keptF().filter(f => !onPage(f));
 +// The first few of what a row counts, by name, so that the row can be read where it stands.
-+const firstFew = (xs, f) => { const names = xs.map(f).filter(Boolean).slice(0, 3); return names.length ? `<ul class="pl few">${names.map(n => `<li>${n}</li>`).join("")}${xs.length > names.length ? `<li class="dim">${T.andMore(xs.length - names.length)}</li>` : ""}</ul>` : ""; };
++const firstFew = (xs, f) => { const names = xs.map(f).filter(Boolean).slice(0, 3); return names.length ? `<ul class="pl few">${names.map(n => `<li${n.endsWith("</button>") ? ' class="fxr"' : ""}>${n}</li>`).join("")}${xs.length > names.length ? `<li class="dim">${T.andMore(xs.length - names.length)}</li>` : ""}</ul>` : ""; };
++// A note that did not block can be taken up now. Its button opens the request with the note in it, for the developer to send or to change;
++// it stands where the dock has the button too. A note of an earlier commit names its place in the text, since its line may have moved.
++const fixNow = f => { if (!canAsk()) return ""; const at = f.file ? `${f.file}:${f.line}` : "", t = f.now && at ? targetAt(f.file, f.line) : at ? { label: at, about: at } : { label: id + " · " + T.whole }, words = claim(f.what);
++  return `<button class="fx" data-review="change" data-t="${esc(JSON.stringify(words ? { ...t, draft: T.fixDraft(words, onPage(f)) } : t))}">${ui("change")}${T.actions.change}</button>`; };
 +const areasOf = () => [...new Set(arr(D.risks).map(r => r && r.area).filter(a => typeof a === "string" || typeof a === "number").map(String).filter(a => a.trim()))];
  function secFirst() {
 -  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = untested(), ch = arr(D.changes);
@@ -123,6 +140,8 @@ index 1485c11..22b795a 100644
 +  // A row the heading does not count carries a sign in place of a number.
 +  const note = (mark, label, body) => `<li class="">${stub(mark, label)}<div class="in">${body}</div><span></span></li>`;
    const li = (cls, n, label, body) => n ? `<li class="${cls}">${stub(n, label)}<div class="in">${body}</div><span></span></li>` : "";
++  // A note with its button: the words in one piece, the button at the end of the line. A note without words is named nowhere: its button is in the review section.
++  const named = x => { const words = say(claim(x.what)), b = words && fixNow(x); return b ? `<span>${words}</span>${b}` : words; };
    const list = li(D.afterApproval ? "hot" : "no", ch.length, T.changedS, `<ul class="pl">${ch.map(changeItem).join("")}</ul>`)
      + li(open.some(f => f.level === "blocking") ? "hot" : "no", open.length, T.openF, more(open, f => `<li class="tt">${f.level === "blocking" ? `<span class="pill bad">${T.blocking}</span> ` : ""}${say(claim(f.what))} ${f.now ? seeCode(f.file, f.line) : ""}</li>`, 5, "pl"))
      + li("", unv.length, T.unver, more(unv, unverItem, 5, "pl"))
@@ -130,14 +149,14 @@ index 1485c11..22b795a 100644
 -    + li("", kept, T.followL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>`);
 -  return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${docsOnly() ? T.calmDocs : T.calm}</div>`;
 +    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>${firstFew(no, x => say(specTitle(x), x.id))}`)
-+    + (doc.length ? note("–", T.docNoteL, `<p>${T.docNoteH(doc.length)} <a href="#s5">${T.seeReview}</a></p>${firstFew(doc, x => say(claim(x.what)))}`) : "")
-+    + (kept ? note("→", T.heldL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>${firstFew(later, x => say(claim(x.what)))}`) : "");
++    + (doc.length ? note("–", T.docNoteL, `<p>${T.docNoteH(doc.length, canAsk())} <a href="#s5">${T.seeReview}</a></p>${firstFew(doc, named)}`) : "")
++    + (kept ? note("→", T.heldL, `<p>${T.keptH(kept, canAsk())} <a href="#s5">${T.seeReview}</a></p>${firstFew(later, named)}`) : "");
 +  const at = areas.length ? `<p class="areas"><b>${T.areasAt}</b>${areas.map(a => `<a class="pill watch" href="#risks">${esc(Object.hasOwn(T.areas, a) ? T.areas[a] : a)}</a>`).join("")}</p>` : "";
 +  return at + (list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${docsOnly() ? T.calmDocs : T.calm}</div>`);
  }
  // What was promised, and under each promise the tests that prove it.
  function secPromise() {
-@@ -786,7 +831,9 @@ function secPromise() {
+@@ -786,7 +843,9 @@ function secPromise() {
    // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
    const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
    const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd><dt>${T.redL}</dt><dd>${t.red ? say(t.red) : T.heldS}</dd><dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
@@ -148,15 +167,16 @@ index 1485c11..22b795a 100644
    const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
    const docs = docsOnly(), one = s => { const ts = specTests(s); return row(ts.length ? "yes" : docs || checked(s) ? "" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts, checked(s) ? say(s.check) : ""); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
    const keptSpec = docs ? [] : bare().filter(checked), rows = spec.filter(s => specTests(s).length).map(one).concat(others.length ? [row("yes", others.length, T.otherT, "", "", others)] : [], keptSpec.map(one)), none = bare().filter(s => docs || !checked(s)).map(one);
-@@ -862,24 +909,39 @@ function ruleRef(rule) {
+@@ -862,24 +921,40 @@ function ruleRef(rule) {
    if (at >= 0) return `<a class="mono" href="#4:${at}:0">${esc(rule)}</a>`;
    return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${esc(rule)}</a>` : say(rule);
  }
-+// The files a chapter explains come first, and with them a file that has an open note. More than three others stand behind one line, open while one of them is.
++// The files a chapter explains come first, and with them a file that has an open note. More than three others stand behind one line. A link
++// that leads to one of them opens the line (reveal); closed by the developer, it stays closed, also while a file in it is open.
 +function fileRows(files, told) {
 +  const rows = xs => `<ul class="rows">${xs.map(f => fileItem(f, told(f))).join("")}</ul>`, noted = f => openF().some(x => x.now && x.file === f.path), yes = files.filter(f => told(f) || noted(f)), no = files.filter(f => !told(f) && !noted(f));
 +  if (!files.some(told) || no.length <= 3) return rows(files);
-+  return `${rows(yes)}<details class="fold"${no.some(f => openFiles.has(f.path)) ? " open data-hold" : ""}><summary><span class="stub">+${no.length}</span><span class="in">${T.untoldFold(no.length)}</span></summary>${rows(no)}</details>`;
++  return `${rows(yes)}<details class="fold"${reveal && no.some(f => openFiles.has(f.path)) ? " open data-hold" : ""}><summary><span class="stub">+${no.length}</span><span class="in">${T.untoldFold(no.length)}</span></summary>${rows(no)}</details>`;
 +}
  function secGuide() {
    const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
@@ -174,7 +194,8 @@ index 1485c11..22b795a 100644
 -  const sign = f => ({ fixed: ["✓", T.fixed], again: ["→", T.againL(esc(f.next))], old: ["–", onPage(f) ? T.oldPage : T.oldSame], kept: ["→", T.followL] }[f.state] || ["!", f.level === "blocking" ? T.blocking : T.openL]);
 +  const sign = f => ({ fixed: ["✓", T.fixed], again: ["→", T.againL(esc(f.next))], old: ["–", onPage(f) ? T.oldPage : T.oldSame], kept: onPage(f) ? ["–", T.docNoteL] : ["→", T.heldL] }[f.state] || ["!", f.level === "blocking" ? T.blocking : T.openL]);
    const why = f => f.state === "again" ? T.againS(esc(f.next)) : f.state === "old" ? onPage(f) ? T.oldPageS : T.oldSameS : "";
-   const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
+-  const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
++  const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}${f.state === "kept" ? fixNow(f) : ""}</div></li>`;
    const round = r => r.findings.length ? `<ul class="rows">${r.findings.map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
    return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
 -${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
@@ -193,7 +214,7 @@ index 1485c11..22b795a 100644
  function citation(ref) {
    const m = /^(.+):(\d+)$/.exec(String(ref)), file = m ? fileIndex(m[1]) : -1, flow = m ? arr(D.flow).findIndex(f => f?.file === m[1] && includesLine(f, Number(m[2]))) : -1;
    return file >= 0 || flow >= 0 ? `<a class="mono" href="#${file >= 0 ? "4:" + file : "3:" + flow}:${m[2]}">${esc(base(m[1]))}:${m[2]}</a>` : `<span class="mono dim" title="${esc(ref)}">${esc(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
-@@ -899,8 +961,9 @@ const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9
+@@ -899,12 +974,14 @@ const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9
  // One entry the page cannot read costs its section, not the page.
  function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.error(e); return `<div class="warn">${T.badPart(T.steps[k])}</div>`; } }
  // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
@@ -204,7 +225,21 @@ index 1485c11..22b795a 100644
  const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
  function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
    const el = document.getElementById("b" + n); if (!el) return;
-@@ -1037,7 +1100,7 @@ async function act(b, a, target) {
+   draw(el, section(n - 1));
++  if (n === 4) reveal = false;
+   peek();
+ }
+ 
+@@ -1019,7 +1096,7 @@ function updateDock() {
+ }
+ async function act(b, a, target) {
+     if (!inbox && a !== "copy") return;
+-    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, ...to } = target, label = to.label;
++    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, draft, ...to } = target, label = to.label; // draft: the words the form opens with
+     if (a === "open" || a === "copy") {
+       b.disabled = true;
+       try {
+@@ -1037,7 +1114,7 @@ async function act(b, a, target) {
      if (shutT) clearTimeout(shutT);
      shutT = 0; composer.classList?.remove("out");
      composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
@@ -213,7 +248,32 @@ index 1485c11..22b795a 100644
        '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
      composer.className = plain ? "plain" : "look-a";
      composer.querySelector("[data-x]").onclick = () => shut();
-@@ -1168,7 +1231,7 @@ function toCode(path) {
+@@ -1076,6 +1153,7 @@ async function act(b, a, target) {
+       finally { sending = false; }
+     };
+     composer.showModal();
++    if (draft && composer.querySelector("textarea")) composer.querySelector("textarea").value = String(draft).slice(0, 2000);
+     composer.querySelector("textarea")?.focus();
+ }
+ const PLANE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg>', KEY = /Mac|iP/.test(navigator.platform || "") ? "⌘ ↵" : "Ctrl ↵";
+@@ -1129,6 +1207,7 @@ ${facts(i, rounds)}
+ <div class="act">${banner()}<div id="slot"></div></div></div></header>
+ <div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}<i class="ind"></i></nav>${prChip(i, true)}</div></div>
+ ${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}`);
++  reveal = false;
+   updateDock(); peek(); boot();
+ }
+ function peek() { const t = app.querySelector?.(".ticket"), m = document.getElementById("mini"); if (t && m) m.classList.toggle("on", t.getBoundingClientRect().bottom < 0);
+@@ -1154,7 +1233,7 @@ let navigate = true;
+ function showCode(path, from, to, pickLine) {
+   lit = { path, from, to };
+   const c = chapterOf(path, from);
+-  if (c >= 0) cur = c; else openFiles.add(path);
++  if (c >= 0) cur = c; else { openFiles.add(path); reveal = true; }
+   pick = pickLine ? { key: path, line: pickLine } : null;
+ }
+ function toCode(path) {
+@@ -1168,15 +1247,15 @@ function toCode(path) {
  // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
  const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
  function navigateToStep() {
@@ -222,7 +282,8 @@ index 1485c11..22b795a 100644
    navigate = !D;
    let path = "";
    if (m?.[2] && n === 3 && arr(D?.flow)[k]) { const f = D.flow[k]; at = { k }; path = f.file; showCode(path, line || f.line, line || f.line, line); }
-@@ -1176,7 +1239,7 @@ function navigateToStep() {
+-  if (m?.[2] && n === 4 && arr(D?.files)[k]) { path = D.files[k].path; if (line) showCode(path, line, line, line); else openFiles.add(path); }
++  if (m?.[2] && n === 4 && arr(D?.files)[k]) { path = D.files[k].path; if (line) showCode(path, line, line, line); else { openFiles.add(path); reveal = true; } }
    render();
    if (!app.querySelector || !sec) return;
    if (path && line) return toCode(path);
@@ -231,3 +292,12 @@ index 1485c11..22b795a 100644
  }
  function clicked(e) {
    if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
+@@ -1199,7 +1278,7 @@ function clicked(e) {
+     showCode(f.file, from, from + n - 1); repaint(3); repaint(4); toCode(f.file);
+   }
+   else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
+-  else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) openFiles.add(D.files[0].path); repaint(4); focus("[data-split]"); }
++  else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) { openFiles.add(D.files[0].path); reveal = true; } repaint(4); focus("[data-split]"); }
+   else if (d.line) { const line = Number(d.line); pick = pick && pick.key === d.path && pick.line === line ? null : { key: d.path, line }; const box = b.closest(".ch, .fi"); repaint(4); (box?.id ? document.getElementById(box.id) : [...app.querySelectorAll(".fi")].find(x => x.dataset.file === box?.dataset.file))?.querySelector(`[data-line="${line}"]`)?.focus({ preventScroll: true }); }
+ }
+ // The hub adds to `review` and `qa` after walkcheck ran: an entry that is no record is left out.

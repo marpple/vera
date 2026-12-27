@@ -38,7 +38,8 @@ const ON_PAGE = "(hub)/walkthroughs/S9-w1.js";
 const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
 
 // The page in a window that holds what it writes: its sections, its dock and the form of an answer. chapters: the ones read before.
-async function open(data, { lang = "en", page = PAGE, chapters = [] } = {}) {
+// level: the autonomy level the sync answers with, or null where no sync runs and the page has no dock.
+async function open(data, { lang = "en", page = PAGE, chapters = [], level = "low" } = {}) {
   const on = {}, win = {}, sent = [], scrolled = [], listen = (type, fn) => (on[type] ||= []).push(fn), kept = { "vera-read-/hub/walkthrough.html#S9-w1": JSON.stringify(chapters) };
   const has = (html, q) => {
     const m = /^(?:\[([\w-]+)(?:=(\w+))?\]|#(\w+)|\.(\w+)|(\w+))$/.exec(q);
@@ -53,14 +54,14 @@ async function open(data, { lang = "en", page = PAGE, chapters = [] } = {}) {
   app.querySelector = () => null;
   const item = { id: "S9", title: "Sum", status: "walk", phases: 4, base: "main", walkthrough: "S9-w1", reviewedDiff: "aa", head: "abc1234", pr: 7 };
   const files = { "state.js": ["HUB_STATE", { v: 2, title: "F", repo: "o/r", lang, autonomy: "low", lanes: [{ name: "L", countsAsPr: true, items: [item] }], workers: [], decisions: [], log: [] }],
-    "walkthroughs/S9-w1.js": ["HUB_WALK", data], "walkthroughs/S9-w1.diff.js": ["HUB_DIFF", DIFF], "live.js": ["HUB_LIVE", { walk: { port: 1, token: "t" }, answers: [], prs: {} }] };
+    "walkthroughs/S9-w1.js": ["HUB_WALK", data], "walkthroughs/S9-w1.diff.js": ["HUB_DIFF", DIFF], "live.js": ["HUB_LIVE", { ...(level ? { walk: { port: 1, token: "t" } } : {}), answers: [], prs: {} }] };
   const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: listen,
     getElementById: k => ({ app, reviewDock: dock, composer })[k] || (/^((s|b|ch)\d+|risks)$/.test(k) ? secs[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView() { scrolled.push(k); } } : null),
     head: { appendChild(s) { const [name, v] = files[s.src.split("?")[0]] || []; queueMicrotask(() => { if (!v) return s.onerror?.(); ctx[name] = structuredClone(v); s.onload(); }); } } };
   const fetch = async (url, o) => {
     const b = JSON.parse(o.body), what = b.action || b.kind;
     if (what !== "read") sent.push(b);
-    return { ok: true, status: what !== "read" && url.endsWith("/answer") ? 201 : 200, json: async () => what === "read" ? { mail: [], ready: true, canOpen: true, level: "low" } : {} };
+    return { ok: true, status: what !== "read" && url.endsWith("/answer") ? 201 : 200, json: async () => what === "read" ? { mail: [], ready: true, canOpen: true, level } : {} };
   };
   const ctx = { console: { ...console, error() {} }, performance, fetch, AbortSignal, URLSearchParams, queueMicrotask, CSS: { escape: x => x }, navigator: { platform: "" }, location: { search: "?w=S9-w1", pathname: "/hub/walkthrough.html", hash: "" },
     localStorage: { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = String(v); } }, addEventListener: (type, fn) => { win[type] = fn; }, setInterval() {}, setTimeout: () => 0, clearTimeout() {}, matchMedia: () => ({ matches: true }), document, close() {} };
@@ -69,7 +70,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [] } = {}) {
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
   const press = async dataset => { for (const fn of on.click || []) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button" ? { dataset, closest: () => null } : null } }); await settle(); };
-  return { html: app.innerHTML, ctx, sent, composer, press, scrolled, section: n => secs["b" + n].innerHTML,
+  return { html: app.innerHTML, now: () => app.innerHTML, ctx, sent, composer, press, scrolled, section: n => secs["b" + n].innerHTML,
     go: async hash => { scrolled.length = 0; ctx.location.hash = hash; win.hashchange(); await settle(); },
     // One of the dock's buttons, and the form it opens.
     ask: async action => { await press({ review: action }); assert.strictEqual(composer.open, true, "the form opened"); return composer.innerHTML; },
@@ -118,9 +119,10 @@ const SET_ASIDE = {
   ko: { kept: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않습니다. 허브가 최종 보고서에 후속 작업으로 모읍니다. 지금 고치려면 허브에 수정을 요청하세요.`, label: "미룬 지적", more: "외 1건", round: "지적 4건 · 처리 0건 · 미룬 지적 4건" } };
 for (const lang of ["en", "ko"]) test(`${lang}: the notes that did not block stand in a row the heading does not count, which names them, says where they go and how to have one fixed now`, async () => {
   const S = SET_ASIDE[lang], whats = ["Name the export", "Name the constant", "Drop the comment", "Sort the keys"];
-  const html = (await open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: whats.map(w => note(w)) }]; }), { lang })).html, first = sectionOf(html, 1), review = sectionOf(html, 5);
+  // Without a sync the page has no dock, and the row stands as text. With one, each note has its button: the case after the next two.
+  const html = (await open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: whats.map(w => note(w)) }]; }), { lang, level: null })).html, first = sectionOf(html, 1), review = sectionOf(html, 5);
   assert.match(first, new RegExp(`<li class=""><span class="stub">→<small>${S.label}</small></span><div class="in"><p>${S.kept(4).replace(/[.]/g, "\\.")} <a href="#s5">[^<]+</a></p><ul class="pl few"><li>Name the export</li><li>Name the constant</li><li>Drop the comment</li><li class="dim">${S.more}</li></ul></div>`), "a sign in place of a number: the heading counts what is to check");
-  assert.doesNotMatch(S.kept(4), /Request changes|‘수정 요청’/, "it names no button: the dock has none at the high level, on an earlier round and without the sync");
+  assert.doesNotMatch(first, /Request changes|‘수정 요청’|class="fx"/, "it names no button where the page has none");
   assert.doesNotMatch(leadOf(html, 1), /<small>/, "nothing to check is counted for them");
   assert.doesNotMatch(first, /<li class="(hot|no)">/, "and none stands as open work");
   assert.equal(count(review, `<li class=""><span class="stub">→<small>${S.label}</small></span>`), 4, "the review lists each under the same word");
@@ -129,7 +131,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: the notes that did not block sta
   assert.ok(!guide.includes(lang === "en" ? "Open notes" : "열린 지적"), "no file's row counts one of them as open");
   assert.equal(count(guide, `<div class="nt1"><span class="pill ">${S.label}</span>`), 4, "and beside its line of code each says the same word, on a quiet ground");
   // A note without words is not named: no empty line stands for it.
-  const wordless = sectionOf((await open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [note("Name the export"), { level: "non-blocking", file: "app.js", line: 2 }] }]; }), { lang })).html, 1);
+  const wordless = sectionOf((await open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [note("Name the export"), { level: "non-blocking", file: "app.js", line: 2 }] }]; }), { lang, level: null })).html, 1);
   assert.match(wordless, /<ul class="pl few"><li>Name the export<\/li><li class="dim">[^<]+<\/li><\/ul>/);
   // The worker's own list of what comes next keeps its word: the two are different things.
   const follow = sectionOf((await open(walk(d => { d.followups = ["Rename the file"]; }), { lang })).html, 5);
@@ -137,7 +139,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: the notes that did not block sta
 });
 
 test("one note that did not block is told in the singular, a note that blocks stays what the page opens with, and one fixed at the developer's request is handled", async () => {
-  const open1 = await open(walk(d => { d.review = [{ round: 1, verdict: "CHANGES", head: "abc1234", findings: [{ level: "blocking", file: "app.js", line: 1, what: "One short" }, note("Name the export")] }]; }));
+  const open1 = await open(walk(d => { d.review = [{ round: 1, verdict: "CHANGES", head: "abc1234", findings: [{ level: "blocking", file: "app.js", line: 1, what: "One short" }, note("Name the export")] }]; }), { level: null });
   const first = sectionOf(open1.html, 1);
   assert.match(leadOf(open1.html, 1), /<small>1 to check<\/small>/);
   assert.match(first, /<li class="hot"><span class="stub">1<small>Open notes<\/small><\/span>.*<span class="pill bad">Must fix<\/span> One short/s);
@@ -152,7 +154,7 @@ const ABOUT = {
   en: { label: "Page note", one: "The reviewer found 1 place where this walkthrough's own text is not exact. It is about a sentence of this page, not the code, and it is not corrected.", two: "The reviewer found 2 places where this walkthrough's own text is not exact. They are about sentences of this page, not the code, and they are not corrected.", kept: "2 review notes did not block.", round: "3 findings · 0 handled · 2 set aside · 1 about this page" },
   ko: { label: "문서 오류", one: "리뷰어가 이 워크스루의 설명에서 정확하지 않다고 본 곳이 1건 있습니다. 코드가 아니라 이 문서의 문장에 대한 지적이며, 고쳐지지 않았습니다.", two: "리뷰어가 이 워크스루의 설명에서 정확하지 않다고 본 곳이 2건 있습니다. 코드가 아니라 이 문서의 문장에 대한 지적이며, 고쳐지지 않았습니다.", kept: "병합을 막지 않는 리뷰 지적 2건은", round: "지적 3건 · 처리 0건 · 미룬 지적 2건 · 문서 오류 1건" } };
 for (const lang of ["en", "ko"]) test(`${lang}: a note that did not block and is about the walkthrough's own text is a note about the page, not one set aside`, async () => {
-  const S = ABOUT[lang], of = findings => open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings }]; }), { lang });
+  const S = ABOUT[lang], of = findings => open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings }]; }), { lang, level: null });
   const html = (await of([note("Name the export"), note("The note stands one line early", ON_PAGE), note("Drop the comment")])).html, first = sectionOf(html, 1), review = sectionOf(html, 5);
   assert.match(first, new RegExp(`<li class=""><span class="stub">–<small>${S.label}</small></span><div class="in"><p>${S.one.replace(/[.]/g, "\\.")} <a href="#s5">[^<]+</a></p><ul class="pl few"><li>The note stands one line early</li></ul></div>`));
   assert.ok(first.includes(S.kept), "the two on the code are the ones set aside");
@@ -163,6 +165,48 @@ for (const lang of ["en", "ko"]) test(`${lang}: a note that did not block and is
   assert.ok(review.includes(`<small>${S.round}</small>`), "and its round counts it apart");
   assert.ok(sectionOf((await of([note("First", ON_PAGE), note("Second", "/tmp/hub/walkthroughs/S9-w1.js")])).html, 1).includes(S.two), "the plural");
   assert.ok(!sectionOf((await of([note("Name the export")])).html, 1).includes(S.label), "no row without one");
+});
+
+// The request a button holds, as the page hands it to the form.
+const requests = html => [...html.matchAll(/<button class="fx" data-review="change" data-t="([^"]*)">/g)].map(m => JSON.parse(m[1].replace(/&(amp|lt|gt|quot);/g, (_, c) => ({ amp: "&", lt: "<", gt: ">", quot: '"' }[c]))));
+const FIX = {
+  en: { press: "To have one fixed now, press Request changes on it.", hub: "ask the hub for the change.", corrected: " To have it corrected, press Request changes on it.", label: "Request changes", note: "Fix this review note now: ", page: "Correct this in the walkthrough: " },
+  ko: { press: "지금 고치려면 그 지적의 ‘수정 요청’을 누르세요.", hub: "허브에 수정을 요청하세요.", corrected: " 바로잡으려면 그 지적의 ‘수정 요청’을 누르세요.", label: "수정 요청", note: "리뷰어가 남긴 이 지적을 지금 고쳐 주세요: ", page: "워크스루의 이 설명을 바로잡아 주세요: " } };
+for (const lang of ["en", "ko"]) test(`${lang}: where the dock takes a request, each note that did not block has the button for it, and the request opens with the note in it`, async () => {
+  const S = FIX[lang], whats = ["Name the export", "Name the constant", "Drop the comment", "Sort the keys"], EARLY = "The note stands one line early";
+  const round = d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [...whats.map(w => note(w)), note(EARLY, ON_PAGE), { level: "non-blocking", file: "app.js", line: 2 }] }]; };
+  const page = await open(walk(round), { lang }), first = sectionOf(page.html, 1), review = sectionOf(page.html, 5);
+  assert.ok(first.includes(S.press) && !first.includes(S.hub), "the sentence names the button the row has");
+  assert.ok(first.includes(S.corrected), "and so does the row of the page's own notes");
+  assert.deepEqual(requests(first).map(r => r.draft), [S.page + EARLY, ...whats.slice(0, 3).map(w => S.note + w)], "on each note the rows name");
+  assert.equal(count(first, `</svg>${S.label}</button>`), 4, "under the dock's own word");
+  assert.deepEqual(requests(review).map(r => r.draft), [...whats.map(w => S.note + w), S.page + EARLY, undefined], "the review has it on every one: the fourth, and the one without words, which opens an empty request");
+  assert.equal(count(sectionOf(page.html, 4), 'class="fx"'), 0, "beside a line of code the tools of that line already ask");
+  // The request goes where a request about that line goes, written out for the developer to send or to change.
+  const [, about] = requests(first), { draft, ...target } = about, byLine = JSON.parse(sectionOf(page.html, 4).match(/<button data-review="change" data-t="([^"]*)">/)[1].replaceAll("&quot;", '"'));
+  assert.deepEqual(target, byLine, "the same place as the button beside the line");
+  await page.press({ review: "change", t: JSON.stringify(about) });
+  assert.equal(page.composer.open, true);
+  assert.equal(page.composer.querySelector("textarea").value, S.note + "Name the export");
+  await page.send();
+  assert.deepEqual(page.sent, [{ token: "t", action: "change", round: "S9-w1", head: "abc1234", diff: "aa", level: "low", ...target, text: S.note + "Name the export" }], "the words of the form, and no field the sync does not know");
+  // A note on the walkthrough's own file has no line of the diff: its place goes in the text.
+  const [onPage] = requests(first);
+  assert.deepEqual(onPage, { label: ON_PAGE + ":1", about: ON_PAGE + ":1", draft: S.page + EARLY });
+  await page.press({ review: "change", t: JSON.stringify(onPage) });
+  await page.send();
+  assert.deepEqual(page.sent[1], { token: "t", action: "change", round: "S9-w1", head: "abc1234", diff: "aa", level: "low", label: ON_PAGE + ":1", text: ON_PAGE + ":1\n" + S.page + EARLY });
+  // So has a note of an earlier commit, whose line may have moved since.
+  const old = await open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "def5678", findings: [note("Name the export")] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [] }]; }), { lang });
+  assert.deepEqual(requests(sectionOf(old.html, 1)), [{ label: "app.js:1", about: "app.js:1", draft: S.note + "Name the export" }]);
+  // Only a note that is set aside has it: one that blocks is open work the hub takes up anyway, and one that is fixed is done.
+  assert.equal(requests((await open(walk(d => { d.review = [{ round: 1, verdict: "CHANGES", head: "abc1234", findings: [{ level: "blocking", file: "app.js", line: 1, what: "One short" }, { ...note("Name the export"), fix: "Named it" }] }]; }), { lang })).html).length, 0);
+  // The button is there where the dock's is: at medium too, and neither at high nor without a sync.
+  assert.equal(requests((await open(walk(round), { lang, level: "medium" })).html).length, 10);
+  for (const level of ["high", null]) {
+    const quiet = (await open(walk(round), { lang, level })).html;
+    assert.ok(!quiet.includes('class="fx"') && sectionOf(quiet, 1).includes(S.hub) && !sectionOf(quiet, 1).includes(S.corrected), String(level));
+  }
 });
 
 test("the heading of the first section counts what the numbers on its rows add up to", async () => {
@@ -214,12 +258,23 @@ test("the guide's code has one column of line numbers, and the whole diff of a f
   assert.ok(!/\.cd\.ex [^{]*\.add/.test(CSS), "an added line keeps its colour there");
 });
 
-test("more than three files that no chapter explains stand behind one line, which is open while one of them is", async () => {
+test("more than three files that no chapter explains stand behind one line, which a link into it opens and which stays as the developer leaves it", async () => {
   const untold = n => ["a", "b", "c", "d"].slice(0, n).map(x => ({ path: `notes/${x}.md`, added: 1, removed: 0, role: "a note" }));
   const page = await open(walk(d => { d.files.push(...untold(4)); })), guide = sectionOf(page.html, 4);
   assert.match(guide, /<ul class="rows"><li class="fi[^>]*data-file="app\.js".*?<\/ul><details class="fold"><summary><span class="stub">\+4<\/span><span class="in">Show 4 more files the guide does not explain<\/span><\/summary><ul class="rows"><li class="fi[^>]*data-file="notes\/a\.md"/s, "the file a chapter explains first");
-  await page.press({ f: "notes/b.md" });
-  assert.ok(page.section(4).includes('<details class="fold" open data-hold><summary><span class="stub">+4</span>'), "a file in it is open");
+  // A link to a file in it opens it. A file the developer opens there, or closes it over, does not: the line is theirs.
+  await page.go("#4:2:0");
+  assert.ok(sectionOf(page.now(), 4).includes('<details class="fold" open data-hold><summary><span class="stub">+4</span>'), "the link's file is in sight");
+  await page.press({ f: "notes/a.md" });
+  assert.ok(page.section(4).includes('<details class="fold"><summary><span class="stub">+4</span>') && page.section(4).includes('data-f="notes/b.md" aria-expanded="true"'), "drawn again with two files open in it, it is as the developer has it");
+  await page.go("#4:3:1");
+  assert.ok(sectionOf(page.now(), 4).includes('<details class="fold" open data-hold>'), "and a link to a line of one opens it again");
+  // A step of the flow whose file no chapter explains leads into the line too, and that once.
+  const stepped = await open(walk(d => { d.files.push(...untold(4)); d.flow.push({ title: "notes it", file: "notes/c.md", line: 1, code: "c", node: "app" }); }));
+  await stepped.press({ k: "1" });
+  assert.ok(stepped.section(4).includes('<details class="fold" open data-hold>'), "the step's file is in sight");
+  await stepped.press({ f: "notes/a.md" });
+  assert.ok(stepped.section(4).includes('<details class="fold"><summary>'), "at the next click the line is the developer's again");
   assert.ok(!sectionOf((await open(walk(d => { d.files.push(...untold(3)); }))).html, 4).includes('class="fold"'), "three are few enough to stand");
   assert.ok(!sectionOf((await open(walk(d => { d.files.push(...untold(4)); delete d.guide; delete d.flow[0].code; }))).html, 4).includes('class="fold"'), "with no chapter there is nothing to put first");
   assert.ok(sectionOf((await open(walk(d => { d.files.push(...untold(4)); }), { lang: "ko" })).html, 4).includes('<span class="in">해설에 나오지 않은 파일 4개 더 보기</span>'));
@@ -228,12 +283,12 @@ test("more than three files that no chapter explains stand behind one line, whic
   assert.match(noted, /data-file="notes\/e\.md".*?<span class="pill watch">Open notes 1<\/span>.*?<details class="fold"><summary><span class="stub">\+4<\/span><span class="in">Show 4 more files/s, "before the line, with its count; the line says more, since the heading counts five");
   const bare = sectionOf((await open(walk(d => { d.files.push(...untold(4), { path: "notes/e.md", added: 1, removed: 0, role: "a note" }); delete d.guide; delete d.flow[0].code; d.review = [{ round: 1, verdict: "CHANGES", head: "abc1234", findings: [{ level: "blocking", file: "notes/e.md", line: 1, what: "A wrong date" }] }]; }))).html, 4);
   assert.ok(bare.includes("Open notes 1") && !bare.includes('class="fold"'), "a note makes no chapter: without one, every file stands");
-  // Drawn again, a fold is as the developer left it, but the one that holds the open file is open.
+  // Drawn again, a fold is as the developer left it, but the one a link has just led into is open.
   const fold = (open, hold) => ({ open, dataset: hold ? { hold: "" } : {}, closest: () => null, querySelector: () => ({ textContent: "Show the 4 files" }) });
   for (const [hold, shown] of [[true, true], [false, false]]) {
     const before = [fold(false)], after = [fold(true, hold)]; let now = before;
     page.ctx.draw({ querySelectorAll: () => now, set innerHTML(v) { now = after; } }, "");
-    assert.equal(after[0].open, shown, hold ? "it holds what the page shows" : "it was closed, and stays so");
+    assert.equal(after[0].open, shown, hold ? "it holds what the link leads to" : "it was closed, and stays so");
   }
 });
 
@@ -245,6 +300,7 @@ test("an edge case in the lanes is the card Stable draws, shown as one line besi
   assert.match(rule(".lrow .ifc"), /border: 0; background: none;/, "no box");
   assert.equal(rule(".lrow .ifc.on").trim(), "background: none;", "chosen, it loses the box's colour and keeps its place: a narrow page moves the card with a rule this one must not outweigh");
   assert.ok(CSS.includes("@media (max-width: 640px) { .lrow .ifc, .lanes.one .lrow .ifc { max-width: calc(100% - 42px); margin-left: 42px; } }"), "beside the one line of a narrow page");
+  assert.ok(CSS.includes("@media (hover: none) { .lrow .ifc > span { max-height: none; } }"), "where no pointer can rest on a card, as on a touch screen, its steps are in sight");
   assert.match(rule(".lrow .ifc > span"), /max-height: 0; overflow: hidden;/, "its steps are closed, and still part of what the button says");
   assert.match(rule(".lrow .ifc:is(:focus-visible, .on) > span"), /max-height: none/, "open once it is chosen or has the focus");
   assert.match(rule(".lrow .ifc:hover:not(:focus-visible, .on) > span"), /transition: max-height \.15s \.3s/, "and under a pointer that stays: one that passes moves nothing");
@@ -289,6 +345,6 @@ test("the experiment is the preview's alone: one patch of the walkthrough page, 
   const patch = read("tools/canary/walk-focus.patch");
   assert.deepEqual([...patch.matchAll(/^diff --git a\/(\S+)/gm)].map(m => m[1]), ["skills/hub/templates/walkthrough.html"]);
   assert.ok(JSON.parse(read("tools/canary/profile.json")).features.includes("walk-focus"));
-  for (const part of ["walk-focus", "docNoteH", 'class="skipped"', 'class="areas"', 'class="pfs', "data-hold", 'id="risks"']) assert.ok(PAGE.includes(part) && !STABLE.includes(part), part);
+  for (const part of ["walk-focus", "docNoteH", 'class="skipped"', 'class="areas"', 'class="pfs', "data-hold", 'id="risks"', 'class="fx"', "fixDraft", "(hover: none)"]) assert.ok(PAGE.includes(part) && !STABLE.includes(part), part);
   assert.ok(read("canary/README.md").includes("`walk-focus`"), "the preview's guide says what it tries");
 });
