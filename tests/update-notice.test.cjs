@@ -97,7 +97,7 @@ for (const [channel, skill] of CHANNELS) {
       if (name !== "offer") { await p.press("go"); assert.deepStrictEqual(p.posts, [], `${lang}: a press sends nothing in ${name}`); }
     }
     // The hub's own second launch, after a shell that died: the note says why there is one more tab.
-    for (const [lang, again] of [["en", /The first launch never started: its shell ended at once\. The hub launched one more session, which is taking the hub over\./], ["ko", /첫 실행은 셸이 바로 끝나 시작되지 못했습니다\. 허브가 한 번 더 실행했고, 새 세션이 허브를 이어받는 중입니다\./]]) {
+    for (const [lang, again] of [["en", /The first launch never became a session: it ended at once\. The hub launched one more session, which is taking the hub over\./], ["ko", /첫 실행은 시작하자마자 끝나 세션이 되지 못했습니다\. 허브가 한 번 더 실행했고, 새 세션이 허브를 이어받는 중입니다\./]]) {
       for (const relaunched of [1, undefined, 0, "1"]) {
         const p = await page(lang, { version: V, installedAt: AGO(30000), relaunched }, { live: ANSWER });
         await p.press("open");
