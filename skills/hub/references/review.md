@@ -69,7 +69,7 @@ Read `git -C <path> diff origin/<base>...HEAD`, the changed files in that worktr
 <After the developer's approval: The developer approved walkthrough round <k>. Since then: <the new round's `changes`>.>
 Follow <this skill's folder>/references/reviewer.md: it holds the six checks, in order, and the form of your answer. If you cannot read that file, answer only `CANNOT READ reviewer.md` and stop.
 Write your answer, in that form, to <hub>/reviews/<id>-r<n>.md, then answer with one line: `VERDICT: <PASS|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of that file. If you cannot write that file, answer with the whole answer instead.
-Write the three parts of each finding in <the PR language: SKILL.md, "Language">; the verdict line and the tags stay in English, exactly as the form writes them.
+Write the three parts of each finding in <the PR language: SKILL.md, "Language">, all in one register (in Korean the formal polite style, unless the repo's convention says otherwise) and with one word for each thing; the verdict line and the tags stay in English, exactly as the form writes them.
 ```
 
 A reviewer that answers with the whole answer could not write the file (a sandbox that keeps its writes in its own worktree, a permission it lacks): step 1 below saves it. A reviewer that answers `CANNOT READ reviewer.md` could not open this skill's folder: start the round again with the whole text of [reviewer.md](reviewer.md) in place of the line that names it, do the same for the rest of this run, and log it.

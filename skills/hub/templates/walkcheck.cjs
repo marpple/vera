@@ -60,6 +60,16 @@ if (D.kind !== "docs" && !spec.length) problems.push("missing field: purpose.spe
 // Lists of records only the page reads: their entries must be objects too.
 for (const k of ["design", "data", "injections", "risks", "qa"]) objs(D[k], k);
 objs(purpose.notHere, "purpose.notHere");
+// What is not verified: a sentence, as a round of an earlier template has it, or { what, risk, check }.
+const said = x => typeof x === "string" && !!x.trim();
+if (D.unverified !== undefined && !Array.isArray(D.unverified)) problems.push("unverified: not a list");
+arr(D.unverified).forEach((u, i) => {
+  if (said(u)) return;
+  if (!isObj(u) || !said(u.what)) return problems.push(`unverified[${i}]: write { what, risk, check }: what is not verified, what can go wrong because of it, and who can check it, when and how`);
+  for (const k of ["risk", "check"]) if (u[k] !== undefined && !said(u[k])) problems.push(`unverified[${i}].${k}: not a sentence: write one, or leave ${k} out`);
+});
+// A spec line no test can prove says how it was kept.
+for (const s of spec) if (s.check !== undefined && !said(s.check)) problems.push(`purpose.spec ${s.id}: check is not a sentence: say how the line was kept, or leave check out`);
 objs(D.review, "review").forEach(r => objs(r.findings, `review[${arr(D.review).indexOf(r)}].findings`));
 
 // 3. The worktree is clean and at the walkthrough's head.
@@ -182,16 +192,48 @@ const PAIR = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?:\/[A-Z]{1,2}\d{1,3})+(?![\w\/-]|
 const CODE = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-]|\.\w)/g;
 const pick = (xs, ...ks) => arr(xs).filter(isObj).flatMap(x => ks.map(k => x[k]));
 const prose = {
-  title: [D.title], purpose: [purpose.why, purpose.after, ...pick(spec, "title", "text"), ...pick(purpose.notHere, "what")], changes: pick(D.changes, "what", "why"),
+  title: [D.title], purpose: [purpose.why, purpose.after, ...pick(spec, "title", "text", "check"), ...pick(purpose.notHere, "what")], changes: pick(D.changes, "what", "why"),
   map: [...pick(map.nodes, "label"), ...pick(map.links, "label")], flow: pick(D.flow, "title", "note"), edges: [...pick(D.edges, "name"), ...arr(D.edges).filter(isObj).flatMap(e => pick(e.steps, "title"))],
   guide: [...pick(guide, "title", "text"), ...guide.flatMap(c => arr(c.parts).filter(isObj).flatMap(p => pick(p.notes, "text")))],
   design: pick(D.design, "decision", "why", "rejected"), data: pick(D.data, "stores", "safe"), tests: pick(D.tests, "asserts"), injections: pick(D.injections, "broke"),
-  risks: pick(D.risks, "guard"), unverified: arr(D.unverified), followups: arr(D.followups), files: pick(D.files, "role"), terms: Object.values(terms).filter(isObj).flatMap(t => [t.name, t.means]),
+  risks: pick(D.risks, "guard"), unverified: [...arr(D.unverified), ...pick(D.unverified, "what", "risk", "check")], followups: arr(D.followups), files: pick(D.files, "role"), terms: Object.values(terms).filter(isObj).flatMap(t => [t.name, t.means]),
 };
 const unexplained = new Map();
 for (const [where, texts] of Object.entries(prose)) for (const t of texts) if (typeof t === "string")
   for (const [w] of t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(CODE)) if (!known.has(w) && !Object.hasOwn(terms, w)) unexplained.set(w, (unexplained.get(w) || new Set()).add(where));
 for (const [w, at] of unexplained) problems.push(`terms: ${w} (in ${[...at].join(", ")}) is not explained: add terms["${w}"] = { name, means }, write what it stands for instead, or put it in backticks when it is code`);
+
+// A text over its number takes more than about 2 lines of the page in a window of the usual width. A full-width character (Hangul, kana, Han)
+// counts 2 and any other 1, about as wide as the page draws them. A name or a path in backticks is left out, since the writer cannot shorten
+// it: a span with a space in it is a command or a phrase, and counts. The name the page puts in place of a term's code is left out too, so a
+// sentence with many codes is drawn wider than it is measured.
+// The numbers are the template's: a label 50, the title 80, a chapter's text 210, every other sentence 140.
+// The spec line's own text, code, commands, test names, a red and what the hub writes (qa, review) have none.
+// walkthrough.html holds the same WIDE and the same wide(), for the result of the full check: change both together.
+const WIDE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
+const wide = t => [...String(t ?? "").normalize("NFC").replace(/`[^`\s]*`/g, "")].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
+const fit = (max, where, t) => { if (typeof t === "string" && wide(t) > max) problems.push(`${where}: ${wide(t)} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none): say less, not the same in clipped words`); };
+const each = (xs, where, f) => arr(xs).forEach((x, i) => { if (isObj(x)) f(x, `${where}[${i}]`); });
+fit(80, "title", D.title);
+for (const k of ["why", "after"]) fit(140, `purpose.${k}`, purpose[k]);
+for (const s of spec) { fit(50, `purpose.spec ${s.id}: title`, s.title); fit(140, `purpose.spec ${s.id}: check`, s.check); }
+each(purpose.notHere, "purpose.notHere", (x, at) => fit(140, `${at}.what`, x.what));
+each(D.changes, "changes", (x, at) => { fit(140, `${at}.what`, x.what); fit(140, `${at}.why`, x.why); });
+for (const [k, t] of Object.entries(terms)) if (isObj(t)) { fit(50, `terms ${k}: name`, t.name); fit(140, `terms ${k}: means`, t.means); }
+each(map.nodes, "map.nodes", (x, at) => fit(50, `${at}.label`, x.label));
+each(map.links, "map.links", (x, at) => fit(50, `${at}.label`, x.label));
+each(D.flow, "flow", (x, at) => { fit(140, `${at}.title`, x.title); fit(140, `${at}.note`, x.note); });
+each(D.edges, "edges", (e, at) => { fit(50, `${at}.name`, e.name); each(e.steps, `${at}.steps`, (x, at2) => fit(140, `${at2}.title`, x.title)); });
+each(D.guide, "guide", (c, at) => { fit(140, `${at}.title`, c.title); fit(210, `${at}.text`, c.text); each(c.parts, `${at}.parts`, p => each(p.notes, "", n => fit(140, `${at}: the note at ${p.file}:${n.line}`, n.text))); });
+each(D.design, "design", (x, at) => { for (const k of ["decision", "why", "rejected"]) fit(140, `${at}.${k}`, x[k]); });
+each(D.data, "data", (x, at) => { fit(140, `${at}.stores`, x.stores); fit(140, `${at}.safe`, x.safe); });
+each(D.tests, "tests", (x, at) => fit(140, `${at}.asserts`, x.asserts));
+each(D.injections, "injections", (x, at) => fit(140, `${at}.broke`, x.broke));
+fit(140, "verify.summary", isObj(D.verify) ? D.verify.summary : undefined);
+each(D.risks, "risks", (x, at) => fit(140, `${at}.guard`, x.guard));
+arr(D.unverified).forEach((u, i) => { if (isObj(u)) for (const k of ["what", "risk", "check"]) fit(140, `unverified[${i}].${k}`, u[k]); else fit(140, `unverified[${i}]`, u); });
+arr(D.followups).forEach((t, i) => fit(140, `followups[${i}]`, t));
+each(D.files, "files", (x, at) => fit(50, `${at}.role`, x.role));
 
 // 8. files equals the diff against the base, path by path and count by count. -z gives each path as it is on disk, never quoted.
 const diff = new Map();

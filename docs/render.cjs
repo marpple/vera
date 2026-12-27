@@ -182,7 +182,7 @@ const WALK = {
   injections: [{ broke: "removed the userId filter from listFor", red: ["lists only the caller's searches, newest first"] }],
   verify: { command: "npm test", summary: "142 tests pass, 9 of them new" },
   risks: [{ area: "privacy", guard: "every query filters by the signed-in user's id" }],
-  unverified: ["Speed with thousands of searches per user"], followups: ["Paginate the list if the limit is ever raised"],
+  unverified: [{ what: "Speed with thousands of searches per user", risk: "The list could load slowly for a heavy user", check: "Alex, on staging before the limit is raised" }], followups: ["Paginate the list if the limit is ever raised"],
   files: [{ path: "src/api/savedSearches.ts", added: 58, removed: 0, role: "routes" },
     { path: "src/services/savedSearch.ts", added: 31, removed: 4, role: "service" },
     { path: "test/api/savedSearches.test.ts", added: 96, removed: 0, role: "tests" }],
