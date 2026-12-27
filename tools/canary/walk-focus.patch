@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index 1485c11..2947560 100644
+index 98e56d4..891f4c9 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -74,6 +74,23 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
@@ -102,7 +102,7 @@ index 1485c11..2947560 100644
  try { split = localStorage.getItem("vera-diff") === "two"; } catch {}
  const base = p => String(p ?? "").split("/").pop(), dir = p => String(p ?? "").split("/").slice(0, -1).join("/");
  const KIND = { keyword: "k", built_in: "f", string: "s", number: "n", comment: "c", quote: "c", title: "f", name: "t", tag: "t", attr: "at", attribute: "at", property: "at", "selector-class": "t", "selector-tag": "t", "selector-id": "t", "selector-pseudo": "v", "selector-attr": "at", literal: "n", type: "t", variable: "v", "template-variable": "v", regexp: "v", symbol: "v", meta: "k", section: "k", bullet: "n", code: "s", link: "s" };
-@@ -669,7 +710,7 @@ function targetAt(path, line) {
+@@ -674,7 +715,7 @@ function targetAt(path, line) {
    const label = path + ":" + line, flow = arr(D.flow).findIndex(f => f?.file === path && includesLine(f, line)), file = fileIndex(path);
    return flow >= 0 ? { flow, line, label } : file >= 0 ? { file, line, label } : { label, about: label };
  }
@@ -111,7 +111,7 @@ index 1485c11..2947560 100644
    ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${esc(q.q)}</summary><p>${say(q.a)}</p></details></div>`)];
  const UI = { ask: '<path d="M4 4h16v12H10l-5 4v-4H4z"/>', change: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', open: '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>', copy: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>' };
  const ui = k => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[k]}</svg>`;
-@@ -696,7 +737,8 @@ function under(r, path) {
+@@ -701,7 +742,8 @@ function under(r, path) {
    return (pt >= 0 ? `<div class="cm"><b class="pn">${pt + 1}</b><span>${say(PTS[pt][1])}</span></div>` : "") + (wantsNote(r, path) ? noteBox(path, r.n) : "");
  }
  function codeHtml(R, path) {
@@ -121,7 +121,7 @@ index 1485c11..2947560 100644
    let h = "";
    for (let x = 0; x < R.length;) {
      if (R[x].k === "hunk") { h += rowHtml(R[x++], path, "rt0"); continue; }
-@@ -768,15 +810,30 @@ function changeItem(c) {
+@@ -773,15 +815,30 @@ function changeItem(c) {
  }
  // What is not verified: a sentence, as an earlier template has it, or what, what can go wrong because of it, and who can check it.
  const unverItem = u => u && typeof u === "object" ? `<li>${say(u.what)}${u.risk ? `<span class="d">${T.riskL}${say(u.risk)}</span>` : ""}${u.check ? `<span class="d">${T.checkL}${say(u.check)}</span>` : ""}</li>` : `<li>${say(u)}</li>`;
@@ -156,7 +156,7 @@ index 1485c11..2947560 100644
  }
  // What was promised, and under each promise the tests that prove it.
  function secPromise() {
-@@ -786,7 +843,9 @@ function secPromise() {
+@@ -791,7 +848,9 @@ function secPromise() {
    // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
    const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
    const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd><dt>${T.redL}</dt><dd>${t.red ? say(t.red) : T.heldS}</dd><dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
@@ -167,7 +167,7 @@ index 1485c11..2947560 100644
    const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
    const docs = docsOnly(), one = s => { const ts = specTests(s); return row(ts.length ? "yes" : docs || checked(s) ? "" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts, checked(s) ? say(s.check) : ""); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
    const keptSpec = docs ? [] : bare().filter(checked), rows = spec.filter(s => specTests(s).length).map(one).concat(others.length ? [row("yes", others.length, T.otherT, "", "", others)] : [], keptSpec.map(one)), none = bare().filter(s => docs || !checked(s)).map(one);
-@@ -862,24 +921,40 @@ function ruleRef(rule) {
+@@ -867,24 +926,40 @@ function ruleRef(rule) {
    if (at >= 0) return `<a class="mono" href="#4:${at}:0">${esc(rule)}</a>`;
    return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${esc(rule)}</a>` : say(rule);
  }
@@ -198,8 +198,8 @@ index 1485c11..2947560 100644
 +  const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}${f.state === "kept" ? fixNow(f) : ""}</div></li>`;
    const round = r => r.findings.length ? `<ul class="rows">${r.findings.map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
    return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
--${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
-+${arr(D.risks).length ? `<p class="h" id="risks">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(T.areas[r.area] || r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
+-${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(Object.hasOwn(T.areas, r.area) ? T.areas[r.area] : r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
++${arr(D.risks).length ? `<p class="h" id="risks">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(Object.hasOwn(T.areas, r.area) ? T.areas[r.area] : r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
  ${arr(D.followups).length ? `<p class="h">${T.followupsH}</p><ul class="rows"><li>${stub(arr(D.followups).length, T.followL)}<div class="in"><ul class="pl">${arr(D.followups).map(u => `<li>${say(u)}</li>`).join("")}</ul></div><span></span></li></ul>` : ""}`;
  }
 +// What the developer has not read or looked at yet, in one line of the approval's dialog. It asks for nothing: the approval goes as it is.
@@ -214,7 +214,7 @@ index 1485c11..2947560 100644
  function citation(ref) {
    const m = /^(.+):(\d+)$/.exec(String(ref)), file = m ? fileIndex(m[1]) : -1, flow = m ? arr(D.flow).findIndex(f => f?.file === m[1] && includesLine(f, Number(m[2]))) : -1;
    return file >= 0 || flow >= 0 ? `<a class="mono" href="#${file >= 0 ? "4:" + file : "3:" + flow}:${m[2]}">${esc(base(m[1]))}:${m[2]}</a>` : `<span class="mono dim" title="${esc(ref)}">${esc(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
-@@ -899,12 +974,14 @@ const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9
+@@ -904,12 +979,14 @@ const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9
  // One entry the page cannot read costs its section, not the page.
  function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.error(e); return `<div class="warn">${T.badPart(T.steps[k])}</div>`; } }
  // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
@@ -230,7 +230,7 @@ index 1485c11..2947560 100644
    peek();
  }
  
-@@ -1019,7 +1096,7 @@ function updateDock() {
+@@ -1024,7 +1101,7 @@ function updateDock() {
  }
  async function act(b, a, target) {
      if (!inbox && a !== "copy") return;
@@ -239,7 +239,7 @@ index 1485c11..2947560 100644
      if (a === "open" || a === "copy") {
        b.disabled = true;
        try {
-@@ -1037,7 +1114,7 @@ async function act(b, a, target) {
+@@ -1042,7 +1119,7 @@ async function act(b, a, target) {
      if (shutT) clearTimeout(shutT);
      shutT = 0; composer.classList?.remove("out");
      composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
@@ -248,7 +248,7 @@ index 1485c11..2947560 100644
        '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
      composer.className = plain ? "plain" : "look-a";
      composer.querySelector("[data-x]").onclick = () => shut();
-@@ -1076,6 +1153,7 @@ async function act(b, a, target) {
+@@ -1081,6 +1158,7 @@ async function act(b, a, target) {
        finally { sending = false; }
      };
      composer.showModal();
@@ -256,7 +256,7 @@ index 1485c11..2947560 100644
      composer.querySelector("textarea")?.focus();
  }
  const PLANE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg>', KEY = /Mac|iP/.test(navigator.platform || "") ? "⌘ ↵" : "Ctrl ↵";
-@@ -1129,6 +1207,7 @@ ${facts(i, rounds)}
+@@ -1134,6 +1212,7 @@ ${facts(i, rounds)}
  <div class="act">${banner()}<div id="slot"></div></div></div></header>
  <div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}<i class="ind"></i></nav>${prChip(i, true)}</div></div>
  ${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}`);
@@ -264,7 +264,7 @@ index 1485c11..2947560 100644
    updateDock(); peek(); boot();
  }
  function peek() { const t = app.querySelector?.(".ticket"), m = document.getElementById("mini"); if (t && m) m.classList.toggle("on", t.getBoundingClientRect().bottom < 0);
-@@ -1154,7 +1233,7 @@ let navigate = true;
+@@ -1159,7 +1238,7 @@ let navigate = true;
  function showCode(path, from, to, pickLine) {
    lit = { path, from, to };
    const c = chapterOf(path, from);
@@ -273,7 +273,7 @@ index 1485c11..2947560 100644
    pick = pickLine ? { key: path, line: pickLine } : null;
  }
  function toCode(path) {
-@@ -1168,15 +1247,15 @@ function toCode(path) {
+@@ -1173,15 +1252,15 @@ function toCode(path) {
  // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
  const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
  function navigateToStep() {
@@ -292,7 +292,7 @@ index 1485c11..2947560 100644
  }
  function clicked(e) {
    if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
-@@ -1199,7 +1278,7 @@ function clicked(e) {
+@@ -1204,7 +1283,7 @@ function clicked(e) {
      showCode(f.file, from, from + n - 1); repaint(3); repaint(4); toCode(f.file);
    }
    else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
