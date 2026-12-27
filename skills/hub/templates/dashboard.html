@@ -1612,7 +1612,7 @@ function render() {
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
     ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
-    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => n.text).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
+    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
@@ -1629,7 +1629,7 @@ function render() {
     && S.workers.every(w => w.tone === "done" || W[w.item]?.wait === null);
   const promptNote = waitsCleared && S.runtime !== "claude-app" && S.ask && !/[.!?;]\s*\S|\?|\n|\b(?:and|then)\b/i.test(S.ask)
     && Object.values(L10N).some(t => t.promptReminder(String(S.ask).trim()));
-  const ask = promptNote ? "" : S.ask;
+  const ask = promptNote ? "" : String(S.ask || "").trim(); // blank: a hub that cleared it with a space asks for nothing
   // The held items whose words a to-do row above shows. The card of any other held item shows them itself.
   // Worker reads complete in parallel. Keep the same targets under the pointer across polls.
   if (waiting.some(([, w]) => w.prompts?.length)) {
