@@ -68,13 +68,14 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## Another gh account
 
-gh asks GitHub as its active account, and a repo may belong to another one of the accounts it is logged in to. Then the preflight prints `missing: the gh account has no access to this repo`, or a line of `errors` in `live.js` or a script says that the account in use cannot see the repo.
+gh asks GitHub as its active account, and a repo may belong to another one of the accounts it is logged in to. Then the preflight prints `missing: the gh account has no access to this repo`, `sync.cjs --start` prints `warn: gh account:`, or a line of `errors` in `live.js` or a script says that the account in use cannot see the repo.
 
 - **Choose it, never switch.** `gh auth status` lists the accounts. The developer names the one to use, or you ask them about one that is listed; do not take the repo's owner for an account. Run the preflight again with `--gh-user <login>`: its `ok:` line then names that account. Never run `gh auth switch`: it changes the account of every other session and hub on the machine.
 - **Record it.** Write the login as `ghUser` in `state.js`, the login and never a token. `sync.cjs` reads it in every cycle, so a sync that already runs follows it without a restart, and so does one started on a resume. `mergecheck.cjs` reads it too.
 - **Your own commands.** Start each command of yours that runs `gh`, `checkswait.cjs` included, with `GH_TOKEN="$(gh auth token --user <ghUser>)"`, so the token stays in that one command; a `git push` or `git fetch` over HTTPS that takes its password from `gh` needs the same prefix. On a GitHub Enterprise Server host the variable is `GH_ENTERPRISE_TOKEN`, with `--hostname <host>` in the lookup.
 - **The workers.** Write the same prefix into the `## Environment` part of each item's spec, and send it to a worker that already runs.
 - **On a resume**, the check of `state.js` prints `warn: ghUser:` with the login: run the preflight with `--gh-user <ghUser>`, and `gh pr list` with the prefix.
+- **A hub that runs and names none.** When one of those lines comes at a resume, an upgrade or a start of the sync, record the login in `state.js` then, before you go on. A token that one command of yours was given, the start of the sync included, is gone with the sync that the next start replaces, so a note in `spec.md` does not carry the account, and `ghUser` does.
 - **Another host.** A repo that is not on github.com is written `HOST/OWNER/NAME` in `state.js`; the sync and `mergecheck.cjs` ask gh for the account's token on that host.
 
 ## The work plan
