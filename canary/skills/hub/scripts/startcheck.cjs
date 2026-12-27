@@ -7,10 +7,17 @@
 //   node <this skill's folder>/scripts/startcheck.cjs <hub folder>
 //   Exit 0: "places: <free> of <workerCap> free; taken by <ids or nobody>; next: <ids or none>". The count and the items that
 //   come next are `capacity` of this skill's templates/sync.cjs, the one the sync wakes the hub by; a closed hub has none free.
+//   It ends with "; <id> sent worker_done and state.js still counts its worker: ..." when the count is one to take again.
+// Both count what state.js does not hold yet, so that the place of a start under way is taken:
+//   - the `ok:` this gave another item in the last STARTCHECK_HOLD_MS (60000 by default), while state.js still says `todo`
+//     for it. Each `ok:` is written into <hub folder>/starts.json, under starts.lock, so two checks at one moment give one `ok:`
+//     for the last place. An `ok:` says how long it holds; the item's own `ok:` never holds it, and a second run renews it.
+//   - a worker the sync found in the Run that state.js does not name (`discovered` in live.js, when the sync wrote that file in
+//     the last 5 minutes): it takes a place, and its item is `held:`, since the item has started.
 // Exit 0: one "ok:" line. "<id> waits for no unmerged item: it starts from <baseBranch>", or "<id> can stack on <dep> (#<n>)
 //   at <S>: ...", S being the head GitHub shows for the PR of its one unmerged dependency. S is the dependency's `reviewHead`,
 //   or it moved (a rebase, a base update) and the changed lines at S still hash to its `reviewedDiff`.
-// Exit 1: one "held: <reason>" per reason. The item stays in todo: it has started before, it is on hold, no place under the ceiling is free, it has two or more
+// Exit 1: one "held: <reason>" per reason. The item stays in todo: it has started before, the Run holds a worker for it, it is on hold, no place under the ceiling is free, it has two or more
 //   unmerged dependencies, its dependency has no PR, no passed review or a review or walkthrough to come, the PR is not open,
 //   or its head holds lines no review passed.
 // Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, or did not within STARTCHECK_TIMEOUT_MS
@@ -20,8 +27,8 @@
 // for a free place; the ones whose status is not `merged` are unmerged.
 // What it does not decide stays the hub's: the PR's CI (green, or references/no-ci.md), the stack depth, a shared file, the
 // ceiling, backpressure, and an open decision (references/splitting.md).
-// Its gh calls ask as the account state.js names in `ghUser`, as mergecheck.cjs does. It starts nothing and writes no file. Only
-// when the head moved it runs `git fetch origin` in the repo path, and this skill's own templates/diffhash.cjs.
+// Its gh calls ask as the account state.js names in `ghUser`, as mergecheck.cjs does. It starts nothing, and writes no file but
+// starts.json. Only when the head moved it runs `git fetch origin` in the repo path, and this skill's own templates/diffhash.cjs.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -30,6 +37,7 @@ const { capacity } = require("../templates/sync.cjs");
 
 const DIFFHASH = path.join(__dirname, "..", "templates", "diffhash.cjs");
 const TIMEOUT_MS = Number(process.env.STARTCHECK_TIMEOUT_MS) || 120000;
+const HOLD_MS = Number(process.env.STARTCHECK_HOLD_MS) || 60000, LIVE_MS = 300000;
 // One line per reason: a line break or another control character in a value from state.js, git, or gh becomes a space, so no
 // value can start a line of its own with a first word.
 const say = (code, word, lines) => { console.log(lines.map(l => `${word}: ${String(l).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")}`).join("\n")); process.exit(code); };
@@ -39,23 +47,88 @@ const pos = process.argv.slice(2);
 if (![1, 3].includes(pos.length) || pos.some(a => !a || a.startsWith("--"))) cannot("usage: node startcheck.cjs <hub folder> [<item-id> <repo path>]");
 const [hub, id, repoPath] = pos;
 
-// 1. state.js alone.
-let state;
-try { state = run(fs.readFileSync(path.join(hub, "state.js"), "utf8"), { exact: true }).HUB_STATE; }
-catch (e) { cannot(e.step === "run" ? `state.js does not run (${e.message})` : e.step ? `state.js holds ${e.message}` : `state.js cannot be read (${e.code || e.message})`); }
-const lanes = (state && Array.isArray(state.lanes) ? state.lanes : []).map(l => ((l && Array.isArray(l.items) && l.items) || []).filter(i => i && typeof i === "object"));
-const items = lanes.flat(), cap = Number(state && state.workerCap) || 0, { free, next } = capacity(state || {});
-if (pos.length === 1) {
-  const live = (Array.isArray(state.workers) ? state.workers : []).filter(w => w && typeof w === "object" && w.tone !== "done");
-  const taken = [...new Set([...live.filter(w => w.tone === "active").map(w => String(w.item)), ...items.filter(i => i.status === "active" && !live.some(w => String(w.item) === String(i.id))).map(i => String(i.id))])];
-  say(0, "places", [`${free} of ${cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${next.map(i => i.id).join(", ") || "none"}`]);
+// 1. state.js, and what it does not hold yet. Read again right before an `ok:`, so the count is the one of that moment.
+const STARTS = path.join(hub, "starts.json"), LOCK = path.join(hub, "starts.lock"), secs = ms => Math.max(Math.round(ms / 1000), 0);
+function read() {
+  let state;
+  try { state = run(fs.readFileSync(path.join(hub, "state.js"), "utf8"), { exact: true }).HUB_STATE; }
+  catch (e) { cannot(e.step === "run" ? `state.js does not run (${e.message})` : e.step ? `state.js holds ${e.message}` : `state.js cannot be read (${e.code || e.message})`); }
+  state = state && typeof state === "object" ? state : {};
+  const lanes = (Array.isArray(state.lanes) ? state.lanes : []).map(l => ((l && Array.isArray(l.items) && l.items) || []).filter(i => i && typeof i === "object"));
+  const items = lanes.flat(), status = new Map(items.map(i => [String(i.id), i.status])), now = Date.now();
+  const rows = (Array.isArray(state.workers) ? state.workers : []).filter(w => w && typeof w === "object"), live = rows.filter(w => w.tone !== "done");
+  // What the sync last saw. A file that is not there, does not run, or is old says nothing: state.js alone decides then.
+  let seen = {};
+  try { seen = run(fs.readFileSync(path.join(hub, "live.js"), "utf8")).HUB_LIVE || {}; } catch {}
+  if (!(now - Date.parse(seen.at) < LIVE_MS)) seen = {};
+  const found = {};
+  for (const [k, d] of Object.entries(seen.discovered && typeof seen.discovered === "object" ? seen.discovered : {})) {
+    if (!d || typeof d !== "object" || !status.has(k) || rows.some(w => d.dispatch && w.dispatch === d.dispatch) || live.some(w => String(w.item) === k)) continue;
+    found[k] = d;
+  }
+  // The `ok:` lines that still hold: given less than HOLD_MS ago, for an item state.js still has in todo and the Run has no worker for.
+  let given = {};
+  try { given = JSON.parse(fs.readFileSync(STARTS, "utf8")).ok; } catch {}
+  const oks = Object.entries(given && typeof given === "object" ? given : {}).filter(([k, at]) => status.get(k) === "todo" && !found[k] && Number.isFinite(at) && at <= now && now - at < HOLD_MS);
+  const { free, next } = capacity(state, found);
+  return { state, lanes, items, rows, live, seen, found, oks, now, free, next, cap: Number(state.workerCap) || 0 };
 }
-const found = items.filter(i => String(i.id) === id);
-if (found.length !== 1) cannot(`state.js holds ${found.length} items with the id ${id}, not one`);
-const it = found[0], main = typeof state.baseBranch === "string" && state.baseBranch || "main", no = [];
-if (it.status !== "todo") say(1, "held", [`${id} is ${it.status}, not todo: it started before, and an item starts once`]);
+// The places left for `id`: the free ones, less the `ok:` lines of other items.
+const room = (r, id) => { const others = r.oks.filter(([k]) => k !== id); return { others, left: r.free - others.length }; };
+const full = (r, id) => {
+  const { others, left } = room(r, id);
+  if (left > 0) return "";
+  if (!r.free) return `no place under the ceiling is free (workerCap ${r.cap}): ${id} starts when a worker ends`;
+  const [k, at] = others[others.length - 1];
+  return `no place under the ceiling is free (workerCap ${r.cap}): ${k} holds the last one by its ok of ${secs(r.now - at)} s ago, which stands for ${secs(at + HOLD_MS - r.now)} s more. ${id} starts when a worker ends or that ok runs out`;
+};
+const started = (r, id) => r.found[id] ? `${id} is todo in state.js, and the Run holds a worker for it (dispatch ${r.found[id].dispatch}, in live.js): record that worker, and never start a second one` : "";
+
+let R = read();
+const { state, lanes, items } = R;
+if (pos.length === 1) {
+  const active = R.live.filter(w => w.tone === "active").map(w => String(w.item));
+  const taken = [...new Set([...active, ...items.filter(i => i.status === "active" && !R.live.some(w => String(w.item) === String(i.id))).map(i => String(i.id)),
+    ...Object.keys(R.found).filter(k => !active.includes(k)).map(k => `${k} (a worker state.js does not name)`), ...R.oks.map(([k]) => `${k} (ok given, not started yet)`)])];
+  // A worker_done the hub has not handled, read by the sync from the state.js that is still there: its worker's place is counted, and is free.
+  const sent = R.seen.hub && R.seen.hub.items && typeof R.seen.hub.items === "object" ? R.seen.hub.items : {};
+  let same = false;
+  try { same = new Date(fs.statSync(path.join(hub, "state.js")).mtimeMs).toISOString() === R.seen.stateAt; } catch {}
+  const ended = same ? [...new Set(active)].filter(k => sent[k] && sent[k].last && sent[k].last.type === "worker_done") : [];
+  say(0, "places", [`${Math.max(R.free - R.oks.length, 0)} of ${R.cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${R.next.map(i => i.id).join(", ") || "none"}` +
+    ended.map(k => `; ${k} sent worker_done and state.js still counts its worker: write its end into state.js, then count again`).join("")]);
+}
+const one = r => { const found = r.items.filter(i => String(i.id) === id); if (found.length !== 1) cannot(`state.js holds ${found.length} items with the id ${id}, not one`); return found[0]; };
+const once = i => `${id} is ${i.status}, not todo: it started before, and an item starts once`;
+const it = one(R), main = typeof state.baseBranch === "string" && state.baseBranch || "main", no = [];
+if (it.status !== "todo") say(1, "held", [once(it)]);
+if (started(R, id)) say(1, "held", [started(R, id)]);
 if (it.hold) no.push(`${id} is on hold: ${typeof it.hold === "string" ? it.hold : "the developer asked to wait"}`);
-if (!free) no.push(`no place under the ceiling is free (workerCap ${cap}): ${id} starts when a worker ends`);
+if (full(R, id)) no.push(full(R, id));
+// The `ok:`. Under the lock it reads state.js again, counts once more, and writes itself down before it is printed.
+const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function ok(line) {
+  let fd = null;
+  for (let tries = 0; fd === null; tries++) {
+    try { fd = fs.openSync(LOCK, "wx"); }
+    catch (e) {
+      if (e.code !== "EEXIST") cannot(`starts.lock cannot be written (${e.code || e.message})`);
+      let age = 0;
+      try { age = Date.now() - fs.statSync(LOCK).mtimeMs; } catch {}
+      if (age > 10000) try { fs.unlinkSync(LOCK); } catch {} // left by a check that was ended: no check holds it this long
+      else if (tries > 200) cannot("another startcheck.cjs holds starts.lock: run this again");
+      else sleep(25);
+    }
+  }
+  const tmp = `${STARTS}.${process.pid}.tmp`, free = () => { try { fs.closeSync(fd); } catch {} for (const f of [tmp, LOCK]) try { fs.unlinkSync(f); } catch {} };
+  process.on("exit", free);
+  R = read();
+  const now = one(R), why = now.status !== "todo" ? once(now) : started(R, id) || full(R, id);
+  if (why) say(1, "held", [why]);
+  try { fs.writeFileSync(tmp, JSON.stringify({ v: 1, ok: { ...Object.fromEntries(R.oks), [id]: R.now } })); fs.renameSync(tmp, STARTS); }
+  catch (e) { cannot(`starts.json cannot be written (${e.code || e.message})`); }
+  say(0, "ok", [`${line}. This ok holds the place for ${secs(HOLD_MS)} s: start the item within them, or run this again`]);
+}
 const lane = lanes.find(l => l.includes(it)), before = lane[lane.indexOf(it) - 1];
 const behind = [...new Set([].concat(it.after || [], before ? [before.id] : []).map(String))], deps = [];
 for (const d of behind) {
@@ -65,7 +138,7 @@ for (const d of behind) {
 }
 if (deps.length > 1) no.push(`${id} has two or more unmerged dependencies (${deps.map(d => d.id).join(", ")}): it waits until all but one are merged`);
 if (no.length) say(1, "held", no);
-if (!deps.length) say(0, "ok", [`${id} waits for no unmerged item: it starts from ${main}`]);
+if (!deps.length) ok(`${id} waits for no unmerged item: it starts from ${main}`);
 
 const dep = deps[0], hex = /^[0-9a-f]{40}$/;
 if (!Number.isInteger(dep.pr) || dep.pr < 1 || typeof dep.branch !== "string" || !dep.branch) say(1, "held", [`${dep.id} is ${dep.status} and has no pull request yet: ${id} stacks only on an open PR`]);
@@ -111,8 +184,8 @@ if (no.length) say(1, "held", no);
 
 // 3. The head against the review. The same commit is the usual case and asks git nothing.
 const S = pr.headRefOid, reviewed = typeof dep.reviewHead === "string" && /^[0-9a-f]{7,40}$/.test(dep.reviewHead) ? dep.reviewHead : "";
-const ok = how => say(0, "ok", [`${id} can stack on ${dep.id} (#${dep.pr}) at ${S}: ${how}. Its CI is yours to read: green, or no-ci.md`]);
-if (reviewed && S.startsWith(reviewed)) ok("the head the reviewer passed");
+const stack = how => ok(`${id} can stack on ${dep.id} (#${dep.pr}) at ${S}: ${how}. Its CI is yours to read: green, or no-ci.md`);
+if (reviewed && S.startsWith(reviewed)) stack("the head the reviewer passed");
 
 // 4. The head moved: only the hash of its changed lines, the one a merge compares, tells a rebase from new lines.
 if (state.hashForm !== 2) cannot("the hashes are in the old form: resume first");
@@ -125,5 +198,5 @@ git("git fetch origin", ["fetch", "--quiet", "origin", ...(whole ? [] : [dep.bra
 const at = git(`git rev-parse origin/${dep.branch}`, ["rev-parse", "--verify", "--quiet", `origin/${dep.branch}^{commit}`]);
 if (at !== S) cannot(`GitHub's head of #${dep.pr} is ${S}, and origin/${dep.branch} is ${at}: run this again once they agree`);
 const hash = ask("diffhash.cjs", process.execPath, [DIFFHASH, repoPath, `origin/${base}`, S]);
-if (hash === dep.reviewedDiff) ok(`the head moved from ${reviewed || "the reviewed one"}, and its changed lines still hash to ${hash}, the hash the reviewer passed`);
+if (hash === dep.reviewedDiff) stack(`the head moved from ${reviewed || "the reviewed one"}, and its changed lines still hash to ${hash}, the hash the reviewer passed`);
 say(1, "held", [`#${dep.pr} of ${dep.id} is at ${S}, and the reviewer passed ${reviewed || "another head"}: its changed lines hash to ${hash}, not the reviewed ${dep.reviewedDiff}. Leave ${id} in todo until a review passes the new lines`]);

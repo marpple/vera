@@ -72,12 +72,28 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(step6[0], /^   0\. Run `node <this skill's folder>\/scripts\/startcheck\.cjs <hub> <item-id> <repo path>`, and go on to 1 only on its `ok:`\./);
     assert.match(step6[0], /`held:` \(the PR it would stack on holds lines no review passed[^\n]*\) or `cannot check:`: the item stays `todo`, its `ext` says why, and nothing below is done for it\./);
     const loop = read("SKILL.md").split("\n"), bullet = loop.findIndex(l => l.startsWith("- After every event, a `pr-open` or `ci-green` status included"));
-    assert.match(loop[bullet + 1], /^- At each of those moments, a worker's start and a worker's end included, count the places: `node <this skill's folder>\/scripts\/startcheck\.cjs <hub>` prints how many are free, who holds the others, and which items come next\.$/);
+    assert.match(loop[bullet + 1], /^- At each of those moments, a worker's start and a worker's end included, count the places once `state\.js` holds the event: `node <this skill's folder>\/scripts\/startcheck\.cjs <hub>` prints how many are free, who holds the others, and which items come next\.$/);
     assert.match(loop[bullet + 2], /^- No item starts without the `ok:` of `node <this skill's folder>\/scripts\/startcheck\.cjs <hub> <item-id> <repo path>`, run right before its start \(start\.md, step 6, 0\)/);
     assert.match(loop[bullet + 2], /an item never stacks on a PR whose head holds lines no review passed, on a resume too, with CI or without\. `held:` and `cannot check:` leave it in `todo`\.$/);
     // The older words for the same condition are gone: one rule, one check.
     for (const f of ["references/splitting.md", "references/no-ci.md"]) assert.doesNotMatch(read(f), /PR's head (is|equal to) (the|its item's) `reviewHead`/, f);
     assert.ok(fs.existsSync(path.join(__dirname, "..", folder, "scripts", "startcheck.cjs")));
+  });
+
+  // The trials of that rule, in both channels: the hub asked for the `ok:` of several items at once and started them 39 to 80 s
+  // later, and after a worker's end it counted before state.js held the end and not again. The script now holds what it can
+  // (tests/startcheck.test.cjs); the order of the steps is the hub's, so the text names it.
+  test(`${channel}: the count comes after the edit of state.js, and an ok is for one start within 60 s`, () => {
+    const after = sub("Count after the edit."), one = sub("One `ok:`, one start, within 60 seconds.");
+    for (const words of ["After a worker's start or end, write it into `state.js` first", "then count", "A line that ends with `count again`", "a `worker_done` that `state.js` does not hold yet",
+      "After an end, go through the `next:` of that count at once, each item by step 6"]) assert.ok(after.includes(words), words);
+    for (const words of ["holds the item's place for 60 s and says so", "keeps it in `starts.json`", "never ask for the `ok:` of several items and start them afterwards", "check one, start it by step 6, then check the next",
+      "An `ok:` older than 60 s is none: run the check again before you set the item `active`", "a worker in the Run that `state.js` does not name: record that worker"]) assert.ok(one.includes(words), words);
+    const step0 = read("references/start.md").split("\n").find(l => l.startsWith("   0. "));
+    assert.match(step0, /Its `ok:` holds for 60 s and is for this item alone: when 2 would come later than that, run this again right before 2, and ask for the next item's `ok:` only after 4 of this one\.$/);
+    assert.match(line("SKILL.md", "| `starts.json` |"), /`startcheck\.cjs`: its `ok:` lines \|$/);
+    // The text and the script name the same time.
+    assert.match(fs.readFileSync(path.join(__dirname, "..", folder, "scripts", "startcheck.cjs"), "utf8"), /const HOLD_MS = Number\(process\.env\.STARTCHECK_HOLD_MS\) \|\| 60000,/);
   });
 
   test(`${channel}: an item starts once, and a free place is no reason to make work or pass over a rule`, () => {

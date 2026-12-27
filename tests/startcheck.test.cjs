@@ -5,12 +5,17 @@
 // saw that the PR's head was not the item's `reviewHead`, and still started the two items behind it on that branch, by the
 // rule on what can start, which named only CI. Both channels run the same script. `gh` is a script first on PATH that logs each
 // call, and origin is a local repo.
+// The second case: a trial of that fix in a hub with doubles for gh and Orca. The hub asked for the `ok:` of two items in one
+// second, from one state.js, and started the first 74 s later; after a worker's end it counted the places before state.js held
+// the end, and in two runs of three never again. With four places and three workers nothing went wrong. With one place left both
+// items would have had their `ok:`. So the check counts what state.js cannot hold yet: the `ok:` it gave another item in the
+// last 60 s (starts.json), and the worker the sync found in the Run that state.js does not name (live.js).
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
 
 // Ignore the machine's git config (signing, hooks, default branch) so the run is the same locally and on CI.
 const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
@@ -18,6 +23,8 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM
 for (const k of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"]) delete env[k];
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" }).trim();
 // `gh` logs its arguments, and the token it was asked with, and answers `pr view` from $GH_ANSWER and `auth token` with a made-up one.
+// Every `ok:` ends with how long it holds the place.
+const HOLD = " This ok holds the place for 60 s: start the item within them, or run this again";
 const GH = '#!/bin/sh\necho "$* [${GH_TOKEN:-none}]" >> "$GH_LOG"\n[ "$1 $2" = "auth token" ] && { echo gho_made_up; exit 0; }\n' +
   '[ "$1 $2" = "pr view" ] && [ -f "$GH_ANSWER" ] || { echo "HTTP 502" >&2; exit 1; }\ncat "$GH_ANSWER"\n';
 
@@ -47,22 +54,30 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       lanes: lanes || [{ name: "Docs", countsAsPr: true, items: [{ id: "D1", status: "pr", phases: 6, base: "main", branch: "docs/d1", pr: 1, reviewRound: 1, reviewHead: h.reviewed, reviewedDiff: h.passed, walkDiff: h.passed, walkApproved: "D1-w1", ...d1 }] },
         { name: "Find", countsAsPr: true, items: [{ id: "S1", status: "todo", after: ["D1"] }] }, { name: "Export", countsAsPr: true, items: [{ id: "F1", status: "todo", after: ["D1"] }] }] })};\n`);
     h.state();
+    h.env = { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: h.answer };
     h.run = (...args) => {
-      const r = spawnSync(process.execPath, [STARTCHECK, ...(args.length ? args : [h.hub, "S1", h.wt])], { env: { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: h.answer }, encoding: "utf8", timeout: 30000 });
+      const r = spawnSync(process.execPath, [STARTCHECK, ...(args.length ? args : [h.hub, "S1", h.wt])], { env: h.env, encoding: "utf8", timeout: 30000 });
       return { code: r.status, out: r.stdout, lines: r.stdout.split("\n").filter(Boolean) };
     };
+    // The record of the `ok:` lines, as the script keeps it, and what the sync last wrote.
+    h.oks = () => { try { return JSON.parse(fs.readFileSync(path.join(h.hub, "starts.json"), "utf8")); } catch { return null; } };
+    h.gave = (ok) => fs.writeFileSync(path.join(h.hub, "starts.json"), JSON.stringify({ v: 1, ok }));
+    h.forget = () => fs.rmSync(path.join(h.hub, "starts.json"), { force: true });
+    h.live = (more, ago = 0) => fs.writeFileSync(path.join(h.hub, "live.js"), `window.HUB_LIVE = ${JSON.stringify({ at: new Date(Date.now() - ago).toISOString(), stateAt: new Date(fs.statSync(path.join(h.hub, "state.js")).mtimeMs).toISOString(), ...more })};\n`);
     h.calls = () => fs.existsSync(h.log) ? fs.readFileSync(h.log, "utf8").split("\n").filter(Boolean) : [];
     // What the worker of the case did: one more line, pushed after APPROVED.
     h.pushMore = () => { const head = h.commit(h.wt, "spec.md", "find prints the lines that hold the text\nexport prints every note as JSON\nBoth commands read the notes through src/store.js.\n"); h.push(); return head; };
     return h;
   }
-  const files = dir => fs.readdirSync(dir).sort().map(f => f + ":" + fs.readFileSync(path.join(dir, f), "utf8"));
+  // All but the script's own record of its `ok:` lines.
+  const files = dir => fs.readdirSync(dir).filter(f => f !== "starts.json").sort().map(f => f + ":" + fs.readFileSync(path.join(dir, f), "utf8"));
+  const item = (id, status, more = {}) => ({ id, status, ...more }), lane = (...items) => ({ name: "L", countsAsPr: true, items });
 
-  test(`${channel}: both items behind a PR at the reviewed head get ok, and the check writes nothing`, t => {
+  test(`${channel}: both items behind a PR at the reviewed head get ok, and the check writes nothing but its own record`, t => {
     const h = setup(t), before = files(h.hub);
     for (const id of ["S1", "F1"]) {
       const r = h.run(h.hub, id, h.wt);
-      assert.deepStrictEqual([r.code, r.lines], [0, [`ok: ${id} can stack on D1 (#1) at ${h.reviewed}: the head the reviewer passed. Its CI is yours to read: green, or no-ci.md`]]);
+      assert.deepStrictEqual([r.code, r.lines], [0, [`ok: ${id} can stack on D1 (#1) at ${h.reviewed}: the head the reviewer passed. Its CI is yours to read: green, or no-ci.md.${HOLD}`]]);
     }
     assert.deepStrictEqual(files(h.hub), before);
     assert.ok(h.calls().every(c => c.startsWith("pr view 1 --repo acme/notes --json ")), h.calls().join("\n"));
@@ -94,7 +109,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.deepStrictEqual(h.run().lines, ["held: D1 is in review round 2: no review has passed the head an item would stack on"]);
     // Once a round passed the new line, the items start.
     h.state({ reviewRound: 2, reviewHead: head, reviewedDiff: now });
-    assert.deepStrictEqual(h.run().lines, [`ok: S1 can stack on D1 (#1) at ${head}: the head the reviewer passed. Its CI is yours to read: green, or no-ci.md`]);
+    assert.deepStrictEqual(h.run().lines, [`ok: S1 can stack on D1 (#1) at ${head}: the head the reviewer passed. Its CI is yours to read: green, or no-ci.md.${HOLD}`]);
   });
 
   test(`${channel}: a head that a rebase moved without changing the reviewed lines still starts the item`, t => {
@@ -105,7 +120,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     h.push();
     const head = git(h.wt, "rev-parse", "HEAD");
     assert.notStrictEqual(head, h.reviewed);
-    assert.deepStrictEqual(h.run().lines, [`ok: S1 can stack on D1 (#1) at ${head}: the head moved from ${h.reviewed}, and its changed lines still hash to ${h.passed}, the hash the reviewer passed. Its CI is yours to read: green, or no-ci.md`]);
+    assert.deepStrictEqual(h.run().lines, [`ok: S1 can stack on D1 (#1) at ${head}: the head moved from ${h.reviewed}, and its changed lines still hash to ${h.passed}, the hash the reviewer passed. Its CI is yours to read: green, or no-ci.md.${HOLD}`]);
     // GitHub and origin must name the same commit: a head GitHub has not caught up with is no answer.
     h.gh({ headRefOid: "a".repeat(40) });
     const r = h.run();
@@ -130,11 +145,11 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   });
 
   test(`${channel}: what state.js alone decides asks GitHub nothing`, t => {
-    const h = setup(t), item = (id, status, more = {}) => ({ id, status, ...more }), lane = (...items) => ({ name: "L", countsAsPr: true, items });
+    const h = setup(t);
     const of = (lanes, id = "S1") => { h.state({}, {}, lanes); const r = h.run(h.hub, id, h.wt); return [r.code, ...r.lines]; };
     const d1 = more => item("D1", "pr", { base: "main", branch: "docs/d1", pr: 1, reviewHead: h.reviewed, reviewedDiff: h.passed, ...more });
-    assert.deepStrictEqual(of([lane(item("D1", "merged")), lane(item("S1", "todo", { after: ["D1"] }))]), [0, "ok: S1 waits for no unmerged item: it starts from main"]);
-    assert.deepStrictEqual(of([lane(item("S1", "todo"))]), [0, "ok: S1 waits for no unmerged item: it starts from main"]);
+    assert.deepStrictEqual(of([lane(item("D1", "merged")), lane(item("S1", "todo", { after: ["D1"] }))]), [0, "ok: S1 waits for no unmerged item: it starts from main." + HOLD]);
+    assert.deepStrictEqual(of([lane(item("S1", "todo"))]), [0, "ok: S1 waits for no unmerged item: it starts from main." + HOLD]);
     // An item starts once.
     for (const status of ["active", "review", "walk", "pr", "ready", "merged", "blocked"]) assert.deepStrictEqual(of([lane(d1()), lane(item("S1", status, { after: ["D1"] }))]), [1, `held: S1 is ${status}, not todo: it started before, and an item starts once`]);
     assert.deepStrictEqual(of([lane(d1()), lane(item("S1", "todo", { after: ["D1"], hold: "after the demo" }))]), [1, "held: S1 is on hold: after the demo"]);
@@ -151,7 +166,6 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   // The look after every event starts with the count: how many places, who holds them, what comes next.
   test(`${channel}: with the hub folder alone it counts the places, and no free place holds an item`, t => {
     const h = setup(t), before = files(h.hub), places = () => { const r = h.run(h.hub); return [r.code, ...r.lines]; };
-    const item = (id, status, more = {}) => ({ id, status, ...more }), lane = (...items) => ({ name: "L", countsAsPr: true, items });
     assert.deepStrictEqual(places(), [0, "places: 4 of 4 free; taken by nobody; next: S1, F1"]);
     // The case: the docs worker still at work on its report, three places free for the two items behind its PR.
     h.state({}, { workers: [{ item: "D1", tone: "active" }] });
@@ -166,8 +180,9 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.deepStrictEqual([r.code, r.lines], [1, ["held: no place under the ceiling is free (workerCap 1): F1 starts when a worker ends"]]);
     h.state({}, { workerCap: 1, workers: [{ item: "S1", tone: "done" }] }, lanes("merged"));
     assert.deepStrictEqual(places(), [0, "places: 1 of 1 free; taken by nobody; next: F1, G1"]);
-    assert.strictEqual(h.run(h.hub, "F1", h.wt).out, "ok: F1 waits for no unmerged item: it starts from main\n");
+    assert.strictEqual(h.run(h.hub, "F1", h.wt).out, "ok: F1 waits for no unmerged item: it starts from main." + HOLD + "\n");
     // An item set active whose worker has no row yet holds its place: a second start in the same turn counts it.
+    h.forget();
     h.state({}, { workerCap: 2, workers: [] }, lanes("active"));
     assert.deepStrictEqual(places(), [0, "places: 1 of 2 free; taken by S1; next: F1, G1"]);
     h.state({}, { closed: true });
@@ -175,6 +190,105 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.deepStrictEqual(h.calls(), []);
     h.state();
     assert.deepStrictEqual(files(h.hub), before);
+  });
+
+  // The trial's first risk: two `ok:` lines from one state.js. With one place left, the second item is held by the first one's `ok:`.
+  test(`${channel}: an ok holds its place for 60 s, so two items never get the last place`, t => {
+    const h = setup(t), places = () => h.run(h.hub).lines;
+    const lanes = (f1 = "todo") => [lane(item("D1", "merged")), lane(item("S1", "active")), lane(item("F1", f1)), lane(item("G1", "todo"))];
+    const top = { workerCap: 2, workers: [{ item: "S1", tone: "active" }] };
+    h.state({}, top, lanes());
+    assert.deepStrictEqual(places(), ["places: 1 of 2 free; taken by S1; next: F1, G1"]);
+    assert.deepStrictEqual(h.run(h.hub, "F1", h.wt).lines, ["ok: F1 waits for no unmerged item: it starts from main." + HOLD]);
+    assert.deepStrictEqual(Object.keys(h.oks().ok), ["F1"]);
+    // state.js is as it was: the hub writes the spec, and asks for the next item.
+    const held = h.run(h.hub, "G1", h.wt);
+    assert.strictEqual(held.code, 1);
+    assert.match(held.out, /^held: no place under the ceiling is free \(workerCap 2\): F1 holds the last one by its ok of \d+ s ago, which stands for \d+ s more\. G1 starts when a worker ends or that ok runs out\n$/);
+    assert.deepStrictEqual(places(), ["places: 0 of 2 free; taken by S1, F1 (ok given, not started yet); next: F1, G1"]);
+    // Its own ok never holds an item: the check right before the start is run again.
+    assert.strictEqual(h.run(h.hub, "F1", h.wt).code, 0);
+    // Once state.js holds the start, it counts as before and the record forgets the item.
+    h.state({}, top, lanes("active"));
+    assert.deepStrictEqual(h.run(h.hub, "G1", h.wt).lines, ["held: no place under the ceiling is free (workerCap 2): G1 starts when a worker ends"]);
+    assert.deepStrictEqual(places(), ["places: 0 of 2 free; taken by S1, F1; next: G1"]);
+    // An ok that no start followed runs out: 45 s is inside it, and the 74 s of the trial are not.
+    h.state({}, top, lanes());
+    h.gave({ F1: Date.now() - 45000 });
+    assert.strictEqual(h.run(h.hub, "G1", h.wt).code, 1);
+    h.gave({ F1: Date.now() - 74000 });
+    assert.deepStrictEqual(places(), ["places: 1 of 2 free; taken by S1; next: F1, G1"]);
+    assert.strictEqual(h.run(h.hub, "G1", h.wt).code, 0);
+    assert.deepStrictEqual(Object.keys(h.oks().ok), ["G1"], "the one that ran out is gone from the record");
+    // A record that cannot be read is no ok for anybody else, and no reason to refuse.
+    fs.writeFileSync(path.join(h.hub, "starts.json"), "{");
+    assert.strictEqual(h.run(h.hub, "F1", h.wt).code, 0);
+    // A held: and a cannot check: record nothing.
+    h.forget();
+    h.state({}, top, lanes("active"));
+    assert.strictEqual(h.run(h.hub, "G1", h.wt).code, 1);
+    assert.strictEqual(h.oks(), null);
+    assert.ok(!fs.readdirSync(h.hub).some(f => /lock|tmp/.test(f)), fs.readdirSync(h.hub).join(" "));
+  });
+
+  test(`${channel}: two checks that run at the same moment give one ok for the last place`, async t => {
+    const h = setup(t);
+    h.state({}, { workerCap: 1 }, [lane(item("D1", "merged")), lane(item("F1", "todo")), lane(item("G1", "todo"))]);
+    const once = id => new Promise(done => { const p = spawn(process.execPath, [STARTCHECK, h.hub, id, h.wt], { env: h.env }); let out = ""; p.stdout.on("data", d => out += d); p.on("close", code => done([code, out])); });
+    for (let round = 0; round < 6; round++) {
+      h.forget();
+      const got = await Promise.all(["F1", "G1"].map(once));
+      assert.deepStrictEqual(got.map(g => g[0]).sort(), [0, 1], JSON.stringify(got));
+      assert.match(got.find(g => g[0] === 1)[1], /^held: no place under the ceiling is free \(workerCap 1\): [FG]1 holds the last one by its ok of /);
+    }
+  });
+
+  // The other start state.js does not show: the worker is in the Run, and its row is not written yet, or the session that
+  // started it is gone. The sync finds it (`discovered` in live.js) and counts its place; the check holds its item.
+  test(`${channel}: a worker the sync found in the Run holds its item and its place, though state.js names neither`, t => {
+    const h = setup(t), places = () => h.run(h.hub).lines;
+    const lanes = [lane(item("D1", "merged")), lane(item("F1", "todo")), lane(item("G1", "todo"))];
+    h.state({}, { workerCap: 1 }, lanes);
+    h.live({ discovered: { F1: { dispatch: "ctx_f1", path: "/w/f1", state: "ready" } } });
+    assert.deepStrictEqual(h.run(h.hub, "F1", h.wt).lines, ["held: F1 is todo in state.js, and the Run holds a worker for it (dispatch ctx_f1, in live.js): record that worker, and never start a second one"]);
+    assert.deepStrictEqual(h.run(h.hub, "G1", h.wt).lines, ["held: no place under the ceiling is free (workerCap 1): G1 starts when a worker ends"]);
+    assert.deepStrictEqual(places(), ["places: 0 of 1 free; taken by F1 (a worker state.js does not name); next: G1"]);
+    assert.strictEqual(h.oks(), null);
+    // Once state.js names the dispatch, state.js decides again: here the row of a worker that ended, for an item set back to todo.
+    h.state({}, { workerCap: 1, workers: [{ item: "F1", tone: "done", dispatch: "ctx_f1" }] }, lanes);
+    assert.strictEqual(h.run(h.hub, "F1", h.wt).code, 0);
+    h.forget();
+    // What a sync wrote more than 5 minutes ago says nothing about the Run now, and a live.js that does not run is none.
+    h.state({}, { workerCap: 1 }, lanes);
+    h.live({ discovered: { F1: { dispatch: "ctx_f1" } } }, 301000);
+    assert.strictEqual(h.run(h.hub, "F1", h.wt).code, 0);
+    h.forget();
+    fs.writeFileSync(path.join(h.hub, "live.js"), "window.HUB_LIVE = {");
+    assert.strictEqual(h.run(h.hub, "F1", h.wt).code, 0);
+  });
+
+  // The trial's second risk: every place taken, one worker sends worker_done, and an item waits. A count before state.js
+  // holds the end still gives the place to that worker; the line says so, and the count after the edit names the item.
+  test(`${channel}: after a worker's end the count names the item that waits, and a count before state.js holds the end says to count again`, t => {
+    const h = setup(t), places = () => h.run(h.hub).lines;
+    const lanes = d1 => [lane(item("D1", d1)), lane(item("S1", "active")), lane(item("G1", "todo"))];
+    const done = { hub: { count: 1, items: { D1: { count: 1, last: { type: "worker_done", subject: "D1: done" } } } } };
+    h.state({}, { workerCap: 2, workers: [{ item: "D1", tone: "active" }, { item: "S1", tone: "active" }] }, lanes("active"));
+    assert.deepStrictEqual(places(), ["places: 0 of 2 free; taken by D1, S1; next: G1"]);
+    h.live(done);
+    assert.deepStrictEqual(places(), ["places: 0 of 2 free; taken by D1, S1; next: G1; D1 sent worker_done and state.js still counts its worker: write its end into state.js, then count again"]);
+    assert.strictEqual(h.run(h.hub, "G1", h.wt).code, 1, "no start on a count that is not written");
+    // A status is no end, and neither is what the sync read before state.js last changed.
+    h.live({ hub: { count: 1, items: { D1: { count: 1, last: { type: "status" } } } } });
+    assert.deepStrictEqual(places(), ["places: 0 of 2 free; taken by D1, S1; next: G1"]);
+    h.live({ ...done, stateAt: "2026-01-01T00:00:00.000Z" });
+    assert.deepStrictEqual(places(), ["places: 0 of 2 free; taken by D1, S1; next: G1"]);
+    // The hub writes the end: the worker's row is done. The place is free at once, and G1 gets its ok in the same turn.
+    h.state({}, { workerCap: 2, workers: [{ item: "D1", tone: "done" }, { item: "S1", tone: "active" }] }, lanes("pr"));
+    h.live(done);
+    assert.deepStrictEqual(places(), ["places: 1 of 2 free; taken by S1; next: G1"]);
+    assert.deepStrictEqual(h.run(h.hub, "G1", h.wt).lines, ["ok: G1 waits for no unmerged item: it starts from main." + HOLD]);
+    assert.deepStrictEqual(h.calls(), []);
   });
 
   test(`${channel}: a PR that GitHub does not show open on the item's branch holds the item`, t => {
