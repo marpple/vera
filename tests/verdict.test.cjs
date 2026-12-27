@@ -715,19 +715,23 @@ function machine(text) {
   return { root, home, hub, wt, file, comment };
 }
 
-test("comment prints the saved verdict without the developer's hub, worktree, and home folders", () => {
+test("comment prints the saved round without the developer's hub, worktree, and home folders", () => {
   const m = machine(({ home, hub, wt }) => [
     "VERDICT: CHANGES",
-    `[blocking] ${hub}/walkthroughs/N1-w1.js:120 — the flow says \`${wt}/src/a.js\` retries twice — the code in ${wt}/src/a.js:12 retries three times, and ${hub}/specs/N1.md asks for three — correct the sentence`,
+    `[blocking] ${wt}/src/b.js:120 — the comment says \`${wt}/src/a.js\` retries twice — the code in ${wt}/src/a.js:12 retries three times, and ${hub}/specs/N1.md asks for three — correct the comment`,
     `[non-blocking] ${wt}/src/a.js:40-44 — the rule in ${home}/.claude/rules.md asks for a name — the hub folder is ${hub}. — rename it (see ${wt})`,
   ].join("\n") + "\n");
   const before = fs.readFileSync(m.file, "utf8");
   const r = m.comment(m.file, "--worktree", m.wt);
   assert.strictEqual(r.status, 0, r.out);
   assert.strictEqual(r.out, [
-    "VERDICT: CHANGES",
-    "[blocking] (hub)/walkthroughs/N1-w1.js:120 — the flow says `src/a.js` retries twice — the code in src/a.js:12 retries three times, and (hub)/specs/N1.md asks for three — correct the sentence",
-    "[non-blocking] src/a.js:40-44 — the rule in (home)/.claude/rules.md asks for a name — the hub folder is (hub). — rename it (see (worktree))",
+    "**Must change before the merge**",
+    "",
+    "- `src/b.js:120` — the comment says `src/a.js` retries twice — the code in src/a.js:12 retries three times, and (hub)/specs/N1.md asks for three — correct the comment",
+    "",
+    "**Notes**",
+    "",
+    "- `src/a.js:40-44` — the rule in (home)/.claude/rules.md asks for a name — the hub folder is (hub). — rename it (see (worktree))",
   ].join("\n") + "\n");
   assert.ok(!r.out.includes(m.root), "a path of the machine is left");
   // The saved file is what verdict.cjs record and reply read: it stays as it came.
@@ -745,11 +749,11 @@ test("comment replaces a folder under every name the machine gives it, and no fo
   const viaLink = p => path.join(link, path.relative(m.home, p));
   fs.writeFileSync(m.file, [
     "VERDICT: PASS",
-    `[non-blocking] ${viaLink(m.hub)}/walkthroughs/N1-w1.js:3 — a — ${viaLink(m.wt)}/src/a.js and ${m.wt}/src/b.js — ${m.hub}-2/x, ${m.hub}.project.md and ${m.wt}-old/y`,
+    `[non-blocking] ${viaLink(m.wt)}/src/c.js:3 — a, as ${viaLink(m.hub)}/specs/N1.md says — ${viaLink(m.wt)}/src/a.js and ${m.wt}/src/b.js — ${m.hub}-2/x, ${m.hub}.project.md and ${m.wt}-old/y`,
   ].join("\n") + "\n");
   const r = spawnSync(process.execPath, [SCRIPT, "comment", viaLink(m.file), "--worktree", viaLink(m.wt)], { encoding: "utf8", env: { ...process.env, HOME: m.home } });
   assert.strictEqual(r.status, 0, r.stdout);
-  assert.strictEqual(r.stdout, "VERDICT: PASS\n[non-blocking] (hub)/walkthroughs/N1-w1.js:3 — a — src/a.js and src/b.js — (home)/ws/_hub/feat-2/x, (home)/ws/_hub/feat.project.md and (home)/ws/feat-n1-old/y\n");
+  assert.strictEqual(r.stdout, "**Notes**\n\n- `src/c.js:3` — a, as (hub)/specs/N1.md says — src/a.js and src/b.js — (home)/ws/_hub/feat-2/x, (home)/ws/_hub/feat.project.md and (home)/ws/feat-n1-old/y\n");
 });
 
 test("comment replaces the longest folder first, so one name inside another leaves nothing behind", () => {
@@ -761,10 +765,10 @@ test("comment replaces the longest folder first, so one name inside another leav
   fs.symlinkSync(real, link);
   // The worktree is inside the hub folder, and the hub folder is inside the home folder.
   const file = path.join(link, "hub", "reviews", "N1-r1.md");
-  fs.writeFileSync(file, `VERDICT: PASS\n[non-blocking] ${real}/hub/walkthroughs/N1-w1.js:1 — ${real}/hub/wt/src/a.js — ${link}/hub/wt/src/b.js and ${link}/hub/specs/N1.md — ${real}/notes.md\n`);
+  fs.writeFileSync(file, `VERDICT: PASS\n[non-blocking] ${real}/hub/wt/src/c.js:1 — ${real}/hub/walkthroughs/N1-w1.js and ${real}/hub/wt/src/a.js — ${link}/hub/wt/src/b.js and ${link}/hub/specs/N1.md — ${real}/notes.md\n`);
   const r = spawnSync(process.execPath, [SCRIPT, "comment", file, "--worktree", path.join(link, "hub", "wt")], { encoding: "utf8", env: { ...process.env, HOME: link } });
   assert.strictEqual(r.status, 0, r.stdout);
-  assert.strictEqual(r.stdout, "VERDICT: PASS\n[non-blocking] (hub)/walkthroughs/N1-w1.js:1 — src/a.js — src/b.js and (hub)/specs/N1.md — (home)/notes.md\n");
+  assert.strictEqual(r.stdout, "**Notes**\n\n- `src/c.js:1` — (hub)/walkthroughs/N1-w1.js and src/a.js — src/b.js and (hub)/specs/N1.md — (home)/notes.md\n");
 });
 
 test("comment posts a saved answer that is not in the form too, and refuses what it cannot make safe", () => {
@@ -784,11 +788,78 @@ test("comment posts a saved answer that is not in the form too, and refuses what
   assert.match(r.out, /^cannot parse: .* is not in a hub's reviews folder/);
 });
 
+// A posted round was the reviewer's file as a script reads it: a VERDICT: line, a tag in brackets before each finding, and the
+// findings about the walkthrough among them, citing a file of the hub folder that no reader of the pull request can open (issue #512).
+test("comment prints a round for a reader of the pull request: two labelled lists, and in each a count in place of its findings about the hub's files", () => {
+  const m = machine(({ hub, wt }) => [
+    "VERDICT: CHANGES",
+    `[non-blocking] ${wt}/src/a.js:12 — the name hides the weekday check — a reader skips it — rename it`,
+    `[blocking] ${hub}/walkthroughs/N1-w1.js:120 — the flow says twice — the code retries three times — correct the sentence`,
+    `[blocking] ${wt}/src/a.js:42 – night hours are compared in UTC – a user in Seoul is notified at 4 am – compare in the user's time zone – as ${wt}/src/b.js does`,
+    "[non-blocking] (hub)/walkthroughs/N1-w1.js:7 — the title is long — it wraps — shorten it",
+    "[non-blocking] (hub)/specs/N1.md:4 — the outcome names two things — a reviewer checks one — split it",
+    "[blocking] src/c.js:3-9 — the lock is taken twice — release it",
+  ].join("\n") + "\n");
+  const r = m.comment(m.file, "--worktree", m.wt);
+  assert.strictEqual(r.status, 0, r.out);
+  // The blocking findings first, in the file's order, then the others; the parts and their separators stay as the reviewer wrote
+  // them, a two-part finding included. A finding about the walkthrough or the spec keeps its parts and its place, however the file
+  // was named, and a label stands where its file and line stood: the reader cannot open that file.
+  assert.strictEqual(r.out, [
+    "**Must change before the merge**",
+    "",
+    "- A document the developer approves, which is not in this repo — the flow says twice — the code retries three times — correct the sentence",
+    "- `src/a.js:42` – night hours are compared in UTC – a user in Seoul is notified at 4 am – compare in the user's time zone – as src/b.js does",
+    "- `src/c.js:3-9` — the lock is taken twice — release it",
+    "",
+    "**Notes**",
+    "",
+    "- `src/a.js:12` — the name hides the weekday check — a reader skips it — rename it",
+    "- A document the developer approves, which is not in this repo — the title is long — it wraps — shorten it",
+    "- A document the developer approves, which is not in this repo — the outcome names two things — a reviewer checks one — split it",
+  ].join("\n") + "\n");
+  assert.doesNotMatch(r.out, /VERDICT|\[blocking\]|\[non-blocking\]|walkthroughs/);
+  // The hub passes the labels in the PR language, as it passes the heading: the script knows no language.
+  const ko = m.comment(m.file, "--worktree", m.wt, "--blocking", "병합 전에 고칠 것", "--non-blocking", "참고", "--page", "저장소에 없는 설명 글");
+  assert.strictEqual(ko.out.split("\n").filter(l => /^\*\*|^- 저장소/.test(l)).join("|"), "**병합 전에 고칠 것**|- 저장소에 없는 설명 글 — the flow says twice — the code retries three times — correct the sentence|**참고**|- 저장소에 없는 설명 글 — the title is long — it wraps — shorten it|- 저장소에 없는 설명 글 — the outcome names two things — a reviewer checks one — split it");
+  assert.doesNotMatch(ko.out, /\(hub\)|N1-w1|specs\//, "no file of the hub folder is named");
+  for (const bad of [["--blocking", ""], ["--blocking", "  "], ["--page", "a\nb"], ["--non-blocking"], ["--notes", "x"], ["--blocking", "a", "--blocking", "b"]]) {
+    const refused = m.comment(m.file, "--worktree", m.wt, ...bad);
+    assert.strictEqual(refused.status, 2, bad.join(" "));
+    assert.match(refused.out, /^cannot parse: /);
+  }
+});
+
+test("comment prints nothing for a round with no finding, a label for the file of a finding about the hub's files, and a file outside the form as it is", () => {
+  const m = machine(() => "VERDICT: PASS\n");
+  assert.deepStrictEqual(m.comment(m.file, "--worktree", m.wt), { status: 0, out: "" });
+  // The heading the hub writes is then the whole comment.
+  const cmd = 'body=$("$1" "$2" comment "$3" --worktree "$4") && printf "## %s\\n\\n%s\\n" "$5" "$body"';
+  const posted = spawnSync("sh", ["-c", cmd, "sh", process.execPath, SCRIPT, m.file, m.wt, "Round 2: passed"], { encoding: "utf8", env: { ...process.env, HOME: m.home } });
+  assert.strictEqual(posted.stdout.trim(), "## Round 2: passed");
+  fs.writeFileSync(m.file, `VERDICT: CHANGES\n[blocking] ${m.hub}/walkthroughs/N1-w1.js:4 — a — b — c\n`);
+  assert.strictEqual(m.comment(m.file, "--worktree", m.wt, "--page", "About the description").out, "**Must change before the merge**\n\n- About the description — a — b — c\n");
+  // A hub file the reviewer named through a link of the machine is a hub file all the same.
+  const link = path.join(m.root, "link");
+  fs.symlinkSync(m.home, link);
+  fs.writeFileSync(m.file, `VERDICT: PASS\n[non-blocking] ${path.join(link, path.relative(m.home, m.hub))}/walkthroughs/N1-w1.js:4 — a — b — c\n`);
+  // The hub folder is known under the name the command gives it and the one the disk resolves: the file is named through the link here.
+  assert.strictEqual(m.comment(path.join(link, path.relative(m.home, m.file)), "--worktree", m.wt).out, "**Notes**\n\n- A document the developer approves, which is not in this repo — a — b — c\n");
+  // A verdict its own findings contradict is what check and record refuse: the reader gets the file as it is, and sees it.
+  for (const text of ["VERDICT: PASS\n[blocking] src/a.js:1 — a — b — c\n", "VERDICT: CHANGES\n", "VERDICT: CHANGES\n[non-blocking] src/a.js:1 — a — b — c\n"]) {
+    fs.writeFileSync(m.file, text);
+    assert.strictEqual(m.comment(m.file, "--worktree", m.wt).out, text);
+  }
+  // One line that is no finding: the file is not in the form, so nothing is left out of it and nothing is reordered.
+  fs.writeFileSync(m.file, `VERDICT: PASS\n[non-blocking] ${m.wt}/src/a.js:1 — a — b — c\nAlso see ${m.hub}/specs/N1.md.\n`);
+  assert.strictEqual(m.comment(m.file, "--worktree", m.wt).out, "VERDICT: PASS\n[non-blocking] src/a.js:1 — a — b — c\nAlso see (hub)/specs/N1.md.\n");
+});
+
 test("the comment command posts only when comment printed the text, under its heading", () => {
-  const m = machine(({ hub }) => `VERDICT: PASS\n[non-blocking] ${hub}/walkthroughs/N1-w1.js:1 — 100% — \`x\` — $(echo NO)\n`);
+  const m = machine(({ wt }) => `VERDICT: PASS\n[non-blocking] ${wt}/src/a.js:1 — 100% — \`x\` — $(echo NO)\n`);
   const cmd = 'body=$("$1" "$2" comment "$3" --worktree "$4") && printf "## %s\\n\\n%s\\n" "$5" "$body"';
   const sh = file => spawnSync("sh", ["-c", cmd, "sh", process.execPath, SCRIPT, file, m.wt, "Round 1: passed"], { encoding: "utf8", env: { ...process.env, HOME: m.home } });
-  assert.strictEqual(sh(m.file).stdout, "## Round 1: passed\n\nVERDICT: PASS\n[non-blocking] (hub)/walkthroughs/N1-w1.js:1 — 100% — `x` — $(echo NO)\n");
+  assert.strictEqual(sh(m.file).stdout, "## Round 1: passed\n\n**Notes**\n\n- `src/a.js:1` — 100% — `x` — $(echo NO)\n");
   const bad = sh(path.join(m.hub, "reviews", "nope.md"));
   assert.strictEqual(bad.stdout, "");
   assert.notStrictEqual(bad.status, 0);
@@ -796,10 +867,20 @@ test("the comment command posts only when comment printed the text, under its he
 
 test("review.md posts a round through comment, and reviewer.md asks for paths that hold no folder of the machine", () => {
   const after = readSkill("references/review.md").split("## After the verdict")[1];
-  assert.ok(after.includes("body=$(node <this skill's folder>/scripts/verdict.cjs comment \"<that file>\" --worktree \"<worktree path>\") && printf '## %s\\n\\n%s\\n' \"<heading>\" \"$body\" | gh pr comment <n> --body-file -`"));
+  assert.ok(after.includes("body=$(node <this skill's folder>/scripts/verdict.cjs comment \"<that file>\" --worktree \"<worktree path>\" --blocking \"<label>\" --non-blocking \"<label>\" --page \"<label>\") && printf '## %s\\n\\n%s\\n' \"<heading>\" \"$body\" | gh pr comment <n> --body-file -`"));
+  // The labels the instruction quotes are the ones the script prints when it gets none.
+  const standard = fs.readFileSync(SCRIPT, "utf8").match(/const LABELS = \{ "--blocking": "([^"]+)", "--non-blocking": "([^"]+)", "--page": "([^"]+)" \};/);
+  assert.ok(standard, "verdict.cjs has no LABELS line in the form this test reads");
+  assert.ok(after.includes(`the labels "${standard[1]}", "${standard[2]}", "${standard[3]}")`), "review.md does not quote the script's own labels");
+  assert.match(after, /The script prints the round for a reader of the pull request, who never saw the hub: the findings as two lists under your labels, a finding about a file of the hub folder with the third label where its file stood, which that reader cannot open/);
+  // A finding about the page that turns out to be about the code is in the posted round as one about a document: the hub says which code line it is.
+  assert.match(after, /With the PR open, say in a PR comment which line of the code is wrong and what it must do: the posted round shows that finding as one about a document\./);
+  assert.match(after, /A round with no finding prints nothing: its comment is the heading\./);
   assert.ok(!after.includes("$(cat "), "a saved verdict is still posted as it is");
   assert.match(after, /Never post the saved file itself: the reviewer cites files by the paths the brief gave it, and those name folders of the developer's machine\./);
-  assert.match(after, /Write every other comment of yours on a PR the same way: a file of the repo by its path in the repo, a file of the hub folder as `\(hub\)\/<path>`, and no other folder of this machine\./);
+  // A comment named a file of the hub folder as `(hub)/<path>` until issue #512: a reader of the pull request cannot open it.
+  assert.match(after, /Write every other comment of yours on a PR for the same reader \(\[voice\.md\]\(voice\.md\), "On GitHub"\): a file of the repo by its path in the repo, and no folder of this machine\./);
+  assert.match(after, /\("Independent review round <n>: the description of the change was corrected and checked; no code changed"\)/);
   const answer = readSkill("references/reviewer.md").split("## Answer")[1].split("## Example")[0];
   assert.match(answer, /Name a file of the worktree by its path in the repo \(`src\/notify\/rules\.js`\) and a file of the hub folder as `\(hub\)\/<its path there>` \(`\(hub\)\/walkthroughs\/N1-w1\.js`\), never by the full path the brief gave: the hub posts your answer on the pull request/);
 });

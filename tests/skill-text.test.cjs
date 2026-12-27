@@ -1068,6 +1068,18 @@ test("a message to the developer is about their project, in their words, and the
     else assert.ok(write.split(/(?<=[.?])\s+/).length <= 3, `the right side is longer than three sentences: ${write}`);
   }
 
+  // A pull request has readers who never saw the hub's pages: what the hub writes there holds none of its words (issue #512).
+  const github = section(voice, "On GitHub");
+  assert.match(github, /besides your words above, no "hub", "worker" or "walkthrough", and no item id alone\./);
+  assert.match(github, /Write it in the PR language \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Language"\), name a file by its path in the repo, and name nothing of the hub folder\./);
+  const posted = github.split("\n").filter((l) => l.startsWith('| "'));
+  assert.ok(posted.length >= 3, "voice.md has fewer than three examples of a comment on a pull request");
+  for (const row of posted) {
+    const [not, write] = row.slice(2, -2).split(" | ");
+    assert.match(not, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b/, `the left side shows no word of the hub: ${not}`);
+    assert.doesNotMatch(write, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b|\.cjs|state\.js/i, `the right side holds a word of the hub: ${write}`);
+  }
+
   // One list for every text the developer reads: the pages' rule and the question rule point to it.
   assert.match(read(path.join(refDir, "dashboard.md")), /Never yours \(\[voice\.md\]\(voice\.md\)\): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a script, or a bare commit hash without what it is\./);
   const question = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
@@ -1568,12 +1580,17 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: the worker protocol names the hub's base branch, and filled with main it says what it said`, () => {
     const spec = doc("references/worker-spec.md"), [protocol, task] = spec.split("\n## protocol.md")[1].split("\n## Task part");
     assert.match(protocol, /`<hub base branch>` is `<baseBranch>`\. [^\n]*What differs per item \(its own base, parent SHA, size budget\) goes in the task part, never here\./);
-    for (const said of ["applies cleanly on a database at main's schema.", "the hub retargets it to main after #<n> merges",
+    for (const said of ["applies cleanly on a database at main's schema.", "it is retargeted to main after #<n> merges",
       "When the hub tells you main moved under a PR based on main (behind or conflicting): `git fetch origin && git rebase origin/main`."]) {
       assert.ok(!protocol.includes(said), `main is written into the protocol: ${said}`);
       assert.ok(protocol.replaceAll("<hub base branch>", "main").includes(said), said);
     }
     assert.match(task, /PR base: `<hub base branch \| parent branch>`\. Record origin\/<hub base branch> SHA\./);
+    // A pull request's readers never saw the hub (voice.md, "On GitHub"): the worker's body holds none of its words, and a worker
+    // that opened its body under the old text does not rewrite it.
+    assert.match(protocol, /with a body in <PR language>: what\/why, the walkthrough's `purpose` and `flow` written as Markdown/);
+    assert.match(protocol, /\n {6}PR READERS\. Whoever reads that body never saw this protocol: write no item id in it, and call nothing "hub", "worker" or "walkthrough" as this protocol does \(where the repo itself uses one of those words, it stays\)\. A body already open stays as it is\.\n/);
+    assert.doesNotMatch(protocol, /the hub retargets it/);
   });
 }
 
