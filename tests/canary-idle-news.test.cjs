@@ -156,6 +156,7 @@ test("the card holds a list for each kind of item there is, one showing, and the
   assert.deepStrictEqual([...early.matchAll(/data-list="(\w+)"><div class="rn-fh"><span>[^<]*<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b>(?:<a [^>]*>)?(N\d)/g)].map(m => m.slice(1)), [["under", "N1"], ["next", "N2"]]);
   assert.match(css, /e\.dataset\.open \|\| e\.dataset\.focus \|\| e\.dataset\.board \|\| /, "a redraw gives the focus back to the same bar: the bars hold no text to tell them apart");
   assert.match(css, /if \(todoN && readIdle\) readGuard = Date\.now\(\) \+ READ_GUARD_MS;/, "a to-do that takes the card\u0027s place takes no press for a moment, with or without a list of articles under it");
+  assert.match(css, /\.rn-f \{ position: relative;[^\n]*\n[\s\S]*?\n\.rn-d \{ position: absolute; right: clamp\(14px, 2\.4vw, 22px\); bottom: 0; /, "the bars stand in the card's own room under the last row, which is as far from the edge as with one list");
   assert.match(css, /\.rn-w \{ display: grid; overflow: hidden; \} \.rn-p \{ grid-area: 1 \/ 1; min-width: 0; visibility: hidden; \}/, "every list in one cell: the card is as high with each, and a hidden list takes no focus");
 });
 

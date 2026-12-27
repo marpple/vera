@@ -548,14 +548,14 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .rn-s { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 2px; background: var(--good); color: var(--on-solid); font: 700 11px/1.2 var(--sans); text-align: center; }
 .rn-a { width: calc(var(--col) * .5); height: calc(var(--col) * .5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rn-b { min-width: 0; padding: 16px clamp(14px, 2.4vw, 22px) 14px; } .rn-b:last-child { grid-row: 1 / span 2; align-self: center; } .rn-b > b { display: block; font: 800 clamp(18px, 2.4vw, 21px)/1.2 var(--sans); letter-spacing: -.02em; color: var(--text); } .rn-b > p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
-.rn-f { min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: 13px; line-height: 1.45; color: var(--text-2); } .rn-fh { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 800; color: var(--text-3); }
+.rn-f { position: relative; min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: 13px; line-height: 1.45; color: var(--text-2); } .rn-fh { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 800; color: var(--text-3); }
 /* the board: every list in one cell, as high as the highest, so a change of list moves nothing; the one that shows leaves upward and the next comes up from below */
 .rn-w { display: grid; overflow: hidden; } .rn-p { grid-area: 1 / 1; min-width: 0; visibility: hidden; } .rn-p.on, .rn-p.out { visibility: visible; }
 .rn-p.out { animation: rn-out .2s ease-in forwards; } .rn-p.in { animation: rn-in .45s cubic-bezier(.2, .9, .3, 1.15); }
 @keyframes rn-out { to { opacity: 0; transform: translateY(-40%); } } @keyframes rn-in { from { opacity: 0; transform: translateY(40%); } }
 @media (prefers-reduced-motion: reduce) { .rn-p { animation: none; } }
-/* a bar for each list, the one that shows in green: a press shows its list */
-.rn-d { display: flex; justify-content: flex-end; gap: 3px; margin: 6px 0 -4px; } .rn-d button { width: 18px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; } .rn-d button::before { content: ""; display: block; height: 4px; background: var(--line); }
+/* a bar for each list, the one that shows in green: a press shows its list. They stand in the room under the last row and take none of their own, so the card ends as it does with one list */
+.rn-d { position: absolute; right: clamp(14px, 2.4vw, 22px); bottom: 0; display: flex; gap: 3px; } .rn-d button { width: 18px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; } .rn-d button::before { content: ""; display: block; height: 4px; background: var(--line); }
 .rn-d button[aria-pressed="true"]::before { background: var(--good); } .rn-d button:focus-visible { outline: 2px solid var(--good); outline-offset: 1px; }
 /* one row for each item of a list: its columns are those of the list, so the stages stand under each other */
 .rn-n { list-style: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0 10px; margin: 0; padding: 0; } .rn-n li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 7px 0 6px; border-top: 1px solid var(--line); }
