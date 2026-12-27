@@ -562,13 +562,17 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .rn-n b { font: bold 19px/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* what there is to read under it: a head with a tab for each list, the lists in one place, of which one shows, and a foot */
 .nw { margin-top: var(--gap); background: var(--card); color: var(--text-3); font-size: 13px; line-height: 1.35; } .nw a { color: inherit; text-decoration: none; } .nw button { border: 0; background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { color: var(--text); }
-.nw-h { display: flex; align-items: stretch; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); } .nw-h > b { margin-right: auto; padding: 12px 0 11px; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
-.nw-h button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; white-space: nowrap; } .nw-h button i { font: 700 11px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--clay); }
+.nw-h { display: flex; align-items: stretch; gap: 4px; padding: 0 6px 0 14px; } .nw-h > b { padding: 12px 0 11px; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
+.nw-h button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; white-space: nowrap; } .nw-h button i { font: 700 11px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--text-3); }
 .nw-h button[aria-pressed="true"] { color: var(--text); } .nw-h button[aria-pressed="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--clay); }
-/* folded: the head's one line, through which the titles pass */
-.nw.shut .nw-h { border-bottom: 0; padding-right: 14px; overflow: hidden; } .nw.shut .nw-h > b { margin-right: 0; } .nw-p { flex: 1; min-width: 0; align-self: center; margin-left: 10px; color: var(--text-2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nw-p:is(:hover, :focus-visible) { color: var(--text); }
+/* beside the head's name, in one place: the tabs, or, folded, the line through which the titles pass */
+.nw-s { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); } .nw-s > * { grid-area: 1 / 1; } .nw-g { justify-self: end; display: flex; gap: 4px; } .nw.shut .nw-g { visibility: hidden; opacity: 0; }
+.nw.shut .nw-h { overflow: hidden; } .nw-p { min-width: 0; align-self: center; margin: 0 8px 0 10px; color: var(--text-2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nw-p:is(:hover, :focus-visible) { color: var(--text); }
+/* the lists' room, which folds to nothing and keeps them drawn, so that it can open and close by degrees (readFold). The room cuts them off, and not the
+   part in it: on the way that part is lower than the room, since a share of less than 1fr is taken twice, and a strip under the rows would stay empty */
+.nw-o { display: grid; grid-template-rows: 1fr; overflow: hidden; } .nw-o > div { min-height: 0; } .nw.shut .nw-o { grid-template-rows: 0fr; visibility: hidden; }
 /* every list lies in the same place, as high as four rows of the one that needs most (readFit), so that a change of tab moves nothing */
-.nw-w { display: grid; } .nw-l { grid-area: 1 / 1; list-style: none; margin: 0; padding: 0; max-height: var(--four, 188px); overflow-y: auto; overscroll-behavior: contain; } .nw-l:not(.on) { visibility: hidden; }
+.nw-w { display: grid; border-top: 1px solid var(--line); } .nw-l { grid-area: 1 / 1; list-style: none; margin: 0; padding: 0; max-height: var(--four, 188px); overflow-y: auto; overscroll-behavior: contain; } .nw-l:not(.on) { visibility: hidden; }
 /* a row is one target: its title's link covers it, and the link to the comments stands over that. A place of one width for the dot or the rank, and two lines of room at its end, whatever stands there */
 .nw-l li { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 9px 12px 9px 14px; border-bottom: 1px solid var(--line); transition: background-color .12s; } .nw-l li:last-child { border-bottom: 0; }
 .nw-l li:hover, .nw-l li:has(.nw-t:focus-visible) { background: var(--idle-bg); } .nw-l li:active { background: var(--line); }
@@ -581,7 +585,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .nw-n { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); } .nw-n > * { display: inline-flex; align-items: center; gap: 1px; } .nw-n svg { width: 10px; height: 10px; fill: currentColor; opacity: .75; } .nw .nw-c { position: relative; z-index: 1; } .nw .nw-c:hover { color: var(--text); }
 .nw-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 6px 14px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 40%, var(--card)); font-size: 11px; } .nw-f span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nw-f button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; font-size: 11px; } .nw-f svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .nw.shut .nw-f svg { transform: rotate(180deg); }
-@media (max-width: 460px) { .rn-n { grid-template-columns: auto minmax(0, 1fr); } .rn-n span { grid-column: 2; } .nw-h { padding-left: 12px; } .nw-h button { padding: 0 8px; } .nw-h button[aria-pressed="true"]::after { left: 8px; right: 8px; } .nw-l li { padding-left: 12px; } .nw-f { padding-left: 12px; } }
+@media (max-width: 460px) { .rn-n { grid-template-columns: auto minmax(0, 1fr); } .rn-n span { grid-column: 2; } .nw-h { padding-left: 12px; } .nw-h button { padding: 0 4px; } .nw-h button[aria-pressed="true"]::after { left: 4px; right: 4px; } .nw-l li { padding-left: 12px; } .nw-f { padding-left: 12px; } }
 /* what moves: in the folded line a title leaves upward and the next one comes up from below, a little past its place. Not for who asked for less motion. */
 .nw-p.out { animation: nw-out .2s ease-in forwards; } .nw-p.in { animation: nw-in .45s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes nw-out { to { opacity: 0; transform: translateY(-110%); } } @keyframes nw-in { from { opacity: 0; transform: translateY(110%); } }
@@ -672,6 +676,9 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
   .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
   .node .id .sess::after { transition: opacity var(--t1) var(--ease); }
   .fold::after { transition: transform var(--t2) var(--ease); }
+  /* the articles open under their head and close into it, while the tabs and the folded line's title change places in the head */
+  .nw-o { transition: grid-template-rows var(--t3) var(--ease), visibility 0s; } .nw.shut .nw-o { transition: grid-template-rows var(--t3) var(--ease), visibility 0s var(--t3); }
+  .nw-g { transition: opacity var(--t3) var(--ease), visibility 0s; } .nw.shut .nw-g { transition: opacity var(--t1) var(--ease), visibility 0s var(--t1); } .nw-f svg { transition: transform var(--t3) var(--ease); }
   /* the HUB's mark: a signal runs to the occupied slots without a pause between rounds, breathes while the hub waits, and blinks once it is late */
   .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .turn { animation: mk-turn 22s linear infinite; } .s-waiting .mk .turn { animation: mk-turn 56s linear infinite; } .s-working .mk .wv { animation: mk-wave 2.8s cubic-bezier(.3, .1, .5, 1) infinite; } .s-working .mk .nd.on { animation: mk-hit 2.8s linear infinite; } .s-working .mk .ans { animation: mk-answer 2.8s linear infinite; } .s-working .mk:has(.ans) .cr { animation: mk-take 2.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-waiting .mk .nd.on { animation: mk-busy 2.2s ease-in-out calc(var(--j) * -.55s) infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; } .s-late .mk .ans { animation: mk-knock 2.6s ease-in-out calc(var(--j) * .32s - 2.6s) infinite; }
   @keyframes mk-turn { to { transform: rotate(360deg); } } @keyframes mk-wave { 0% { transform: scale(.28); opacity: 1; } 32% { transform: scale(1); opacity: .75; } 44%, 100% { transform: scale(1.18); opacity: 0; } } @keyframes mk-hit { 0%, 29% { transform: none; } 35% { transform: scale(1.55); } 50%, 100% { transform: none; } } @keyframes mk-answer { 0%, 48% { transform: none; opacity: 0; } 49% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .5, 1); } 78% { transform: translateY(22px); opacity: 1; } 79%, 100% { transform: translateY(22px); opacity: 0; } } @keyframes mk-take { 0% { transform: scale(.86); } 8%, 76% { transform: none; } 82% { transform: scale(1.35); } 94% { transform: none; } 100% { transform: scale(.86); } } @keyframes mk-busy { 50% { transform: scale(.62); } } @keyframes mk-knock { 0% { transform: none; opacity: 1; } 28%, 44% { transform: translateY(12px); } 36%, 52% { transform: translateY(8.5px); } 60%, 88% { transform: translateY(12px); opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
@@ -785,7 +792,8 @@ let lastBeat = "";
 // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
 // them that scrolls by itself, and a list the sync could not read has no tab. sync.cjs fetches them into reading.js when this page
 // asks (POST /reading), and it asks only while the ticket is empty and the page is on the screen. live.js `reading` says that the
-// sync offers it (VERA_READING=0 turns it off). It starts folded: one line, through which the unread titles pass one at a time.
+// sync offers it (VERA_READING=0 turns it off). It starts folded: one line, through which the unread titles pass one at a time, and
+// it unfolds at the story whose title stands there (readFold). A tab counts all the stories of its list, read or not.
 // A story whose title was opened is read: the page tells the sync its number (POST /reading with `read`), which keeps it for every hub of
 // this user, and reading.js names the read ones (`seen`). A read story keeps its place, and its rank, and turns quiet.
 const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_PEEK_MS = 6000, READ_OUT_MS = 200;
@@ -835,7 +843,7 @@ function reading(R) {
   const keys = readLists(R), shut = readHidden();
   if (!keys && !shut) return "";
   const foot = `<div class="nw-f"><span>${R.site}${keys ? ` · ${R.at(ago(NEWS.at))}` : ""}</span><button type="button" data-read="${shut ? "show" : "hide"}" aria-expanded="${!shut}">${shut ? R.show : R.hide}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button></div>`;
-  if (shut) return `<div class="nw shut"><div class="nw-h"><b>${R.h}</b>${readPeekOf(R)}</div>${foot}</div>`;
+  if (!keys) return `<div class="nw shut"><div class="nw-h"><b>${R.h}</b></div>${foot}</div>`;
   const tab = keys.includes(readTab) ? readTab : keys[0];
   const num = (icon, n, tip, href) => { const body = `<svg viewBox="0 0 256 256" aria-hidden="true"><path d="${READ_ICON[icon]}"/></svg>${esc(n)}`; return href ? readOut(href, "nw-c", body, ` title="${esc(tip)}"`) : `<span title="${esc(tip)}">${body}</span>`; };
   const row = (k, s, n) => {
@@ -847,8 +855,32 @@ function reading(R) {
       + readOut(href, "nw-t", `<span>${esc(s.title)}</span>`, readMark(R, s) + (site ? ` title="${esc(site)}"` : "")) + `<span class="nw-m">${counts}${s.at ? `<time>${readAgo(R, s.at)}</time>` : ""}</span></li>`;
   };
   // The list that shows stands first: a story may be in two lists, and what gives the keyboard's focus back after a redraw takes the first link to it.
-  const tabs = keys.map(k => { const n = NEWS.lists[k].filter(s => !readIs(R, s)).length; return `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${R.lists[k]}${n ? `<i>${n}</i>` : ""}</button>`; }).join("");
-  return `<div class="nw"><div class="nw-h"><b>${R.h}</b>${tabs}</div><div class="nw-w"${readFour ? ` style="--four: ${readFour}px"` : ""}>${[tab, ...keys.filter(k => k !== tab)].map(k => `<ol class="nw-l${k === tab ? " on" : ""}" data-list="${k}">${NEWS.lists[k].map((s, n) => row(k, s, n)).join("")}</ol>`).join("")}</div>${foot}</div>`;
+  const tabs = keys.map(k => `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${R.lists[k]}<i>${NEWS.lists[k].length}</i></button>`).join("");
+  // Folded, the lists are drawn too, and hidden: so they can open by degrees. The folded line's title is drawn only while it shows, since it is a second link to a story of the list.
+  return `<div class="nw${shut ? " shut" : ""}"><div class="nw-h"><b>${R.h}</b><div class="nw-s">${shut ? readPeekOf(R) : ""}<div class="nw-g">${tabs}</div></div></div><div class="nw-o"><div><div class="nw-w"${readFour ? ` style="--four: ${readFour}px"` : ""}>${[tab, ...keys.filter(k => k !== tab)].map(k => `<ol class="nw-l${k === tab ? " on" : ""}" data-list="${k}">${NEWS.lists[k].map((s, n) => row(k, s, n)).join("")}</ol>`).join("")}</div></div></div>${foot}</div>`;
+}
+// Folds or unfolds the articles where they stand: a redraw would replace them and leave nothing to animate. They unfold at the story
+// whose title stands in the folded line: its list is the one that shows, and its row the first in the box, or as near to that as the
+// end of the list lets it. That title is of the first list, whichever list showed before the fold.
+function readFold(shut) {
+  const R = READ[S.lang] || READ.ko, keys = readLists(R), id = shut ? "" : app.querySelector(".nw-p")?.dataset.story;
+  if (!shut && keys && readTab && readTab !== keys[0]) { readTab = keys[0]; render(); } // still folded
+  readHide = shut;
+  if (shut) readPeek = 0;
+  const box = keys && app.querySelector(".nw");
+  if (!box) return render();
+  const p = box.querySelector(".nw-p"), b = box.querySelector(".nw-f button"), l = box.querySelector(".nw-l.on"), at = id && l.querySelector(`a[data-story="${id}"]`);
+  if (at) readTop[l.dataset.list] = l.scrollTop += at.closest("li").getBoundingClientRect().top - l.getBoundingClientRect().top;
+  if (shut) {
+    if (p) p.remove();
+    box.querySelector(".nw-s").insertAdjacentHTML("afterbegin", readPeekOf(R));
+    box.querySelector(".nw-p")?.classList.add("in");
+  } else if (p && lessMotion()) p.remove();
+  else if (p) { p.classList.add("out"); setTimeout(() => p.remove(), READ_OUT_MS); }
+  box.classList.toggle("shut", shut);
+  b.dataset.read = shut ? "show" : "hide";
+  b.setAttribute("aria-expanded", String(!shut));
+  b.firstChild.data = shut ? R.show : R.hide;
 }
 // After every drawing, and when the window changes its width: the lists are as high as the first four rows of the one that needs
 // most, and each is where it was scrolled to. The height goes into the next drawing, which so starts with it.
@@ -922,9 +954,8 @@ document.addEventListener("click", e => {
   const bar = at && at.closest("button[data-board]");
   if (bar) { boardAt = String(bar.dataset.board); render(); app.querySelector(`button[data-board="${boardAt.replace(/\W/g, "")}"]`)?.focus({ preventScroll: true }); return; }
   if (!to) return;
-  if (to === "hide" || to === "show") { readHide = to === "hide"; readPeek = 0; }
-  else readTab = to;
-  render();
+  if (to === "hide" || to === "show") readFold(to === "hide");
+  else { readTab = to; render(); }
   app.querySelector(`button[data-read="${to === "hide" ? "show" : to === "show" ? "hide" : to}"]`)?.focus({ preventScroll: true });
 }, true);
 const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
@@ -2457,6 +2488,8 @@ setInterval(tick, POLL_MS);
     if (!e || !e.isConnected) return null;
     const [size, client, pos] = b.axis === "x" ? [e.scrollWidth, e.clientWidth, e.scrollLeft] : [e.scrollHeight, e.clientHeight, e.scrollTop];
     if (size <= client + 1) return null;
+    const room = e.closest(".nw-o");
+    if (room && room.clientHeight < e.clientHeight) return null; // the articles on their way open or shut: the thumb would stand outside them
     const r = e === root ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : e.getBoundingClientRect();
     const track = (b.axis === "x" ? r.right - r.left : r.bottom - r.top) - 4, len = Math.max(28, track * client / size);
     return { r, size, client, pos, track, len };
