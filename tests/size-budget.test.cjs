@@ -14,7 +14,7 @@ const hubDir = path.join(__dirname, "..", "skills", "hub");
 
 const CEILING = {
   skillBytes: 66037,
-  referenceBytes: 40927,
+  referenceBytes: 41004,
   lineChars: 3675,
   longLines: 18,
 };

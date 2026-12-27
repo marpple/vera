@@ -501,7 +501,7 @@ test("the to-dos fill the height of their strip, with none, one and many", async
 });
 
 test("every first column of the page has one width, 56 px and in two steps 64 and 72 px on a wider page, and what stands in it scales with it", () => {
-  const places = { "the cup": [/\.cup$/, "width"], "a to-do": [/^ol\.todo (> )?li[\w.:()-]*$/, "grid-template-columns"], "its stub": [/^ol\.todo .*\.stub$/, "width"], "its line": [/\.busy::after$/, "left"],
+  const places = { "the card of no to-do": [/^\.rn$/, "grid-template-columns"], "a to-do": [/^ol\.todo (> )?li[\w.:()-]*$/, "grid-template-columns"], "its stub": [/^ol\.todo .*\.stub$/, "width"], "its line": [/\.busy::after$/, "left"],
     "the summary and the HUB card": [/(^|[ ,])[\w.-]*\.(tk|hb|sum)[\w.-]*$/, "grid-template-columns"], "an item card": [/(^|[ ,])[\w.-]*\.node[\w.-]*$/, "grid-template-columns"], "the checkpoint table": [/^\.tablewrap .*th:first-child$/, "width"],
     "a decision": [/li\.dec$/, "grid-template-columns"], "a line of the log": [/li\.logrow$/, "grid-template-columns"] };
   const last = {}; // what each selector says last, as the browser takes it; a rule in a media query counts for itself
@@ -512,7 +512,7 @@ test("every first column of the page has one width, 56 px and in two steps 64 an
   const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).at(-1) || "", share = v => Number((v.match(/calc\(var\(--col\) \* (\.\d+)\)/) || [])[1]);
   assert.ok(share(the(":root", "--id")) <= .5, "the large ids");
   for (const name of ["ol.todo .stub", ".node .id"]) assert.match(the(name, "font"), /^bold var\(--id\)\/1 /, name);
-  for (const [name, prop, most] of [[".hb .tk-stub > b", "font", .5], [".sum .tk-stub > b", "font", .3], [".sum small b", "font", .3], [".mk", "width", .7], [".mk", "height", .7], [".art", "width", .7], [".art", "height", .7], [".tablewrap .pid", "font", .3], [".tablewrap thead th:first-child", "font", .3], ["ul.decs .did", "font", .3], [".node .links > *", "font", .2]])
+  for (const [name, prop, most] of [[".hb .tk-stub > b", "font", .5], [".sum .tk-stub > b", "font", .3], [".sum small b", "font", .3], [".mk", "width", .7], [".mk", "height", .7], [".rn-a", "width", .7], [".rn-a", "height", .7], [".tablewrap .pid", "font", .3], [".tablewrap thead th:first-child", "font", .3], ["ul.decs .did", "font", .3], [".node .links > *", "font", .2]])
     assert.ok(share(the(name, prop)) <= most, `${name}: ${the(name, prop)}`);
   // fitIds makes what is still wider smaller, which it cannot see of a word that breaks; a time with its day takes two lines.
   assert.deepEqual([the(".tk-stub > b", "white-space"), the(".tk-stub > b", "max-width"), the(".tablewrap .pid", "white-space"), the("li.logrow time", "white-space")], ["nowrap", "100%", "nowrap", ""]);
