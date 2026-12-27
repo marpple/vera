@@ -51,6 +51,8 @@
    node <hub>/sync.cjs --start  the loop as a process of its own, its output added to sync.log: returns once it runs (or one
                                 already does); exit 1 when it ended at once. The hub starts it this way: an agent's command
                                 tool can end what a command left behind, nohup and & included (Codex does)
+                                After its line it asks GitHub once for the hub's repo, as the sync will, and prints
+                                `warn: gh account:` when the account in use cannot see it
    node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
    node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover
    node <hub>/sync.cjs --update-failed <id>     release a failed install for retry
@@ -2133,25 +2135,49 @@ if (require.main !== module) {
 } else if (process.argv.includes("--start")) {
   const named = () => { try { return Number(fs.readFileSync(PID, "utf8").trim()) || 0; } catch { return 0; } };
   const running = () => { const pid = named(); return pid && isSync(pid) ? pid : 0; };
-  const other = running();
-  if (other) { console.log(`sync already running (pid ${other})`); process.exit(0); }
-  const log = path.join(HUB, "sync.log"), out = fs.openSync(log, "a");
-  // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
-  const child = spawn(process.execPath, [__filename], { detached: true, stdio: ["ignore", out, out] });
-  const by = Date.now() + 10000;
-  const end = (code, line) => { console.log(line); process.exit(code); };
-  const started = () => {
-    if (named() === child.pid) end(0, `started sync (pid ${child.pid})`);
-    if (child.exitCode !== null || child.signalCode !== null) {
-      const first = running(); // another start at the same moment came first
-      if (first) end(0, `sync already running (pid ${first})`);
-      end(1, `not started: the sync ended at once; its last output is in ${log}`);
-    }
-    if (Date.now() >= by) end(1, `not started: the sync (pid ${child.pid}) did not take sync.pid within 10 s; its output is in ${log}`);
-    setTimeout(started, 50);
+  // A sync runs: is the account it asks GitHub as one that sees the hub's repo? It asks with the environment of the command
+  // that starts it, and a session that resumes a hub may hold another one than the session that started the sync before: a
+  // token one command was given, or none. The sync would say so only in `errors` of live.js, and only once an item has a pull
+  // request, so the start says it, to the hub that can still name the account. One question, as the sync asks (`gh` above), with
+  // a limit: a start never waits on GitHub. Only this sync's own words are printed: an answer gh could not get says nothing here.
+  const account = async () => {
+    let S;
+    try { S = readState(); } catch { return; }
+    if (typeof S.repo !== "string" || !S.repo) return;
+    let limit;
+    const asked = gh(["repo", "view", S.repo, "--json", "nameWithOwner"], S, S.repo).then(() => "", e => (e && e.ghSaid ? String(e.stderr) : ""));
+    const said = await Promise.race([asked, new Promise(resolve => { limit = setTimeout(resolve, Number(process.env.VERA_START_GH_MS) || 8000, ""); })]);
+    clearTimeout(limit);
+    if (said) console.log(`warn: gh account: ${oneLine(said, 300)} (references/start.md, "Another gh account")`);
   };
-  child.on("error", e => end(1, `not started: ${oneLine(e.message, 120)}`));
-  started();
+  let ended = false;
+  const end = (code, line) => {
+    if (ended) return;
+    ended = true;
+    console.log(line);
+    if (code) process.exit(code);
+    account().then(() => process.exit(0), () => process.exit(0));
+  };
+  const other = running();
+  if (other) end(0, `sync already running (pid ${other})`);
+  else {
+    const log = path.join(HUB, "sync.log"), out = fs.openSync(log, "a");
+    // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
+    const child = spawn(process.execPath, [__filename], { detached: true, stdio: ["ignore", out, out] });
+    const by = Date.now() + 10000;
+    const started = () => {
+      if (ended) return;
+      if (named() === child.pid) return end(0, `started sync (pid ${child.pid})`);
+      if (child.exitCode !== null || child.signalCode !== null) {
+        const first = running(); // another start at the same moment came first
+        return first ? end(0, `sync already running (pid ${first})`) : end(1, `not started: the sync ended at once; its last output is in ${log}`);
+      }
+      if (Date.now() >= by) return end(1, `not started: the sync (pid ${child.pid}) did not take sync.pid within 10 s; its output is in ${log}`);
+      setTimeout(started, 50);
+    };
+    child.on("error", e => end(1, `not started: ${oneLine(e.message, 120)}`));
+    started();
+  }
 } else if (process.argv.includes("--stop")) {
   // Stops this hub's running sync. A bare kill of the pid in sync.pid could end another program that got the pid after a reboot.
   // Returns once the sync has ended: one inside a call that blocks it (git, ps, each with a 5 s limit) runs its SIGTERM

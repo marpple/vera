@@ -130,6 +130,44 @@ test("the named account is used from the next cycle on, with no restart, and by 
   }
 });
 
+// #491: a hub that named no account ran on a token its start was given. A later resume started the sync without it, and
+// nothing said so until an item had a pull request.
+test("a start says at once when the account the sync asks as cannot see the hub's repo, and says nothing when it can or gh gave no answer", { timeout: 240000 }, async t => {
+  const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 0));
+  const WARN = 'warn: gh account: the active gh account cannot see joy/chalk: gh auth status lists the accounts; name one that can as ghUser in state.js (references/start.md, "Another gh account")';
+  const lines = out => out.trim().split("\n");
+  // No item has a pull request: the sync itself asks GitHub nothing, and live.js holds no error.
+  let out = lines(h.start());
+  assert.match(out[0], /^started sync \(pid \d+\)$/);
+  assert.deepStrictEqual(out.slice(1), [WARN]);
+  assert.deepStrictEqual(m.asked(), ["dd none joy/chalk"], "one question, as the active account");
+  assert.deepStrictEqual(lines(h.start()), [`sync already running (pid ${h.pid()})`, WARN], "a start that finds one running asks too");
+  // The start of a command that was given the token: the sync it leaves holds it, so nothing is wrong yet.
+  h.stop();
+  assert.deepStrictEqual(lines(h.start({ GH_TOKEN: tokenOf("joy") })).slice(1), []);
+  // The next start, from a session that prefixes nothing, replaces that sync: the line is back.
+  h.stop();
+  assert.deepStrictEqual(lines(h.start()).slice(1), [WARN]);
+  // The login in state.js: every start is quiet, whatever its environment holds.
+  h.write(state("joy/chalk", 0, { ghUser: "joy" }));
+  for (const extra of [{}, { GH_TOKEN: tokenOf("dd") }]) { h.stop(); assert.deepStrictEqual(lines(h.start(extra)).slice(1), [], JSON.stringify(Object.keys(extra))); }
+  // A named account that cannot see it, and one that is not logged in.
+  h.write(state("joy/chalk", 0, { ghUser: "bot" }));
+  assert.deepStrictEqual(lines(h.start()).slice(1), ['warn: gh account: the gh account bot (ghUser in state.js) cannot see joy/chalk: check it with gh auth status, or name another (references/start.md, "Another gh account")']);
+  h.write(state("joy/chalk", 0, { ghUser: "ghost" }));
+  assert.match(lines(h.start())[1], /^warn: gh account: the gh account ghost \(ghUser in state\.js\) is not logged in on github\.com: /);
+  // An answer gh could not get is no word about the account, and a hub with no repo in state.js is asked nothing.
+  h.write(state("joy/chalk", 0));
+  fs.writeFileSync(path.join(m.D, "sees", "dd"), "joy/chalk\n");
+  assert.deepStrictEqual(lines(h.start()).slice(1), []);
+  fs.writeFileSync(path.join(m.D, "sees", "dd"), "\n");
+  m.forget();
+  h.write(state("", 0));
+  assert.deepStrictEqual(lines(h.start()).slice(1), []);
+  assert.deepStrictEqual(m.asked(), []);
+  assert.ok(!m.argv().includes(SECRET) && !/auth (switch|login|logout)/.test(m.argv()));
+});
+
 test("a named account that cannot see the repo, one that is not logged in, and a name that is no login: each has its line", { timeout: 240000 }, async t => {
   const m = lab(t), h = hub(t, m, "hub", state("joy/chalk", 38, { ghUser: "bot" }));
   m.pr("joy/chalk", 38);
@@ -224,13 +262,14 @@ test("a repo written without a host is on GH_HOST, where gh asks for it, and a h
   assert.deepStrictEqual([l.errors, l.prs.N1 && l.prs.N1.head], [[], "ghe"]);
   assert.deepStrictEqual([...new Set(m.asked())], ["corp GH_ENTERPRISE_TOKEN team/app"]);
   const tokens = () => m.argv().split("\n").filter(a => a.startsWith("auth token"));
-  assert.deepStrictEqual(tokens(), ["auth token --hostname ghe.example.com --user corp"]);
+  // Two lookups: the start asks once whether the account sees the repo, in its own process, and the sync asks in its own.
+  assert.deepStrictEqual(tokens(), ["auth token --hostname ghe.example.com --user corp", "auth token --hostname ghe.example.com --user corp"]);
   // The same sync, with GH_HOST still in its environment.
   h.write(state("github.com/joy/chalk", 38, { ghUser: "joy" }));
   const next = await until("the other repo's answer or an error", () => { const x = h.live(); return x && (x.errors.length || (x.prs.N1 && x.prs.N1.head === "dotcom")) && x; }, 15000);
   assert.deepStrictEqual(next.errors, []);
   assert.ok(m.asked().includes("joy GH_TOKEN github.com/joy/chalk"), m.asked().join(" | "));
-  assert.deepStrictEqual(tokens().slice(1), ["auth token --hostname github.com --user joy"]);
+  assert.deepStrictEqual(tokens().slice(2), ["auth token --hostname github.com --user joy"]);
 });
 
 test("a token GitHub stopped taking is asked for again at once, not after its five minutes", { timeout: 180000 }, async t => {
@@ -244,7 +283,7 @@ test("a token GitHub stopped taking is asked for again at once, not after its fi
   m.pr("joy/chalk", 38, { headRefOid: "two" });
   const l = await until("the answer with the new token", () => { const x = h.live(); return x && x.prs.N1 && x.prs.N1.head === "two" && x; }, 15000);
   assert.deepStrictEqual([l.prs.N1.stale, l.errors], [undefined, []]);
-  assert.strictEqual(m.argv().split("\n").filter(a => a.startsWith("auth token")).length, 2, "one lookup at the start, one after the refusal");
+  assert.strictEqual(m.argv().split("\n").filter(a => a.startsWith("auth token")).length, 3, "one lookup by the start's own question, one by the sync at its start, one after the refusal");
 });
 
 // preflight.cjs with the stubs it needs: a git whose origin is the repo, an orca, and an ssh that logs what it is asked and knows
@@ -260,7 +299,7 @@ function preflight(m, args = [], extra = {}, remote = "git@github.com:joy/chalk.
 
 test("the preflight says how to see the accounts, and checks as the one it is given, without a switch", { timeout: 180000 }, t => {
   const m = lab(t);
-  const OTHER = "see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and the hub uses that account without switching gh";
+  const OTHER = "see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and write that login as ghUser in the state.js of a hub that already runs (references/start.md, \"Another gh account\"): the hub uses that account without switching gh";
   const said = "GraphQL: Could not resolve to a Repository with the name 'joy/chalk'. (repository)";
   assert.deepStrictEqual(preflight(m), { code: 1, lines: [`missing: the gh account has no access to this repo (${said}) — give it access, or ${OTHER}; or log in to an account that has it: gh auth login`], all: preflight(m).all });
   for (const args of [["--gh-user", "joy"], ["--gh-user=joy"], ["--runtime", "orca", "--gh-user", "joy"], ["--gh-user", "joy", "--runtime=orca"]]) {
@@ -340,6 +379,6 @@ exec "${real}" "$@"
 test("the hub is told to choose an account, never to switch, and where the name goes", () => {
   const start = fs.readFileSync(path.join(HUB, "references", "start.md"), "utf8"), at = start.indexOf("\n## Another gh account\n"), part = start.slice(at, start.indexOf("\n## ", at + 5));
   assert.ok(at > 0, "a section of its own in start.md");
-  for (const text of ["Never run `gh auth switch`", "do not take the repo's owner for an account", "`--gh-user <login>`", "Write the login as `ghUser` in `state.js`, the login and never a token", "without a restart", "`GH_TOKEN=\"$(gh auth token --user <ghUser>)\"`", "`checkswait.cjs` included", "a `git push` or `git fetch` over HTTPS that takes its password from `gh` needs the same prefix", "`## Environment` part of each item's spec", "**On a resume**"]) assert.ok(part.includes(text), text);
+  for (const text of ["Never run `gh auth switch`", "do not take the repo's owner for an account", "`--gh-user <login>`", "Write the login as `ghUser` in `state.js`, the login and never a token", "without a restart", "`GH_TOKEN=\"$(gh auth token --user <ghUser>)\"`", "`checkswait.cjs` included", "a `git push` or `git fetch` over HTTPS that takes its password from `gh` needs the same prefix", "`## Environment` part of each item's spec", "**On a resume**", "`sync.cjs --start` prints `warn: gh account:`", "**A hub that runs and names none.**", "record the login in `state.js` then, before you go on", "a note in `spec.md` does not carry the account"]) assert.ok(part.includes(text), text);
   assert.match(fs.readFileSync(path.join(HUB, "templates", "state.js"), "utf8"), /\/\/ ghUser: only when the repo belongs to another account than gh's active one: that account's login, never a token\./);
 });

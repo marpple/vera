@@ -156,7 +156,7 @@ function ghProblem(r, asked, host) {
   }
   if (/Could not resolve to a Repository|SAML|Resource not accessible by personal/.test(r.out)) {
     // Another account of this machine may have it: the hub can ask as that one, and gh's active account stays as it is for every other session.
-    const other = `see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and the hub uses that account without switching gh`;
+    const other = `see your accounts with: gh auth status; when another one has access, run this again with --gh-user <login>, and write that login as ghUser in the state.js of a hub that already runs (references/start.md, "Another gh account"): the hub uses that account without switching gh`;
     return GH_USER ? `the gh account ${GH_USER} has no access to this repo (${said}) — give it access, or ${other}`
       : `the gh account has no access to this repo (${said}) — give it access, or ${other}; or ${without(tokenVariables(host))}log in to an account that has it: gh auth login`;
   }
