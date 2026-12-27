@@ -22,7 +22,7 @@ A finding is blocking only when it is one of these:
 - Tests: a behaviour in "Evidence required" has no test that fails without its code; a test is skipped, focused, deleted, or weakened; the repo's coverage rule is broken.
 - Risk: a migration unsafe for the code already deployed; money, permissions, or personal data handled against the repo's rules; a risk missing from the walkthrough's `risks`.
 - Shape: the diff is over the spec's size budget, or mixes a mechanical change into behaviour.
-- Walkthrough: a sentence gives the developer a wrong picture of the code. Cite the walkthrough file and the sentence's line. When the sentence states the spec and the code does otherwise, the finding is about the code: write it as Spec or Correctness, on the code's line.
+- Walkthrough: a sentence gives the developer a wrong picture of the code. Cite the walkthrough file and the sentence's line. When the sentence states the spec and the code does otherwise, the finding is about the code: write it as Spec or Correctness, on the code's line. A `check` on a line of `purpose.spec` that no test names, and whose behaviour a test could show, is such a sentence: it tells the developer that the line needs no test.
 
 Lost or corrupted data, a security hole, and every Risk finding except a risk missing from the walkthrough's `risks` are **severe**: the hub never sets one aside for its cost.
 

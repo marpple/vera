@@ -65,6 +65,7 @@ Write every field the way you would say it to a colleague who was not here.
 5. **Each fact once among what is current.** `ask` does not repeat the rows under it. `summary` does not repeat a card or a decision. Never copy what `sync.cjs` shows live: CI pass and fail counts, what GitHub says about the PR, the worker's current command. `log` is history, so an event appears there as well as in the field it changed.
 6. **Short enough to scan**: `title`, `ext`, a log line: one line (about 12 words). `ask`, a `summary` line, a decision's `text`: at most two.
 7. **Times from the clock.** Each `log` time and `updatedAt` is the local time you read from the clock in the command that writes `state.js` (for example `date '+%Y-%m-%d %H:%M'`), never a time you did not read: not one you estimate, not one from a message, not one you remember from an earlier command. When a file edit writes `state.js`, read the clock in a command right before that edit.
+8. **One register, and one word for a thing.** Every sentence the developer reads, yours or a worker's, is in one register: the polite written form where the language has one (in Korean the formal polite style, whose sentences end in "-mnida"), never mixed with the plain form or with clipped note endings. A label, a status or a name of a few words is no sentence and keeps its form. A thing keeps one word throughout, the everyday one developers say for it, as the page's labels do: never a second word for variety.
 
 | Field | Write | Good | Not |
 |---|---|---|---|
