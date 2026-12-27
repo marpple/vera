@@ -1083,8 +1083,9 @@ function toCode(path) {
   if (!lessMotion()) app.querySelectorAll("#b4 .r.lit").forEach((r, k) => r.animate?.([{ backgroundColor: "#ffdc0073", boxShadow: "inset 3px 0 #ffdc00" }], { duration: 1100, delay: Math.min(k, 12) * 45, fill: "backwards", easing: EASE }));
 }
 // #s<section> of this page. #<n> is a step of the seven-step page, which the dashboard and older messages link to: it leads to the section
-// that holds the step now. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
-const STEP = [0, 1, 3, 3, 4, 2, 5, 6];
+// that holds the step now. Step 1, the purpose, is the ticket at the top: #1, the link that opens the page, leaves it at its top and
+// scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
+const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
 function navigateToStep() {
   const s = /^#s([1-6])$/.exec(location.hash), m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]), sec = s ? Number(s[1]) : STEP[n] || 0;
   navigate = !D;
