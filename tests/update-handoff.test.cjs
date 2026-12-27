@@ -405,6 +405,8 @@ for (const [channel, skill] of CHANNELS) {
     const taken = await h.see(9);
     assert.deepStrictEqual(taken.update, { version: h.newer, installedAt: at(0) }, "the move still shows, and no takeover is read into a mark that names no terminal");
     assert.deepStrictEqual([taken.syncVersion, taken.hubSession.state, taken.hubSession.wakes], [h.newer, "working", { count: 0, at: null }], "the session that took the hub starts with no wake and no stall of the one before it");
+    const kept = JSON.parse(fs.readFileSync(path.join(h.dir, "wakes.json"), "utf8"));
+    assert.deepStrictEqual([kept.holder, "since" in kept], ["term_new", false], "a record that names no holder yet learns the one it finds, and takes that for no change of hands");
     assert.deepStrictEqual(h.feedback().map(a => [a.id, a.installedAt, a.installedBy, a.relaunched, a.launchFailed]), [[id, at(0), undefined, undefined, undefined]]);
     // What this version does by itself needs a record of its own: none of it applies to that one.
     assert.throws(() => h.runAs("term_hub", "--update-relaunch", id, "term_dead"), e => /the terminal of this session or of the install is not known/.test(e.stderr));
