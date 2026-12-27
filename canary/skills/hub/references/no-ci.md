@@ -67,3 +67,10 @@ Item `pr`, `phases` 6. Close and reopen the PR once: `gh pr close <n> && gh pr r
 - **Waits for an approval**: a person has to let the workflow run, so never approve it yourself, at any level. Item `pr`, and a `needs` row with the run's url ("Approve the CI run of N1 (#41) on its page."). Then go on as for **CI started**.
 - **Conflict**: GitHub starts no `pull_request` workflow until it is resolved. Send the worker its rebase (protocol rule 9).
 - **Not known**: it says nothing about CI. Run the command again; a second failure in a row sets the item `blocked`, with the error as its reason.
+
+## Before the worker's report
+
+A worker reports that no check came only 5 minutes after its push (protocol rule 10). When an item in `todo` waits for nothing but this PR and a place under the ceiling is free ([splitting.md](splitting.md), "A free place"), decide the case at `pr-open` instead, with the commands above.
+
+- **No CI runs here**, with the PR's head equal to its item's `reviewHead`: the item behind it can start now, stacked on the PR's branch. Say in its `ext` and in the log that no CI ran on its parent. The PR's own item stays `pr` until its worker's report, and nothing else of this file is done for it yet.
+- Any other case: wait for the report, and do not reopen the PR for it.
