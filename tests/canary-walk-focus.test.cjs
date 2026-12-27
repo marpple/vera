@@ -38,8 +38,8 @@ const ON_PAGE = "(hub)/walkthroughs/S9-w1.js";
 const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
 
 // The page in a window that holds what it writes: its sections, its dock and the form of an answer. chapters: the ones read before.
-// level: the autonomy level the sync answers with, or null where no sync runs and the page has no dock.
-async function open(data, { lang = "en", page = PAGE, chapters = [], level = "low" } = {}) {
+// level: the autonomy level the sync answers with, or null where no sync runs and the page has no dock. diff: the round's diff file.
+async function open(data, { lang = "en", page = PAGE, chapters = [], level = "low", diff = DIFF } = {}) {
   const on = {}, win = {}, sent = [], scrolled = [], listen = (type, fn) => (on[type] ||= []).push(fn), kept = { "vera-read-/hub/walkthrough.html#S9-w1": JSON.stringify(chapters) };
   const has = (html, q) => {
     const m = /^(?:\[([\w-]+)(?:=(\w+))?\]|#(\w+)|\.(\w+)|(\w+))$/.exec(q);
@@ -54,7 +54,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
   app.querySelector = () => null;
   const item = { id: "S9", title: "Sum", status: "walk", phases: 4, base: "main", walkthrough: "S9-w1", reviewedDiff: "aa", head: "abc1234", pr: 7 };
   const files = { "state.js": ["HUB_STATE", { v: 2, title: "F", repo: "o/r", lang, autonomy: "low", lanes: [{ name: "L", countsAsPr: true, items: [item] }], workers: [], decisions: [], log: [] }],
-    "walkthroughs/S9-w1.js": ["HUB_WALK", data], "walkthroughs/S9-w1.diff.js": ["HUB_DIFF", DIFF], "live.js": ["HUB_LIVE", { ...(level ? { walk: { port: 1, token: "t" } } : {}), answers: [], prs: {} }] };
+    "walkthroughs/S9-w1.js": ["HUB_WALK", data], "walkthroughs/S9-w1.diff.js": ["HUB_DIFF", diff], "live.js": ["HUB_LIVE", { ...(level ? { walk: { port: 1, token: "t" } } : {}), answers: [], prs: {} }] };
   const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: listen,
     getElementById: k => ({ app, reviewDock: dock, composer })[k] || (/^((s|b|ch)\d+|risks)$/.test(k) ? secs[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView() { scrolled.push(k); } } : null),
     head: { appendChild(s) { const [name, v] = files[s.src.split("?")[0]] || []; queueMicrotask(() => { if (!v) return s.onerror?.(); ctx[name] = structuredClone(v); s.onload(); }); } } };
@@ -258,6 +258,42 @@ test("the guide's code has one column of line numbers, and the whole diff of a f
   assert.ok(!/\.cd\.ex [^{]*\.add/.test(CSS), "an added line keeps its colour there");
 });
 
+test("a note's button leads to its line only where the sync takes that line, and says the place in the words everywhere else", async () => {
+  const at = (line, file = "app.js") => ({ level: "non-blocking", file, ...(line === undefined ? {} : { line }), what: `Note ${JSON.stringify(line)} of ${file}` });
+  const round = d => { d.files.push({ path: "notes/a.md", added: 1, removed: 0, role: "a note" });
+    d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [at(1), at(2), at(7), at(40), at(undefined), at(null), at("2"), at(1, "notes/a.md"), at(3, "notes/a.md"), at(1, "gone.js")] }]; };
+  // The diff file with one more excerpt of the guide, outside the lines of the diff.
+  const diff = { ...DIFF, code: [...DIFF.code, { file: "app.js", from: 7, lines: ["// the end"] }] };
+  const page = await open(walk(round), { diff }), place = ({ draft, ...t }) => t;
+  assert.deepEqual(requests(sectionOf(page.html, 5)).map(place), [
+    { flow: 0, line: 1, label: "app.js:1" }, // a line of a step of the flow
+    { file: 0, line: 2, label: "app.js:2" }, // a line of the diff
+    { file: 0, line: 7, label: "app.js:7" }, // a line of the guide's code
+    { label: "app.js:40", about: "app.js:40" }, // a line of a changed file that the page does not show: the sync would refuse it
+    { label: "app.js", about: "app.js" }, { label: "app.js", about: "app.js" }, { label: "app.js", about: "app.js" }, // no line, null, and a line that is no number
+    { file: 1, line: 1, label: "notes/a.md:1" },
+    { label: "notes/a.md:3", about: "notes/a.md:3" },
+    { label: "gone.js:1", about: "gone.js:1" }]); // a file this round does not change
+  // The sync's own reading of a line (sync.cjs, shownLine), run on this round's diff file: the page asks for a line only where it answers.
+  const source = read("canary/skills/hub/templates/sync.cjs").match(/\nfunction shownLine\(id, d, file, line\) \{\n[\s\S]*?\n\}\n/)[0];
+  const shownLine = new Function("fs", "path", "HUB", "arr", source + "; return shownLine;")({ readFileSync: () => "window.HUB_DIFF = " + JSON.stringify(diff) + ";\n" }, { join: (...a) => a.join("/") }, "/hub", x => Array.isArray(x) ? x : []);
+  for (const file of ["app.js", "notes/a.md", "gone.js"]) for (let line = 0; line < 10; line++)
+    assert.equal(vm.runInContext(`shows(${JSON.stringify(file)}, ${line})`, page.ctx), shownLine("S9-w1", { head: "abc1234" }, file, line) !== undefined, `${file}:${line}`);
+  assert.equal(shownLine("S9-w1", { head: "abc1234" }, "app.js", 2), "module.exports = a;", "the stand-in reads the diff file as the sync does");
+  // With the diff file of another commit the sync knows no line of a file, and the page asks for none; a step of the flow needs no diff.
+  assert.deepEqual(requests(sectionOf((await open(walk(round), { diff: { ...diff, head: "fff9999" } })).html, 5)).map(place).slice(0, 3),
+    [{ flow: 0, line: 1, label: "app.js:1" }, { label: "app.js:2", about: "app.js:2" }, { label: "app.js:7", about: "app.js:7" }]);
+  // The place that goes before the words counts in the 2,000 characters the sync takes: the form leaves room for it.
+  const long = await open(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "abc1234", findings: [{ ...at(40), what: "x".repeat(2100) }, { ...at(2), what: "y".repeat(2100) }] }]; }));
+  const [far, near] = requests(sectionOf(long.html, 5));
+  await long.press({ review: "change", t: JSON.stringify(far) });
+  assert.ok(long.composer.innerHTML.includes(`maxlength="${2000 - "app.js:40\n".length}"`));
+  await long.send();
+  assert.deepEqual([long.sent[0].text.length, long.sent[0].text.startsWith("app.js:40\nFix this review note now: xxx")], [2000, true]);
+  await long.press({ review: "change", t: JSON.stringify(near) });
+  assert.ok(long.composer.innerHTML.includes('maxlength="2000"'), "a request for a line the sync knows has all of it");
+});
+
 test("more than three files that no chapter explains stand behind one line, which a link into it opens and which stays as the developer leaves it", async () => {
   const untold = n => ["a", "b", "c", "d"].slice(0, n).map(x => ({ path: `notes/${x}.md`, added: 1, removed: 0, role: "a note" }));
   const page = await open(walk(d => { d.files.push(...untold(4)); })), guide = sectionOf(page.html, 4);
@@ -269,6 +305,10 @@ test("more than three files that no chapter explains stand behind one line, whic
   assert.ok(page.section(4).includes('<details class="fold"><summary><span class="stub">+4</span>') && page.section(4).includes('data-f="notes/b.md" aria-expanded="true"'), "drawn again with two files open in it, it is as the developer has it");
   await page.go("#4:3:1");
   assert.ok(sectionOf(page.now(), 4).includes('<details class="fold" open data-hold>'), "and a link to a line of one opens it again");
+  // A link to a file outside the line leaves it as it is, also while a file in it is open.
+  await page.press({ f: "notes/a.md" });
+  await page.go("#4:0:0");
+  assert.ok(sectionOf(page.now(), 4).includes('<details class="fold"><summary>') && sectionOf(page.now(), 4).includes('data-f="notes/b.md" aria-expanded="true"'), "app.js stands before the line: nothing in it was asked for");
   // A step of the flow whose file no chapter explains leads into the line too, and that once.
   const stepped = await open(walk(d => { d.files.push(...untold(4)); d.flow.push({ title: "notes it", file: "notes/c.md", line: 1, code: "c", node: "app" }); }));
   await stepped.press({ k: "1" });
