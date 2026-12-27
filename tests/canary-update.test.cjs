@@ -58,6 +58,7 @@ async function hub(t, s, given = {}) {
   write(typeof s === "function" ? s(top) : s);
   // A long timeout unless the test names one: on a slow machine the one lookup of a test must not end before its answer.
   const all = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "60", VERA_UPDATE_TIMEOUT_MS: "30000", ...env };
+  if (!("ORCA_TERMINAL_HANDLE" in env)) delete all.ORCA_TERMINAL_HANDLE; // the sync records the terminal of an install: never the one these tests run in
   delete all.VERA_UPDATE_CHECK; // a developer's own setting must not turn the lookup of these tests off
   Object.assign(all, env);
   let kid = null;
@@ -432,7 +433,7 @@ test("the instructions say in which order the hub acts on an update answer", () 
   assert.match(bullets[3], /scripts\/findhub\.cjs <root>\/_hub-canary\/` and keep its `open:` lines other than this hub's for step 4\.$/);
   assert.match(bullets[4], /^Run `latest\.cjs` and keep its `update:` line\.$/);
   assert.doesNotMatch(rest, /<this skill's folder>|statecheck|findhub/, "nothing after the commands runs from the folder they may remove");
-  assert.match(part, /If .*installedAt.*never install or launch again/);
+  assert.match(part, /If .*installedAt.*never install again, and launch again only as "A shell that died" and "One more launch" below say/);
   assert.match(part, /^2\. .*only for the requested version.*Verify the installed version/m);
   assert.match(part, /joins that attempt, and so does a page answer for a version you already launched a session for: record it with `--update-installed <id>` and launch nothing/);
   assert.match(part, /^2\. .*run `latest\.cjs` once more\. If it still does, close the request with `node <hub>\/sync\.cjs --update-failed <id>`/m, "a request the hub cannot serve does not stay open for ever");
@@ -444,7 +445,8 @@ test("the instructions say in which order the hub acts on an update answer", () 
   assert.match(part, /^\*\*On the Claude app.*Until then go on as the hub while this skill's folder is there\. A request made/m);
   assert.match(part, /^4\. .*--update-installed <id>.*before launch.*Never run `--answered` in the outgoing session.*Launch once/m);
   assert.match(part, /^5\. .*run-current --json.*same `runId` means no transfer.*terminal read.*On loss or uncertainty stop.*Never reclaim/m);
-  assert.match(part, /session_pointer_unusable.*Hooks need review.*Never approve or bypass trust.*failed attempt cannot resume/);
+  // The launch that failed has a part of its own now, with the three conditions that make it one (update-handoff.test.cjs).
+  assert.match(part, /^\*\*A launch that failed\.\*\* .*session_pointer_unusable.*all three hold.*--update-launch-failed <id>.*Hooks need review.*Never approve or bypass trust\. Do not reinstall\.$/m);
   assert.match(part, /^\*\*Receiving session.*run-current.*after `run-use`.*Only this owner.*--answered <id>.*syncVersion.*old sync still runs.*--stop`, then `--start`.*reload matching tabs.*visible version in the actual tab/m);
   assert.match(part, /folder is gone before step 1.*installed sibling copy.*skip installation/);
   assert.match(part, /^\*\*On the Claude app.*keep the answer open.*needs.*Only that developer turn clears the entry and launches once/m);

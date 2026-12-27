@@ -35,7 +35,12 @@
    page, a state.js lookAgain ({ at: <local time>, why }) whose time came, or a place under workerCap that an item in todo could
    take. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place), 5 minutes
    later, then after 10, 20, 40 and every 60 minutes, and also at the time of a lookAgain. A lookAgain, a walkthrough request and
-   a free place are over once the hub took a turn after their wake. wakes.json holds the end of the hub's last turn that ended
+   a free place are over once the hub took a turn after their wake. An update whose install is recorded is no answer left undone:
+   its move to a new session is named 10 minutes after the record at the earliest, with the next wake, and is over as those three
+   are, so a session that answered once is not asked again. The wake says which session it takes its reader for: the mark of the
+   install holds the terminal that recorded it, and the Run's coordinator is that one or another. No wake names a move whose
+   launch is recorded as failed, until another session holds the Run.
+   wakes.json holds the end of the hub's last turn that ended
    well, since when it does not answer, when the developer was last told so, the items a free place waits for, and the
    wakes sent, so a sync that starts again repeats none.
    In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
@@ -47,13 +52,24 @@
    one more only for a new stall, after a turn that ended well or once nothing was overdue.
 
    node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true,
-                                state.js has been missing for 4 cycles, or sync.pid names another process
+                                state.js has been missing for 4 cycles, or sync.pid names another process. Only without an
+                                option: one that this copy does not have exits 2 and starts nothing
    node <hub>/sync.cjs --start  the loop as a process of its own, its output added to sync.log: returns once it runs (or one
                                 already does); exit 1 when it ended at once. The hub starts it this way: an agent's command
                                 tool can end what a command left behind, nohup and & included (Codex does)
    node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
-   node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover
+   node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover; the mark holds
+                                ORCA_TERMINAL_HANDLE, and --answered refuses the terminal that recorded it, unless --receiving
+                                says that the invocation started this session there after the install
    node <hub>/sync.cjs --update-failed <id>     release a failed install for retry
+   node <hub>/sync.cjs --update-launch-failed <id> [<invocation>]  after --update-installed: the launched session ended and this
+                                session still holds the Run. The page then says so, with the line to type, and no wake names
+                                the move, until another session holds the Run. --update-installed <id> once more records
+                                one more launch
+   node <hub>/sync.cjs --update-relaunch <id> <handle>  after --update-installed: may the hub launch once more by itself? <handle> is
+                                the launched terminal whose shell it read as ended. Allowed once for a request, two minutes
+                                after the record, to the terminal that recorded the install while it holds the Run, Orca
+                                lists no session at <handle> and no failed launch is recorded. Exit 1 says no, and why
    node <hub>/sync.cjs --update-withdrawn <id>  close a move the developer gave up, also after --update-installed
    node <hub>/sync.cjs --answered <id>...      mark page answers as handled (answers/<id>.json becomes <id>.done.json)
    node <hub>/sync.cjs --once   one cycle, no lock
@@ -515,7 +531,7 @@ async function syncWorkers(S, ps, discovered, errors) {
 // goes out, from: where its clock starts, 3 minutes before that and never before `at`, what: how a wake names it, say: how the page
 // does }. The first by `from` sets the wakes, so a free place that is older than a message, and due after it, changes none of its times.
 // No text of a worker or a page goes into `what`.
-const LATE_MS = 3 * 60000, FREE_MS = 10 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk ", FREE = "free "; // the last gap repeats
+const LATE_MS = 3 * 60000, FREE_MS = 10 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk ", FREE = "free ", MOVE = "move "; // the last gap repeats
 const REFUSED_MS = 2 * WAKE_GAPS[0], STALLED_MS = LATE_MS + REFUSED_MS; // when a hub that no wake reaches is stalled: as long as an idle one that answers neither of its first two
 const TOOL_MS = 15 * 60000, ASKS = ["AskUserQuestion", "ExitPlanMode"]; // a command in the foreground ends after 10 minutes at most; these two wait for the developer
 const NAP_MS = Number(process.env.VERA_NAP_MS) || 2 * 60000;
@@ -546,7 +562,16 @@ function undone(S, hub, found) {
   const out = [], add = (key, at, what, say, wait = LATE_MS) => { if (Number.isFinite(at)) out.push({ key, at, due: at + wait, from: at + Math.max(wait - LATE_MS, 0), what, say }); };
   if (hub && hub.oldest) add("message " + hub.oldest.id, Date.parse(hub.oldestAt), `${hub.count} worker message${hub.count > 1 ? "s" : ""}, the oldest`, hub.oldest.subject);
   try { // unhandled() reads state.js again: it sets aside an answer whose to-do it does not find, and the hub may have written that one since
-    for (const a of unhandled()) add("answer " + a.id, a.at, "a page answer", oneLine(a.ref, 200) + ": page answer");
+    // An update whose install is recorded waits for the session that takes the hub: its move is named for each recorded launch, later
+    // than an answer, since the outgoing session checks the takeover itself first, and not at all once that launch is known to have
+    // failed, unless another session took the Run since. role: whom the wake reaches, when the mark names the terminal that recorded it.
+    for (const a of unhandled()) {
+      if (!a.installedAt) { add("answer " + a.id, a.at, "a page answer", oneLine(a.ref, 200) + ": page answer"); continue; }
+      const taken = takenFrom(a.installedBy);
+      if (a.launchFailed && !taken) continue;
+      add(MOVE + a.id + " " + Math.round(a.installedAt), a.installedAt, `the move to ${semver(a.ref) ? a.ref : "the new version"} after its install, which no session confirmed`, oneLine(a.ref, 200) + ": update installed, move unconfirmed", FREE_MS);
+      if (out.at(-1)?.key.startsWith(MOVE + a.id)) Object.assign(out.at(-1), { id: a.id, role: taken ? "in" : a.installedBy && hubHandle === a.installedBy ? "out" : "" });
+    }
     for (const m of outstanding()) add(WALK + m.id, m.at, "a walkthrough request", m.round + ": walkthrough feedback");
   } catch {} // one that cannot be read, now or ever, must not hide what is listed already
   const look = S.lookAgain || {}; // at: a local time, as updatedAt is written
@@ -589,9 +614,10 @@ function hubState(ps, handle, open, sure, read) {
   if (idle && failed) keep("failed", turn);
   else if (idle && unanswered(turn) && turn !== wakes.failed) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
   keep("gone", a ? undefined : wakes.gone || now);
-  // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, and a free place, whose
-  // items can wait for a merge, are over with the first turn that ended well after a wake for them.
-  const looked = t => [LOOK, WALK, FREE].some(kind => t.key.startsWith(kind)) && wakes[t.key] && wakes.turn > wakes[t.key].at;
+  // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, a free place, whose
+  // items can wait for a merge, and the move of an update, which the session that holds the Run can only check, are over with the
+  // first turn that ended well after a wake for them. Until such a turn the wake comes again, and a hub that does not answer is stalled.
+  const looked = t => [LOOK, WALK, FREE, MOVE].some(kind => t.key.startsWith(kind)) && wakes[t.key] && wakes.turn > wakes[t.key].at;
   const overdue = open.filter(t => now >= t.due && !looked(t)), oldest = overdue[0], sent = oldest && wakes[oldest.key];
   const woken = { count: sent ? sent.count : 0, at: sent ? iso(sent.at) : null };
   // Claude Code says working too while it tries an API again that it cannot reach, with an updatedAt that stands still.
@@ -612,15 +638,24 @@ function hubState(ps, handle, open, sure, read) {
 // Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due
 // again in the next cycle and does not count. Its request id is the same at every try, also by a sync that started again, so
 // Orca answers a wake it stored, whose answer was lost, from its receipt; the other cases are as wakeHub has them.
+// What a wake says of the move of an update, by whom it reaches: the terminal that recorded the install, another one, or one the mark does not tell apart.
+const MOVE_HOW = 'Check who holds the Run first, and follow references/update.md, "The sync\'s notice of a move", in the installed copy when this skill\'s folder is gone.';
+const MOVE_SAY = {
+  out: () => `For the move of the update: this terminal recorded the install. Unless the invocation started you in it after that install, you are the outgoing session, also after a compaction: install nothing, launch nothing unless references/update.md, "A shell that died" or "One more launch", allows it, and never run --answered for it. ${MOVE_HOW} With ownership unknown or that folder gone, handle nothing else of this hub.`,
+  in: id => `For the move of the update: another terminal than the one that recorded the install holds the Run. If the invocation started you after that install, you are the receiving session: finish the resume as references/update.md, "Receiving session" says, close the request with --answered ${id} there, and launch nothing.`,
+  "": () => `For the move of the update: install nothing, and launch nothing unless references/update.md, "A shell that died" or "One more launch", allows it. ${MOVE_HOW} An outgoing session with ownership unknown or that folder gone handles nothing else of this hub.`
+};
 let toWake = [], nudging = false, renewed = 0; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one
 function wakeOverdue(S) {
   if (!toWake.length || nudging) return;
   nudging = true;
   const named = toWake, at = Date.now(), count = t => (wakes[t.key] || { count: 0 }).count;
+  // The move comes first: a session that may do nothing else of this hub must read that before the order to handle the rest.
+  const move = named.find(t => t.key.startsWith(MOVE)), rest = named.some(t => !t.key.startsWith(MOVE));
   const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
   const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
-    `Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed. ` +
-    `Handle it now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`,
+    [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
+      rest && `Handle ${move ? "the rest" : "it"} now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`].filter(Boolean).join(" "),
     ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, (...said) => done(retry, ...said)); } catch (e) { done(retry, e); } }; // one that cannot be started is a refused one
   const done = (retry, err, stdout, stderr) => {
     const [, code, unknown] = err && /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(stderr) || [];
@@ -1309,7 +1344,8 @@ function openAnswers(s) {
   return answerMail().flatMap(a => {
     // Resume copies templates before run-use. A copied sync alone cannot settle a move.
     if (a.kind === "update" && marked(a.id, "installed")) {
-      return [{ ...a, installedAt: installedAt(a.id) }];
+      const launchFailed = launchFailure(a.id), by = installedBy(a.id), again = relaunches(a.id);
+      return [{ ...a, installedAt: installedAt(a.id), ...(by ? { installedBy: by } : {}), ...(again ? { relaunched: again } : {}), ...(launchFailed ? { launchFailed } : {}) }];
     }
     const t = todoFor(s, a.kind, a.ref);
     if (!t) { setAside(a.id); return []; }
@@ -1320,13 +1356,42 @@ function openAnswers(s) {
 const unhandled = s => [...openAnswers(s), ...answerMail(".gone.json", id => marked(id, "closed") && !marked(id, "read"))
   .map(a => ({ ...a, closed: "its to-do closed, or they answered it again, before you read this answer" }))];
 const installedAt = id => fs.statSync(path.join(ANSWERS, id + ".installed")).mtimeMs;
+// <id>.installed holds the terminal that recorded the install, where Orca names one (ORCA_TERMINAL_HANDLE): the outgoing session, whatever
+// it reads or copies after a compaction. So --answered refuses that terminal, the wake tells its reader which of the two it is, and the
+// loop sees a takeover by itself: the Run's coordinator is then another terminal (takenFrom). "" where no terminal was named.
+const HANDLE = /^[A-Za-z0-9_:.-]{1,120}$/, ownHandle = () => HANDLE.test(process.env.ORCA_TERMINAL_HANDLE || "") ? process.env.ORCA_TERMINAL_HANDLE : "";
+const installedBy = id => { try { const by = fs.readFileSync(path.join(ANSWERS, id + ".installed"), "utf8").trim(); return HANDLE.test(by) ? by : ""; } catch { return ""; } };
+const takenFrom = by => !!by && !!hubHandle && hubHandle !== by;
+// <id>.unlaunched beside an installed update: the hub found that the session it launched ended, and that it still holds the Run.
+// It holds the line the developer types in a new session, when the hub gave one. Only an invocation of this skill is ever read back:
+// its name, with or without a plugin before it, and a slug.
+const INVOCATION = /^[\/$](?:[A-Za-z0-9_-]{1,40}:)?hub [A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const launchFailure = id => {
+  try {
+    const file = path.join(ANSWERS, id + ".unlaunched"), line = fs.readFileSync(file, "utf8").trim();
+    return { at: fs.statSync(file).mtimeMs, ...(INVOCATION.test(line) ? { invocation: line } : {}) };
+  } catch { return null; }
+};
 function updateResult(how, id) {
   const fail = why => { console.error(why); process.exit(1); };
   if (!answerMail().some(a => a.kind === "update" && a.id === id)) fail(`no pending update ${oneLine(String(id), 60)}`);
+  const file = how => path.join(ANSWERS, `${id}.${how}`);
   if (how === "installed") {
-    mark(id, "installed");
+    // After a launch that failed, this records one more: the wait for the takeover starts anew. Otherwise a second record changes nothing.
+    // The new time is written before the failure goes, so no cycle in between reads the first launch as one that waits.
+    const again = marked(id, "unlaunched");
+    if (again || !marked(id, "installed")) { try { fs.writeFileSync(file("installed"), ownHandle()); } catch {} }
+    if (again) { try { fs.unlinkSync(file("unlaunched")); } catch {} if (marked(id, "unlaunched")) fail("not recorded: the mark of the failed launch could not be removed"); }
     if (!marked(id, "installed")) fail("not recorded: the mark could not be written");
     return console.log(`recorded ${id}`);
+  }
+  if (how === "launch-failed") {
+    const line = process.argv[4];
+    if (!marked(id, "installed")) fail("not installed: record a verified install with --update-installed first; --update-failed releases an install that failed");
+    if (line !== undefined && !INVOCATION.test(line)) fail("the invocation is not a line of \"Launching the session\": give this skill's own, such as '/vera-canary:hub <slug>', or leave it out");
+    try { fs.writeFileSync(file("unlaunched"), line === undefined ? "" : line + "\n"); } catch {}
+    if (!marked(id, "unlaunched")) fail("not recorded: the mark could not be written");
+    return console.log(`recorded ${id}: the launch failed`);
   }
   // A move that waits has one way out, which the developer chooses: a failed install is none after the install was recorded.
   if (how === "failed" && marked(id, "installed")) fail("already installed: check the takeover; --update-withdrawn closes a move the developer gave up");
@@ -1334,12 +1399,49 @@ function updateResult(how, id) {
   if (!marked(id, "done.json")) fail("not closed: the answer could not be moved");
   console.log(`closed ${id}`);
 }
-function markAnswered(ids) {
+// One launch the hub makes by itself, after a launched session whose shell ended at once (references/update.md, "A shell that died"):
+// AUTO_RELAUNCHES for a request, whatever else happens to it. The hub says which terminal it read as dead. The sync allows the launch
+// only where it can check the rest itself, and says no in every doubt: a no costs a question to the developer, a wrong yes a second hub.
+const AUTO_RELAUNCHES = 1, RELAUNCH_AFTER_MS = 120000;
+const relaunches = id => { let n = 0; while (marked(id, "relaunch" + (n + 1))) n++; return n; };
+async function relaunch(id, dead) {
+  const fail = why => { console.error(why); process.exit(1); }, no = why => fail("no automatic relaunch: " + why);
+  if (!answerMail().some(a => a.kind === "update" && a.id === id)) fail(`no pending update ${oneLine(String(id), 60)}`);
+  if (!marked(id, "installed")) fail("not installed: record a verified install with --update-installed first");
+  if (marked(id, "unlaunched")) no("the failed launch is recorded and the developer was told: one more launch is theirs to ask for");
+  if (relaunches(id) >= AUTO_RELAUNCHES) no(`${AUTO_RELAUNCHES} of ${AUTO_RELAUNCHES} used for this request: record --update-launch-failed and tell the developer`);
+  const left = Math.ceil((installedAt(id) + RELAUNCH_AFTER_MS - Date.now()) / 1000);
+  if (left > 0) no(`the launched session has ${left} s more to take the hub`);
+  const me = ownHandle(), by = installedBy(id);
+  if (!me || !by) no("the terminal of this session or of the install is not known, so nothing here can check who holds the Run");
+  if (me !== by) no("another terminal recorded the install: only the outgoing session launches again");
+  if (!HANDLE.test(dead || "") || dead === me) no("name the launched terminal whose screen you read: --update-relaunch <id> <handle>");
+  let S = null, show = null, ps = null;
+  try { S = readState(); } catch { no("state.js cannot be read"); }
+  if (S.runtime === "claude-app" || !S.runId) no("this hub has no Orca Run");
+  try { [show, ps] = await Promise.all([run("orca", ["orchestration", "run-show", "--id", String(S.runId), "--full", "--json"]), readAgents()]); }
+  catch (e) { no("ownership unknown, Orca could not be read: " + errLine("orca", e)); }
+  const holder = (result(show).run || {}).coordinator_handle || "";
+  if (holder !== me) no(holder ? "another session holds the Run: the hub moved" : "ownership unknown, the Run names no coordinator");
+  if (rows(result(ps).worktrees).flatMap(r => rows(r.agents)).some(x => x.address === dead)) no("Orca lists a session in that terminal: it is alive, so look at what it waits for");
+  // The place is taken before the new time is written, and only once: two commands at the same moment cannot both say yes.
+  const n = relaunches(id) + 1;
+  try { fs.writeFileSync(path.join(ANSWERS, `${id}.relaunch${n}`), dead + "\n", { flag: "wx" }); } catch { no("its place was taken a moment ago"); }
+  try { fs.writeFileSync(path.join(ANSWERS, id + ".installed"), me); } catch {} // the wait for the takeover starts anew
+  console.log(`relaunch ${n} of ${AUTO_RELAUNCHES} for ${id}: launch once now, as in step 4, and check the takeover from its start`);
+}
+function markAnswered(args) {
+  const receiving = args.includes("--receiving"), ids = args.filter(a => a !== "--receiving");
   let rc = 0;
   for (const id of ids) {
     const ok = /^[a-f0-9-]{36}$/.test(id), has = how => ok && fs.existsSync(path.join(ANSWERS, id + how + ".json"));
     if (has("") && answerMail().some(a => a.id === id && a.kind === "update" && (!semver(OWN_VERSION) || newerThanOwn(a.ref)))) {
       console.error("Update awaits takeover: keep the answer open"); rc = 1; continue;
+    }
+    // The session that recorded the install is the outgoing one for good: a compaction, or the new templates it copied, make it no other.
+    // A terminal tells no session from the next one in it, so one that the invocation started there after the install says so itself.
+    if (has("") && !receiving && ownHandle() && installedBy(id) === ownHandle() && answerMail().some(a => a.id === id && a.kind === "update")) {
+      console.error(`This terminal recorded the install: the session that ran the update never closes its move, also after a compaction (--update-withdrawn closes one the developer gave up). Only a session the invocation started in this terminal after that install runs --answered ${id} --receiving`); rc = 1; continue;
     }
     if (has("")) retire(id, "done");
     if (!has(".done") && !has(".gone")) { console.error(`no answer ${oneLine(id, 60)}`); rc = 1; continue; } // one that was retired meanwhile is handled too
@@ -1915,8 +2017,12 @@ function writeLive(live) {
     live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     lastLive = live;
   }
-  const move = (live.answers || []).find(a => a.kind === "update" && marked(a.id, "installed"));
-  if (move) live.update = { version: move.ref, installedAt: installedAt(move.id) };
+  // A move that waits, also in the first cycle, before the page server listens: a page must not read a sync that starts again as a
+  // move that ended. taken: another terminal than the one that recorded the install holds the Run, so a failure recorded before is over.
+  let move = null;
+  try { move = openAnswers().find(a => a.kind === "update" && a.installedAt) || null; } catch {}
+  const taken = move && takenFrom(move.installedBy), lost = move && !taken && move.launchFailed;
+  if (move) live.update = { version: move.ref, installedAt: move.installedAt, ...(taken ? { taken: true } : {}), ...(move.relaunched ? { relaunched: move.relaunched } : {}), ...(lost ? { launchFailedAt: lost.at, ...(lost.invocation ? { invocation: lost.invocation } : {}) } : {}) };
   const tmp = `${LIVE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `window.HUB_LIVE = ${JSON.stringify({ ...live, hubSession }, null, 1)};\n`);
   fs.renameSync(tmp, LIVE); // atomic: the page never reads half a file
@@ -2097,7 +2203,9 @@ function unregister(S) {
 
 if (require.main !== module) {
   module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, capacity }; // loaded by tests and scripts/statecheck.cjs: export the pure functions, start nothing
-} else if (["--update-installed", "--update-failed", "--update-withdrawn"].includes(process.argv[2])) {
+} else if (process.argv[2] === "--update-relaunch") {
+  relaunch(process.argv[3], process.argv[4]).catch(e => { console.error("no automatic relaunch: " + oneLine(e.message, 200)); process.exit(1); });
+} else if (["--update-installed", "--update-failed", "--update-launch-failed", "--update-withdrawn"].includes(process.argv[2])) {
   updateResult(process.argv[2].slice("--update-".length), process.argv[3]);
 } else if (process.argv.includes("--answered")) {
   markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
@@ -2146,6 +2254,11 @@ if (require.main !== module) {
     };
     ended();
   } else console.log("no sync running");
+} else if (process.argv.slice(2).some(a => a.startsWith("--"))) {
+  // An option this copy does not have comes from newer instructions than the hub folder's sync.cjs. As a start of the loop it would
+  // print "sync already running" for a command that did nothing, or become the loop inside the command that asked for something else.
+  console.error(`unknown option ${oneLine(process.argv.slice(2).find(a => a.startsWith("--")), 60)}: this sync.cjs (${OWN_VERSION}) does not have it and did nothing. A resume copies the one that has it`);
+  process.exit(2);
 } else {
   const other = fs.existsSync(PID) ? Number(fs.readFileSync(PID, "utf8").trim()) : 0;
   if (other && other !== process.pid && isSync(other)) {
