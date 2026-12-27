@@ -865,6 +865,30 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 @media (max-width: 460px) and (prefers-reduced-motion: no-preference) { form.go button.send { animation-name: s-drop; } @keyframes s-drop { 25% { transform: translateY(-2px); opacity: 1; } to { transform: translateY(100%); opacity: 0; } } }
 @media (prefers-reduced-motion: reduce) { .rail i::after, .box.now::after, .radar path, .rail-h svg *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
 </style>
+<style>
+/* The summary of the work flow, in a sheet of its own. A lane summarized: its button in the band is pressed, a row stands for each card, and the button beside the head line does the same for every lane. A row is two
+   lines: the state's icon, the id and the title that lead to the card, the checkpoints as dots and the pull request, then one sentence of where the item stands
+   with the card's pills. A merged item has the first line alone. The columns are the lane's, so the ids and the titles of its rows stand under each other. */
+.lane-t b { margin-right: auto; } .lane { clear: both; scroll-margin-top: 64px; } .sm-b.sm-all { float: right; margin: 8px 0 8px 12px; }
+.sm-b { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text-2); font: 700 12px/1.4 var(--sans); letter-spacing: 0; cursor: pointer; }
+.sm-b svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .lane-t .sm-b { color: var(--gh-ink); }
+.sm-b:is(:hover, :focus-visible) { border-color: var(--clay); color: var(--clay); } .sm-b.sm-b[aria-pressed="true"] { border-color: var(--clay); background: var(--clay); color: var(--on-solid); }
+.rows { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) auto auto; gap: 2px 12px; }
+.sr { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 2px; min-width: 0; padding: 8px 14px 9px 11px; border-left: 3px solid var(--s); background: var(--card); }
+.sr:has(.sr-t:is(:hover, :focus-visible)) { background: color-mix(in srgb, var(--s) 9%, var(--card)); }
+.sr-i { display: grid; place-items: center; width: 22px; color: var(--s); font-size: 0; line-height: 0; } .sr-i svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .sr-i svg.si { fill: currentColor; stroke: none; }
+.sr-t { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; min-width: 0; color: var(--text); text-decoration: none; }
+.sr-t b { font: bold 20px/1 var(--display); color: var(--s); white-space: nowrap; } .sr-t span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
+a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visible { outline: none; } a.sr-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
+.sr a:not(.sr-t) { position: relative; z-index: 1; }
+.sr-r { grid-column: 4; display: inline-flex; align-items: center; gap: 3px; } .sr-r i { width: 5px; height: 5px; border-radius: 50%; background: var(--perf); } .sr-r i.on { background: var(--s); }
+.sr-p { grid-column: 5; justify-self: end; color: var(--text-3); font: 600 12px/1 var(--sans); white-space: nowrap; } .sr-p a { color: inherit; text-decoration: none; } .sr-p a:is(:hover, :focus-visible) { color: var(--clay); }
+.sr-l { grid-column: 3 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.sr-l > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sr-l > span > b { color: var(--s); } .sr-l a { color: inherit; }
+.sr-l .pills { flex: none; display: inline-flex; gap: 4px; } .sr-l .pill.pill { padding: 0 7px; font-size: 11px; white-space: nowrap; }
+.sr.k-done { padding-block: 6px; } .sr.k-done .sr-t :is(b, span) { color: var(--text-3); }
+@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } .sr-l { flex-wrap: wrap; gap: 4px 8px; } } @media (max-width: 460px) { .sr-r { display: none; } }
+</style>
 </head>
 <body>
 <style>#vc{display:flex;align-items:center;gap:8px;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}#vc a{display:inline-flex;align-items:center;gap:7px;height:100%;margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}#vc a:hover,#vc a:focus-visible{color:#ffdc00}#vc svg{width:15px;height:15px;fill:currentColor}body{padding-top:0}#vera-update{margin-left:auto}#vera-update+a{margin-left:0}</style>
@@ -877,6 +901,8 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
    Both are re-read every few seconds with <script> tags, because fetch() of local files is blocked on file://. */
 let BAR = false; // the one-line bar is showing: a redraw then draws it in place, so it does not slide in again
 const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
+const SUM = {}; // the lanes of the work flow the developer summarized, by name: the page's own, as OPEN is
+let FLOW = []; // the lanes the work flow drew last, which a summary button names by its place
 let lastBeat = "";
 // Something to read while there is no to-do, under the card that says so while the hub works on: on a Korean page the newest stories of
 // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
@@ -1101,7 +1127,7 @@ const L10N = {
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
     hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
     bot: { working: "작업 중", waiting: "대기 중", ask: "답을 기다리는 중", late: "지연", stalled: "응답 없음", sleep: "동기화 멈춤", done: "완료" },
-    docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름",
+    docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름", sumOne: "요약", sumAll: "전체 요약",
     checkH: "PR별 체크포인트", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
     marks: ["완료", "진행 중", "대기", "재확인 필요"], statusH: "작업 현황", summaryH: "요약", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
@@ -1168,7 +1194,7 @@ const L10N = {
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
     bot: { working: "At work", waiting: "Waiting", ask: "Waiting for you", late: "Running late", stalled: "Not answering", sleep: "Sync off", done: "Done" },
-    docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow",
+    docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow", sumOne: "Summary", sumAll: "Summarize all",
     checkH: "Steps per PR", thPr: "PR", thLane: "Lane",
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
     marks: ["Done", "In progress", "Waiting", "Recheck required"], statusH: "Work status", summaryH: "Summary", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
@@ -1898,13 +1924,24 @@ function render() {
     if (!S.closed && !atPrompt && (i.status === "active" || (i.status === "todo" && NEW[i.id])) && !i.hold && !i.walkPending && !i.reviewPending && paceOf(String(i.id)) !== "run") return ["wait", activityLabel(String(i.id))];
     return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
   };
+  const pillsOf = i => `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${(i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("")}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
+  const afterOf = i => (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
+  // A card's row in a summarized lane. Its sentence is the first of these that the item has: why it is held (unless a to-do says it), what its worker says now, what the hub wrote
+  // about it, what was done so far, and what must finish first.
+  const brief = i => {
+    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i);
+    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+    const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
+    return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
+  };
+  FLOW = S.lanes.filter(l => l.items.length);
+  const sumBtn = (key, on, text) => `<button type="button" ${key} aria-pressed="${!!on}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${text}</button>`;
   const node = i => {
     const [kind, label] = bandOf(i);
-    const risks = (i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("");
     // &shy;: the first column is narrower than the English word, which then breaks between its two parts
     const links = [prLink(i), walkLink(i).replace(">Walkt", ">Walk&shy;t"), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
-    const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
-    const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
+    const after = afterOf(i);
+    const pills = pillsOf(i);
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
     const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
@@ -2119,8 +2156,8 @@ ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
 ${track}`)}
 ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
-${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
-  ${S.lanes.filter(l => l.items.length).map(l => `<div class="lane"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span></div><div class="flow">${l.items.map(node).join("")}</div></div>`).join("")}`)}
+${sec("flow", T.flowH, `${FLOW.length ? sumBtn('class="sm-b sm-all" data-sum-all', FLOW.every(l => SUM[l.name]), T.sumAll) : ""}${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
+  ${FLOW.map((l, at) => `<div class="lane${SUM[l.name] ? " sm" : ""}"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span>${sumBtn(`class="sm-b" data-sum="${at}"`, SUM[l.name], T.sumOne)}</div>${SUM[l.name] ? `<div class="rows">${l.items.map(brief).join("")}</div>` : `<div class="flow">${l.items.map(node).join("")}</div>`}</div>`).join("")}`)}
 ${sec("check", T.checkH, `<div class="tablewrap"><table>
     <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody>
@@ -2147,7 +2184,7 @@ function spotOf(e) {
   for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
   const sec = e.closest("section");
   return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
-    e.dataset.open || e.dataset.focus || e.dataset.board || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
+    e.dataset.open || e.dataset.focus || e.dataset.board || e.dataset.sum || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
 }
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
@@ -2337,6 +2374,29 @@ document.addEventListener("click", e => {
   b.textContent = open ? T.foldLess : b.dataset.more;
   // Folding a long list would leave the window far below it.
   if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+// The summary of a lane, or of all of them from the button beside the head line: which lanes are summarized is the page's own too (SUM). A summarized lane
+// draws no card, so the page is drawn again, and a link to a card of such a lane shows the lane in full first: the rows are such links, and so are the ids
+// in the other sections.
+document.addEventListener("click", e => {
+  const at = e.target && e.target.closest ? e.target : null, b = at && at.closest("button[data-sum], button[data-sum-all]"), to = !b && at && at.closest('a[href^="#i-"]');
+  if (to) {
+    const href = to.getAttribute("href"), lane = FLOW.find(l => SUM[l.name] && l.items.some(i => "#i-" + i.id === href));
+    if (!lane) return;
+    e.preventDefault(); // the link itself is drawn again
+    SUM[lane.name] = false;
+    render();
+    history.replaceState(null, "", href);
+    document.getElementById(href.slice(1))?.scrollIntoView({ block: "start", behavior: "auto" });
+    return;
+  }
+  if (!b) return;
+  const one = b.dataset.sum, on = b.getAttribute("aria-pressed") !== "true";
+  for (const l of one === undefined ? FLOW : [FLOW[one]].filter(Boolean)) SUM[l.name] = on;
+  render();
+  // Summarizing a long lane would leave the window far below it.
+  const now = on && document.querySelector(one === undefined ? "button[data-sum-all]" : `button[data-sum="${one}"]`);
+  if (now) (now.closest(".lane") || now.closest(".sec")).scrollIntoView({ block: "nearest", behavior: "auto" });
 });
 
 // A newer version of this skill than the page's own (live.js update: sync.cjs asks the repository once an hour). Its mark

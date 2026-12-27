@@ -230,11 +230,15 @@ test("with no session to trust the card shows what state.js holds, with no durat
   }
 });
 
+// The page without the summary buttons of the preview's flow-summary experiment, which Stable's page has not: with no lane summarized they are all that it adds.
+const noSummary = html => html.replace(/<button type="button" class="sm-b[^"]*" data-sum[^>]*>.*?<\/button>/g, "");
+
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
   const before = await draw({}, lag);
   // But for the preview's doc-page experiment: there a link to a Markdown file of the hub folder opens doc.html, which draws it.
-  assert.equal(before.replaceAll("doc.html?f=", ""), await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
+  // And for its flow-summary experiment: there the work flow has a button that summarizes all lanes, and each lane's band one for its own.
+  assert.equal(noSummary(before).replaceAll("doc.html?f=", ""), await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>.*?<\/span><\/p><div class="wn-row /);
   assert.equal(listOf(before)[1], "Workers 5<span>0 working · 2 waiting · 3 unknown</span>");
   assert.match(before, banner);
@@ -565,7 +569,7 @@ test("the line over the flow is set apart at its arrows, and stays one line of t
 test("a lane is one band with its name and how many of its PRs are merged, over its cards in one column, and no card repeats the name", async () => {
   const lanes = [{ name: "Data " + BAD, countsAsPr: true, items: [item("N1", "merged"), item("N2", "active"), item("N3", "merged")] }, { name: "Empty", items: [] }, { name: "Theirs", countsAsPr: false, items: [item("X1", "walk")] }];
   for (const [lang, words] of [["en", "Merged"], ["ko", "병합"]]) {
-    const flow = flowOf(await draw({ lang, lanes })), band = (name, count, ...boxes) => `<div class="lane"><div class="lane-t"><b>${name}</b><span>${words} ${count}<span class="load" aria-hidden="true">${boxes.map(on => `<i${on ? ' class="on"' : ""}></i>`).join("")}</span></span></div><div class="flow"><div class="node `;
+    const flow = noSummary(flowOf(await draw({ lang, lanes }))), band = (name, count, ...boxes) => `<div class="lane"><div class="lane-t"><b>${name}</b><span>${words} ${count}<span class="load" aria-hidden="true">${boxes.map(on => `<i${on ? ' class="on"' : ""}></i>`).join("")}</span></span></div><div class="flow"><div class="node `;
     assert.ok(flow.includes(band("Data " + SAFE, "2/3", 1, 0, 1)) && flow.includes(band("Theirs", "0/1", 0)), flow);
     assert.deepEqual([count(flow, SAFE), count(flow, "Theirs"), count(flow, 'class="lane"'), flow.includes("<img")], [1, 1, 2, false], "each name once, and no band over nothing");
   }
