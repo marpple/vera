@@ -963,13 +963,14 @@ const L10N = {
     promptReminder: s => /터미널|term_[\w-]+/.test(s) && /권한\s*(?:요청|승인|프롬프트)?(?:을|에|이|를)?\s*(?:확인|응답|승인|대기|처리)(?:해\s*주세요|하세요| 중)?[.!]?$/.test(s),
     ansOk: "승인", mergeChanged: "워크스루를 승인한 뒤에 코드가 바뀌었습니다. 바뀐 내용은 워크스루에서 확인합니다.",
     upMoving: "이동 중", upStuck: "확인 필요", upLost: "시작 실패", upTaken: "마무리 중", upEnding: "확인 중", upWaitApp: "이동 대기", upReload: "새로고침", upReloadGo: "페이지 새로고침", upSending: "보내는 중…", upCopy: "복사", upCopied: "복사됨",
-    upMovingHead: "새 세션으로 이동 중", upStuckHead: "새 세션 확인 필요", upLostHead: "새 세션 시작 실패", upTakenHead: "새 세션이 허브를 이어받았습니다", upEndingHead: "이동 기록이 닫혔습니다", upDoneHead: "업데이트를 마쳤습니다",
+    upMovingHead: "새 세션으로 이동 중", upStuckHead: "새 세션 확인 필요", upLostHead: "새 세션 시작 실패", upTakenHead: "새 세션이 허브를 이어받았습니다", upEndingHead: "이동 기록이 닫혔습니다", upDoneHead: "업데이트를 마쳤습니다", upStaleHead: "이전 페이지가 열려 있습니다",
     upSteps: ["요청", "설치", "새 세션"], upStepSay: { done: "완료", now: "진행 중", warn: "확인 필요", fail: "실패", todo: "대기" }, upHeadAsked: v => `${v} 업데이트를 요청했습니다`,
     upMoveNote: "설치를 마쳤습니다. 새 세션이 허브를 이어받는 중입니다. 끝나면 여기에서 알려 드립니다.",
     upMoveNoteAgain: "첫 실행은 셸이 바로 끝나 시작되지 못했습니다. 허브가 한 번 더 실행했고, 새 세션이 허브를 이어받는 중입니다. 끝나면 여기에서 알려 드립니다.",
     upTakenNote: "새 세션이 허브를 이어받아 시작을 마무리하고 있습니다. 끝나면 여기에서 알려 드립니다.",
     upEndingNote: "새 세션이 이어받았다면 곧 여기에서 새로고침을 안내합니다. 이동을 그만뒀다면 잠시 뒤 업데이트 버튼이 다시 나옵니다.",
     upDoneNote: "새 세션이 허브를 이어받았습니다. 이 탭을 새로고침하면 새 버전 화면으로 바뀝니다.",
+    upStaleNote: "허브 폴더의 페이지가 이 탭이 열린 뒤에 바뀌었습니다. 이전 페이지는 새 정보를 잘못 보여 줄 수 있으니 새로고침해 주세요.",
     upClosed: "이전 요청은 업데이트 없이 닫혔습니다. 이유는 허브 대화에 있습니다.",
     upStuckNote: "설치는 끝났지만 새 세션이 허브를 이어받았는지 아직 확인되지 않았습니다. 새로 열린 탭에 로그인이나 /hooks 검토 요청이 떠 있는지 확인해 주세요. 탭이 닫혔다면 기존 허브 대화에 안내가 있습니다.",
     upLostNote: (line, app) => `설치는 끝났지만 새 세션이 시작되지 못했습니다. 허브는 다시 설치하지 않습니다. ${line ? `${app ? "" : "허브 작업공간에서 "}새 세션을 열고 아래 명령을 입력하거나, 기존 허브 대화에서 다시 시도해 달라고 말해 주세요. 둘 중 하나만 하면 됩니다.` : "새 세션에 입력할 명령은 기존 허브 대화에 있습니다. 거기서 다시 시도해 달라고 말해도 됩니다."}`,
@@ -1039,13 +1040,14 @@ const L10N = {
       || /^(?:please )?(?:check|answer|respond to|review) .*?\bpermission(?: request| prompt)?(?: (?:in|on|at) .*(?:terminal|term_[\w-]+))?[.!]?$/i.test(s)),
     ansOk: "Approve", mergeChanged: "The code changed after you approved the walkthrough: the walkthrough lists what changed.",
     upMoving: "Moving", upStuck: "Needs a look", upLost: "Launch failed", upTaken: "Finishing", upEnding: "Checking", upWaitApp: "Waiting to move", upReload: "Reload", upReloadGo: "Reload page", upSending: "Sending…", upCopy: "Copy", upCopied: "Copied",
-    upMovingHead: "Moving to a new session", upStuckHead: "Check the new session", upLostHead: "The new session did not start", upTakenHead: "A new session took the hub", upEndingHead: "The move was closed", upDoneHead: "Update finished",
+    upMovingHead: "Moving to a new session", upStuckHead: "Check the new session", upLostHead: "The new session did not start", upTakenHead: "A new session took the hub", upEndingHead: "The move was closed", upDoneHead: "Update finished", upStaleHead: "This tab shows an older page",
     upSteps: ["Request", "Install", "New session"], upStepSay: { done: "done", now: "in progress", warn: "needs a look", fail: "failed", todo: "to come" }, upHeadAsked: v => `Update to ${v} requested`,
     upMoveNote: "Installed. A new session is taking the hub over. This note says so once it has.",
     upMoveNoteAgain: "The first launch never started: its shell ended at once. The hub launched one more session, which is taking the hub over. This note says so once it has.",
     upTakenNote: "A new session took the hub and is finishing its start. This note says so once it has.",
     upEndingNote: "If a new session took the hub, this note asks for a reload in a moment. If the move was given up, the update button comes back shortly.",
     upDoneNote: "A new session took the hub. Reload this tab to get the page of the new version.",
+    upStaleNote: "The page in the hub folder changed after this tab was opened. The older page can show newer data wrongly: reload it.",
     upClosed: "The earlier request was closed without an update. The hub's chat says why.",
     upStuckNote: "Installed, but no new session has taken the hub yet. Check the new tab for a sign-in or a /hooks review that waits for you. If that tab is gone, the original hub chat says what to do.",
     upLostNote: (line, app) => `Installed, but the new session did not start. The hub does not install again. ${line ? `Open a new session${app ? "" : " in the hub's workspace"} and type the line below, or tell the hub in its original chat to try once more. Do one of the two, not both.` : "The original hub chat has the line to type in a new session. You can also tell the hub there to try once more."}`,
@@ -2175,6 +2177,9 @@ const UP = document.getElementById("vera-update"), UP_KEEP_MS = 120000, UP_GRACE
 // with no sign yet of who runs the hub, and upDone one that a sync of that version or a newer one followed. upBorn is the version of
 // the sync at this page's first reading, "" when it named none: a page that was loaded under the new sync is the new page already.
 let upOpen = false, upHtml = "", upBusy = false, upFail = null, upSeen = null, upAsked = null, upMove = null, upEnd = null, upDone = null, upBorn = null, upKind = "", upCopied = false;
+// The script this tab runs, as sync.cjs names the one in the folder (pageHash in live.js): FNV-1a, 32 bits, over its text. A tab that was
+// open while a resume or an upgrade copied the templates keeps the older script, which may not read what the newer sync writes.
+const OWN_PAGE = (() => { try { const text = document.currentScript.textContent; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return text ? (h >>> 0).toString(16).padStart(8, "0") : ""; } catch { return ""; } })();
 const UP_LINE = /^[\/$](?:[A-Za-z0-9_-]{1,40}:)?hub [A-Za-z0-9][A-Za-z0-9._-]{0,99}$/, upVersion = x => typeof x === "string" && /^\d+\.\d+\.\d+$/.test(x) ? x : "", upTime = x => Number.isFinite(x) && x > 0 ? x : 0;
 // What a reader who does not see the mark hears when its state changes: one line, in a place that stays while the mark is drawn anew.
 const UP_SAY = UP && UP.after && document.createElement ? document.createElement("span") : null;
@@ -2197,14 +2202,18 @@ function drawUpdate() {
   if (upEnd && (pageVersion && !newer(upEnd.v, pageVersion) || told && told !== upEnd.v || now - upEnd.at >= UP_KEEP_MS)) upEnd = null;
   // Only a sync newer than this page asks for a reload: the sync of an older copy may run on for a moment after a move. A page that
   // names no version of its own asks for one after a move it saw end. A move that still waits comes first (kind): it is not over.
-  const reload = pageVersion ? !!sync && newer(sync, pageVersion) : !!upDone;
+  // Where the sync names the folder's page, that decides for the script: another one than this tab's asks for a reload, whatever
+  // the versions say and whether this tab saw a move or not, and the same one needs none after a move.
+  const known = !!OWN_PAGE && !!L && typeof L.pageHash === "string" && /^[0-9a-f]{8}$/.test(L.pageHash), stale = known && L.pageHash !== OWN_PAGE;
+  if (known && !stale && !pageVersion && upDone) upDone = upSeen = null; // the move this tab saw end changed nothing in its script
+  const moved = pageVersion ? !!sync && newer(sync, pageVersion) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
   // After a move the sync of the older copy may still run: it names this page's own version, which is no update to offer.
   const named = installed || !pageVersion || newer(told, pageVersion) ? told : "";
   if (installed) upSeen = { v: told, at: now };
-  else if (reload) upSeen = { v: pageVersion ? sync : upDone.v, at: now };
+  else if (reload) upSeen = { v: upDone && !pageVersion ? upDone.v : sync, at: now, ...(moved ? {} : { stale: true }) };
   else if (upEnd) upSeen = { v: upEnd.v, at: now };
   else if (named) upSeen = { v: named, at: now };
-  else if (upSeen && pageVersion && !newer(upSeen.v, pageVersion)) upSeen = null;
+  else if (upSeen && (upSeen.stale || pageVersion && !newer(upSeen.v, pageVersion))) upSeen = null; // an older page is no version to offer
   // A reading without it, such as the one cycle another run of the sync wrote, does not take the mark away at once.
   const v = S && !S.closed && !liveMissing && upSeen && now - upSeen.at < UP_KEEP_MS ? upSeen.v : "";
   if (!v) upOpen = false;
@@ -2230,7 +2239,7 @@ function drawUpdate() {
     wait: ["warn", T.upWaitApp, T.upWaitApp, T.upMoveNoteApp, ["done", "done", "warn"]],
     stuck: ["warn", T.upStuck, T.upStuckHead, T.upStuckNote, ["done", "done", "warn"]],
     lost: ["fail", T.upLost, T.upLostHead, "", ["done", "done", "fail"]],
-    reload: ["go", T.upReload, upDone ? T.upDoneHead : T.upReload, upDone ? T.upDoneNote : T.upReloadNote, ["done", "done", "done"]]
+    reload: ["go", T.upReload, upDone ? T.upDoneHead : moved ? T.upReload : T.upStaleHead, upDone ? T.upDoneNote : moved ? T.upReloadNote : T.upStaleNote, ["done", "done", "done"]]
   }[kind];
   // The line to type in a new session, only in an invocation's own form, on a line of its own so that no break falls inside it.
   const line = kind === "lost" && typeof up.invocation === "string" && UP_LINE.test(up.invocation) ? up.invocation : "";
@@ -2241,7 +2250,7 @@ function drawUpdate() {
     : kind === "reload" ? `<button type="button" class="up-go" data-up="reload">${T.upReloadGo}</button>` : kind === "asked" ? (out && out.late ? `<div class="said">${T.ansLate}</div>` : "") : kind ? ""
     : answerAt() ? `<button type="button" class="up-go" data-up="go"${upBusy ? ' aria-disabled="true"' : ""}>${upBusy ? T.upSending : T.upGo}</button>` : `<div class="said fail">${T.upChat}</div>`;
   // The three steps: asked for, installed, taken by a new session. Each says its state in words too, for a reader who sees no bar.
-  const steps = `<ol class="up-steps">${T.upSteps.map((name, k) => `<li class="${at[k]}"${at[k] === "now" ? ' aria-current="step"' : ""}>${{ done: "✓ ", warn: "! ", fail: "✕ " }[at[k]] || ""}${name}<span class="sr"> (${T.upStepSay[at[k]]})</span></li>`).join("")}</ol>`;
+  const steps = kind === "reload" && !moved ? "" : `<ol class="up-steps">${T.upSteps.map((name, k) => `<li class="${at[k]}"${at[k] === "now" ? ' aria-current="step"' : ""}>${{ done: "✓ ", warn: "! ", fail: "✕ " }[at[k]] || ""}${name}<span class="sr"> (${T.upStepSay[at[k]]})</span></li>`).join("")}</ol>`;
   const note = upOpen ? `<div class="up-note" id="up-note" role="group" aria-label="${esc(head)}"><b>${esc(head)}</b>${steps}<p>${kind === "lost" ? T.upLostNote(!!line, app) : body}</p>${said}${upFail && !kind ? `<div class="said fail" role="alert">${upFail.text}</div>` : ""}</div>` : "";
   const html = v ? `<button type="button" class="up-b${look ? " " + look : ""}" data-up="open" aria-expanded="${upOpen}" aria-controls="up-note"><i aria-hidden="true"></i><span class="w">${word}</span><span>${esc(v)}</span></button>${note}` : "";
   if (UP_SAY && kind !== upKind) UP_SAY.textContent = v && kind ? `${head} ${kind === "asked" ? "" : v}`.trim() : "";

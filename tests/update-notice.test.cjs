@@ -13,6 +13,8 @@ const vm = require("node:vm");
 const ROOT = path.join(__dirname, "..");
 const CHANNELS = [["Stable", path.join(ROOT, "skills", "hub")], ["Canary", path.join(ROOT, "canary", "skills", "hub")]];
 const ID = n => `00000000-0000-4000-a000-00000000000${n}`;
+// The hash sync.cjs writes for the page a folder holds, and the page works out for the script it runs: FNV-1a, 32 bits, over UTF-16 units.
+const fnv = text => { let h = 0x811c9dc5; for (const c of Array.from({ length: text.length }, (_, i) => text.charCodeAt(i))) h = Math.imul(h ^ c, 0x01000193); return (h >>> 0).toString(16).padStart(8, "0"); };
 
 for (const [channel, skill] of CHANNELS) {
   const INVOCATION = channel === "Canary" ? "$vera-canary:hub notify-settings" : "/vera:hub notify-settings";
@@ -33,13 +35,14 @@ for (const [channel, skill] of CHANNELS) {
     const ctx = { console, performance, setTimeout, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "", ...(o.clipboard ? { clipboard: { writeText: async text => { copied.push(text); } } } : {}) },
       location: { search: "", hash: "", reload: () => reloads.push(1) }, addEventListener() {},
       setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }), fetch: async (url, init) => { posts.push(JSON.parse(init.body)); return { status: 201, json: async () => ({}) }; } };
-    const document = { title: "", activeElement: null, documentElement: { style: {} }, createElement: () => ({ remove() {} }),
+    const script = fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+    const document = { title: "", activeElement: null, documentElement: { style: {} }, createElement: () => ({ remove() {} }), ...(o.unnamed ? {} : { currentScript: { textContent: script } }),
       querySelector: q => q === "#vc a span" && channel === "Canary" ? { textContent: "PREVIEW " + (o.pageVersion || "0.1.0") } : null,
       getElementById: id => id === "app" ? app : id === "vera-update" ? mount : null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
       head: { appendChild(el) { const [global, v] = files[el.src.split("?")[0]] || []; queueMicrotask(() => { if (v == null) return el.onerror(); ctx[global] = structuredClone(v); el.onload(); }); } } };
     Object.assign(ctx, { window: ctx, document });
     vm.createContext(ctx);
-    vm.runInContext(fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
+    vm.runInContext(script, ctx);
     await settle();
     const press = async up => { for (const fn of on.click || []) fn({ type: "click", preventDefault() {}, target: { inside: true, closest: q => q === "[data-up]" ? { dataset: { up } } : null } }); await settle(); };
     const cycle = async (u, more) => { files["live.js"][1] = liveOf(u, more); for (const fn of ticks) fn(); await settle(); };
@@ -50,7 +53,7 @@ for (const [channel, skill] of CHANNELS) {
     const head = () => (mount.innerHTML.match(/<div class="up-note" id="up-note" role="group" aria-label="([^"]*)"><b>\1<\/b>/) || [])[1];
     const steps = () => [...mount.innerHTML.matchAll(/<li class="(\w+)"(?: aria-current="step")?>([^<]*)<span class="sr"> \(([^)]*)\)<\/span><\/li>/g)].map(m => m[1]);
     const words = () => (mount.innerHTML.match(/<\/ol><p>(.*?)<\/p>/) || [])[1];
-    return { mount, document, posts, press, cycle, ahead, rise, focused, reloads, copied, mark, head, steps, words };
+    return { mount, document, posts, press, cycle, ahead, rise, focused, reloads, copied, mark, head, steps, words, own: fnv(script) };
   }
   const V = "9.9.9", AGO = ms => Date.now() - ms, ANSWER = { answers: [{ id: ID(1), at: 1, kind: "update", ref: V }] };
   const html = () => fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8");
@@ -210,6 +213,46 @@ for (const [channel, skill] of CHANNELS) {
     await s.press("open");
     assert.deepStrictEqual([s.mark()[1], s.steps()], ["Launch failed", ["done", "done", "fail"]], "the steps do not say done while the launch is recorded as failed");
     assert.doesNotMatch(s.mount.innerHTML, /data-up="reload"/);
+  });
+
+  test(`${channel}: a tab that runs another script than the page the folder holds asks for a reload, whatever the versions say, and the same script needs none`, async () => {
+    assert.deepStrictEqual([fnv(""), fnv("a"), fnv("foobar")], ["811c9dc5", "e40c292c", "bf9cf968"], "FNV-1a as it is published, which sync.cjs writes");
+    const SV = "9.9.8", o = { pageVersion: SV }, live = (hash, more) => ({ syncVersion: SV, ...(hash === undefined ? {} : { pageHash: hash }), ...more });
+    for (const lang of ["en", "ko"]) {
+      const p = await page(lang, undefined, { ...o, live: live() });
+      assert.match(p.own, /^[0-9a-f]{8}$/);
+      assert.strictEqual(p.mount.innerHTML, "", "a sync that names no page: nothing to say");
+      await p.cycle(undefined, live(p.own));
+      assert.strictEqual(p.mount.innerHTML, "", "the page the folder holds is the one this tab runs");
+      await p.cycle(undefined, live("0000beef"));
+      assert.deepStrictEqual(p.mark(), ["go", lang === "ko" ? "새로고침" : "Reload", SV]);
+      await p.press("open");
+      assert.deepStrictEqual([p.head(), p.steps()], [lang === "ko" ? "이전 페이지가 열려 있습니다" : "This tab shows an older page", []], "no update is what this tab is behind by: no steps");
+      assert.match(p.mount.innerHTML, lang === "ko" ? /<\/b><p>허브 폴더의 페이지가 이 탭이 열린 뒤에 바뀌었습니다\. 이전 페이지는 새 정보를 잘못 보여 줄 수 있으니 새로고침해 주세요\.<\/p><button type="button" class="up-go" data-up="reload">페이지 새로고침<\/button><\/div>$/
+        : /<\/b><p>The page in the hub folder changed after this tab was opened\. The older page can show newer data wrongly: reload it\.<\/p><button type="button" class="up-go" data-up="reload">Reload page<\/button><\/div>$/);
+      await p.press("reload");
+      assert.deepStrictEqual(p.reloads, [1]);
+      // What is no hash says nothing, and the mark of an older page leaves with it at once: it is no version to offer.
+      for (const not of ["0000BEEF", "beef", 7, null]) { await p.cycle(undefined, live(not)); assert.strictEqual(p.mount.innerHTML, "", String(not)); await p.cycle(undefined, live("0000beef")); assert.strictEqual(p.mark().length, 3); }
+      // A newer version waits for the reload, and a move that waits comes first.
+      await p.cycle({ version: V }, live("0000beef"));
+      assert.deepStrictEqual([p.mark()[1], p.posts], [lang === "ko" ? "새로고침" : "Reload", []], "the older page offers no update");
+      await p.cycle({ version: V, installedAt: AGO(1000) }, live("0000beef", ANSWER));
+      assert.strictEqual(p.mark()[1], lang === "ko" ? "이동 중" : "Moving");
+    }
+    // After a move this tab saw end, the folder's page decides for a page that names no version: the same script needs no reload.
+    const pending = { version: V, installedAt: AGO(30000) }, before = { ...o, live: { ...ANSWER, syncVersion: SV } };
+    const same = await page("en", pending, before);
+    await same.cycle(undefined, { syncVersion: V, pageHash: same.own });
+    if (channel === "Stable") assert.strictEqual(same.mount.innerHTML, "", "nothing to reload, and no offer of the version it moved to");
+    else assert.deepStrictEqual(same.mark(), ["go", "Reload", V], "the preview's page shows its version, which a reload brings up to date");
+    const other = await page("en", pending, before);
+    await other.press("open");
+    await other.cycle(undefined, { syncVersion: V, pageHash: "0000beef" });
+    assert.deepStrictEqual([other.mark(), other.head(), other.steps()], [["go", "Reload", V], "Update finished", ["done", "done", "done"]]);
+    // A browser that gives the page no script of its own to read: as before.
+    const unnamed = await page("en", undefined, { ...o, unnamed: true, live: live("0000beef") });
+    assert.strictEqual(unnamed.mount.innerHTML, "");
   });
 
   test(`${channel}: a request that was closed without an install gives the button back and says so once`, async () => {
