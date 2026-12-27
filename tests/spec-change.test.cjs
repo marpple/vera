@@ -61,6 +61,9 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   test(`${channel}: the change is an answered decision, and the task spec is written again before its worker is told`, () => {
     const tell = section("references/spec-change.md", "4. Record it, then tell each item");
     assert.match(tell, /Record the change as an `answered` decision in `state\.js`: the open one it answers when there is one, otherwise a new one at the end of `decisions`/);
+    // Two real hubs met a line that changed twice: one recorded it under another line's ID, the other removed the first record.
+    assert.match(tell, /One change may touch several lines: the decision takes the ID of the first of them in `spec\.md`, and its `text` names the others\./);
+    assert.match(tell, /A line that changes a second time gets a second decision under the same ID\. Never rewrite or remove the earlier one: each holds what the line said before its change\./);
     assert.match(tell, /Its `text` says what changed and what the line said before\./);
     assert.match(tell, /write its task spec again: the lines of its `## Spec` part, and with them `## Scope` and `## Evidence required`\./);
     assert.match(tell, /The reviewer reads that file and blocks on what "Evidence required" lists/);

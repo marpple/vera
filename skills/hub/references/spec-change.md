@@ -30,6 +30,8 @@ Do the four steps in order. `spec.md` and `state.js` hold the change before any 
 
 Record the change as an `answered` decision in `state.js`: the open one it answers when there is one, otherwise a new one at the end of `decisions`, with the line's ID as `id`, their words as `answer`, and the items of step 3 as `items`. Its `text` says what changed and what the line said before. That decision is the record of the change, and the close reads it ([cleanup.md](cleanup.md), "Closing the hub"). In the message that answers the developer, say which items the change touches and what each one does now.
 
+One change may touch several lines: the decision takes the ID of the first of them in `spec.md`, and its `text` names the others. A line that changes a second time gets a second decision under the same ID. Never rewrite or remove the earlier one: each holds what the line said before its change.
+
 Then, for each started item that is not merged, write its task spec again: the lines of its `## Spec` part, and with them `## Scope` and `## Evidence required`. The reviewer reads that file and blocks on what "Evidence required" lists, and a worker reads it again after its own compaction. Only then tell the worker, by where the item is:
 
 | Where the item is | What you do |
