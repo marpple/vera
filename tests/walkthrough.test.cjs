@@ -334,7 +334,8 @@ test("what the worker wrote cannot become markup", async () => {
 
 test("a link leads to its lines, and the step numbers the dashboard links to lead to the sections that hold them now", async () => {
   const at = async hash => { const p = await open(walk(), { diff: DIFF, state: EN, hash }); return p.scrolled.at(-1); };
-  assert.deepEqual([await at("#1"), await at("#5"), await at("#6"), await at("#7"), await at("#s6")], ["s1", "s2", "s5", "s6", "s6"]);
+  assert.deepEqual([await at("#5"), await at("#6"), await at("#7"), await at("#s1"), await at("#s6")], ["s2", "s5", "s6", "s1", "s6"]);
+  assert.deepEqual((await open(walk(), { diff: DIFF, state: EN, hash: "#1" })).scrolled, [], "#1, the link that opens the page, leaves it at its top, where the ticket says its purpose");
   assert.match(read("templates/dashboard.html"), /k === REVIEW \? walkHref\(i, 6\)/, "the dashboard's review box links to step 6");
   for (const hash of ["#4:0:4", "#3:0:1"]) assert.match((await open(walk(), { diff: DIFF, state: EN, hash })).html, new RegExp(`class="r [^"]*pick[^"]*lit"[\\s\\S]{0,60}data-line="${hash.at(-1)}"`), hash);
   const p = await open(walk(), { diff: DIFF, state: EN, hash: "#s2" });
