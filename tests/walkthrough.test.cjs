@@ -168,11 +168,23 @@ test("a code that terms explains counts with its name, as the page draws it, and
   assert.equal(role("D4/D5 " + a(25), two), "ok\n", "two codes with a slash between them are two names");
   assert.equal(role("D4/D5 " + a(26), two), over(51, 19));
   assert.equal(role("D4 " + a(30), d => { d.terms.D4.name = "the rounding rule (D4)"; }), "ok\n", "the page leaves out the code a name repeats at its end");
-  // What the page draws without a name: a spec line's id, a term's code in its own meaning, and a term's name.
+  // A name counts as the page draws it: a wide letter as 2, backticks too, and a name that is nothing but its code as it stands.
+  assert.equal(role("D4 " + a(36), d => { d.terms.D4.name = "반올림 규칙"; }), "ok\n");
+  assert.equal(role("D4 " + a(37), d => { d.terms.D4.name = "반올림 규칙"; }), over(51, 11));
+  assert.equal(role("D4 " + a(31), d => { d.terms.D4.name = "the `a/b.js` file"; }), over(51, 17), "the page draws a name's backticks, so they count");
+  assert.equal(role("D4 " + a(44), d => { d.terms.D4.name = "(D4)"; }), over(51, 4));
+  // Each kind of text the page writes a name into, at its own number.
+  for (const [where, max, put] of [["title", 80, (d, t) => { d.title = t; }], ["purpose.why", 140, (d, t) => { d.purpose.why = t; }], ["guide[0].text", 210, (d, t) => { d.guide[0].text = t; }]]) {
+    assert.equal(check(d => put(d, "D4 " + a(max - 20))).out, "ok\n", where);
+    assert.match(check(d => put(d, "D4 " + a(max - 19))).out, new RegExp(`^${where.replace(/[[\].]/g, "\\$&")}: ${max + 1} wide, at most ${max} .* before its code: 17 of the ${max + 1}\\)`), where);
+  }
+  // What the page draws without a name: a spec line's id, a term's name, its meaning (in a tooltip), and the result's first sentence.
   assert.equal(role("C1 " + a(47), d => { d.terms.C1 = { name: a(40), means: "m" }; }), "ok\n");
-  assert.equal(check(d => { d.terms.D4.means = "D4 " + a(137); }).out, "ok\n");
-  assert.match(check(d => { two(d); d.terms.D4.means = "D5 " + a(136); }).out, /^terms D4: means: 141 wide, at most 140 .* before its code: 2 of the 141\)/, "another term's code in a meaning has its name");
   assert.equal(check(d => { d.terms.D5 = { name: "D4 " + a(47), means: "m" }; }).out, "ok\n");
+  for (const put of [(d, t) => { d.terms.D5 = { name: "bb", means: t }; }, (d, t) => { d.verify = { summary: t }; }]) {
+    assert.equal(check(d => put(d, "D4 " + a(137))).out, "ok\n");
+    assert.match(check(d => put(d, "D4 " + a(138))).out, /: 141 wide, at most 140 \(a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none\): say less/, "its own letters alone");
+  }
   // The page finds a code and reaches its name as the check does.
   const page = fs.readFileSync(path.join(HUB, "templates", "walkthrough.html"), "utf8"), own = fs.readFileSync(path.join(HUB, "templates", "walkcheck.cjs"), "utf8");
   const named = own.match(/const NAMED = (\/.+\/g);/)[1], strip = own.match(/n\.replace\((\/.+?\$\/), \(m, c\) => c === w \? "" : m\)/)[1];
