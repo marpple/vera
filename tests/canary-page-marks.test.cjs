@@ -57,3 +57,11 @@ test("Stable's two pages have the same signs", () => {
   // The packager adds one strip under the preview's body tag, in place of the root dashboard's own lines there.
   for (const [name, text] of [["dashboard.html", DASH], ["walkthrough.html", WALK]]) assert.ok(unchannel(text) === unchannel(asPreview(`templates/${name}`)), `${name}: the two differ by the channel's strip and the preview's experiments alone`);
 });
+
+test("the walkthrough and the preview's page of a Markdown file keep the dashboard's seam between two pieces", () => {
+  const DOC = page("canary/skills/hub", "doc.html"), gap = css => css.match(/--gap: ([^;]+);/)[1];
+  assert.deepEqual([DASH, WALK, DOC].map(gap), ["2px", "2px", "2px"]);
+  for (const rule of [".rows { display: grid; gap: var(--gap); }", ".fold { margin-top: var(--gap); }", ".fold[open] > summary { margin-bottom: var(--gap) !important; }"]) assert.ok(WALK.includes(rule), rule);
+  assert.match(WALK, /\n\.stats \{[^}]* gap: var\(--gap\); margin-bottom: var\(--gap\); \}/);
+  for (const [css, name] of [[WALK, "walkthrough"], [DOC, "doc"]]) assert.match(css, /\n\.ticket \{[^}]* margin-bottom: 6px; \}/, `${name}: the first section hangs on the header as on the dashboard`);
+});

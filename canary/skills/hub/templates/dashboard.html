@@ -29,9 +29,9 @@
 .rail-h svg { display: block; width: 22px; height: 22px; margin: 0 auto 6px; } .rail-h h2 b { display: block; margin-top: 7px; font: bold 26px/.8 var(--display); letter-spacing: 0; }
 @media (max-width: 460px) { /* a narrow stub: the name runs down it */
   .sec { --rail: 42px; } .rail-h h2 { display: flex; align-items: center; gap: 8px; width: 100%; writing-mode: vertical-rl; padding: 13px 0 21px; font-size: 17px; line-height: 1; white-space: nowrap; }
-  .rail-h svg { width: 20px; height: 20px; margin: 0; } .rail-h h2 b { writing-mode: horizontal-tb; margin: 0; } .sec .sec-b { padding-left: 12px; }
+  .rail-h svg { width: 20px; height: 20px; margin: 0; } .rail-h h2 b { writing-mode: horizontal-tb; margin: 0; }
 }
-.sec-b { min-width: 0; padding: var(--pad) 0 var(--pad) var(--pad); } .sec:first-of-type > .sec-b { padding-top: 0; } .sec:last-of-type > .sec-b { padding-bottom: 0; }
+.sec-b { min-width: 0; padding: var(--cut) 0 var(--cut) var(--gap); } .sec:first-of-type > .sec-b { padding-top: 0; } .sec:last-of-type > .sec-b { padding-bottom: 0; }
 .sec + .sec > * { border-top: 1px dashed var(--perf); }
 .sec + .sec > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .sec + .sec > .rail-h > i:first-child { right: auto; left: -6px; }
 main .pill { border-radius: var(--r-ctl); padding: 2px 6px; font-size: 12px; white-space: normal; }
@@ -45,7 +45,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 /* the workers with a session: one ticket each under the HUB card, hung on it as branches; what does not fit beside the text wraps under it */
 .wn-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 800; }
 .wn-h span { font-weight: 400; color: var(--text-3); }
-.wn-row { position: relative; display: grid; grid-template-columns: clamp(52px, 8vw, 68px) minmax(0, 1fr); background: var(--card); } .wn-row + .wn-row { margin-top: 6px; }
+.wn-row { position: relative; display: grid; grid-template-columns: clamp(52px, 8vw, 68px) minmax(0, 1fr); background: var(--card); } .wn-row + .wn-row { margin-top: var(--gap); }
 .wn-id { position: relative; display: grid; align-items: center; min-width: 0; min-height: 58px; padding: 4px 2px 0; background: var(--idle-bg); color: var(--text-2); text-align: center; text-decoration: none; } .wn-id b { justify-self: center; white-space: nowrap; font: bold clamp(24px, 3.4vw, 30px)/1 var(--display); letter-spacing: .01em; }
 .wn-id[data-fail] { padding-bottom: 48px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
 .wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .1rem; } .wn-say { grid-column: 2; } .wn-tool { grid-column: 2; }
@@ -54,7 +54,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .wn-row.t-idle .wn-say { color: var(--text-2); } .wn-row.t-bad .wn-say { color: var(--bad); font-weight: 600; } .wn-row.t-bad .wn-dot { color: var(--bad); } .wn-row.t-watch .wn-dot { color: var(--amber); }
 /* the trunk comes down from the card in the hub's tone, and each branch leaves it at a right angle: grey, yellow to a worker at work, red to one at a prompt */
 .tree { --in: 26px; margin-top: calc(-1 * var(--gap)); padding-left: var(--in); } .tree .wn-h { position: relative; padding: 13px 0 9px; margin: 0; }
-.tree .wn-h::before, .tree .wn-row::before { content: ""; position: absolute; left: calc(11px - var(--in)); top: 0; bottom: 0; width: 1.5px; background: color-mix(in srgb, var(--tone) 46%, var(--line)); } .tree .wn-row::before { top: -6px; } .tree .wn-row:last-child::before { bottom: auto; height: 35px; }
+.tree .wn-h::before, .tree .wn-row::before { content: ""; position: absolute; left: calc(11px - var(--in)); top: 0; bottom: 0; width: 1.5px; background: color-mix(in srgb, var(--tone) 46%, var(--line)); } .tree .wn-row::before { top: calc(-1 * var(--gap)); } .tree .wn-row:last-child::before { bottom: auto; height: calc(29px + var(--gap)); }
 .tree .wn-h::after { content: ""; position: absolute; left: calc(7.25px - var(--in)); top: 18px; width: 9px; height: 9px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--text-3); }
 .tree .wn-row { --end: var(--perf); } .tree .wn-row.on { --end: var(--clay); } .tree .wn-row.t-bad { --end: var(--bad); }
 .tree .wn-row::after { content: ""; position: absolute; left: calc(11px - var(--in)); top: 27.5px; width: calc(var(--in) - 12px); height: 1.5px; background: var(--end); } .tree .wn-row:is(.on, .t-bad)::after { top: 16px; height: 13px; background: none; border: solid var(--end); border-width: 0 0 1.5px 1.5px; }
@@ -123,7 +123,7 @@ ol.todo .stub small:has(.si) { display: block; margin-top: 8px; line-height: 0; 
 .good { color: var(--on-solid); background: var(--good); } .bad { color: var(--on-solid); background: var(--bad); } .watch { color: var(--on-amber); background: var(--amber); }
 .clay { color: var(--on-solid); background: var(--clay-strong); } .idle { color: var(--text); background: var(--idle-bg); }
 /* what the developer must do: a filled heading band over a bordered box */
-.ask { margin-top: 18px; padding: 20px; border: 2px solid var(--clay-strong); border-radius: 0; background: var(--card); overflow: hidden; font-size: 17px; }
+.ask { margin-top: var(--cut); padding: 20px; border: 2px solid var(--clay-strong); border-radius: 0; background: var(--card); overflow: hidden; font-size: 17px; }
 .ask > b { display: block; margin: -20px -20px 14px; padding: 12px 20px; background: var(--clay-strong); color: var(--on-solid); font-size: 17px; font-weight: 800; }
 /* the developer's to-do list: one row per thing only they can do */
 ol.todo { list-style: none; padding: 0; margin: 10px 0 0; counter-reset: todo; }
@@ -343,14 +343,14 @@ li.dec { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px;
 li.dec > div:only-child { grid-column: 1 / -1; } li.dec b { color: var(--text); }
 li.dec .ans { margin-top: 2px; color: var(--text); font-weight: 600; }
 /* A line of the log is a card as a decision is: its time on the stub, behind the dashed line, and its words beside it. */
-ul.items li.logrow { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; border: 0; background: var(--card); color: var(--text-2); font-size: 14px; } ul.items li.logrow + li { margin-top: 6px; }
-li.logrow time { display: grid; place-items: center; padding: 12px 4px; border-right: 1px dashed var(--perf); font: 12px var(--mono); color: var(--text-2); text-align: center; } li.logrow span { padding: 12px var(--pad); } .unfold > div > ul.items:has(.logrow) { border: 0; padding-top: 6px; }
+ul.items li.logrow { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; border: 0; background: var(--card); color: var(--text-2); font-size: 14px; } ul.items li.logrow + li { margin-top: var(--gap); }
+li.logrow time { display: grid; place-items: center; padding: 12px 4px; border-right: 1px dashed var(--perf); font: 12px var(--mono); color: var(--text-2); text-align: center; } li.logrow span { padding: 12px var(--pad); } .unfold > div > ul.items:has(.logrow) { border: 0; padding-top: var(--gap); }
 /* The development flow: its order as a headline, then a band for each lane with the lane's cards under it. The band stays under the one-line bar while
    its own cards pass, and the next lane's pushes it out. */
 :root { --still: #7d8077; }
-.lane-h { margin-bottom: var(--gap); font: 800 clamp(18px, 2.4vw, 22px)/1.3 var(--sans); letter-spacing: -.02em; } .lane-h span { display: inline-block; } .lane-h i { margin: 0 .5em 0 .2em; color: var(--clay); font-style: normal; font-weight: 400; }
-.lane { margin-bottom: 22px; } .lane:last-child { margin-bottom: 0; } .flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.lane-t { position: sticky; top: var(--bar); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 9px 14px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 -10px 0 var(--bg); }
+.lane-h { padding: 6px 0 2px 10px; margin-bottom: 6px; font: 800 clamp(18px, 2.4vw, 22px)/1.3 var(--sans); letter-spacing: -.02em; } .lane-h span { display: inline-block; } .lane-h i { margin: 0 .5em 0 .2em; color: var(--clay); font-style: normal; font-weight: 400; }
+.lane { margin-bottom: var(--gap); } .lane:last-child { margin-bottom: 0; } .flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.lane-t { position: sticky; top: var(--bar); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 9px 14px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 calc(-1 * var(--gap)) 0 var(--bg); }
 .lane-t b { font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: .01em; } .lane-t > span { color: var(--text-3); font-size: 13px; font-weight: 700; } .lane-t .load i { box-shadow: inset 0 0 0 1.5px var(--text-3); } .lane-t .load i.on { background: var(--gh-ink); box-shadow: none; }
 .node, .node :is(a, button) { scroll-margin-top: 64px; } @media (max-width: 600px) { .node, .node :is(a, button) { scroll-margin-top: 86px; } } /* a jump lands below the band: one of two lines, or of three on a narrow page */
 /* a card has a line in the colour of its state across its top, and the badge that names the state hangs from the right end of that line. Each kind has
@@ -422,19 +422,21 @@ ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(
 .box { border-radius: 50%; width: 18px; height: 18px; border-width: 1px; }
 .box.on { background: var(--clay); border-color: var(--clay); }
 .box.now { border: 4px solid var(--bg); outline: 1px solid; }
-/* One inset for a section on every side, and one gap between the blocks in it. */
-:root { --pad: 16px; --gap: 12px; }
+/* The page is one long ticket. --gap is the seam between two of its pieces, whatever they are: cards, rows, lanes, the strip at the left and what stands beside it.
+   --cut is the room on each side of the dashed line where a section tears off, and --pad the inset of the words in a card. Words that stand on no card are inset too. */
+:root { --pad: 16px; --gap: 2px; --cut: 6px; }
 /* One first column for the whole page, so that every edge stands on one line: the to-dos, the empty ticket, the summary, the HUB card, the item cards, the
    checkpoint table, the decisions and the log. It grows with the page in steps, and what stands in it is a share of it. */
 :root { --col: 56px; --id: calc(var(--col) * .46); } @media (min-width: 601px) { :root { --col: 64px; } } @media (min-width: 901px) { :root { --col: 72px; } }
-/* One band for the title of a group, and the height of the bar at the top of the window, under which it stays while its group scrolls by. */
-:root { --gh-bg: var(--idle-bg); --gh-ink: var(--band); --gh-edge: inset 0 0 0 1px #4a4d45; --bar: 68px; }
+/* One band for the title of a group, and where it stays while its group scrolls by: a seam below the bar at the top of the window, which is 58px high and
+   with the code strip 64px. The band's shadow hides what passes in that seam, and is no higher: it would lie over the end of the piece before it. */
+:root { --gh-bg: var(--idle-bg); --gh-ink: var(--band); --gh-edge: inset 0 0 0 1px #4a4d45; --bar: 66px; } :root:not(:has(.mprog)) { --bar: 60px; }
 .sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
 .sec-b > :last-child { margin-bottom: 0; }
-:not(.sec) + .sec { margin-top: 16px; }
+:not(.sec) + .sec { margin-top: var(--cut); }
 ol.todo { margin: 0; gap: var(--gap); }
-.wn-h { margin: 0 0 8px; }
-.sec-b > ul.items:first-child > li:first-child { padding-top: 0; } .sec-b > ul.items:last-child > li:last-child { padding-bottom: 0; }
+.wn-h { margin: 0; padding: 6px 10px 5px; }
+.sec-b > ul.items > li:not([class]), .sec-b > div:not([class]) { padding: 8px 10px; }
 .fold { margin-top: var(--gap); }
 /* Scrollbars: the native ones are hidden, so none takes room. A thin thumb floats over whatever scrolls, shows while that
    moves or is under the pointer, and fades once it rests (the script at the end of the page). */
@@ -554,7 +556,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .rn-n { list-style: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0 10px; margin: 0; padding: 0; } .rn-n li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 7px 0 6px; border-top: 1px solid var(--line); }
 .rn-n b { font: bold 19px/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* what there is to read under it: a head with a tab for each list, the lists in one place, of which one shows, and a foot */
-.nw { margin-top: 8px; background: var(--card); color: var(--text-3); font-size: 13px; line-height: 1.35; } .nw a { color: inherit; text-decoration: none; } .nw button { border: 0; background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { color: var(--text); }
+.nw { margin-top: var(--gap); background: var(--card); color: var(--text-3); font-size: 13px; line-height: 1.35; } .nw a { color: inherit; text-decoration: none; } .nw button { border: 0; background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { color: var(--text); }
 .nw-h { display: flex; align-items: stretch; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); } .nw-h > b { margin-right: auto; padding: 12px 0 11px; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
 .nw-h button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; white-space: nowrap; } .nw-h button i { font: 700 11px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--clay); }
 .nw-h button[aria-pressed="true"] { color: var(--text); } .nw-h button[aria-pressed="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--clay); }
@@ -588,7 +590,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
    every column name share the middle of their column, the ids and "PR" too. The head row is a band that stays under the top bar, so nothing around it may scroll. */
 .tablewrap table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .tablewrap th:first-child { width: var(--col); padding-inline: 0; text-align: center; }
-.tablewrap thead th { position: sticky; top: var(--bar); z-index: 2; min-width: 0; padding: 10px 2px 8px; border-bottom: 0; background: var(--gh-bg); box-shadow: 0 -10px 0 var(--bg); font: 600 11px/1.3 var(--sans); color: var(--gh-ink); vertical-align: bottom; text-align: center; }
+.tablewrap thead th { position: sticky; top: var(--bar); z-index: 2; min-width: 0; padding: 10px 2px 8px; border-bottom: 0; background: var(--gh-bg); box-shadow: 0 calc(-1 * var(--gap)) 0 var(--bg); font: 600 11px/1.3 var(--sans); color: var(--gh-ink); vertical-align: bottom; text-align: center; }
 .tablewrap thead th:first-child { font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-bottom: 6px; }
 .tablewrap .ph { display: inline-block; }
 .tablewrap:lang(ko) .ph { width: 2.1em; word-break: break-all; } /* two characters to a line: the names are made of words of two */
@@ -603,10 +605,10 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out infinite; }
 @keyframes now-ping { from { transform: scale(.75); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
 /* Decided so far: a small card for each question and what was decided; its id, when it has one, on the stub. */
-.grp + .grp { margin-top: calc(var(--gap) + 10px); }
-.sec-b h3 { position: sticky; top: var(--bar); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0; padding: 9px 14px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 -10px 0 var(--bg); font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: .01em; }
+.grp + .grp { margin-top: var(--gap); }
+.sec-b h3 { position: sticky; top: var(--bar); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0; padding: 9px 14px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 calc(-1 * var(--gap)) 0 var(--bg); font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: .01em; }
 .sec-b h3 i { flex: none; padding-top: 4px; font: bold 22px/1 var(--display); } @supports (text-box: trim-both cap alphabetic) { .sec-b h3 i { padding-top: 0; text-box: trim-both cap alphabetic; } }
-ul.decs { display: grid; gap: 6px; } .unfold > div > ul.decs { border: 0; padding-top: 6px; }
+ul.decs { display: grid; gap: var(--gap); } ul.decs + ul.decs { margin-top: var(--gap); } .unfold > div > ul.decs { border: 0; padding-top: var(--gap); }
 ul.decs li.dec { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; border: 0; background: var(--card); }
 ul.decs li.dec:has(.did:empty) { grid-template-columns: minmax(0, 1fr); } ul.decs .did:empty { display: none; }
 ul.decs .did { display: grid; place-items: center; padding: 12px 4px 8px; border-right: 1px dashed var(--perf); font: bold calc(var(--col) * .3)/1 var(--display); color: var(--text); text-align: center; overflow-wrap: anywhere; }

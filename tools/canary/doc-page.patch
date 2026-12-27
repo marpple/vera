@@ -29,7 +29,7 @@ index 8542fb1..27a4527 100644
     - `orca orchestration run-use --id <runId>`, `orca orchestration worker-list --run <runId>`, `gh pr list --author @me --state open`, and `orca orchestration inbox --terminal run:<runId> --limit 50 --json --full`. Look at the messages whose `sequence` is above that of the message `lastMsgId` names (all of them when `lastMsgId` is empty). Reconcile each against `state.js` rather than replaying it: one whose effect `state.js` already shows (the item is past that phase, the decision is answered) needs nothing; the rest are handled now as in the loop (a message's `id` is what `reply --id` takes). Reconcile the worker list and open PRs into `state.js` too: a worker whose `done` row is in `archive.js` has its row.
     - Finish what a cut left half done: the marks of dashboard.md, "Cut off between 2 and 3".
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index c5fe965..8de9ceb 100644
+index 0ba700d..c806821 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
 @@ -85,6 +85,7 @@ Write every field the way you would say it to a colleague who was not here.
@@ -67,10 +67,10 @@ index 024f7e7..a1094e1 100644
     - `phases`, from the old order (… verified 3, walkthrough approved 4, pr-open 5, ci-green 6, reviewed 7, merged 8) to the new one (… verified 3, reviewed 4, walkthrough approved 5, pr-open 6, ci-green 7, merged 8): 0-3, 7, and 8 stay; old 4 becomes 5, old 5 becomes 6, old 6 becomes 7. An item moved this way (old 4, 5, or 6) passed the review's place without a review: set `reviewPending: true` (the dashboard marks the review box late and holds its merge approval).
     - An item whose walkthrough was approved: set `walkApproved` to its `walkthrough`.
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 09136a3..ed9ad42 100644
+index 8a393c1..017d14c 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -1116,7 +1116,9 @@ L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 
+@@ -1133,7 +1133,9 @@ L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 
  const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
  // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
  const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
@@ -83,7 +83,7 @@ index 09136a3..ed9ad42 100644
  // live.js focus: where the sync takes "Open session" on an Orca hub (sync.cjs, POST /focus). Null when no sync serves it.
 diff --git a/skills/hub/templates/doc.html b/skills/hub/templates/doc.html
 new file mode 100644
-index 0000000..aefce62
+index 0000000..4090e55
 --- /dev/null
 +++ b/skills/hub/templates/doc.html
 @@ -0,0 +1,441 @@
@@ -102,7 +102,7 @@ index 0000000..aefce62
 +  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 +  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 +  --display: "DIN Condensed", "Arial Narrow", var(--sans);
-+  --r-full: 999rem; --perf: #64665d; --pad: 16px;
++  --r-full: 999rem; --perf: #64665d; --pad: 16px; --gap: 2px;
 +  --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms;
 +}
 +* { box-sizing: border-box; }
@@ -113,9 +113,9 @@ index 0000000..aefce62
 +h1, h2, h3, h4, h5, p, ul, ol, blockquote, pre, table { margin: 0; padding: 0; } ul, ol { list-style: none; }
 +a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 +.mono { font: 12px/1.5 var(--mono); }
-+.warn { background: var(--bad); color: var(--on-solid); padding: 10px var(--pad); margin-bottom: 12px; font-weight: 600; } .warn a { color: inherit; }
++.warn { background: var(--bad); color: var(--on-solid); padding: 10px var(--pad); margin-bottom: var(--gap); font-weight: 600; } .warn a { color: inherit; }
 +/* header ticket, as on the walkthrough page: the stub says which document this is, the rest what it is about and where it leads */
-+.ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); margin-bottom: 18px; }
++.ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); margin-bottom: 6px; }
 +.ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); } .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
 +.figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; padding: 12px 14px 8px; border-right: 1px dashed var(--perf); }
 +.figs > b { margin: auto 0; padding: 14px 0 10px; font: bold 60px/.9 var(--display); text-align: center; white-space: nowrap; letter-spacing: -.02em; }
@@ -142,14 +142,14 @@ index 0000000..aefce62
 +.rail-h::before { content: ""; position: absolute; top: 40px; bottom: 20px; left: calc(var(--rail) / 2 - 1px); width: 1px; background: var(--bg); }
 +.rail-h::after, .rail-h > div::after { content: ""; position: absolute; left: calc(var(--rail) / 2 - 6px); bottom: 14px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .rail-h > div::after { bottom: 0; }
 +.rail-h > div { position: sticky; z-index: 1; top: 60px; padding: 15px 1px 20px; background: var(--band); text-align: center; } .rail-h > div b { display: block; font: bold 32px/.9 var(--display); } .rail-h > div svg { display: block; width: 22px; height: 22px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2; }
-+.sec-b { min-width: 0; padding: 22px 0 34px var(--pad); } .sec:first-of-type > .sec-b { padding-top: 6px; } .sec:last-of-type > .sec-b { padding-bottom: 0; }
++.sec-b { min-width: 0; padding: 12px 0 14px 8px; } .sec:first-of-type > .sec-b { padding-top: 6px; } .sec:last-of-type > .sec-b { padding-bottom: 0; }
 +.sec + .sec > * { border-top: 1px dashed var(--perf); }
 +.sec + .sec > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .sec + .sec > .rail-h > i:first-child { right: auto; left: -6px; }
 +.calm { background: var(--card); padding: 14px var(--pad); color: var(--text-2); } .calm a { margin-left: 8px; white-space: nowrap; }
 +/* the document's own text. Its lines are as long as a line of a book, whatever the window: the page holds no wall of text */
 +.md { color: var(--text-2); } .md > * { max-width: 78ch; } .md > .cb, .md > .tw { max-width: none; } .md > :first-child { margin-top: 0; }
-+.md h2 { margin-bottom: 14px; font-size: 21px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; color: var(--text); text-wrap: balance; }
-+.md h3 { margin: 26px 0 8px; font-size: 16px; font-weight: 800; color: var(--text); } .md h4, .md h5 { margin: 20px 0 6px; font-size: 13px; font-weight: 800; color: var(--text-3); }
++.md h2 { margin-bottom: 8px; font-size: 21px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; color: var(--text); text-wrap: balance; }
++.md h3 { margin: 18px 0 5px; font-size: 16px; font-weight: 800; color: var(--text); } .md h4, .md h5 { margin: 14px 0 4px; font-size: 13px; font-weight: 800; color: var(--text-3); }
 +.md p, .md .ls, .md .cb, .md .tw, .md blockquote { margin-top: 10px; } .md b { color: var(--text); font-weight: 700; } .md s { color: var(--text-3); }
 +.md a { color: var(--text); text-decoration-color: var(--text-3); text-decoration-thickness: 1px; } .md a:hover { color: var(--clay); }
 +.md code { font: .9em var(--mono); background: var(--idle-bg); color: var(--text); padding: 1px 4px; border-radius: 2px; }
@@ -168,7 +168,7 @@ index 0000000..aefce62
 +@media (max-width: 600px) {
 +  main { padding: 0 12px 24px; } h1 { font-size: 22px; } .mini > div { padding-right: 12px; } .mini .home { display: none; }
 +  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; padding: 0 12px 8px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 6px; padding: 12px; font-size: 15px; } .figs > b { grid-row: 2 / span 3; align-self: center; margin: 0; padding: 6px 0 0; font-size: 44px; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; }
-+  .sec { --rail: 34px; } .rail-h > div b { font-size: 22px; } .sec-b { padding-left: 12px; }
++  .sec { --rail: 34px; } .rail-h > div b { font-size: 22px; }
 +}
 +@media (prefers-reduced-motion: no-preference) {
 +  html { scroll-behavior: smooth; }
