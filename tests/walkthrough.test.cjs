@@ -659,6 +659,34 @@ test("an entry the page cannot read costs its section, not the page", async () =
   assert.ok(sectionOf(html, 6).includes("Still here?") && sectionOf(html, 1).includes("has no linked test") === false);
 });
 
+test("a risk area that is none of the six is shown as it is written, also one named like a property every object has", async () => {
+  const stub = async (area, lang) => sectionOf(await render(walk(d => { d.risks = [{ area, guard: "A cap holds it" }]; }), { diff: DIFF, state: { ...EN, lang } }), 5).match(/<span class="stub word">(.*?)<\/span>/s)?.[1];
+  for (const lang of ["en", "ko"]) {
+    for (const area of ["public contract", "constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) assert.equal(await stub(area, lang), area, `${lang}: ${area}`);
+    assert.equal(await stub("<b>", lang), "&lt;b&gt;", "as text");
+  }
+  assert.equal(await stub("money", "ko"), "비용", "one of the six has its name of the table");
+});
+
+test("a name from the data that every object has as a property is read from none of the page's tables: a status, a language, a file's ending, a file's path", async () => {
+  // An item of the state file with such a status reads as one not started, as every status the page does not know.
+  const other = status => ({ ...EN, lanes: [{ name: "l", items: [EN.lanes[0].items[0], { id: "N2", title: "Next", status }] }] });
+  const [odd, unknown] = [await render(walk(), { diff: DIFF, state: other("constructor") }), await render(walk(), { diff: DIFF, state: other("no such status") })];
+  assert.ok(!odd.includes("native code") && odd.includes("<b>N2</b> Next"), "no function in the list of the items");
+  assert.equal(odd, unknown);
+  // A language the page has no table for is the default one, as before.
+  assert.equal(await render(walk(), { diff: DIFF, state: { ...EN, lang: "constructor" } }), await render(walk(), { diff: DIFF, state: { ...EN, lang: "xx" } }));
+  // A file whose ending or whose whole path is such a name: its code is coloured as plain text and its diff is drawn.
+  const lib = read("templates/highlight.min.js");
+  for (const file of ["a.constructor", "constructor", "toString", "__proto__"]) {
+    const w = walk(d => { d.flow[0].file = file; d.guide[0].parts[0].file = file; d.files[0].path = file; d.map.nodes[0].file = file; d.tests[0].file = file; });
+    const p = await open(w, { diff: { ...DIFF, files: [{ ...DIFF.files[0], path: file }], code: [{ ...DIFF.code[0], file }] }, state: EN, library: lib });
+    p.click({ f: file });
+    assert.ok(!/Something under/.test(p.html + p.code()), `${file}: every section is drawn`);
+    assert.match(p.code(), /class="r add/, `${file}: the lines of its diff`);
+  }
+});
+
 test("the colour library is the one the page loads, runs by itself, and ships with its licence", async () => {
   const lib = read("templates/highlight.min.js"), ctx = {};
   assert.ok(page.includes('<script src="highlight.min.js"></script>'));
