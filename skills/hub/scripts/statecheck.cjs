@@ -21,6 +21,9 @@
 //   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
 //     stop-list steps, a walkthrough without reviewedDiff or reviewHead, a merge approval without head;
 //   - a merge approval whose mergeAsked is not the item's head: a click cannot be told from one before your message;
+//   - an ask with words while state.js holds nothing the page lists for the developer (a needs row with words, an open
+//     decision, a blocked item, an own item that waits for their walkthrough or merge approval at this level or is on
+//     hold there): the page counts such an ask as one to-do, whatever it says;
 //   - a ghUser: the gh account this hub asks GitHub as, which a resumed hub has to use again (references/start.md,
 //     "Another gh account"), or a value that is no login;
 //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
@@ -170,6 +173,14 @@ function standing(S, src) {
     if (d.status === "open" && String(d.id).startsWith("CODE-") && !d.unit) out.push(`warn: ${d.id}: it has no unit, so its row has no button: write the number that codereview.cjs start printed`);
     if (d.status === "open" && d.chat && !["data", "money", "secrets"].includes(d.chat)) out.push(`warn: ${d.id || "decisions"}: chat is ${show(d.chat)}, which names no stop-list step ("data", "money", "secrets"): the page shows no button, and a click does nothing. Remove it, unless the decision asks for one of the three`);
   }
+  // The to-dos the page draws from state.js alone (templates/dashboard.html: needs, open decisions, walks, approvals, blocked items). The
+  // others come from live.js, a terminal prompt and a hub that does not answer, and the rules keep both out of ask.
+  const words = v => typeof v === "string" && v.trim() !== "", level = ["medium", "high"].includes(S.autonomy) ? S.autonomy : "low";
+  const waitsMerge = i => i.status === "ready" && i.base === (typeof S.baseBranch === "string" && S.baseBranch || "main") && !i.walkPending && !i.reviewPending;
+  const hubLed = i => !i.hold && ((level !== "low" && i.status === "walk") || (waitsMerge(i) && (level === "high" || (!!i.mergeApproved && i.mergeApproved === i.reviewedDiff))));
+  const theirs = (typeof S.needs === "string" ? [S.needs] : list(S.needs)).some(n => words(isObj(n) ? n.text : n)) || objs(S.decisions).some(d => d.status === "open")
+    || objs(S.lanes).flatMap(lane => objs(lane.items)).some(i => i.status === "blocked") || [...own].some(i => (i.status === "walk" || waitsMerge(i)) && !hubLed(i));
+  if (String(S.ask || "").trim() !== "" && !theirs) out.push(`warn: ask: it is ${show(S.ask)}, and state.js holds nothing the page lists for the developer (a needs row, an open decision, a blocked item, a walkthrough or a merge that waits for them at this level): the page counts it as one to-do. Empty it, or move what only they can do to needs or an open decision`);
   if (S.approvals && !["plannotator", "chat"].includes(S.approvals)) out.push(`warn: approvals: it is ${show(S.approvals)}, not "plannotator", "chat", or "": the developer counts as not asked`);
   list(S.workers).forEach((w, n) => { if (isObj(w) && !("tone" in w)) out.push(`warn: workers[${n}]: it has no tone`); });
   return out;
