@@ -202,8 +202,8 @@ test("the stub keeps its size at every width of the page, and the header's lines
     [".about { padding: 11px 12px 12px; }", ".ticket .about { padding-block: 12px 13px; }"], [".identity { font-size: 22px; }", ".about .identity { font-size: 25px; }"], [".top .docs { padding: 5px 7px; }", ".top .pulse .docs { padding: 5px 9px; }"]]) {
     assert.ok(narrow.includes(was), `the page still narrows ${was}`); assert.ok(css.includes(rule), rule);
   }
-  assert.ok(css.includes(".about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync, .about .facts { flex-wrap: nowrap; }"), "a sync line with a notice wraps as before: an error is read whole");
-  assert.ok(css.includes(".about .pulse:not(:has(.pill)) .sync, .about .facts > :not(.lv), .about .next span { overflow: hidden; text-overflow: ellipsis; }"), "the level's box is not cut: what it opens hangs out of it");
+  assert.ok(css.includes(".about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync { flex-wrap: nowrap; }"), "a sync line with a notice wraps as before: an error is read whole");
+  assert.ok(css.includes(".about .pulse:not(:has(.pill)) .sync, .about .next span { overflow: hidden; text-overflow: ellipsis; }"), "the facts are not among them: they break into two lines, in room a title of one line leaves empty");
   assert.doesNotMatch(css.split("\n").filter(line => /identity/.test(line)).join("\n"), /nowrap|text-overflow|overflow: hidden/, "the title still wraps");
   assert.match(page(CANARY), /addEventListener\("resize", \(\) => \{ clearTimeout\(BOT\.fit\); BOT\.fit = setTimeout\(\(\) => \{ if \(S\) botShow\(\); \}, 200\); \}\);/);
 });

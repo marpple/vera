@@ -24,7 +24,8 @@ The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same 
    clipped note endings. A thing keeps one word throughout, the everyday one developers say for it. title, purpose.why and
    purpose.after are read first, by someone who has not read the code: no name from the code there. Every sentence stands by itself:
    none points at another step or sentence ("that check", "the above").
-   walkcheck.cjs measures each text, a Hangul, kana or Han character as 2 and any other as 1, a name or a path in backticks left out:
+   walkcheck.cjs measures each text, a Hangul, kana or Han character as 2 and any other as 1, a name or a path in backticks left out,
+   and a code that terms explains counted with its name, which the page writes before it:
    a label at most 50 (a spec line's title, a role, a map or link label, a term's or an edge case's name), the title 80, a chapter's
    text 210, every other sentence 140. The spec line's own text, code, commands, test names and a red have no number. For a text over
    its number say less, not the same in clipped words.

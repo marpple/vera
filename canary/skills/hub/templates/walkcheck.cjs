@@ -205,21 +205,32 @@ for (const [w, at] of unexplained) problems.push(`terms: ${w} (in ${[...at].join
 
 // A text over its number takes more than about 2 lines of the page in a window of the usual width. A full-width character (Hangul, kana, Han)
 // counts 2 and any other 1, about as wide as the page draws them. A name or a path in backticks is left out, since the writer cannot shorten
-// it: a span with a space in it is a command or a phrase, and counts. The name the page puts in place of a term's code is left out too, so a
-// sentence with many codes is drawn wider than it is measured.
+// it: a span with a space in it is a command or a phrase, and counts. The page writes a term's name before its code (walkthrough.html,
+// say()), so each code that "terms" explains counts with the width of its name: a sentence is measured as wide as it is drawn. A spec line's
+// id gets no name there, and neither does a term's code in its own meaning.
 // The numbers are the template's: a label 50, the title 80, a chapter's text 210, every other sentence 140.
 // The spec line's own text, code, commands, test names, a red and what the hub writes (qa, review) have none.
 // walkthrough.html holds the same WIDE and the same wide(), for the result of the full check: change both together.
 const WIDE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
 const wide = t => [...String(t ?? "").normalize("NFC").replace(/`[^`\s]*`/g, "")].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
-const fit = (max, where, t) => { if (typeof t === "string" && wide(t) > max) problems.push(`${where}: ${wide(t)} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none): say less, not the same in clipped words`); };
+// walkthrough.html finds a code with the same pattern (say()) and reaches a term's name the same way (term()): change them together.
+const NAMED = /(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g;
+const specIds = new Set(spec.map(s => String(s.id)));
+const nameOf = w => { const t = Object.hasOwn(terms, w) ? terms[w] : null, n = isObj(t) && typeof t.name === "string" ? t.name : ""; return n.replace(/\s*[(（]\s*([A-Za-z0-9_-]+)\s*[)）]\s*$/, (m, c) => c === w ? "" : m).trim() || n; };
+const nameWide = (t, self) => [...t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(NAMED)].reduce((n, [w]) => n + (w !== self && !specIds.has(w) ? wide(nameOf(w)) : 0), 0);
+// self: the code whose own text this is, or true for a text the page draws as it stands (a term's name).
+const fit = (max, where, t, self) => {
+  if (typeof t !== "string") return;
+  const named = self === true ? 0 : nameWide(t, self), w = wide(t) + named;
+  if (w > max) problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
+};
 const each = (xs, where, f) => arr(xs).forEach((x, i) => { if (isObj(x)) f(x, `${where}[${i}]`); });
 fit(80, "title", D.title);
 for (const k of ["why", "after"]) fit(140, `purpose.${k}`, purpose[k]);
 for (const s of spec) { fit(50, `purpose.spec ${s.id}: title`, s.title); fit(140, `purpose.spec ${s.id}: check`, s.check); }
 each(purpose.notHere, "purpose.notHere", (x, at) => fit(140, `${at}.what`, x.what));
 each(D.changes, "changes", (x, at) => { fit(140, `${at}.what`, x.what); fit(140, `${at}.why`, x.why); });
-for (const [k, t] of Object.entries(terms)) if (isObj(t)) { fit(50, `terms ${k}: name`, t.name); fit(140, `terms ${k}: means`, t.means); }
+for (const [k, t] of Object.entries(terms)) if (isObj(t)) { fit(50, `terms ${k}: name`, t.name, true); fit(140, `terms ${k}: means`, t.means, k); }
 each(map.nodes, "map.nodes", (x, at) => fit(50, `${at}.label`, x.label));
 each(map.links, "map.links", (x, at) => fit(50, `${at}.label`, x.label));
 each(D.flow, "flow", (x, at) => { fit(140, `${at}.title`, x.title); fit(140, `${at}.note`, x.note); });
