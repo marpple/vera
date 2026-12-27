@@ -4,7 +4,7 @@
 //   node <this skill's folder>/scripts/verdict.cjs check  <verdict file>
 //   node <this skill's folder>/scripts/verdict.cjs record <verdict file> <walkthrough file> --round <n> --head <sha> [--from <earlier walkthrough file>]
 //   node <this skill's folder>/scripts/verdict.cjs reply  <verdict file> [--except <i>[,<i>...]]
-//   node <this skill's folder>/scripts/verdict.cjs comment <verdict file> --worktree <the item's worktree path>
+//   node <this skill's folder>/scripts/verdict.cjs comment <verdict file> --worktree <the item's worktree path> [--blocking <label>] [--non-blocking <label>] [--page <label>]
 // check, record exit 0: "ok: <PASS|CHANGES>, <b> blocking, <n> non-blocking", then one line per blocking finding with its place and its first words:
 //   "<i>. <file>:<line> — <first 60 characters of what is wrong>" and "…" after them when what is wrong is longer ("<file>:<from>-<to>"
 //   for a range; i counts from 1, blocking findings only, in the file's order; characters are code points). The rest of a finding is
@@ -12,12 +12,18 @@
 // record adds "; rounds <list>" to that first line: the numeric `round` values the walkthrough's review holds afterwards, in its order.
 // reply exit 0: "REVIEW:", then each blocking finding in full, "<i>. <file>:<line> — <the parts as written>", with the same numbers
 //   check and record gave, minus those named in --except.
-// comment exit 0: the verdict file's text for the PR comment, as it is except that the hub folder, the worktree, and the home folder
+// comment exit 0: the round for its PR comment, written for a reader of the pull request, who never saw the hub. A file in the verdict
+//   form is printed without its VERDICT: line (the heading the hub writes says the verdict): the blocking findings as a list under
+//   the --blocking label, the others under the --non-blocking label, each "- `<file>:<line>` — <the parts as written>", and no
+//   finding about a file of the hub folder (the walkthrough or a spec, which are not in the repo): the last entry of each list,
+//   "- <the --page label>: <how many>", counts the ones of its level. The labels are the hub's, in the PR language; left out, they
+//   are English. A round with no finding prints nothing. A file that is not in the form, or whose verdict its findings
+//   contradict (PASS with a blocking finding, CHANGES with none), is printed as it is. Either way the hub folder, the worktree, and the home folder
 //   are not named in it, because the reviewer cites files by the absolute paths its brief gave it: "(hub)" for the hub folder (the
 //   parent of the reviews folder the file is in), the path in the repo for a file of the worktree ("(worktree)" for the worktree
 //   itself), and "(home)" for the home folder (a "~" would start a strikethrough on GitHub). Each folder is replaced as it was named
 //   and as the disk resolves it (a link such as /tmp), the longest first, and only where the name ends: "<hub>-2" and "<hub>.bak" are
-//   other folders. A path outside those three stays. The file need not be in the verdict form; one outside a reviews folder is refused.
+//   other folders. A path outside those three stays. A file outside a reviews folder is refused, and so is a label that is empty or longer than one line.
 // Exit 2: "cannot parse: <reason>". Every refusal leaves every file as it was and removes its own temp file.
 // The verdict file: a BOM is dropped, lines split on \r?\n, each trimmed, blank lines dropped. The first line is exactly
 // "VERDICT: PASS" or "VERDICT: CHANGES"; every other line is "[blocking] " or "[non-blocking] ", then <file>:<line> or
@@ -116,7 +122,35 @@ function record(v, walkFile, round, head, fromFile) {
   return w.review;
 }
 
-function comment(file, worktree) {
+const LABELS = { "--blocking": "Must change before the merge", "--non-blocking": "Notes", "--page": "In documents the developer approves, which are not in this repo" };
+
+// The saved round as a reader of the pull request gets it, or undefined when the text is not in the verdict form.
+// `text` already names no folder of the machine, so a file of the hub folder starts with "(hub)".
+function forReaders(text, labels) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");
+  if (lines[0] !== "VERDICT: PASS" && lines[0] !== "VERDICT: CHANGES") return undefined;
+  const lists = { blocking: [], "non-blocking": [] }, page = { blocking: 0, "non-blocking": 0 }, found = { blocking: 0, "non-blocking": 0 };
+  for (const l of lines.slice(1)) {
+    const m = FINDING.exec(l);
+    if (!m) return undefined;
+    found[m[1]]++;
+    const where = `${m[2]}:${m[3]}${m[4] ? "-" + m[4] : ""}`;
+    if (m[2] === "(hub)" || m[2].startsWith("(hub)/")) { page[m[1]]++; continue; }
+    // The parts stay as the reviewer wrote them; a place that holds a backtick cannot stand in code font.
+    lists[m[1]].push(`- ${where.includes("`") ? where : "`" + where + "`"}${l.slice(l.indexOf(where) + where.length)}`);
+  }
+  // A verdict its own findings contradict is not in the form (parseVerdict refuses it): it is printed as it is, so the reader sees it.
+  if ((lines[0] === "VERDICT: PASS") !== (found.blocking === 0)) return undefined;
+  const parts = [];
+  for (const [level, label] of [["blocking", labels["--blocking"]], ["non-blocking", labels["--non-blocking"]]]) {
+    // The count stands in the list of its level, so the reader sees whether what is left out blocks.
+    if (page[level]) lists[level].push(`- ${labels["--page"]}: ${page[level]}`);
+    if (lists[level].length) parts.push(`**${label}**\n\n${lists[level].join("\n")}`);
+  }
+  return parts.length ? parts.join("\n\n") + "\n" : "";
+}
+
+function comment(file, worktree, labels) {
   const text = read(file);
   const reviews = path.dirname(path.resolve(file));
   if (path.basename(reviews) !== "reviews") refuse(`${file} is not in a hub's reviews folder`);
@@ -140,12 +174,13 @@ function comment(file, worktree) {
     const re = new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:/|(?![\\w-]|\\.\\w))", "g");
     out = out.replace(re, m => (m.length === p.length ? name : stays ? name + "/" : ""));
   }
-  process.stdout.write(out);
+  const shown = forReaders(out, labels);
+  process.stdout.write(shown === undefined ? out : shown);
 }
 
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
-  const known = { check: [], record: ["--round", "--head", "--from"], reply: ["--except"], comment: ["--worktree"] };
+  const known = { check: [], record: ["--round", "--head", "--from"], reply: ["--except"], comment: ["--worktree", ...Object.keys(LABELS)] };
   if (!known[cmd]) return refuse("usage: verdict.cjs check|record|reply|comment <verdict file> ...");
   const pos = [], opt = {};
   for (let i = 0; i < rest.length; i++) {
@@ -153,10 +188,15 @@ function main() {
     if (!known[cmd].includes(rest[i]) || i + 1 >= rest.length || opt[rest[i]] !== undefined) return refuse(`unusable option ${rest[i]}`);
     opt[rest[i]] = rest[++i];
   }
-  if (pos.length !== (cmd === "record" ? 2 : 1)) return refuse(`usage: verdict.cjs ${cmd} <verdict file>${cmd === "record" ? " <walkthrough file> --round <n> --head <sha> [--from <file>]" : cmd === "comment" ? " --worktree <path>" : ""}`);
+  if (pos.length !== (cmd === "record" ? 2 : 1)) return refuse(`usage: verdict.cjs ${cmd} <verdict file>${cmd === "record" ? " <walkthrough file> --round <n> --head <sha> [--from <file>]" : cmd === "comment" ? " --worktree <path> [--blocking <label>] [--non-blocking <label>] [--page <label>]" : ""}`);
   if (cmd === "comment") {
     if (opt["--worktree"] === undefined) return refuse("usage: verdict.cjs comment <verdict file> --worktree <path>");
-    return comment(pos[0], opt["--worktree"]);
+    const labels = {};
+    for (const [name, standard] of Object.entries(LABELS)) {
+      labels[name] = opt[name] === undefined ? standard : opt[name].trim();
+      if (!labels[name] || /[\r\n]/.test(labels[name])) return refuse(`${name} must be one line of text`);
+    }
+    return comment(pos[0], opt["--worktree"], labels);
   }
   const v = parseVerdict(pos[0]);
   const lines = v.blocking.map((f, i) => show(f, i + 1));

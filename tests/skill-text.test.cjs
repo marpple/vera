@@ -1068,6 +1068,18 @@ test("a message to the developer is about their project, in their words, and the
     else assert.ok(write.split(/(?<=[.?])\s+/).length <= 3, `the right side is longer than three sentences: ${write}`);
   }
 
+  // A pull request has readers who never saw the hub's pages: what the hub writes there holds none of its words (issue #512).
+  const github = section(voice, "On GitHub");
+  assert.match(github, /besides your words above, no "hub", "worker" or "walkthrough", and no item id alone\./);
+  assert.match(github, /Write it in the PR language \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Language"\), name a file by its path in the repo, and name nothing of the hub folder\./);
+  const posted = github.split("\n").filter((l) => l.startsWith('| "'));
+  assert.ok(posted.length >= 3, "voice.md has fewer than three examples of a comment on a pull request");
+  for (const row of posted) {
+    const [not, write] = row.slice(2, -2).split(" | ");
+    assert.match(not, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b/, `the left side shows no word of the hub: ${not}`);
+    assert.doesNotMatch(write, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b|\.cjs|state\.js/i, `the right side holds a word of the hub: ${write}`);
+  }
+
   // One list for every text the developer reads: the pages' rule and the question rule point to it.
   assert.match(read(path.join(refDir, "dashboard.md")), /Never yours \(\[voice\.md\]\(voice\.md\)\): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a script, or a bare commit hash without what it is\./);
   const question = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));

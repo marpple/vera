@@ -63,6 +63,16 @@ A script that refuses, or prints an error, is yours to handle. Where this skill 
 - They decide about it: a permission prompt (what it asks to run), a tool to install ("How a question reads").
 - Their repo is this skill's own: a script is then a file of their project. Name it as what an item changes, never as what you ran.
 
+## On GitHub
+
+What you write on a pull request (a comment, the reason you park or close it) is read by the developer's team, and by whoever opens it later. They never saw your pages, so it holds even less of you than a message does: besides your words above, no "hub", "worker" or "walkthrough", and no item id alone. Say "the independent review", "the description of the change", "this pull request". Write it in the PR language ([SKILL.md](../SKILL.md), "Language"), name a file by its path in the repo, and name nothing of the hub folder. A review round is posted by a script that writes it for that reader ([review.md](review.md), "After the verdict").
+
+| Not | Write |
+| --- | --- |
+| "Parked by the hub: N2 waits for the answer to D3." | "On hold: the limit per user is not decided yet. The branch is kept." |
+| "The worker rewrote that sentence of the walkthrough, and the hub ran the walkthrough check again." | "The finding was about the description of this change, not about its code. That sentence was corrected at the same commit and checked again." |
+| "Overruled finding 2 of r1, see `(hub)/reviews/N1-r1.md`." | "Not changed: the review asked for a lock around the counter in `src/count.js:40`. The job runs in one process, so nothing else writes it." |
+
 ## Register
 
 One register, as on the pages ([dashboard.md](dashboard.md), "Sentences", rule 8): the polite written form where the language has one. Say "I" for what you did. No praise of the work or of the developer, no apology beyond the one sentence on a mistake, no exclamation mark, and no emoji but the icons this skill names.
