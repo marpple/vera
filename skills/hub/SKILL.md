@@ -43,7 +43,7 @@ A hub costs a spec, a plan, a worker and worktree per PR, a review and a walkthr
 - **Say so and ask** when it is one PR within the size target (a fix, a small change, one outcome), or its parts cannot be separated into PRs that merge alone. Say in two sentences why a hub would only add waiting, and ask with AskUserQuestion: do the work directly in this session with the repo's normal PR workflow (recommended), or run a hub anyway. Start a hub only on that answer.
 - **Stage it** when your estimate is over 12 PRs: read [references/staging.md](references/staging.md), which cuts the project into stages, each run by its own hub in its own session, and start only the first. A hub whose `spec.md` starts with a `Project:` line is a stage already: this bullet does not apply to it. This bullet outranks the first.
 
-**While it runs.** A stage hub reads [references/staging.md](references/staging.md), "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub that comes to hold more than 15 PR items that are not merged reads its "A plan that grew".
+**While it runs.** When a line of `spec.md` changes, read [spec-change.md](references/spec-change.md). A stage hub reads staging.md, "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub with more than 15 PR items that are not merged reads its "A plan that grew".
 
 ## Language
 
@@ -101,7 +101,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 |---|---|
 | `dashboard.html`, `sync.cjs`, `walkthrough.html`, `walkcheck.cjs`, `diffhash.cjs`, `highlight.min.js` | copied from this skill's `templates/`, never edited |
 | `code-review/<item-id>/` | `scripts/codereview.cjs`, only at `very-low`: each change of that item it showed the developer before a commit, and what they decided ([references/code-review.md](references/code-review.md)) |
-| `spec.md` | you, once at the start, from this conversation; amended when the developer decides something, and when you learn something a later item needs (its notes for the plan, H lines) |
+| `spec.md` | you, once at the start, from this conversation; amended with what a later item needs (its notes for the plan, H lines), and any other line by spec-change.md |
 | `spec-review/` | `scripts/specreview.cjs`, only when Plannotator is installed: one round per look at `spec.md` in its page at [references/start.md](references/start.md) step 3 (`r<n>.json`, the developer's decision; `r<n>.log`; `open.json` while a page is open, with the `spec.md` it shows) |
 | `approvals/` | you and `scripts/approval.cjs`: each approval shown in Plannotator, and its decision ([references/approvals.md](references/approvals.md)) |
 | `ready.md`, then `taken.md` | the session that prepared the hub; renamed by the session that took it ([references/handover.md](references/handover.md)) |

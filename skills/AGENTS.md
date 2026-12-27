@@ -52,6 +52,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; th
 | `allow-list.md` | it runs `allow.cjs write` for a worker: a worker's start, a level change, and a resume |
 | `code-review.md` | the level is `very-low`: the developer chooses it, a worker asks "review before commit", a decision about a change arrives, or a worker is cleaned up |
 | `splitting.md` | it plans items, or a worker reports a diff over its budget |
+| `spec-change.md` | a line of `spec.md` changes, is added, or no longer holds after the plan: whose line it is, where the change is written, which items it touches, and what each item's worker is told |
 | `worker-spec.md` | it writes a worker's spec; holds the worker protocol |
 | `worker-model.md` | it starts a worker or a reviewer: chooses the model and the effort; and when an item gets a new worker: what of the old worker's record goes |
 | `review.md` | an item needs its independent review |

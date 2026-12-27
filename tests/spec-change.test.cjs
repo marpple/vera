@@ -1,0 +1,152 @@
+"use strict";
+// Keeps true what the hub does when a line of spec.md changes after the plan (references/spec-change.md), and that a project cut
+// into stages loses no completion criterion between them (references/staging.md). The skill said that spec.md is "amended when the
+// developer decides something" and nothing about the items the line touches: a worker's task spec holds the spec lines word for
+// word, the reviewer reads that file, and only a level change or a new protocol ever wrote it again. A starting stage asked about
+// what the latest closed stage left, so a criterion that two stages in a row did not meet stood in no row and in no question.
+// Read in both channels, since the text is shared.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+
+// The words the worker protocol gives a meaning when a message from the hub starts with them, or holds them (PARKED, rule 6c).
+const PROTOCOL_WORDS = ["REVIEW:", "APPROVED", "QUESTION:", "FIX-DOC:", "CHANGES:", "PARKED", "WAIT", "COMMIT", "UNCOMMIT", "CODE-CHANGES:", "AUTONOMY:"];
+
+for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]]) {
+  const read = f => fs.readFileSync(path.join(__dirname, "..", folder, f), "utf8");
+  const section = (f, name) => (read(f).split(`\n## ${name}\n`)[1] || "").split("\n## ")[0];
+  const change = () => read("references/spec-change.md");
+  const row = start => change().split("\n").find(l => l.startsWith(`| ${start}`)) || "";
+  const message = () => (change().match(/\n```text\n([\s\S]*?)\n```\n/) || [])[1] || "";
+
+  test(`${channel}: SKILL.md sends the hub to spec-change.md, and its notes for the plan stay its own`, () => {
+    const runs = read("SKILL.md").split("\n").find(l => l.startsWith("**While it runs.**")) || "";
+    assert.match(runs, /When a line of `spec\.md` changes, read \[spec-change\.md\]\(references\/spec-change\.md\)\./);
+    const file = read("SKILL.md").split("\n").find(l => l.startsWith("| `spec.md` |")) || "";
+    assert.match(file, /amended with what a later item needs \(its notes for the plan, H lines\), and any other line by spec-change\.md \|$/);
+    assert.match(change(), /^Read this when a line of `spec\.md` changes, is added, or no longer holds after the plan is written/m);
+    // A change to the plan alone stays what it was: the hub's, with no approval (start.md, "The work plan").
+    assert.match(change(), /A change to the plan alone, with every line as it was \(an item added, split, moved, or cut\), is not this file's: it is yours, needs no approval/);
+    assert.match(read("references/start.md"), /Items added or cut again later in the run need no new approval/);
+  });
+
+  test(`${channel}: what is built is the developer's line at every level, and at high an item that cannot follow it is blocked`, () => {
+    const whose = section("references/spec-change.md", "1. Whose line it is");
+    assert.match(whose, /\*\*The developer's\.\*\* Every line that says what is built or what they decided/);
+    assert.match(whose, /Only their own words change one \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Who can approve"\)/);
+    assert.match(whose, /\*\*At `high` too\.\*\* There you answer what is still open \(a Q line\) by your recommendation, and you never change a line they confirmed\./);
+    assert.match(whose, /is `blocked`, with the line and what stands against it in its `ext`: report it, and the other items go on\./);
+    assert.match(whose, /\*\*Yours\.\*\* A note for the plan \(an H line\)/);
+  });
+
+  test(`${channel}: the line is edited in place, and no ID is used a second time`, () => {
+    const write = section("references/spec-change.md", "2. Write it where it stands");
+    assert.match(write, /Edit the line in place and keep its ID, so that `spec\.md` always reads as what holds now/);
+    assert.match(write, /A line that no longer holds keeps its ID and says so/);
+    assert.match(write, /No ID is used a second time: task specs, walkthroughs, and verdicts cite it\./);
+    assert.match(write, /In a stage hub, make the same edit in the project file \(\[staging\.md\]\(staging\.md\), "While a stage runs"\)\./);
+  });
+
+  test(`${channel}: the items are found in the task specs, where the template's own IDs do not count`, () => {
+    const find = section("references/spec-change.md", "3. Find the items");
+    assert.match(find, /`grep -lw '<ID>' <hub>\/specs\/\*\.md` names the task specs that hold the ID/);
+    assert.match(find, /An item counts when the line stands in its `## Spec` part: the walkthrough template at the end of every task spec names IDs of its own\./);
+    // The reason for that sentence: the template every task spec ends with holds an ID as its example.
+    assert.match(read("references/walkthrough.md"), /spec: \[ \{ id: "C3", /);
+    assert.match(read("references/worker-spec.md"), /\n## Spec\n<the lines of <hub>\/spec\.md this PR implements, copied word for word/);
+    assert.match(find, /A criterion that is new or changed belongs to an item, in this hub or, in a stage hub, in the row of a later stage\./);
+  });
+
+  test(`${channel}: the change is an answered decision, and the task spec is written again before its worker is told`, () => {
+    const tell = section("references/spec-change.md", "4. Record it, then tell each item");
+    assert.match(tell, /Record the change as an `answered` decision in `state\.js`: the open one it answers when there is one, otherwise a new one at the end of `decisions`/);
+    assert.match(tell, /Its `text` says what changed and what the line said before\./);
+    assert.match(tell, /write its task spec again: the lines of its `## Spec` part, and with them `## Scope` and `## Evidence required`\./);
+    assert.match(tell, /The reviewer reads that file and blocks on what "Evidence required" lists/);
+    assert.match(read("references/reviewer.md"), /a behaviour in "Evidence required" has no test that fails without its code/, "what the reviewer blocks on");
+    assert.match(read("references/worker-spec.md"), /\n## Scope \(this PR only\)\n[\s\S]*\n## Evidence required\n/, "the parts of a task spec");
+    assert.ok(tell.indexOf("write its task spec again") < tell.indexOf("| Where the item is |"), "the task spec comes before the message");
+  });
+
+  test(`${channel}: each item is told by where its worker is, on a path the protocol already has`, () => {
+    assert.match(row("Not started (`todo`)"), /Send nothing: its task spec is written from `spec\.md` when it starts\./);
+    const work = row("At work before `APPROVED`");
+    assert.match(work, /`send` the worker the message below\. Never `CHANGES:` here: by `send` a worker reads that as a change after `APPROVED`, which it pushes \(protocol rule 6c\)/);
+    // That is what rule 6c says of it, so a worker that has no approval yet must never get the word by send.
+    assert.match(read("references/worker-spec.md"), /After `APPROVED` it comes by `send`: make each change test-first, push \(`git push`\)/);
+    assert.match(row("Its review runs (`review`)"), /Wait for the verdict: its reviewer may have read the old lines\.[^\n]*a PASS starts nothing but that row/);
+    assert.match(row("Waiting on its \"ready for review\" ask"), /Show no walkthrough of the old lines\.[^\n]*reply `CHANGES:` as \[walkthrough\.md\]\(walkthrough\.md\), "The answer", \*\*Changes\*\*, says/);
+    assert.match(read("references/walkthrough.md"), /\n- \*\*Changes\*\*: [^\n]*Then reply `CHANGES: <each change, with file:line>`/);
+    const open = row("After `APPROVED`");
+    assert.match(open, /`CHANGES:` by `send`, as the first bullet of \[merging\.md\]\(merging\.md\), "Approval", says: the item is `pr`, phases 6, and its `mergeApproved` goes\./);
+    assert.match(open, /Merge nothing of it until the changed lines passed a review, at `high` too: the review that passed read the old lines/);
+    assert.match(section("references/merging.md", "Approval"), /Set the item `pr`, phases 6, and `send` the worker `CHANGES: <each change, with file:line>` \(protocol rule 6c\)/);
+    assert.match(row("Merged"), /Never opened again\. A new item carries the change/);
+    assert.strictEqual(change().split("\n").filter(l => l.startsWith("| ")).length, 7, "the heading row and six places an item can be in");
+  });
+
+  test(`${channel}: the message to a worker at work is plain text that no protocol word opens`, () => {
+    const text = message();
+    assert.match(text, /^<item-id>: your task changed\. <The developer> changed what this PR must do\./);
+    assert.match(text, /<hub>\/specs\/<item-id>\.md holds them now: read it again\./);
+    assert.match(text, /Make each behaviour that changed test-first \(rule 4\)/);
+    assert.match(text, /Over the size budget now: rule 1\. Rule 6 holds the push as before\./);
+    assert.match(text, /keep waiting for an ask of yours that has no reply yet \(rule 8\)\.$/);
+    for (const line of text.split("\n")) for (const word of PROTOCOL_WORDS)
+      assert.ok(!line.startsWith(word), `a line of the message starts with ${word}, which the protocol gives a meaning`);
+    assert.doesNotMatch(text, /PARKED/, "PARKED anywhere in a message stops the worker (rule 6c)");
+    assert.match(change(), /It is agent-to-agent text: keep it in English/);
+    // The rules the message names are the protocol's.
+    const protocol = read("references/worker-spec.md");
+    for (const rule of ["1. ONE PR.", "4. TDD IS REQUIRED.", "6. REVIEW AND WALKTHROUGH, THEN PUSH / PR.", "8. DECISIONS."]) assert.ok(protocol.includes(`\n${rule}`), rule);
+  });
+
+  test(`${channel}: every section spec-change.md sends the hub to exists`, () => {
+    for (const [f, heading] of [["references/start.md", "The work plan"], ["references/staging.md", "While a stage runs"], ["references/splitting.md", "Where to cut"],
+      ["references/splitting.md", "Writing the plan into state.js"], ["references/cleanup.md", "Parking or dropping an item"], ["references/cleanup.md", "Closing the hub"],
+      ["references/review.md", "After the verdict"], ["references/walkthrough.md", "The answer"], ["references/merging.md", "Approval"], ["SKILL.md", "Autonomy levels"], ["SKILL.md", "Language"]])
+      assert.match(read(f), new RegExp(`^## ${heading}$`, "m"), `${f} has no "${heading}" section`);
+    for (const lead of ["**The dashboard first.**", "**Who can approve.**"]) assert.ok(read("SKILL.md").includes(`\n${lead}`), lead);
+    for (const name of [...change().matchAll(/\]\(([a-z-]+\.md)\)/g)].map(m => m[1])) assert.ok(fs.existsSync(path.join(__dirname, "..", folder, "references", name)), name);
+  });
+
+  test(`${channel}: a changed line changes in the project file's spec too, and an older hub's entry holds over the line`, () => {
+    const runs = section("references/staging.md", "While a stage runs");
+    assert.match(runs, /A line of the spec that changes \(\[spec-change\.md\]\(spec-change\.md\)\) changes in the project file too: edit it in `## Spec`, in place and under its ID/);
+    assert.match(runs, /Edit that line alone, never the file as a whole: another stage's hub may be writing it\./);
+    assert.match(runs, /The entry under "Carried forward" still says which line changed and what it said before, so that a hub of an older version of this skill, which reads the entries, finds the change as well\./);
+    const start = section("references/staging.md", "Starting a stage");
+    assert.match(start, /\n   - \*\*An entry that changed a line\.\*\* [^\n]*\(a hub of an older version of this skill wrote the entry alone\), the entry holds: edit the line in `## Spec` first, under the same ID\./);
+    // Two stages may run at once, which is why one hub edits one line.
+    assert.match(start, /and no other stage of the project is running \(unless the developer asks to run both\)/);
+  });
+
+  test(`${channel}: every criterion of a project has a place at each start, and the last close names what no stage met`, () => {
+    const start = section("references/staging.md", "Starting a stage");
+    const place = start.split("\n").find(l => l.startsWith("   - **Every criterion has a place.**")) || "";
+    assert.match(place, /Before you write the open questions, hold each completion criterion of `## Spec` against the file\./);
+    assert.match(place, /It has a place when the row of a closed stage lists it and no entry names it as not met, when the row of a stage that has not closed lists it, this one included, or when its line says that it is dropped\./);
+    assert.match(place, /A criterion with no place goes under open questions, whichever stage left it and not only the latest/);
+    assert.match(place, /Do the same for an item of an earlier stage that did not merge and that they do not take now/);
+    // The close of each stage is what names a criterion as not met.
+    const close = section("references/staging.md", "Closing a stage");
+    assert.match(close, /every criterion of its row that is not met/);
+    assert.match(close, /\n\*\*The last stage to close\.\*\* When every other stage is closed or dropped, hold each completion criterion of `## Spec` against the file once more/);
+    assert.match(close, /The final report names, before its follow-ups, each criterion that no stage met and whose line does not say that it is dropped, with the stage that left it\./);
+    assert.match(close, /`Status: closed` says that the stages ended, not that every criterion is met\./);
+  });
+
+  test(`${channel}: when the table changes, a stage that has a folder keeps its number and its folder`, () => {
+    const file = section("references/staging.md", "The project file");
+    assert.match(file, /\n\*\*When the table changes\.\*\* The developer may change the cut while the project runs, and "A plan that grew" changes it too\./);
+    assert.match(file, /A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it/);
+    assert.match(file, /run the checks of "Cutting the stages" over the rows that changed\.$/m);
+  });
+}
+
+test("spec-change.md is no part of the worker protocol, so a resume sends no live worker a new one for it", () => {
+  const hash = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "protocolhash.cjs"), "utf8");
+  assert.doesNotMatch(hash, /spec-change/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "worker-spec.md"), "utf8"), /your task changed/);
+});
