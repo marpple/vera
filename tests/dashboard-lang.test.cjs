@@ -308,7 +308,7 @@ test("C11 the header names the level, and says what it means above low", async (
     const t = (await renderAuto("low", lang)).table[lang];
     assert.ok(t.levelName && t.levelTip, "level labels exist");
     for (const level of LEVELS) {
-      const facts = (await renderAuto(level, lang)).html.match(/<div class="facts">([\s\S]*?)<\/div>/)[1].replace(/<svg[\s\S]*?<\/svg>/g, "");
+      const facts = (await renderAuto(level, lang)).html.match(/<div class="facts">[\s\S]*?<span class="runs">([\s\S]*?)<\/div>/)[1].replace(/<svg[\s\S]*?<\/svg>/g, "");
       assert.ok(facts.startsWith(`<span title="${t.levelTip[level] || t.levelL}">${t.levelL} <b>${t.levelName[level]}</b></span>`), `${lang} ${level}: ${facts}`);
     }
   }

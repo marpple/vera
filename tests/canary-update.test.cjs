@@ -460,12 +460,13 @@ test("the instructions say in which order the hub acts on an update answer", () 
 // The line of facts under the title: MM/DD HH:MM from the time the sync read, in the reader's own zone.
 test("the time the hub started is written on a 24-hour clock", async () => {
   const at = (h, m) => new Date(2026, 11, 24, h, m, 30).toISOString();
-  const shown = async (lang, h, m) => ((await page(state({ lang }), liveWith({ update: undefined, startedAt: at(h, m) }))).app.innerHTML.match(/<span title="(?:Started|시작)"><svg [^>]*>.*?<\/svg><b>([^<]*)<\/b><\/span>/) || [])[1];
+  const shown = async (lang, h, m) => ((await page(state({ lang }), liveWith({ update: undefined, startedAt: at(h, m) }))).app.innerHTML.match(/<span title="(?:Started|시작): ([^"]*)"><svg [^>]*>.*?<\/svg><b><span class="day">([^<]*)<\/span>([^<]*)<\/b><\/span>/) || []).slice(1).join("|");
+  const said = hour => `12/24 ${hour}|12/24 |${hour}`; // the title, then the day, which a narrow page leaves out, and the hour
   for (const lang of ["en", "ko"]) {
-    assert.strictEqual(await shown(lang, 17, 5), "12/24 17:05", `${lang}: an afternoon hour is not counted from noon`);
-    assert.strictEqual(await shown(lang, 0, 7), "12/24 00:07", `${lang}: midnight is 00, not 12`);
-    assert.strictEqual(await shown(lang, 12, 0), "12/24 12:00", lang);
-    assert.strictEqual(await shown(lang, 23, 59), "12/24 23:59", lang);
+    assert.strictEqual(await shown(lang, 17, 5), said("17:05"), `${lang}: an afternoon hour is not counted from noon`);
+    assert.strictEqual(await shown(lang, 0, 7), said("00:07"), `${lang}: midnight is 00, not 12`);
+    assert.strictEqual(await shown(lang, 12, 0), said("12:00"), lang);
+    assert.strictEqual(await shown(lang, 23, 59), said("23:59"), lang);
   }
   assert.doesNotMatch(preview("templates", "dashboard.html"), /toLocaleTimeString|hour12|\b[AP]M\b/, "no clock of the browser's locale");
 });
