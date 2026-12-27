@@ -647,6 +647,15 @@ test("an entry the page cannot read costs its section, not the page", async () =
   assert.ok(sectionOf(html, 6).includes("Still here?") && sectionOf(html, 1).includes("has no linked test") === false);
 });
 
+test("a risk area that is none of the six is shown as it is written, also one named like a property every object has", async () => {
+  const stub = async (area, lang) => sectionOf(await render(walk(d => { d.risks = [{ area, guard: "A cap holds it" }]; }), { diff: DIFF, state: { ...EN, lang } }), 5).match(/<span class="stub word">(.*?)<\/span>/s)?.[1];
+  for (const lang of ["en", "ko"]) {
+    for (const area of ["public contract", "constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) assert.equal(await stub(area, lang), area, `${lang}: ${area}`);
+    assert.equal(await stub("<b>", lang), "&lt;b&gt;", "as text");
+  }
+  assert.equal(await stub("money", "ko"), "비용", "one of the six has its name of the table");
+});
+
 test("the colour library is the one the page loads, runs by itself, and ships with its licence", async () => {
   const lib = read("templates/highlight.min.js"), ctx = {};
   assert.ok(page.includes('<script src="highlight.min.js"></script>'));
