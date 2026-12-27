@@ -33,7 +33,7 @@ async function draw(state = {}, live = {}, { file = PAGE, click, fetch, next, ne
   ctx.window = ctx;
   ctx.document = { documentElement: {}, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); },
     head: { appendChild(el) { const [name, value] = files[el.src.split("?")[0]] || []; queueMicrotask(() => { if (!name) return el.onerror(); ctx[name] = structuredClone(value); el.onload(); }); } } };
-  vm.runInContext(`Date.now = () => ${NOW};`, vm.createContext(ctx));
+  vm.runInContext(`Date.now = () => ${NOW}; Math.random = () => 0;`, vm.createContext(ctx)); // 0: two draws of one state have the same wording of the empty ticket
   vm.runInContext(fs.readFileSync(file, "utf8").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
   await settle();

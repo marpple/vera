@@ -992,6 +992,8 @@ document.addEventListener("scroll", e => { const l = e.target; if (l && l.classL
 // The list that shows on the card of no to-do, by its name: the next one takes its place at each beat, in place, and never while the card is under the pointer or
 // has the focus, nor for who asked for less motion, who has the bars. A redraw in between shows the next one at once.
 let boardAt = "";
+// Which of its wordings the empty ticket has: drawn once each time the to-dos run out, and kept through every redraw until there is one again.
+let restAt = null;
 const boardPut = moved => { const ps = [...app.querySelectorAll(".rn-p")]; if (!ps.some(p => p.dataset.list === boardAt)) return; // a redraw without that list shows its first one
   for (const p of ps) { const on = p.dataset.list === boardAt; if (on && moved && !p.classList.contains("on")) p.classList.add("in"); p.classList.toggle("on", on); p.classList.remove("out"); }
   for (const b of app.querySelectorAll("button[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === boardAt)); };
@@ -1095,7 +1097,8 @@ const L10N = {
     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `병합한 PR ${pr}${sha}`,
     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncLost: m => `끊김 ${m}분째`, syncOn: "실시간 동기화 중. 새 값을 받을 때마다 신호가 움직입니다.", syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
     syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
-    askHead: o => `${o}님이 지금 할 일`, todoH: "할 일", todoNone: "지금 할 일이 없습니다", todoNoneHow: "허브가 이어서 진행합니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
+    askHead: o => `${o}님이 지금 할 일`, todoH: "할 일", todoNone: ["지금은 편히 계셔도 됩니다", "편히 쉬셔도 좋습니다", "마음 편히 계셔도 됩니다", "커피 한잔하셔도 좋습니다", "차 한잔하기 좋은 때입니다", "바람 쐬고 오셔도 좋습니다", "한숨 돌리셔도 됩니다", "기지개 한번 켜셔도 좋습니다"],
+    todoLeft: ["지금은 맡겨 두셔도 됩니다"], todoNoneHow: "허브가 이어서 진행합니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
@@ -1162,7 +1165,8 @@ const L10N = {
     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
     syncDone: "Sync ended (done)", syncOff: "Live sync off", syncLost: m => `Lost for ${m} min`, syncOn: "Live sync on. The signal moves with each new reading.", syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
     syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
-    askHead: o => `What ${o} needs to do now`, todoH: "To do", todoNone: "Nothing for you to do now", todoNoneHow: "The hub carries on. A decision or an approval it needs from you shows here.",
+    askHead: o => `What ${o} needs to do now`, todoH: "To do", todoNone: ["Take it easy for now", "Feel free to relax", "You can rest easy", "Time for a coffee, if you like", "A good moment for a cup of tea", "You could step out for some air", "You can take a breather", "Have a good stretch"],
+    todoLeft: ["You can leave this running"], todoNoneHow: "The hub carries on. A decision or an approval it needs from you shows here.",
     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
@@ -2083,6 +2087,9 @@ function render() {
   // its stage and, while the hub works on, its worker's last sentence), those that come next (each with the item it follows), those on hold (each with
   // why; a blocked one is a to-do, so this card never stands beside it), and the merged ones (each with its PR). A list names its first three and the others by their ids. One list shows, and the next takes its place at each
   // beat (boardTurn); a run that is over has the merged ones alone. What the hub itself does stands on the HUB card, among the agents.
+  // The wording that tells the developer to leave the work alone (todoLeft) stands only while the hub is known to work on.
+  const restLine = left => { const n = T.todoNone.length, k = Math.floor(restAt * (n + T.todoLeft.length)); return k < n ? T.todoNone[k] : left ? T.todoLeft[k - n] : T.todoNone[k % n]; };
+  restAt = todoN ? null : restAt ?? Math.random();
   const noneCard = () => {
     const all = S.lanes.flatMap(l => l.items), text = i => esc(i.title);
     const waits = own.flatMap(l => l.items.map((i, k) => ({ i, by: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].find(id => idle.has(String(id))) }))).filter(q => idle.has(String(q.i.id)) && !q.i.hold);
@@ -2096,7 +2103,7 @@ function render() {
     const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
       of.length > 3 ? `<li><b>+${of.length - 3}</b><em></em><span>${of.slice(3).map(x => esc((x.i || x).id)).join(" · ")}</span></li>` : ""}</ul></div>`;
     const bars = lists.length > 1 ? `<div class="rn-d">${lists.map(([key, head]) => `<button type="button" data-board="${key}" aria-pressed="${key === at}" aria-label="${head}" title="${head}"></button>`).join("")}</div>` : "";
-    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${T.todoNone}</b>${over ? "" : `<p>${runs ? RD.runsHow : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
+    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
   };
   // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
