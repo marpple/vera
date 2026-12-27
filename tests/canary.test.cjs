@@ -405,7 +405,7 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   // a drawing and one line while none does: tests/canary-idle-news.test.cjs.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   assert.match(await page([own("A", "merged", { pr: 1 })]), /<h1>The PR is merged<\/h1>/);
@@ -656,17 +656,16 @@ both("the dashboard takes no worker for working, or for stopped, from a reading 
   assert.match(await page({ ...works, wait: "Allow push?" }, old), /Allow push\?/, "a prompt is still a to-do");
 });
 
-both("with nothing to do the dashboard shows a ticket as high as its strip", async () => {
+both("with nothing to do the dashboard shows one card, with the items under way while the hub works on", async () => {
   const page = hub("templates/dashboard.html");
-  // While the hub works on, a card with the ticket's title stands in its place and names the item under way; without a sync the ticket stays.
-  const ticket = text => `<div class="sec-b"><div class="none"><span class="cup"><svg class="art(?: in)?"[^>]*>.*? class="hi[ "].*?</svg></span><div><b>${text}</b><span>[^<]+</span></div></div></div></section>`;
-  const card = text => `<div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a"[^>]*>.*?</svg>[^<]+</div><div class="rn-b"><b>${text}</b><p>[^<]+</p></div><div class="rn-f"><div class="rn-fh"><span>[^<]+</span><span>1</span></div><ul class="rn-n"><li><b>(?:<a [^>]*>)?B(?:</a>)?</b><em>[^<]+</em><span>[^<]+</span></li></ul></div></div></div></section>`;
-  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]])
-    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(card(text)));
-  for (const [lang, text] of [["ko", "지금 할 일이 없습니다"], ["en", "Nothing for you to do now"]]) assert.match(await drawPage(quiet({ lang }), null), new RegExp(ticket(text)), "no sync: the ticket");
-  assert.match(page, /\.sec-b:has\(> \.none\) \{ display: grid; \}/);
-  assert.match(page, /\.none \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\); background: var\(--card\);/);
-  assert.match(page, /\.none \.cup \{[^}]*border-right: 1px dashed var\(--perf\);/);
+  // While the hub works on, the card names the item under way; without a sync it is the same card, and the list says only that the item was started.
+  const card = (text, head) => `<div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a"[^>]*>.*?</svg>[^<]+</div><div class="rn-b"><b>${text}</b><p>[^<]+</p></div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>${head}</span><span>1</span></div><ul class="rn-n"><li><b>(?:<a [^>]*>)?B(?:</a>)?</b><em>[^<]+</em><span>[^<]+</span></li></ul></div>.*?</div></div></div></section>`;
+  for (const [lang, text, under, begun] of [["ko", "지금 할 일이 없습니다", "진행 중인 작업", "시작한 작업"], ["en", "Nothing for you to do now", "Under way", "Started"]]) {
+    assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(card(text, under)));
+    assert.match(await drawPage(quiet({ lang }), null), new RegExp(card(text, begun)), "no sync: the same card, which does not say that the item is under way");
+  }
+  assert.match(page, /\.rn-b:last-child \{ grid-row: 1 \/ span 2; align-self: center; \}/, "a body that stands alone is in the middle of the stub's height");
+  assert.doesNotMatch(page, /class="none"|class="cup"|\.none \{|art-steam/, "the plain ticket with a cup is gone");
 });
 
 both("the id and the title of a card on the dashboard open its worker's session when there is one", async () => {

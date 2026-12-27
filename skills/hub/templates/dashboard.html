@@ -534,20 +534,23 @@ ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go)
 ol.todo .opts > button.opt.go { color: var(--on-solid); opacity: 1; } ol.todo .opts > button.opt.rec.go { color: var(--clay); }
 ol.todo li.busy::after { content: ""; position: absolute; left: var(--col); right: 0; bottom: 0; height: 2px; color: var(--clay); background: currentColor; }
 ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
-/* Nothing to do: a ticket like the others in place of the cards, a drawing on its stub, as high as the strip beside it. */
-.sec-b:has(> .none) { display: grid; }
 .sec-b:has(> ol.todo) { display: grid; }
-.none { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--card); color: var(--text-2); }
-.none .cup { position: relative; display: grid; place-items: center; width: var(--col); border-right: 1px dashed var(--perf); }
-.none .cup::before, .none .cup::after { content: ""; position: absolute; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } .none .cup::before { top: -6px; } .none .cup::after { bottom: -6px; }
-/* The hub works on: a card that says so of the developer's to-dos, in the form of the HUB card further down, which says what the hub does: a stub, a body, and under
-   a dashed line the items under way, each with its stage and what its worker last said. It names no HUB: that card does. */
+/* Nothing to do: a card that says so of the developer's to-dos, in the form of the HUB card further down, which says what the hub does: a stub and a body, and
+   under a dashed line the lists of its items that hold one (under way, next, stopped, merged), one of them showing. It names no HUB: that card does. */
 .rn { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 55%, transparent); }
 .rn-s { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 2px; background: var(--good); color: var(--on-solid); font: 700 11px/1.2 var(--sans); text-align: center; }
 .rn-a { width: calc(var(--col) * .5); height: calc(var(--col) * .5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.rn-b { min-width: 0; padding: 16px clamp(14px, 2.4vw, 22px) 14px; } .rn-b > b { display: block; font: 800 clamp(18px, 2.4vw, 21px)/1.2 var(--sans); letter-spacing: -.02em; color: var(--text); } .rn-b > p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
+.rn-b { min-width: 0; padding: 16px clamp(14px, 2.4vw, 22px) 14px; } .rn-b:last-child { grid-row: 1 / span 2; align-self: center; } .rn-b > b { display: block; font: 800 clamp(18px, 2.4vw, 21px)/1.2 var(--sans); letter-spacing: -.02em; color: var(--text); } .rn-b > p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
 .rn-f { min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: 13px; line-height: 1.45; color: var(--text-2); } .rn-fh { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 800; color: var(--text-3); }
-/* one row for each item under way: its columns are those of the list, so the stages stand under each other */
+/* the board: every list in one cell, as high as the highest, so a change of list moves nothing; the one that shows leaves upward and the next comes up from below */
+.rn-w { display: grid; overflow: hidden; } .rn-p { grid-area: 1 / 1; min-width: 0; visibility: hidden; } .rn-p.on, .rn-p.out { visibility: visible; }
+.rn-p.out { animation: rn-out .2s ease-in forwards; } .rn-p.in { animation: rn-in .45s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes rn-out { to { opacity: 0; transform: translateY(-40%); } } @keyframes rn-in { from { opacity: 0; transform: translateY(40%); } }
+@media (prefers-reduced-motion: reduce) { .rn-p { animation: none; } }
+/* a bar for each list, the one that shows in green: a press shows its list */
+.rn-d { display: flex; justify-content: flex-end; gap: 3px; margin: 6px 0 -4px; } .rn-d button { width: 18px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; } .rn-d button::before { content: ""; display: block; height: 4px; background: var(--line); }
+.rn-d button[aria-pressed="true"]::before { background: var(--good); } .rn-d button:focus-visible { outline: 2px solid var(--good); outline-offset: 1px; }
+/* one row for each item of a list: its columns are those of the list, so the stages stand under each other */
 .rn-n { list-style: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0 10px; margin: 0; padding: 0; } .rn-n li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 7px 0 6px; border-top: 1px solid var(--line); }
 .rn-n b { font: bold 19px/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* what there is to read under it: a head with a tab for each list, the lists in one place, of which one shows, and a foot */
@@ -576,11 +579,6 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .nw-p.out { animation: nw-out .2s ease-in forwards; } .nw-p.in { animation: nw-in .45s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes nw-out { to { opacity: 0; transform: translateY(-110%); } } @keyframes nw-in { from { opacity: 0; transform: translateY(110%); } }
 @media (prefers-reduced-motion: reduce) { .nw-p { animation: none; } }
-.none > div { display: grid; align-content: center; gap: 6px; padding: 16px 24px; font-size: 15px; line-height: 1.5; } .none b { font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--text); letter-spacing: -.01em; }
-@media (max-width: 460px) { .none > div { padding: 14px var(--pad); } .none b { font-size: 17px; } }
-.art { width: calc(var(--col) * .62); height: calc(var(--col) * .62); overflow: visible; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.art .hi { stroke: var(--clay); stroke-width: 2.6; animation: art-steam 3s ease-in-out infinite; } .art .hi:nth-of-type(5) { animation-delay: -1s; } .art .hi:nth-of-type(6) { animation-delay: -2s; }
-@keyframes art-steam { 0% { transform: translateY(4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
 /* The summary opens the status section in the HUB card's shape, with the time of its writing on the stub, and each of its sentences starts at a rule of its own. */
 .sum .tk-stub > b { font: 800 calc(var(--col) * .3)/1 var(--sans); letter-spacing: -.04em; }
 .sum small { display: grid; justify-items: center; gap: 3px; width: calc(100% - 8px); padding-top: 10px; border-top: 1px solid var(--perf); font: 600 11px/1.2 var(--sans); text-align: center; } .sum small b { font: bold calc(var(--col) * .26)/1 var(--display); letter-spacing: .02em; }
@@ -761,7 +759,7 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
   form.go button.send { animation: s-tear 340ms cubic-bezier(.5, 0, .9, .5) 390ms forwards; } @keyframes s-tear { 25% { transform: translateX(-2px); opacity: 1; } to { transform: translateX(100%) rotate(2deg); opacity: 0; } }
 }
 @media (max-width: 460px) and (prefers-reduced-motion: no-preference) { form.go button.send { animation-name: s-drop; } @keyframes s-drop { 25% { transform: translateY(-2px); opacity: 1; } to { transform: translateY(100%); opacity: 0; } } }
-@media (prefers-reduced-motion: reduce) { .rail i::after, .box.now::after, .radar path, .rail-h svg *, .art *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rail i::after, .box.now::after, .radar path, .rail-h svg *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -783,7 +781,7 @@ let lastBeat = "";
 // sync offers it (VERA_READING=0 turns it off). It starts folded: one line, through which the unread titles pass one at a time.
 // A story whose title was opened is read: the page tells the sync its number (POST /reading with `read`), which keeps it for every hub of
 // this user, and reading.js names the read ones (`seen`). A read story keeps its place, and its rank, and turns quiet.
-const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_PEEK_MS = 6000, READ_OUT_MS = 200, READ_KEY = "vera-reading-hidden";
+const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_PEEK_MS = 6000, READ_OUT_MS = 200;
 // The marks before a story's points and comments: arrow-fat-up and chat-circle of Phosphor Icons, in the light weight.
 // MIT License. Copyright (c) 2023 Phosphor Icons. Permission is hereby granted, free of charge, to any person obtaining a copy of this
 // software and associated documentation files (the "Software"), to deal in the Software without restriction, including without
@@ -798,14 +796,14 @@ const READ_ICON = { up: "M228.24,115.76l-96-96a6,6,0,0,0-8.48,0l-96,96A6,6,0,0,0
 const RUN_ART = `<svg class="rn-a" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.3l2.8 2.8 5.2-6"/></svg>`;
 // `ranked`: the lists that are a ranking, whose rows carry their rank in place of the dot.
 const READ = {
-  ko: { none: "할 일 없음", runsHow: "허브가 스스로 진행하고 있습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: "진행 중인 작업", h: "아티클", from: "geeknews", site: "GeekNews", unread: "안 읽음", lists: { new: "새 글", top: "인기" }, ranked: ["top"],
+  ko: { none: "할 일 없음", runsHow: "허브가 스스로 진행하고 있습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: "진행 중인 작업", begun: "시작한 작업", next: "다음 작업", after: id => `${id} 뒤`, held: "멈춰 있는 작업", merged: "병합한 PR", h: "아티클", from: "geeknews", site: "GeekNews", unread: "안 읽음", lists: { new: "새 글", top: "인기" }, ranked: ["top"],
     points: n => `추천 ${n}`, talk: n => `댓글 ${n}개`, hours: h => `${h}시간 전`, days: d => `${d}일 전`, at: x => `${x} 받음`, hide: "접기", show: "펼치기" },
-  en: { none: "No to-do", runsHow: "The hub is working on its own. When it needs a decision or an approval, it asks you right here.", under: "Under way", h: "Articles", from: "hn", site: "Hacker News", unread: "Unread", lists: { top: "Top", new: "New", best: "This week" }, ranked: ["top", "best"],
+  en: { none: "No to-do", runsHow: "The hub is working on its own. When it needs a decision or an approval, it asks you right here.", under: "Under way", begun: "Started", next: "Up next", after: id => `After ${id}`, held: "Stopped", merged: "Merged PRs", h: "Articles", from: "hn", site: "Hacker News", unread: "Unread", lists: { top: "Top", new: "New", best: "This week" }, ranked: ["top", "best"],
     points: n => `${n} points`, talk: n => `${n} comments`, hours: h => `${h} h ago`, days: d => `${d} d ago`, at: x => `Fetched ${x}`, hide: "Fold", show: "Unfold" } };
-let NEWS = null, readTab = "", readIdle = false, readShown = false, readGuard = 0, readAsked = 0, readHide = null, readPeek = 0, readFour = 0;
+let NEWS = null, readTab = "", readIdle = false, readShown = false, readGuard = 0, readAsked = 0, readHide = true, readPeek = 0, readFour = 0;
 const readMine = new Set(), readTop = {}; // the stories opened on this page, and how far each list was scrolled
-// Folded until the reader unfolds it: the choice is kept, for every page of this origin.
-const readHidden = () => { if (readHide === null) try { readHide = localStorage.getItem(READ_KEY) !== "0"; } catch { readHide = true; } return readHide; };
+// Folded until the reader unfolds it, on every page that opens: the choice is the page's own and ends with the tab, as that of the other folded lists.
+const readHidden = () => readHide;
 // The lists this page can show, in its own order: those of its source that hold a story. The file of another source, such as the
 // one of the other language or of the version before, counts as none.
 function readLists(R) {
@@ -862,9 +860,24 @@ if (typeof MutationObserver === "function") new MutationObserver(readFit).observ
 addEventListener("resize", readFit);
 document.addEventListener("scroll", e => { const l = e.target; if (l && l.classList && l.classList.contains("nw-l")) readTop[l.dataset.list] = l.scrollTop; }, true);
 // Folded, the next title takes the line every few seconds: while the page is seen, and the line is neither under the pointer nor has the focus.
+// The list that shows on the card of no to-do, by its name: the next one takes its place at each beat, in place, and never while the card is under the pointer or
+// has the focus, nor for who asked for less motion, who has the bars. A redraw in between shows the next one at once.
+let boardAt = "";
+const boardPut = moved => { const ps = [...app.querySelectorAll(".rn-p")]; if (!ps.some(p => p.dataset.list === boardAt)) return; // a redraw without that list shows its first one
+  for (const p of ps) { const on = p.dataset.list === boardAt; if (on && moved && !p.classList.contains("on")) p.classList.add("in"); p.classList.toggle("on", on); p.classList.remove("out"); }
+  for (const b of app.querySelectorAll("button[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === boardAt)); };
+function boardTurn() {
+  const w = S && document.visibilityState === "visible" ? app.querySelector(".rn-w") : null, ps = w ? [...w.querySelectorAll(".rn-p")] : [];
+  if (ps.length < 2 || w.parentNode.matches(":hover, :focus-within") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+  const k = Math.max(0, ps.findIndex(p => p.classList.contains("on")));
+  boardAt = ps[(k + 1) % ps.length].dataset.list;
+  ps[k].classList.add("out");
+  setTimeout(() => boardPut(true), READ_OUT_MS);
+}
 // For who asked for less motion the line stands still, on the first unread title.
 // The title that stands there leaves first (.out), then the next one comes in its place (.in): a redraw in between shows the next one at once.
 setInterval(() => {
+  boardTurn();
   const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
   if (!p || p.matches(":hover, :focus") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   readPeek++;
@@ -899,8 +912,10 @@ document.addEventListener("click", e => {
   if (at && Date.now() < readGuard && at.closest("#requests")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   const story = at && at.closest("a[data-story]"), b = at && at.closest("button[data-read]"), to = b && b.dataset.read;
   if (story) return readStory(story.dataset.story, story.dataset.from);
+  const bar = at && at.closest("button[data-board]");
+  if (bar) { boardAt = String(bar.dataset.board); render(); app.querySelector(`button[data-board="${boardAt.replace(/\W/g, "")}"]`)?.focus({ preventScroll: true }); return; }
   if (!to) return;
-  if (to === "hide" || to === "show") { readHide = to === "hide"; readPeek = 0; try { localStorage.setItem(READ_KEY, readHide ? "1" : "0"); } catch {} }
+  if (to === "hide" || to === "show") { readHide = to === "hide"; readPeek = 0; }
   else readTab = to;
   render();
   app.querySelector(`button[data-read="${to === "hide" ? "show" : to === "show" ? "hide" : to}"]`)?.focus({ preventScroll: true });
@@ -1926,22 +1941,34 @@ function render() {
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   // The empty ticket says that the hub works on only where the page knows it: the sync runs, no reading of the hub says it is late, and an item is under way.
   const over = !!(allMerged || S.closed), RD = READ[S.lang] || READ.ko, hubBehind = ["late", "stalled"].includes(L?.hubSession?.state);
-  const under = S.lanes.flatMap(l => l.items).filter(i => !i.hold && !["todo", "merged", "blocked"].includes(i.status));
+  const under = S.lanes.flatMap(l => l.items).filter(i => !i.hold && (i.status === "todo" ? onIt(String(i.id)) : !["merged", "blocked"].includes(i.status))); // one a worker is on counts as started
   const runs = !over && !stale && !liveMissing && !hubBehind && under.length > 0;
-  // Its card says it of the developer's to-dos, in the words of the plain ticket, and names the first three items under way, each with its stage and its
-  // worker's last sentence (its title without one), and the others by their ids. What the hub itself does stands on the HUB card, among the agents.
-  const runCard = () => {
-    const rows = under.slice(0, 3).map(i => `<li><b>${jump(i.id)}</b><em>${T.stage[stageOf(i)]}</em><span>${esc((W[i.id] && W[i.id].say) || i.title)}</span></li>`).join("")
-      + (under.length > 3 ? `<li><b>+${under.length - 3}</b><em></em><span>${under.slice(3).map(i => esc(i.id)).join(" · ")}</span></li>` : "");
-    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${T.todoNone}</b><p>${RD.runsHow}</p></div><div class="rn-f"><div class="rn-fh"><span>${RD.under}</span><span>${under.length}</span></div><ul class="rn-n">${rows}</ul></div></div>`;
+  // The card of an empty ticket says it of the developer's to-dos, and under a dashed line holds a list for each kind of item there is: those under way (each with
+  // its stage and, while the hub works on, its worker's last sentence), those that come next (each with the item it follows), those on hold (each with
+  // why; a blocked one is a to-do, so this card never stands beside it), and the merged ones (each with its PR). A list names its first three and the others by their ids. One list shows, and the next takes its place at each
+  // beat (boardTurn); a run that is over has the merged ones alone. What the hub itself does stands on the HUB card, among the agents.
+  const noneCard = () => {
+    const all = S.lanes.flatMap(l => l.items), text = i => esc(i.title);
+    const waits = own.flatMap(l => l.items.map((i, k) => ({ i, by: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].find(id => idle.has(String(id))) }))).filter(q => idle.has(String(q.i.id)) && !q.i.hold);
+    const lists = [
+      ["under", runs ? RD.under : RD.begun, under, i => T.stage[stageOf(i)], i => esc((runs && W[i.id] && W[i.id].say) || i.title)],
+      ["next", RD.next, [...waits.filter(q => q.by === undefined), ...waits.filter(q => q.by !== undefined)], q => q.by === undefined ? T.stage.todo : esc(RD.after(q.by)), q => text(q.i)],
+      ["held", RD.held, all.filter(i => i.hold && !["merged", "blocked"].includes(i.status)), () => T.badge.hold, i => typeof i.hold === "string" && i.hold.trim() ? esc(i.hold) : text(i)],
+      ["merged", RD.merged, all.filter(i => i.status === "merged"), i => prLink(i) || T.stage.merged, text],
+    ].filter(l => l[2].length && (!over || l[0] === "merged"));
+    const at = lists.some(l => l[0] === boardAt) ? boardAt : lists[0]?.[0];
+    const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
+      of.length > 3 ? `<li><b>+${of.length - 3}</b><em></em><span>${of.slice(3).map(x => esc((x.i || x).id)).join(" · ")}</span></li>` : ""}</ul></div>`;
+    const bars = lists.length > 1 ? `<div class="rn-d">${lists.map(([key, head]) => `<button type="button" data-board="${key}" aria-pressed="${key === at}" aria-label="${head}" title="${head}"></button>`).join("")}</div>` : "";
+    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${T.todoNone}</b>${over ? "" : `<p>${runs ? RD.runsHow : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
   };
-  // A to-do that takes the place of the list gets no press for a moment: one meant for a story must not answer it.
-  if (todoN && readShown) readGuard = Date.now() + READ_GUARD_MS;
+  // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
+  if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
   readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
   const asks = todoN
     ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
-    // Nothing to do: the section stays, with a ticket of its own in place of the cards. A run that goes on has the card that says so, and under either, what there is to read.
-    : sec("ask", `${T.todoH}<b>0</b>`, (runs ? runCard() : `<div class="none"><span class="cup"><svg class="art" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 28h30v14a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12z"/><path d="M44 32h4a5 5 0 0 1 0 10h-4"/><path d="M8 59h42"/><path class="hi" d="M21 21q-3-4 0-8"/><path class="hi" d="M29 21q-3-4 0-8"/><path class="hi" d="M37 21q-3-4 0-8"/></svg></span><div><b>${T.todoNone}</b>${allMerged || S.closed ? "" : `<span>${T.todoNoneHow}</span>`}</div></div>`) + (over ? "" : reading(RD)), "requests", T.todoH);
+    // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
+    : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
   const was = seen();
@@ -1985,7 +2012,7 @@ function spotOf(e) {
   for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
   const sec = e.closest("section");
   return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
-    e.dataset.open || e.dataset.focus || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
+    e.dataset.open || e.dataset.focus || e.dataset.board || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
 }
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
