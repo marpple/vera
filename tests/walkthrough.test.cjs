@@ -306,7 +306,7 @@ const count = (html, text) => html.split(text).length - 1;
 const plain = html => html.replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"');
 
 test("an injection whose red names no test is drawn with what was broken and its red names as written", async () => {
-  for (const [lang, heading] of [["en", "Breaks tied to no test above"], ["ko", "위 시험과 연결되지 않은 망가뜨리기"]]) {
+  for (const [lang, heading] of [["en", "Breaks tied to no test above"], ["ko", "위 테스트와 연결되지 않은 망가뜨리기"]]) {
     const html = sectionOf(await render(walk(d => { d.injections = [{ broke: "returned zero", red: ["adds"] }, { broke: "dropped the <cap>", red: ["Stable: adds D4", "all 23 case tests"] }, { broke: "a name and no list", red: "adds" }]; }), { diff: DIFF, state: { ...EN, lang } }), 2);
     const [tied, rest] = html.split(heading);
     assert.ok(rest, `${lang}: a heading of its own`);
@@ -318,7 +318,7 @@ test("an injection whose red names no test is drawn with what was broken and its
 });
 
 test("an injection tied to a test shows its other red names, those of no test, beside what was broken", async () => {
-  for (const [lang, label] of [["en", "Also went red, no test of this round"], ["ko", "함께 실패했지만 이 회차에 없는 시험"]]) {
+  for (const [lang, label] of [["en", "Also went red, no test of this round"], ["ko", "함께 실패했지만 이 회차에 없는 테스트"]]) {
     const draw = async red => sectionOf(await render(walk(d => { d.injections = [{ broke: "returned zero", red }]; }), { diff: DIFF, state: { ...EN, lang } }), 2);
     assert.ok((await draw(["adds", "Stable: <adds> D4", "all 23 case tests"])).includes(`<dd>returned zero<span class="d">${label}: Stable: &lt;adds&gt; D4 · all 23 case tests</span></dd>`), lang);
     assert.ok((await draw(["adds"])).includes("<dd>returned zero</dd>"), `${lang}: nothing beside it when every name is a test's`);
@@ -338,7 +338,7 @@ test("a test says that nobody broke the code only in a round that holds no injec
     const none = await render(walk(), { diff: DIFF, state: { ...EN, lang } }), some = await render(walk(broken), { diff: DIFF, state: { ...EN, lang } });
     assert.deepEqual([count(none, NOBODY[lang]), count(none, NEVER[lang])], [1, 1], `${lang}: no injection`);
     assert.deepEqual([count(some, NOBODY[lang]), count(some, NEVER[lang])], [0, 0], `${lang}: a round with injections`);
-    assert.equal(count(some, { en: "no injection names this test", ko: "이 시험이 실패했다는 기록이 없습니다" }[lang]), 2, `${lang}: the two tests that none names`);
+    assert.equal(count(some, { en: "no injection names this test", ko: "이 테스트가 실패했다는 기록이 없습니다" }[lang]), 2, `${lang}: the two tests that none names`);
   }
 });
 
