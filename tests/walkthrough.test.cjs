@@ -156,6 +156,30 @@ test("walkcheck takes each text at its number and names the field, its width and
   assert.equal(check(d => { d.title = text(81); d.files[0].role = text(51); }).out.trim().split("\n").length, 2);
 });
 
+test("a code that terms explains counts with its name, as the page draws it, and the line says how much of the width the names are", () => {
+  // D4 is "the rounding rule", 17 wide: the page writes it before the code.
+  const role = (text, change) => check(d => { change?.(d); d.files[0].role = text; }).out, a = n => "a".repeat(n);
+  const over = (w, named) => `files[0].role: ${w} wide, at most 50 (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none, and the page writes a term's name before its code: ${named} of the ${w}): say less, not the same in clipped words\n`;
+  assert.equal(role("D4 " + a(30)), "ok\n", "3 and 30 and the 17 of the name are 50");
+  assert.equal(role("D4 " + a(31)), over(51, 17));
+  assert.equal(role("D4, D4 " + a(10)), over(51, 34), "each time the code stands");
+  assert.equal(role("`D4` " + a(49)), "ok\n", "a code in backticks is code: the page writes no name there");
+  const two = d => { d.terms.D5 = { name: "bb", means: "m" }; };
+  assert.equal(role("D4/D5 " + a(25), two), "ok\n", "two codes with a slash between them are two names");
+  assert.equal(role("D4/D5 " + a(26), two), over(51, 19));
+  assert.equal(role("D4 " + a(30), d => { d.terms.D4.name = "the rounding rule (D4)"; }), "ok\n", "the page leaves out the code a name repeats at its end");
+  // What the page draws without a name: a spec line's id, a term's code in its own meaning, and a term's name.
+  assert.equal(role("C1 " + a(47), d => { d.terms.C1 = { name: a(40), means: "m" }; }), "ok\n");
+  assert.equal(check(d => { d.terms.D4.means = "D4 " + a(137); }).out, "ok\n");
+  assert.match(check(d => { two(d); d.terms.D4.means = "D5 " + a(136); }).out, /^terms D4: means: 141 wide, at most 140 .* before its code: 2 of the 141\)/, "another term's code in a meaning has its name");
+  assert.equal(check(d => { d.terms.D5 = { name: "D4 " + a(47), means: "m" }; }).out, "ok\n");
+  // The page finds a code and reaches its name as the check does.
+  const page = fs.readFileSync(path.join(HUB, "templates", "walkthrough.html"), "utf8"), own = fs.readFileSync(path.join(HUB, "templates", "walkcheck.cjs"), "utf8");
+  const named = own.match(/const NAMED = (\/.+\/g);/)[1], strip = own.match(/n\.replace\((\/.+?\$\/), \(m, c\) => c === w \? "" : m\)/)[1];
+  assert.ok(page.includes(`apart(t).replace(${named}, w => { const name = w !== self && !spec.has(w) && inlineTerm(w);`), "say()");
+  assert.ok(page.includes(`t.name.replace(${strip}, (m, c) => c === w ? "" : m)`), "term()");
+});
+
 test("a Hangul, kana or Han character is 2 wide however it is written, any other is 1, and a name or a path in backticks is none", () => {
   const ga = "\uac00"; // one Hangul syllable
   const titled = t => check(d => { d.title = t; }).out;
