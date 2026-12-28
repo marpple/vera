@@ -45,7 +45,7 @@ A hub costs a spec, a plan, a worker and worktree per PR, a review and a walkthr
 - **Say so and ask** when it is one PR within the size target (a fix, a small change, one outcome), or its parts cannot be separated into PRs that merge alone. Say in two sentences why a hub would only add waiting, and ask with AskUserQuestion: do the work directly in this session with the repo's normal PR workflow (recommended), or run a hub anyway. Start a hub only on that answer.
 - **Stage it** when your estimate is over 12 PRs: read [references/staging.md](references/staging.md), which cuts the project into stages, each run by its own hub in its own session, and start only the first. A hub whose `spec.md` starts with a `Project:` line is a stage already: this bullet does not apply to it. This bullet outranks the first.
 
-**While it runs.** A stage hub reads [references/staging.md](references/staging.md), "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub reads its "Stage review" before its plan changes.
+**While it runs.** When a line of `spec.md` changes, read [spec-change.md](references/spec-change.md). A stage hub reads staging.md, "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub reads its "Stage review" before its plan changes.
 
 ## Language
 
@@ -65,7 +65,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 |---|---|---|---|---|
 | Work plan | the developer approves it before any worker starts ([references/start.md](references/start.md), "The work plan") | the developer approves it before any worker starts ([references/start.md](references/start.md), "The work plan") | you start, and show it | you start, and show it |
 | Code before each commit | the developer approves each change before the worker commits it ([references/code-review.md](references/code-review.md)) | you do not show it: the worker commits, and the reviewer reads it | as Low | as Low |
-| Product decisions | the developer answers | the developer answers | the developer answers | you answer by your recommendation and record it |
+| Product decisions | the developer answers | the developer answers | the developer answers | you answer by your recommendation and record it; a confirmed line: spec-change.md |
 | Walkthrough | the developer approves it before the PR opens | the developer approves it before the PR opens | you send `APPROVED` once the review passes; the developer reads it with the merge approval | you send `APPROVED` once the review passes; linked in the final report |
 | PR opening | as Low | after the walkthrough approval | once the review passes | once the review passes |
 | Merge | the developer approves each | the developer approves each | the developer approves each | you merge when the preflight passes on green CI |
@@ -103,7 +103,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 |---|---|
 | `dashboard.html`, `sync.cjs`, `walkthrough.html`, `doc.html`, `walkcheck.cjs`, `diffhash.cjs`, `highlight.min.js` | copied from this skill's `templates/`, never edited |
 | `code-review/<item-id>/` | `scripts/codereview.cjs`, only at `very-low`: each change of that item it showed the developer before a commit, and what they decided ([references/code-review.md](references/code-review.md)) |
-| `spec.md` | you, once at the start, from this conversation; amended when the developer decides something, and when you learn something a later item needs (its notes for the plan, H lines) |
+| `spec.md` | you, once at the start, from this conversation; amended with your notes for the plan (H lines), the rest by spec-change.md |
 | `spec-review/` | `scripts/specreview.cjs`, only when Plannotator is installed: one round per look at `spec.md` in its page at [references/start.md](references/start.md) step 3 (`r<n>.json`, the developer's decision; `r<n>.log`; `open.json` while a page is open, with the `spec.md` it shows) |
 | `approvals/` | you and `scripts/approval.cjs`: each approval shown in Plannotator, and its decision ([references/approvals.md](references/approvals.md)) |
 | `ready.md`, then `taken.md` | the session that prepared the hub; renamed by the session that took it ([references/handover.md](references/handover.md)) |

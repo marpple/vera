@@ -961,7 +961,9 @@ test("every place that changes a running plan sends the hub to Stage review, wit
   assert.strictEqual(model[old + 1], `- A parked item that is taken up again is an added item: ${TO}.`);
   const begin = section("Starting a stage").split("\n"), one = begin.findIndex(l => l.startsWith("1. "));
   assert.strictEqual(begin[one + 1], '   Hold what step 1 put under open questions against this stage\'s row by "Stage review" before you plan.');
-  assert.ok(begin[one + 2].startsWith("2. "), begin[one + 2]);
+  // Step 1 has bullets of its own for what a changed line of the spec leaves in the project file (spec-change.md): they stand between the line and step 2.
+  const two = begin.findIndex(l => l.startsWith("2. "));
+  assert.ok(two > one + 1 && begin.slice(one + 2, two).every(l => l.startsWith("   - **")), begin[one + 2]);
   const marks = read("references/dashboard.md").split("**Cut off between 2 and 3.**")[1].split("\n## ")[0].split("\n").filter(l => l.startsWith("- "));
   assert.strictEqual(marks[marks.length - 1], `- **A \`STAGE-REVIEW\` decision is \`watching\`**: the review was cut off. Go on with ${TO}.`);
   // What the scripts print names the same place, for a hub that never read the new text.
@@ -974,8 +976,9 @@ test("the experiment is listed where the preview's experiments are, and changes 
   assert.match(fs.readFileSync(path.join(ROOT, "canary", "README.md"), "utf8"), /^`stage-review` /m);
   const patch = fs.readFileSync(path.join(ROOT, "tools", "canary", "stage-review.patch"), "utf8");
   const files = [...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map(m => m[1]);
-  assert.deepStrictEqual(files, ["SKILL.md", "references/cleanup.md", "references/dashboard.md", "references/splitting.md", "references/staging.md", "references/start.md", "references/worker-model.md",
+  assert.deepStrictEqual(files, ["SKILL.md", "references/cleanup.md", "references/dashboard.md", "references/spec-change.md", "references/splitting.md", "references/staging.md", "references/start.md", "references/worker-model.md",
     "scripts/stagecheck.cjs", "scripts/stageplan.cjs", "scripts/startcheck.cjs", "scripts/statecheck.cjs", "templates/state.js"].map(f => `skills/hub/${f}`));
+  // spec-change.md is in it for one line: it names the section that this experiment replaces, and repeats the promise of start.md that it takes back.
   // Not the worker protocol, and not sync.cjs or a page: no running worker is sent a new protocol for this, and no hub folder gets a new copy.
   for (const f of ["references/worker-spec.md", "references/walkthrough.md", "references/claude-app.md", "templates/sync.cjs", "templates/dashboard.html"]) assert.ok(!files.includes(`skills/hub/${f}`), f);
 });

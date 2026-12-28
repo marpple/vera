@@ -107,7 +107,7 @@ The developer answered and looks at the page: it must not ask them again while y
 | A merge approval | the item's `mergeApproved`: its `reviewedDiff`. The page then shows that the hub carries on |
 | An answer taken back | what the answer had set, undone: its `reply` and `mergeApproved` removed, its decision `open` again, a walkthrough's item back in `walk` with the `waiting`, `walkApproved`, and `walkDiff` it had before; the rebase that this `reply` holds, if any, in `pendingRebase` again, and then `base` its parent's branch. In the same edit what they want instead: a change is the answer of its own row, sent back, with no `hold`; a wait is the row below. Then set the page's decision aside with the `void` of [approvals.md](approvals.md) or [code-review.md](code-review.md) |
 | "Hold it", "wait until tomorrow" about an item, whether or not they had answered | the item's `hold`: their words. Only a wait sets it |
-| They lift a hold | `hold` removed. What they approve with the same words is an answer of its own row. A `pendingRebase` goes out as [merging.md](merging.md), "A held rebase", says |
+| They lift a hold | `hold` removed. A change of the spec that waited for the item's worker goes out first ([spec-change.md](spec-change.md), step 4). What they approve with the same words is an answer of its own row. A `pendingRebase` goes out as [merging.md](merging.md), "A held rebase", says |
 | A comment on a merge that asks for a change | item `pr`, phases 6, `mergeApproved` removed |
 | Park or drop | the item in the on-hold lane, `todo`, with its reason ([cleanup.md](cleanup.md), "Parking or dropping an item"); `waiting`, `mergeApproved`, and `hold` removed |
 | A `needs` row they did | the row removed |
@@ -131,6 +131,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
 - **`pendingRebase` is set, with no `reply` and no `askId`, on an item that is `active`, `pr`, or `ready`**: a hold or an ask kept it, or the item was `blocked`, and the command has not gone out. Send it now ([merging.md](merging.md), "A held rebase"), unless the log says that its worker is correcting what a `FIX-DOC`, an `UNCOMMIT:`, or a `CODE-CHANGES` named. A `blocked` item keeps it until it is unblocked.
 - **`askId` is set, with no `reply`**, and nothing of the item waits for the developer (no `waiting`, no open decision that names it, not in `walk`): an answer may be missing. Read the ask and your last log lines about the item, and answer it as they say.
 - **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits, or may wait, in GitHub's queue. Before any merge command, go on by "What GitHub says of a merge" below.
+- **The item's `ext` or a log line says that a changed line of the spec waits for its worker, and no later log line says that the worker heard it**: read [spec-change.md](spec-change.md), step 4, again and go on by the row the item is in.
 - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
 
 ## What GitHub says of a merge

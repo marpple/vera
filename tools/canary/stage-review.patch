@@ -1,13 +1,13 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index 44a8eec..5b57c52 100644
+index afd8989..a08ac90 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -43,7 +43,7 @@ A hub costs a spec, a plan, a worker and worktree per PR, a review and a walkthr
  - **Say so and ask** when it is one PR within the size target (a fix, a small change, one outcome), or its parts cannot be separated into PRs that merge alone. Say in two sentences why a hub would only add waiting, and ask with AskUserQuestion: do the work directly in this session with the repo's normal PR workflow (recommended), or run a hub anyway. Start a hub only on that answer.
  - **Stage it** when your estimate is over 12 PRs: read [references/staging.md](references/staging.md), which cuts the project into stages, each run by its own hub in its own session, and start only the first. A hub whose `spec.md` starts with a `Project:` line is a stage already: this bullet does not apply to it. This bullet outranks the first.
  
--**While it runs.** A stage hub reads [references/staging.md](references/staging.md), "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub that comes to hold more than 15 PR items that are not merged reads its "A plan that grew".
-+**While it runs.** A stage hub reads [references/staging.md](references/staging.md), "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub reads its "Stage review" before its plan changes.
+-**While it runs.** When a line of `spec.md` changes, read [spec-change.md](references/spec-change.md). A stage hub reads staging.md, "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub with more than 15 PR items that are not merged reads its "A plan that grew".
++**While it runs.** When a line of `spec.md` changes, read [spec-change.md](references/spec-change.md). A stage hub reads staging.md, "While a stage runs", when a decision is made that a later stage depends on, yours included. Any hub reads its "Stage review" before its plan changes.
  
  ## Language
  
@@ -41,7 +41,7 @@ index 44a8eec..5b57c52 100644
  **The waiting line.** A message that leaves the developer something new to do starts with one short line of its own, in the developer's language: "Waiting for you: <what they must do>", such as "Waiting for you: N1 walkthrough approval". This holds for every checkpoint above that waits for them, at every level, and for a permission prompt or a stop-list hit you tell them about. Orca shows a notification when your turn ends, with the start of your last message as its text: this line makes a wait read as one. A question you ask with a question tool needs no such line: the notification then shows the question. `sync.cjs` shows no notification of its own, except when you do not answer: the one the developer sees comes from the app you run in.
  
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
-index 9a58f2f..e094057 100644
+index 41428eb..6685c9c 100644
 --- a/skills/hub/references/cleanup.md
 +++ b/skills/hub/references/cleanup.md
 @@ -27,6 +27,8 @@ First `state.js` ([dashboard.md](dashboard.md), "When an answer arrives"), so th
@@ -54,16 +54,28 @@ index 9a58f2f..e094057 100644
  
  When the last item merged, or when the developer closes the hub early (park or drop each open item first, as above), do the steps below. They read `<hub>/archive.js` together with `state.js` when the file exists: it holds the done worker rows of merged items, the merged items' fields (`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`), and the answered decisions about them that `archive.cjs` moved.
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index 6da932d..95cd6e1 100644
+index 200284b..7ce2a21 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -131,6 +131,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
- - **`askId` is set, with no `reply`**, and nothing of the item waits for the developer (no `waiting`, no open decision that names it, not in `walk`): an answer may be missing. Read the ask and your last log lines about the item, and answer it as they say.
+@@ -133,6 +133,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
  - **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits, or may wait, in GitHub's queue. Before any merge command, go on by "What GitHub says of a merge" below.
+ - **The item's `ext` or a log line says that a changed line of the spec waits for its worker, and no later log line says that the worker heard it**: read [spec-change.md](spec-change.md), step 4, again and go on by the row the item is in.
  - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
 +- **A `STAGE-REVIEW` decision is `watching`**: the review was cut off. Go on with [staging.md](staging.md), "Stage review".
  
  ## What GitHub says of a merge
+ 
+diff --git a/skills/hub/references/spec-change.md b/skills/hub/references/spec-change.md
+index 3761b68..d354c01 100644
+--- a/skills/hub/references/spec-change.md
++++ b/skills/hub/references/spec-change.md
+@@ -1,6 +1,6 @@
+ # When a spec line changes
+ 
+-Read this when a line of `spec.md` changes, is added, or no longer holds after the plan is written: the developer decides something else, an answer changes more than its own question, or a worker or a reviewer shows that a line cannot hold. A change to the plan alone, with every line as it was (an item added, split, or cut), is not this file's: it is yours, needs no approval, and you say it in your next message ([start.md](start.md), "The work plan"). An item that moves to another stage is [staging.md](staging.md)'s, "A plan that grew".
++Read this when a line of `spec.md` changes, is added, or no longer holds after the plan is written: the developer decides something else, an answer changes more than its own question, or a worker or a reviewer shows that a line cannot hold. A change to the plan alone, with every line as it was (an item added, split, or cut), is not this file's: it is yours, needs no approval, and [staging.md](staging.md), "Stage review", says what to check first and how the developer learns of it ([start.md](start.md), "The work plan"). An item that moves to another stage is [staging.md](staging.md)'s, "Stage review".
+ 
+ Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
  
 diff --git a/skills/hub/references/splitting.md b/skills/hub/references/splitting.md
 index 18627dc..2eb14e9 100644
@@ -78,7 +90,7 @@ index 18627dc..2eb14e9 100644
  ## Example
  
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index bc1c418..d372da1 100644
+index 3c3c221..cc6e823 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
 @@ -1,6 +1,6 @@
@@ -118,7 +130,7 @@ index bc1c418..d372da1 100644
  - **Anything else**, a question or silence: not a confirmation. Answer it, end with the choices again, and write nothing.
  - **After a compaction**, act on an answer only while you still hold the message you showed, word for word, and the developer's own answer. Otherwise show the whole message again and wait: a confirmation that only your summary holds is not one.
  
-@@ -72,6 +77,13 @@ Only the session that discussed the project can see that discussion, so one file
+@@ -72,20 +77,30 @@ Only the session that discussed the project can see that discussion, so one file
  - `## Spec`: the same sections and IDs as `spec.md` ([start.md](start.md), step 2). Each open question names the stages it affects.
  - `## Stages`: a table with the columns `#`, Outcome, Needs (the stages it follows, and what it waits for outside), PRs (the ids and titles you showed, and the estimate), Criteria (the C lines it finishes), Deploy waits and non-PR steps, and Hub folder (`<project-slug>-s<n>-<stage-slug>`: the stage's hub folder is `<root>/_hub/` followed by that name).
  - `## Carried forward`: one subheading per stage, for what later stages must know: decisions, spec changes, work moved on.
@@ -132,7 +144,10 @@ index bc1c418..d372da1 100644
  
  A stage's state is not written in the table, because a hub from an older version of this skill may close a stage without updating the file. Read it from the hub folder, except that a stage whose subheading in "Carried forward" says it was dropped is dropped, whatever its folder shows. Otherwise: no folder means not started; a folder whose `state.js` does not say `closed: true` means running; `closed: true` means closed. A folder with no `state.js` is a start that was cut short: the stage counts as not started, and it starts in that folder: its files say from where ([handover.md](handover.md), "A handover that was cut short"). When you read a project file with `Status: open` whose stages are all closed or dropped, set `Status: closed`.
  
-@@ -79,11 +91,14 @@ A stage's state is not written in the table, because a hub from an older version
+-**When the table changes.** The developer may change the cut while the project runs, and "A plan that grew" changes it too. A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state.js` and the first line of its `spec.md` name them. A row without a folder keeps its number as well, and a new row takes the highest number plus one: its `Needs` says which stages it follows, so the numbers need not follow the order the stages run in. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "A plan that grew" does when the count changed, and run the checks of "Cutting the stages" over the rows that changed.
++**When the table changes.** The developer may change the cut while the project runs, and "Stage review" changes it too. A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state.js` and the first line of its `spec.md` name them. A row without a folder keeps its number as well, and a new row takes the highest number plus one: its `Needs` says which stages it follows, so the numbers need not follow the order the stages run in. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "Moving the items" does when a row was added, and run the checks of "Cutting the stages" over the rows that changed.
+ 
+ ## Starting a stage
  
  A stage can start when every stage it needs is closed and its hub folder does not exist yet or holds no `state.js`, and no other stage of the project is running (unless the developer asks to run both). Stage 1 starts in the session that cut the project, once the developer confirms the stages: that session prepares it and hands it over ([handover.md](handover.md)). If that session ends before stage 1's folder exists, stage 1 starts like a later stage. Start every later stage only in a new session the developer opens ([Closing a stage](#closing-a-stage)).
  
@@ -144,12 +159,12 @@ index bc1c418..d372da1 100644
  
  1. When the stage's folder already holds a `spec.md`, do not write it again: it holds answers the project file lacks. Go on by [handover.md](handover.md), "A handover that was cut short", instead. Otherwise write its `spec.md` from the project file's lines for this stage, the previous stages' entries under "Carried forward", and the follow-ups in the latest closed stage's `report.md` when it exists (a hub of an older version wrote none). Put those follow-ups, and every item of that stage that did not merge, under open questions, for the developer to decide whether this stage takes them. Lines that carry no stage (goal G, who W, decided policies P, not in this feature N, constraints K) are copied whole; flows F, completion criteria C, test scenarios T, and open questions Q go by the stage's row. Notes for the plan H go by the stage's row too, and are copied whole when they name no stage; standing choices S are copied for stage 1 only: the developer gave those with the stages, and step 4 asks about them again for a later stage. The first line is `Project: <project-slug>.project.md · stage <n> of <total>`: the file's name only, so a documentation PR never holds a path on this computer.
 +   Hold what step 1 put under open questions against this stage's row by "Stage review" before you plan.
+    - **An entry that changed a line.** A hub writes a changed line into `## Spec` itself ("While a stage runs"). Where an entry under "Carried forward" says that a line changed and `## Spec` still holds the old one (a hub of an older version of this skill wrote the entry alone), the entry holds: edit the line in `## Spec` first, under the same ID.
+    - **Every criterion has a place.** Before you write the open questions, hold each completion criterion of `## Spec` against the file. It has a place when the row of a closed stage lists it and no entry of that stage names it as not met, when the row of a stage that has neither closed nor been dropped lists it, this one included, or when its line says that it is dropped. A criterion with no place goes under open questions, whichever stage left it and not only the latest: the developer says whether this stage takes it, a later one does, or it is dropped. Write their answer into the row that takes it, or into the line, and under this stage's subheading. Do the same for an item of an earlier stage that did not merge and that they do not take now: it goes into a later stage's row, or it is dropped in their words.
  2. Ask the developer, at every autonomy level, to confirm that each deploy wait in the rows of the stages this one needs, and each wait in this stage's Needs, is done, and record each wait they confirm under the stage's subheading in "Carried forward". An item that needs a wait they do not confirm stays `todo` with an `ext` naming the wait, and starts only once they confirm it. A contract-cleanup step ([splitting.md](splitting.md), "Where to cut", step 6) whose deploy they confirm now may go into this stage.
- 3. For the two settings questions of step 4 ([start.md](start.md), "The settings questions"), read the latest closed stage's `protocol.md`, and take `autonomy` and `workerCap` from its `state.js` with this command, never by reading the file: a closed stage's `state.js` holds every item of that stage, and the two values are all this step needs. `node -e 'const c={window:{}};require("vm").runInNewContext(require("fs").readFileSync(process.argv[1],"utf8"),c);const s=c.window.HUB_STATE||{};console.log(JSON.stringify({autonomy:s.autonomy,workerCap:s.workerCap}))' <that stage's folder>/state.js`. An `autonomy` it does not print, or one other than `very-low`, `low`, `medium`, and `high`, is `low`. In the level question, recommend that `autonomy` in place of `low` and put its option first; a skipped answer is still `low`. The other defaults start from that stage's values. That `workerCap` is not a setting to ask about: it is this stage's ceiling on workers ([splitting.md](splitting.md), "How many workers at once"), so write it as an S line in `spec.md`, and step 5 writes it into `state.js` in place of a number worked out from the machine. Set `lang` by [SKILL.md](../SKILL.md), "Language". Stage 1 has no closed stage before it and asks as a new hub does.
- 4. Go on with [SKILL.md](../SKILL.md), "Start or resume", as a new hub does from the preflight in step 1 and on through steps 2-6 in [start.md](start.md), with these changes: in step 2 read the repo, but keep the `spec.md` from step 1 above; in step 3 ask the spec-summary question for this stage's lines and its open questions (for stage 1, skip the spec-summary question and each question that an S line answers, the one about where approvals are shown for one: the developer answered them with the stages), with the settings questions as step 3 above fills them; in step 4 plan only this stage's items; in step 5 add `project` (the project's name, as the dashboard shows it), `stage` (this stage's number), and `stages` (the number of stages, both integers) to `state.js`. When the repo keeps product specs ([splitting.md](splitting.md), "Where to cut", step 0), stage 1's documentation PR records the whole project spec, and each later stage's documentation PR updates that document.
-@@ -92,18 +107,162 @@ Do not apply the bullets of "Is a hub worth it here?" ([SKILL.md](../SKILL.md)):
+@@ -98,20 +113,164 @@ A decision that affects a later stage goes into the project file's "Carried forw
  
- A decision that affects a later stage goes into the project file's "Carried forward" as soon as it is made, together with `spec.md`. To tell what a later stage depends on, read the later stages' rows in the project file. A session may end at any point, and the next stage's hub reads only the file.
+ A line of the spec that changes ([spec-change.md](spec-change.md)) changes in the project file too: edit it in `## Spec`, in place and under its ID, whichever stage it belongs to, because the next stage copies its lines from there. Edit that line alone, never the file as a whole: another stage's hub may be writing it. The entry under "Carried forward" still says which line changed and what it said before, so that a hub of an older version of this skill, which reads the entries, finds the change as well. A criterion that is new goes into the Criteria of the stage that finishes it, this one or a later one.
  
 -## A plan that grew
 +## Stage review
@@ -312,6 +327,8 @@ index bc1c418..d372da1 100644
 +
 +Then run `node <this skill's folder>/scripts/stagecheck.cjs <project file> --close <n>` with this stage's number, and set `closed: true` only after its `ok:`, whose `next:` part names the stages that can start then: on a `problem:`, fix the project file and run it again.
 +
+ **The last stage to close.** When every other stage is closed or dropped, hold each completion criterion of `## Spec` against the file once more, as step 1 of "Starting a stage" does, with this stage counted as closed. The final report names, before its follow-ups, each criterion that no stage met and whose line does not say that it is dropped, with the stage that left it. `Status: closed` says that the stages ended, not that every criterion is met.
+ 
  When the developer drops a stage, first write "Dropped: <reason>" under its subheading in "Carried forward", then close its hub early as [cleanup.md](cleanup.md) says if it has one. A stage that needs a dropped stage cannot start until the developer changes the table. When they drop the project, set `Status: dropped`; a dropped project starts no stage.
 +
 +Dropping a stage also takes its number out of `Order:`, in the edit that writes "Dropped:".
