@@ -505,11 +505,16 @@ test("a sync that starts again goes on from the file of its own source, and repl
   await Promise.all([goesOn(), replaces("ko", { ...before, ko: {} }, "geeknews"), replaces("en", GEEK, "hn")]);
 });
 
+// The sync without the talk under a decision's ticket (card-talk), the one place where it starts a model: at the developer's
+// own question, never for the reading list. That part names a system prompt, and keeps the variable that says where the
+// developer is logged in. canary-card-talk.test.cjs holds what it may start.
+const noTalk = src => { const cut = src.replace(/\n\/\/ ---- The talk under a decision's ticket -+\n[\s\S]*?\nfunction serve\(\) \{/, "\nfunction serve() {"); assert.notStrictEqual(cut, src, "the talk's part of the sync"); return cut; };
+
 test("no page makes the sync call a model, and VERA_READING=0 asks nobody", async t => {
   const quiet = async lang => { const h = await hub(t, { lang }); await h.ask(); await until("the stories", () => h.news()); await h.cycles(); assert.strictEqual(h.note("calls"), ""); };
   const off = async () => { const h = await hub(t, { env: { VERA_READING: "0" } }); assert.strictEqual(h.live().reading, undefined); assert.strictEqual(await h.ask(), 409); assert.strictEqual(await h.ask({ token: h.live().walk.token, read: "1" }), 409); await h.cycles(); assert.deepStrictEqual([h.srv.hits, h.news(), fs.existsSync(h.cache)], [[], null, false]); };
   await Promise.all([quiet("ko"), quiet("en"), off()]);
-  assert.doesNotMatch(file(CANARY, "sync.cjs"), /VERA_READING_TRANSLATE|--system-prompt/);
+  assert.doesNotMatch(noTalk(file(CANARY, "sync.cjs")), /VERA_READING_TRANSLATE|--system-prompt/);
 });
 
 test("a request that fails, or an answer without a story, leaves the sync at work and is not asked again at once", async t => {
@@ -690,7 +695,7 @@ test("the cache folder is the user's own, by the system's rule, and the preview'
   // The lists have a folder of their form's version: a sync of the version before, which knows no empty list, reads and writes its own.
   assert.match(src, /const sharedDir = \(\) => path\.join\(cacheDir\(\), "reading-2"\);/);
   assert.match(src, /const seenDir = from => path\.join\(cacheDir\(\), "reading-1", "read", from\);/, "the marks keep the folder they had: what was read stays read");
-  assert.doesNotMatch(src, /CLAUDE_CONFIG_DIR|CODEX_HOME/, "a client's own folder is not one place for a user");
+  assert.doesNotMatch(noTalk(src), /CLAUDE_CONFIG_DIR|CODEX_HOME/, "a client's own folder is not one place for a user");
   const stable = file(STABLE, "sync.cjs");
   assert.match(stable, /return path\.join\(top, "vera-cache"\);/);
   assert.doesNotMatch(stable, /vera-canary/, "Stable's sync names no other channel's folder: the packager writes the preview's");
