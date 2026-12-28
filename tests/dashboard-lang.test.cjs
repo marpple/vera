@@ -156,9 +156,10 @@ test("N2 the ko and en tables have the same keys", async () => {
   }
 });
 
-// A part of the page may keep its words in a table of its own ({ ko, en }), or add them to L10N.ko.
+// A part of the page may keep its words in a table of its own ({ ko, en }), or add them to L10N.ko: a string, a table of
+// strings, or a function that puts a number or a name into its words (todo-bulk, card-talk), which holds no semicolon.
 test("C5 the page script has no Korean literal outside the ko tables", () => {
-  const src = scriptOf(current()), tables = /\bko: \{[\s\S]*?\ben: \{|Object\.assign\(L10N\.ko, \{[\s\S]*?\n\}\);|L10N\.ko\.\w+ = (?:"[^"]*"|\{[^}]*\});/g;
+  const src = scriptOf(current()), tables = /\bko: \{[\s\S]*?\ben: \{|Object\.assign\(L10N\.ko, \{[\s\S]*?\n\}\);|L10N\.ko\.\w+ = (?:"[^"]*"|\{[^}]*\}|(?:\w+|\([\w, ]*\)) => [^;]*);/g;
   assert.ok(src.match(tables).some(x => x.includes("docTitle")), "ko table precedes en table");
   const rest = src.replace(tables, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/ .*$/gm, "");
   const hit = rest.match(new RegExp(`.{0,40}${HANGUL.source}.{0,40}`));

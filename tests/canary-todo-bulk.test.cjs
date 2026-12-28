@@ -1,5 +1,5 @@
 "use strict";
-// todo-bulk, an experiment of the preview: one press chooses the hub's suggestion on every decision that has one and sends nothing;
+// todo-bulk, a part of Stable and of the preview: one press chooses the hub's suggestion on every decision that has one and sends nothing;
 // the band over the to-do list then lists what would go, and a second press sends them, one POST /answer for each.
 // The dashboard's own script runs here in a stand-in window; the look was checked in a browser in both locales.
 const test = require("node:test");
@@ -103,9 +103,12 @@ test("Cancel takes back what the press chose and keeps a row they chose themselv
   assert.deepEqual(rows(p.bk.innerHTML).map(r => [r.id, r.answer, r.own]), [["Q1", "Q1 second", true], ["Q2", "Q2 first", false], ["Q3", "Q3 first", false]]);
 });
 
-test("a page whose sync takes no answers has no band, and Stable's page has none of it", async () => {
-  assert.ok(!STABLE.includes('data-bk="apply"') && !STABLE.includes("bulkHtml"));
-  assert.ok(require(path.join(ROOT, "tools/canary/profile.json")).features.includes("todo-bulk"));
-  assert.match(read("canary", "README.md"), /^`todo-bulk` /m);
-  assert.deepEqual(read("tools/canary/todo-bulk.patch").match(/^\+\+\+ b\/.*$/gm), ["+++ b/skills/hub/templates/dashboard.html"]);
+test("Stable's page has the same band: a press chooses, the list says what would go, and Send sends each", async () => {
+  const [mine, theirs] = [await open(), await open({}, { html: STABLE })];
+  for (const p of [mine, theirs]) p.press("apply");
+  assert.equal(theirs.bk.innerHTML, mine.bk.innerHTML, "the list of what would go");
+  assert.deepEqual(theirs.posts, [], "the press sends nothing");
+  theirs.press("send");
+  await theirs.wait();
+  assert.deepEqual(theirs.posts.map(a => [a.ref, a.option]), [["Q1", "Q1 first"], ["Q2", "Q2 first"], ["Q3", "Q3 first"]]);
 });

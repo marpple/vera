@@ -1,7 +1,7 @@
 "use strict";
-// doc-page, an experiment of the preview: a link to a Markdown file of the hub folder (the task spec of a card, spec.md,
+// doc-page, a part of Stable and of the preview: a link to a Markdown file of the hub folder (the task spec of a card, spec.md,
 // protocol.md, a file in `refs`) opens doc.html?f=<path>, which draws the file in the pages' design. A file:// page cannot
-// read a .md file, so the preview's sync.cjs copies each of them to md/<path>.js. The sync runs here over a hub folder with
+// read a .md file, so sync.cjs copies each of them to md/<path>.js. The sync runs here over a hub folder with
 // an `orca` and a `gh` that only answer, and the page's own script in a stand-in window over the copies the test gives it.
 // How the page looks (the ticket, the strips, a narrow window) is checked in a real browser.
 const test = require("node:test");
@@ -269,17 +269,16 @@ test("the dashboard's links to a Markdown file of the hub open the page", () => 
   assert.ok(DASH.includes("refLink(`specs/${i.id}.md`, T.specLink)") && DASH.includes('refLink("spec.md", T.specDoc), refLink("protocol.md", T.protocolDoc)'));
 });
 
-test("the preview copies the page with its other templates and says what the sync writes; Stable has neither", () => {
-  const lists = ["SKILL.md", "references/start.md", "references/upgrade.md"].flatMap(f => [...read(CANARY, f).matchAll(/(?:\| |[Cc]opy )((?:`[^`]+`(?:, and |, | and )?){2,}) (?:\| copied )?from (?:this skill's )?`templates\/`|^\| ((?:`[^`]+`(?:, )?){2,}) \| copied from this skill's `templates\/`/gm)].map(m => (m[1] || m[2]).match(/`([^`]+)`/g).map(n => n.slice(1, -1))));
+for (const [channel, HUB] of [["the preview", CANARY], ["Stable", STABLE]]) test(`${channel} copies the page with its other templates and says what the sync writes`, () => {
+  const lists = ["SKILL.md", "references/start.md", "references/upgrade.md"].flatMap(f => [...read(HUB, f).matchAll(/(?:\| |[Cc]opy )((?:`[^`]+`(?:, and |, | and )?){2,}) (?:\| copied )?from (?:this skill's )?`templates\/`|^\| ((?:`[^`]+`(?:, )?){2,}) \| copied from this skill's `templates\/`/gm)].map(m => (m[1] || m[2]).match(/`([^`]+)`/g).map(n => n.slice(1, -1))));
   assert.equal(lists.length, 4, "the hub folder table, the resume, building the folder and the upgrade");
-  const templates = fs.readdirSync(path.join(CANARY, "templates")).filter(n => !n.startsWith(".")).sort();
+  const templates = fs.readdirSync(path.join(HUB, "templates")).filter(n => !n.startsWith(".")).sort();
   assert.ok(templates.includes("doc.html"));
   for (const names of lists) assert.deepEqual(names.filter(n => n !== "state.js").sort(), templates.filter(n => n !== "state.js"), `a copy list names every template: ${names.join(", ")}`);
-  assert.match(read(CANARY, "SKILL.md"), /^\| `md\/<path>\.js` \| `sync\.cjs`: a copy of each Markdown file the pages link, which `doc\.html\?f=<path>` draws; never edited by you \|$/m);
-  assert.match(read(CANARY, "references/dashboard.md"), /^- \*\*A document's page\*\*: a link to a Markdown file of the hub folder .* opens `doc\.html\?f=<path>`/m);
-  assert.ok(!fs.existsSync(path.join(STABLE, "templates/doc.html")), "Stable has no such page");
-  for (const f of ["SKILL.md", "references/start.md", "references/upgrade.md", "references/dashboard.md", "templates/dashboard.html", "templates/sync.cjs"]) assert.ok(!/doc\.html|copyDocs|HUB_DOC/.test(read(STABLE, f)), `Stable's ${f} names neither the page nor the copies`);
-  assert.ok(read(STABLE, "templates/dashboard.html").includes('const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}"'), "Stable's dashboard links the file itself");
+  assert.match(read(HUB, "SKILL.md"), /^\| `md\/<path>\.js` \| `sync\.cjs`: a copy of each Markdown file the pages link, which `doc\.html\?f=<path>` draws; never edited by you \|$/m);
+  assert.match(read(HUB, "references/dashboard.md"), /^- \*\*A document's page\*\*: a link to a Markdown file of the hub folder .* opens `doc\.html\?f=<path>`/m);
+  // The page is one text for both channels: the packager adds the preview's strip under the body tag, and nothing else.
+  assert.equal(read(CANARY, "templates/doc.html").replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), read(STABLE, "templates/doc.html"));
 });
 
 test("the page holds the other pages' palette, type and room, and carries the channel's mark", () => {

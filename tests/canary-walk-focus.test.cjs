@@ -1,9 +1,9 @@
 "use strict";
-// walk-focus, an experiment of the preview: the walkthrough page puts what the developer has to judge before what is proven.
+// walk-focus, a part of Stable and of the preview: the walkthrough page puts what the developer has to judge before what is proven.
 // The first section opens with the areas of risk and names what its rows count, a review note that did not block is "set aside"
 // and one about the walkthrough's own text is told apart, a long list of proofs and each design decision fold to one line, the
 // files no chapter explains stand behind one line, an edge case of the flow is a side branch of one line, and the approval's
-// dialog says what was not read. Stable's page has none of it.
+// dialog says what was not read. The cases read the preview's page, and Stable's is the same but for the channel's strip.
 // The page's own script runs here in a stand-in window, as in walkthrough.test.cjs. How the page looks is for a browser to show.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -49,7 +49,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
   };
   let focused = null, gate = null, slow = null;
   const part = () => { const p = { textContent: null, hidden: false, value: "", attrs: {}, classList: { add() {}, remove() {} }, setAttribute: (k, v) => { p.attrs[k] = v; }, focus() { focused = p; }, reportValidity() {}, requestSubmit: () => p.onsubmit({ preventDefault() {} }) }; return p; };
-  // modal: how the page opened the box, with showModal (Stable's dialog) or with show (the sheet, which leaves the page in reach).
+  // modal: how the page opened the box, with showModal (a dialog over the page) or with show (the sheet, which leaves the page in reach).
   const box = () => { let html = "", parts = {}; const b = { open: false, className: "", classList: { add() {}, remove() {} }, append() {}, after() {}, contains: () => false, querySelectorAll: () => [], scrollIntoView() {},
     querySelector: q => has(html, q) ? parts[q] ||= part() : null, attrs: {}, setAttribute: (k, v) => { b.attrs[k] = v; }, showModal() { b.open = b.modal = true; }, show() { b.open = true; b.modal = false; }, close() { const was = b.open; b.open = false; if (was) b.onclose?.(); } };
     Object.defineProperty(b, "innerHTML", { get: () => html, set: v => { html = v; parts = {}; } }); return b; };
@@ -263,7 +263,7 @@ test("each design decision is one line that opens to its reason, to what was not
 test("the guide's code has one column of line numbers, and the whole diff of a file keeps its two", async () => {
   const page = await open(walk());
   assert.ok(sectionOf(page.html, 4).includes('<div class="cd ex">'), "the open chapter's lines, of which one replaces another");
-  assert.ok(!STABLE.includes(" ex\""), "Stable draws them with both columns");
+  assert.ok(sectionOf((await open(walk(), { page: STABLE })).html, 4).includes('<div class="cd ex">'), "Stable draws them the same");
   await page.press({ f: "app.js" });
   assert.match(page.section(4), /<div class="cd">/, "the file's own diff");
   assert.match(rule(".cd.ex .r"), /grid-template-columns: 42px 16px minmax\(0, 1fr\)/);
@@ -345,7 +345,7 @@ test("more than three files that no chapter explains stand behind one line, whic
   }
 });
 
-test("an edge case in the lanes is the card Stable draws, shown as one line beside the path until it is chosen", async () => {
+test("an edge case in the lanes is one card in both channels, shown as one line beside the path until it is chosen", async () => {
   const data = walk(d => { d.edges = [{ name: "No number", step: 1, steps: [{ title: "It answers zero", file: "app.js", line: 2 }] }]; });
   const flow = sectionOf((await open(data)).html, 3);
   assert.equal(flow, sectionOf((await open(data, { page: STABLE })).html, 3), "the same card: a click on it still leads to its lines");
@@ -361,17 +361,17 @@ test("an edge case in the lanes is the card Stable draws, shown as one line besi
   assert.ok(!/\.ifs[^{]*\.ifc[^{]*\{[^}]*max-height/.test(CSS), "a card outside the lanes keeps its box and its steps");
 });
 
-const SKIPPED = { en: { read: "You have read 1 of 2 chapters.", none: "You have read none of the 2 chapters.", first: '"Look first" holds 2 to check.' }, ko: { read: "해설 2장 중 1장을 읽었습니다.", none: "해설 2장을 아직 읽지 않았습니다.", first: "‘먼저 볼 것’에 확인할 것이 2건 있습니다." } };
-for (const lang of ["en", "ko"]) test(`${lang}: the approval's ticket says what was not read and what is still to check, each a way to its section, and sends what Stable sends`, async () => {
+const SKIPPED = { en: { read: "You have read 1 of 2 chapters.", none: "You have read none of the 2 chapters.", first: '"Look first" holds 2 to check.', sent: "Approve this round. The hub has the PR opened at once. The merge is asked separately." }, ko: { read: "해설 2장 중 1장을 읽었습니다.", none: "해설 2장을 아직 읽지 않았습니다.", first: "‘먼저 볼 것’에 확인할 것이 2건 있습니다.", sent: "이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다." } };
+for (const lang of ["en", "ko"]) test(`${lang}: the approval's ticket says what was not read and what is still to check, each a way to its section, and sends the approval alone`, async () => {
   const S = SKIPPED[lang], open2 = d => { d.unverified = ["Load with many users", "A full disk"]; }, line = (...says) => `<p class="skipped">${says.map(([to, s]) => `<a href="#s${to}">${s}</a>`).join(" ")}</p>`;
   const page = await open(walk(open2), { lang, chapters: [0] }), form = await page.ask("proceed");
   assert.ok(form.includes(`</ol>${line([4, S.read], [1, S.first])}<div role="alert">`), "under what the approval sets off, before the buttons: the guide, then the first section");
   await page.send();
   const stable = await open(walk(open2), { lang, page: STABLE, chapters: [0] });
-  assert.ok(!(await stable.ask("proceed")).includes("skipped"));
+  assert.ok((await stable.ask("proceed")).includes(line([4, S.read], [1, S.first])), "Stable's ticket says the same");
   await stable.send();
-  assert.equal(page.sent.length, 1);
-  assert.deepEqual(page.sent, stable.sent, "the line holds nothing back and adds nothing to the answer");
+  assert.deepEqual(page.sent, [{ ...WHOLE, action: "proceed", text: S.sent }], "the line holds nothing back and adds nothing to the answer");
+  assert.deepEqual(stable.sent, page.sent);
   assert.ok((await (await open(walk(open2), { lang, chapters: [0, 1] })).ask("proceed")).includes(line([1, S.first])), "every chapter read");
   assert.ok((await (await open(walk(), { lang, chapters: [0] })).ask("proceed")).includes(line([4, S.read])), "nothing to check");
   assert.ok((await (await open(walk(), { lang })).ask("proceed")).includes(line([4, S.none])), "no chapter read");
@@ -390,8 +390,8 @@ test("an entry of the walkthrough that the page cannot read costs the ticket its
     await page.send();
     await stable.ask("proceed");
     await stable.send();
-    assert.equal(page.sent.length, 1, "the approval goes out");
-    assert.deepEqual(page.sent, stable.sent);
+    assert.deepEqual(page.sent, [{ ...WHOLE, action: "proceed", text: SKIPPED.en.sent }], "the approval goes out");
+    assert.deepEqual(stable.sent, page.sent);
   }
 });
 
@@ -420,7 +420,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: the answers stand in a bar of th
   assert.deepEqual(buttons(bar), [["ask", S.ask], ["change", S.change], ["proceed", S.proceed]]);
   assert.ok(!/<button data-review="\w+">/.test(page.html), "the page's own ticket holds no second set of them");
   assert.ok(!(await open(walk(), { lang, chapters: [0] })).dock.innerHTML.includes('href="#s1"'), "nothing to check, nothing counted");
-  // What may be answered is what the level and the sync allow, as on Stable's page.
+  // What may be answered is what the level and the sync allow.
   assert.deepEqual(buttons((await open(walk(open2), { lang, level: "medium" })).dock.innerHTML).map(b => b[0]), ["ask", "change", "proceed"]);
   assert.deepEqual(buttons((await open(walk(open2), { lang, level: "high" })).dock.innerHTML).map(b => b[0]), ["proceed"]);
   assert.deepEqual(buttons((await open(walk(open2), { lang, ready: false })).dock.innerHTML).map(b => b[0]), ["ask", "change"]);
@@ -444,7 +444,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: what waits for the hub is one co
   assert.equal(page.dock.querySelector(".mail").open, true);
 });
 
-for (const lang of ["en", "ko"]) test(`${lang}: a question or a request is written in a sheet that leaves the page in reach, two tabs over one field, and sends what Stable sends`, async () => {
+for (const lang of ["en", "ko"]) test(`${lang}: a question or a request is written in a sheet that leaves the page in reach, two tabs over one field, and sends the words with their place alone`, async () => {
   const S = SHEET[lang], page = await open(walk(), { lang }), form = await page.ask("ask");
   assert.equal(page.composer.modal, false, "the page behind the sheet scrolls and takes clicks");
   assert.equal(page.dock.inert, true, "the bar under the sheet takes none");
@@ -470,9 +470,10 @@ for (const lang of ["en", "ko"]) test(`${lang}: a question or a request is writt
   assert.deepEqual([page.composer.open, page.dock.inert], [false, false], "the sheet is gone, and the bar takes keys again");
   const stable = await open(walk(), { lang, page: STABLE });
   await stable.ask("change");
-  assert.equal(stable.composer.modal, true);
-  await stable.send("Why two?");
-  assert.deepEqual(page.sent, stable.sent, "no field more and none less");
+  assert.equal(stable.composer.modal, false, "Stable's page opens the same sheet");
+  stable.type("Why two?");
+  await stable.send();
+  assert.deepEqual(stable.sent, page.sent, "no field more and none less");
 });
 
 test("the words of a form that was closed come back with the form of the same place, until they are sent", async () => {
@@ -695,11 +696,8 @@ test("the bar is fixed at the foot of the window under the sheet, and the page a
   assert.ok(CSS.split("\n").some(l => l.startsWith("@media (prefers-reduced-motion: no-preference)")));
 });
 
-test("the experiment is the preview's alone: one patch of the walkthrough page, which the profile names", () => {
-  const patch = read("tools/canary/walk-focus.patch");
-  assert.deepEqual([...patch.matchAll(/^diff --git a\/(\S+)/gm)].map(m => m[1]), ["skills/hub/templates/walkthrough.html"]);
-  assert.ok(JSON.parse(read("tools/canary/profile.json")).features.includes("walk-focus"));
-  for (const part of ["walk-focus", "docNoteH", 'class="skipped"', 'class="areas"', 'class="pfs', "data-hold", 'id="risks"', 'class="fx"', "fixDraft", "(hover: none)", 'class="strip"', 'class="kinds"', 'class="tk"', "composer.show()", "--dock"]) assert.ok(PAGE.includes(part) && !STABLE.includes(part), part);
-  assert.ok(STABLE.includes("composer.showModal()") && !PAGE.includes("showModal"), "Stable keeps its dialog");
-  assert.ok(read("canary/README.md").includes("`walk-focus`"), "the preview's guide says what it tries");
+test("Stable's page is the preview's but for the channel's strip, and neither opens a dialog over the page", () => {
+  assert.equal(PAGE.replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), STABLE);
+  for (const part of ["docNoteH", 'class="skipped"', 'class="areas"', 'class="pfs', "data-hold", 'id="risks"', 'class="fx"', "fixDraft", "(hover: none)", 'class="strip"', 'class="kinds"', 'class="tk"', "composer.show()", "--dock"]) assert.ok(STABLE.includes(part), part);
+  assert.ok(!STABLE.includes("showModal"), "the sheet leaves the page in reach");
 });

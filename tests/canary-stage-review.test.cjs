@@ -1,12 +1,12 @@
 "use strict";
-// The Canary experiment stage-review. A hub counts the PR items that passed through it and the ones it plans, and holds both
-// against planLimit in state.js. The preview's startcheck.cjs holds the start that would take one PR more through the hub than
+// stage-review, a part of Stable and of the preview. A hub counts the PR items that passed through it and the ones it plans, and holds both
+// against planLimit in state.js. startcheck.cjs holds the start that would take one PR more through the hub than
 // that limit, and every item a CUT-<k> decision moves to another stage; its statecheck.cjs refuses a limit that moved without
 // its record, a record that changed once it was answered, a count that dropped, and an item that left for another stage
 // before the project file held it (--moved). A hub
 // from an older version, with no planLimit, is never held, and for a state.js without planLimit and without a CUT-<k> both
-// scripts print what the Stable ones print. The preview's staging.md holds the rule, "Stage review", and every place that
-// changes a running plan sends the hub there. Stable keeps "A plan that grew".
+// scripts print what they printed before the limit. staging.md holds the rule, "Stage review", and every place that
+// changes a running plan sends the hub there. Both channels run the same scripts and hold the same rule.
 // The case behind it: stage 2 of a project, estimated at about 15 PRs, took 51 through one hub and then split one item
 // into eight, and nothing but a sentence in staging.md stood in its way. The last tests replay it.
 const test = require("node:test");
@@ -449,7 +449,7 @@ test("the plan's checks read the newest saved copy whatever its run, and a copy 
   const { planLimit, ...rest } = app, resumed = { ...rest, hubSession: "local_2", decisions: [] };
   put(dir, resumed);
   assert.deepStrictEqual(check(dir), refused(WENT(20), `problem: CUT-1: it was answered in state.good.js and is in neither state.js nor archive.js now: put it back, since an answered CUT-<k> does not change (${READ})`));
-  assert.deepStrictEqual(check(dir, [], STABLE), [0, OK(resumed)], "Stable compares nothing with a copy of another run");
+  assert.deepStrictEqual(check(dir, [], STABLE), check(dir), "Stable refuses the same");
   // The sample of the template, saved before the start filled it, holds planLimit: 15 and no record.
   let n = 0;
   const sample = () => { const d = path.join(top, `sample${n++}`); fs.mkdirSync(d); fs.copyFileSync(path.join(HUB, "templates", "state.js"), path.join(d, "state.js")); assert.strictEqual(check(d)[0], 0); return d; };
@@ -732,8 +732,8 @@ test("a hub that became stage 1 of a new project file moves its tail to row 2, u
   assert.deepStrictEqual(check(dir, MOVED), [0, OK(left)]);
 });
 
-// The scripts are shared with Stable: where a state.js has no planLimit and no CUT-<k>, the preview must say what Stable says.
-test("for a state.js without planLimit and without a CUT-<k>, the preview's scripts print what the Stable ones print", t => {
+// The scripts are one text for both channels, and where a state.js has no planLimit and no CUT-<k> they say what they said before the limit.
+test("for a state.js without planLimit and without a CUT-<k>, the scripts print what they printed before the limit, in both channels", t => {
   const { hub } = folders(t);
   let n = 0;
   // fn runs one channel's scripts in a folder of its own, made by make(), and gives what they printed.
@@ -744,7 +744,7 @@ test("for a state.js without planLimit and without a CUT-<k>, the preview's scri
   };
   const plain = S => name => hub(name, S);
   const template = name => { const dir = path.join(folders(t).top, name); fs.mkdirSync(dir); fs.copyFileSync(path.join(STABLE, "templates", "state.js"), path.join(dir, "state.js")); return dir; };
-  // The sample of Stable's template, the smallest state, and a plan of one run: checked, counted, and one item asked for.
+  // The sample of the template, the smallest state, and a plan of one run: checked, counted, and one item asked for.
   const small = { v: 2, lanes: [{ name: "Base", items: [{ id: "A_1-b", status: "todo" }] }], workers: [{ item: "A_1-b", tone: "active" }], decisions: [], log: [] };
   const plan = () => ({ v: 2, runId: "run_1", workerCap: 2, lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "A1", status: "merged", phases: 8 }, { id: "A2", status: "active", phases: 2 }, { id: "A3", status: "todo" }] },
     { name: "UI", countsAsPr: true, items: [{ id: "A4", status: "todo" }] }], workers: [{ item: "A2", tone: "active" }], decisions: [], log: [] });
@@ -770,42 +770,41 @@ test("for a state.js without planLimit and without a CUT-<k>, the preview's scri
     (dir, from) => { const first = check(dir, [], from), S = plan(); archive(dir, { items: { A1: {} } }); S.lanes[0].items.shift(); put(dir, S); return [first, check(dir, [], from)]; });
   assert.strictEqual(stubLeft[1][0], 0, "an older hub is refused nothing that Stable passes");
   same("a status the steps never write", plain({ ...small, lanes: [{ name: "Base", items: [{ id: "A1", status: "actve" }] }] }), all);
-  // The one line that differs on purpose: the usage names the new argument.
+  // The usage names the argument the limit added.
   const usage = from => check(folders(t).top, ["--nope"], from);
-  assert.deepStrictEqual(usage(STABLE), [2, "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]]"]);
-  assert.deepStrictEqual(usage(HUB), [2, "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]] [--moved <id>[,<id>...]]"]);
+  for (const from of [STABLE, HUB]) assert.deepStrictEqual(usage(from), [2, "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]] [--moved <id>[,<id>...]]"]);
+  for (const f of ["startcheck.cjs", "statecheck.cjs", "stageplan.cjs"]) assert.strictEqual(read("scripts/" + f, STABLE), read("scripts/" + f), `${f}: one text for both channels`);
 });
 
-test("the preview's template starts a hub at a limit of 15, and its sample passes both checks with nothing owed", t => {
+test("the template starts a hub at a limit of 15, and its sample passes both checks with nothing owed", t => {
   const template = read("templates/state.js");
   assert.match(template, /^  planLimit: 15, +\/\/ how many PR items may pass through this hub: [^\n]*CUT-<k>[^\n]*references\/staging\.md, "Stage review"\)$/m);
   assert.match(template, /^    \/\/ CUT-<k>: a stage review's conclusion[^\n]*verdict \("base" \| "keep" \| "move" \| "insert"\), count, limit,$/m);
   assert.match(template, /^    \/\/ STAGE-REVIEW: \{ id: "STAGE-REVIEW", status: "watching", cut: "CUT-<k>", text: "<what you review>" \}[^\n]*cut is the id\n    \/\/   its record takes\./m);
-  assert.doesNotMatch(read("templates/state.js", STABLE), /planLimit|STAGE-REVIEW|CUT-/, "Stable's template is as it was");
+  assert.strictEqual(read("templates/state.js", STABLE), template, "Stable's template is the same");
   const { top } = folders(t), sample = (name, from) => { const dir = path.join(top, name); fs.mkdirSync(dir); fs.copyFileSync(path.join(from, "templates", "state.js"), path.join(dir, "state.js")); return dir; };
   const mine = sample("preview", HUB), theirs = sample("stable", STABLE);
   assert.strictEqual(check(mine)[1], "ok: 5 items in 3 lanes, 2 worker rows, 2 decisions");
-  assert.deepStrictEqual(check(mine, ["--resume"]), check(theirs, ["--resume"], STABLE), "the limit adds no line to what the check says of the sample");
+  assert.deepStrictEqual(check(mine, ["--resume"]), check(theirs, ["--resume"], STABLE));
+  assert.doesNotMatch(check(mine, ["--resume"]).join("\n"), /planLimit|CUT-/, "the limit adds no line to what the check says of the sample");
   assert.deepStrictEqual(places(mine), places(theirs, STABLE));
   assert.doesNotMatch(places(mine)[1], /plan:/);
-  // The packager copies no script of its own: the three files are what the patch makes of Stable's.
-  assert.ok(!fs.existsSync(path.join(STABLE, "scripts", "stageplan.cjs")), "Stable has no stageplan.cjs");
   assert.match(read("scripts/stageplan.cjs"), /^"use strict";\n\/\/ What a hub counts of its plan/);
 });
 
-// The rule itself: staging.md of the preview.
+// The rule itself: staging.md, read in the preview's copy. Stable's differs by the channel's names alone.
 const staging = () => read("references/staging.md");
 const section = (name, text = staging()) => (text.split(`\n## ${name}\n`)[1] || "").split("\n## ")[0];
 const part = name => (section("Stage review").split(`\n### ${name}\n`)[1] || "").split("\n### ")[0];
 
-test("staging.md has the section Stage review in place of A plan that grew, and nothing in the preview sends a hub to the old one", () => {
+test("staging.md has the section Stage review in place of A plan that grew, and nothing in either channel sends a hub to the old one", () => {
   const titles = staging().split("\n").filter(l => l.startsWith("## ")).map(l => l.slice(3));
   assert.deepStrictEqual(titles, ["When to stage", "Cutting the stages", "Showing the stages", "The project file", "Starting a stage", "While a stage runs", "Stage review", "Closing a stage"]);
   assert.deepStrictEqual(section("Stage review").split("\n").filter(l => l.startsWith("### ")).map(l => l.slice(4)),
     ["The order", "Who decides", "The record", "What you decided alone", "Moving the items", "Taking a move back", "A hub that is not part of a project", "A hub from an older version"]);
-  for (const f of ["SKILL.md", ...fs.readdirSync(path.join(HUB, "references")).map(f => `references/${f}`)]) assert.doesNotMatch(read(f), /A plan that grew|plan grows past 15|more than 15 PR items/, f);
-  assert.match(read("references/staging.md", STABLE), /^## A plan that grew$/m, "Stable keeps its rule until the experiment is promoted");
-  assert.doesNotMatch(read("references/staging.md", STABLE) + read("SKILL.md", STABLE), /Stage review|planLimit/);
+  for (const from of [HUB, STABLE]) for (const f of ["SKILL.md", ...fs.readdirSync(path.join(from, "references")).map(f => `references/${f}`)]) assert.doesNotMatch(read(f, from), /A plan that grew|plan grows past 15|more than 15 PR items/, f);
+  // The packager writes the preview's own folder for the hubs, _hub-canary, and nothing else of the rule.
+  assert.strictEqual(section("Stage review", read("references/staging.md", STABLE)), section("Stage review").replaceAll("_hub-canary", "_hub"), "Stable holds the same rule, word for word");
   for (const l of staging().split("\n")) assert.ok([...l].length <= 1500, `${[...l].length} characters: ${l.slice(0, 60)}`);
   assert.match(staging(), /^Read this when your estimate for a new project is over 12 PRs, when you start a stage of a project, before the plan of a hub that runs changes \("Stage review"\), and when you close a stage\./m);
 });
@@ -968,17 +967,4 @@ test("every place that changes a running plan sends the hub to Stage review, wit
   assert.strictEqual(marks[marks.length - 1], `- **A \`STAGE-REVIEW\` decision is \`watching\`**: the review was cut off. Go on with ${TO}.`);
   // What the scripts print names the same place, for a hub that never read the new text.
   for (const f of ["scripts/startcheck.cjs", "scripts/statecheck.cjs"]) assert.ok(read(f).includes('references/staging.md, "Stage review"'), f);
-});
-
-test("the experiment is listed where the preview's experiments are, and changes no file of Stable", () => {
-  const profile = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "canary", "profile.json"), "utf8"));
-  assert.ok(profile.features.includes("stage-review"));
-  assert.match(fs.readFileSync(path.join(ROOT, "canary", "README.md"), "utf8"), /^`stage-review` /m);
-  const patch = fs.readFileSync(path.join(ROOT, "tools", "canary", "stage-review.patch"), "utf8");
-  const files = [...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map(m => m[1]);
-  assert.deepStrictEqual(files, ["SKILL.md", "references/cleanup.md", "references/dashboard.md", "references/spec-change.md", "references/splitting.md", "references/staging.md", "references/start.md", "references/worker-model.md",
-    "scripts/stagecheck.cjs", "scripts/stageplan.cjs", "scripts/startcheck.cjs", "scripts/statecheck.cjs", "templates/state.js"].map(f => `skills/hub/${f}`));
-  // spec-change.md is in it for one line: it names the section that this experiment replaces, and repeats the promise of start.md that it takes back.
-  // Not the worker protocol, and not sync.cjs or a page: no running worker is sent a new protocol for this, and no hub folder gets a new copy.
-  for (const f of ["references/worker-spec.md", "references/walkthrough.md", "references/claude-app.md", "templates/sync.cjs", "templates/dashboard.html"]) assert.ok(!files.includes(`skills/hub/${f}`), f);
 });

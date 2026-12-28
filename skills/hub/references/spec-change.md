@@ -1,6 +1,6 @@
 # When a spec line changes
 
-Read this when a line of `spec.md` changes, is added, or no longer holds after the plan is written: the developer decides something else, an answer changes more than its own question, or a worker or a reviewer shows that a line cannot hold. A change to the plan alone, with every line as it was (an item added, split, or cut), is not this file's: it is yours, needs no approval, and you say it in your next message ([start.md](start.md), "The work plan"). An item that moves to another stage is [staging.md](staging.md)'s, "A plan that grew".
+Read this when a line of `spec.md` changes, is added, or no longer holds after the plan is written: the developer decides something else, an answer changes more than its own question, or a worker or a reviewer shows that a line cannot hold. A change to the plan alone, with every line as it was (an item added, split, or cut), is not this file's: it is yours, needs no approval, and [staging.md](staging.md), "Stage review", says what to check first and how the developer learns of it ([start.md](start.md), "The work plan"). An item that moves to another stage is [staging.md](staging.md)'s, "Stage review".
 
 Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 

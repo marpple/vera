@@ -3,8 +3,8 @@
 // worker unless the developer asked for it, and the walkthrough page shows it as kept for later, not as open work.
 // The page's own script runs here in a stand-in window, as in walkthrough.test.cjs. What a hub does with the rule is
 // shown by a run of a real hub, not here.
-// The page of these cases is Stable's. The preview's experiment walk-focus shows the same findings under other words and names
-// the first of them in the first section: canary-walk-focus.test.cjs holds the preview's cases.
+// The page of these cases is Stable's, with the words of walk-focus: a finding that did not block is "set aside", and the first
+// section names the first of them in a row its heading does not count. canary-walk-focus.test.cjs holds that row's own cases.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -100,15 +100,16 @@ const PASSED = [
   { round: 1, verdict: "CHANGES", head: "aaa1111", findings: [{ level: "blocking", file: "app.js", line: 1, what: "One short", fix: "Adds one now" }, { level: "non-blocking", file: "app.js", line: 2, what: "Name the export" }] },
   { round: 2, verdict: "PASS", head: "abc1234", findings: [{ level: "non-blocking", file: "app.js", line: 1, what: "Name the constant" }, { level: "non-blocking", file: "app.js", line: 2, what: "Drop the comment" }] }];
 const SAYS = {
-  en: { kept: "3 review notes did not block. They are kept as follow-ups, not fixed in this PR.", see: "See them under Review", label: "later", round: "2 findings · 0 handled · 2 kept for later", old: "2 findings · 1 handled · 1 kept for later" },
-  ko: { kept: "병합을 막지 않는 리뷰 지적 3건은 이 PR에서 고치지 않고 후속 작업으로 남깁니다.", see: "‘리뷰와 위험’에서 보기", label: "후속", round: "지적 2건 · 처리 0건 · 후속 2건", old: "지적 2건 · 처리 1건 · 후속 1건" } };
+  en: { kept: "3 review notes did not block. They are not fixed in this PR: the hub lists them in the final report as follow-ups. To have one fixed now, ask the hub for the change.", see: "See them under Review", label: "Set aside", round: "2 findings · 0 handled · 2 set aside", old: "2 findings · 1 handled · 1 set aside" },
+  ko: { kept: "병합을 막지 않는 리뷰 지적 3건은 이 PR에서 고치지 않습니다. 허브가 최종 보고서에 후속 작업으로 모읍니다. 지금 고치려면 허브에 수정을 요청하세요.", see: "‘리뷰와 위험’에서 보기", label: "미룬 지적", round: "지적 2건 · 처리 0건 · 미룬 지적 2건", old: "지적 2건 · 처리 1건 · 미룬 지적 1건" } };
 
 for (const lang of ["en", "ko"]) test(`${lang}: after a PASS the page's first section holds one line for the findings that did not block, and its review section lists them as kept`, async () => {
   const html = await render(walk(PASSED), lang), first = sectionOf(html, 1), review = sectionOf(html, 5), S = SAYS[lang];
   assert.ok(first.includes(`${S.kept} <a href="#s5">${S.see}</a>`), "one line, which leads to the review section");
-  assert.match(first, new RegExp(`<li class=""><span class="stub">3<small>${S.label}</small></span>`), "a quiet row with their number");
+  assert.equal(count(first, "<li class="), 1, "one row and no other");
+  assert.match(first, new RegExp(`<ul class="rows"><li class=""><span class="stub">→<small>${S.label}</small></span>`), "the row is quiet: neither hot nor open");
   for (const what of ["Name the export", "Name the constant", "Drop the comment"]) {
-    assert.ok(!first.includes(what), `not listed as open: ${what}`);
+    assert.ok(first.includes(`<li>${what}</li>`), `named in that row, without a way to the code: ${what}`);
     assert.ok(review.includes(what), `listed with the review: ${what}`);
   }
   assert.doesNotMatch(leadOf(html, 1), /<small>/, "nothing to check is counted for them");
@@ -125,11 +126,11 @@ test("a finding that blocks and has no fix is still what the page opens with, be
   const first = sectionOf(html, 1), review = sectionOf(html, 5);
   assert.match(leadOf(html, 1), /<small>1 to check<\/small>/);
   assert.match(first, /<li class="hot"><span class="stub">1<small>Open notes<\/small><\/span>.*<span class="pill bad">Must fix<\/span> One short <a [^>]*href="#4:0:1"/s);
-  assert.ok(first.includes("1 review note did not block. It is kept as a follow-up, not fixed in this PR."), "the singular");
-  assert.ok(!first.includes("Name the export"));
+  assert.ok(first.includes("1 review note did not block. It is not fixed in this PR: the hub lists it in the final report as a follow-up. To have it fixed now, ask the hub for the change."), "the singular");
+  assert.ok(first.includes('<ul class="pl few"><li>Name the export</li></ul>') && !/class="(hot|no)">(?:(?!<\/li><li class="">).)*Name the export/s.test(first), "named in the quiet row, not in the open one");
   assert.match(leadOf(html, 5), /<small>1 open<\/small>/);
   assert.equal(count(review, `<li class="hot"><span class="stub">!<small>Must fix</small></span>`), 1);
-  assert.ok(review.includes("<small>2 findings · 0 handled · 1 kept for later</small>"));
+  assert.ok(review.includes("<small>2 findings · 0 handled · 1 set aside</small>"));
   assert.equal(count(sectionOf(html, 4), `<span class="pill watch">Open notes 1</span>`), 1, "the file's count is of the one that blocks");
 });
 
@@ -148,8 +149,8 @@ test("a finding whose level is missing or is no word of the form stays open", as
   assert.match(first, /<li class="no"><span class="stub">2<small>Open notes<\/small><\/span>/, "open, though none says that it blocks");
   assert.ok(first.includes("1 review note did not block."), "only the one the reviewer marked is kept");
   assert.equal(count(review, `<li class="no"><span class="stub">!<small>open</small></span>`), 2);
-  assert.equal(count(review, `<li class=""><span class="stub">→<small>later</small></span>`), 1);
-  assert.ok(review.includes("<small>3 findings · 0 handled · 1 kept for later</small>"));
+  assert.equal(count(review, `<li class=""><span class="stub">→<small>Set aside</small></span>`), 1);
+  assert.ok(review.includes("<small>3 findings · 0 handled · 1 set aside</small>"));
 });
 
 test("the open notes a file's row counts are those of the commit the page shows, not of a round before it", async () => {
