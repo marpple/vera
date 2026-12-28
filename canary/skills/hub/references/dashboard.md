@@ -95,7 +95,10 @@ Write every field the way you would say it to a colleague who was not here.
 
 Under a decision's ticket the developer can talk the question through, before they answer, with a session of its own that the sync starts where it can (`live.js` then holds `talk`). That session knows `state.js`, `spec.md`, the task specs and the repository, not this conversation.
 
-So when you add a decision to `state.js`, whoever asked it, first write `decisions/<id>.md` in the hub folder, in the developer's language, plain text, at most 25 lines: why you ask now and what waits for the answer; for each option what it sets off, and what you checked for it, with the file and the line; where your recommendation comes from, or why you have none; what you could not find out. Write only what you read or were told, and mark a guess as one. No page shows this file. Rewrite it when the decision's `text` or `options` change. The ticket of an approval has a talk too: the plan and a change before its commit (`PLAN`, `CODE-<item-id>`), a change after its review, and a merge. It needs no file: with the first question the sync gives the session the plan as `state.js` holds it, or the item's task spec, its last review (`reviews/<item-id>-r<reviewRound>.md`) and its pull request's number. So keep those true before you ask for the approval, as you do for the page.
+So when you add a decision to `state.js`, whoever asked it, first write `decisions/<id>.md` in the hub folder, in the developer's language, plain text, at most 25 lines: why you ask now and what waits for the answer; for each option what it sets off, and what you checked for it, with the file and the line; where your recommendation comes from, or why you have none; what you could not find out. Write only what you read or were told, and mark a guess as one. No page shows this file. Rewrite it when the decision's `text` or `options` change.
+
+When a decision follows from another one, because that one's answer opened this question, name it in the new decision's `from` (`from: "<id>"`, one id). The talk under the new ticket then goes on from the talk the developer held under the first, so they do not explain twice; without a talk there, nothing differs. That talk is found by the first decision's id alone: it is still found after the decision was answered, and after you shortened its `text` or dropped its `options`. So keep the id of an answered decision as it was. Leave `from` out when the two only share an item or a topic.
+ The ticket of an approval has a talk too: the plan and a change before its commit (`PLAN`, `CODE-<item-id>`), a change after its review, and a merge. It needs no file: with the first question the sync gives the session the plan as `state.js` holds it, or the item's task spec, its last review (`reviews/<item-id>-r<reviewRound>.md`) and its pull request's number. So keep those true before you ask for the approval, as you do for the page.
 
 ## The talk beside a decision's answer
 
@@ -105,6 +108,8 @@ A `decision` entry of `--feedback` may carry `talk`, the path of a file in the h
 - **A fact it gives with a file**, which changes what the answer sets off (the ticket said something the code contradicts): check it in that file, then use it, in the decision's `answer` after their choice and in the `reply` or the brief of the item that waited.
 - **A wish they voiced there** and did not send on the ticket: ask them in one sentence whether it holds, before the item that depends on it starts.
 - **It contradicts the option they chose**: ask which holds, and leave the decision open.
+
+A talk's file may say that it goes on from another talk, with that file's path: read that one too, by the same four points. It is older, so where the two differ the later one holds.
 
 **Beside an approval.** A `walk` or `merge` entry, and a `note` on one, may carry `talk` too, as the `decision` entry of `PLAN` and of `CODE-<item-id>` may. The four points hold, and for an approval they mean:
 

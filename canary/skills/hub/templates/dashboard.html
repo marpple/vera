@@ -3063,7 +3063,10 @@ L10N.en.qaSuggAp = { plan: ["Explain this plan in plain words", "Which item carr
 const qaKind = id => /^walk\./.test(id) ? "walk" : /^merge\./.test(id) ? "merge" : id === "PLAN" ? "plan" : id.startsWith("CODE-") ? "code" : "";
 const qaName = id => id.replace(/^(walk|merge)\./, ""); // what the page calls the ticket: the item of an approval, the id of a decision
 // The short lines under a talk's field: what holds for this talk beyond what is asked in it.
-const qaNotes = id => [qaKind(id) ? T.qaApNote : ""].filter(Boolean);
+// A decision that follows from another goes on from that one's talk (live.js `talkFrom`): the session knows it already.
+L10N.ko.qaFrom = id => `${id}에 대한 대화에서 이어집니다. 이미 설명한 내용은 다시 말하지 않아도 됩니다.`; L10N.en.qaFrom = id => `Goes on from the talk about ${id}: what was said there need not be said again.`;
+const qaFrom = id => { const p = L && L.talkFrom && L.talkFrom[id]; return typeof p === "string" && okId(p) ? p : ""; };
+const qaNotes = id => [qaKind(id) ? T.qaApNote : "", qaFrom(id) ? T.qaFrom(qaFrom(id)) : ""].filter(Boolean);
 const QA_OPEN = new Set(), QA_SHUT = new Set();    // the talks that are open, and those that are sliding shut
 const QA_FOLD = new Map(), QA_BOX = new Map(), QA_CHIP = new Map(); // what they folded by "id:turn"; each talk's element and each stub's button, which live through a redraw
 let qaListed = "", qaPaintT = 0, qaHeld = null, qaAll = null;
@@ -3202,8 +3205,8 @@ function qaChip(li, id) {
   if (!b) { b = document.createElement("button"); b.type = "button"; b.dataset.qa = id; QA_CHIP.set(id, b); }
   if (!links) { links = document.createElement("span"); links.className = "links"; stub.appendChild(links); }
   if (b.parentNode !== links) links.appendChild(b);
-  const label = t.n ? T.qaTalk(t.n) : T.qaAsk, key = [st, open, label].join("|");
-  if (b.dataset.key !== key) { b.dataset.key = key; b.className = "qa-chip" + (st ? " " + st : ""); b.setAttribute("aria-expanded", String(open)); b.setAttribute("aria-label", T.qaAria(qaName(id), t.n, open, st)); b.textContent = label; }
+  const label = t.n ? T.qaTalk(t.n) : T.qaAsk, from = qaFrom(id) ? T.qaFrom(qaFrom(id)) : "", key = [st, open, label, from].join("|");
+  if (b.dataset.key !== key) { b.dataset.key = key; b.title = from; b.className = "qa-chip" + (st ? " " + st : ""); b.setAttribute("aria-expanded", String(open)); b.setAttribute("aria-label", T.qaAria(qaName(id), t.n, open, st)); b.textContent = label; }
 }
 // The one line of a closed talk: how its last answer began.
 function qaPeek(wrap, id) {
