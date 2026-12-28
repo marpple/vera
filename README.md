@@ -331,6 +331,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 - **A worker waits at a permission prompt.** It comes first, in red, under **Worker activity** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
 - **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): it resumes on the new version.
 - **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.
+- **A closed hub's folder takes much room.** The record of a run is a few MB; the rest is what the hub or a worker left there (screenshots, logs, a checkout). At its close a hub lists each such entry of 1 MB or more and asks which to delete. For a hub that closed without that question, run `node <skill folder>/scripts/prune.cjs <hub>`, then the same with `--delete` and the names it printed. It deletes nothing of the record, no patch and no bundle, and nothing in a hub that is not closed.
 
 ### Check your installs and hub folders
 
