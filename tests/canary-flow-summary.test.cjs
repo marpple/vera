@@ -10,6 +10,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { stableHas } = require("./channel.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
@@ -123,8 +124,13 @@ test("the words of a hold stand once on the page: not in a row whose to-do says 
   assert.equal(times(), before, "as many as with the card");
 });
 
-test("Stable's dashboard has the same summary", async () => {
-  const d = await draw(state(TWO), { hub: STABLE }), p = await draw(state(TWO));
+// Written once for both sides of a promotion (channel.cjs): no summary in Stable while it is an experiment, the same one after.
+test("Stable's dashboard has the summary exactly when flow-summary is promoted", async () => {
+  const has = stableHas("flow-summary"), d = await draw(state(TWO), { hub: STABLE }), p = await draw(state(TWO));
+  assert.equal(/sm-b|data-sum|class="rows"|class="sr /.test(d.app.innerHTML), has);
+  assert.equal(/sumAll|\.sm-b/.test(page(STABLE)), has);
+  assert.equal(d.lanes().length, 2, "its lanes are drawn in either case");
+  if (!has) return;
   assert.equal(d.flow(), p.flow(), "every lane in full at first");
   d.press(0); p.press(0);
   assert.equal(d.lanes()[0].sum, true);
