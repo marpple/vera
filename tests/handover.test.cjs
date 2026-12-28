@@ -100,6 +100,12 @@ test("a session that is not the hub any more changes nothing, and checks it befo
   assert.match(para[0], /after a compaction, before the steps of the paragraph above/);
   // A real hub that knew the rule still recorded an approval first, so the check is also a line of the command it runs.
   assert.match(read("SKILL.md"), /\*\*When the answer comes\*\*[^\n]*first line of the command[^\n]*`orca orchestration run-current --json \| grep -q '<runId>' \|\| \{ echo 'not the hub: change nothing'; exit 1; \}`/);
+  // #533: the check passes in a terminal the Run does not name, and only a session it shows as the hub binds the Run again.
+  assert.match(para[0], /When it prints it, your terminal may still be a new one: "A new terminal" there\.$/);
+  const fresh = handover().match(/\n\*\*A new terminal\.\*\*[^\n]*/);
+  assert.ok(fresh, "handover.md does not say what a new terminal needs");
+  assert.match(fresh[0], /So when the check shows you are the hub, run `orca orchestration run-show --id <runId> --full --json \| grep -q "\$ORCA_TERMINAL_HANDLE" \|\| orca orchestration run-use --id <runId>`/);
+  assert.match(fresh[0], /never run it in a session the check does not show as the hub/);
   // An open question holds the turn, so another session can take the hub before the answer comes.
   assert.match(para[0], /or as the answer to a question you had open, before you act on it/);
   assert.match(para[0], /"One hub session at a time"/);

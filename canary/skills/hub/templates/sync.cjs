@@ -20,7 +20,10 @@
    reads the hub folder from disk can see.
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
    since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" (optional) }. It comes from the
-   same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. null: Orca lists no such
+   same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. A hub whose session Orca opened
+   again in its pane (after a usage limit, under another account) has another terminal and is still the hub to Orca, by its pane, while
+   the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
+   then, and the next wake tells it to bind the Run again. null: Orca lists no such
    session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last, null
    before it said anything. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late: something is
    overdue, and the session is idle, is gone, or says working and gave no sign for 3 minutes, for 15 while Orca names a tool, which it
@@ -567,8 +570,8 @@ function undone(S, hub, found) {
 // The wakes sent, by the key of what they named: { count, at: ms of the last, open: ms of the first from the second on that no
 // good turn followed }. Beside them, each a time: `turn` and `failed`, the hub's last turn that ended well and that did not; `gone`,
 // the first cycle that did not list its session; `refused`, the first wake that did not go out since one did; `stalled`, since when
-// it does not answer; `told`, when the developer was last told so. And `free`: which items
-// wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
+// it does not answer; `told`, when the developer was last told so; `pane`, the pane key of the agent last seen at the
+// coordinator's handle. And `free`: which items wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
 const WAKES = path.join(HUB, "wakes.json");
 let wakes = {};
 try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
@@ -581,8 +584,13 @@ const unanswered = at => at > (wakes.turn || 0); // no turn ended well since the
 // Beside it, what a wake has to name now: nothing unless the hub's turn is over and the oldest overdue thing, or a new lookAgain, is due one.
 // sure: this cycle's run-show named the coordinator. Without that a session that Orca does not list proves nothing. read: it read the
 // inbox too. Without that a sync that starts again does not know what is overdue.
+// With nobody at the handle, the hub is the agent in the pane of the one last seen there: Orca knows a coordinator by its pane too,
+// so run-current answers that one as the hub, and no other session in the workspace is in that pane. `moved` says so.
 function hubState(ps, handle, open, sure, read) {
-  const a = handle && rows(result(ps).worktrees).flatMap(r => rows(r.agents)).find(x => x.address === handle), now = tick();
+  const agents = rows(result(ps).worktrees).flatMap(r => rows(r.agents)), at = handle && agents.find(x => x.address === handle), now = tick();
+  const a = at || sure && wakes.pane && agents.find(x => x.paneKey === wakes.pane && !x.parentPaneKey);
+  moved = !!a && !at;
+  if (at && at.paneKey) keep("pane", at.paneKey);
   if (!a && !sure) return [handle ? hubSession : null, []];
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
   const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state } = a || {}, main = mainAgent || {};
@@ -614,14 +622,15 @@ function hubState(ps, handle, open, sure, read) {
 // Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due
 // again in the next cycle and does not count. Its request id is the same at every try, also by a sync that started again, so
 // Orca answers a wake it stored, whose answer was lost, from its receipt; the other cases are as wakeHub has them.
-let toWake = [], nudging = false, renewed = 0; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one
+let toWake = [], nudging = false, renewed = 0, moved = false; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one; the hub is in another terminal than the Run names (hubState)
 function wakeOverdue(S) {
   if (!toWake.length || nudging) return;
   nudging = true;
   const named = toWake, at = Date.now(), count = t => (wakes[t.key] || { count: 0 }).count;
+  const rebind = moved ? `Your session is in another terminal than this Run names: first run orca orchestration run-use --id ${S.runId} there (references/handover.md, "A new terminal"). ` : "";
   const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
   const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
-    `Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed. ` +
+    rebind + `Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed. ` +
     `Handle it now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`,
     ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, (...said) => done(retry, ...said)); } catch (e) { done(retry, e); } }; // one that cannot be started is a refused one
   const done = (retry, err, stdout, stderr) => {
