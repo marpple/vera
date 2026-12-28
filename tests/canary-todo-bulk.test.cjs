@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { stableHas, whileExperiment } = require("./channel.cjs");
 
 const ROOT = path.join(__dirname, ".."), read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
 const page = dir => read(dir, "skills/hub/templates/dashboard.html"), CANARY = page("canary"), STABLE = page(".");
@@ -103,7 +104,10 @@ test("Cancel takes back what the press chose and keeps a row they chose themselv
   assert.deepEqual(rows(p.bk.innerHTML).map(r => [r.id, r.answer, r.own]), [["Q1", "Q1 second", true], ["Q2", "Q2 first", false], ["Q3", "Q3 first", false]]);
 });
 
-test("Stable's page has the same band: a press chooses, the list says what would go, and Send sends each", async () => {
+// Written once for both sides of a promotion (channel.cjs): none of it in Stable while it is an experiment, the same band after.
+test("Stable's page has the band exactly when todo-bulk is promoted: a press chooses, the list says what would go, and Send sends each", async () => {
+  for (const mark of ['data-bk="apply"', "bulkHtml"]) assert.equal(STABLE.includes(mark), stableHas("todo-bulk"), mark);
+  if (!stableHas("todo-bulk")) return;
   const [mine, theirs] = [await open(), await open({}, { html: STABLE })];
   for (const p of [mine, theirs]) p.press("apply");
   assert.equal(theirs.bk.innerHTML, mine.bk.innerHTML, "the list of what would go");
@@ -111,4 +115,9 @@ test("Stable's page has the same band: a press chooses, the list says what would
   theirs.press("send");
   await theirs.wait();
   assert.deepEqual(theirs.posts.map(a => [a.ref, a.option]), [["Q1", "Q1 first"], ["Q2", "Q2 first"], ["Q3", "Q3 first"]]);
+});
+
+whileExperiment("todo-bulk", "the experiment has its line in the preview's README, and its patch changes the page alone", () => {
+  assert.match(read("canary", "README.md"), /^`todo-bulk` /m);
+  assert.deepEqual(read("tools/canary/todo-bulk.patch").match(/^\+\+\+ b\/.*$/gm), ["+++ b/skills/hub/templates/dashboard.html"]);
 });
