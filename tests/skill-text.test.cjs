@@ -179,6 +179,30 @@ test("the stop list at High holds exactly the three stops a revert cannot undo",
   assert.match(report, /each decision you took alone \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Decisions you take alone"\), with its reason: at `high` these include each merge with `--admin`, each merged PR that changed what guards the run or the repo, each merge before a required step or with a line `unknown`, and each finding overruled after it blocked twice/);
 });
 
+// A follow-up lived only in report.md, which nobody opens again: a hub with no later stage ended without a place for it.
+// So the close asks where each goes. The developer decides it at every level, and the hub files only what they named.
+test("the close asks which follow-ups to file as issues, at every level, and files only the ones the developer names", () => {
+  const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
+  const lines = closing.split("\n"), from = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  assert.ok(from > lines.findIndex((l) => l.startsWith("4. Final report per item:")), "the question ends the report, so its step follows the report's");
+  const step = lines.slice(from).join("\n");
+  assert.match(lines[from], /end it with one question \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\): which of them to file as issues in the repo/);
+  assert.ok(step.includes("Ask at every level, `high` too, and file none by yourself"), "no level files an issue alone");
+  assert.ok(step.includes("Without an answer, file nothing: the report keeps them."), "silence is no answer");
+  // A stage that is not the last hands them to the next one, which asks: two questions about one follow-up otherwise.
+  assert.ok(step.includes('Do not ask in a stage hub while another stage of its project is neither closed nor dropped: the next stage\'s `spec.md` puts them to the developer ([staging.md](staging.md), "Starting a stage")'));
+  assert.match(section(read(path.join(refDir, "staging.md")), "Starting a stage"), /Put those follow-ups, and every item of that stage that did not merge, under open questions, for the developer to decide whether this stage takes them/);
+  assert.ok(step.includes("`gh issue create --repo <repo> --title \"<what is wrong>\" --body-file <that file>`"), "the command, with the body in a file");
+  assert.ok(step.includes('in the PR language ([SKILL.md](../SKILL.md), "Language")') && step.includes('as `ghUser` when `state.js` names one ([start.md](start.md), "Another gh account")'));
+  assert.ok(step.includes("add each issue's link to the line of its follow-up in `<hub>/report.md`"), "the record names the issue");
+  // The hub is closed by then: filing changes the report and nothing of its state.
+  assert.ok(step.includes("Nothing else of a closed hub changes: `state.js` stays as step 3 left it."));
+  // Each rule is a bullet of its own, so the step adds no long line.
+  for (const l of lines.slice(from)) assert.ok(l.length < 1500, `a line under 1,500 characters: ${l.slice(0, 40)}`);
+  for (const title of ["Language", "How a question reads"]) assert.ok(read(path.join(skillDir, "SKILL.md")).includes(title === "Language" ? "\n## Language\n" : "**How a question reads.**"), `SKILL.md has "${title}"`);
+  assert.ok(read(path.join(refDir, "start.md")).includes("\n## Another gh account\n"));
+});
+
 // #133 asked the developer ahead about each PR that would change a guard. With the guard change off the stop list,
 // nothing is left to ask ahead, and no trace of it may make a high hub ask.
 test("nothing asks ahead for a guard change, and no stop is named by a number the list no longer has", () => {
