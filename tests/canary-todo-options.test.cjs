@@ -3,6 +3,7 @@
 // beside "done" on the developer's own task, stand a button that says not yet, the one that asks to explain, and a field for
 // their own words. Those three reach the hub as a note on the to-do, a kind of its own that approves nothing. The dashboard's
 // own script runs here in a stand-in window, over a hub folder whose sync runs.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

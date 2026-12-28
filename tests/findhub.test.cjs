@@ -4,6 +4,7 @@
 // the first word the kind: open:, saved:, prepared:, unreadable:, project:, past-project:, then closed: with a count, and
 // none: when there is nothing to resume or start. It reads a state.js as text and never runs it, guesses nothing about a
 // file it cannot read as data, and writes nothing.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

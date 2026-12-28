@@ -1,4 +1,5 @@
 // Keeps true: verdict.cjs reads only a well-formed reviewer verdict, records its round in the walkthrough without losing earlier rounds or the fixes the hub wrote, prints the blocking findings for the worker, and refuses without touching any file when it cannot be sure.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

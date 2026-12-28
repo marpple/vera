@@ -2,6 +2,7 @@
 // hub-plan, a part of Stable and of the preview: the foot of the HUB card is a list in the order of time, one row for each part, and the
 // count of places stands on the card's stub.
 // The dashboard's own script runs here in a stand-in window; the look was checked in a browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

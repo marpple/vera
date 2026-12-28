@@ -2,6 +2,7 @@
 // explain-option, a part of Stable and of the preview: a decision's row on the dashboard ends with one more button, which chooses nothing
 // and asks the hub to explain the question again. The sync saves that as an answer with `explain` and no option, and the
 // hub reads it with --feedback. The dashboard's own script runs here in a stand-in window, over a hub folder whose sync runs.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

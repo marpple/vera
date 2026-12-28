@@ -1,4 +1,5 @@
 // README.md tells an Orca user, in English, how to install, run, update, and remove the skills, and a maintainer how to release.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

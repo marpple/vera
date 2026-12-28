@@ -3,6 +3,7 @@
 // hub's own session works or waits, and wakes it when something of the hub's stays undone while that session is idle: at the
 // set times, once each, with one message. It edits no state.js, and sends nothing while the hub is at work or has nothing overdue.
 // A hub that does not answer turns "stalled", and the developer gets one macOS notification, here from a fake osascript.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

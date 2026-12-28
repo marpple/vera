@@ -5,6 +5,7 @@
 // commands are taken out of the instruction text of each channel and run on real branches: a command whose section does
 // not say that a held rebase changes its base runs against `origin/<base>`, as a hub that reads it would run it. Each runs in
 // a repo whose trunk is `main`, for a hub without `baseBranch`, and in one that has no `main` at all, whose trunk is `develop`.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

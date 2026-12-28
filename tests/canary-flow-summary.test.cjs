@@ -5,6 +5,7 @@
 // one sentence of where the item stands with the card's pills. A merged item has the first line alone. Which lanes are
 // summarized is the page's own: every lane starts in full, and the choice holds through a redraw.
 // The dashboard's own script runs here in a stand-in window, over a state.js of the test and no sync. How it looks is for a browser to show.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

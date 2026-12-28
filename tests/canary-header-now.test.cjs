@@ -2,6 +2,7 @@
 // header-now, a part of Stable and of the preview: with no to-do, the last line of the dashboard's header says which item the run is at and
 // which one starts next, in the place and at the height of the line that leads to a to-do. The dashboard's own script runs
 // here in a stand-in window, over a state.js of the test and no sync.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

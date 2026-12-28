@@ -2,6 +2,7 @@
 // tools/sandbox-run.cjs: the mechanical steps of a sandbox run, each against folders the test builds: a small git repo
 // with a remote as the plugin's clone, a folder as the sandbox, and a hub folder with a state.js in the template's
 // shape. It starts no session, reaches no network, and answers nothing: the tool never does either.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

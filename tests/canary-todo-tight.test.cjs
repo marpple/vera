@@ -1,6 +1,7 @@
 "use strict";
 // todo-tight, a part of Stable and of the preview: the tickets of the dashboard's to-do list with less air, fitted to the width the list
 // has. Styles alone, in a sheet of its own, so the test reads the sheet; the look was checked in a browser at 380, 620 and 1296px.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

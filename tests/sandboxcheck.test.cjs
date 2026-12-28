@@ -2,6 +2,7 @@
 // needs a run before its merge when it is a release, a promotion or changes what is always risky: then it passes only when
 // its body names, under "### Sandbox run", a commit whose changes there are the pull request's own. Any other change runs
 // at the next release, with or without a part (AGENTS.md, "Check"). Each test builds a git repo in a temp folder and runs the script in it as the workflow does.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

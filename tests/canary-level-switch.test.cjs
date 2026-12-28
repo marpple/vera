@@ -4,6 +4,7 @@
 // answer of the kind "level" to the sync (POST /answer), and the hub changes the level as for the same words in the chat
 // (SKILL.md, "Choosing and changing"). The sync's part runs here over a hub folder with a fake `orca`; the page's part runs
 // the dashboard's own script in a stand-in window.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

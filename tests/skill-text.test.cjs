@@ -1,5 +1,6 @@
 // Keeps the hub instructions portable: every path they name exists, nothing
 // in them holds only on the author's machine, and the language rules stay in place.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

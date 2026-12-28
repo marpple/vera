@@ -1,7 +1,7 @@
 # tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-11-24 · **Updated:** 2026-12-19
+**Generated:** 2026-11-24 · **Updated:** 2026-12-29
 
 ## Purpose
 
@@ -102,6 +102,8 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | `channel.cjs` | Not a test: what a test of a Canary experiment asks about the two channels, from `tools/canary/profile.json` and its own list of the promoted features: `stableHas(name)`, `isExperiment(name)` and `whileExperiment(name, title, fn)`, which throw for a name in neither list ("A test of a Canary experiment" below) |
 | `channel.test.cjs` | `channel.cjs`: an experiment of the profile and a promoted feature get opposite answers, a name in neither list or in both throws, a test of what only an experiment has is skipped with the reason after the promotion, each experiment of the profile has its patch and no promoted feature has one left |
 | `helpers.cjs` | Not a test: what the tests that run another process share, the fake `plannotator` included, and `fakeOrca(bin)`, an `orca` that keeps receipts and can lose its answer, and `fakeGh(bin)`, a `gh pr view` that answers for each repo and number. `until(what, fn, ms)` waits for a state that process must reach and names it when the time runs out; `atEnd(t, fn)` gives a test a cleanup step that runs whatever another step does; `sleep`; `gitLab(t)` is a temp repo with uncommitted work of every kind and a git that reads only the settings a test gives it, from `GIT_SETTINGS`; `ROLLUPS`, the checks of a commit as GitHub lists them with what each counts as, and `livePrs`, what a `sync.cjs` writes into `live.js` for them; `SHOW` and `COLOURED`, a fake `gh` that colours its JSON as the real one does, and the variables that make it; `wholeFetch`, the fetch of a page under test, whose reply has its body, so that a test waiting for the page to be calm does not go on between the headers and the body |
+| `git-env.cjs` | Not a test: takes git's own variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and the others `git rev-parse --local-env-vars` lists) out of the process that loads it. Every test file loads it first, and `tools/test-changed.cjs` does |
+| `git-env.test.cjs` | `git-env.cjs`: every test file loads it before anything else, it clears the names git lists and no other, a process that loads it under an inherited `GIT_DIR` builds its repo in its own folder and leaves the named one alone, the same process without it does not, and `tools/test-changed.cjs` still reads this repo |
 | `sync-notes.test.cjs` | `sync.cjs` as a module: the notes it takes from worker messages |
 | `dashboard-lang.test.cjs` | `dashboard.html` renders its labels in the language `state.js` names, and shows of GitHub only the item's own pull request; in both channels, the developer's own click or decision is not shown as a worker's question, and with a stopped sync the page keeps its rows, says so, and shows neither a button that opens a session nor the warning about worker messages; the record that the developer was told what High allows is in no list and no count of decisions; in both channels, a redraw waits while text on the page is selected, two minutes at most, and puts the selection back on the same text |
 | `walkthrough-lang.test.cjs` | `walkthrough.html` renders its labels in the language `state.js` names |
@@ -119,6 +121,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 - A test that quotes a sentence fails when the sentence is reworded. Change the test in the same pull request and say why in its body; do not loosen the quote to make it pass.
 - A new rule in the instructions gets a test that reads it; a new script gets tests that run it.
 - A test that needs a repo or a hub folder builds one in a temp folder and removes it; none writes into this repo or reads the machine's own settings.
+- Do not run the tests with git's variables set, as a command of `git rebase --exec` or a git hook gets them: with `GIT_DIR` set, the git commands a test runs in its temp folder write to the repo it names. `git-env.cjs` clears them, so the first `require` of every test file is `require("./git-env.cjs");`, and `git-env.test.cjs` fails for a file without it.
 - The fixtures are the Korean locale on purpose. Regenerate one only when the page's Korean labels change.
 - When you add or remove a test file, update the table above: `agents-md.test.cjs` compares it with this folder.
 
@@ -135,7 +138,7 @@ Every test must pass on Node 22 and on Node 26, on macOS: that is what the check
 
 ### Common Patterns
 
-- Files are CommonJS and use only Node's built-in modules and, of this folder, `helpers.cjs` and `channel.cjs`.
+- Files are CommonJS and use only Node's built-in modules and, of this folder, `git-env.cjs`, `helpers.cjs` and `channel.cjs`.
 - A file opens with a comment that says what it keeps true.
 - Scripts are tested by running them as a child process and reading what they print and how they exit.
 - A test that must see another process reach a state waits for that state with `until` from `helpers.cjs`: a file is written or removed, a pid is recorded, a process ends. A fixed sleep stays only where the test asserts that nothing happened, or needs the time itself to pass.

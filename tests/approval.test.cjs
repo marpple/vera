@@ -5,6 +5,7 @@
 // with --run, the developer's decision, or a page they closed, sends the Orca run one question, which wakes the hub, and a
 // page the hub ended or a decision it has read already sends none; stop without a key ends every open page of the hub.
 // The fake `plannotator` is the one specreview.test.cjs describes; a fake `orca` records how it was called.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

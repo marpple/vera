@@ -3,6 +3,7 @@
 // of its own, which the sync starts as a headless Claude Code, and the answer they then send names the file that holds the talk.
 // The sync runs here for real, with a stand-in `claude` on the PATH that records how it was started. The page's script runs in
 // a stand-in window; its look and its motion were checked in a browser, frame by frame.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

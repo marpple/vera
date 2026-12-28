@@ -3,6 +3,7 @@
 // back to the top, and its edge fills as far as the page was scrolled. Each page's own scripts run here in a stand-in window
 // that keeps the rules a browser has: a redraw changes the page's height with no scroll event, and a window its own with only
 // a resize. What that window cannot show (the layout, the keys, the motion) is checked in a real browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

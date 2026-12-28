@@ -1,6 +1,7 @@
 // Keeps the staging rules true: a stage is offered only when no feature was discussed, the close reads staging.md before the report and saves report.md, a project is cut into stages only above 12 PRs and into the fewest that pass the checks,
 // the project file, the stage folder, and the first line of a stage's spec have one form, a stage starts only in a
 // session the developer opens, and the section titles that SKILL.md and cleanup.md send the hub to exist.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

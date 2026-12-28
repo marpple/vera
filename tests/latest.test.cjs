@@ -2,6 +2,7 @@
 // Keeps true: latest.cjs, run by a starting or resuming hub, prints one `update:` line with the commands for the install
 // it runs from when `main` holds a newer version, and nothing otherwise: when this copy is current or ahead, when the
 // lookup fails or is too slow, or when VERA_UPDATE_CHECK=0, in which case it makes no request. It always exits 0.
+require("./git-env.cjs");
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

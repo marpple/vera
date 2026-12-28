@@ -3,6 +3,7 @@
 // GitHub computed the merge state and every check at the head has a conclusion; an UNKNOWN state, an empty rollup, and a
 // check that still runs are asked again. `gh` is a script first on PATH that logs each call and gives the answers a test
 // wrote, one per call, the last one again after that.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

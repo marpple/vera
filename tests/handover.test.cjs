@@ -1,5 +1,6 @@
 // Keeps the handover rules true: the session that discussed a feature prepares the hub and a fresh session runs it, what that
 // session needs is on disk, one session takes the hub, a cut-short handover can go on, and the tree follows the hub's workspace.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

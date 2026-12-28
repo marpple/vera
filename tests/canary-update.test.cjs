@@ -4,6 +4,7 @@
 // asked for on the dashboard"). No page and no sync runs an install command.
 // Stable holds the same code, with its own version in its sync and its own place for the notice in its page: the packager writes the preview's in their place.
 // Also here: the time the hub started, in the dashboard's line of facts, is written on a 24-hour clock.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

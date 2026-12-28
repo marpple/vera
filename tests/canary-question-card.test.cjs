@@ -2,6 +2,7 @@
 // question-card, a part of Stable and of the preview: the to-do card of a question shows its id once, on the stub, with no word under it
 // that says it is a decision, and its text starts with the question's own words. The dashboard's own script runs here in a
 // stand-in window, over a state.js of the test and no sync.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

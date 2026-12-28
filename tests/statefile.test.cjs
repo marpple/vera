@@ -3,6 +3,7 @@
 // loops; topFields() runs nothing and gives the plain values of the top object that the page would read, and leaves a key
 // out rather than give a value the page does not hold; trimlog.cjs and archive.cjs answer one file with the same words;
 // no other script under scripts/ runs a file.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

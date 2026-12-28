@@ -3,6 +3,7 @@
 // what git makes by itself of the patch the previous round passed, and not the whole diff again.
 // scripts/rebasedelta.cjs names those parts. It runs here on repos the tests build with git, beside the preview's own
 // diffhash.cjs, whose hash it has to find. What a hub and a reviewer do with the list is shown by a run of a real hub.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

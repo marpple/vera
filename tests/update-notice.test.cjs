@@ -4,6 +4,7 @@
 // a head, three steps and words of its own in both locales; a move that waits never becomes an install button, one that ended
 // never steps back to a request, and a launch that failed shows only a line of this skill's own to type. The page's script runs
 // on a stand-in document, on Stable's copy and on the preview's: no hub, sync or browser is real.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
