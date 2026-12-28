@@ -317,6 +317,43 @@ test("a release names a run of its head's files: the same version change on an o
   assert.strictEqual(res.code, 0, res.out);
 });
 
+// The run of the last pull request before a release ran every line of the release but the version's. The files of each
+// channel that hold its version, as a release leaves them: the packager writes the preview's into its manifest and pages.
+const versioned = (root, v) => ({
+  [`${root}skills/hub/VERSION`]: `${v}\n`,
+  [`${root}skills/hub/templates/sync.cjs`]: `// the sync\nconst OWN_VERSION = "${v}";\nconst other = "1.0.0";\n`,
+  ...(root && { "canary/.claude-plugin/plugin.json": `{\n  "name": "vera-canary",\n  "version": "${v}",\n  "description": "The preview"\n}\n`,
+    ...Object.fromEntries(["dashboard", "walkthrough", "doc"].map((page) => [`canary/skills/hub/templates/${page}.html`, `<body>\n<div id="vc"><a><span>PREVIEW ${v}</span></a></div>\n<p>1.0.0</p>\n`])) }),
+});
+
+test("a release may name a run on a commit that differs from its head only in the version, in each channel", () => {
+  for (const [root, heading] of [["", "Sandbox run"], ["canary/", "Canary sandbox run"]]) {
+    const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) r.write(file, text); };
+    r.git("checkout", "-q", "main");
+    put(versioned(root, "1.0.0"));
+    r.write(`${root}skills/hub/SKILL.md`, "the last pull request before the release\n");
+    const ran = r.commit("Change the skill (#12)");
+    r.git("checkout", "-q", "-B", "pr");
+    const release = versioned(root, "1.1.0"), run = () => r.run(body(...evidence(heading, ran)));
+    put(release);
+    r.commit("Release 1.1.0");
+    const res = run();
+    assert.strictEqual(res.code, 0, `${heading}: ${res.out}`);
+    assert.match(res.out, new RegExp(`on ${ran}, holds the same files there but for the version: passed`), heading);
+    // One more line, in each file that holds the version and in one that holds none.
+    const more = { ...Object.fromEntries(Object.entries(release).map(([file, text]) => [file, text.replace(/1\.0\.0|$/, "1.1.0")])), [`${root}skills/hub/SKILL.md`]: "changed with the release\n" };
+    for (const [file, text] of Object.entries(more)) {
+      r.write(file, text);
+      r.commit("One more line");
+      fails(run(), /a release names a run of the files its head holds in this channel, and these differ in more than the version\./, `${heading}, ${file}`);
+      r.git("reset", "-q", "--hard", "HEAD~1");
+    }
+    r.git("update-index", "--chmod=+x", `${root}skills/hub/VERSION`);
+    r.git("commit", "-q", "-m", "A mode");
+    fails(run(), /differ in more than the version/, `${heading}, a mode`);
+  }
+});
+
 test("the body comes from the event file when PR_BODY is not set, and an empty body has no part", () => {
   const r = repo();
   r.write(ALLOW, "changed\n");
