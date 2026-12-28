@@ -227,14 +227,15 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     if (stable) {
       assert.match(file, /\n\*\*When the table changes\.\*\* The developer may change the cut while the project runs, and "A plan that grew" changes it too\./);
       assert.match(file, /A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state\.js` and the first line of its `spec\.md` name them\./);
-      assert.match(file, /A row without a folder may take a new number, so that the numbers follow the order the stages run in: its folder name, its "Carried forward" subheading, and every Needs cell and line that names the stage take that number too\./);
       assert.match(file, /Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "A plan that grew" does when the count changed, and run the checks/);
     } else {
-      // No row takes a new number there: the paragraph must not say what the experiment's own rule, two paragraphs above it, rules out.
-      assert.ok(file.includes('\n**When the table changes.** The developer may change the cut while the project runs, and "Stage review" changes it too. No stage takes a new number, with a folder or without, whatever is added, joined, moved, or dropped around it: `Order:` takes the change, and a stage that leaves `Order:` keeps its row. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "Moving the items" does when a row was added, and run the checks'));
+      assert.match(file, /\n\*\*When the table changes\.\*\* The developer may change the cut while the project runs, and "Stage review" changes it too\./);
+      assert.match(file, /set `stages` and `<total>` as "Moving the items" does when a row was added, and run the checks/);
       assert.match(file, /^A stage's number is its name and never changes: a new stage takes the highest number in the table plus one, wherever it runs, and no row is ever deleted\./m);
-      assert.doesNotMatch(file, /may take a new number/);
     }
+    // No row takes a new number, with a folder or without: the lines of a project file that name a stage are free text, and a renumbering that misses one points to another stage.
+    assert.ok(file.includes(" A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state.js` and the first line of its `spec.md` name them. A row without a folder keeps its number as well, and a new row takes the highest number plus one: its `Needs` says which stages it follows, so the numbers need not follow the order the stages run in. Write what changed"));
+    assert.doesNotMatch(file, /may take a new number/);
     assert.match(file, /run the checks of "Cutting the stages" over the rows that changed\.$/m);
     assert.match(read("references/staging.md"), /^## Cutting the stages$/m);
   });

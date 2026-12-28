@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index e100bd8..8125a8c 100644
+index afd8989..a08ac90 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -43,7 +43,7 @@ A hub costs a spec, a plan, a worker and worktree per PR, a review and a walkthr
@@ -54,10 +54,10 @@ index 41428eb..6685c9c 100644
  
  When the last item merged, or when the developer closes the hub early (park or drop each open item first, as above), do the steps below. They read `<hub>/archive.js` together with `state.js` when the file exists: it holds the done worker rows of merged items, the merged items' fields (`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`), and the answered decisions about them that `archive.cjs` moved.
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index 8232a63..7fd7e56 100644
+index 200284b..7ce2a21 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -132,6 +132,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
+@@ -133,6 +133,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
  - **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits, or may wait, in GitHub's queue. Before any merge command, go on by "What GitHub says of a merge" below.
  - **The item's `ext` or a log line says that a changed line of the spec waits for its worker, and no later log line says that the worker heard it**: read [spec-change.md](spec-change.md), step 4, again and go on by the row the item is in.
  - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
@@ -90,7 +90,7 @@ index 18627dc..2eb14e9 100644
  ## Example
  
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index d807e70..e29bdb9 100644
+index 3c3c221..cc6e823 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
 @@ -1,6 +1,6 @@
@@ -144,8 +144,8 @@ index d807e70..e29bdb9 100644
  
  A stage's state is not written in the table, because a hub from an older version of this skill may close a stage without updating the file. Read it from the hub folder, except that a stage whose subheading in "Carried forward" says it was dropped is dropped, whatever its folder shows. Otherwise: no folder means not started; a folder whose `state.js` does not say `closed: true` means running; `closed: true` means closed. A folder with no `state.js` is a start that was cut short: the stage counts as not started, and it starts in that folder: its files say from where ([handover.md](handover.md), "A handover that was cut short"). When you read a project file with `Status: open` whose stages are all closed or dropped, set `Status: closed`.
  
--**When the table changes.** The developer may change the cut while the project runs, and "A plan that grew" changes it too. A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state.js` and the first line of its `spec.md` name them. A row without a folder may take a new number, so that the numbers follow the order the stages run in: its folder name, its "Carried forward" subheading, and every Needs cell and line that names the stage take that number too. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "A plan that grew" does when the count changed, and run the checks of "Cutting the stages" over the rows that changed.
-+**When the table changes.** The developer may change the cut while the project runs, and "Stage review" changes it too. No stage takes a new number, with a folder or without, whatever is added, joined, moved, or dropped around it: `Order:` takes the change, and a stage that leaves `Order:` keeps its row. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "Moving the items" does when a row was added, and run the checks of "Cutting the stages" over the rows that changed.
+-**When the table changes.** The developer may change the cut while the project runs, and "A plan that grew" changes it too. A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state.js` and the first line of its `spec.md` name them. A row without a folder keeps its number as well, and a new row takes the highest number plus one: its `Needs` says which stages it follows, so the numbers need not follow the order the stages run in. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "A plan that grew" does when the count changed, and run the checks of "Cutting the stages" over the rows that changed.
++**When the table changes.** The developer may change the cut while the project runs, and "Stage review" changes it too. A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state.js` and the first line of its `spec.md` name them. A row without a folder keeps its number as well, and a new row takes the highest number plus one: its `Needs` says which stages it follows, so the numbers need not follow the order the stages run in. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "Moving the items" does when a row was added, and run the checks of "Cutting the stages" over the rows that changed.
  
  ## Starting a stage
  
