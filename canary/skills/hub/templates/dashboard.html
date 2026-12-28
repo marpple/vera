@@ -3282,8 +3282,6 @@ document.addEventListener("keydown", e => {
   e.preventDefault(); if (!e.repeat) ta.form.requestSubmit();
 });
 for (const type of ["input", "focusin"]) document.addEventListener(type, e => { const ta = e.target && e.target.matches && e.target.matches(".qa textarea") ? e.target : null; if (!ta) return; lastInput = Date.now(); if (type === "input") qaGrow(ta); });
-// A talk they have not opened shows how its last answer began, before they press: read it once the pointer is over its way in.
-document.addEventListener("pointerover", e => { const b = e.target && e.target.closest ? e.target.closest("[data-qa]") : null; if (b && (QA[b.dataset.qa] || {}).n) qaLoad(b.dataset.qa); });
 setInterval(tick, POLL_MS);
 </script>
 <script>
