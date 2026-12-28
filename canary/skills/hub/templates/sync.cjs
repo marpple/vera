@@ -2308,7 +2308,8 @@ async function syncOnce(withGh) {
   const readAt = stateAt(); // before the read: a hub that writes meanwhile is never missed
   let S;
   try { S = readHub(); }
-  catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, errors: [...errors, ...ghErrors] }); return null; }
+  // focus: what the last cycle gave the page stays, or one cycle that met the hub rewriting state.js took the way to a session from every card.
+  catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, ...(lastLive?.focus ? { focus: lastLive.focus } : {}), errors: [...errors, ...ghErrors] }); return null; }
   talkHere = talkOn(S);
   let psAt = 0; // when Orca answered ps: the calls beside it can take much longer
   toWake = [], toTell = false;
