@@ -31,6 +31,8 @@ test("issues start from a form, and a vulnerability is sent to a private report"
 
 test("the pull request template asks for what AGENTS.md says a body holds", () => {
   const template = read(".github/PULL_REQUEST_TEMPLATE.md");
+  assert.ok(template.includes("SECURITY.md#reviewing-a-public-contribution"));
+  assert.match(read("SECURITY.md"), /^## Reviewing a public contribution$/m);
   for (const needle of ["## What", "## Issue", "## Verification", "## Checklist", "Closes #", "`node tools/test-changed.cjs`"]) {
     assert.ok(template.includes(needle), `the template lacks ${needle}`);
   }
@@ -76,6 +78,18 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   for (const name of ["test", "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
 });
 
+test("workflow actions name a full commit and its release", () => {
+  for (const file of fs.readdirSync(path.join(root, ".github/workflows")).filter((f) => /\.ya?ml$/.test(f))) {
+    const workflow = read(`.github/workflows/${file}`);
+    for (const line of workflow.split("\n")) {
+      // Match step and job uses in the repo's block style. Local paths follow the checkout.
+      if (!/^\s*(?:-\s+)?uses\s*:/.test(line)) continue;
+      assert.match(line, /^\s*(?:-\s+)?uses:\s+(?:\.\/\S+|[^\s@]+@[0-9a-f]{40}\s+# v\d\S*)\s*$/,
+        `${file} needs a full action commit and version comment: ${line}`);
+    }
+  }
+});
+
 // The sandbox check holds a change to the hub until a real hub ran it (#137). It runs on pull_request with a read-only
 // token: GitHub blocks pull_request_target in public repositories unless an Actions policy allows it.
 test("the sandbox check runs on every push and body edit, with read rights only, and reads the body from the event file", () => {
@@ -91,8 +105,6 @@ test("the sandbox check runs on every push and body edit, with read rights only,
   assert.doesNotMatch(wf, /github\.event\.pull_request\.(body|title|head\.ref)/, "the body, title, or branch name reaches the workflow's text; the script reads the body from the event file");
   assert.doesNotMatch(wf, /^\s+ref:/m, "sandbox.yml checks out something other than GitHub's test merge");
   assert.match(wf, /persist-credentials: false/);
-  for (const line of wf.split("\n").filter((l) => /^\s*- uses: /.test(l)))
-    assert.match(line, /@[0-9a-f]{40} # v\d/, `an action is not pinned to a commit: ${line}`);
   // One group per head, so a late event for an older head cannot cancel the run for the newest one.
   assert.match(wf, /^concurrency:\n  group: sandbox-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ github\.event\.pull_request\.head\.sha \}\}\n  cancel-in-progress: true$/m);
   // Another workflow with a job named sandbox would report a check of the same name, which the ruleset would take.

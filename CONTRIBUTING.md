@@ -61,6 +61,7 @@ node tools/test-changed.cjs
 
 ## 5. Review
 
+- For changes to workflows, checks, hooks or approval rules, follow the [human review procedure](SECURITY.md#when-to-request-human-review). A maintainer must allow workflow runs for all outside contributors to a fork pull request. Allowing a run does not approve the change.
 - An approval is not required to merge. Ask for a review when the change is risky or you want a second reader; the maintainer is requested automatically on every pull request.
 - Every review conversation must be resolved before the merge.
 - The checks and the other rules apply to everyone, admins included.
