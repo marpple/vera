@@ -27,6 +27,8 @@ First `state.js` ([dashboard.md](dashboard.md), "When an answer arrives"), so th
 2. **PR open, parked**: `gh pr ready <n> --undo` (if the repo has no drafts, leave it open) and a PR comment with the reason. **PR open, dropped**: `gh pr close <n> --comment "<reason>"`.
 3. Either way: clean it up keeping both branches (above), let the `ext` say that too ("On hold because <reason>. The branches are kept."), and record an `answered` decision with the PR or bundle and the kept branch. Decisions that only it needed become `answered`, deferred with it ("Deferred with the item on hold"). Items that build on it: ask the developer whether they wait or go too. At `high`, decide it yourself, record it as a decision taken alone ([SKILL.md](../SKILL.md), "Decisions you take alone"), and report it.
 
+When a parked or dropped item leaves a criterion of this stage with no item, read [staging.md](staging.md), "Stage review".
+
 ## Closing the hub
 
 When the last item merged, or when the developer closes the hub early (park or drop each open item first, as above), do the steps below. They read `<hub>/archive.js` together with `state.js` when the file exists: it holds the done worker rows of merged items, the merged items' fields (`branch`, `mergeSha`, `prUrl`, `walkthrough`, `overruled`), and the answered decisions about them that `archive.cjs` moved.
