@@ -234,6 +234,67 @@ test("a run whose change conflicts with the pull request's base, or that shares 
   assert.doesNotMatch(res.out, /at .*\.cjs:\d+/, "the script threw instead of saying why");
 });
 
+// A pull request stacked on a parent that merged as squash commits, and the run of the commit it had before. Each step
+// changes lines of one file by their word. "parents" and "own" are the commits the hub ran, "squash" is what main got,
+// and "head" is what the pull request changes on top of it now. Its own line is next to the parent's, so git cannot lay
+// the run's commits over main without a conflict.
+function stacked({ root = "", parents = [{ three: "THREE" }], squash = parents, own = [{ four: "FOUR" }], head = Object.assign({}, ...own), release = false }) {
+  const r = repo();
+  const file = `${root}skills/hub/SKILL.md`;
+  let now = {};
+  const step = (change, msg) => {
+    now = { ...now, ...change };
+    r.write(file, ["one", "two", "three", "four", "five", "six", "seven"].map((word) => `${now[word] ?? word}\n`).join(""));
+    return r.commit(msg);
+  };
+  r.git("checkout", "-q", "main");
+  if (root) step({}, "the preview's file");
+  r.git("checkout", "-q", "-B", "pr");
+  const ends = parents.map((change) => step(change, "the parent's commit"));
+  if (release) r.write("skills/hub/VERSION", "1.2.3");
+  const ran = own.map((change) => step(change, "its own commit")).pop();
+  r.git("checkout", "-q", "main");
+  now = {};
+  for (const change of squash) step(change, "main");
+  r.git("checkout", "-q", "-B", "pr");
+  if (release) r.write("skills/hub/VERSION", "1.2.3");
+  step(head, "its own change, rebased");
+  return { ends, ran, res: r.run(body(`### ${root ? "Canary sandbox run" : "Sandbox run"}`, "", `Ran on: ${ran}`, "The hub merged it.")) };
+}
+
+test("a run of a stacked pull request stays valid once its parent merged as a squash commit", () => {
+  for (const [name, how] of Object.entries({
+    "one parent": {},
+    "one parent, in the preview": { root: "canary/" },
+    "a parent of two commits": { parents: [{ three: "half done" }, { three: "THREE" }], squash: [{ three: "THREE" }] },
+    "a chain of two parents": { parents: [{ two: "TWO" }, { three: "THREE" }] },
+    "a parent that changed another line before its merge": { squash: [{ three: "THREE", seven: "SEVEN" }] },
+  })) {
+    const { ends, res } = stacked(how);
+    assert.strictEqual(res.code, 0, `${name}: ${res.out}`);
+    // The reader sees which commits were left out of the comparison.
+    assert.ok(res.out.includes(`once its commits up to ${ends.at(-1)} are taken off, which the base branch already holds: passed.`), `${name}: ${res.out}`);
+  }
+});
+
+test("a run of a stacked pull request does not count when its own change differs, or when the base lacks what its parent brought", () => {
+  for (const [name, reason, how] of [
+    ["a line changed after the run", /differ/, { head: { four: "FOUR", six: "SIX" } }],
+    ["a space changed after the run", /differ/, { head: { four: "FOUR " } }],
+    ["a parent that never merged", /differ/, { squash: [] }],
+    ["a parent that main reverted", /differ/, { squash: [{ three: "THREE" }, { three: "three" }] }],
+    ["a parent that merged with another text", /conflict/, { squash: [{ three: "THREE, said otherwise" }] }],
+    ["a parent that main took back in part", /conflict/, { parents: [{ two: "TWO", three: "THREE" }], squash: [{ two: "TWO", three: "THREE" }, { two: "two" }] }],
+    // The hub ran without the parent's sixth line, which the head holds again: the commits up to the first own one are on main too.
+    ["an own commit dropped after the run, which took a parent's line back", /differ/, { parents: [{ two: "TWO", six: "SIX" }], own: [{ six: "six" }, { three: "THREE" }], head: { three: "THREE" } }],
+    ["a release, which names a run of its head's files", /a release names a run/, { squash: [{ three: "THREE", seven: "SEVEN" }], release: true }],
+  ]) {
+    const { res } = stacked(how);
+    assert.strictEqual(res.code, 1, `${name}: ${res.out}`);
+    assert.match(res.out, reason, name);
+  }
+});
+
 test("a release names a run of its head's files: the same version change on an older base does not count", () => {
   const r = repo();
   r.git("checkout", "-q", "main");
