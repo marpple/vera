@@ -51,6 +51,8 @@ node tools/test-changed.cjs
 - Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
 - `version` in `.claude-plugin/plugin.json`, `skills/hub/VERSION` and the line `OWN_VERSION` of `skills/hub/templates/sync.cjs` change only in a release pull request, together.
 
+Before the first push and every update, run `node tools/check-publication.cjs` from a trusted checkout after committing. Follow the [publication checklist](SECURITY.md#checking-outgoing-commits) for forks, the optional Git hook and the material you still need to review by hand.
+
 ## 4. Open the pull request
 
 - The title is an English sentence in the imperative mood, with no type prefix such as `feat:`. After the squash merge it is the commit subject on `main`.
