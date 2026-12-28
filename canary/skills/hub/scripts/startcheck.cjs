@@ -8,8 +8,10 @@
 //   Exit 0: "places: <free> of <workerCap> free; taken by <ids or nobody>; next: <ids or none>". The count and the items that
 //   come next are `capacity` of this skill's templates/sync.cjs, the one the sync wakes the hub by; a closed hub has none free.
 //   After the items that come next it says "; plan: ..." when the plan needs a look (references/staging.md, "Stage review"): more
-//   PR items are planned through this hub than its planLimit, a move to another stage is half done, or a hub from an older
-//   version has more than 15 planned and no planLimit. It counts as scripts/stageplan.cjs does, from state.js and archive.js.
+//   PR items are planned through this hub than its planLimit, a move to another stage is half done, a STAGE-REVIEW decision
+//   marks a review (it then says whether the record that mark names is not written yet, waits for the developer, or is
+//   answered and not finished), or a hub from an older version has more than 15 planned and no planLimit. It counts as
+//   scripts/stageplan.cjs does, from state.js and archive.js.
 //   It ends with "; <id> sent worker_done and state.js still counts its worker: ..." when the count is one to take again.
 // Both count what state.js does not hold yet, so that the place of a start under way is taken:
 //   - the `ok:` this gave another item in the last STARTCHECK_HOLD_MS (60000 by default), while state.js still says `todo`
@@ -24,7 +26,7 @@
 //   unmerged dependencies, its dependency has no PR, no passed review or a review or walkthrough to come, the PR is not open,
 //   or its head holds lines no review passed.
 //   Two reasons are the plan's (references/staging.md, "Stage review"): "<id> is leaving for stage <to> (CUT-<k>)", for an item
-//   that a CUT-<k> decision names in `moved`, and "<id> would be PR <n> through this hub, over its limit of <m>", for the start
+//   that a CUT-<k> decision names in `moved` while it is open or once it is answered as a move or a new stage, and "<id> would be PR <n> through this hub, over its limit of <m>", for the start
 //   that would take one PR more through the hub than its planLimit. An item with a worker row is counted already and passes,
 //   and a state.js with no planLimit and no CUT-<k>, from an older version, is never held.
 // Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, or did not within STARTCHECK_TIMEOUT_MS
@@ -95,7 +97,7 @@ const full = (r, id) => {
 const READ = 'references/staging.md, "Stage review"';
 const leaves = (r, id) => { const c = plan.leaving(r.state, r.archive).get(id); return c ? `${id} is leaving for ${plan.whole(c.to) ? `stage ${c.to}` : "another stage"} (${c.id}): ${READ}` : ""; };
 const over = (r, id) => {
-  const { limit } = plan.limit(r.state, r.archive);
+  const { limit } = plan.limit(r.state, r.archive, hub);
   if (limit === null) return "";
   const { passed } = plan.counts(r.state, r.archive, [...Object.keys(r.found), ...r.oks.map(([k]) => k).filter(k => k !== id)]);
   return passed.has(id) || passed.size < limit ? "" : `${id} would be PR ${passed.size + 1} through this hub, over its limit of ${limit}: ${READ}`;
@@ -103,11 +105,14 @@ const over = (r, id) => {
 // What the count of the places says of the plan, by state.js and archive.js alone: "" when it needs no look.
 function owed(r) {
   if (r.state.closed === true) return "";
-  const v = plan.review(r.state, r.archive), said = n => `; plan: ${n} PR items are planned through this hub`;
+  const v = plan.review(r.state, r.archive, hub), said = n => `${n} PR items are planned through this hub`;
   if (v.half.length) { const [c, ids] = v.half[0]; return `; plan: ${ids.join(", ")} ${ids.length > 1 ? "are" : "is"} leaving for ${plan.whole(c.to) ? `stage ${c.to}` : "another stage"} by ${c.id} and still in state.js: go on from step 2 of the move (${READ})`; }
-  if (v.limit === null) return v.planned > plan.LIMIT ? `${said(v.planned)}, and state.js has no planLimit: write ${v.fresh ? `planLimit: ${plan.LIMIT}` : `planLimit: ${v.planned} and a CUT-${v.next} decision with verdict "base"`} (${READ})` : "";
-  if (v.staying <= v.limit) return "";
-  return `${said(v.staying)}, over its limit of ${v.limit}: ${v.open ? `${v.open.id} waits for the developer's answer, and starts go on up to the limit` : v.marked ? `go on with the stage review that STAGE-REVIEW marks (${READ})` : `a stage review is owed (${READ})`}`;
+  if (v.limit === null && v.planned > plan.LIMIT) return `; plan: ${said(v.planned)}, and state.js has no planLimit: write ${v.fresh ? `planLimit: ${plan.LIMIT}` : `planLimit: ${v.planned} and a CUT-${v.next} decision with verdict "base"`} (${READ})`;
+  const over = v.limit !== null && v.staying > v.limit ? `${said(v.staying)}, over its limit of ${v.limit}: ` : "", waits = c => `${c} waits for the developer's answer, and starts go on up to the limit`;
+  // A review that is marked is named whatever the count, so that one cut off after its record is finished and not begun again.
+  if (v.mark) return `; plan: ${over}${v.mark.state === "answered" ? `${v.mark.cut} is answered and STAGE-REVIEW still marks its review, so finish it and decide nothing again (${READ})`
+    : v.mark.state === "open" ? waits(v.mark.cut) : `go on with the stage review that STAGE-REVIEW marks${v.mark.cut ? `, which has no ${v.mark.cut} yet` : ""} (${READ})`}`;
+  return over ? `; plan: ${over}${v.open ? waits(v.open.id) : `a stage review is owed (${READ})`}` : "";
 }
 const started = (r, id) => r.found[id] ? `${id} is todo in state.js, and the Run holds a worker for it (dispatch ${r.found[id].dispatch}, in live.js): record that worker, and never start a second one` : "";
 

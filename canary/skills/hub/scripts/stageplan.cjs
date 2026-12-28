@@ -10,25 +10,34 @@
 //                          that is an item: a start state.js does not hold yet.
 //                          planned: those, and the items in todo of the lanes with countsAsPr.
 //   records(S, A)          the CUT-<k> decisions of both files, oldest first. state.js wins for an id both hold.
-//   limit(S, A)            { limit, from, problems }. `limit` is the number of PRs that may pass through this hub, or null for
+//   limit(S, A, hub)       { limit, from, problems }. `limit` is the number of PRs that may pass through this hub, or null for
 //                          a hub that started before this rule: no planLimit, and no CUT-<k> in either file. It starts at 15
-//                          and moves with the answered records in their order. A record the hub took alone (by: "hub")
-//                          moves it only as the rules allow: one `keep` in a hub, by 5, in a stage hub; a `move` or an `insert`
-//                          leaves it; a `base` sets it only as the first record of a hub in which something has started. A
-//                          record that breaks one moves nothing and is a line of `problems` ([where, why]). A planLimit that
-//                          is neither 15 nor what the records give is a problem too, and is not in force.
-//   leaving(S, A)          a Map from each item of state.js that a record names in `moved` to the latest such record.
-//   review(S, A)           what both checks say of the plan: the limit and its problems, `passed` and `planned` as numbers,
+//                          and moves with the answered records in their order. A record with a `by`, which the hub took
+//                          alone, moves it only as the rules allow: one `keep` in a hub, by 5, in a stage hub; a `move` or an
+//                          `insert` leaves it; a `base` sets it only as the first record of a hub that something has passed
+//                          through. A stage hub has a whole number as `stage`, and the first line of its spec.md names a
+//                          project file that is there. A record that breaks a rule moves nothing and is a line of `problems`
+//                          ([where, why]). A planLimit that is neither 15 nor what the records give is a problem too, and is
+//                          not in force.
+//   moves(record)          true for a record whose `moved` counts: one that is not answered yet, and an answered `move` or
+//                          `insert`. An answered `keep` moves nothing, whatever the question left in it.
+//   leaving(S, A)          a Map from each item of state.js that such a record names in `moved` to the latest such record.
+//   review(S, A, hub)      what both checks say of the plan: the limit and its problems, `passed` and `planned` as numbers,
 //                          `staying` (planned, less the items not started that an answered record moves away), `open` (the
 //                          first open record), `marked` (a STAGE-REVIEW decision is there), `half` ([record, ids] for each
-//                          answered record whose moved items are still in state.js), `next` (the k of the next record), and
-//                          `fresh` (no item is past todo and archive.js holds none).
+//                          answered record whose moved items are still in state.js), `next` (the k of the next record),
+//                          `fresh` (nothing has passed through), and `mark`: null, or { cut, state } for the STAGE-REVIEW
+//                          decision. `cut` is the id its `cut` names, the record this review writes, and `state` says how far
+//                          the review came: "none" (no such record yet), "open" (it waits for the developer), "answered"
+//                          (the conclusion stands, and what it decided is not finished). A mark without `cut`, from the first
+//                          form of the rule, is "open" beside an open record and "none" otherwise.
 //   destination(hub, to)   the row of stage `to` in the project file, when an item may move there: { row, name }, or { why }.
 //                          The file is <the hub folder's parent>/<the name in the first line of spec.md>. The hub's own row is
 //                          the one with a cell that is its folder's name, whatever the table's headings say; the same column
 //                          gives every other row's folder, and the first column of that row that is a number gives every
-//                          row's number. A row takes an item when it is another stage's, its number stands in the line
-//                          `Order:` above the table, and its folder does not exist.
+//                          row's number. A row takes an item when it is another stage's, no line `Dropped:` stands under
+//                          the subheading of "Carried forward" that holds its number, its number stands in the line `Order:`
+//                          above the table, and its folder does not exist.
 //   holds(row, id)         true when a cell of that row names the item, as a word of its own.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -79,18 +88,21 @@ function records(S, A = {}) {
   return [...byId.values()].sort((a, b) => a.k - b.k);
 }
 
-const fresh = (S, A = {}) => !objs(S.lanes).some(lane => objs(lane.items).some(item => item.status !== "todo")) && !archived(A).length;
+const fresh = (S, A = {}) => !counts(S, A).passed.size;
 
-function limit(S, A = {}) {
-  const problems = [], staged = S.stage !== undefined && S.stage !== null, all = records(S, A);
+function limit(S, A = {}, hub) {
+  const problems = [], all = records(S, A);
+  // Why this hub is no stage hub, or "": read only for a record the hub took alone.
+  let why;
+  const single = () => why !== undefined ? why : (why = !whole(S.stage) ? "state.js names no stage" : hub === undefined ? "" : (project(hub).why || "").replace(/: this hub is not part of a project$/, ""));
   let now = LIMIT, from = null, keeps = 0, first = true;
   for (const r of all.filter(r => r.status === "answered")) {
     const opens = first, to = r.limit;
     first = false;
     if (to !== undefined && !whole(to)) { problems.push([r.id, `its limit is ${show(to)}, not a whole number of PRs`]); continue; }
-    if (r.by === "hub") {
+    if (r.by !== undefined) { // any `by` is the hub's: only a record without one is the developer's
       const alone = ["keep", "move", "insert"].includes(r.verdict) ? r.verdict : "";
-      if (alone && !staged) { problems.push([r.id, `the hub took ${alone === "insert" ? "a new stage" : `a ${alone}`} alone, and state.js has no stage: a hub that is not part of a project asks the developer at every level`]); continue; }
+      if (alone && single()) { problems.push([r.id, `the hub took ${alone === "insert" ? "a new stage" : `a ${alone}`} alone, and ${single()}: a hub that is not part of a project asks the developer at every level`]); continue; }
       if (alone === "keep" && ++keeps > 1) { problems.push([r.id, "it is the second keep the hub took alone: a hub raises its limit alone once, so the developer decides this one"]); continue; }
       if (alone === "keep" && to !== now + RAISE) { problems.push([r.id, `its limit is ${show(to)}, and a keep the hub took alone raises the limit by ${RAISE}, from ${now} to ${now + RAISE}`]); continue; }
       if (r.verdict === "base" && fresh(S, A)) { problems.push([r.id, "the hub wrote a base alone, and nothing has started here: only a hub that started under an older version writes its first limit itself, so the developer decides a limit over 15"]); continue; }
@@ -104,13 +116,14 @@ function limit(S, A = {}) {
   return { limit: own === LIMIT || own === now ? own : now, from, problems };
 }
 
+const moves = r => r.status !== "answered" || ["move", "insert"].includes(r.verdict);
 function leaving(S, A = {}) {
   const here = new Set(objs(S.lanes).flatMap(lane => objs(lane.items)).map(item => String(item.id))), out = new Map();
-  for (const r of records(S, A)) for (const id of ids(r.moved)) if (here.has(id)) out.set(id, r);
+  for (const r of records(S, A).filter(moves)) for (const id of ids(r.moved)) if (here.has(id)) out.set(id, r);
   return out;
 }
 
-function review(S, A = {}) {
+function review(S, A = {}, hub) {
   const C = counts(S, A), all = records(S, A), half = new Map();
   let going = 0;
   for (const [id, r] of leaving(S, A)) {
@@ -118,8 +131,14 @@ function review(S, A = {}) {
     half.set(r.id, [r, [...(half.get(r.id) || [r, []])[1], id]]);
     if (!C.passed.has(id) && C.planned.has(id)) going++;
   }
-  return { ...limit(S, A), passed: C.passed.size, planned: C.planned.size, staying: C.planned.size - going, open: all.find(r => r.status === "open"),
-    marked: objs(S.decisions).some(d => d.id === "STAGE-REVIEW"), half: [...half.values()], next: (all.length ? all[all.length - 1].k : 0) + 1, fresh: fresh(S, A) };
+  const open = all.find(r => r.status === "open"), m = objs(S.decisions).find(d => d.id === "STAGE-REVIEW");
+  let mark = null;
+  if (m) {
+    const cut = typeof m.cut === "string" && /^CUT-\d+$/.test(m.cut) ? m.cut : "", r = cut ? all.find(r => r.id === cut) : open;
+    mark = { cut: r ? r.id : cut, state: !r ? "none" : r.status === "answered" ? "answered" : "open" };
+  }
+  return { ...limit(S, A, hub), passed: C.passed.size, planned: C.planned.size, staying: C.planned.size - going, open, marked: !!m, mark,
+    half: [...half.values()], next: (all.length ? all[all.length - 1].k : 0) + 1, fresh: fresh(S, A) };
 }
 
 // The first line of spec.md names the project file: `Project: <project-slug>.project.md · stage <n> of <total>`.
@@ -155,6 +174,19 @@ function order(above) {
   return line === undefined ? null : (line.match(/\d+/g) || []).map(Number);
 }
 
+// True when "Carried forward" says the stage is dropped: a line that starts with `Dropped:` under the subheading whose first
+// number is the stage's.
+function dropped(text, n) {
+  const lines = text.split(/\r?\n/), at = lines.findIndex(l => /^##[ \t]+Carried forward[ \t]*$/.test(l));
+  let mine = false;
+  for (const l of at < 0 ? [] : lines.slice(at + 1)) {
+    if (/^#{1,2}[ \t]/.test(l)) break;
+    if (/^#{3,}[ \t]/.test(l)) mine = Number((/\d+/.exec(l) || [""])[0] || NaN) === n;
+    else if (mine && /^[ \t]*(?:[-*][ \t]+)?Dropped:/.test(l)) return true;
+  }
+  return false;
+}
+
 function destination(hub, to) {
   const P = project(hub);
   if (P.why) return P;
@@ -164,6 +196,7 @@ function destination(hub, to) {
   if (rows.length !== 1) return { why: `${P.name} has ${rows.length ? "more than one row" : "no row"} for stage ${to}` };
   const [row] = rows, line = order(T.above);
   if (row.own) return { why: `stage ${to} is this hub's own row in ${P.name}` };
+  if (dropped(P.text, to)) return { why: `stage ${to} is dropped: "Carried forward" in ${P.name} says so under its subheading` };
   if (!line) return { why: `${P.name} has no \`Order:\` line: write it above the table, the stages in the order they run` };
   if (!line.includes(to)) return { why: `the \`Order:\` line of ${P.name} does not hold stage ${to}: a stage that is out of the order takes no item` };
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(row.folder)) return { why: `the row of stage ${to} in ${P.name} names no hub folder` };
@@ -172,6 +205,6 @@ function destination(hub, to) {
   if (fs.existsSync(dir)) return { why: `stage ${to} is prepared: its folder ${row.folder} exists, and what it holds was written without the item` };
   return { row, name: P.name };
 }
-const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && new RegExp(`(?<![A-Za-z0-9_-])${id}(?![A-Za-z0-9_-])`).test(c));
+const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && new RegExp(`(?<![A-Za-z0-9_-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`).test(c));
 
-module.exports = { LIMIT, RAISE, archive, counts, records, limit, leaving, review, destination, holds, whole };
+module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, whole };

@@ -118,7 +118,8 @@ window.HUB_STATE = {
     // { id: "P3", by: "hub", status: "answered", text: "Should the notification text be short?", answer: "Keep it short" }
     // CUT-<k>: a stage review's conclusion (references/staging.md, "Stage review"), with verdict ("base" | "keep" | "move" | "insert"), count, limit,
     //   and for a move or a new stage, to and moved. An answered one keeps items: []. planLimit changes only in the edit that writes one.
-    // STAGE-REVIEW: { id: "STAGE-REVIEW", status: "watching", text: "<what you review>" } while a stage review is under way; remove it when it is done.
+    // STAGE-REVIEW: { id: "STAGE-REVIEW", status: "watching", cut: "CUT-<k>", text: "<what you review>" } while a stage review is under way: cut is the id
+    //   its record takes. Remove it when the review is done.
     { id: "Q1", status: "open", text: "Should notifications be off by default from 10 pm to 8 am? N2's default and N4's help text follow this answer.",
       options: ["Off by default", "On by default"], recommend: "Off by default", items: ["N2", "N4"] },
     { id: "P2", status: "answered", text: "Who merges?", answer: "The hub merges once the developer approves" }

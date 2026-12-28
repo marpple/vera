@@ -2,7 +2,8 @@
 // The Canary experiment stage-review. A hub counts the PR items that passed through it and the ones it plans, and holds both
 // against planLimit in state.js. The preview's startcheck.cjs holds the start that would take one PR more through the hub than
 // that limit, and every item a CUT-<k> decision moves to another stage; its statecheck.cjs refuses a limit that moved without
-// its record, a count that dropped, and an item that left for another stage before the project file held it (--moved). A hub
+// its record, a record that changed once it was answered, a count that dropped, and an item that left for another stage
+// before the project file held it (--moved). A hub
 // from an older version, with no planLimit, is never held, and for a state.js without planLimit and without a CUT-<k> both
 // scripts print what the Stable ones print. The preview's staging.md holds the rule, "Stage review", and every place that
 // changes a running plan sends the hub there. Stable keeps "A plan that grew".
@@ -22,11 +23,21 @@ const HOLD = ". This ok holds the place for 60 s: start the item within them, or
 const read = (f, from = HUB) => fs.readFileSync(path.join(from, f), "utf8");
 
 // A folder that holds hub folders, removed after the test. hub(name, S) makes one with S as its state.js; put writes it again.
+// A stage hub is one by its files too: the first line of its spec.md names the project file, which stands beside its folder.
 const put = (dir, S) => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(S, null, 1)};\n`);
 function folders(t) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-stage-review-")));
   t.after(() => fs.rmSync(top, { recursive: true, force: true }));
-  return { top, hub(name, S) { const dir = path.join(top, name); fs.mkdirSync(dir); put(dir, S); return dir; } };
+  return { top, hub(name, S) {
+    const dir = path.join(top, name);
+    fs.mkdirSync(dir);
+    put(dir, S);
+    if (S.project && Number.isInteger(S.stage)) {
+      fs.writeFileSync(path.join(dir, "spec.md"), `Project: shop.project.md · stage ${S.stage} of ${S.stages}\n\n# Spec\n`);
+      fs.writeFileSync(path.join(top, "shop.project.md"), projectFile());
+    }
+    return dir;
+  } };
 }
 const archive = (dir, A) => fs.writeFileSync(path.join(dir, "archive.js"), `window.HUB_ARCHIVE = ${JSON.stringify({ items: {}, decisions: [], workers: [], ...A })};\n`);
 // state.js as a script left it.
@@ -47,7 +58,8 @@ const lane = (name, items, countsAsPr = true) => ({ name, countsAsPr, items });
 const row = (id, tone = "done") => ({ lane: "Work", item: id, worktree: `shop-${id.toLowerCase()}`, state: tone === "done" ? "Cleaned up" : "Writing the code", tone });
 const hubState = more => ({ v: 2, runId: "run_1", title: "Shop", workerCap: 3, baseBranch: "main", hashForm: 2, autonomy: "high", lanes: [], workers: [], decisions: [], log: [], ...more });
 const cut = (k, more) => ({ id: `CUT-${k}`, status: "answered", items: [], text: "The numbers, and why here.", answer: "The conclusion.", ...more });
-const REVIEW = { id: "STAGE-REVIEW", status: "watching", text: "N3 splits in eight." };
+const REVIEW = { id: "STAGE-REVIEW", status: "watching", text: "N3 splits in eight." }; // as the first form of the rule wrote it
+const marks = k => ({ ...REVIEW, cut: `CUT-${k}` }); // the mark names the record its review writes
 const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const OK = S => `ok: ${count(S.lanes.flatMap(l => l.items).length, "item")} in ${count(S.lanes.length, "lane")}, ${count(S.workers.length, "worker row")}, ${count(S.decisions.length, "decision")}`;
 const refused = (...problems) => [2, `refused: ${count(problems.length, "problem")} in state.js`, ...problems];
@@ -148,7 +160,8 @@ test("a record that archive.cjs moved to archive.js still gives the limit", t =>
   // The answered record kept an item in `items`, so it leaves state.js once that item is merged.
   const S = fifteen({ planLimit: 20, decisions: [cut(1, { verdict: "keep", count: 16, limit: 20, items: ["M1"] })] }), dir = hub("moved", S);
   for (const f of ["dashboard.html", "walkthrough.html", "sync.cjs"]) fs.copyFileSync(path.join(HUB, "templates", f), path.join(dir, f));
-  assert.deepStrictEqual(check(dir), [0, OK(S)]);
+  assert.deepStrictEqual(check(dir), refused(`problem: CUT-1: it is answered and its items is ["M1"]: an answered CUT-<k> has items: [], so that archive.cjs leaves it in state.js (${READ})`));
+  // A hub that went on without the check: the record is out of state.js, and both checks still find it.
   assert.deepStrictEqual(node("archive.cjs", [dir]), [0, "ok: moved 0 items, 1 decision, and 0 worker rows to archive.js"]);
   const after = load(dir);
   assert.deepStrictEqual([after.decisions, after.planLimit], [[], 20], "the record left, and the limit stayed");
@@ -181,6 +194,75 @@ test("an item that a CUT-<k> names in moved is held, while the question is open 
   // A record that names no stage still holds its items.
   const nowhere = hub("nowhere", plan(cut(1, { status: "open", verdict: "insert", count: 17, limit: 15, moved: ["T2"], items: ["T2"] })));
   assert.deepStrictEqual(start(nowhere, "T2"), leaving("T2", "another stage"));
+  // The developer answered "keep them here": what the question left in to and moved moves nothing.
+  const stays = { ...plan(cut(1, { verdict: "keep", count: 17, limit: 17, to: 3, moved: ["T2", "T3"] })), planLimit: 17 }, kept = hub("kept", stays);
+  assert.deepStrictEqual(places(kept), [0, "places: 2 of 3 free; taken by A1; next: T1, T2, T3"]);
+  assert.deepStrictEqual(check(kept), [0, OK(stays)]);
+  assert.deepStrictEqual(start(kept, "T2"), [0, starts("T2")]);
+});
+
+test("an item the developer cut out of a proposed move leaves with --gone, and the refusal names that way", t => {
+  const { hub } = folders(t);
+  const S = fourteen({ ...staged, decisions: [marks(1), cut(1, { status: "open", verdict: "move", count: 17, to: 3, moved: ["T2", "T3"], items: ["T2", "T3"] })] });
+  S.lanes.push(lane("Later", [item("T2")]), lane("Last", [item("T3")]));
+  const dir = hub("cut", S);
+  assert.deepStrictEqual(check(dir), [0, OK(S)]);
+  // Their answer: move T3, and drop T2.
+  const answered = { ...S, lanes: S.lanes.filter(l => l.name !== "Later"), decisions: [marks(1), cut(1, { verdict: "move", count: 17, limit: 15, to: 3, moved: ["T3"] })] };
+  put(dir, answered);
+  const HALF = `warn: CUT-1: T3 is in its moved and still in state.js: go on from step 2 of the move, and decide nothing again (${READ})`;
+  assert.deepStrictEqual(check(dir), [...refused(`problem: T2: CUT-1 names it in moved, and it left state.js without --moved: put it back, run this with --moved T2 once the project file holds it, or pass --gone T2 if the developer cut it (${READ})`), HALF]);
+  assert.deepStrictEqual(check(dir, ["--moved", "T2"]), [...refused(`problem: T2: --moved: no answered CUT-<k> decision with the verdict move or insert names it in moved: write the record first (${READ})`), HALF], "no record moves it any more");
+  assert.deepStrictEqual(check(dir, ["--gone", "T2"]), [0, OK(answered), HALF]);
+  // T3 leaves with --gone too, with the project file untouched: it passes, since the developer may cut it, and says what a move needs.
+  const both = { ...answered, lanes: answered.lanes.filter(l => l.name !== "Last") };
+  put(dir, both);
+  assert.strictEqual(check(dir)[0], 2);
+  assert.deepStrictEqual(check(dir, ["--gone", "T3"]), [0, OK(both), `warn: T3: --gone: CUT-1 moves it to stage 3: if it moves there, it has to stand in that row of the project file and leave with --moved T3; --gone is for an item the developer cut (${READ})`]);
+});
+
+test("the mark of a review names its record, so that a review that was cut off is finished and not begun again", t => {
+  const { dir, S } = stageTwo(t);
+  const PLACES = "places: 1 of 3 free; taken by W1, W2; next: ", CUTOFF = what => `warn: STAGE-REVIEW: a stage review was cut off${what} (${READ})`;
+  let from = S;
+  const write = to => decisions => { const now = { ...from, decisions: [...from.decisions, ...decisions] }; put(to, now); return now; };
+  const at = write(dir);
+  // No record with that id yet: the review goes on.
+  const begun = at([marks(3)]);
+  assert.deepStrictEqual(places(dir), [0, `${PLACES}N1${owed(59, 51, `go on with the stage review that STAGE-REVIEW marks, which has no CUT-3 yet (${READ})`)}`]);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, OK(begun), CUTOFF(", and it has no CUT-3 yet: go on with the review")]);
+  // The record is open: the question waits.
+  const asked = at([marks(3), cut(3, { status: "open", verdict: "insert", count: 59, to: 6, moved: NEW, items: NEW })]);
+  assert.deepStrictEqual(places(dir), [0, `${PLACES}N1${owed(59, 51, "CUT-3 waits for the developer's answer, and starts go on up to the limit")}`]);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, OK(asked), CUTOFF(", and CUT-3 is open: it waits for the developer, so show the question again")]);
+  // The same stage in a hub whose tail was never in state.js: `moved` is empty and the count is inside the limit. The mark
+  // alone tells a move that was cut off from a review that has no conclusion yet.
+  const { dir: second, S: full } = stageTwo(t);
+  from = without(full);
+  const at2 = write(second), places2 = () => places(second), resume2 = () => check(second, ["--resume"]);
+  const none = at2([marks(3)]);
+  assert.deepStrictEqual(places2(), [0, `${PLACES}none; plan: go on with the stage review that STAGE-REVIEW marks, which has no CUT-3 yet (${READ})`]);
+  assert.deepStrictEqual(resume2(), [0, OK(none), CUTOFF(", and it has no CUT-3 yet: go on with the review")]);
+  const decided = at2([marks(3), cut(3, { by: "hub", verdict: "insert", count: 59, limit: 51, to: 6, moved: [] })]);
+  assert.deepStrictEqual(places2(), [0, `${PLACES}none; plan: CUT-3 is answered and STAGE-REVIEW still marks its review, so finish it and decide nothing again (${READ})`]);
+  assert.deepStrictEqual(resume2(), [0, OK(decided), CUTOFF(", and CUT-3 is answered: finish it, and decide nothing again")]);
+  // The mark goes when the review is done, and the line is plain again.
+  at2([cut(3, { by: "hub", verdict: "insert", count: 59, limit: 51, to: 6, moved: [] })]);
+  assert.deepStrictEqual(places2(), [0, `${PLACES}none`]);
+  // A mark that names no record, as the first form of the rule wrote it, sends the hub to the review.
+  const old = at2([REVIEW, cut(3, { by: "hub", verdict: "insert", count: 59, limit: 51, to: 6, moved: [] })]);
+  assert.deepStrictEqual(places2(), [0, `${PLACES}none; plan: go on with the stage review that STAGE-REVIEW marks (${READ})`]);
+  assert.deepStrictEqual(resume2(), [0, OK(old), CUTOFF(": go on with it")]);
+});
+
+test("the row of a stage names an item as a word of its own, whatever characters the id holds", () => {
+  const { holds } = require(path.join(HUB, "scripts", "stageplan.cjs")), row = work => ({ cells: ["6", "Returns", work, "shop-s6-returns"], num: 0, col: 3 });
+  assert.strictEqual(holds(row("N1 Title of N1, N.2 Title of N.2"), "N.2"), true);
+  assert.strictEqual(holds(row("N12 Title of N12"), "N.2"), false, "a dot in an id is a dot");
+  assert.strictEqual(holds(row("N1 Title of N1"), "N"), false);
+  assert.strictEqual(holds(row("a(b the odd one"), "a(b"), true, "and no id breaks the search");
+  assert.strictEqual(holds({ cells: ["6", "N1", "", "N1"], num: 0, col: 3 }, "N1"), true);
+  assert.strictEqual(holds({ cells: ["6", "", "", "N1"], num: 0, col: 3 }, "N1"), false, "the folder's cell does not count");
 });
 
 test("the plan's part of the places line comes after next: and before a worker_done that is still counted", t => {
@@ -250,16 +332,65 @@ test("statecheck.cjs refuses a record the hub took alone that the rules do not a
   assert.deepStrictEqual(said(fifteen({ ...staged, planLimit: 18, decisions: [by({ verdict: "move", limit: 18, to: 3, moved: [] })] })), refused("problem: CUT-1: its limit is 18, and only a keep moves the limit, which is 15",
     `problem: planLimit: it is 18, not 15 or the limit of an answered CUT-<k> decision: the limit moves only with a record (${READ})`));
   // A hub that is not part of a project decides none of the three alone.
+  const ALONE = (what, why) => `problem: CUT-1: the hub took ${what} alone, and ${why}: a hub that is not part of a project asks the developer at every level`;
   for (const [verdict, what] of [["keep", "a keep"], ["move", "a move"], ["insert", "a new stage"]]) {
-    assert.deepStrictEqual(said(fifteen({ decisions: [by({ verdict, limit: 15 })] })), refused(`problem: CUT-1: the hub took ${what} alone, and state.js has no stage: a hub that is not part of a project asks the developer at every level`), verdict);
+    assert.deepStrictEqual(said(fifteen({ decisions: [by({ verdict, limit: 15 })] })), refused(ALONE(what, "state.js names no stage")), verdict);
   }
-  // A base of the hub's own is for a hub in which work has passed: a new hub has none.
+  // A number in `stage` makes no stage hub: the first line of spec.md names the project file, and that file is there.
+  const keep = fifteen({ ...staged, planLimit: 20, decisions: [REVIEW, by({ verdict: "keep", limit: 20 })] }), bare = hub("bare", keep);
+  const NOT = why => refused(ALONE("a keep", why), `problem: planLimit: it is 20, not 15 or the limit of an answered CUT-<k> decision: the limit moves only with a record (${READ})`);
+  assert.deepStrictEqual(check(bare), [0, OK(keep)]);
+  fs.rmSync(path.join(bare, "spec.md"));
+  assert.deepStrictEqual(check(bare), NOT("spec.md cannot be read (ENOENT)"));
+  fs.writeFileSync(path.join(bare, "spec.md"), "# Spec\n\nProject: shop.project.md\n");
+  assert.deepStrictEqual(check(bare), NOT("the first line of spec.md names no project file"));
+  fs.writeFileSync(path.join(bare, "spec.md"), "Project: other.project.md · stage 2 of 5\n");
+  assert.deepStrictEqual(check(bare), NOT("other.project.md cannot be read beside the hub folder (ENOENT)"));
+  assert.deepStrictEqual(start(bare, "T1"), [1, over("T1", 16, 15)], "and startcheck.cjs does not count the limit it gave");
+  for (const stage of ["", 0, false, "2"]) assert.deepStrictEqual(said({ ...keep, decisions: keep.decisions.slice(1), stage }), NOT("state.js names no stage"), JSON.stringify(stage));
+  // A base of the hub's own is for a hub in which work has passed: a new hub has none, whatever another owner merged before it.
+  const NEWHUB = refused("problem: CUT-1: the hub wrote a base alone, and nothing has started here: only a hub that started under an older version writes its first limit itself, so the developer decides a limit over 15",
+    `problem: planLimit: it is 17, not 15 or the limit of an answered CUT-<k> decision: the limit moves only with a record (${READ})`);
   const fresh = hubState({ planLimit: 17, lanes: [lane("Work", many("N", 17))], decisions: [by({ verdict: "base", count: 17, limit: 17 })] });
-  assert.deepStrictEqual(said(fresh).slice(0, 4), refused("problem: CUT-1: the hub wrote a base alone, and nothing has started here: only a hub that started under an older version writes its first limit itself, so the developer decides a limit over 15",
-    `problem: planLimit: it is 17, not 15 or the limit of an answered CUT-<k> decision: the limit moves only with a record (${READ})`));
+  assert.deepStrictEqual(said(fresh).slice(0, 4), NEWHUB);
+  assert.deepStrictEqual(said({ ...fresh, lanes: [lane("Earlier (another owner)", [item("P30", "merged")], false), ...fresh.lanes] }).slice(0, 4), NEWHUB, "as the template's sample has one");
   passes(fifteen({ planLimit: 16, decisions: [by({ verdict: "base", limit: 16 })] }));
   assert.deepStrictEqual(said(fifteen({ planLimit: 15, decisions: [by({ verdict: "keep", limit: "20" })] })), refused('problem: CUT-1: its limit is "20", not a whole number of PRs'));
   assert.deepStrictEqual(said(fifteen({ decisions: [cut(1, { status: "open", verdict: "split", count: 16 })] })), refused('problem: CUT-1: verdict is "split", not one of base, keep, move, insert'), "a word the steps never write");
+});
+
+test("an open CUT-<k> may propose no conclusion, and an answered one has a verdict, no by but \"hub\", and no items", t => {
+  const { hub } = folders(t);
+  let n = 0;
+  const state = (decision, more = {}) => fifteen({ ...more, decisions: [marks(1), decision] }), said = S => check(hub(`h${n++}`, S));
+  // Step 6 asks with three choices and proposes none of them.
+  const asked = state(cut(1, { status: "open", count: 16, options: ["Go on here up to 20", "Go on up to 20 in a new session", "Split off a small stage"], answer: undefined }));
+  assert.deepStrictEqual(said(asked), [0, OK(asked)]);
+  assert.deepStrictEqual(said(state(cut(1, { count: 16, limit: 15 }))), refused("problem: CUT-1: verdict is missing, not one of base, keep, move, insert"), "the answer has one");
+  // A by that is not "hub" is no developer's decision: the record counts as the hub's own, here and in startcheck.cjs.
+  for (const who of ["Hub", "hub (high)", true]) {
+    const S = state(cut(1, { by: who, verdict: "keep", count: 16, limit: 99 }), { ...staged, planLimit: 99 }), dir = hub(`h${n++}`, S);
+    assert.deepStrictEqual(check(dir), refused(`problem: CUT-1: by is ${JSON.stringify(who)}, not "hub", or absent for what the developer decided`, "problem: CUT-1: its limit is 99, and a keep the hub took alone raises the limit by 5, from 15 to 20",
+      `problem: planLimit: it is 99, not 15 or the limit of an answered CUT-<k> decision: the limit moves only with a record (${READ})`), String(who));
+    assert.deepStrictEqual(start(dir, "T1"), [1, over("T1", 16, 15)]);
+  }
+  // An answered record keeps no item: with one, archive.cjs would take it out of state.js once that item is merged.
+  assert.deepStrictEqual(said(state(cut(1, { verdict: "keep", count: 16, limit: 20, items: ["M1"] }), { planLimit: 20 })),
+    refused(`problem: CUT-1: it is answered and its items is ["M1"]: an answered CUT-<k> has items: [], so that archive.cjs leaves it in state.js (${READ})`));
+  // The mark names a record by its id.
+  assert.deepStrictEqual(said(fourteen({ decisions: [{ ...REVIEW, cut: "the next one" }] })), refused('problem: STAGE-REVIEW: cut is "the next one", not CUT-<k>, the id its record takes'));
+});
+
+test("statecheck.cjs refuses a record that moves an item that has started", t => {
+  const { hub } = folders(t);
+  // T2 waits, A1 is in work, and K1 is parked with the row of the worker it had.
+  const plan = (moved, more) => { const S = fourteen({ ...staged, decisions: [marks(1), cut(1, { by: "hub", verdict: "move", count: 17, limit: 15, to: 3, moved, ...more })] }); S.lanes.push(lane("Later", [item("T2")])); S.lanes[3].items.push(item("K1")); S.workers.push(row("K1")); return S; };
+  const STAYS = (ids, many) => `problem: CUT-1: ${ids} ${many ? "are in its moved and have" : "is in its moved and has"} started: an item that has started does not move, so take it out of moved (${READ})`;
+  assert.deepStrictEqual(check(hub("active", plan(["T2", "A1"]))).slice(0, 3), refused(STAYS("A1")));
+  assert.deepStrictEqual(check(hub("row", plan(["A1", "T2", "K1"]))).slice(0, 3), refused(STAYS("A1, K1", true)));
+  assert.deepStrictEqual(check(hub("asked", plan(["K1"], { status: "open", by: undefined, limit: undefined }))).slice(0, 3), refused(STAYS("K1")), "in the question too");
+  assert.strictEqual(check(hub("waits", plan(["T2"])))[0], 0);
+  assert.strictEqual(check(hub("kept", { ...plan(["A1"], { verdict: "keep", by: undefined, limit: 17 }), planLimit: 17 }))[0], 0, "a keep moves nothing");
 });
 
 test("statecheck.cjs holds the limit against the saved copy: a planLimit that went, and a base written where the limit was kept", t => {
@@ -280,21 +411,103 @@ test("statecheck.cjs holds the limit against the saved copy: a planLimit that we
   assert.deepStrictEqual(check(old), [0, OK(raised)], "and it stays allowed once the copy holds it");
 });
 
-test("statecheck.cjs refuses a merged item that left the lanes the count reads, so that the count never drops", t => {
+test("a base of the hub's own passes no other way, and an answered CUT-<k> stays as it was", t => {
+  const { hub } = folders(t);
+  const BASE = `problem: CUT-1: the hub wrote a base alone, and state.good.js had its planLimit: only a hub that started under an older version writes its first limit itself, so the developer decides this one (${READ})`;
+  const base = more => cut(1, { by: "hub", verdict: "base", count: 16, limit: 51, ...more }), S = fifteen();
+  // Written as a question first, and answered in the next edit.
+  const asked = { ...S, decisions: [base({ status: "open" })] }, a = hub("asked", asked);
+  assert.deepStrictEqual(check(a), [0, OK(asked)]);
+  put(a, { ...S, planLimit: 51, decisions: [base()] });
+  assert.deepStrictEqual(check(a), refused(BASE));
+  // Its one keep, edited into a base.
+  const kept = fifteen({ ...staged, planLimit: 20, decisions: [cut(1, { by: "hub", verdict: "keep", count: 16, limit: 20 })] }), b = hub("edited", kept);
+  assert.deepStrictEqual(check(b), [0, OK(kept)]);
+  put(b, { ...kept, planLimit: 51, decisions: [base()] });
+  assert.deepStrictEqual(check(b), refused(`problem: CUT-1: its verdict was "keep" in state.good.js and is "base" now: an answered CUT-<k> does not change, so write a new one (${READ})`));
+  put(b, { ...kept, decisions: [cut(1, { verdict: "keep", count: 16, limit: 20 })] });
+  assert.deepStrictEqual(check(b), refused(`problem: CUT-1: its by was "hub" in state.good.js and is missing now: an answered CUT-<k> does not change, so write a new one (${READ})`), "the hub's own keep does not become the developer's");
+  // Taken out, with the limit it gave.
+  put(b, { ...kept, planLimit: 15, decisions: [] });
+  assert.deepStrictEqual(check(b), [...refused(`problem: CUT-1: it was answered in state.good.js and is in neither state.js nor archive.js now: put it back, since an answered CUT-<k> does not change (${READ})`), OWED(16, 15)]);
+  // Written with an item in `items`, so that archive.cjs takes it out of state.js before a check reads it.
+  const c = hub("archived", S), hidden = { ...S, planLimit: 51, decisions: [base({ items: ["M1"] })] };
+  for (const f of ["dashboard.html", "walkthrough.html", "sync.cjs"]) fs.copyFileSync(path.join(HUB, "templates", f), path.join(c, f));
+  assert.deepStrictEqual(check(c), [0, OK(S), OWED(16, 15)]);
+  put(c, hidden);
+  assert.deepStrictEqual(node("archive.cjs", [c]), [0, "ok: moved 0 items, 1 decision, and 0 worker rows to archive.js"]);
+  assert.deepStrictEqual(load(c).decisions, []);
+  assert.deepStrictEqual(check(c), refused(BASE), "the record of archive.js is read as well");
+});
+
+test("the plan's checks read the newest saved copy whatever its run, and a copy of the template's sample refuses nothing a start writes", t => {
+  const { top, hub } = folders(t);
+  const WENT = n => `problem: planLimit: it was ${n} in state.good.js and is missing now: put it back, since the limit moves only with a record (${READ})`;
+  // On the Claude app every resume writes a new hubSession. A limit and a record that go in that edit are missed all the same.
+  const app = fifteen({ runtime: "claude-app", hubSession: "local_1", planLimit: 20, decisions: [cut(1, { verdict: "keep", count: 16, limit: 20 })] }), dir = hub("app", app);
+  assert.deepStrictEqual(check(dir), [0, OK(app)]);
+  const { planLimit, ...rest } = app, resumed = { ...rest, hubSession: "local_2", decisions: [] };
+  put(dir, resumed);
+  assert.deepStrictEqual(check(dir), refused(WENT(20), `problem: CUT-1: it was answered in state.good.js and is in neither state.js nor archive.js now: put it back, since an answered CUT-<k> does not change (${READ})`));
+  assert.deepStrictEqual(check(dir, [], STABLE), [0, OK(resumed)], "Stable compares nothing with a copy of another run");
+  // The sample of the template, saved before the start filled it, holds planLimit: 15 and no record.
+  let n = 0;
+  const sample = () => { const d = path.join(top, `sample${n++}`); fs.mkdirSync(d); fs.copyFileSync(path.join(HUB, "templates", "state.js"), path.join(d, "state.js")); assert.strictEqual(check(d)[0], 0); return d; };
+  const begun = d => { assert.notStrictEqual(load(d).runId, "run_1"); return d; };
+  const plain = fourteen(), first = begun(sample());
+  put(first, plain);
+  assert.deepStrictEqual(check(first), [0, OK(plain)]);
+  // "One hub is enough" for an estimate of 17: the developer's base, written by the start.
+  const wide = hubState({ planLimit: 17, lanes: [lane("Work", many("N", 17))], decisions: [cut(1, { verdict: "base", count: 17, limit: 17 })] }), second = sample();
+  put(second, wide);
+  assert.deepStrictEqual(check(second), [0, OK(wide)]);
+  // A start that leaves the limit out is told so.
+  const { planLimit: none, ...without } = plain, third = sample();
+  put(third, without);
+  assert.deepStrictEqual(check(third), refused(WENT(15)));
+});
+
+test("statecheck.cjs warns when the worker row of an item that waits is gone, since the item is then counted no longer", t => {
+  const { hub } = folders(t);
+  const S = fourteen();
+  S.lanes[3].items.push(item("K1"));
+  S.workers.push(row("K1"));
+  const less = { ...S, workers: S.workers.filter(w => w.item !== "K1") }, dir = hub("parked", S);
+  assert.deepStrictEqual(check(dir), [0, OK(S), OWED(16, 15)]);
+  assert.deepStrictEqual(start(dir, "T1"), [1, over("T1", 16, 15)], "K1 is the fifteenth");
+  put(dir, less);
+  assert.deepStrictEqual(check(dir), [0, OK(less), `warn: K1: it had a worker row in state.good.js, and neither state.js nor archive.js has one now: it is still todo, so it no longer counts as a PR that passed through this hub: put the row back (${READ})`]);
+  assert.deepStrictEqual(check(dir), [0, OK(less)], "once");
+  // archive.cjs moves a row that is done to archive.js: the item is counted there.
+  const other = hub("archived", S);
+  assert.strictEqual(check(other)[0], 0);
+  archive(other, { workers: [row("K1")] });
+  put(other, less);
+  assert.deepStrictEqual(check(other), [0, OK(less)]);
+  assert.deepStrictEqual(start(other, "T1"), [1, over("T1", 16, 15)]);
+});
+
+test("statecheck.cjs refuses a merged item that stands in a lane the count does not read, so that the count never drops", t => {
   const { hub } = folders(t);
   const S = fourteen(), dir = hub("drop", S);
   archive(dir, { items: { M1: { done: "What M1 delivered." } } });
   assert.deepStrictEqual(check(dir), [0, OK(S)]);
   const gone = fourteen(), [stub] = gone.lanes[1].items.splice(0, 1);
   put(dir, gone);
-  const LEFT = where => `problem: M1: it was merged in a lane with countsAsPr in state.good.js and is in ${where} now: put it back in its lane, since the PRs that passed through this hub are counted there (${READ})`;
-  assert.deepStrictEqual(check(dir), refused(LEFT("no lane")), "archive.js still holds it");
+  // Its stub may go: archive.js holds the item, and an id of archive.js that is in no lane is counted.
   const parked = fourteen();
   parked.lanes[1].items.splice(0, 1);
   parked.lanes[3].items.push(stub);
   put(dir, parked);
-  assert.deepStrictEqual(check(dir), refused(LEFT("a lane without it")));
-  assert.deepStrictEqual(check(dir, ["--gone", "M1"]), [0, OK(parked)], "the developer cut it");
+  assert.deepStrictEqual(check(dir), refused(`problem: M1: it was merged in a lane with countsAsPr in state.good.js and is in a lane without it now: put it back in its lane, since the PRs that passed through this hub are counted there (${READ})`));
+  assert.deepStrictEqual(start(dir, "T1"), [0, starts("T1")], "there it would not be counted: T1 would be the fourteenth");
+  put(dir, gone);
+  assert.deepStrictEqual(check(dir), [0, OK(gone)], "as in Stable");
+  assert.deepStrictEqual(places(dir), [0, "places: 1 of 3 free; taken by A1, T1 (ok given, not started yet); next: T1"]);
+  const cutOut = hub("cut", S);
+  assert.strictEqual(check(cutOut)[0], 0);
+  put(cutOut, parked);
+  assert.deepStrictEqual(check(cutOut, ["--gone", "M1"]), [0, OK(parked)], "the developer cut it");
   // Moved between two lanes that both count, it is still counted.
   const other = hub("other", S), across = fourteen();
   assert.deepStrictEqual(check(other), [0, OK(S)]);
@@ -362,7 +575,7 @@ function stageTwo(t) {
 }
 // The hub's own conclusion at high: a new stage 6 right behind this one takes the eight.
 const inserted = S => ({ ...S, lanes: S.lanes.map(l => ({ ...l, items: l.items.map(i => NEW.includes(i.id) ? { ...i, ext: "Moves to stage 6" } : i) })),
-  decisions: [...S.decisions, REVIEW, cut(3, { by: "hub", verdict: "insert", count: 59, limit: 51, to: 6, moved: NEW })] });
+  decisions: [...S.decisions, marks(3), cut(3, { by: "hub", verdict: "insert", count: 59, limit: 51, to: 6, moved: NEW })] });
 const without = S => ({ ...S, lanes: S.lanes.map(l => ({ ...l, items: l.items.filter(i => !NEW.includes(i.id)) })) });
 
 test("the case, from its start: the sixteenth PR waits for one keep of the hub's own, and the twenty-first for the developer", t => {
@@ -415,7 +628,7 @@ test("the case: the eight leave state.js only with --moved, once row 6 of the pr
   assert.strictEqual(check(dir)[0], 0);
   put(dir, left);
   // Removed before anything else: each id is named, and nothing is saved.
-  assert.deepStrictEqual(check(dir), refused(...NEW.map(id => `problem: ${id}: CUT-3 names it in moved, and it left state.js without --moved: put it back, or run this with --moved ${id} once the project file holds it (${READ})`)));
+  assert.deepStrictEqual(check(dir), refused(...NEW.map(id => `problem: ${id}: CUT-3 names it in moved, and it left state.js without --moved: put it back, run this with --moved ${id} once the project file holds it, or pass --gone ${id} if the developer cut it (${READ})`)));
   const no = why => refused(...NEW.map(id => `problem: ${id}: --moved: ${why}`));
   assert.deepStrictEqual(check(dir, ALL), no("shop.project.md has no row for stage 6"), "the five rows it started with");
   // Row 6, and the stage that came after stage 2 now waits for stage 6.
@@ -433,10 +646,13 @@ test("the case: the eight leave state.js only with --moved, once row 6 of the pr
   put(next, hubState({ project: "Shop", stage: 6, stages: 6 }));
   assert.deepStrictEqual(check(dir, ALL), no("stage 6 has started: its folder shop-s6-returns holds a state.js"));
   fs.rmSync(next, { recursive: true });
-  assert.deepStrictEqual(check(dir, ["--moved", NEW.slice(0, 7).join(",")]), refused(`problem: N8: CUT-3 names it in moved, and it left state.js without --moved: put it back, or run this with --moved N8 once the project file holds it (${READ})`), "every id is named");
+  assert.deepStrictEqual(check(dir, ["--moved", NEW.slice(0, 7).join(",")]), refused(`problem: N8: CUT-3 names it in moved, and it left state.js without --moved: put it back, run this with --moved N8 once the project file holds it, or pass --gone N8 if the developer cut it (${READ})`), "every id is named");
   assert.deepStrictEqual(check(dir, ALL), [0, OK(left)]);
   // The move is done: the copy holds the plan without them, and the hub is inside its limit.
   assert.deepStrictEqual(check(dir, ALL), [0, OK(left)], "asked again after a compaction, it passes again");
+  // Step 4 is left, and only the mark says so: no item of the record is in state.js any more.
+  assert.deepStrictEqual(places(dir), [0, `places: 1 of 3 free; taken by W1, W2; next: none; plan: CUT-3 is answered and STAGE-REVIEW still marks its review, so finish it and decide nothing again (${READ})`]);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, OK(left), `warn: STAGE-REVIEW: a stage review was cut off, and CUT-3 is answered: finish it, and decide nothing again (${READ})`]);
   const done = { ...left, stages: 6, decisions: left.decisions.filter(d => d.id !== "STAGE-REVIEW") };
   put(dir, done);
   assert.deepStrictEqual(check(dir, ["--resume"]), [0, OK(done)]);
@@ -448,22 +664,32 @@ test("the case: --moved refuses a stage that is closed or dropped, an item that 
   // Every row names the eight, so that only the stage itself decides. Stage 4 was dropped, and is out of the order.
   fs.writeFileSync(file, projectFile({ order: "1 → 2 → 6 → 3 → 5", rows: [row6()], needs3: "stage 6" }).replace(/about 10/g, `about 10, ${NEW.join(", ")}`));
   const to = (stage, more = {}) => { const d = inserted(S); Object.assign(d.decisions[d.decisions.length - 1], { to: stage, ...more }); return d; };
-  const run = (decided, left, ids) => { put(dir, decided); assert.strictEqual(check(dir)[0], 0); put(dir, left); return check(dir, ["--moved", ids.join(",")]); };
+  // Each case is a hub of its own, so the copies of the case before go first: an answered record never changes in one hub.
+  const anew = () => ["state.good.js", "state.good.1.js", "state.good.2.js"].forEach(g => fs.rmSync(path.join(dir, g), { force: true }));
+  const run = (decided, left, ids) => { anew(); put(dir, decided); assert.deepStrictEqual(check(dir).slice(0, 2), [0, OK(decided)]); put(dir, left); return check(dir, ["--moved", ids.join(",")]); };
   const no = (why, ids = NEW) => refused(...ids.map(id => `problem: ${id}: --moved: ${why}`));
   // Stage 1 is closed: its folder holds a state.js. Stage 2 is the hub's own.
   assert.deepStrictEqual(run(to(1), without(to(1)), NEW), no("stage 1 has started: its folder shop-s1-catalog holds a state.js"));
   assert.deepStrictEqual(run(to(4), without(to(4)), NEW), no("the `Order:` line of shop.project.md does not hold stage 4: a stage that is out of the order takes no item"));
   assert.deepStrictEqual(run(to(2), without(to(2)), NEW), no("stage 2 is this hub's own row in shop.project.md"));
+  // A dropped stage whose number was left in the order: "Carried forward" says under its subheading that it is dropped.
+  const inOrder = projectFile({ order: "1 → 2 → 6 → 3 → 4 → 5", rows: [row6()], needs3: "stage 6" }).replace(/about 10/g, `about 10, ${NEW.join(", ")}`);
+  fs.writeFileSync(file, `${inOrder}\n### Stage 4\n\nDropped: the reports are not needed.\n`);
+  assert.deepStrictEqual(run(to(4), without(to(4)), NEW), no('stage 4 is dropped: "Carried forward" in shop.project.md says so under its subheading'));
+  fs.writeFileSync(file, `${inOrder}\n### Stage 4\n\nIt waits for the audit.\n\n### Stage 5\n\n- Dropped: taken back\n`);
+  assert.deepStrictEqual(run(to(4), without(to(4)), NEW), [0, OK(without(to(4)))], "the line under another stage's subheading drops that stage");
+  assert.deepStrictEqual(run(to(5), without(to(5)), NEW), no('stage 5 is dropped: "Carried forward" in shop.project.md says so under its subheading'));
   assert.deepStrictEqual(run(to(6, { status: "open" }), without(to(6, { status: "open" })), NEW), no(`no answered CUT-<k> decision with the verdict move or insert names it in moved: write the record first (${READ})`), "the developer has not answered");
   assert.deepStrictEqual(run(to(6, { verdict: "keep", by: undefined }), without(to(6, { verdict: "keep", by: undefined })), NEW), no(`no answered CUT-<k> decision with the verdict move or insert names it in moved: write the record first (${READ})`));
-  // An item that has started stays: W1 is in work, and N1 had a worker before.
-  const started = to(6, { moved: [...NEW, "W1"] }), leftW = without(started);
+  // An item that has started stays. A record that names one is refused when it is written (the test before the case), so
+  // these are the edits that come after it: W1, in work, is added to moved and taken out, and N1 got a worker meanwhile.
+  const leftW = without(to(6, { moved: [...NEW, "W1"] }));
   leftW.lanes[0].items = leftW.lanes[0].items.filter(i => i.id !== "W1");
   leftW.workers = leftW.workers.filter(w => w.item !== "W1");
-  assert.deepStrictEqual(run(started, leftW, [...NEW, "W1"]), refused('problem: W1: --moved: it was "active" in state.good.js: an item that has started does not move, so put it back'));
-  const worked = to(6);
+  assert.deepStrictEqual(run(to(6), leftW, [...NEW, "W1"]), refused('problem: W1: --moved: it was "active" in state.good.js: an item that has started does not move, so put it back'));
+  const worked = without(to(6));
   worked.workers = [...worked.workers, row("N1")];
-  assert.deepStrictEqual(run(worked, without(worked), NEW), refused("problem: N1: --moved: it has a worker row, a branch or a PR: an item that has started does not move, so put it back"));
+  assert.deepStrictEqual(run(to(6), worked, NEW), refused("problem: N1: --moved: it has a worker row, a branch or a PR: an item that has started does not move, so put it back"));
   const branched = to(6);
   branched.lanes[1].items[1].branch = "feat/n2";
   assert.deepStrictEqual(run(branched, without(branched), NEW), refused("problem: N2: --moved: it has a worker row, a branch or a PR: an item that has started does not move, so put it back"));
@@ -554,7 +780,7 @@ test("the preview's template starts a hub at a limit of 15, and its sample passe
   const template = read("templates/state.js");
   assert.match(template, /^  planLimit: 15, +\/\/ how many PR items may pass through this hub: [^\n]*CUT-<k>[^\n]*references\/staging\.md, "Stage review"\)$/m);
   assert.match(template, /^    \/\/ CUT-<k>: a stage review's conclusion[^\n]*verdict \("base" \| "keep" \| "move" \| "insert"\), count, limit,$/m);
-  assert.match(template, /^    \/\/ STAGE-REVIEW: \{ id: "STAGE-REVIEW", status: "watching", text: "<what you review>" \}/m);
+  assert.match(template, /^    \/\/ STAGE-REVIEW: \{ id: "STAGE-REVIEW", status: "watching", cut: "CUT-<k>", text: "<what you review>" \}[^\n]*cut is the id\n    \/\/   its record takes\./m);
   assert.doesNotMatch(read("templates/state.js", STABLE), /planLimit|STAGE-REVIEW|CUT-/, "Stable's template is as it was");
   const { top } = folders(t), sample = (name, from) => { const dir = path.join(top, name); fs.mkdirSync(dir); fs.copyFileSync(path.join(from, "templates", "state.js"), path.join(dir, "state.js")); return dir; };
   const mine = sample("preview", HUB), theirs = sample("stable", STABLE);
