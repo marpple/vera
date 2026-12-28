@@ -319,6 +319,37 @@ test("a history-free checkout detects drift and can graduate one feature at a ti
   assert.strictEqual(fs.readFileSync(path.join(dir, "skills/hub/VERSION"), "utf8"), stableVersion);
 });
 
+// `git apply --check` with several files tries each on the untouched tree, so it refused two experiments
+// of which the second changes the lines the first wrote, though they apply one after the other.
+test("a promotion exports experiments that change the same lines, in the profile's order", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-stacked-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const entry of ["tools", "canary", ".claude-plugin", "skills/hub", "hooks", "LICENSE"])
+    fs.cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
+  const temp = path.join(dir, "temp"); // where the packager makes its copies, to see that it leaves none
+  fs.mkdirSync(temp);
+  const run = (...args) => execFileSync(process.execPath, ["tools/package-canary.cjs", ...args],
+    { cwd: dir, stdio: "pipe", encoding: "utf8", env: { ...process.env, TMPDIR: temp } });
+  const file = "skills/hub/references/stacked.md", head = `diff --git a/${file} b/${file}\n`;
+  const patches = { lower: head + `new file mode 100644\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,2 @@\n+First.\n+Kept.\n`,
+    upper: head + `--- a/${file}\n+++ b/${file}\n@@ -1,2 +1,2 @@\n-First.\n+Second.\n Kept.\n` };
+  for (const name in patches) fs.writeFileSync(path.join(dir, "tools/canary", name + ".patch"), patches[name]);
+  const profilePath = path.join(dir, "tools/canary/profile.json");
+  const profile = JSON.parse(fs.readFileSync(profilePath, "utf8"));
+  fs.writeFileSync(profilePath, JSON.stringify({ ...profile, features: [...profile.features, "lower", "upper"] }));
+  run("stacked");
+  fs.rmSync(path.join(dir, "canary/skills"), { recursive: true });
+  fs.cpSync(path.join(dir, "stacked/skills"), path.join(dir, "canary/skills"), { recursive: true });
+  assert.throws(() => execFileSync("git", ["apply", "--check", "tools/canary/lower.patch", "tools/canary/upper.patch"],
+    { cwd: dir, stdio: "pipe" }), /stacked\.md/, "the check this replaced refuses them");
+  const diff = run("--promotion", "upper", "lower");
+  assert.equal(diff, patches.lower + patches.upper);
+  assert.throws(() => run("--promotion", "upper"), /stacked\.md/, "the upper one alone has nothing to change");
+  assert.deepEqual(fs.readdirSync(temp), []);
+  execFileSync("git", ["apply", "--no-index", "-"], { cwd: dir, input: diff });
+  assert.equal(fs.readFileSync(path.join(dir, file), "utf8"), "Second.\nKept.\n");
+});
+
 // A walkthrough page's PR request is the developer's approval (#209). Until the hub answers, the sync names the
 // request in live.js, and the dashboard says that the approval was sent and the hub is handling it.
 const walkItem = more => ({ id: "A4", title: "Title A4", status: "walk", phases: 4, base: "main", walkthrough: "A4-w1", reviewedDiff: "d1", ...more });

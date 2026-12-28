@@ -94,9 +94,17 @@ function verify() {
 
 if (command === "--promotion") {
   if (!args.length || new Set(args).size !== args.length) fail("Select distinct features");
-  const selected = args.map(patch);
+  // In the profile's order, as build() applies them: a later patch may change the lines an earlier one wrote.
+  const selected = args.map(patch).sort((a, b) => features.indexOf(path.basename(a, ".patch")) - features.indexOf(path.basename(b, ".patch")));
   verify();
-  execFileSync("git", ["apply", "--check", "--whitespace=error", ...selected], { cwd: root });
+  // Applied for real, to a copy: `git apply --check` with several files tries each one on the untouched tree.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vera-promotion-"));
+  try {
+    fs.cpSync(path.join(root, "skills/hub"), path.join(tmp, "skills/hub"), { recursive: true });
+    execFileSync("git", ["apply", "--no-index", "--whitespace=error", ...selected], { cwd: tmp });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
   for (const file of selected) process.stdout.write(fs.readFileSync(file));
 } else if (command === "--check" && !args.length) {
   verify();
