@@ -3,7 +3,7 @@
 // Refuses a hub's state.js that is wrong beyond its syntax: a value the hub's steps never write, which `node --check`
 // accepts and the page then draws as something else, or not at all, and an item that left it. A pass keeps a copy.
 // It warns about fields that do not fit an item's status, which the steps allow for a while.
-//   node <this skill's folder>/scripts/statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]]
+//   node <this skill's folder>/scripts/statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]] [--moved <id>[,<id>...]]
 // Exit 0: "ok: <n> items in <l> lanes, <w> worker rows, <d> decisions". A state.js without v: 2 is upgraded first, so it
 // gets only the first check below, no warning, and no copy: "ok: state.js runs, and nothing else was checked: it has no
 // v: 2, so upgrade it first (references/upgrade.md)".
@@ -18,6 +18,10 @@
 //     a mergeApproved that is not the item's reviewedDiff;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
 //   - an item in todo with an empty ext that a free place could take (capacity in templates/sync.cjs, by state.js alone);
+//   - the plan (references/staging.md, "Stage review"; counted as scripts/stageplan.cjs does): more PR items planned through
+//     the hub than its planLimit while no CUT-<k> decision is open and no STAGE-REVIEW marks a review; an answered CUT-<k>
+//     whose `moved` names items that are still in state.js, a move half done; and with --resume a STAGE-REVIEW that is still
+//     there. A state.js with no planLimit, from an older version, gets none of them;
 //   - what leaves a to-do on the dashboard without its button: an open decision whose chat names none of the three
 //     stop-list steps, a walkthrough without reviewedDiff or reviewHead, a merge approval without head;
 //   - a merge approval whose mergeAsked is not the item's head: a click cannot be told from one before your message;
@@ -48,6 +52,17 @@
 //   - an item past todo in state.good.js that is now in neither state.js nor archive.js, unless --gone names it: an item
 //     the developer cut. Only a copy of the same run counts (its runId, or its hubSession on the Claude app), so a copy
 //     of the template's sample, saved before start.md step 5 filled it, refuses nothing.
+//   - a CUT-<k> decision whose `verdict` is not base, keep, move or insert;
+//   - a planLimit that is neither 15 nor what the answered CUT-<k> decisions give, in state.js and archive.js, and one that
+//     state.good.js had and state.js lacks; a CUT-<k> the hub took alone (by: "hub") that moves the limit otherwise than one
+//     `keep` in a stage hub does, by 5, or that is a `keep`, a `move` or an `insert` in a state.js without `stage`, or a `base`
+//     where nothing has started or where state.good.js had its planLimit;
+//   - where a limit is kept, an item that was merged in a lane with countsAsPr in state.good.js and is in no such lane now,
+//     unless --gone names it: the count never drops by itself;
+//   - an item that a CUT-<k> names in `moved` and that left state.js without --moved; and each id of --moved that is still in
+//     state.js, that no answered CUT-<k> with the verdict `move` or `insert` names, that had started (not todo in
+//     state.good.js, or a worker row, a branch or a PR), or that does not stand, in the project file the first line of
+//     spec.md names, in the row of another stage whose number is in the line `Order:` and whose folder does not exist.
 // Any other field may be absent: the stub archive.cjs leaves of a merged item passes, and so do an item without `phases`,
 // a worker row without `tone` (with its warning), and a state.js written before `closed` or `runtime` existed.
 // The copies: an ok: run saves state.js, byte for byte, as state.good.js, through a temp file and a rename, and writes
@@ -62,14 +77,17 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { run, topFields, writeTemp, rename } = require("./statefile.cjs");
 const { capacity } = require("../templates/sync.cjs"); // loaded, it starts nothing
+const plan = require("./stageplan.cjs");
 
 const STATUS = ["todo", "active", "review", "walk", "pr", "ready", "merged", "blocked"];
 const TONE = ["active", "support", "done"];
 const DECISION = ["open", "watching", "answered"];
 const RUNTIME = ["orca", "claude-app"];
+const VERDICT = ["base", "keep", "move", "insert"]; // of a CUT-<k> decision
 const GOOD = ["state.good.js", "state.good.1.js", "state.good.2.js"]; // newest first
 const AGE_MS = Number(process.env.VERA_GOOD_MS) || 10 * 60000;
-const USAGE = "usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]]";
+const USAGE = "usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]] [--moved <id>[,<id>...]]";
+const READ = '(references/staging.md, "Stage review")';
 
 const problems = [], warnings = [];
 // A value as JSON, which writes a line break as \n, and only as far as it tells the hub which value it is: one line each.
@@ -124,22 +142,62 @@ function each(list, name, fn) {
 }
 
 // Each item of the saved copy G that is in neither state.js (`ids`) nor archive.js, and that --gone does not name:
-// refused past todo, a warning in todo.
-function left(dir, G, ids, gone) {
+// refused past todo, a warning in todo. One that a CUT-<k> of `cuts` names in `moved` is refused in todo too: it leaves
+// with --moved, whose ids are checked apart (`moved`).
+function left(dir, G, ids, gone, moved, cuts) {
   let lost;
-  try { lost = G.lanes.flatMap(lane => lane.items).filter(item => !ids.has(item.id) && !gone.has(item.id)); } catch { return; }
+  try { lost = G.lanes.flatMap(lane => lane.items).filter(item => !ids.has(item.id) && !gone.has(item.id) && !moved.has(item.id)); } catch { return; }
   if (!lost.length) return;
   let archived = [];
   try { archived = Object.keys(run(fs.readFileSync(path.join(dir, "archive.js"), "utf8")).HUB_ARCHIVE.items); } catch {}
   for (const { id, status } of lost.filter(item => !archived.includes(item.id))) {
-    const where = `it was ${show(status)} in state.good.js and is in neither state.js nor archive.js`;
-    if (status === "todo") warnings.push(`warn: ${name(id)}: ${where}`);
+    const where = `it was ${show(status)} in state.good.js and is in neither state.js nor archive.js`, cut = cuts.find(r => list(r.moved).map(String).includes(id));
+    if (status === "todo" && cut) problems.push(`problem: ${name(id)}: ${cut.id} names it in moved, and it left state.js without --moved: put it back, or run this with --moved ${name(id)} once the project file holds it ${READ}`);
+    else if (status === "todo") warnings.push(`warn: ${name(id)}: ${where}`);
     else problems.push(`problem: ${name(id)}: ${where}; put it back, or pass --gone ${name(id)} if the developer cut it`);
   }
 }
 
+// The limit of the plan against the saved copy G: a planLimit that went, a base the hub wrote alone where the limit was already
+// kept, and a merged item that left the lanes the count reads.
+function counted(S, G, A, ids, gone) {
+  if (G.planLimit !== undefined && S.planLimit === undefined) problems.push(`problem: planLimit: it was ${show(G.planLimit)} in state.good.js and is missing now: put it back, since the limit moves only with a record ${READ}`);
+  const before = new Set(plan.records(G).map(r => r.id));
+  for (const r of G.planLimit === undefined ? [] : plan.records(S)) {
+    if (r.by === "hub" && r.verdict === "base" && r.status === "answered" && !before.has(r.id)) problems.push(`problem: ${r.id}: the hub wrote a base alone, and state.good.js had its planLimit: only a hub that started under an older version writes its first limit itself, so the developer decides this one ${READ}`);
+  }
+  const lanes = v => list(v.lanes).filter(lane => isObj(lane) && lane.countsAsPr).flatMap(lane => list(lane.items)).filter(isObj);
+  const own = new Set(lanes(S).map(item => item.id)), archived = Object.keys(isObj(A.items) ? A.items : {});
+  // Only where a limit is kept: a hub from an older version is refused nothing that it was not refused before.
+  for (const { id } of plan.limit(S, A).limit === null ? [] : lanes(G).filter(item => item.status === "merged" && named(item.id) && !own.has(item.id) && !gone.has(item.id))) {
+    if (ids.has(id) || archived.includes(id)) problems.push(`problem: ${id}: it was merged in a lane with countsAsPr in state.good.js and is in ${ids.has(id) ? "a lane without it" : "no lane"} now: put it back in its lane, since the PRs that passed through this hub are counted there ${READ}`);
+  }
+}
+
+// Each id of --moved, an item that left state.js for another stage: it had not started, an answered CUT-<k> moves it, and the
+// project file holds it in the row of that stage, which is in the order and has no folder (stageplan.cjs, destination).
+function movedOut(dir, S, G, A, ids, moved) {
+  const rows = [...list(S.workers), ...list(A.workers), ...list(G && G.workers)].filter(isObj), cuts = plan.records(S, A).filter(r => r.status === "answered" && ["move", "insert"].includes(r.verdict));
+  let before = new Map();
+  try { before = new Map(G.lanes.flatMap(lane => lane.items).map(item => [item.id, item])); } catch {}
+  for (const id of moved) {
+    const no = why => problems.push(`problem: ${name(id)}: --moved: ${why}`), old = before.get(id), cut = cuts.filter(r => list(r.moved).map(String).includes(id)).pop();
+    if (!named(id)) no("it is not the id of an item");
+    else if (ids.has(id)) no("it is still in state.js: --moved names an item that left it");
+    else if (!cut) no(`no answered CUT-<k> decision with the verdict move or insert names it in moved: write the record first ${READ}`);
+    else if (isObj(old) && old.status !== "todo") no(`it was ${show(old.status)} in state.good.js: an item that has started does not move, so put it back`);
+    else if (rows.some(w => String(w.item) === id) || (isObj(old) && (filled(old.branch) || filled(old.pr)))) no("it has a worker row, a branch or a PR: an item that has started does not move, so put it back");
+    else if (!plan.whole(cut.to)) no(`${cut.id} names no stage in to`);
+    else {
+      const there = plan.destination(dir, cut.to);
+      if (there.why) no(there.why);
+      else if (!plan.holds(there.row, id)) no(`the row of stage ${cut.to} in ${there.name} does not name it: write it there first`);
+    }
+  }
+}
+
 // The warnings a state has by itself, each one line: run over state.js, and over the saved copy for what it already had.
-function standing(S, src) {
+function standing(S, src, A) {
   const out = [], objs = v => list(v).filter(isObj), T = topFields(src, ["closed", "hubWorktree"]);
   for (const k of ["closed", "hubWorktree"]) {
     if (T[k] !== S[k]) out.push(`warn: ${k}: the compaction hook reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
@@ -166,7 +224,14 @@ function standing(S, src) {
   }
   const { free, next } = capacity(S);
   const held = id => objs(S.decisions).some(d => d.status === "open" && (d.id === "PLAN" || [].concat(d.items ?? []).map(String).includes(id))); // it cannot start yet
-  for (const { id } of free ? next.filter(i => named(i.id) && !String(i.ext || "").trim()) : []) out.push(`warn: ${id}: it is in todo with an empty ext while a place under workerCap is free: ${held(id) ? "" : "start it, or "}write what it waits for`);
+  // The plan: what stageplan.cjs counts. At the limit a free place starts nothing more, and an item that a record moves away never starts here.
+  const V = plan.review(S, A), away = plan.leaving(S, A), passed = plan.counts(S, A).passed, full = V.limit !== null && V.passed >= V.limit;
+  for (const { id } of free ? next.filter(i => named(i.id) && !String(i.ext || "").trim()) : []) {
+    const waits = held(id) || away.has(id);
+    out.push(`warn: ${id}: it is in todo with an empty ext while a place under workerCap is free: ${!waits && full && !passed.has(id) ? `write what it waits for: the plan's limit of ${V.limit} is reached, so it starts only after a stage review ${READ}` : `${waits ? "" : "start it, or "}write what it waits for`}`);
+  }
+  for (const [c, ids] of S.closed === true ? [] : V.half) out.push(`warn: ${c.id}: ${ids.join(", ")} ${ids.length > 1 ? "are" : "is"} in its moved and still in state.js: go on from step 2 of the move, and decide nothing again ${READ}`);
+  if (S.closed !== true && V.limit !== null && V.staying > V.limit && !V.open && !V.marked) out.push(`warn: planLimit: ${V.staying} PR items are planned through this hub, over its limit of ${V.limit}, and no CUT-<k> decision is open and no STAGE-REVIEW marks a review: a stage review is owed ${READ}`);
   if (live.size && objs(S.decisions).some(d => d.id === "PLAN" && d.status === "open")) out.push("warn: PLAN: it is open while a worker row is live");
   for (const d of objs(S.decisions)) {
     if (d.status === "open" && [].concat(d.options ?? []).some(o => !(typeof o === "string" ? o : Number.isFinite(o)))) out.push(`warn: ${d.id || "decisions"}: one of its options is not a text: the page draws no button for it`);
@@ -225,11 +290,12 @@ function save(dir, buffer, saved, resume) {
 }
 
 function main() {
-  const args = process.argv.slice(2), gone = new Set();
+  const args = process.argv.slice(2), gone = new Set(), moved = new Set();
   let dir, resume = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--resume") resume = true;
     else if (args[i] === "--gone" && /^[^-]/.test(args[i + 1] || "")) args[++i].split(",").forEach(id => gone.add(id));
+    else if (args[i] === "--moved" && /^[^-]/.test(args[i + 1] || "")) args[++i].split(",").forEach(id => moved.add(id));
     else if (dir === undefined && !args[i].startsWith("-")) dir = args[i];
     else refuse(USAGE);
   }
@@ -262,7 +328,7 @@ function main() {
   });
   for (const [id, n] of used) if (n > 1) problems.push(`problem: ${id}: id is used by ${n} items`);
   each(S.workers, "workers", (w, at) => "tone" in w && oneOf(at, "tone", w.tone, TONE));
-  each(S.decisions, "decisions", (d, at) => oneOf(at, "status", d.status, DECISION));
+  each(S.decisions, "decisions", (d, at) => { oneOf(at, "status", d.status, DECISION); if (typeof d.id === "string" && /^CUT-\d+$/.test(d.id)) oneOf(d.id, "verdict", d.verdict, VERDICT); });
   // The newest copy's bytes, and its state when it is of the same run (its runId, or its hubSession on the Claude app):
   // a copy that is missing, does not run, or is of another run compares nothing.
   let saved = null, G = null;
@@ -271,11 +337,18 @@ function main() {
     const key = S.runtime === "claude-app" ? "hubSession" : "runId", g = run(saved.toString("utf8")).HUB_STATE;
     if (isObj(g) && g[key] === S[key]) G = g;
   } catch {}
-  const had = new Set(G ? standing(G, saved.toString("utf8")) : []);
-  warnings.push(...standing(S, buffer.toString("utf8")).filter(w => resume || !had.has(w)), ...(G ? emptied(S, G) : []));
+  const A = plan.archive(dir);
+  for (const [where, why] of plan.limit(S, A).problems) problems.push(`problem: ${where}: ${why}`);
+  const had = new Set(G ? standing(G, saved.toString("utf8"), A) : []);
+  warnings.push(...standing(S, buffer.toString("utf8"), A).filter(w => resume || !had.has(w)), ...(G ? emptied(S, G) : []));
+  if (resume && list(S.decisions).some(d => isObj(d) && d.id === "STAGE-REVIEW")) warnings.push(`warn: STAGE-REVIEW: a stage review was cut off: go on with it ${READ}`);
   // Items that left are looked for only when every item can be found by its id: a refused lane or id is fixed first.
   const found = lane => isObj(lane) && Array.isArray(lane.items) && lane.items.every(item => isObj(item) && named(item.id));
-  if (G && Array.isArray(S.lanes) && S.lanes.every(found)) left(dir, G, used, gone);
+  if (G && Array.isArray(S.lanes) && S.lanes.every(found)) {
+    left(dir, G, used, gone, moved, [...plan.records(G), ...plan.records(S, A)]);
+    counted(S, G, A, used, gone);
+  }
+  if (Array.isArray(S.lanes) && S.lanes.every(found)) movedOut(dir, S, G, A, used, moved);
   if (!problems.length) save(dir, buffer, saved, resume);
   finish(problems.length ? "" : `${count(items, "item")} in ${count(S.lanes.length, "lane")}, ${count(S.workers.length, "worker row")}, ${count(S.decisions.length, "decision")}`);
 }

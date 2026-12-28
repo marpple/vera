@@ -13,6 +13,7 @@ window.HUB_STATE = {
   updatedAt: "2026-11-09 14:20",   // local time read from the clock in the command that writes this file, or in one right before the edit that writes it; never a guess (references/dashboard.md, Sentences, rule 7)
   baseSha: "a1b2c3d",
   workerCap: 2,
+  planLimit: 15,             // how many PR items may pass through this hub: startcheck.cjs holds the start that would be one more. It moves only with a CUT-<k> decision (references/staging.md, "Stage review")
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
   // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.
   repo: "acme/app",          // GitHub owner/name: sync.cjs runs `gh pr view --repo` with it
@@ -115,6 +116,9 @@ window.HUB_STATE = {
     // unit: only on a CODE-<item id>, the number of the change it asks about (references/code-review.md); without it the row has no button.
     // answer: the developer's choice, once answered. by: "hub" marks one the hub decided alone (listed apart), e.g.
     // { id: "P3", by: "hub", status: "answered", text: "Should the notification text be short?", answer: "Keep it short" }
+    // CUT-<k>: a stage review's conclusion (references/staging.md, "Stage review"), with verdict ("base" | "keep" | "move" | "insert"), count, limit,
+    //   and for a move or a new stage, to and moved. An answered one keeps items: []. planLimit changes only in the edit that writes one.
+    // STAGE-REVIEW: { id: "STAGE-REVIEW", status: "watching", text: "<what you review>" } while a stage review is under way; remove it when it is done.
     { id: "Q1", status: "open", text: "Should notifications be off by default from 10 pm to 8 am? N2's default and N4's help text follow this answer.",
       options: ["Off by default", "On by default"], recommend: "Off by default", items: ["N2", "N4"] },
     { id: "P2", status: "answered", text: "Who merges?", answer: "The hub merges once the developer approves" }

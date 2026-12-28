@@ -132,6 +132,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
 - **`askId` is set, with no `reply`**, and nothing of the item waits for the developer (no `waiting`, no open decision that names it, not in `walk`): an answer may be missing. Read the ask and your last log lines about the item, and answer it as they say.
 - **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits, or may wait, in GitHub's queue. Before any merge command, go on by "What GitHub says of a merge" below.
 - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
+- **A `STAGE-REVIEW` decision is `watching`**: the review was cut off. Go on with [staging.md](staging.md), "Stage review".
 
 ## What GitHub says of a merge
 
