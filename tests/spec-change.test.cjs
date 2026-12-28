@@ -15,6 +15,9 @@ const PROTOCOL_WORDS = ["REVIEW:", "APPROVED", "QUESTION:", "FIX-DOC:", "CHANGES
 
 for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]]) {
   const read = f => fs.readFileSync(path.join(__dirname, "..", folder, f), "utf8");
+  // The Canary experiment stage-review has the section "Stage review" in place of "A plan that grew", keeps a stage's number for good, and holds the
+  // order the stages run in on the line `Order:`. Its patch gives the passages below that name the old section the wording that fits it.
+  const stable = channel === "Stable", grew = stable ? "A plan that grew" : "Stage review";
   const section = (f, name) => (read(f).split(`\n## ${name}\n`)[1] || "").split("\n## ")[0];
   const change = () => read("references/spec-change.md");
   const row = start => change().split("\n").find(l => l.startsWith(`| ${start}`)) || "";
@@ -30,8 +33,15 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     // A change to the plan alone stays what it was: the hub's, with no approval (start.md, "The work plan").
     assert.match(change(), /A change to the plan alone, with every line as it was \(an item added, split, or cut\), is not this file's: it is yours, needs no approval/);
     // A move to another stage is asked about (staging.md, "A plan that grew"), so it is not among the changes that need no approval.
-    assert.match(change(), /An item that moves to another stage is \[staging\.md\]\(staging\.md\)'s, "A plan that grew"\./);
-    assert.match(section("references/staging.md", "A plan that grew"), /Ask the developer to confirm, and record a refusal as an `answered` decision\./);
+    assert.ok(change().includes(`An item that moves to another stage is [staging.md](staging.md)'s, "${grew}".`), "a move is the staging reference's");
+    if (stable) {
+      assert.match(change(), /needs no approval, and you say it in your next message \(\[start\.md\]\(start\.md\), "The work plan"\)\./);
+      assert.match(section("references/staging.md", grew), /Ask the developer to confirm, and record a refusal as an `answered` decision\./);
+    } else {
+      assert.ok(change().includes('needs no approval, and [staging.md](staging.md), "Stage review", says what to check first and how the developer learns of it ([start.md](start.md), "The work plan").'));
+      assert.ok(section("references/staging.md", grew).includes("\n| Move it to the next row | the developer confirms |"), "a move is confirmed below high");
+      assert.doesNotMatch(change() + read("references/staging.md"), /A plan that grew/);
+    }
     assert.match(read("references/start.md"), /Items added or cut again later in the run need no new approval/);
   });
 
@@ -176,7 +186,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   test(`${channel}: every section spec-change.md sends the hub to exists`, () => {
     for (const [f, heading] of [["references/start.md", "The work plan"], ["references/staging.md", "While a stage runs"], ["references/splitting.md", "Where to cut"],
       ["references/splitting.md", "Writing the plan into state.js"], ["references/cleanup.md", "Parking or dropping an item"], ["references/cleanup.md", "Closing the hub"],
-      ["references/review.md", "After the verdict"], ["references/walkthrough.md", "The answer"], ["references/merging.md", "Approval"], ["references/staging.md", "A plan that grew"], ["references/dashboard.md", "When an answer arrives"], ["references/approvals.md", "The decision"],
+      ["references/review.md", "After the verdict"], ["references/walkthrough.md", "The answer"], ["references/merging.md", "Approval"], ["references/staging.md", grew], ["references/dashboard.md", "When an answer arrives"], ["references/approvals.md", "The decision"],
       ["SKILL.md", "Autonomy levels"], ["SKILL.md", "Language"]])
       assert.match(read(f), new RegExp(`^## ${heading}$`, "m"), `${f} has no "${heading}" section`);
     for (const lead of ["**The dashboard first.**", "**Who can approve.**"]) assert.ok(read("SKILL.md").includes(`\n${lead}`), lead);
@@ -214,10 +224,17 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
 
   test(`${channel}: when the table changes, a stage that has a folder keeps its number and its folder`, () => {
     const file = section("references/staging.md", "The project file");
-    assert.match(file, /\n\*\*When the table changes\.\*\* The developer may change the cut while the project runs, and "A plan that grew" changes it too\./);
-    assert.match(file, /A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state\.js` and the first line of its `spec\.md` name them\./);
-    assert.match(file, /A row without a folder may take a new number, so that the numbers follow the order the stages run in: its folder name, its "Carried forward" subheading, and every Needs cell and line that names the stage take that number too\./);
-    assert.match(file, /Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "A plan that grew" does when the count changed, and run the checks/);
+    if (stable) {
+      assert.match(file, /\n\*\*When the table changes\.\*\* The developer may change the cut while the project runs, and "A plan that grew" changes it too\./);
+      assert.match(file, /A stage that has a folder keeps its number and its folder, whatever is added, joined, moved, or dropped around it: its `state\.js` and the first line of its `spec\.md` name them\./);
+      assert.match(file, /A row without a folder may take a new number, so that the numbers follow the order the stages run in: its folder name, its "Carried forward" subheading, and every Needs cell and line that names the stage take that number too\./);
+      assert.match(file, /Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "A plan that grew" does when the count changed, and run the checks/);
+    } else {
+      // No row takes a new number there: the paragraph must not say what the experiment's own rule, two paragraphs above it, rules out.
+      assert.ok(file.includes('\n**When the table changes.** The developer may change the cut while the project runs, and "Stage review" changes it too. No stage takes a new number, with a folder or without, whatever is added, joined, moved, or dropped around it: `Order:` takes the change, and a stage that leaves `Order:` keeps its row. Write what changed under the subheading of the stage that runs, or of the next one to start when none runs, set `stages` and `<total>` as "Moving the items" does when a row was added, and run the checks'));
+      assert.match(file, /^A stage's number is its name and never changes: a new stage takes the highest number in the table plus one, wherever it runs, and no row is ever deleted\./m);
+      assert.doesNotMatch(file, /may take a new number/);
+    }
     assert.match(file, /run the checks of "Cutting the stages" over the rows that changed\.$/m);
     assert.match(read("references/staging.md"), /^## Cutting the stages$/m);
   });

@@ -116,7 +116,7 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "A release whose every pull request since the last release of its channel ran before its merge needs no run of its own", "`Each ran: #<number>, #<number>`",
     "every Canary file the pull request changes is, byte for byte, the root file it also changes", "The Stable part stands for those files.", "A Canary release and a change to `tools/canary/profile.json` keep their own run, with one exception, the next two points.",
     "A new Canary experiment that is only seen may wait for the next Canary release.", "Such a pull request never waits in silence", "A change to what one of them shows, offers or sends runs before the merge.", "A change to those runs before the merge too.",
-    "a `### Sandbox run` part: a line `Ran on: <full hash>`", "The `sandbox` check (`.github/workflows/sandbox.yml`) asks for a run of a release, a promotion, a new Canary experiment that is not only seen, and a change to the files its script lists as always risky; that list is a floor, not the whole rule.",
+    "A run before the merge starts as soon as the review passed, if you asked for one, without waiting for CI.", "a `### Sandbox run` part: a line `Ran on: <full hash>`", "The `sandbox` check (`.github/workflows/sandbox.yml`) asks for a run of a release, a promotion, a new Canary experiment that is not only seen, and a change to the files its script lists as always risky; that list is a floor, not the whole rule.",
     "There it fails until the part names a commit whose changes under `skills/` and `hooks/` are the pull request's own",
     "so a change pushed after the run needs a new run", "A passing `node --test` is not this step.",
     "Without access to the sandbox repo, a contributor says so in that part, and a maintainer runs the hub and fills it in."])
@@ -132,6 +132,9 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "the Stable part stands for them and no Canary section is needed", "`Each ran: #<number>, #<number>`",
     "Its first line is `Ran on: <full hash>`", "each pull request names its own commit", "Push that commit before you name it",
     "One hub may run several pull requests that are ready at the same time", "Do not hold a ready one back to gather more",
+    "Start a run that is needed before the merge as soon as the review passed, if you asked for one", "Do not wait for CI", "CI may still be running",
+    "rebase the branch or merge `main` into it only when GitHub reports a conflict", "what merges must be what its run saw",
+    "**Rebase a stacked pull request once its parent merged**, also without a conflict", "git rebase --onto origin/main <last commit of the parent in this branch>",
     "**A release.**", "`Run at release: <reason>`", "What it could not reach it says plainly.", "the fix is a pull request of its own, and the release waits for it"])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
   for (const text of [check, contributing, section, read(".github/AGENTS.md"), read(".github/PULL_REQUEST_TEMPLATE.md")])

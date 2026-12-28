@@ -133,6 +133,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
 - **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits, or may wait, in GitHub's queue. Before any merge command, go on by "What GitHub says of a merge" below.
 - **The item's `ext` or a log line says that a changed line of the spec waits for its worker, and no later log line says that the worker heard it**: read [spec-change.md](spec-change.md), step 4, again and go on by the row the item is in.
 - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
+- **A `STAGE-REVIEW` decision is `watching`**: the review was cut off. Go on with [staging.md](staging.md), "Stage review".
 
 ## What GitHub says of a merge
 
