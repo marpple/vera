@@ -49,24 +49,49 @@ const sameWatched = (a, b, channel) => {
   catch (e) { if (e.status === 1) return false; throw e; }
 };
 
-// Replays the named commit's change since it left the base branch onto the pull request's own fork point, with the
-// merge git's own rebase uses, and says why that does not give the head's files under the watched folders, or ""
-// when it does. A clean rebase or a merge of the base branch gives them; any change made after the run (a line moved,
-// a space, a mode, a file renamed) does not. The run's commits are replayed as one change, so a rare rebase that git
-// takes commit by commit (a file the run renamed and then added again) fails here and needs a new run.
-function replays(base, ran, head, channel = STABLE) {
-  const fromRan = forkPoint(base, ran);
-  if (!fromRan) return "it shares no history with the base branch.";
-  const fromHead = forkPoint(base, head);
+// The tree the change from..to gives when it is laid onto the commit "onto", with the merge git's own rebase uses, or ""
+// when it conflicts there in a file of the channel.
+function laid(from, to, onto, channel) {
   let out;
-  try { out = git(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", `--merge-base=${fromRan}`, fromHead, ran]); }
+  try { out = git(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", `--merge-base=${from}`, onto, to]); }
   catch (e) {
     if (e.status !== 1 || !e.stdout) throw new Error(`git merge-tree failed; this check needs git 2.40 or newer. ${String(e.stderr || e.message).trim()}`);
     out = e.stdout;
   }
   const [tree, ...conflicted] = out.split("\0").filter(Boolean);
-  if (conflicted.some((file) => inWatched(channel, file))) return "its changes in this channel do not apply to this pull request's base without a conflict.";
-  return sameWatched(tree, head, channel) ? "" : "its changes in this channel differ from this pull request's.";
+  return conflicted.some((file) => inWatched(channel, file)) ? "" : tree;
+}
+
+// Replays the named commit's change since it left the base branch onto the pull request's own fork point. "why" says why
+// that does not give the head's files under the watched folders, or is "" when it does. A clean rebase or a merge of the
+// base branch gives them; any change made after the run (a line moved, a space, a mode, a file renamed) does not. The
+// run's commits are replayed as one change, so a rare rebase that git takes commit by commit (a file the run renamed and
+// then added again) fails here and needs a new run.
+//
+// A run of a stacked pull request holds its parent's commits too. Once the parent merged as one squash commit, git may
+// find a conflict between those commits and that one, though they say the same. So where the replay conflicts, it is done
+// again without them: "without" names the last commit taken off. A commit is taken off only when all the run held up to
+// it is on the head's fork point already, that is, when laying it there changes nothing. Several commits can be such an
+// end (a chain of parents, or an own commit that takes a parent's line back): each that replays has to give the head's
+// files, or a commit dropped after the run would pass.
+function replays(base, ran, head, channel = STABLE) {
+  const fromRan = forkPoint(base, ran);
+  if (!fromRan) return { why: "it shares no history with the base branch." };
+  const fromHead = forkPoint(base, head);
+  const differs = { why: "its changes in this channel differ from this pull request's." };
+  const whole = laid(fromRan, ran, fromHead, channel);
+  if (whole) return sameWatched(whole, head, channel) ? { why: "" } : differs;
+  let without = "";
+  for (const end of git(["rev-list", "--first-parent", `${base}..${ran}`]).split("\n").filter(Boolean).slice(1)) {
+    const from = forkPoint(base, end);
+    const parent = from && laid(from, end, fromHead, channel);
+    if (!parent || !sameWatched(parent, fromHead, channel)) continue;
+    const own = laid(end, ran, fromHead, channel);
+    if (!own) continue;
+    if (!sameWatched(own, head, channel)) return differs;
+    without = without || end;
+  }
+  return without ? { why: "", without } : { why: "its changes in this channel do not apply to this pull request's base without a conflict." };
 }
 
 // The lines a reader sees, each marked when it sits in a fenced code block. A comment is taken out as GitHub hides it:
@@ -247,14 +272,15 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     if (!fetched(sha)) { notes.push(`${sha}: not found. Push the commit the hub ran before you name it.`); continue; }
     // A release runs as it will merge: the named commit must hold the head's files under the watched folders, not
     // only the same version change on an older base.
-    let why;
+    let why, without;
     try {
-      why = release
-        ? (sameWatched(sha, HEAD_SHA, channel) ? "" : "a release names a run of the files its head holds in this channel, and these differ.")
-        : replays(BASE_SHA, sha, HEAD_SHA, channel);
+      ({ why, without } = release
+        ? { why: sameWatched(sha, HEAD_SHA, channel) ? "" : "a release names a run of the files its head holds in this channel, and these differ." }
+        : replays(BASE_SHA, sha, HEAD_SHA, channel));
     } catch (e) { notes.push(`${sha}: git could not compare it: ${e.message.split("\n")[0]}`); continue; }
     if (!why) {
-      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same changes there: passed.`);
+      const parents = without ? `, once its commits up to ${without} are taken off, which the base branch already holds` : "";
+      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same changes there${parents}: passed.`);
       return 0;
     }
     notes.push(`${sha}: ${why} A change made after the run needs a new run: run the hub again on the current head and name that commit.`);
