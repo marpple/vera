@@ -493,6 +493,7 @@ test("a hub that no wake can reach is stalled 13 minutes after the thing became 
   await h.see(3);
   await h.see(8);
   h.is(silent(8));
+  await h.next(); // a cycle that read the idle session and then the clock of 08:20:59 would send the third wake, due at 08:18
   assert.deepStrictEqual([await h.see(20, 59), await h.see(21), h.wakes().length], [late(2, 8, SILENT), stalled(2, 8, SILENT), 2], "the second wake began a turn that gives no sign");
 });
 
@@ -519,6 +520,7 @@ test("a cycle whose run-show failed or named no coordinator says nothing new of 
   await h.next();
   assert.deepStrictEqual(await h.see(13), stalled(2, 8));
   h.is(OTHER);
+  await h.next(); // as above: the third wake
   assert.deepStrictEqual(await h.see(30), stalled(2, 8), "no one is gone by an old handle");
   h.orca("run-show", coordinator(""));
   assert.deepStrictEqual([await h.see(31), await h.notices()], [null, []]);
@@ -533,6 +535,7 @@ test("a hub that is stalled stays so when its silent turn fails, and as soon as 
     const h = await undone(t, wake ? IDLE : silent(0), TITLED), m = 3 * wake;
     if (wake) await h.see(3);
     h.is(silent(m));
+    await h.next(); // as above: the second wake, due at 08:08
     assert.deepStrictEqual([await h.see(m + 12, 59), await h.see(m + 13)], [late(wake, 3, SILENT), stalled(wake, 3, SILENT)]);
     h.is(done(m + 14, FAILED));
     assert.deepStrictEqual(await h.see(m + 14), stalled(wake + 1, m + 14, ERR), wake + " wakes before");
@@ -756,6 +759,7 @@ test("a walkthrough request is over once the hub took a turn after its wake, as 
   h.is(done(4, { programStatus: { state: "error" }, lastAssistantMessage: null }));
   assert.deepStrictEqual([await h.see(8), h.wakes().length], [late(2, 8, WALK), 2], "a turn that ended in an error passed nothing on");
   h.is(done(9));
+  await h.next(); // a cycle that read the turn that failed and then the clock of 08:18 would send the third wake
   assert.deepStrictEqual([await h.see(18), h.wakes().length], [{ state: "waiting", since: isoAt(9), say: "N1 is in review.", wakes: NO_WAKES }, 2]);
   h.orca("inbox", inbox(mail(1, 0), mail(2, 39)));
   assert.deepStrictEqual([(await h.see(41, 59)).state, h.wakes().length], ["waiting", 2]);
