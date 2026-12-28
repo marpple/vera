@@ -15,7 +15,7 @@ const SYNC = path.join(ROOT, "canary/skills/hub/templates/sync.cjs"), PAGE = rea
 const decision = (id, o = {}) => ({ id, status: "open", text: `Which limit does ${id} take?`, options: ["Ten", "Twenty"], recommend: "Ten", items: ["N1"], ...o });
 
 // The stand-in for Claude Code: it writes down how it was started, then answers as `claude -p --output-format stream-json` does.
-// FAKE_CLAUDE: "fail" exits before a word, "slow" stops after its first words and waits.
+// FAKE_CLAUDE: "fail" exits before a word, "slow" stops after its first words and waits. Given the web tools, it uses both once.
 const CLAUDE = `#!${process.execPath}
 const fs = require("fs"), path = require("path"), a = process.argv.slice(2), of = k => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args: a, cwd: process.cwd(), env: Object.keys(process.env).filter(k => /^(CLAUDE|ORCA_)/.test(k)) }) + "\\n");
@@ -24,6 +24,7 @@ const mode = (() => { try { return fs.readFileSync(process.env.FAKE_CLAUDE_LOG +
 if (mode === "fail") { process.stderr.write("not logged in\\n"); process.exit(1); }
 d("Ten holds. ");
 say({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: path.join(a[a.indexOf("--add-dir") + 2], "src", "limit.js") } }] } });
+if (String(of("--tools")).includes("WebSearch")) { say({ type: "assistant", message: { content: [{ type: "tool_use", name: "WebSearch", input: { query: "page size limit documentation" } }, { type: "tool_use", name: "WebFetch", input: { url: "https://example.com/docs/paging", prompt: "the limit" } }] } }); }
 if (mode === "slow") setTimeout(() => {}, 60000);
 else { d("\`src/limit.js\` caps a page at ten.\\n\\u270e Keep ten, and log a page that asks for more."); say({ type: "result", session_id: of("--session-id") || of("--resume"), duration_ms: 5, is_error: false, result: "x" }); }
 `;
@@ -42,7 +43,7 @@ async function hub(t, { state = {}, claude = true, env = {} } = {}) {
   write(first);
   // Only this folder's bin and the system's own: a `claude` of the machine that runs the tests is never found.
   const run = { ...process.env, PATH: [bin, "/usr/bin", "/bin"].join(path.delimiter), VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", VERA_CACHE_DIR: path.join(top, "cache"), FAKE_CLAUDE_LOG: log, CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CONFIG_DIR: path.join(top, "config"), ORCA_TERMINAL_HANDLE: "t1", ...env };
-  delete run.VERA_TALK; Object.assign(run, env);
+  delete run.VERA_TALK; delete run.VERA_TALK_WEB; Object.assign(run, env);
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env: run, stdio: "ignore" });
   atEnd(t, async () => {
     if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
