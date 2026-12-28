@@ -28,6 +28,10 @@
 // The verdict file: a BOM is dropped, lines split on \r?\n, each trimmed, blank lines dropped. The first line is exactly
 // "VERDICT: PASS" or "VERDICT: CHANGES"; every other line is "[blocking] " or "[non-blocking] ", then <file>:<line> or
 // <file>:<line>-<line>, then what, why, fix, each after " — " (U+2014) or " – " (U+2013); from the fourth separator on, the text belongs to fix.
+// A tag may name the finding's kind after a colon, "[non-blocking:structure] " (reviewer.md, "What blocks": why it does not block). The
+// kind is a word of letters, digits, "_" and "-", and it changes nothing here: the finding counts and is printed as one without it. Its
+// reader is the hub, which reads the saved file for its final report. No word is refused, and a tag without one is read as before:
+// a refused file costs a review round, and a hub that resumes holds verdicts from before the kinds.
 // A finding of only two parts after the location is read as what is wrong (with the why joined into it) and the fix; one part is refused.
 // PASS with a blocking line, or CHANGES with none, is refused.
 // record: the round { round, verdict, head, findings: [{ level, file, line, what: "<what> — <why>" (just "<what>" for a two-part finding), fix: "" }] } goes into the
@@ -51,7 +55,7 @@ function read(file) {
   catch (e) { return refuse(`${file} cannot be read (${e.code || e.message})`); }
 }
 
-const FINDING = /^\[(blocking|non-blocking)\] (\S(?:(?! [—–] ).)*?):(\d+)(?:-(\d+))? [—–] (.+?) [—–] (?:(.+?) [—–] )?(.+)$/;
+const FINDING = /^\[(blocking|non-blocking)(?::[\w-]+)?\] (\S(?:(?! [—–] ).)*?):(\d+)(?:-(\d+))? [—–] (.+?) [—–] (?:(.+?) [—–] )?(.+)$/;
 
 function parseVerdict(file) {
   const lines = read(file).replace(/^﻿/, "").split(/\r?\n/).map(l => l.trim()).filter(l => l !== "");

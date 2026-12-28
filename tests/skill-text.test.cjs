@@ -179,6 +179,41 @@ test("the stop list at High holds exactly the three stops a revert cannot undo",
   assert.match(report, /each decision you took alone \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Decisions you take alone"\), with its reason: at `high` these include each merge with `--admin`, each merged PR that changed what guards the run or the repo, each merge before a required step or with a line `unknown`, and each finding overruled after it blocked twice/);
 });
 
+// A reviewer's findings that did not block were one flat list at the close: a defect it could not confirm stood beside a
+// name it would change. So the reviewer says in the tag why each did not block, the report sorts them by it, and the question
+// recommends the ones that may be defects. The review itself goes on as before: every one of them is still a follow-up.
+test("a non-blocking finding names its kind, the final report groups the follow-ups by it, and the close recommends the possible defects", () => {
+  const reviewer = read(path.join(refDir, "reviewer.md"));
+  const blocks = section(reviewer, "What blocks");
+  assert.ok(blocks.includes("The tag of a non-blocking finding names its kind, `[non-blocking:<kind>]`: why it does not block."));
+  assert.ok(blocks.includes("Write the first that fits:"), "one kind for a finding that fits two");
+  const kinds = blocks.split("\n").map((l) => /^- `([a-z]+)`: /.exec(l)).filter(Boolean).map((m) => m[1]);
+  assert.deepStrictEqual(kinds, ["existing", "unconfirmed", "late", "hardening", "tests", "structure"], "what the item did not write first, then the possible defects in what it wrote");
+  assert.ok(blocks.includes("- `unconfirmed`: it would be one of the blocking kinds, and you could not confirm it. Say in why it matters what you could not confirm."));
+  assert.ok(blocks.includes('- `late`: it is one of the blocking kinds, in lines of the item that an earlier round passed ("A later round").'));
+  assert.ok(blocks.indexOf("Anything else is non-blocking:") < blocks.indexOf("The tag of a non-blocking finding") && blocks.indexOf("- `structure`:") < blocks.indexOf("Leave out what a senior engineer would not raise"));
+  // The script reads the tag, so its words stay English in every language, and the form and the example show one.
+  assert.ok(reviewer.includes("`[blocking]`, `[non-blocking:<kind>]` with the word of its kind, and the ` — ` between the parts stay exactly as written, in every language."));
+  assert.ok(section(reviewer, "Answer").includes("`[blocking|non-blocking:<kind>] <file>:<line> — <what is wrong> — <why it matters> — <suggested fix>`."));
+  assert.match(section(reviewer, "Example"), /^\[non-blocking:structure\] src\/notify\/rules\.js:12 — /m);
+  // Nothing about the review changes by a kind: review.md names none.
+  assert.doesNotMatch(read(path.join(refDir, "review.md")), /non-blocking:|unconfirmed/);
+
+  const lines = section(read(path.join(refDir, "cleanup.md")), "Closing the hub").split("\n");
+  const report = lines.findIndex((l) => l.startsWith("4. Final report per item:")), ask = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  const groups = lines.slice(report + 1, ask).find((l) => l.startsWith("   - An item's follow-ups come in four groups, in this order"));
+  assert.ok(groups, "the groups are a bullet of the report's step");
+  const order = ["what may be wrong in what merged (a finding tagged `[non-blocking:unconfirmed]` or `[non-blocking:late]`, and an overruled finding)",
+    "what was wrong before this work (`existing`)", "what would make it better (`hardening`, `tests`, `structure`, and a finding whose tag names no kind or another word)",
+    "what was put off (deferred contract steps, and the later work the developer asked for)"].map((said) => groups.indexOf(said));
+  assert.ok(order.every((at, i) => at > (i ? order[i - 1] : 0)), "the four groups, the possible defects first");
+  for (const kind of kinds) assert.ok(groups.includes("`" + kind + "`") || groups.includes(":" + kind + "]"), kind + " has a group");
+  assert.ok(groups.includes("each starts with a few of the developer's words for its group, never with the tag"));
+  assert.ok(lines.slice(report + 1, ask).includes('   - The kind is the reviewer\'s word for why the finding did not block ([reviewer.md](reviewer.md), "What blocks"): list a finding by the kind its saved verdict gives, and change none.'));
+  assert.strictEqual(lines[ask + 1], "   - Recommend the ones in step 4's first two groups, by their numbers: they may be defects, and the report is the only place that still names them. With none there, recommend none.");
+  for (const line of lines.slice(report + 1, ask + 2)) assert.ok(line.length < 1500, "each new line is a bullet of its own");
+});
+
 // A follow-up lived only in report.md, which nobody opens again: a hub with no later stage ended without a place for it.
 // So the close asks where each goes. The developer decides it at every level, and the hub files only what they named.
 test("the close asks which follow-ups to file as issues, at every level, and files only the ones the developer names", () => {

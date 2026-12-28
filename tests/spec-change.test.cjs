@@ -103,7 +103,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.ok(tell.indexOf("write its task spec again") < tell.indexOf("| Where the item is |"), "the task spec comes before the message");
     // The record is read at the close: the final report names each line the developer changed.
     assert.match(tell, /That decision is the record of the change, and the final report names it \(\[cleanup\.md\]\(cleanup\.md\), "Closing the hub"\)\./);
-    assert.match(section("references/cleanup.md", "Closing the hub"), /then each line of the spec the developer changed during the run, with what it said before \(\[spec-change\.md\]\(spec-change\.md\)\); then each decision you took alone/);
+    assert.ok(section("references/cleanup.md", "Closing the hub").includes("\n   - After the follow-ups and before the decisions you took alone, the report names each line of the spec the developer changed during the run, with what it said before ([spec-change.md](spec-change.md)).\n5. **Where the follow-ups go.**"), "the final report names the changed lines");
   });
 
   test(`${channel}: each item is told by where its worker is, on a path the protocol already has`, () => {
