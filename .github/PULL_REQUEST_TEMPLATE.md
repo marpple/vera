@@ -16,18 +16,20 @@
 ### Sandbox run
 Ran on: <the full hash of this pull request's commit that the sandbox hub ran>
 What the hub did and printed, and which cases the run did not reach.
-Any other change to skills/ or hooks/ runs at the next release and needs no part. To say what that run has to reach, this one line in place of both:
+Any other change to skills/ or hooks/ runs at the next release and needs no part, except for a new Canary experiment (below). To say what that run has to reach, this one line in place of both:
 Run at release: <what the release's run has to reach>
 A release whose every pull request since the last one ran before its merge, this one line in place of both:
 Each ran: <#number, #number>
 -->
 
-<!-- For packaged Canary skills, hooks or plugin manifest changes that run before the merge, include this section too, unless every changed Canary file is, byte for byte, the root file this pull request also changes. Keep only the sections for the runtimes you changed.
+<!-- For packaged Canary skills, hooks or plugin manifest changes that run before the merge, and for a new experiment that waits, include this section too, unless every changed Canary file is, byte for byte, the root file this pull request also changes. Keep only the sections for the runtimes you changed.
 ### Canary sandbox run
 Ran on: <full commit hash>
 What the preview hub did and printed, and which cases the run did not reach.
 The two lines above for a run at the release and for a release work here in the same way:
 Run at release: <what the release's run has to reach>
+A new experiment that is only seen (AGENTS.md, "Check") needs that line, and says on it:
+Run at release: <why none of the five points applies, and what the release's run has to look at>
 -->
 
 ## Checklist
