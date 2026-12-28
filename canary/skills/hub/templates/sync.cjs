@@ -604,6 +604,23 @@ const keepWakes = () => { const tmp = `${WAKES}.${process.pid}.tmp`; try { fs.wr
 const keep = (name, at) => { if (wakes[name] !== at) { wakes[name] = at; keepWakes(); } }; // undefined: forget it
 const unanswered = at => at > Math.max(wakes.turn || 0, wakes.since || 0); // no turn ended well since then, and no other session took the hub
 
+// Who holds the Run, before anything is read by it. Another terminal than the one before: a session took the hub. What that one left
+// unanswered (a stall, a wake Orca refused, the notification of either) says nothing of this one, which is read and told anew, and the
+// pane of the one before is the hub's no more. The counts of the wakes stay: a wake's request id is made of its count, and Orca answers
+// an id it knows from its receipt, without a message. In the pane of the one before it is that session, which Orca opened again: no
+// takeover. The record of an install then follows it to its new terminal and keeps its time, or the outgoing session would read as the receiving one.
+function holds(ps, handle) {
+  if (wakes.holder === handle) return;
+  const at = rows(result(ps).worktrees).flatMap(r => rows(r.agents)).find(x => x.address === handle);
+  if (at && at.paneKey && at.paneKey === wakes.pane) {
+    for (const { id } of answerMail().filter(a => a.kind === "update" && wakes.holder && installedBy(a.id) === wakes.holder)) {
+      const file = path.join(ANSWERS, id + ".installed"), since = Math.round(installedAt(id)) / 1000;
+      try { fs.writeFileSync(file, handle); fs.utimesSync(file, since, since); } catch {}
+    }
+  } else if (wakes.holder) { wakes.since = tick(); delete wakes.pane; }
+  keep("holder", handle);
+}
+
 // The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
 // workspace. null when Orca lists none there (the session is closed) or names no coordinator: some agents have no address either.
 // Beside it, what a wake has to name now: nothing unless the hub's turn is over and the oldest overdue thing, or a new lookAgain, is due one.
@@ -617,10 +634,6 @@ function hubState(ps, handle, open, sure, read) {
   moved = !!a && !at;
   if (at && at.paneKey) keep("pane", at.paneKey);
   if (!a && !sure) return [handle ? hubSession : null, []];
-  // Another terminal holds the Run than the one before: a session took the hub. What that one left unanswered (a stall, a wake Orca
-  // refused, the notification of either) says nothing of this one, which is read and told anew. The counts of the wakes stay: a wake's
-  // request id is made of its count, and Orca answers an id it knows from its receipt, without a message.
-  if (sure && wakes.holder !== handle) { if (wakes.holder) wakes.since = now; keep("holder", handle); }
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
   const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state } = a || {}, main = mainAgent || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
@@ -2326,6 +2339,7 @@ async function syncOnce(withGh) {
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
+  if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
   if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];

@@ -370,6 +370,42 @@ for (const [channel, skill] of CHANNELS) {
     assert.deepStrictEqual(Object.entries(JSON.parse(fs.readFileSync(path.join(h.dir, "wakes.json"), "utf8"))).filter(([k]) => ["holder", "since"].includes(k)), [["holder", "term_new"], ["since", at(22)]]);
   });
 
+  // #533 and #468 together: Orca opens the outgoing session again in its pane, in a new terminal, while its move waits. It binds the Run
+  // to that terminal (handover.md, "A new terminal"), and is still the session that recorded the install.
+  test(`${channel}: an outgoing session that Orca opened again in its pane stays the outgoing one, and only another pane is a takeover`, { timeout: 180000 }, async t => {
+    const h = await hub(t, skill), id = h.asked(1, 0), pane = (a, paneKey) => ({ ...a, paneKey });
+    const kept = () => JSON.parse(fs.readFileSync(path.join(h.dir, "wakes.json"), "utf8"));
+    h.installed(id, 0, "term_hub");
+    h.orca("ps", worktrees(pane(idle(-1), "tab:hub")));
+    await h.start();
+    await h.see(1);
+    // The Run still names the old terminal, where nobody is.
+    h.orca("ps", worktrees(pane(idle(2, "term_again"), "tab:hub")));
+    const waits = await h.see(10);
+    assert.deepStrictEqual([waits.hubSession.state, h.wakes().length], ["late", 1], "it is the hub by its pane, and hears of the move once");
+    assert.match(h.body(0), /^Your session is in another terminal than this Run names: first run orca orchestration run-use --id run_1 there \(references\/handover\.md, "A new terminal"\)\. Overdue in this hub while your session is idle: the move to [\d.]+ after its install, which no session confirmed since .* No reply needed\. For the move of the update: this terminal recorded the install\./, "the terminal first, then the move");
+    // It ran run-use. That is no takeover: the page does not say so, the count of the wakes and their clock go on, and the notice is no second one.
+    h.orca("run-show", coordinator("term_again"));
+    assert.deepStrictEqual((await h.see(12)).update, { version: h.newer, installedAt: at(0) }, "no other session took the hub");
+    assert.deepStrictEqual([kept().holder, kept().since, kept().pane], ["term_again", undefined, "tab:hub"]);
+    assert.deepStrictEqual(h.feedback().map(a => [a.installedBy, a.installedAt]), [["term_again", at(0)]], "the mark names its new terminal, and keeps its time");
+    assert.deepStrictEqual([(await h.see(14, 59)).hubSession.state, h.wakes().length], ["late", 1]);
+    await h.see(15);
+    assert.strictEqual(h.wakes().length, 2, "five minutes after the first, as for one attempt");
+    assert.match(h.body(1), /No reply needed\. For the move of the update: this terminal recorded the install\./);
+    // Another session took the Run and is not listed yet, while the outgoing one still sits in its pane: that one is not the hub any more.
+    h.orca("run-show", coordinator("term_new"));
+    const left = await h.see(16);
+    assert.deepStrictEqual([left.update.taken, left.hubSession.cause], [true, "gone"], "the session in the old pane is not read as the hub");
+    h.orca("ps", worktrees(pane(idle(2, "term_again"), "tab:hub"), pane(working(17, "term_new"), "tab:new")));
+    assert.strictEqual((await h.see(17)).hubSession.state, "working");
+    assert.deepStrictEqual([kept().holder, kept().since, kept().pane], ["term_new", at(16), "tab:new"]);
+    // The outgoing session, with the new copy in the folder: only its terminal tells it from the session that may close the move.
+    h.upgrade();
+    assert.throws(() => h.runAs("term_again", "--answered", id), e => /^This terminal recorded the install: /.test(e.stderr));
+    assert.strictEqual(h.runAs("term_new", "--answered", id), `answered ${id}\n`);
+  });
+
   test(`${channel}: live.js names the page the folder holds by its script, and anew once the file is replaced`, { timeout: 120000 }, async t => {
     assert.deepStrictEqual([fnv(""), fnv("a"), fnv("foobar")], ["811c9dc5", "e40c292c", "bf9cf968"], "FNV-1a as it is published, which the page works out too");
     const h = await hub(t, skill), page = text => fs.writeFileSync(path.join(h.dir, "dashboard.html"), text);
@@ -489,7 +525,7 @@ for (const [channel, skill] of CHANNELS) {
     assert.doesNotMatch(part, /never install or launch again/);
     assert.match(part, /^5\. .*Only `run-current` decides ownership: it is unknown when that command fails or cannot be read, and a terminal that cannot be read changes nothing about it\. On loss or uncertainty stop all hub actions, including writes, launches and `run-use`; tell the developer once what the command printed .* and run it again at their next message and at the sync's notice\. Never reclaim the Run\./m);
     assert.match(part, /pause all hub work, a "hub: overdue" wake included\. What "A shell that died", "A launch that failed", "One more launch" and "The sync's notice of a move" below name is yours to do in that pause too\. While a launched session is alive, start no worker and no merge, and check `run-current` before each write/);
-    assert.match(bold("Which session you are"), /The outgoing session is the one that ran step 2 or 4, also after a compaction.*The receiving session is one the invocation started after the install was recorded: its conversation begins with that invocation, and holds neither the update nor a compaction\..*`installedBy`\. When that is your `\$ORCA_TERMINAL_HANDLE`, you are the outgoing session, unless the developer started you in that same terminal after the install: `--answered <id>` refuses that terminal, and only such a later session adds `--receiving`\.$/);
+    assert.match(bold("Which session you are"), /The outgoing session is the one that ran step 2 or 4, also after a compaction.*The receiving session is one the invocation started after the install was recorded: its conversation begins with that invocation, and holds neither the update nor a compaction\..*`installedBy`\. When that is your `\$ORCA_TERMINAL_HANDLE`, you are the outgoing session, unless the developer started you in that same terminal after the install: `--answered <id>` refuses that terminal, and only such a later session adds `--receiving`\. A session that Orca opened again in its pane is still the one it was: once it bound the Run to its new terminal \(\[handover\.md\]\(handover\.md\), "A new terminal"\), the sync names that terminal in `installedBy` too\.$/);
     // The one launch of its own: only for a shell the hub read as dead, only after the sync said yes, and never a third.
     assert.match(bold("A shell that died"), /One failure you try once more by yourself: the launched session never ran, because its process ended at once and left the shell at its prompt\. It is that case only when you read it yourself on the screen of the launched terminal \(`orca terminal read --terminal <handle> --screen`\): after the launch's own command line the shell is back at its prompt, with an error before it \(for example `session_pointer_unusable`, `stale-dead`\) or with nothing at all, and that screen holds no line of a session that ran, no sign-in, no `Hooks need review` and no permission prompt\. A launch that gave no handle, a screen you cannot read, a session that is alive, one that ran a turn and then ended, which the developer may have closed, a guess, and the developer's word are not that case: go on with "A launch that failed"\.$/);
     assert.match(part, /^Then, after the two minutes of step 5 and with `run-current` here still printing the `runId`, run `node <hub>\/sync\.cjs --update-relaunch <id> <handle>` with the handle of that terminal\. The sync says yes once for a request, and only to the terminal that recorded the install while it holds the Run, Orca lists no session at `<handle>`, and no failed launch is recorded\. When it says no, launch nothing, and go on with "A launch that failed"\. When it prints `relaunch`, launch once as in step 4, tell the developer in one line .*and do step 5 from its start\. Do not repair that terminal and do not close it.*When the second one ends the same way, do not wait for a third: it is "A launch that failed"\.$/m);
