@@ -7,8 +7,9 @@
 // <folder> is a hub folder (it holds reviews/), a folder of hub folders such as a repo's _hub, or both at once; a hub
 // folder named twice is read once. Only the saved verdicts are read, reviews/<id>-r<n>.md, in the form
 // skills/hub/references/reviewer.md gives: "VERDICT: PASS" or "VERDICT: CHANGES", then one "[blocking] " or
-// "[non-blocking] " line per finding. A finding needs no more than its tag here: one whose place is not written as
-// "<file>:<line> — " counts as a finding in the code. An item is left out of every count and named under "not counted"
+// "[non-blocking] " line per finding, with or without the kind a tag may name ("[non-blocking:structure] "). A finding
+// needs no more than its tag here: one whose place is not written as "<file>:<line> — " counts as a finding in the code.
+// An item is left out of every count and named under "not counted"
 // when one of its verdicts is outside that form (older hubs saved them as the reviewer worded them) or when its saved
 // rounds do not run 1, 2, 3 and so on, since round 1 and the round before a round are then unknown.
 // For each hub folder, and for all of them when there are several, it prints:
@@ -45,7 +46,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const FINDING = /^\[(blocking|non-blocking)\] (?:(\S(?:(?! [—–] ).)*?):\d+(?:-\d+)? [—–] )?/;
+const FINDING = /^\[(blocking|non-blocking)(?::[\w-]+)?\] (?:(\S(?:(?! [—–] ).)*?):\d+(?:-\d+)? [—–] )?/;
 const PAGE = /(^|\/)walkthroughs\/[^/]+-w\d+\.js$/;
 
 // One saved verdict: { verdict, code, page, nonBlocking }, or null when the text is not in the reviewer's form.

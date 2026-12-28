@@ -55,6 +55,34 @@ test("check prints the verdict, the counts, and the place and the first words of
   assert.strictEqual(p.out, "ok: PASS, 0 blocking, 1 non-blocking\n");
 });
 
+// The kind says why a finding did not block, and the hub reads it in the saved file for its final report. To the script a tagged
+// finding is the finding without the tag: a word it refused would cost a review round.
+test("a tag that names a kind counts, records, and prints as the tag without one", () => {
+  const tagged = CHANGES.replace("[non-blocking] ", "[non-blocking:structure] ");
+  assert.notStrictEqual(tagged, CHANGES);
+  assert.strictEqual(run("check", verdictFile(tagged)).out, run("check", verdictFile(CHANGES)).out);
+  assert.strictEqual(run("reply", verdictFile(tagged)).out, run("reply", verdictFile(CHANGES)).out);
+  const [a, b] = [walkFile(base()), walkFile(base())];
+  assert.strictEqual(run("record", verdictFile(tagged), a, "--round", "1", "--head", "d4e5f6a").status, 0);
+  assert.strictEqual(run("record", verdictFile(CHANGES), b, "--round", "1", "--head", "d4e5f6a").status, 0);
+  assert.deepStrictEqual(readWalk(a), readWalk(b), "the level on the page stays the word the page compares");
+  assert.strictEqual(readWalk(a).review[0].findings[1].level, "non-blocking");
+  // Every kind reviewer.md lists, a word it does not list, and a kind on a blocking finding: none is refused.
+  for (const kind of ["unconfirmed", "late", "existing", "hardening", "tests", "structure", "nit", "Other_2"]) {
+    const p = run("check", verdictFile(PASS.replace("[non-blocking] ", `[non-blocking:${kind}] `)));
+    assert.strictEqual(p.out, "ok: PASS, 0 blocking, 1 non-blocking\n", kind);
+  }
+  assert.strictEqual(run("check", verdictFile(CHANGES.replace("[blocking] ", "[blocking:correctness] "))).lines[0], "ok: CHANGES, 2 blocking, 1 non-blocking");
+  // A tag that is not in the form is still refused, and a kind does not turn a finding into a blocking one.
+  for (const text of ["VERDICT: PASS\n[non-blocking:] src/a.js:1 — a — b — c", "VERDICT: PASS\n[non-blocking: tests] src/a.js:1 — a — b — c",
+    "VERDICT: PASS\n[non-blocking:tests:late] src/a.js:1 — a — b — c", "VERDICT: PASS\n[:tests] src/a.js:1 — a — b — c",
+    "VERDICT: CHANGES\n[non-blocking:unconfirmed] src/a.js:1 — a — b — c"]) {
+    const c = run("check", verdictFile(text));
+    assert.strictEqual(c.status, 2, text);
+    assert.match(c.out, /^cannot parse: /, text);
+  }
+});
+
 test("record writes the round into the walkthrough's review and keeps the rest of the file", () => {
   const file = walkFile(base());
   const c = run("record", verdictFile(CHANGES), file, "--round", "1", "--head", "d4e5f6a");
@@ -362,7 +390,7 @@ test("the six checks and the answer form live in reviewer.md, and the brief only
     assert.match(reviewer, re);
     assert.ok(!re.test(review), `${name} is still in review.md`);
   }
-  assert.match(reviewer, /`\[blocking\|non-blocking\] <file>:<line> — <what is wrong> — <why it matters> — <suggested fix>`/);
+  assert.match(reviewer, /`\[blocking\|non-blocking:<kind>\] <file>:<line> — <what is wrong> — <why it matters> — <suggested fix>`/);
   assert.match(reviewer, /A script reads the file, so it holds nothing else/);
   assert.match(reviewer, /That is three ` — ` in every finding: before what is wrong, before why it matters, and before the fix\./);
   assert.match(reviewer, /the script takes the first three as the separators/);
@@ -828,6 +856,20 @@ test("comment prints a round for a reader of the pull request: two labelled list
     assert.strictEqual(refused.status, 2, bad.join(" "));
     assert.match(refused.out, /^cannot parse: /);
   }
+});
+
+// The kind is the hub's word for its report. A reader of the pull request gets the finding, not the tag.
+test("comment prints a finding whose tag names a kind as it prints one without, and never the kind", () => {
+  const text = kind => ({ hub, wt }) => [
+    "VERDICT: PASS",
+    `[non-blocking${kind("unconfirmed")}] ${wt}/src/a.js:12 — the retry may never stop — no test reaches the third call — cap it`,
+    `[non-blocking${kind("structure")}] (hub)/walkthroughs/N1-w1.js:7 — the title is long — it wraps — shorten it`,
+  ].join("\n") + "\n";
+  const plain = machine(text(() => "")), tagged = machine(text(k => ":" + k));
+  const [p, g] = [plain, tagged].map(m => m.comment(m.file, "--worktree", m.wt));
+  assert.strictEqual(g.status, 0, g.out);
+  assert.strictEqual(g.out, p.out);
+  assert.strictEqual(g.out, "**Notes**\n\n- `src/a.js:12` — the retry may never stop — no test reaches the third call — cap it\n- A document the developer approves, which is not in this repo — the title is long — it wraps — shorten it\n");
 });
 
 test("comment prints nothing for a round with no finding, a label for the file of a finding about the hub's files, and a file outside the form as it is", () => {
