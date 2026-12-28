@@ -136,8 +136,9 @@ test("Stable's dashboard has the summary exactly when flow-summary is promoted",
   d.press(0); p.press(0);
   assert.equal(d.lanes()[0].sum, true);
   assert.equal(d.flow(), p.flow(), "and a summarized lane drawn as the preview draws it");
-  // The packager adds the preview's strip under the body tag, and moves the place of the update notice into it.
-  assert.equal(page(PREVIEW).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), page(STABLE).replace(/\n<style>#vs\{.*\n<div id="vs">.*/, ""), "the two pages differ by the channel's strip alone");
+  // The packager adds the preview's strip under the body tag, and moves the place of the update notice into it. Stable's
+  // page is taken as the preview packages it: with the experiments of the profile, which are not this feature's.
+  assert.equal(page(PREVIEW).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), require("./helpers.cjs").asPreview("templates/dashboard.html").replace(/\n<style>#vs\{.*\n<div id="vs">.*/, ""), "the two pages differ by the channel's strip and the profile's experiments alone");
 });
 
 test("the summary's styles stand in a sheet of their own, and a row that waits or is stuck is drawn like the others", () => {

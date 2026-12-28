@@ -1,4 +1,4 @@
 {
   "version": "0.1.20",
-  "features": []
+  "features": ["talk-approvals"]
 }

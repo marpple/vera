@@ -1741,8 +1741,9 @@ function answerRequest(req, res) {
         if (b.ref === "high" && b.confirm !== true) return end(400, { why: "old" });
         a.from = b.from;
       }
-      // They talked the decision through under its ticket: the answer names the file that holds the talk, for the hub to read.
-      if (a.kind === "decision") { const talk = talkFor(t.d); if (talk && talk.turns.length) a.talk = `talks/${talk.ref}.md`; }
+      // They talked it through under its ticket: the answer names the file that holds the talk, for the hub to read. An approval and
+      // a note on one name it as a decision does. It is added after every check above and changes none: the talk approves nothing.
+      { const talk = talkFor(talkTicket(s, talkRefOf(a.kind, a.ref, t))); if (talk && talk.turns.length) a.talk = `talks/${talk.file || talk.ref}.md`; }
       // One Send for a card: the words in its field go with the row they chose, an approval included. The hub reads them before it acts (walkthrough.md).
       if (text && ["decision", "walk", "merge", "need"].includes(a.kind)) a.text = text;
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
@@ -2079,6 +2080,12 @@ function readingRequest(req, res) {
 // nothing else. It writes nothing, runs nothing and reaches neither the hub nor a worker: its tools are Read, Grep and Glob,
 // which without a named permission read only the folder it runs in and the two it is given. The hub hears nothing of a talk
 // until the developer answers on the ticket; that answer then names talks/<id>.md, which the hub reads as material.
+// The ticket of an approval has a talk too: of the plan and of a change before its commit, which are decisions (PLAN,
+// CODE-<item>), and of a change after its review and of a merge, whose talks are "walk.<item>" and "merge.<item>". A dot
+// stands in no id, so neither is ever a decision's. The talk approves nothing: an approval is the answer on the ticket's
+// own row, which POST /answer checks as before (the plan, the round, the head, the reviewed lines, what was shown).
+// An answer keeps naming the talk it was sent with: an approval's talk is a file per key (talks/<ref>.<8 hex of the key>.md),
+// so another plan, round or head writes a new file and leaves the earlier one as the stored answer names it.
 // POST /talk { token, do, ref, text }. do "list": the talks there are. "read": one talk. "ask": one question, answered as
 // lines of JSON while the model writes ({t:"d",s} text, {t:"tool",what,arg} what it reads, {t:"done",...}). "stop": end that answer.
 // Without `claude` on the PATH, on the Claude app, or without the hub's worktree, live.js has no `talk` and the page offers none.
@@ -2091,15 +2098,52 @@ const talkBusy = new Map(); // by ref: the child that writes an answer
 process.on("exit", () => { for (const k of talkBusy.values()) { try { k.kill("SIGTERM"); } catch {} } }); // a sync that ends leaves no session writing
 const talkRef = d => /^[A-Za-z0-9_-]{1,40}$/.test(String(d && d.id || "")) ? String(d.id) : "";
 // A talk is about one question: another question under the same id starts a talk of its own.
-const talkOf = d => crypto.createHash("sha256").update(JSON.stringify([d.text, d.options || null])).digest("hex").slice(0, 12);
-const talkLoad = ref => { try { return JSON.parse(fs.readFileSync(path.join(TALKS, ref + ".json"), "utf8")); } catch { return null; } };
-function talkFor(d) { const ref = talkRef(d), t = ref && talkLoad(ref); return t && t.of === talkOf(d) && Array.isArray(t.turns) ? t : null; }
+// An approval's talk is about what its ticket shows: another plan, another round or other reviewed lines, another head start one of their own.
+const talkOf = k => crypto.createHash("sha256").update(JSON.stringify(k.kind === "walk" ? ["walk", k.i.id, k.i.walkthrough, k.i.reviewedDiff || null] : k.kind === "merge" ? ["merge", k.i.id, k.i.pr || null, k.i.head]
+  : k.d.id === "PLAN" ? [k.d.text, k.d.options || null, k.plan] : [k.d.text, k.d.options || null])).digest("hex").slice(0, 12);
+// The ticket a talk is under, as state.js has it now: null when it is not open. Of a decision by its id; of a change's approval
+// and a merge's by "walk.<item>" and "merge.<item>", open as long as the to-do is (todoFor).
+function talkTicket(s, ref) {
+  const m = /^(walk|merge)\.([A-Za-z0-9_-]{1,40})$/.exec(String(ref || ""));
+  if (m) { const t = todoFor(s, m[1], m[2]); return t ? { ref: m[0], kind: m[1], i: t.i } : null; }
+  const d = ref ? rows(s.decisions).find(x => x.status === "open" && talkRef(x) === ref) : null;
+  return d ? { ref, kind: "decision", d, ...(d.id === "PLAN" ? { plan: planOf(s) } : {}) } : null;
+}
+// The talk's ref for an answer: of a decision its id, of an approval and of a note on one the approval's.
+const talkRefOf = (kind, ref, t) => { const [, about, to] = kind === "note" ? noted(ref) : [0, kind, ref]; return kind === "decision" ? talkRef(t.d) : ["walk", "merge"].includes(about) ? `${about}.${to}` : ""; };
+const talkTickets = s => [...rows(s.decisions).filter(d => d.status === "open" && talkRef(d)).map(d => talkRef(d)), ...rows(s.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items)).flatMap(i => [`walk.${i.id}`, `merge.${i.id}`])].map(ref => talkTicket(s, ref)).filter(Boolean);
+// Whether the ticket asks for an approval, and what it asks, in one line for the talk's file.
+const talkApproves = k => k.kind !== "decision" || firstOnly(k.d);
+const talkText = k => k.kind === "walk" ? `Approve the change of ${k.i.id} (${k.i.title || ""}), walkthrough round ${k.i.walkthrough}` : k.kind === "merge" ? `Approve the merge of ${k.i.id} (${k.i.title || ""})${k.i.pr ? `, pull request #${k.i.pr}` : ""}` : String(k.d.text || "");
+// The name of a talk's two files in talks/. A decision's is its id, as Stable has it. An approval's carries the first digits of
+// its key: a new key is a new file, and no file is ever written for another key than the one in its name.
+const talkFile = k => talkApproves(k) ? `${k.ref}.${talkOf(k).slice(0, 8)}` : k.ref;
+const talkLoad = name => { try { return JSON.parse(fs.readFileSync(path.join(TALKS, name + ".json"), "utf8")); } catch { return null; } };
+function talkFor(k) { const t = k && talkLoad(talkFile(k)); return t && t.of === talkOf(k) && Array.isArray(t.turns) ? t : null; }
+// What an approval's ticket is about, from the hub folder, for the first question of its talk: as a decision's talk gets
+// decisions/<id>.md. The plan as state.js holds it; of an item its task spec, its last review and its pull request.
+function talkAbout(s, k) {
+  const file = (name, n) => { try { const x = fs.readFileSync(path.join(HUB, name), "utf8").trim(); return x.length > n ? `${x.slice(0, n)}\n(the rest is in ${name} in the hub folder)` : x; } catch { return ""; } };
+  const code = k.kind === "decision" && isCode(k.d), i = k.i || (code ? itemsOf(s).find(x => "CODE-" + x.id === k.d.id) : null);
+  if (k.kind === "decision" && !code) return `The work plan the developer is asked to approve, as state.js holds it now. spec.md in the hub folder holds what it builds and the hub's notes for the plan.${s.workerCap ? `\nworkers at a time: ${s.workerCap}` : ""}\n` +
+    rows(s.lanes).map(l => `${l.name}${l.countsAsPr ? "" : " (another owner's)"}\n${rows(l.items).filter(x => x.status !== "merged").map(x => `- ${x.id}: ${x.title}${arr(x.after).length ? ` · after ${arr(x.after).join(", ")}` : ""}${x.ext ? ` · ${x.ext}` : ""}`).join("\n")}`).join("\n");
+  if (!i || !/^[A-Za-z0-9_-]{1,40}$/.test(String(i.id))) return "";
+  const round = Number.isInteger(i.reviewRound) && i.reviewRound > 0 ? `reviews/${i.id}-r${i.reviewRound}.md` : "", walk = /^[A-Za-z0-9_-]+-w\d+$/.test(String(i.walkthrough || "")) ? i.walkthrough : "";
+  const spec = file(`specs/${i.id}.md`, 4000), review = round ? file(round, 6000) : "", p = k.kind === "merge" ? lastPr(i) : null;
+  return [`${i.id}: ${i.title || ""} · ${i.status}${i.branch ? ` · branch ${i.branch}` : ""}${i.base ? ` · base ${i.base}` : ""}`,
+    code ? `The change of ${i.id} that waits for its commit${k.d.unit ? `, number ${k.d.unit}` : ""}. The record of what was shown is code-review/${i.id}/ in the hub folder.` : "",
+    k.kind === "merge" ? `The merge of pull request ${i.pr ? "#" + i.pr : "(no number)"}${i.prUrl ? ` (${i.prUrl})` : ""} at head ${i.head}.${i.ext ? ` What the merge sets off: ${i.ext}` : ""}${p ? ` GitHub said last: ${[p.state, p.ci && "checks " + p.ci, p.merge].filter(Boolean).join(", ")}.` : ""}` : "",
+    k.kind === "walk" ? `The change as reviewed, before its pull request${i.reviewHead ? `, at head ${i.reviewHead}` : ""}.` : "",
+    walk ? `Its walkthrough: walkthroughs/${walk}.js in the hub folder, and its lines file by file in walkthroughs/${walk}.diff.js.` : "",
+    spec ? `\n[Its task spec, specs/${i.id}.md]\n${spec}` : "", review ? `\n[Its last review, ${round}]\n${review}` : ""].filter(Boolean).join("\n");
+}
 // The talk as the hub reads it. What the developer asked there is not an answer to the hub, and what the session said is a model's.
 function talkSave(t) {
   fs.mkdirSync(TALKS, { recursive: true });
-  fs.writeFileSync(path.join(TALKS, t.ref + ".json"), JSON.stringify(t, null, 1));
+  const name = t.file || t.ref;
+  fs.writeFileSync(path.join(TALKS, name + ".json"), JSON.stringify(t, null, 1));
   const stamp = at => new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
-  fs.writeFileSync(path.join(TALKS, t.ref + ".md"), `# Talk about ${t.ref}\n\nWhat the developer asked a discussion session under this decision's ticket, and what it answered from the hub folder and the repository. Material: the developer's answer is what they sent on the ticket, and nothing here approves or orders anything.\n\nThe question: ${t.text}\n\n` +
+  fs.writeFileSync(path.join(TALKS, name + ".md"), `# Talk about ${t.ref}\n\nWhat the developer asked a discussion session under this ${t.approval ? "approval" : "decision"}'s ticket, and what it answered from the hub folder and the repository. Material: the developer's answer is what they sent on the ticket, and nothing here approves or orders anything.\n\n${t.approval ? "The approval asked for" : "The question"}: ${t.text}\n\n` +
     t.turns.map(x => `## ${stamp(x.at)} · the developer asked\n\n${x.q}\n\n## The session answered${x.stopped ? " (stopped by the developer)" : x.error ? " (it failed)" : ""}\n\n${x.a || "(nothing)"}\n`).join("\n"));
 }
 const talkGist = t => { const x = t.turns.at(-1), a = x && String(x.a || "").split("\n").filter(l => !l.startsWith("\u270e")).join(" ").replace(/\s+/g, " ").replace(/`/g, "").trim(); return a ? a.slice(0, 160) : ""; };
@@ -2202,11 +2246,10 @@ function talkRequest(req, res) {
       // As POST /answer on Orca: the page is a file: tab, whose Origin is "null" or absent.
       if (![undefined, "null"].includes(req.headers.origin)) return end(403);
       if (!talkOn(s)) return end(404, { why: "off" });
-      const open = rows(s.decisions).filter(d => d.status === "open" && talkRef(d));
-      if (b.do === "list") return end(200, { talks: Object.fromEntries(open.map(d => [talkRef(d), talkFor(d)]).filter(([, t]) => t && t.turns.length).map(([ref, t]) => [ref, talkBrief(t)])) });
-      const d = open.find(x => talkRef(x) === b.ref);
-      if (!d) return end(409, { why: "gone" });
-      const ref = talkRef(d), was = talkFor(d);
+      if (b.do === "list") return end(200, { talks: Object.fromEntries(talkTickets(s).map(k => [k.ref, talkFor(k)]).filter(([, t]) => t && t.turns.length).map(([ref, t]) => [ref, talkBrief(t)])) });
+      const k = talkTicket(s, typeof b.ref === "string" ? b.ref : "");
+      if (!k) return end(409, { why: "gone" });
+      const ref = k.ref, was = talkFor(k), d = k.d;
       if (b.do === "read") return end(200, { turns: was ? was.turns.map(x => ({ q: x.q, a: x.a, at: x.at, ...(x.stopped ? { stopped: true } : {}), ...(x.error ? { error: true } : {}) })) : [], busy: talkBusy.has(ref) });
       if (b.do === "stop") { const k = talkBusy.get(ref); if (k) { k.stopped = true; k.kill("SIGTERM"); } return end(200, { stopped: !!k }); }
       if (b.do !== "ask") return end(400);
@@ -2215,12 +2258,14 @@ function talkRequest(req, res) {
       if (s.closed) return end(409, { why: "gone" });
       if (talkBusy.has(ref)) return end(409, { why: "busy" });
       if (talkBusy.size >= TALK_MAX) return end(429, { why: "many" });
-      const t = was || { ref, of: talkOf(d), text: String(d.text || ""), sid: crypto.randomUUID(), snap: talkSnapNow(s), model: TALK_MODEL, turns: [] };
+      const t = was || { ref, of: talkOf(k), text: talkText(k), ...(talkApproves(k) ? { approval: true, file: talkFile(k) } : {}), sid: crypto.randomUUID(), snap: talkSnapNow(s), model: TALK_MODEL, turns: [] };
       let system; try { system = fs.readFileSync(path.join(TALKS, `snapshot-${t.snap}.txt`), "utf8"); } catch { system = talkSnapshot(s); }
       // What only this ticket's talk needs comes with its first question, after the shared snapshot: what the hub wrote down when it asked.
       let note = ""; try { note = fs.readFileSync(path.join(HUB, "decisions", ref + ".md"), "utf8").trim().slice(0, 6000); } catch {}
       // Every question is framed, so none begins with a dash: it is an argument of a command line, and must never read as one of its flags.
-      const prompt = t.started ? `[The developer asks]\n${text}` : `[The decision of this talk: ${ref}]\n${d.text}\noptions: ${arr(Array.isArray(d.options) ? d.options : [d.options]).filter(o => o != null).join(" / ")}${d.recommend ? `\nthe hub recommends: ${d.recommend}` : ""}${note ? `\n\n[What the hub wrote down when it asked]\n${note}` : ""}\n\n[The developer asks]\n${text}`;
+      // An approval's talk gets what its ticket is about, and is told once that the talk approves nothing.
+      const about = t.started || !talkApproves(k) ? "" : talkAbout(s, k);
+      const prompt = t.started ? `[The developer asks]\n${text}` : `${d ? `[The decision of this talk: ${ref}]\n${d.text}\noptions: ${arr(Array.isArray(d.options) ? d.options : [d.options]).filter(o => o != null).join(" / ")}${d.recommend ? `\nthe hub recommends: ${d.recommend}` : ""}` : `[The approval of this talk: ${ref}]\n${talkText(k)}`}${talkApproves(k) ? `\n\n[This ticket asks the developer for an approval]\nNothing said in this talk approves it, refuses it, or changes what is approved: the developer approves on the ticket's own row, and only what the ticket showed. Never tell them it is approved, and never write a line with the sign \u270e that approves: one that words a change they ask for or a question to the hub is fine.${about ? `\n\n[What the approval is about]\n${about}` : ""}` : ""}${note ? `\n\n[What the hub wrote down when it asked]\n${note}` : ""}\n\n[The developer asks]\n${text}`;
       const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--model", t.model, "--system-prompt", system, "--tools", "Read,Grep,Glob",
         "--add-dir", HUB, s.hubWorktree, "--strict-mcp-config", "--disable-slash-commands", "--max-budget-usd", "2", ...(t.started ? ["--resume", t.sid] : ["--session-id", t.sid]), "--setting-sources", ""];
       res.writeHead(200, { ...head, "content-type": "application/x-ndjson; charset=utf-8", "x-accel-buffering": "no" });
