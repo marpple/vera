@@ -69,13 +69,15 @@ after(() => {
 // One run on the machine m. latest: the version main holds; url: what the lookup asks in its place; neither: no lookup.
 function doctor(m, args = [], { latest, url, env = {} } = {}) {
   const all = { PATH: "/usr/bin:/bin", HOME: m.home, CODEX_HOME: m.codex,
-    ...(latest || url ? { VERA_LATEST_URL: url ? base + url : `${base}/v/${latest}` } : { VERA_UPDATE_CHECK: "0" }), ...env };
+    ...(latest || url ? { VERA_LATEST_URL: url ? base + url : `${base}/v/${latest}`, VERA_UPDATE_TIMEOUT_MS: "20000" } : { VERA_UPDATE_CHECK: "0" }), ...env };
   return new Promise(resolve => execFile(process.execPath, [SCRIPT, ...args], { env: all, cwd: os.tmpdir(), encoding: "utf8", timeout: 30000, killSignal: "SIGKILL" },
     (err, stdout, stderr) => resolve({ status: err ? err.code : 0, stdout, stderr, lines: stdout.split("\n").filter(Boolean) })));
 }
-const NOT_LOOKED_UP = `note: ${HUB}: the latest version was not looked up, so the installs are compared with this copy's ${OWN}`;
+const NOT_LOOKED_UP = `note: ${HUB}: the latest version was not looked up, so the installs are compared with the newest on this machine, ${OWN}`;
 const COPY_BEHIND = `problem: this copy (${HUB}): it is ${OWN}, and ${NEXT} is out: \`${COMMANDS}\``;
 const of = (r, word) => r.lines.filter(l => l.startsWith(word + ":"));
+// A path as the script writes it into a command.
+const q = s => /^[\w@%+=:,.\/-]+$/.test(s) ? s : `'${s}'`;
 const rx = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const state = S => `window.HUB_STATE = ${JSON.stringify({ v: 2, closed: false, lanes: [], workers: [], decisions: [], log: [], ...S }, null, 2)};\n`;
@@ -137,23 +139,66 @@ test("a copy ahead of main, as a checkout before its release is, holds no instal
 });
 
 test("each scope Claude Code records is an install: one behind and one from another marketplace are problems", async () => {
-  const m = machine(), other = path.join(m.base, "pro file");
+  const m = machine(), other = path.join(m.base, "pro file"), app = path.join(m.base, "app"), gone = path.join(m.base, "gone project");
+  fs.mkdirSync(app);
   claudeHome(m.claude, {
-    "vera@mco": [{ scope: "user", version: NEXT, installPath: path.join(m.base, "cache", NEXT) }, { scope: "project", projectPath: "/work/app", version: OWN, installPath: path.join(m.base, "cache", OWN) }, { scope: "local", projectPath: "/work/b", version: "unknown" }],
+    "vera@mco": [{ scope: "user", version: NEXT, installPath: path.join(m.base, "cache", NEXT) }, { scope: "project", projectPath: app, version: OWN, installPath: path.join(m.base, "cache", OWN) },
+      { scope: "local", projectPath: app, version: "unknown" }, { scope: "project", projectPath: gone, version: PREV }],
     "vera@vera": [{ scope: "user", version: "0.6.1" }], "vera-other@mco": [{ scope: "user", version: "0.0.1" }], "hud@x": [{ scope: "user", version: "0.0.1" }],
   });
-  claudeHome(other, { "vera@mco": [{ scope: "local", projectPath: "/work/app", version: PREV }] });
+  claudeHome(other, { "vera@mco": [{ scope: "local", projectPath: app, version: PREV }] });
   const r = await doctor(m, ["--claude-home", other, "--claude-home", other + path.sep, "--claude-home", m.claude], { latest: NEXT });
   assert.strictEqual(r.status, 1);
-  assert.strictEqual(r.lines[0], "found: 3 problems and 1 warning in 6 installs and 0 hub folders", "four in the first folder, one in the second, each folder read once, and this copy");
+  assert.strictEqual(r.lines[0], "found: 4 problems and 0 warnings in 6 installs and 0 hub folders", "four in the first folder, one in the second, each folder read once, and this copy; the record of a project that is gone is none");
   assert.deepStrictEqual(of(r, "problem"), [
-    `problem: Claude Code (${m.claude}), project scope of /work/app: vera@mco is ${OWN}, and ${NEXT} is out: \`claude plugin marketplace update mco && claude plugin update vera@mco --scope project\`, run in /work/app`,
+    `problem: Claude Code (${m.claude}), project scope of ${app}: vera@mco is ${OWN}, and ${NEXT} is out: \`claude plugin marketplace update mco && claude plugin update vera@mco --scope project\`, run in ${app}`,
     `problem: Claude Code (${m.claude}), user scope: vera@vera comes from another marketplace than mco, which no release reaches: uninstall it there (\`claude plugin uninstall vera@vera --scope user\`) and install vera@mco (README.md, "Install")`,
-    `problem: Claude Code (${other}), local scope of /work/app: vera@mco is ${PREV}, and ${NEXT} is out: \`CLAUDE_CONFIG_DIR='${other}' claude plugin marketplace update mco && CLAUDE_CONFIG_DIR='${other}' claude plugin update vera@mco --scope local\`, run in /work/app`,
-  ]);
-  assert.deepStrictEqual(of(r, "warn"), [`warn: this copy (${HUB}): it is ${OWN}, and vera@mco ${NEXT} is installed on this machine: a session that runs this copy holds the old skill until it starts again (in Claude Code, \`/reload-plugins\`)`],
-    "an install that is current: this copy is the one of a session from before the update, and the update commands would change nothing");
-  assert.deepStrictEqual(of(r, "note"), [`note: Claude Code (${m.claude}), local scope of /work/b: the version of vera@mco there (unknown) is not a version, so it was not compared`]);
+    `problem: Claude Code (${other}), local scope of ${app}: vera@mco is ${PREV}, and ${NEXT} is out: \`CLAUDE_CONFIG_DIR=${q(other)} claude plugin marketplace update mco && CLAUDE_CONFIG_DIR=${q(other)} claude plugin update vera@mco --scope local\`, run in ${app}`,
+    COPY_BEHIND,
+  ], "this copy is no copy of a client's cache, so the update of the client did not reach it: it is a problem of its own");
+  assert.deepStrictEqual(of(r, "note"), [
+    `note: Claude Code (${m.claude}), project scope of ${gone}: the folder of that project is gone, so this record of vera@mco is stale and was not compared`,
+    `note: Claude Code (${m.claude}), local scope of ${app}: the version of vera@mco there (unknown) is not a version, so it was not compared`]);
+});
+
+test("a copy in a client's plugin cache behind that client's current install is a session from before the update", async () => {
+  // The script runs from a copy of the skill in the cache of the test's Claude Code folder, as an old session's does.
+  const m = machine(), old = path.join(m.claude, "plugins", "cache", "mco", "vera", OWN), skill = path.join(old, "skills", "hub");
+  fs.mkdirSync(path.join(skill, "templates"), { recursive: true });
+  fs.cpSync(path.join(HUB, "scripts"), path.join(skill, "scripts"), { recursive: true });
+  fs.copyFileSync(path.join(HUB, "VERSION"), path.join(skill, "VERSION"));
+  claudeHome(m.claude, { "vera@mco": [{ scope: "user", version: NEXT, installPath: path.join(m.claude, "plugins", "cache", "mco", "vera", NEXT) }] });
+  const run = () => new Promise(resolve => execFile(process.execPath, [path.join(skill, "scripts", "doctor.cjs")],
+    { env: { PATH: "/usr/bin:/bin", HOME: m.home, CODEX_HOME: m.codex, VERA_LATEST_URL: `${base}/v/${NEXT}`, VERA_UPDATE_TIMEOUT_MS: "20000" }, encoding: "utf8" }, (err, stdout) => resolve([err ? err.code : 0, stdout.split("\n").filter(Boolean)])));
+  assert.deepStrictEqual(await run(), [0, ["found: 0 problems and 1 warning in 2 installs and 0 hub folders",
+    `warn: this copy (${skill}): it is ${OWN}, and vera@mco ${NEXT} is installed on this machine: a session that runs this copy holds the old skill until it starts again (in Claude Code, \`/reload-plugins\`)`]]);
+  claudeHome(m.claude, { "vera@mco": [{ scope: "user", version: OWN, installPath: old }] });
+  const [status, lines] = await run();
+  assert.deepStrictEqual([status, lines[0]], [1, "found: 1 problem and 0 warnings in 1 install and 0 hub folders"], "the record names this copy: one install, behind");
+});
+
+test("with no answer, an install behind another of this machine still shows", async () => {
+  const m = machine();
+  claudeHome(m.claude, { "vera@mco": [{ scope: "user", version: NEXT }] });
+  codexHome(m.codex, ["vera@mco"], [OWN]);
+  const r = await doctor(m);
+  assert.strictEqual(r.status, 1);
+  assert.strictEqual(r.lines[0], "found: 2 problems and 0 warnings in 3 installs and 0 hub folders");
+  assert.deepStrictEqual(of(r, "problem").map(l => l.split(": `")[0]), [`problem: Codex (${m.codex}): vera@mco is ${OWN}, and ${NEXT} is out`, `problem: this copy (${HUB}): it is ${OWN}, and ${NEXT} is out`]);
+  assert.deepStrictEqual(of(r, "note"), [`note: ${HUB}: the latest version was not looked up, so the installs are compared with the newest on this machine, ${NEXT}`]);
+});
+
+test("a command acts on the folder of its line, whatever folder this session runs with", async () => {
+  const m = machine(), profile = path.join(m.base, "profile"), usual = path.join(m.home, ".codex");
+  claudeHome(m.claude, { "vera@vera": [{ scope: "user", version: "0.6.1" }] });
+  claudeHome(profile, { "vera@mco": [{ scope: "user", version: OWN, installPath: ROOT }] });
+  codexHome(usual, ["vera@mco"], [PREV]);
+  codexHome(m.codex, ["vera@mco"], [OWN, PREV]);
+  const r = await doctor(m, ["--claude-home", m.claude, "--codex-home", usual], { latest: OWN, env: { CLAUDE_CONFIG_DIR: profile } });
+  assert.deepStrictEqual(of(r, "problem"), [
+    `problem: Claude Code (${m.claude}), user scope: vera@vera comes from another marketplace than mco, which no release reaches: uninstall it there (\`env -u CLAUDE_CONFIG_DIR claude plugin uninstall vera@vera --scope user\`) and install vera@mco (README.md, "Install")`,
+    `problem: Codex (${usual}): vera@mco is ${PREV}, and ${OWN} is out: \`env -u CODEX_HOME codex plugin marketplace upgrade mco && env -u CODEX_HOME codex plugin add vera@mco\``,
+  ], "the client's default folder, named while the session runs with another: the variable is taken away");
 });
 
 test("a folder the environment names is read in place of the home's, and its commands name it", async () => {
@@ -162,7 +207,7 @@ test("a folder the environment names is read in place of the home's, and its com
   claudeHome(env, { "vera@mco": [{ scope: "user", version: OWN, installPath: ROOT }] });
   const r = await doctor(m, [], { latest: NEXT, env: { CLAUDE_CONFIG_DIR: env } });
   assert.deepStrictEqual(r.lines, ["found: 1 problem and 0 warnings in 1 install and 0 hub folders",
-    `problem: Claude Code (${env}), user scope: vera@mco is ${OWN}, and ${NEXT} is out: \`CLAUDE_CONFIG_DIR=${env} claude plugin marketplace update mco && CLAUDE_CONFIG_DIR=${env} claude plugin update vera@mco --scope user\``],
+    `problem: Claude Code (${env}), user scope: vera@mco is ${OWN}, and ${NEXT} is out: \`CLAUDE_CONFIG_DIR=${q(env)} claude plugin marketplace update mco && CLAUDE_CONFIG_DIR=${q(env)} claude plugin update vera@mco --scope user\``],
   "the install named as this copy's folder is counted once");
 });
 
@@ -174,12 +219,12 @@ test("a record that cannot be read is a note, and a folder with none is said onl
   const r = await doctor(m, ["--claude-home", named, "--claude-home", broken, "--codex-home", named]);
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.lines[0], "ok: 1 install and 0 hub folders checked, nothing to look at");
-  assert.deepStrictEqual(of(r, "note"), [NOT_LOOKED_UP,
+  assert.deepStrictEqual(of(r, "note"), [
     `note: Claude Code (${m.claude}): its plugins/installed_plugins.json holds no list of plugins, so its installs were not checked`,
     `note: Claude Code (${named}): its plugins/installed_plugins.json cannot be read (ENOENT), so this folder was not read`,
     `note: Claude Code (${broken}): its plugins/installed_plugins.json holds no list of plugins, so its installs were not checked`,
     `note: Codex (${m.codex}): its config.toml is not a file, so this folder was not read`,
-    `note: Codex (${named}): its config.toml cannot be read (ENOENT), so this folder was not read`]);
+    `note: Codex (${named}): its config.toml cannot be read (ENOENT), so this folder was not read`, NOT_LOOKED_UP]);
   assert.ok(!fs.existsSync(named), "it does not make a folder that was named");
 });
 
@@ -193,13 +238,13 @@ test("each Codex home is read from its config.toml and its plugin cache", async 
   const args = [second, third, fourth, fifth, m.codex].flatMap(h => ["--codex-home", h]);
   const r = await doctor(m, args, { latest: NEXT });
   assert.strictEqual(r.status, 1);
-  assert.strictEqual(r.lines[0], "found: 3 problems and 1 warning in 6 installs and 0 hub folders", "the home named again is read once");
+  assert.strictEqual(r.lines[0], "found: 4 problems and 0 warnings in 6 installs and 0 hub folders", "the home named again is read once");
   assert.deepStrictEqual(of(r, "problem"), [
-    `problem: Codex (${m.codex}): vera@mco is ${OWN}, and ${NEXT} is out: \`CODEX_HOME=${m.codex} codex plugin marketplace upgrade mco && CODEX_HOME=${m.codex} codex plugin add vera@mco\``,
-    `problem: Codex (${second}): vera@vera comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME='${second}' codex plugin remove vera@vera\`) and install vera@mco (README.md, "Install")`,
-    `problem: Codex (${fifth}): vera@old comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${fifth} codex plugin remove vera@old\`) and install vera@mco (README.md, "Install")`,
+    `problem: Codex (${m.codex}): vera@mco is ${OWN}, and ${NEXT} is out: \`CODEX_HOME=${q(m.codex)} codex plugin marketplace upgrade mco && CODEX_HOME=${q(m.codex)} codex plugin add vera@mco\``,
+    `problem: Codex (${second}): vera@vera comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${q(second)} codex plugin remove vera@vera\`) and install vera@mco (README.md, "Install")`,
+    `problem: Codex (${fifth}): vera@old comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${q(fifth)} codex plugin remove vera@old\`) and install vera@mco (README.md, "Install")`,
+    COPY_BEHIND,
   ]);
-  assert.strictEqual(of(r, "warn").length, 1, "the fourth home is current, so this copy is a session's old one");
   assert.deepStrictEqual(of(r, "note"), [`note: Codex (${third}): its plugin cache holds no version of vera@mco, so its version was not compared`]);
   const inHome = { ...m, codex: path.join(m.home, ".codex") };
   assert.deepStrictEqual((await doctor(inHome, [], { latest: NEXT })).lines.slice(1), [COPY_BEHIND], "no Codex on this machine");
@@ -277,8 +322,10 @@ test("no line tells anyone to resume a hub whose sync runs", async t => {
   // The sync was started from the folder itself, as `node sync.cjs`.
   const near = hub("near");
   runSync(t, near, { cwd: near });
+  // Its state.js is away for the moment of a write, and only the saved copy is there.
+  runSync(t, put(m.root, "saved", { "state.good.js": state({}) }));
   const r = await doctor(m, [m.root]);
-  assert.deepStrictEqual(r.lines, ["ok: 1 install and 2 hub folders (2 open, 0 closed) checked, nothing to look at", NOT_LOOKED_UP],
+  assert.deepStrictEqual(r.lines, ["ok: 1 install and 3 hub folders (2 open, 0 closed) checked, nothing to look at", NOT_LOOKED_UP],
     "every item merged, a worker's worktree gone, and nothing written for a month: the hub's own session sees to each");
 });
 

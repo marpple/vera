@@ -17,14 +17,14 @@
 //   warn:     with no sync running: an open hub whose items are all merged, one that nobody wrote for --days, and one that
 //             counts a worker whose worktree is gone. A closed hub whose sync runs or whose workers' worktrees are still
 //             there; a hub with only state.good.js left; a hub prepared --days ago and not started; a folder or a file of
-//             the root that is no hub and no project file; this copy behind an install of this machine that is current
+//             the root that is no hub and no project file; this copy, in a client's plugin cache, behind an install of that kind that is current
 //   note:     what needs nothing now: an open hub of an older layout, or with copies of the templates that are not this
 //             copy's (the next resume sees to both), a folder over --mb, and what could not be looked up or compared
 // Installs: the copy this file runs from, each scope Claude Code records in plugins/installed_plugins.json of its
 // configuration folder, and each Codex home, whose config.toml names the plugin and whose plugin cache holds its version.
 // Both are read as files: `claude plugin list` writes into a folder it has not set up yet, and `codex plugin list` can
 // take minutes in a home whose marketplace copy is missing. The latest version is the one latest.cjs looks up; without an
-// answer (offline, VERA_UPDATE_CHECK=0) the installs are compared with this copy, and a note says so. A client that is
+// answer (offline, VERA_UPDATE_CHECK=0) the installs are compared with the newest version on this machine, and a note says so. A client that is
 // not on this machine prints nothing.
 // Hub folders: a state.js is run as the page runs it (statefile.cjs), like statecheck.cjs and archive.cjs do, so give it
 // only hub roots of your own. A hub whose sync runs is in use: no line tells anyone to resume it.
@@ -72,44 +72,47 @@ function textOf(file) {
 
 // ---- installs ----
 
-let installs = 0, current = false; // current: a client holds the plugin at the latest version
+let installs = 0;
+const found = []; // each install of a client, compared once the latest version is known
 const covered = new Set(); // the folders of the installs the clients named: this copy is not counted twice
-// One install of a client against the latest version. update: the commands that bring this install up to date.
-function compare(where, id, version, top, remove, update) {
-  installs++;
-  if (id !== ID) return say("problem", where, `${id} comes from another marketplace than ${MARKET}, which no release reaches: ${remove} and install ${ID} (README.md, "Install")`);
-  const mine = parse(version);
-  if (!mine) return say("note", where, `the version of ${ID} there${typeof version === "string" ? ` (${version})` : ""} is not a version, so it was not compared`);
-  if (newer(top, mine)) say("problem", where, `${ID} is ${mine.join(".")}, and ${top.join(".")} is out: ${update}`);
-  else current = true;
-}
+const caches = []; // the plugin cache of each client folder that was read
 const sameFolder = (a, b) => real(a) === real(b);
+// What a printed command starts with so that it acts on the folder of its line, whatever this session's own is: the
+// variable set to the folder, or taken away where the folder is the client's default and this session names another.
+function prefix(name, home, usual) {
+  if (!sameFolder(home, usual)) return `${name}=${quote(home)} `;
+  return process.env[name] && !sameFolder(process.env[name], usual) ? `env -u ${name} ` : "";
+}
 
 // Each scope Claude Code holds the plugin in, from the record of one configuration folder.
-function claude(home, given, top) {
-  const where = `Claude Code (${home})`, set = sameFolder(home, path.join(os.homedir(), ".claude")) ? "" : `CLAUDE_CONFIG_DIR=${quote(home)} `;
+function claude(home, given) {
+  const where = `Claude Code (${home})`, set = prefix("CLAUDE_CONFIG_DIR", home, path.join(os.homedir(), ".claude"));
   const record = textOf(path.join(home, "plugins", "installed_plugins.json"));
   if (record.why) { if (given || !record.absent) say("note", where, `its plugins/installed_plugins.json ${record.why}, so this folder was not read`); return; }
   let plugins;
   try { plugins = JSON.parse(record.text).plugins; } catch {}
   if (!plugins || typeof plugins !== "object") return say("note", where, "its plugins/installed_plugins.json holds no list of plugins, so its installs were not checked");
+  caches.push(real(path.join(home, "plugins", "cache")));
   for (const [id, entries] of Object.entries(plugins)) {
     if (!id.startsWith(PLUGIN + "@")) continue;
     for (const p of rows(entries)) {
       if (typeof p.installPath === "string") covered.add(real(p.installPath));
       const scope = typeof p.scope === "string" ? p.scope : "user", project = typeof p.projectPath === "string" && p.projectPath;
       const at = `${where}, ${scope} scope${project ? ` of ${project}` : ""}`, here = project ? `, run in ${project}` : "";
-      compare(at, id, p.version, top, `uninstall it there (\`${set}claude plugin uninstall ${id} --scope ${scope}\`${here})`,
-        `\`${set}claude plugin marketplace update ${MARKET} && ${set}claude plugin update ${ID} --scope ${scope}\`${here}`);
+      // A record of a project that is gone: no command can run there, and no session loads it.
+      if (project && gonePath(project)) { say("note", at, `the folder of that project is gone, so this record of ${id} is stale and was not compared`); continue; }
+      found.push({ where: at, id, version: p.version, remove: `uninstall it there (\`${set}claude plugin uninstall ${id} --scope ${scope}\`${here})`,
+        update: `\`${set}claude plugin marketplace update ${MARKET} && ${set}claude plugin update ${ID} --scope ${scope}\`${here}` });
     }
   }
 }
 
 // The plugin of one Codex home: config.toml names it, and the plugin cache holds one folder per version.
-function codex(home, given, top) {
-  const where = `Codex (${home})`, set = sameFolder(home, path.join(os.homedir(), ".codex")) ? "" : `CODEX_HOME=${quote(home)} `;
+function codex(home, given) {
+  const where = `Codex (${home})`, set = prefix("CODEX_HOME", home, path.join(os.homedir(), ".codex"));
   const config = textOf(path.join(home, "config.toml"));
   if (config.why) { if (given || !config.absent) say("note", where, `its config.toml ${config.why}, so this folder was not read`); return; }
+  caches.push(real(path.join(home, "plugins", "cache")));
   for (const [, double, single] of config.text.matchAll(/^[ \t]*\[[ \t]*plugins[ \t]*\.[ \t]*(?:"([^"\n]+)"|'([^'\n]+)')[ \t]*\]/gm)) {
     const id = double || single;
     if (!id.startsWith(PLUGIN + "@")) continue;
@@ -118,7 +121,7 @@ function codex(home, given, top) {
     if (id === ID) try { versions = fs.readdirSync(cache).filter(parse).sort((a, b) => newer(parse(a), parse(b)) ? -1 : 1); } catch {}
     if (id === ID && !versions.length) { installs++; say("note", where, `its plugin cache holds no version of ${ID}, so its version was not compared`); continue; }
     if (versions.length) covered.add(real(path.join(cache, versions[0])));
-    compare(where, id, versions[0], top, `remove it there (\`${set}codex plugin remove ${id}\`)`, `\`${set}codex plugin marketplace upgrade ${MARKET} && ${set}codex plugin add ${ID}\``);
+    found.push({ where, id, version: versions[0], remove: `remove it there (\`${set}codex plugin remove ${id}\`)`, update: `\`${set}codex plugin marketplace upgrade ${MARKET} && ${set}codex plugin add ${ID}\`` });
   }
 }
 
@@ -129,28 +132,39 @@ async function checkInstalls() {
     const ms = Math.min(Math.max(Number(process.env.VERA_UPDATE_TIMEOUT_MS) || 2000, 1), 60000);
     top = parse(await latest(process.env.VERA_LATEST_URL || URL_DEFAULT, ms));
   }
-  if (!top) {
-    if (!mine) return say("note", SKILL, "neither the latest version nor this copy's own could be read, so no install was checked");
-    say("note", SKILL, `the latest version was not looked up, so the installs are compared with this copy's ${mine.join(".")}`);
-    top = mine;
-  }
   // The folder each client runs with here, then the ones that were named; a folder named twice is read once.
   for (const [check, first, more] of [[claude, process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), opt.claude], [codex, process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), opt.codex]]) {
     const seen = new Set();
     for (const [home, given] of [[first, false], ...more.map(h => [h, true])]) {
       if (seen.has(real(home))) continue;
       seen.add(real(home));
-      check(home, given, top);
+      check(home, given);
     }
+  }
+  if (!top) {
+    // With no answer, the newest version this machine holds is the one to be at: an install behind another shows.
+    top = [mine, ...found.filter(f => f.id === ID).map(f => parse(f.version))].filter(Boolean).reduce((a, b) => (a && !newer(b, a) ? a : b), null);
+    if (!top) return say("note", SKILL, "neither the latest version nor one on this machine could be read, so no install was checked");
+    say("note", SKILL, `the latest version was not looked up, so the installs are compared with the newest on this machine, ${top.join(".")}`);
+  }
+  let current = false; // a client holds the plugin at the latest version
+  for (const f of found) {
+    installs++;
+    if (f.id !== ID) { say("problem", f.where, `${f.id} comes from another marketplace than ${MARKET}, which no release reaches: ${f.remove} and install ${ID} (README.md, "Install")`); continue; }
+    const its = parse(f.version);
+    if (!its) say("note", f.where, `the version of ${ID} there${typeof f.version === "string" ? ` (${f.version})` : ""} is not a version, so it was not compared`);
+    else if (newer(top, its)) say("problem", f.where, `${ID} is ${its.join(".")}, and ${top.join(".")} is out: ${f.update}`);
+    else current = true;
   }
   // The copy this file runs from, when no client named its folder: a checkout, an install made with `npx skills`, or
   // the copy of a session that began before an update.
   if (covered.has(real(PLUGIN_ROOT))) return;
   installs++;
-  const where = `this copy (${SKILL})`;
+  const where = `this copy (${SKILL})`, here = real(PLUGIN_ROOT), cached = caches.some(c => here.startsWith(c + path.sep));
   if (!mine) say("note", where, "its VERSION holds no version, so it was not compared");
   else if (!newer(top, mine)) return;
-  else if (current) say("warn", where, `it is ${mine.join(".")}, and ${ID} ${top.join(".")} is installed on this machine: a session that runs this copy holds the old skill until it starts again (in Claude Code, \`/reload-plugins\`)`);
+  // Only a copy in a client's plugin cache is one that the client's update already replaced.
+  else if (current && cached) say("warn", where, `it is ${mine.join(".")}, and ${ID} ${top.join(".")} is installed on this machine: a session that runs this copy holds the old skill until it starts again (in Claude Code, \`/reload-plugins\`)`);
   else say("problem", where, `it is ${mine.join(".")}, and ${top.join(".")} is out: \`${commands()}\``);
 }
 
@@ -277,6 +291,7 @@ function checkRoot(root) {
     if (at === 0) { checkHub(dir, S.value); continue; }
     if (S.value.closed === true) { hubs.closed++; continue; }
     hubs.other++;
+    if (syncOf(dir)) continue; // its own sync runs: the hub's session is at it
     say("warn", dir, 'its state.js is gone and a saved copy is left: resume the hub, which puts the copy back (dashboard.md, "state.good.js")');
   }
 }
