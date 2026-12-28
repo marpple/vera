@@ -821,9 +821,9 @@ test("claude-app.md never starts a second session for an item whose session fail
   const doc = read(path.join(skillDir, "references", "claude-app.md"));
   const start = doc.match(/\n## Starting a worker\n([\s\S]*?)(?=\n## )/);
   assert.ok(start, "claude-app.md has no '## Starting a worker' section");
-  const failed = start[1].match(/\*\*A session that failed to start\.\*\*([^\n]*)\n\n(While that session waits[^\n]*)\n\n(In every later turn[^\n]*)\n\n(Then start the items still waiting[^\n]*)/);
-  assert.ok(failed, "'Starting a worker' has no four paragraphs for a session that failed to start");
-  const [, first, waiting, recovery, after] = failed;
+  const failed = start[1].match(/\*\*A session that failed to start\.\*\*([^\n]*)\n\n(While that session waits[^\n]*)\n\n(Send that session nothing[^\n]*)\n\n(In every later turn[^\n]*)\n\n(A \*\*Done\*\* on that `needs` row[^\n]*)\n\n(Then start the items still waiting[^\n]*)\n\n(A session that `get_session` shows archived[^\n]*)\n\n(Once it is archived or gone[^\n]*)/);
+  assert.ok(failed, "'Starting a worker' has no eight paragraphs for a session that failed to start");
+  const [, first, waiting, silent, recovery, pressed, after, gone, again] = failed;
   assert.match(first, /`get_session` on that id shows `state: failed` and no worktree path/);
   assert.match(first, /Write the item's `workers` row as usual, with `session`, `branch`, `tone: "active"`, `state: "Waiting for repository trust"`, and no `path`, set the item's `waiting` to "Repository trust", and do not call `start_session` again for this item or for any other while that session has not run/);
   assert.match(first, /the app starts that same session with its original task/);
@@ -841,14 +841,26 @@ test("claude-app.md never starts a second session for an item whose session fail
   // The dashboard hides a stopped worker while the item is `waiting`, so recovery must clear it.
   assert.match(recovery, /write `path` into the row and set its `state` to "Working", clear the item's `waiting` and `ext`, remove the `needs` entry, run `allow\.cjs` as above, and read the worker with `list_events`, handling each VERA message it wrote at or before `lastMsgAt`: `sync\.cjs` did not read it while its row had no path, so such a message would never print\. A later one the wait prints from now on: handle it from that line only, so no message is answered twice\./);
   assert.match(recovery, /Run no `allow\.cjs` before the row has a path\./);
-  assert.match(after, /^Then start the items still waiting, if this turn is one the developer started\. In any other turn, .*do what "Which turns can start a worker" says of a freed slot: `ext` "Starts at your next message" on each, and one to-do in `ask`\./);
-  assert.match(after, /A session that `get_session` shows archived or cannot find will not start\. Start a new session for the item only when that is so or the developer says the failed one will not start; skip `archive_session` for one already archived or gone, and otherwise call `archive_session` on it first, so it can never run beside the new one\./);
-  assert.match(after, /when it says the session was not archived \(open on screen, pinned, or declined\), start nothing, tell the developer the reason and that the session must be closed or archived first, and leave the item waiting\. Only once it archived, start the new session, and put its id in the same row in place of the old one\. From then on these paragraphs hold for the new session: check it for a failed start, and once it has a worktree path, take the same recovery steps, which clear the trust wait and let the other items start\./);
+  // A message to a session that never ran was not measured, and its spec and allow list reach it without one.
+  assert.match(silent, /^Send that session nothing while its row has no `path`: what the app does with a message to a session that never ran was not measured, and it needs none\./);
+  assert.match(silent, /When the level or the protocol changes meanwhile .*, change its `specs\/<id>\.md` as for every live worker: it reads that file when it starts\. Its allow list is written once it has a worktree path, as the next paragraph says, at the level `state\.js` holds then\.$/);
+  // The page gives a `needs` row a Done button, and its answer removes the row (walkthrough.md): here the session decides.
+  assert.match(pressed, /^A \*\*Done\*\* on that `needs` row from the page \(\[walkthrough\.md\]\(walkthrough\.md\), "Answers from the pages"\) is such a sign and no more: `get_session` says whether the session runs, not the press\. When it still shows `failed` after the second read, mark the answer and keep the row, in place of removing it as that file's table says, and tell the developer that the session has not started\.$/);
+  // The held items' to-do is a row in `needs`, as "Which turns can start a worker" writes it: the page shows `ask` as a
+  // to-do only while the list has no other ticket, and statecheck.cjs warns about one written there alone.
+  assert.match(after, /^Then start the items still waiting, if this turn is one the developer started\. In any other turn, .*do what "Which turns can start a worker" says of a freed slot: `ext` "Starts at your next message" on each, and one row in `needs` with `chat: true`\.$/);
+  assert.doesNotMatch(start[1], /to-do (to|in) `ask`/);
+  assert.match(gone, /^A session that `get_session` shows archived or cannot find will not start\. Start a new session for the item only when that is so or the developer says the failed one will not start; skip `archive_session` for one already archived or gone, and otherwise call `archive_session` on it first, so it can never run beside the new one\./);
+  assert.match(gone, /when it says the session was not archived \(open on screen, pinned, or declined\), start nothing, tell the developer the reason and that the session must be closed or archived first, and leave the item waiting\.$/);
+  // The new session starts as every item does: startcheck.cjs holds an item that is not `todo` (the test below runs it).
+  assert.match(again, /^Once it is archived or gone, write that into `state\.js` in one edit: its row gets `tone: "done"` and `state: "Did not start"`, the item goes back to `todo` with an `ext` that says it starts again, and its `waiting` and its `needs` entry go\. Then start the item by step 6 of \[start\.md\]\(start\.md\), as any other: `startcheck\.cjs` holds an item that is not `todo`, and counts a place for a row that is not `done`\. The new session gets a row of its own\./);
+  assert.match(again, /The failed one wrote nothing, so this is no replacement worker \(\[worker-model\.md\]\(worker-model\.md\)\): the spec and the branch name stay\. These paragraphs hold for the new session as for the first: check it for a failed start\. The items the first one held keep their `ext` until a session of this item runs\.$/);
+  assert.doesNotMatch(start[1], /put its id in the same row/);
   const cleanup = doc.match(/\n## Cleaning up a worker\n([\s\S]*?)(?=\n## )/);
   assert.ok(cleanup, "claude-app.md has no '## Cleaning up a worker' section");
   // A failed session left unarchived could start its task later with no hub watching it.
   assert.match(cleanup[1], /- A row with a `session` and no `path` \(a session that failed to start, "Starting a worker"\) has no worktree to save: skip steps 1 to 3 and call `archive_session` on it at once, reading its result as step 4 says\./);
-  assert.match(cleanup[1], /In "Parking or dropping an item", step 1, such a row has nothing to stop or save: send no `PARKED` and make no bundle\./);
+  assert.match(cleanup[1], /In "Parking or dropping an item", step 1, such a row has nothing to stop or save: send no `PARKED` and make no bundle\. Remove its `needs` entry in the edit that puts the item on hold and, once its session is archived, write again the `ext` of each item it held: they wait for it no more\./);
   assert.match(cleanup[1], /In "Closing the hub", step 1 checks `list_sessions` and `git worktree list` in place of the Orca lists, and that the session of every `workers` row with no `path` is archived \(archive it as above; when it is not archived, tell the developer and do not set `closed`\),/);
   const escalations = doc.match(/\n## Escalations\n([\s\S]*?)(?=\n## )/);
   assert.ok(escalations, "claude-app.md has no '## Escalations' section");
@@ -856,4 +868,44 @@ test("claude-app.md never starts a second session for an item whose session fail
   const resume = doc.match(/\n## Resume\n([\s\S]*?)(?=\n## |$)/);
   assert.ok(resume, "claude-app.md has no '## Resume' section");
   assert.match(resume[1], /A `workers` row with a `session` and no `path` is a session that failed to start: handle it as "Starting a worker" says, before you start anything\./);
+});
+
+// What "Starting a worker" has the hub write for a session that failed to start, given to the two scripts that read it.
+// The first text of this rule kept the item `active` and put the new session's id into the old row: startcheck.cjs holds
+// that start. It also wrote the held items' to-do into `ask`, where statecheck.cjs warns and any other ticket hides it.
+test("the state a failed start leaves passes statecheck.cjs, and startcheck.cjs lets the item start again only from todo", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hub-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const item = (id, over) => ({ id, title: `${id} counts a sign`, status: "todo", base: "main", branch: `feat/${id.toLowerCase()}`, phases: 0, ...over });
+  const row = over => ({ lane: "Pipes", item: "PI1", session: "local_1", state: "Waiting for repository trust", tone: "active", ...over });
+  let n = 0;
+  const hub = (over, pi1 = {}) => {
+    const h = path.join(dir, `h${++n}`);
+    fs.mkdirSync(h);
+    fs.writeFileSync(path.join(h, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, feature: "counts", repo: "acme/notes", baseBranch: "main", autonomy: "high", language: "en",
+      workerCap: 1, planLimit: 15, hashForm: 2, protocolFrom: "x", runId: "", runtime: "claude-app", hubSession: "local_hub", hubOldTitle: "notes", hubWorktree: "", hubWorktreeOldName: "",
+      hubWorktreeOldNameMode: "", approvals: "chat", closed: false, ask: "", needs: [], summary: ["Two counting commands."], flowSummary: "Pipes, then Dollars", updatedAt: "2026-12-29 10:00",
+      lastMsgAt: "", baseSha: "", decisions: [], log: ["10:00 · PI1's session did not start"], workers: [row()],
+      lanes: [{ name: "Pipes", countsAsPr: true, items: [item("PI1", { status: "active", ...pi1 })] }, { name: "Dollars", countsAsPr: true, items: [item("DL1", { ext: "Starts once PI1's session runs" })] }], ...over }, null, 1)};\n`);
+    return h;
+  };
+  const run = (script, ...args) => { const r = spawnSync(process.execPath, [path.join(skillDir, "scripts", script), ...args], { encoding: "utf8", timeout: 30000 }); return [r.status, r.stdout.trim()]; };
+  const trust = { text: "Trust the repository so PI1 can start", how: "Press Trust repository in the PI1 session" };
+
+  // While it waits: a row with a session and no path, the item `waiting`, the to-do in `needs`.
+  const waits = hub({ needs: [trust] }, { waiting: "Repository trust", ext: "Waiting for you to trust the repository" });
+  assert.deepStrictEqual(run("statecheck.cjs", waits), [0, "ok: 2 items in 2 lanes, 1 worker row, 0 decisions"]);
+  assert.match(run("startcheck.cjs", waits)[1], /^places: 0 of 1 free; taken by PI1;/);
+
+  // It runs in a turn the developer did not start: the held item's to-do is a row in `needs`, not a sentence in `ask`.
+  const running = row({ state: "Working", path: path.join(dir, "wt") });
+  assert.deepStrictEqual(run("statecheck.cjs", hub({ workers: [running], needs: [{ text: "Reply anything to the hub and DL1 starts", chat: true }] })), [0, "ok: 2 items in 2 lanes, 1 worker row, 0 decisions"]);
+  assert.match(run("statecheck.cjs", hub({ workers: [running], ask: "Reply anything to the hub and DL1 starts" }))[1], /\nwarn: ask: it is "Reply anything to the hub and DL1 starts", and state\.js holds nothing the page lists for the developer/);
+
+  // The failed session is archived. With the item still `active`, or its row still live, nothing lets it start again.
+  assert.deepStrictEqual(run("startcheck.cjs", hub({}, { waiting: "Repository trust" }), "PI1", dir), [1, "held: PI1 is active, not todo: it started before, and an item starts once"]);
+  assert.deepStrictEqual(run("startcheck.cjs", hub({}, { status: "todo" }), "PI1", dir), [1, "held: no place under the ceiling is free (workerCap 1): PI1 starts when a worker ends"]);
+  const again = hub({ workers: [row({ tone: "done", state: "Did not start" })] }, { status: "todo", ext: "Starts again: its first session never ran" });
+  assert.deepStrictEqual(run("statecheck.cjs", again), [0, "ok: 2 items in 2 lanes, 1 worker row, 0 decisions"]);
+  assert.match(run("startcheck.cjs", again, "PI1", dir)[1], /^ok: PI1 waits for no unmerged item: it starts from main\./);
 });
