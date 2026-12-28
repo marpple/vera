@@ -975,7 +975,7 @@ test("the experiment is listed where the preview's experiments are, and changes 
   const patch = fs.readFileSync(path.join(ROOT, "tools", "canary", "stage-review.patch"), "utf8");
   const files = [...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map(m => m[1]);
   assert.deepStrictEqual(files, ["SKILL.md", "references/cleanup.md", "references/dashboard.md", "references/splitting.md", "references/staging.md", "references/start.md", "references/worker-model.md",
-    "scripts/stageplan.cjs", "scripts/startcheck.cjs", "scripts/statecheck.cjs", "templates/state.js"].map(f => `skills/hub/${f}`));
+    "scripts/stagecheck.cjs", "scripts/stageplan.cjs", "scripts/startcheck.cjs", "scripts/statecheck.cjs", "templates/state.js"].map(f => `skills/hub/${f}`));
   // Not the worker protocol, and not sync.cjs or a page: no running worker is sent a new protocol for this, and no hub folder gets a new copy.
   for (const f of ["references/worker-spec.md", "references/walkthrough.md", "references/claude-app.md", "templates/sync.cjs", "templates/dashboard.html"]) assert.ok(!files.includes(`skills/hub/${f}`), f);
 });

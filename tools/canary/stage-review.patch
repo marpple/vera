@@ -41,7 +41,7 @@ index 44a8eec..5b57c52 100644
  **The waiting line.** A message that leaves the developer something new to do starts with one short line of its own, in the developer's language: "Waiting for you: <what they must do>", such as "Waiting for you: N1 walkthrough approval". This holds for every checkpoint above that waits for them, at every level, and for a permission prompt or a stop-list hit you tell them about. Orca shows a notification when your turn ends, with the start of your last message as its text: this line makes a wait read as one. A question you ask with a question tool needs no such line: the notification then shows the question. `sync.cjs` shows no notification of its own, except when you do not answer: the one the developer sees comes from the app you run in.
  
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
-index ea437f7..519da84 100644
+index 9a58f2f..e094057 100644
 --- a/skills/hub/references/cleanup.md
 +++ b/skills/hub/references/cleanup.md
 @@ -27,6 +27,8 @@ First `state.js` ([dashboard.md](dashboard.md), "When an answer arrives"), so th
@@ -330,16 +330,268 @@ index d6148fd..cf091bd 100644
  - **`state.js`, before the new worker starts.** In the edit that sets the item `active` ([start.md](start.md), step 6, 2), set its `phases` to 0, its `branch` to the new worker's, and an open `CODE-<item-id>` decision to `answered`, and remove these fields: `reviewedDiff`, `reviewHead`, `walkDiff`, `walkApproved`, `walkthrough`, `mergeApproved`, `mergeAsked`, `askId`, `reply`, `pendingRebase`, `waiting`, `walkPending`, `reviewPending`, `overruled`, `sinceWalk`, `pr`, `prUrl`, `head`, and `done`. The old worker's row is `done` by then and stays. After the receipt only the new row is added, so a session cut off in between leaves nothing of the old worker to act on. `statecheck.cjs` takes a field emptied while a worker of the item is live for a slip: when you missed one, remove it all the same and do not put it back.
  - **The base of a stacked item.** When the item's parent has merged, set its `base` to `<baseBranch>` in that edit too, and in the spec: a rebase that was held had left the parent's branch there. The new worker starts from `origin/<base>` as it is now, so it gets no held rebase ([merging.md](merging.md), "A held rebase").
  - **`hold` stays**: it is the developer's word, and it still stops the item.
+diff --git a/skills/hub/scripts/stagecheck.cjs b/skills/hub/scripts/stagecheck.cjs
+new file mode 100644
+index 0000000..a6d19cb
+--- /dev/null
++++ b/skills/hub/scripts/stagecheck.cjs
+@@ -0,0 +1,246 @@
++#!/usr/bin/env node
++"use strict";
++// Checks the stage table of a project file (references/staging.md, "The project file"): the lines a move, a new stage or
++// a close can leave behind, which no hub sees until a later stage starts from them. It reads the file, and of each
++// stage's hub folder only whether its state.js is there and says closed: true. It runs no file and writes nothing.
++//   node <this skill's folder>/scripts/stagecheck.cjs <project file> [--close <n>]
++// Exit 0: "ok: <k> stages in the order 1 → 4 → 2 → 3: 1 closed, 4 not started, 2 not started, 3 not started; next: 4",
++// then one "warn: <where>: <sentence>" line for each warning. The `next:` part names the stages that can start now: each
++// stage they need is closed, and no stage of the project is running. With --close <n> it names the ones that can start
++// once stage n is closed. A `dropped:` part before it names the dropped stages.
++// Exit 1: "refused: <k> problems in <file>", then one "problem: <where>: <sentence>" line for each, then the warnings.
++// Exit 2: "cannot check: <reason>" when the file cannot be read or holds no table, or the usage on stderr.
++//
++// The table is found by what its cells hold, never by its headings, which may be in any language (stageplan.cjs, sheet):
++// the folder column holds names of the form <project-slug>-s<n>-<stage-slug>, and the number column whole numbers. Of the
++// other columns, Criteria is the one where the most cells start with a criterion's id (`C<n>`, or a range `C1-C3`), and
++// Needs the one where the most cells start with a stage, named as `stage <n>` or `stages <n>, <m>`: an Outcome may name
++// a stage too, in the middle of its sentence. A table with no such column is not checked for what that column holds, and
++// a stage that Needs names in other words is not read: nothing is refused for either.
++// A stage's state is read as findhub.cjs reads a hub's: dropped when a line under its subheading of "Carried forward"
++// starts with `Dropped:`; else not started with no folder or no state.js in it, closed when the text of state.js gives
++// closed: true, and running otherwise.
++//
++// A problem:
++//   - no row with a stage's number and its hub folder; a row with a hub folder and no number; two rows with one number; a
++//     folder name whose s<n> is not the row's number;
++//   - with a line `Order:` above the table: a number in it that no row has, a number twice, a dropped stage in it, and a
++//     stage that is not dropped and not in it;
++//   - a Needs that names a stage no row has, a dropped stage, the stage itself, or a stage that runs after it (by `Order:`,
++//     or by number in a file without that line);
++//   - a Needs that names a criterion which no stage it needs finishes: the Criteria of none of the stages it names, or
++//     that those need in turn, hold it. For a Needs that names no stage, the Criteria of no stage before it in the order;
++//   - a criterion that the Criteria of two stages hold;
++//   - a stage that is running or closed while a stage it needs is not closed;
++//   - with --close <n>, for the hub that is about to close stage n: no row n, and each criterion of row n without its
++//     verdict under the stage's subheading in "Carried forward": a bullet that starts with the id and then `met` or
++//     `left out`. A bullet with `moved to stage <k>` is no verdict while row n still holds the criterion.
++// A warning: no line `Order:` (a file of an older version: its stages run by number), a stage whose state cannot be read,
++// and more than one stage running.
++// Dropped stages are checked for their number and for `Order:` only.
++const fs = require("node:fs");
++const path = require("node:path");
++const { topFields, skip } = require("./statefile.cjs");
++const plan = require("./stageplan.cjs");
++
++const USAGE = "usage: node stagecheck.cjs <project file> [--close <n>]";
++const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
++const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
++const and = list => list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
++// A name on one line: a control character is written as its escape.
++const show = s => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
++
++// Prints the run's lines and ends it. The exit code waits for them: process.exit right after a write can cut a pipe short.
++const END = Symbol("end");
++function end(lines, code, to = process.stdout) {
++  process.exitCode = code;
++  to.on("error", () => process.exit());
++  to.write(`${lines.join("\n")}\n`);
++  throw END;
++}
++const cannot = why => end([`cannot check: ${why}`], 2);
++
++// The criteria a cell names: C7, and each id of a range such as C1-C3.
++const CRITERION = /(?<![A-Za-z0-9_])C(\d+)(?:[ \t]*[-–~][ \t]*C?(\d+)(?![A-Za-z0-9_]))?(?![A-Za-z0-9_])/g;
++function criteria(cell) {
++  const out = new Set();
++  for (const m of String(cell || "").matchAll(CRITERION)) {
++    const a = Number(m[1]), b = m[2] === undefined ? a : Number(m[2]);
++    out.add(`C${a}`);
++    if (b > a && b - a <= 500) for (let k = a + 1; k <= b; k++) out.add(`C${k}`);
++    else if (m[2] !== undefined) out.add(`C${b}`);
++  }
++  return [...out];
++}
++// The stages a cell names: `stage 2`, `stages 1, 2 and 3`.
++const STAGES = /(?<![A-Za-z0-9_])stages?[ \t]+(\d+(?:[ \t]*(?:,|&|\+|\/|and|or)[ \t]*\d+)*)/gi;
++const needed = cell => [...new Set([...String(cell || "").matchAll(STAGES)].flatMap(m => m[1].match(/\d+/g).map(Number)))];
++
++// "closed" or "running" from the text of a state.js, as findhub.cjs reads it; { why } when it cannot be read as data.
++const HEAD = /window\.HUB_STATE\s*=\s*\{/y;
++function stateOf(dir) {
++  const file = path.join(dir, "state.js");
++  let src;
++  try {
++    if (!fs.existsSync(dir)) return { state: "not started" };
++    if (!fs.statSync(dir).isDirectory()) return { why: "it is not a folder" };
++    if (!fs.existsSync(file)) return { state: "not started" };
++    if (!fs.statSync(file).isFile()) return { why: "its state.js is not a file" };
++    src = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
++  } catch (e) { return { why: `its state.js cannot be read (${e.code || "no file"})` }; }
++  HEAD.lastIndex = Math.max(skip(src, 0), 0);
++  if (!HEAD.test(src)) return { why: "its state.js does not start with `window.HUB_STATE = {`" };
++  return { state: topFields(src, ["closed"]).closed === true ? "closed" : "running" };
++}
++
++function check(file, close) {
++  const name = show(path.basename(file)), problems = [], warnings = [];
++  const problem = (where, why) => problems.push(`problem: ${where}: ${why}`), warn = (where, why) => warnings.push(`warn: ${where}: ${why}`);
++  const finish = ok => problems.length ? end([`refused: ${count(problems.length, "problem")} in ${name}`, ...problems, ...warnings], 1) : end([`ok: ${ok}`, ...warnings], 0);
++  let text;
++  try {
++    if (!fs.statSync(file).isFile()) cannot(`${name} is not a file`);
++    text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
++  } catch (e) { if (e === END) throw e; cannot(`${name} cannot be read (${e.code || "no file"})`); }
++  const T = plan.sheet(text);
++  if (T.why) cannot(`${name}: ${T.why}: the stages stand in a table, one row for each (references/staging.md, "The project file")`);
++  for (const folder of T.unnumbered) problem(show(folder), "its row has no whole number in the column of the stages' numbers: write the stage's number there");
++  if (!T.rows.length) {
++    if (!T.unnumbered.length) problem("the table", "no row holds a stage: write one row for each stage, with its number and its hub folder, <project-slug>-s<n>-<stage-slug>");
++    finish();
++  }
++
++  // One stage for each number, in the table's order: the first row of a number stands for it.
++  const stages = new Map();
++  for (const row of T.rows) {
++    if (!stages.has(row.n)) stages.set(row.n, { n: row.n, row, rows: [] });
++    stages.get(row.n).rows.push(row);
++  }
++  const all = [...stages.values()], notes = plan.carried(text, T.rows);
++  const slug = (/^(.+)\.project\.md$/.exec(path.basename(file)) || [])[1];
++  for (const s of all) {
++    const folders = s.rows.map(r => SAFE.test(r.folder) ? r.folder : "a row with no folder");
++    if (s.rows.length > 1) problem(`stage ${s.n}`, `${s.rows.length} rows have this number (${folders.join(", ")}): a stage's number is its name, so give the row that came later the highest number in the table plus one`);
++    s.folder = SAFE.test(s.row.folder) ? s.row.folder : "";
++    // The s<n> of the name: the one right behind the project's slug, or any of the name when it does not start with that slug.
++    const own = slug !== undefined && s.folder.startsWith(`${slug}-s`) && /^(\d+)-/.exec(s.folder.slice(slug.length + 2));
++    const named = own ? [Number(own[1])] : [...s.folder.matchAll(/-s(\d+)(?=-)/g)].map(m => Number(m[1]));
++    if (named.length && !named.includes(s.n)) problem(`stage ${s.n}`, `its hub folder is ${s.folder}, whose s${named[0]} is not its number: a stage's folder is named <project-slug>-s${s.n}-<stage-slug>, so write the number or the folder that is right`);
++    s.dropped = plan.saysDropped(notes.get(s.n));
++    s.needs = []; s.asks = []; s.criteria = [];
++  }
++  const live = all.filter(s => !s.dropped), cellsOf = live.map(s => s.row.cells.map((c, k) => k === s.row.num || k === s.row.col ? "" : c));
++  // The column in which the most of those cells pass the test: the first of them on a tie, or the last; -1 when none does.
++  const column = (test, { not = -1, last = false } = {}) => {
++    let best = -1, top = 0;
++    for (let k = 0; k < Math.max(0, ...cellsOf.map(c => c.length)); k++) {
++      const n = k === not ? 0 : cellsOf.filter(c => test(c[k])).length;
++      if (n > top || (last && n && n === top)) { top = n; best = k; }
++    }
++    return best;
++  };
++  // Criteria: the column where the most cells start with a criterion's id, the last of them on a tie, since the PRs stand
++  // before it. Needs: of the others, the first where the most cells start with a stage.
++  const crit = column(c => /^[^A-Za-z0-9]*C\d+(?![A-Za-z0-9_])/.test(c || ""), { last: true });
++  const need = column(c => /^[^A-Za-z0-9]*stages?[ \t]+\d/i.test(c || ""), { not: crit });
++  for (const s of live) {
++    if (crit >= 0) s.criteria = criteria(s.row.cells[crit]);
++    if (need >= 0) { s.needs = needed(s.row.cells[need]); s.asks = crit < 0 ? [] : criteria(s.row.cells[need]); }
++  }
++
++  // The order the stages run in.
++  const line = plan.order(T.above), seen = new Set(), twice = new Set();
++  if (line === null) warn("Order", `${name} has no \`Order:\` line, as a file of an older version: its stages run in the order of their numbers. Write the line right above the table when you next change the table`);
++  for (const n of line || []) {
++    const s = stages.get(n);
++    if (seen.has(n)) { if (!twice.has(n)) problem("Order", `it holds ${n} more than once: write each stage once, where it runs`); twice.add(n); continue; }
++    seen.add(n);
++    if (!s) problem("Order", `it holds ${n}, and no row has that number: take it out, or write the row of that stage`);
++    else if (s.dropped) problem(`stage ${n}`, "it is dropped and still in `Order:`: take its number out of that line");
++  }
++  if (line) for (const s of live) if (!seen.has(s.n)) problem(`stage ${s.n}`, "it is not in `Order:`: write its number where it runs, or \"Dropped: <reason>\" under its subheading in \"Carried forward\" when it is dropped");
++  const seq = line ? [...[...seen].filter(n => stages.has(n) && !stages.get(n).dropped), ...live.filter(s => !seen.has(s.n)).map(s => s.n)] : live.map(s => s.n).sort((a, b) => a - b);
++  const at = new Map(seq.map((n, k) => [n, k])), by = line ? "in `Order:`" : "by its number";
++
++  // Needs: the stages, then the criteria.
++  const holders = new Map();
++  for (const s of live) for (const c of s.criteria) holders.set(c, [...(holders.get(c) || []), s.n]);
++  const good = s => s.needs.filter(n => n !== s.n && stages.has(n) && !stages.get(n).dropped);
++  const behind = s => { const out = new Set(), todo = [...good(s)]; while (todo.length) { const n = todo.pop(); if (!out.has(n)) { out.add(n); todo.push(...good(stages.get(n))); } } return out; };
++  for (const s of live) {
++    for (const n of s.needs) {
++      const t = stages.get(n);
++      if (!t) problem(`stage ${s.n}`, `its Needs names stage ${n}, and no row has that number: write the stage it needs`);
++      else if (t === s) problem(`stage ${s.n}`, "its Needs names the stage itself: write the stages it follows");
++      else if (t.dropped) problem(`stage ${s.n}`, `its Needs names stage ${n}, which is dropped: write what it needs now, since a stage that needs a dropped stage cannot start`);
++      else if (at.get(n) > at.get(s.n)) problem(`stage ${s.n}`, `its Needs names stage ${n}, which runs after it ${by}: a stage runs after every stage it needs, so change its Needs${line ? " or `Order:`" : ", or write a line `Order:` above the table"}`);
++    }
++    const reach = behind(s);
++    for (const c of s.asks) {
++      const has = holders.get(c) || [];
++      if (s.needs.length ? has.some(n => reach.has(n)) : has.some(n => at.get(n) < at.get(s.n))) continue;
++      const there = has.filter(n => n !== s.n);
++      problem(`stage ${s.n}`, there.length ? `its Needs names ${c}, which stands in the Criteria of stage ${there[0]} now, and its Needs does not lead to that stage: write stage ${there[0]} in its Needs`
++        : `its Needs names ${c}, and the Criteria of no ${has.length ? "other " : ""}stage hold it: write the stage that finishes what it waits for`);
++    }
++  }
++  for (const [c, has] of holders) if (has.length > 1) problem(c, `the Criteria of stages ${and(has)} hold it: a criterion stands in one row, the stage's where its last item merges`);
++
++  // Each stage's state, from its hub folder beside the project file.
++  const root = path.dirname(path.resolve(file));
++  for (const s of all) {
++    if (s.dropped) { s.state = "dropped"; continue; }
++    const r = s.folder ? stateOf(path.join(root, s.folder)) : { why: "its row names no hub folder" };
++    s.state = r.state || "not known";
++    if (r.why) warn(`stage ${s.n}`, `its state cannot be read: ${s.folder ? `${s.folder}: ` : ""}${r.why}. It counts as neither closed nor startable`);
++  }
++  for (const s of live) if (["running", "closed"].includes(s.state)) for (const n of good(s)) {
++    const t = stages.get(n);
++    if (["running", "not started"].includes(t.state)) problem(`stage ${s.n}`, `it is ${s.state}, and stage ${n}, which its Needs names, is ${t.state}: a stage starts once every stage it needs is closed, so write what it needs in fact, as the developer says`);
++  }
++  const running = live.filter(s => s.state === "running").map(s => s.n);
++  if (running.length > 1) warn("stages", `${and(running.map(String))} are running: one stage of a project runs at a time, unless the developer asked for both`);
++
++  // The close of stage n: a verdict for each criterion its row still holds.
++  let closing = "";
++  if (close !== undefined) {
++    const s = stages.get(close);
++    if (!s) problem(`stage ${close}`, "--close: no row has that number");
++    else if (!s.dropped) {
++      const lines = notes.get(s.n) || [];
++      for (const c of s.criteria) {
++        const m = lines.map(l => new RegExp(`^[ \\t]*[-*+][ \\t]+[\`*_]*${c}[\`*_]*(?![A-Za-z0-9_])[ \\t]*[:：—–-]?[ \\t]*[\`*_]*(met|left out|moved to stage[ \\t]+(\\d+))(?![A-Za-z0-9_])`, "i").exec(l)).filter(Boolean);
++        if (m.some(v => !/^moved/i.test(v[1]))) continue;
++        if (m.length) problem(`stage ${s.n}`, `--close: ${c} is "moved to stage ${Number(m[0][2])}" under its subheading in "Carried forward", and its own row still holds ${c}: write ${c} into the Criteria of the row it moved to and take it out of this row's`);
++        else problem(`stage ${s.n}`, `--close: ${c} has no verdict under the stage's subheading in "Carried forward": write a bullet "- ${c}: met" or "- ${c}: left out: <the developer's words>", or move ${c} to the Criteria of the stage that finishes it`);
++      }
++      closing = `; stage ${s.n} can close: ${s.criteria.length ? `${s.criteria.length === 1 ? "its criterion has" : `each of its ${s.criteria.length} criteria has`} a verdict` : "its row holds no criterion"}`;
++    } else closing = `; stage ${s.n} is dropped: its criteria need no verdict`;
++  }
++
++  // What can start now. For the hub that is about to close its stage, what can start once it is closed.
++  const status = (/^Status:[ \t]*(.*?)[ \t]*$/m.exec(text.replace(/\r/g, "")) || [])[1];
++  const closes = close !== undefined && stages.has(close) && stages.get(close).state === "running", after = closes ? `, once stage ${close} is closed` : "";
++  const state = s => closes && s.n === close ? "closed" : s.state, runs = running.filter(n => !(closes && n === close));
++  const waits = s => good(s).filter(n => state(stages.get(n)) !== "closed");
++  const idle = seq.map(n => stages.get(n)).filter(s => s.state === "not started"), free = idle.filter(s => !waits(s).length).map(s => s.n);
++  const next = status === "dropped" ? "none: the project is dropped"
++    : runs.length ? `none while stage ${and(runs.map(String))} ${runs.length > 1 ? "run" : "runs"}${free.length ? ` (${and(free.map(String))} after that, or beside it only if the developer asks for both)` : ""}`
++    : free.length ? `${free.join(", ")}${after}`
++    : idle.length ? `none (${idle.map(s => `${s.n} waits for ${and(waits(s).map(String))}`).join("; ")})`
++    : `none: no stage is left to start${after}`;
++  const gone = all.filter(s => s.dropped).map(s => s.n);
++  finish(`${count(seq.length, "stage")}${seq.length ? ` in the order ${line ? "" : "of their numbers "}${seq.join(" → ")}: ${seq.map(n => `${n} ${stages.get(n).state}`).join(", ")}` : ""}${gone.length ? `; dropped: ${gone.join(", ")}` : ""}${closing}; next: ${next}`);
++}
++
++try {
++  const args = process.argv.slice(2), k = args.indexOf("--close");
++  const n = k < 0 ? [] : args.splice(k, 2).slice(1);
++  if (args.length !== 1 || !args[0] || args[0].startsWith("--") || (k >= 0 && !(n.length && /^[1-9]\d{0,8}$/.test(n[0])))) end([USAGE], 2, process.stderr);
++  check(args[0], k < 0 ? undefined : Number(n[0]));
++} catch (e) {
++  if (e !== END) {
++    process.exitCode = 2;
++    try { process.stdout.write(`cannot check: ${show(e && e.message || "an error with no message")}\n`); } catch {}
++  }
++}
 diff --git a/skills/hub/scripts/stageplan.cjs b/skills/hub/scripts/stageplan.cjs
 new file mode 100644
-index 0000000..c463e63
+index 0000000..9f70a6c
 --- /dev/null
 +++ b/skills/hub/scripts/stageplan.cjs
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,265 @@
 +"use strict";
 +// What a hub counts of its plan, the limit it holds that count against, and the project file of a stage hub
-+// (references/staging.md, "Stage review"). Required by startcheck.cjs and statecheck.cjs, never run by the hub. It is given
-+// state.js as its caller read it, reads archive.js, spec.md and the project file itself, and writes nothing.
++// (references/staging.md, "Stage review"). Required by startcheck.cjs, statecheck.cjs and stagecheck.cjs, never run by the
++// hub. It is given state.js as its caller read it, reads archive.js, spec.md and the project file itself, and writes nothing.
 +//   archive(hub)           archive.js as plain data; {} when it is missing or does not run.
 +//   counts(S, A, started)  the two counts, each a Set of item ids.
 +//                          passed: the PR items that have started or are done. An item past todo in a lane with countsAsPr; an
@@ -377,6 +629,17 @@ index 0000000..c463e63
 +//                          the subheading of "Carried forward" that holds its number, its number stands in the line `Order:`
 +//                          above the table, and its folder does not exist.
 +//   holds(row, id)         true when a cell of that row names the item, as a word of its own.
++// What stagecheck.cjs reads of a project file, with no hub to start from:
++//   sheet(text)            the stage table: { above, rows, unnumbered }, or { why } for a text with no table row. It is the
++//                          table with the most cells that are a hub folder's name, `<project-slug>-s<n>-<stage-slug>`,
++//                          whatever its headings say: the column that holds most of them gives every row's folder, and the
++//                          column where most of those rows hold a whole number gives every row's number. `unnumbered` is
++//                          the folders of the rows that have none there. A text whose tables name no hub folder has no rows.
++//   order(above)           the numbers of the line `Order:` nearest above the table, or null when there is none.
++//   carried(text, rows)    a Map from a stage's number to the lines under its subheadings of "Carried forward". A
++//                          subheading is the stage's whose folder it names, or else the one its first number names.
++//   saysDropped(lines)     true when one of those lines starts with `Dropped:`: the stage is dropped.
++//   cells(line), word(id)  the cells of a table row, and the pattern that finds a name as a word of its own.
 +const fs = require("node:fs");
 +const path = require("node:path");
 +const { run } = require("./statefile.cjs");
@@ -493,18 +756,55 @@ index 0000000..c463e63
 +
 +// The cells of a table row, each without the marks around a name.
 +const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/^[`*]+|[`*]+$/g, "").trim());
-+// The rows of the table that holds the hub's own row, each { n, folder, cells, col, num, own }.
-+function stages(text, own) {
-+  const lines = text.split(/\r?\n/), isRow = l => /^[ \t]*\|/.test(l || "");
-+  const mine = lines.map((l, i) => [l, i]).filter(([l]) => isRow(l) && cells(l).includes(own));
-+  if (mine.length !== 1) return { why: mine.length ? "more than one row has this hub's folder" : "no row of a table has this hub's folder in a cell" };
-+  let from = mine[0][1], to = from;
++const isRow = l => /^[ \t]*\|/.test(l || "");
++// The first and the last line of the table that holds line `at`.
++function block(lines, at) {
++  let from = at, to = at;
 +  while (isRow(lines[from - 1])) from--;
 +  while (isRow(lines[to + 1])) to++;
++  return [from, to];
++}
++// The rows of the lines from..to that hold a number in column `num`, each { n, folder, cells, col, num, own }.
++const numbered = (lines, from, to, col, num, own = -1) => lines.slice(from, to + 1).map((l, k) => ({ c: cells(l), own: from + k === own })).filter(r => /^\d+$/.test(r.c[num] || ""))
++  .map(r => ({ n: Number(r.c[num]), folder: r.c[col] || "", cells: r.c, col, num, own: r.own }));
++// The rows of the table that holds the hub's own row.
++function stages(text, own) {
++  const lines = text.split(/\r?\n/);
++  const mine = lines.map((l, i) => [l, i]).filter(([l]) => isRow(l) && cells(l).includes(own));
++  if (mine.length !== 1) return { why: mine.length ? "more than one row has this hub's folder" : "no row of a table has this hub's folder in a cell" };
++  const [from, to] = block(lines, mine[0][1]);
 +  const mineCells = cells(mine[0][0]), col = mineCells.indexOf(own), num = mineCells.findIndex(c => /^\d+$/.test(c));
 +  if (num < 0) return { why: "this hub's row has no number" };
-+  return { above: lines.slice(0, from), rows: lines.slice(from, to + 1).map((l, k) => ({ c: cells(l), own: from + k === mine[0][1] })).filter(r => /^\d+$/.test(r.c[num] || ""))
-+    .map(r => ({ n: Number(r.c[num]), folder: r.c[col] || "", cells: r.c, col, num, own: r.own })) };
++  return { above: lines.slice(0, from), rows: numbered(lines, from, to, col, num, mine[0][1]) };
++}
++// A hub folder's name as "The project file" gives it: <project-slug>-s<n>-<stage-slug>.
++const FOLDER = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-s\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
++// The column, other than `not`, in which the most of these rows pass the test, the first of them on a tie; -1 when none does.
++function most(rows, test, not = -1) {
++  let best = -1, top = 0;
++  for (let k = 0; k < Math.max(0, ...rows.map(c => c.length)); k++) {
++    const n = k === not ? 0 : rows.filter(c => test(c[k] || "")).length;
++    if (n > top) { top = n; best = k; }
++  }
++  return best;
++}
++function sheet(text) {
++  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
++  let any = false, found = null;
++  for (let i = 0; i < lines.length; i++) {
++    if (!isRow(lines[i])) continue;
++    any = true;
++    const [from, to] = block(lines, i), all = lines.slice(from, to + 1).map(cells), col = most(all, c => FOLDER.test(c));
++    i = to;
++    if (col < 0) continue;
++    const named = all.filter(c => FOLDER.test(c[col] || ""));
++    if (!found || named.length > found.named.length) found = { from, to, col, named };
++  }
++  if (!any) return { why: "it holds no table" };
++  if (!found) return { above: [], rows: [], unnumbered: [] };
++  const num = most(found.named, c => /^\d+$/.test(c), found.col);
++  return { above: lines.slice(0, found.from), rows: num < 0 ? [] : numbered(lines, found.from, found.to, found.col, num),
++    unnumbered: found.named.filter(c => num < 0 || !/^\d+$/.test(c[num] || "")).map(c => c[found.col]) };
 +}
 +// The stages in the order they run, from the line `Order: 1 → 2 → 6 → 3` nearest above the table; null when there is none.
 +function order(above) {
@@ -512,18 +812,25 @@ index 0000000..c463e63
 +  return line === undefined ? null : (line.match(/\d+/g) || []).map(Number);
 +}
 +
-+// True when "Carried forward" says the stage is dropped: a line that starts with `Dropped:` under the subheading whose first
-+// number is the stage's.
-+function dropped(text, n) {
-+  const lines = text.split(/\r?\n/), at = lines.findIndex(l => /^##[ \t]+Carried forward[ \t]*$/.test(l));
-+  let mine = false;
++const word = id => new RegExp(`(?<![A-Za-z0-9_-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`);
++// The lines under each stage's subheadings of "Carried forward", by the stage's number. A subheading that names the hub
++// folder of one of `rows` is that stage's; any other is the stage's that its first number names.
++function carried(text, rows = []) {
++  const lines = text.split(/\r?\n/), at = lines.findIndex(l => /^##[ \t]+Carried forward[ \t]*$/.test(l)), out = new Map();
++  let now = null;
 +  for (const l of at < 0 ? [] : lines.slice(at + 1)) {
 +    if (/^#{1,2}[ \t]/.test(l)) break;
-+    if (/^#{3,}[ \t]/.test(l)) mine = Number((/\d+/.exec(l) || [""])[0] || NaN) === n;
-+    else if (mine && /^[ \t]*(?:[-*][ \t]+)?Dropped:/.test(l)) return true;
++    if (/^#{3,}[ \t]/.test(l)) {
++      const named = rows.find(r => FOLDER.test(r.folder) && word(r.folder).test(l)), n = named ? named.n : Number((/\d+/.exec(l) || [""])[0] || NaN);
++      if (!out.has(n)) out.set(n, []);
++      now = out.get(n);
++    } else if (now) now.push(l);
 +  }
-+  return false;
++  return out;
 +}
++// True when "Carried forward" says the stage is dropped: one of the lines under its subheadings starts with `Dropped:`.
++const saysDropped = lines => (lines || []).some(l => /^[ \t]*(?:[-*][ \t]+)?Dropped:/.test(l));
++const dropped = (text, n, rows) => saysDropped(carried(text, rows).get(n));
 +
 +function destination(hub, to) {
 +  const P = project(hub);
@@ -543,9 +850,9 @@ index 0000000..c463e63
 +  if (fs.existsSync(dir)) return { why: `stage ${to} is prepared: its folder ${row.folder} exists, and what it holds was written without the item` };
 +  return { row, name: P.name };
 +}
-+const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && new RegExp(`(?<![A-Za-z0-9_-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`).test(c));
++const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && word(id).test(c));
 +
-+module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, whole };
++module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, whole, sheet, order, carried, saysDropped, cells, word };
 diff --git a/skills/hub/scripts/startcheck.cjs b/skills/hub/scripts/startcheck.cjs
 index 079cd7b..761ab6e 100644
 --- a/skills/hub/scripts/startcheck.cjs
