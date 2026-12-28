@@ -179,6 +179,30 @@ test("the stop list at High holds exactly the three stops a revert cannot undo",
   assert.match(report, /each decision you took alone \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Decisions you take alone"\), with its reason: at `high` these include each merge with `--admin`, each merged PR that changed what guards the run or the repo, each merge before a required step or with a line `unknown`, and each finding overruled after it blocked twice/);
 });
 
+// A follow-up lived only in report.md, which nobody opens again: a hub with no later stage ended without a place for it.
+// So the close asks where each goes. The developer decides it at every level, and the hub files only what they named.
+test("the close asks which follow-ups to file as issues, at every level, and files only the ones the developer names", () => {
+  const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
+  const lines = closing.split("\n"), from = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  assert.ok(from > lines.findIndex((l) => l.startsWith("4. Final report per item:")), "the question ends the report, so its step follows the report's");
+  const step = lines.slice(from).join("\n");
+  assert.match(lines[from], /end it with one question \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\): which of them to file as issues in the repo/);
+  assert.ok(step.includes("Ask at every level, `high` too, and file none by yourself"), "no level files an issue alone");
+  assert.ok(step.includes("Without an answer, file nothing: the report keeps them."), "silence is no answer");
+  // A stage that is not the last hands them to the next one, which asks: two questions about one follow-up otherwise.
+  assert.ok(step.includes('Do not ask in a stage hub while another stage of its project is neither closed nor dropped: the next stage\'s `spec.md` puts them to the developer ([staging.md](staging.md), "Starting a stage")'));
+  assert.match(section(read(path.join(refDir, "staging.md")), "Starting a stage"), /Put those follow-ups, and every item of that stage that did not merge, under open questions, for the developer to decide whether this stage takes them/);
+  assert.ok(step.includes("`gh issue create --repo <repo> --title \"<what is wrong>\" --body-file <that file>`"), "the command, with the body in a file");
+  assert.ok(step.includes('in the PR language ([SKILL.md](../SKILL.md), "Language")') && step.includes('as `ghUser` when `state.js` names one ([start.md](start.md), "Another gh account")'));
+  assert.ok(step.includes("add each issue's link to the line of its follow-up in `<hub>/report.md`"), "the record names the issue");
+  // The hub is closed by then: filing changes the report and nothing of its state.
+  assert.ok(step.includes("Nothing else of a closed hub changes: `state.js` stays as step 3 left it."));
+  // Each rule is a bullet of its own, so the step adds no long line.
+  for (const l of lines.slice(from)) assert.ok(l.length < 1500, `a line under 1,500 characters: ${l.slice(0, 40)}`);
+  for (const title of ["Language", "How a question reads"]) assert.ok(read(path.join(skillDir, "SKILL.md")).includes(title === "Language" ? "\n## Language\n" : "**How a question reads.**"), `SKILL.md has "${title}"`);
+  assert.ok(read(path.join(refDir, "start.md")).includes("\n## Another gh account\n"));
+});
+
 // #133 asked the developer ahead about each PR that would change a guard. With the guard change off the stop list,
 // nothing is left to ask ahead, and no trace of it may make a high hub ask.
 test("nothing asks ahead for a guard change, and no stop is named by a number the list no longer has", () => {
@@ -1068,6 +1092,18 @@ test("a message to the developer is about their project, in their words, and the
     else assert.ok(write.split(/(?<=[.?])\s+/).length <= 3, `the right side is longer than three sentences: ${write}`);
   }
 
+  // A pull request has readers who never saw the hub's pages: what the hub writes there holds none of its words (issue #512).
+  const github = section(voice, "On GitHub");
+  assert.match(github, /besides your words above, no "hub", "worker" or "walkthrough", and no item id alone\./);
+  assert.match(github, /Write it in the PR language \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Language"\), name a file by its path in the repo, and name nothing of the hub folder\./);
+  const posted = github.split("\n").filter((l) => l.startsWith('| "'));
+  assert.ok(posted.length >= 3, "voice.md has fewer than three examples of a comment on a pull request");
+  for (const row of posted) {
+    const [not, write] = row.slice(2, -2).split(" | ");
+    assert.match(not, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b/, `the left side shows no word of the hub: ${not}`);
+    assert.doesNotMatch(write, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b|\.cjs|state\.js/i, `the right side holds a word of the hub: ${write}`);
+  }
+
   // One list for every text the developer reads: the pages' rule and the question rule point to it.
   assert.match(read(path.join(refDir, "dashboard.md")), /Never yours \(\[voice\.md\]\(voice\.md\)\): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a script, or a bare commit hash without what it is\./);
   const question = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
@@ -1568,12 +1604,17 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: the worker protocol names the hub's base branch, and filled with main it says what it said`, () => {
     const spec = doc("references/worker-spec.md"), [protocol, task] = spec.split("\n## protocol.md")[1].split("\n## Task part");
     assert.match(protocol, /`<hub base branch>` is `<baseBranch>`\. [^\n]*What differs per item \(its own base, parent SHA, size budget\) goes in the task part, never here\./);
-    for (const said of ["applies cleanly on a database at main's schema.", "the hub retargets it to main after #<n> merges",
+    for (const said of ["applies cleanly on a database at main's schema.", "it is retargeted to main after #<n> merges",
       "When the hub tells you main moved under a PR based on main (behind or conflicting): `git fetch origin && git rebase origin/main`."]) {
       assert.ok(!protocol.includes(said), `main is written into the protocol: ${said}`);
       assert.ok(protocol.replaceAll("<hub base branch>", "main").includes(said), said);
     }
     assert.match(task, /PR base: `<hub base branch \| parent branch>`\. Record origin\/<hub base branch> SHA\./);
+    // A pull request's readers never saw the hub (voice.md, "On GitHub"): the worker's body holds none of its words, and a worker
+    // that opened its body under the old text does not rewrite it.
+    assert.match(protocol, /with a body in <PR language>: what\/why, the walkthrough's `purpose` and `flow` written as Markdown/);
+    assert.match(protocol, /\n {6}PR READERS\. Whoever reads that body never saw this protocol: write no item id in it, and call nothing "hub", "worker" or "walkthrough" as this protocol does \(where the repo itself uses one of those words, it stays\)\. A body already open stays as it is\.\n/);
+    assert.doesNotMatch(protocol, /the hub retargets it/);
   });
 }
 
