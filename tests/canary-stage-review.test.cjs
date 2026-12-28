@@ -814,21 +814,26 @@ test("Stage review says what is counted, and gives the order of a review in seve
   const head = section("Stage review").split("\n### ")[0], order = part("The order");
   assert.match(head, /\*\*Passed through\*\* is every PR item that has started or is done: an item past `todo` in a lane with `countsAsPr: true`, a merged item that `archive\.js` holds, and an item of another lane that has a worker row/);
   assert.match(head, /\*\*Planned\*\* is those and the `todo` items in the lanes with `countsAsPr: true`\. Both are held against `planLimit` in `state\.js`, which is 15 until a record moves it/);
+  assert.match(head, /^A parked item that has a worker row is in both counts already: taking it up again adds nothing to planned, and its start is not held\.$/m);
   assert.match(head, /^- \*\*Planned over the limit: a review is owed\.\*\*/m);
   assert.match(head, /^- \*\*Passed through at the limit: the next start is held\*\*, and no other\. [^\n]*one item too many never stops a hub\.$/m);
   const steps = order.split("\n").filter(l => /^\d\. \*\*/.test(l)).map(l => l.slice(0, l.indexOf("**", 5) + 2));
   assert.match(order, /^When the plan is over its limit already and nothing is to be added, start at step 3\.$/m);
   assert.deepStrictEqual(steps, ["1. **Whose work is it.**", "2. **Inside the limit.**", "3. **Mark the review.**", "4. **A small overrun stays.**", "5. **Otherwise cut.**", "6. **No point has a destination.**", "7. **Decide, record, move**"]);
   assert.match(order, /   - It finishes no criterion of any row: write no criterion yourself, and add nothing\. At every level, ask the developer/);
+  // Work of another row goes there with a record that moves no item, and a question of step 1 is marked before it is asked.
+  assert.match(order, /^     - Work for a stage that has not started goes into that row's PRs with a record \(`verdict: "move"`, `to`, `moved: \[\]`\), by "Moving the items", whatever that row's estimate: [^\n]*Who decides is the row "Move it to the next row" of the table\.$/m);
+  assert.match(order, /^   - Before a question or a record of this step, mark the review as step 3 does, with the question in its `text`: a compaction then keeps it\. Remove the mark when the review ends, with a record or without\.$/m);
   assert.match(order, /^2\. [^\n]*at or under `planLimit` \*\*after\*\* the addition, add the item here and write no record: nothing is cut inside the limit\./m);
-  assert.match(order, /^3\. [^\n]*`\{ id: "STAGE-REVIEW", status: "watching", text: "[^"]+" \}`/m);
-  assert.match(order, /^4\. [^\n]*at or under `planLimit` \+ 5, and this hub has not raised its limit alone before, the work stays here\. The new limit is the old one plus 5, exactly\.$/m);
+  assert.match(order, /^3\. [^\n]*`\{ id: "STAGE-REVIEW", status: "watching", cut: "CUT-<k>", text: "[^"]+" \}`[^\n]*\n   `cut` is the id that this review's record takes \("The record"\), written before that record is\.$/m);
+  assert.match(order, /^4\. [^\n]*at or under `planLimit` \+ 5, and this hub has not raised its limit alone before, the work stays here\.\n   A keep you take alone raises the limit by 5, exactly, and once\. The developer names any number, any number of times\.$/m);
   assert.match(order, /^5\. [^\n]*passes checks 1, 3 and 4 of "Cutting the stages" and leaves this hub at or under its limit\. Look at the points in this order, and take the first that has a destination:$/m);
   const points = order.split("\n").filter(l => /^   \d\. /.test(l)).map(l => /^   (\d\. [^:;.]+)/.exec(l)[1]);
   assert.deepStrictEqual(points, ["1. where one completion criterion of the row is finished", "2. where what the work needs from outside changes", "3. where the part of this stage that a later stage needs is finished, when it needs only a part", "4. where the fewest items move"]);
   assert.match(order, /^6\. [^\n]*Ask the developer, at every level\.[^\n]*\[handover\.md\]\(handover\.md\), "Moving a running hub"/m);
   assert.match(order, /^7\. [^\n]*Then remove `STAGE-REVIEW`\.$/m);
   assert.match(order, /The \*\*tail\*\* is all the work behind the point, the work that is not in `state\.js` yet included/);
+  assert.match(order, /^Give that work ids as items get them, ids that neither `state\.js` nor `archive\.js` holds, and write those into the row\. `moved` names only what leaves `state\.js`: with no such item it is `\[\]`\.$/m);
   assert.match(order, /^- \*\*The next row\.\*\* The next stage in `Order:` has not started \(it has no folder\), and the estimate in its row plus the tail is 12 PRs or fewer\.$/m);
   assert.match(order, /^- \*\*A new stage right behind this one\*\*, otherwise, when the tail is 6 PRs or more\./m);
   assert.match(read("references/handover.md"), /^\*\*Moving a running hub\.\*\*/m);
@@ -839,12 +844,14 @@ test("Stage review says who decides each conclusion, as a table, and how the dev
   assert.deepStrictEqual(table, [
     ["The conclusion", "At `very-low`, `low` and `medium`", "A stage hub at `high`", "A hub that is not part of a project"], ["---", "---", "---", "---"],
     ["Add it here, inside the limit", "you", "you", "you"],
-    ["Keep it here, 5 over the limit", "the developer confirms, and names the number", "you, once in this stage, and the dashboard shows it", "the developer, at every level"],
+    ["Keep it here, 5 over the limit", "the developer confirms, and names any number", "you, once in this stage and by 5 exactly, and the dashboard shows it", "the developer, at every level"],
     ["Move it to the next row", "the developer confirms", "you, and the dashboard shows it", "no next row"],
     ["A new stage behind this one", "the developer confirms", "you, and the dashboard shows it", "the developer, at every level"],
     ["No destination (step 6)", "the developer", "the developer", "the developer"]]);
   assert.match(who, /^- While another stage of this project runs, a move and a new stage are the developer's at `high` too/m);
+  assert.match(who, /^  - One runs when `node <this skill's folder>\/scripts\/findhub\.cjs` on the hub root prints that stage's folder as `open:`\.$/m);
   assert.match(who, /^- A hub that is not part of a project asks at every level, `high` included, because its developer never agreed to staging\.$/m);
+  assert.match(who, /^- Once, and by 5, binds only a keep you take alone: /m);
   assert.match(who, /^- Ask as "Showing the stages" does, with no question tool: the last message of your turn[^\n]*In that turn write the record as `open`, with the choices as its `options`\.$/m);
   const alone = part("What you decided alone");
   assert.match(alone, /^At `high`, the developer learns on the dashboard what a stage hub decided alone\. Send no message for it, and write nothing in `ask`, which the page counts as a to-do\.$/m);
@@ -853,13 +860,20 @@ test("Stage review says who decides each conclusion, as a table, and how the dev
   assert.match(alone, /^3\. One line in `log`\.$/m);
   assert.match(alone, /^4\. That sentence stays first in `summary` until the developer next writes in the chat or answers on the page, or the hub closes\./m);
   assert.match(alone, /^5\. The final report of a stage in which you kept or moved work alone starts with that, and you write it there before `closed: true`\.$/m);
+  assert.match(alone, /^When the work came from the developer's message, your answer to that message says where it went: "send no message" is for what you decided with nobody asking\.$/m);
 });
 
 test("Stage review gives the record, and the move in the order that loses no item: the record, the project file, --moved, the rest", () => {
   const record = part("The record"), move = part("Moving the items");
   assert.match(record, /^`\{ id: "CUT-<k>", status: "open" \| "answered", by: "hub", verdict: "base" \| "keep" \| "move" \| "insert", count: <[^>]+>, limit: <[^>]+>, to: <[^>]+>, moved: \[<[^>]+>\], items: \[<[^>]+>\], text: "<[^>]+>", answer: "<[^>]+>" \}`$/m);
   assert.match(record, /^- An answered record has `items: \[\]`, so that it stays in `state\.js`/m);
-  assert.match(record, /^- `planLimit` changes only in the edit that writes the record with that `limit`\./m);
+  assert.match(record, /^- `planLimit` changes only in the edit that writes the record with that `limit`\.[^\n]*a second raise of your own, or one of your own by another number than 5, and/m);
+  assert.match(record, /count: <planned after the addition>/);
+  assert.match(record, /^- \*\*While it is `open`:\*\* `verdict` is the conclusion you propose, and absent for the question of step 6\. It has no `limit` and no `by`\. `to` and `moved` name what would move, and `items` names the same items, so that no free place wakes you for them\.$/m);
+  assert.match(record, /^- The work to add is not in `state\.js` while the record is open: it is in `text`\. It enters `state\.js` in the edit that writes the record that keeps it here\.$/m);
+  assert.match(record, /^- \*\*With the answer:\*\* `status`, `verdict` and `answer` as they chose, `limit`, and `items: \[\]`\. Empty `to` and `moved` when their conclusion moves nothing\.$/m);
+  assert.match(record, /^- \*\*The choices of a question:\*\* the conclusion you propose first, then the other one: keep it here up to a number, or the cut of step 5\. Step 6 has its three\.$/m);
+  assert.match(record, /^- An answered record does not change: `statecheck\.cjs` refuses another `status`, `verdict`, `limit` or `by` in it\. A new conclusion is a new record\.$/m);
   assert.match(record, /Never set `hold` for a move: `hold` is the developer's, and only their message lifts it\.$/m);
   assert.match(move, /^Only an item that has not started moves: it is `todo` and has no worker row, no branch and no PR\./m);
   const steps = move.split("\n").filter(l => /^\d\. \*\*/.test(l));
@@ -872,11 +886,22 @@ test("Stage review gives the record, and the move in the order that loses no ite
   assert.deepStrictEqual(lines, ["The row", "Criteria", "Needs", "`Order:`", '"Carried forward"']);
   assert.match(move, /   - The row\. [^\n]*its number is the highest number in the table plus one, its Needs is this stage/);
   assert.match(move, /   - Needs\. [^\n]*"stage 2, C11" becomes "stage 6"\. A hub of an older version reads the order from Needs alone\.$/m);
-  assert.match(move, /^- An `answered` `CUT-<k>` names items in `moved` that are still in `state\.js`: the move is half done\. Decide nothing again and ask nothing again\. Go on from step 2, and write into the project file only the lines it lacks\.$/m);
+  assert.match(move, /   - The row\. [^\n]*The work of the tail that is not in `state\.js` goes into that row too, under the ids you gave it\.\n     - Raise the estimate in that row's PRs by what went into it, so that the next review compares the right number\.$/m);
+  assert.match(move, /^   - Criteria\. A criterion that a moved item is needed for moves to that row, also when items that merged here serve it: it is met where its last item merges, and "Carried forward" names those merged items\.$/m);
+  assert.match(move, /^3\. [^\n]*never leave the id out\.\n   With `moved: \[\]` nothing leaves `state\.js`, and this step is done\.$/m);
+  // A review that was cut off goes on by the record its mark names: the three states both scripts print.
+  assert.match(move, /^\*\*After a compaction or a resume\*\*, a `STAGE-REVIEW` that is still there marks a review that was cut off\. Go by the record its `cut` names, as the `plan:` part and `statecheck\.cjs --resume` say:$/m);
+  assert.deepStrictEqual(move.split("\n").filter(l => l.startsWith("- **")).map(l => l.slice(0, l.indexOf(":**") + 3)), ["- **No record has that id:**", "- **The record is `open`:**", "- **The record is `answered`:**"]);
+  assert.match(move, /^- \*\*No record has that id:\*\* start the order again from step 1, with the work its `text` names, and ask again a question its `text` holds\.$/m);
+  assert.match(move, /^- \*\*The record is `answered`:\*\* the conclusion stands\. Decide nothing again and ask nothing again\. Go through steps 2 to 4, and write only what is missing: a line the project file lacks, an item of `moved` that is still in `state\.js`, then step 4\.$/m);
   const back = part("Taking a move back");
-  assert.match(back, /^- \*\*The destination has no folder yet\*\*[^\n]*put the items back into `state\.js` as `todo`, and take their ids out of the row and out of that record's `moved`\./m);
-  assert.match(back, /never delete its row\. [^\n]*a new `CUT-<k>` with `verdict: "keep"`, no `by`/);
-  assert.match(back, /^- \*\*The destination has started\*\*: take nothing back here\. The developer decides it in that stage's hub\.$/m);
+  assert.match(back, /^\*\*The destination has no folder yet\*\*, and the developer says to take the move back\. Their words confirm that the work stays here\. Go in this order:$/m);
+  assert.deepStrictEqual(back.split("\n").filter(l => /^\d\. /.test(l)).map(l => /^\d\. (?:\*\*)?([^:.*]+)/.exec(l)[1]), ["The mark", "`state", "The project file", "Remove the mark"]);
+  assert.match(back, /^1\. \*\*The mark:\*\* `STAGE-REVIEW`, with `cut` the id of the new record and "taking CUT-<k> back" in its `text`\.$/m);
+  assert.match(back, /^2\. [^\n]*the items back as `todo`, without the move's `ext`; their ids out of that record's `moved`; and the new record, with `verdict: "keep"`, no `by`, and as `limit` the number of PRs they name, or planned once the items are back\.$/m);
+  assert.match(back, /^3\. [^\n]*also its number out of `Order:`, each Needs and each criterion written back, and "Dropped: taken back" under its subheading in "Carried forward"\. Never delete its row: `stages` and `<total>` stay, since the row stays\.$/m);
+  assert.match(back, /^After a compaction, a mark with that `text` sends you through these steps again: write only what is missing\.$/m);
+  assert.match(back, /^\*\*The destination has started\*\*: take nothing back here\. The developer decides it in that stage's hub\.$/m);
 });
 
 test("Stage review keeps what A plan that grew held for a hub that is not part of a project, and tells an older hub its limit", () => {
@@ -889,6 +914,7 @@ test("Stage review keeps what A plan that grew held for a hub that is not part o
   assert.match(older, /^A `state\.js` with no `planLimit` was started before this rule\. No start is held in it, and nothing here stops it\.$/m);
   assert.match(older, /On its resume, run `node <this skill's folder>\/scripts\/startcheck\.cjs <hub>`, and give the hub its limit in one edit\./);
   assert.match(older, /`status: "answered"`, `by: "hub"`, `verdict: "base"`[^\n]*With no such part, write `planLimit: 15` and no record\./);
+  assert.match(older, /^That `base` is no raise: the one keep of your own is still yours after it\.$/m);
 });
 
 test("the project file has an order of its own and numbers that never change, and a stage closes by its criteria", () => {
@@ -903,6 +929,7 @@ test("the project file has an order of its own and numbers that never change, an
   assert.match(cut, /a stage that turns out over its limit is handled as "Stage review" says\.$/m);
   assert.match(section("Showing the stages"), /^  - For an estimate over 15, step 5 writes that decision as the `CUT-1` of "Stage review", "The record", and the estimate as `planLimit`\.$/m);
   assert.match(close, /^A stage closes when every completion criterion of its row has a verdict, not when no item is left\. A verdict is one of three: met · moved to stage <n>, whose row now lists it · left out in the developer's words\./m);
+  assert.match(close, /^Dropping a stage also takes its number out of `Order:`, in the edit that writes "Dropped:"\.$/m);
 });
 
 test("every place that changes a running plan sends the hub to Stage review, with the sentence the rule gives", () => {
@@ -912,6 +939,12 @@ test("every place that changes a running plan sends the hub to Stage review, wit
   const resume = skill.slice(skill.findIndex(l => l.includes("**Resume** an existing hub:"))).filter(l => l.startsWith("   - "));
   assert.ok(resume.includes('   - No `planLimit`: write it by staging.md, "Stage review".'), "the Resume step gives an older hub its limit");
   assert.ok(resume[resume.length - 1].startsWith("   - Start the sync"), "before anything starts");
+  // At high the developer also hears of a stage review that is theirs to decide: the level table and the checkpoint rule say so,
+  // each before the words Stable's own test counts twice, so that a promotion leaves that count as it is.
+  const HEARS = "a stage review that is theirs, a stop-list hit, a blocked item, and the end";
+  assert.ok(skill.find(l => l.startsWith("| When the developer hears from you |")).endsWith(`| ${HEARS} |`));
+  assert.ok(skill.find(l => l.startsWith("- Message the developer only at a **checkpoint**")).includes(`At \`high\`, only ${HEARS}. `));
+  assert.strictEqual(read("SKILL.md").split("a stop-list hit, a blocked item, and the end").length, 3);
   const checking = skill.find(l => l.startsWith("**Checking `state.js`.**"));
   assert.ok(checking.includes('`--gone <id>` is only for an item the developer cut. `--moved <id>` is only for a move by staging.md, "Stage review".'), checking);
   // The one promise that a change of plan is said "in your next message" is gone: at high that message can be the final report.

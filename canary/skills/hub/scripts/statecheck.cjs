@@ -153,7 +153,7 @@ function each(list, name, fn) {
 
 // Each item of the saved copy G that is in neither state.js (`ids`) nor archive.js, and that --gone does not name:
 // refused past todo, a warning in todo. One that a CUT-<k> of `cuts` names in `moved` is refused in todo too: it leaves
-// with --moved, whose ids are checked apart (`moved`).
+// with --moved, whose ids are checked apart (`moved`), or with --gone when the developer cut it.
 function left(dir, G, ids, gone, moved, cuts) {
   let lost;
   try { lost = G.lanes.flatMap(lane => lane.items).filter(item => !ids.has(item.id) && !gone.has(item.id) && !moved.has(item.id)); } catch { return; }

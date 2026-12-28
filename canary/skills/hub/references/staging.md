@@ -109,6 +109,8 @@ Read this before you add an item to a plan that runs: by a split, a missing step
 
 A hub counts two numbers, and `scripts/stageplan.cjs` counts them for both checks. **Passed through** is every PR item that has started or is done: an item past `todo` in a lane with `countsAsPr: true`, a merged item that `archive.js` holds, and an item of another lane that has a worker row, such as a parked one. **Planned** is those and the `todo` items in the lanes with `countsAsPr: true`. Both are held against `planLimit` in `state.js`, which is 15 until a record moves it ("The record").
 
+A parked item that has a worker row is in both counts already: taking it up again adds nothing to planned, and its start is not held.
+
 - **Planned over the limit: a review is owed.** The `places:` line says so after every event, and `statecheck.cjs` warns once.
 - **Passed through at the limit: the next start is held**, and no other. `startcheck.cjs` holds it. Every start under the limit goes on while you review and while the developer's answer is open: one item too many never stops a hub.
 
@@ -118,11 +120,15 @@ When the plan is over its limit already and nothing is to be added, start at ste
 
 1. **Whose work is it.** Does the work to add finish a completion criterion of this stage's row? A hub that is not part of a project reads the C lines of its `spec.md` for this.
    - It does: step 2.
-   - It finishes a criterion of another row: it is that stage's work while that stage has not started. It goes into that row as a move does ("Who decides"), and you add nothing here. When that stage is closed, running or dropped, ask the developer.
+   - It finishes a criterion of another row: it is that stage's work while that stage has not started, and you add nothing here. When that stage is closed, running or dropped, ask the developer.
+     - Work for a stage that has not started goes into that row's PRs with a record (`verdict: "move"`, `to`, `moved: []`), by "Moving the items", whatever that row's estimate: that stage plans its PRs when it starts, and holds them against its own limit. Who decides is the row "Move it to the next row" of the table.
    - It finishes no criterion of any row: write no criterion yourself, and add nothing. At every level, ask the developer what would show that it is done and which stage takes it. Write their answer as a C line, and go on from step 2 in that stage.
+   - Before a question or a record of this step, mark the review as step 3 does, with the question in its `text`: a compaction then keeps it. Remove the mark when the review ends, with a record or without.
 2. **Inside the limit.** When planned is at or under `planLimit` **after** the addition, add the item here and write no record: nothing is cut inside the limit. Say what changed the plan in `summary` and in a `log` line, so that the developer reads it on the dashboard and not first in the final report.
-3. **Mark the review.** Otherwise add `{ id: "STAGE-REVIEW", status: "watching", text: "<what you review, and the work to add>" }` to `decisions`, before anything else: it is what a compaction in the middle leaves.
-4. **A small overrun stays.** When planned after the addition is at or under `planLimit` + 5, and this hub has not raised its limit alone before, the work stays here. The new limit is the old one plus 5, exactly.
+3. **Mark the review.** Otherwise add `{ id: "STAGE-REVIEW", status: "watching", cut: "CUT-<k>", text: "<what you review, and the work to add>" }` to `decisions`, before anything else: it is what a compaction in the middle leaves.
+   `cut` is the id that this review's record takes ("The record"), written before that record is.
+4. **A small overrun stays.** When planned after the addition is at or under `planLimit` + 5, and this hub has not raised its limit alone before, the work stays here.
+   A keep you take alone raises the limit by 5, exactly, and once. The developer names any number, any number of times.
 5. **Otherwise cut.** Go along the dependency order of the items that have not started. A point there counts when it passes checks 1, 3 and 4 of "Cutting the stages" and leaves this hub at or under its limit. Look at the points in this order, and take the first that has a destination:
    1. where one completion criterion of the row is finished;
    2. where what the work needs from outside changes: a deploy wait, the developer on site or with a device, another person's answer or approval;
@@ -132,6 +138,8 @@ When the plan is over its limit already and nothing is to be added, start at ste
 7. **Decide, record, move**, by the parts below. Then remove `STAGE-REVIEW`.
 
 The **tail** is all the work behind the point, the work that is not in `state.js` yet included, such as the items of a split you have not written. That work never enters `state.js`: it goes into the destination's row only.
+
+Give that work ids as items get them, ids that neither `state.js` nor `archive.js` holds, and write those into the row. `moved` names only what leaves `state.js`: with no such item it is `[]`.
 
 A destination is one of two:
 
@@ -145,25 +153,31 @@ A destination is one of two:
 | The conclusion | At `very-low`, `low` and `medium` | A stage hub at `high` | A hub that is not part of a project |
 |---|---|---|---|
 | Add it here, inside the limit | you | you | you |
-| Keep it here, 5 over the limit | the developer confirms, and names the number | you, once in this stage, and the dashboard shows it | the developer, at every level |
+| Keep it here, 5 over the limit | the developer confirms, and names any number | you, once in this stage and by 5 exactly, and the dashboard shows it | the developer, at every level |
 | Move it to the next row | the developer confirms | you, and the dashboard shows it | no next row |
 | A new stage behind this one | the developer confirms | you, and the dashboard shows it | the developer, at every level |
 | No destination (step 6) | the developer | the developer | the developer |
 
 - While another stage of this project runs, a move and a new stage are the developer's at `high` too: both change the project file, and two hubs would write it.
+  - One runs when `node <this skill's folder>/scripts/findhub.cjs` on the hub root prints that stage's folder as `open:`.
 - A hub that is not part of a project asks at every level, `high` included, because its developer never agreed to staging.
-- Once, and by 5: six PRs are the smallest stage, so work that ran six over is a stage nobody cut.
+- Once, and by 5, binds only a keep you take alone: six PRs are the smallest stage, so work that ran six over is a stage nobody cut.
 - Ask as "Showing the stages" does, with no question tool: the last message of your turn, with the waiting line, the numbers you compared, the point and why it is there, each item that would move by id and title, and the choices as a numbered list. In that turn write the record as `open`, with the choices as its `options`.
 
 ### The record
 
 Every conclusion but "add it here" is one decision in `state.js`. Its id is `CUT-<k>`, with `k` one above the highest that `state.js` and `archive.js` hold:
 
-`{ id: "CUT-<k>", status: "open" | "answered", by: "hub", verdict: "base" | "keep" | "move" | "insert", count: <planned at the review>, limit: <planLimit after this record>, to: <the stage's number>, moved: [<the ids that leave state.js>], items: [<while it is open: the items not started that wait for the answer>], text: "<the question while it is open; the numbers you compared, and why the cut is at this point>", answer: "<the conclusion>" }`
+`{ id: "CUT-<k>", status: "open" | "answered", by: "hub", verdict: "base" | "keep" | "move" | "insert", count: <planned after the addition>, limit: <planLimit after this record>, to: <the stage's number>, moved: [<the ids that leave state.js>], items: [<while it is open: the items not started that wait for the answer>], text: "<the question while it is open; the numbers you compared, and why the cut is at this point>", answer: "<the conclusion>" }`
 
 - `by: "hub"` only when you decided alone. `to` and `moved` only for `move` and `insert`.
+- **While it is `open`:** `verdict` is the conclusion you propose, and absent for the question of step 6. It has no `limit` and no `by`. `to` and `moved` name what would move, and `items` names the same items, so that no free place wakes you for them.
+- The work to add is not in `state.js` while the record is open: it is in `text`. It enters `state.js` in the edit that writes the record that keeps it here.
+- **With the answer:** `status`, `verdict` and `answer` as they chose, `limit`, and `items: []`. Empty `to` and `moved` when their conclusion moves nothing.
+- **The choices of a question:** the conclusion you propose first, then the other one: keep it here up to a number, or the cut of step 5. Step 6 has its three.
+- An answered record does not change: `statecheck.cjs` refuses another `status`, `verdict`, `limit` or `by` in it. A new conclusion is a new record.
 - An answered record has `items: []`, so that it stays in `state.js`: `archive.cjs` moves an answered decision once its items are merged. The checks read both files.
-- `planLimit` changes only in the edit that writes the record with that `limit`. `keep` raises it. `move` and `insert` leave it as it is. `statecheck.cjs` refuses a limit without its record, a second raise of your own, a raise by another number than 5, and a `keep`, a `move` or an `insert` of your own in a hub that is not part of a project.
+- `planLimit` changes only in the edit that writes the record with that `limit`. `keep` raises it. `move` and `insert` leave it as it is. `statecheck.cjs` refuses a limit without its record, a second raise of your own, or one of your own by another number than 5, and a `keep`, a `move` or an `insert` of your own in a hub that is not part of a project.
 - `base` writes down where a limit starts. There are two: the developer's "one hub is enough" for an estimate over 15, with no `by` and the estimate as `limit`, and the first limit of a hub from an older version ("A hub from an older version").
 - Give each item that moves an `ext` that says so ("Moves to stage 6"). Never set `hold` for a move: `hold` is the developer's, and only their message lifts it.
 
@@ -177,30 +191,42 @@ At `high`, the developer learns on the dashboard what a stage hub decided alone.
 4. That sentence stays first in `summary` until the developer next writes in the chat or answers on the page, or the hub closes. The page does not know what they read, so this is yours to keep.
 5. The final report of a stage in which you kept or moved work alone starts with that, and you write it there before `closed: true`.
 
+When the work came from the developer's message, your answer to that message says where it went: "send no message" is for what you decided with nobody asking.
+
 ### Moving the items
 
 Only an item that has not started moves: it is `todo` and has no worker row, no branch and no PR. An item that has started stays, or is parked and carried forward ([cleanup.md](cleanup.md), "Parking or dropping an item"). Go in this order, so that a cut in the middle loses no item and starts none twice:
 
 1. **`state.js`, in one edit:** the record with `verdict`, `to` and `moved`, and the `ext` of each item that moves. From this edit on, `startcheck.cjs` holds those items.
 2. **The project file**, one row or one line in each edit:
-   - The row. For a move, add each item's id and title to the PRs of the row `to`. For a new stage, add a row: its number is the highest number in the table plus one, its Needs is this stage, and its hub folder has the name "The project file" gives. The work of the tail that is not in `state.js` goes into that row too.
-   - Criteria. A criterion that only moved items finish moves to that row.
+   - The row. For a move, add each item's id and title to the PRs of the row `to`. For a new stage, add a row: its number is the highest number in the table plus one, its Needs is this stage, and its hub folder has the name "The project file" gives. The work of the tail that is not in `state.js` goes into that row too, under the ids you gave it.
+     - Raise the estimate in that row's PRs by what went into it, so that the next review compares the right number.
+   - Criteria. A criterion that a moved item is needed for moves to that row, also when items that merged here serve it: it is met where its last item merges, and "Carried forward" names those merged items.
    - Needs. Each row that names this stage because it comes right after it, or that names a criterion that moved, now names the new stage: "stage 2, C11" becomes "stage 6". A hub of an older version reads the order from Needs alone.
    - `Order:`. The new stage's number goes right behind this stage's. A file that has no such line gets it now, with every stage that is not dropped.
    - "Carried forward", under this stage's subheading: the numbers and the reason of the review, each Needs you rewrote, and for each moved item its title, the spec lines it implements, its open decisions, and the path of any handoff patch that names it.
 3. **Remove the items from `state.js`**, and run `node <this skill's folder>/scripts/statecheck.cjs <hub> --moved <id>[,<id>...]` with their ids. It passes only when each item had not started and stands in the row of another stage that is in `Order:` and has no folder. On a `problem:`, fix what it names; never leave the id out.
+   With `moved: []` nothing leaves `state.js`, and this step is done.
 4. **The rest.** For a new stage, set `stages` in `state.js` and `<total>` in the first line of `spec.md` to the new total; this stage's own number stays in both. Write `summary` and `log` ("What you decided alone"), and remove `STAGE-REVIEW`.
 
-**After a compaction or a resume**, a `STAGE-REVIEW` that is still there marks a review that was cut off:
+**After a compaction or a resume**, a `STAGE-REVIEW` that is still there marks a review that was cut off. Go by the record its `cut` names, as the `plan:` part and `statecheck.cjs --resume` say:
 
-- An `answered` `CUT-<k>` names items in `moved` that are still in `state.js`: the move is half done. Decide nothing again and ask nothing again. Go on from step 2, and write into the project file only the lines it lacks.
-- A `CUT-<k>` is `open`: the question waits for the developer. Show it again.
-- Neither: start the order again from step 1, with the work its `text` names.
+- **No record has that id:** start the order again from step 1, with the work its `text` names, and ask again a question its `text` holds.
+- **The record is `open`:** the question waits for the developer. Show it again.
+- **The record is `answered`:** the conclusion stands. Decide nothing again and ask nothing again. Go through steps 2 to 4, and write only what is missing: a line the project file lacks, an item of `moved` that is still in `state.js`, then step 4.
 
 ### Taking a move back
 
-- **The destination has no folder yet**, and the developer says to take the move back: put the items back into `state.js` as `todo`, and take their ids out of the row and out of that record's `moved`. For a new stage, also take its number out of `Order:`, write each Needs back, and write "Dropped: taken back" under its subheading in "Carried forward"; never delete its row. Their words confirm that the work stays here, so write a new `CUT-<k>` with `verdict: "keep"`, no `by`, and as `limit` the number of PRs they name, or planned as it is now when they name none.
-- **The destination has started**: take nothing back here. The developer decides it in that stage's hub.
+**The destination has no folder yet**, and the developer says to take the move back. Their words confirm that the work stays here. Go in this order:
+
+1. **The mark:** `STAGE-REVIEW`, with `cut` the id of the new record and "taking CUT-<k> back" in its `text`.
+2. **`state.js`, in one edit:** the items back as `todo`, without the move's `ext`; their ids out of that record's `moved`; and the new record, with `verdict: "keep"`, no `by`, and as `limit` the number of PRs they name, or planned once the items are back.
+3. **The project file:** the ids out of the row. For a new stage, also its number out of `Order:`, each Needs and each criterion written back, and "Dropped: taken back" under its subheading in "Carried forward". Never delete its row: `stages` and `<total>` stay, since the row stays.
+4. Remove the mark.
+
+After a compaction, a mark with that `text` sends you through these steps again: write only what is missing.
+
+**The destination has started**: take nothing back here. The developer decides it in that stage's hub.
 
 ### A hub that is not part of a project
 
@@ -216,6 +242,8 @@ On its resume, run `node <this skill's folder>/scripts/startcheck.cjs <hub>`, an
 
 From that edit on, this section holds for it as for every hub, and what it has in work is inside its limit.
 
+That `base` is no raise: the one keep of your own is still yours after it.
+
 ## Closing a stage
 
 Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step 3), update the project file's "Carried forward", checking it against the amendments in `spec.md` and the answered decisions in `state.js`, `archive.js`, and `log.md`. It names every item of this stage that did not merge (parked, dropped), every criterion of its row that is not met, and the follow-ups the final report will list. With the final report (step 4), if every stage is now closed or dropped, set `Status: closed`; otherwise end the report with the stages that can start now (when none can, say what each remaining stage waits for) and: "open a new session and run this skill". Never start the next stage yourself, at any autonomy level: a new session starts with an empty context, and the developer must confirm the deploys the stage waits for before the items that need them start. Never open its session yourself either (no `start_session`, no Orca worker or terminal for it), also when the developer asks in this session: tell them to open one.
@@ -223,3 +251,5 @@ Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step
 A stage closes when every completion criterion of its row has a verdict, not when no item is left. A verdict is one of three: met · moved to stage <n>, whose row now lists it · left out in the developer's words. Write each under this stage's subheading in "Carried forward" before `closed: true`, and ask the developer about a criterion that has none.
 
 When the developer drops a stage, first write "Dropped: <reason>" under its subheading in "Carried forward", then close its hub early as [cleanup.md](cleanup.md) says if it has one. A stage that needs a dropped stage cannot start until the developer changes the table. When they drop the project, set `Status: dropped`; a dropped project starts no stage.
+
+Dropping a stage also takes its number out of `Order:`, in the edit that writes "Dropped:".
