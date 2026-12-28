@@ -76,8 +76,12 @@ async function main() {
   return `update: Vera ${top.join(".")} is out; this hub runs ${mine.join(".")}. Update with: ${commands()}\n`;
 }
 
-process.stdout.on("error", () => process.exit(0)); // a reader that went away
-main().catch(() => "").then(text => {
-  if (text) process.stdout.write(text, () => process.exit(0));
-  else process.exit(0);
-});
+// doctor.cjs requires this file for the lookup and the commands: only a run of the file itself prints.
+if (require.main === module) {
+  process.stdout.on("error", () => process.exit(0)); // a reader that went away
+  main().catch(() => "").then(text => {
+    if (text) process.stdout.write(text, () => process.exit(0));
+    else process.exit(0);
+  });
+}
+module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT };
