@@ -5,6 +5,7 @@
 // Two parts may be left out. The Canary part, when every Canary file the pull request changes is the root file it also
 // changes, byte for byte: the Stable part stands for it. A release's run, when its part names every pull request merged
 // since the last release of its channel as one that ran before its merge ("Each ran: #12, #15").
+// A release may name a run on a commit that holds its head's files but for the version: the release changes no other line.
 // The check compares commits; a reader still checks what the hub did (tests/AGENTS.md).
 //
 // It only reads commits with git. Its inputs: BASE_SHA (the base branch's tip, the first parent of GitHub's test
@@ -20,6 +21,12 @@ const STABLE = { heading: "Sandbox run", root: "", paths: ["skills", "hooks"] };
 const CANARY = { heading: "Canary sandbox run", root: "canary/", paths: ["canary/skills", "canary/hooks", "canary/.claude-plugin/plugin.json"] };
 const icase = (paths) => paths.map((path) => `:(icase)${path}`);
 const watched = (channel) => icase(channel.paths);
+// Where a copy holds its own version, by the file's path under the channel's root: the whole of VERSION and one line of
+// the sync; in the preview also one line of its manifest and the version the packager writes into its three pages.
+const NUMBER = "\\d+\\.\\d+\\.\\d+";
+STABLE.versions = { "skills/hub/version": new RegExp(`^${NUMBER}(?=\\n?$)`), "skills/hub/templates/sync.cjs": new RegExp(`^const OWN_VERSION = "${NUMBER}";$`, "m") };
+CANARY.versions = { ...STABLE.versions, ".claude-plugin/plugin.json": new RegExp(`^  "version": "${NUMBER}",?$`, "m"),
+  ...Object.fromEntries(["dashboard", "walkthrough", "doc"].map((page) => [`skills/hub/templates/${page}.html`, new RegExp(`<span>PREVIEW ${NUMBER}</span>`)])) };
 // The files of each channel whose change always runs before the merge. It is a floor: the five points in AGENTS.md,
 // "Check", are the whole rule, and the reviewer reads the rest.
 const RISKY = ["hooks",
@@ -54,6 +61,16 @@ const sameWatched = (a, b, channel) => {
   try { git(["diff", "--quiet", "--no-ext-diff", "--no-textconv", a, b, "--", ...watched(channel)]); return true; }
   catch (e) { if (e.status === 1) return false; throw e; }
 };
+// True when the two commits hold the same files under the watched folders but for the version each copy names: every
+// file that differs is one that holds the version, as the same kind of file on both sides, and is the same text once
+// that place is taken out. Read byte by byte, so no two files read alike that are not.
+const sameButVersion = (a, b, channel) => changedFiles(a, b, watched(channel)).every((file) => {
+  const place = channel.versions[file.toLowerCase().slice(channel.root.length)];
+  const kind = (commit) => git(["ls-tree", commit, "--", file]).split(/\s/).slice(0, 2).join(" ");
+  if (!place || !/^100\d{3} blob$/.test(kind(a)) || kind(a) !== kind(b)) return false;
+  const text = (commit) => execFileSync("git", ["show", `${commit}:${file}`], { encoding: "latin1", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }).replace(place, "");
+  return text(a) === text(b);
+});
 
 // The tree the change from..to gives when it is laid onto the commit "onto", with the merge git's own rebase uses, or ""
 // when it conflicts there in a file of the channel.
@@ -309,16 +326,17 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   for (const sha of full) {
     if (!fetched(sha)) { notes.push(`${sha}: not found. Push the commit the hub ran before you name it.`); continue; }
     // A release runs as it will merge: the named commit must hold the head's files under the watched folders, not
-    // only the same version change on an older base.
-    let why, without;
+    // only the same version change on an older base. The version alone may differ: the run of the last pull request
+    // before the release ran every other line.
+    let why, without, version;
     try {
-      ({ why, without } = release
-        ? { why: sameWatched(sha, HEAD_SHA, channel) ? "" : "a release names a run of the files its head holds in this channel, and these differ." }
+      ({ why, without, version } = release
+        ? { why: sameButVersion(sha, HEAD_SHA, channel) ? "" : "a release names a run of the files its head holds in this channel, and these differ in more than the version.", version: !sameWatched(sha, HEAD_SHA, channel) }
         : replays(BASE_SHA, sha, HEAD_SHA, channel));
     } catch (e) { notes.push(`${sha}: git could not compare it: ${e.message.split("\n")[0]}`); continue; }
     if (!why) {
       const parents = without ? `, once its commits up to ${without} are taken off, which the base branch already holds` : "";
-      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same changes there${parents}: passed.`);
+      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same ${version ? "files there but for the version" : `changes there${parents}`}: passed.`);
       return 0;
     }
     notes.push(`${sha}: ${why} A change made after the run needs a new run: run the hub again on the current head and name that commit.`);
