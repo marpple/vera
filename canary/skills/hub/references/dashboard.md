@@ -131,6 +131,7 @@ A question of theirs is no answer: the to-do stays open while you reply.
 - **`pendingRebase` is set, with no `reply` and no `askId`, on an item that is `active`, `pr`, or `ready`**: a hold or an ask kept it, or the item was `blocked`, and the command has not gone out. Send it now ([merging.md](merging.md), "A held rebase"), unless the log says that its worker is correcting what a `FIX-DOC`, an `UNCOMMIT:`, or a `CODE-CHANGES` named. A `blocked` item keeps it until it is unblocked.
 - **`askId` is set, with no `reply`**, and nothing of the item waits for the developer (no `waiting`, no open decision that names it, not in `walk`): an answer may be missing. Read the ask and your last log lines about the item, and answer it as they say.
 - **The merge command may have run**: a `ready` item with `mergeApproved`, at `high` any `ready` item on `<baseBranch>`, and any item not yet `merged` whose `ext` says that it waits, or may wait, in GitHub's queue. Before any merge command, go on by "What GitHub says of a merge" below.
+- **A decision changed a line of the spec for an item, held or not, and no log line after it says that its worker heard it**: read [spec-change.md](spec-change.md), step 4, again and go on by the row the item is in.
 - **An item in the on-hold lane whose worker row is not `done`**: parking or dropping it was cut off. Go on with the steps of [cleanup.md](cleanup.md), "Parking or dropping an item".
 
 ## What GitHub says of a merge
