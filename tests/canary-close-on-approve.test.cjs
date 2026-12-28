@@ -8,7 +8,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { unchannel } = require("./helpers.cjs");
+const { unchannel, asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const PAGE = fs.readFileSync(path.join(ROOT, "canary/skills/hub/templates/walkthrough.html"), "utf8");
@@ -30,7 +30,7 @@ async function open({ lang = "en", refuse = 0, wait = null } = {}) {
   };
   const part = () => { const p = { textContent: null, hidden: false, value: "", attrs: {}, classes: [], classList: { add: c => p.classes.push(c) }, setAttribute: (k, v) => { p.attrs[k] = v; }, focus: () => { focused = p; }, reportValidity() {} }; return p; };
   const box = () => { let html = "", parts = {}; const b = { open: false, className: "", classList: { add() {}, remove() {} }, append() {}, after() {}, contains: () => false, querySelectorAll: () => [],
-    querySelector: q => has(html, q) ? parts[q] ||= part() : null, showModal() { b.open = true; }, close() { b.open = false; } };
+    querySelector: q => has(html, q) ? parts[q] ||= part() : null, showModal() { b.open = true; }, show() { b.open = true; }, close() { b.open = false; } };
     Object.defineProperty(b, "innerHTML", { get: () => html, set: v => { html = v; parts = {}; } }); return b; };
   const app = box(), dock = box(), composer = box();
   app.querySelector = () => null;
@@ -57,10 +57,15 @@ async function open({ lang = "en", refuse = 0, wait = null } = {}) {
   await settle();
   const fire = (type, e) => { for (const fn of on[type] || []) fn({ type, preventDefault() {}, ...e }); };
   const find = q => composer.querySelector(q);
-  return { composer, sent, find, closed: () => closed, focused: () => focused, counting: () => timers.length,
+  return { composer, dock, sent, find, closed: () => closed, focused: () => focused, counting: () => timers.length,
     // The clock goes on by ms, and what falls due on the way runs in its order.
     pass: async ms => { for (const end = now + ms; ;) { const due = timers.filter(t => t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!due) { now = end; break; } timers.splice(timers.indexOf(due), 1); now = due.at; due.fn(); await settle(); } },
     press: async key => { fire("keydown", { key, isComposing: false }); await settle(); },
+    // A click on something that is no button, in the sheet or on the page behind it.
+    click: async inSheet => { composer.contains = () => inSheet; fire("click", { target: { closest: () => null } }); await settle(); },
+    // The wheel turned or a finger moved there, and a click on a link to the section the address already names.
+    move: async (type, inSheet) => { composer.contains = () => inSheet; fire(type, { target: {} }); await settle(); },
+    again: async () => { composer.contains = () => false; fire("click", { target: { closest: q => q.startsWith("a[") ? { getAttribute: () => "" } : null } }); await settle(); },
     // A click on one of the dock's buttons, and the form it opens sent.
     send: async (action, text) => {
       fire("click", { target: { closest: q => q === "button" ? { dataset: { review: action }, closest: () => null } : null } });
@@ -112,6 +117,49 @@ for (const [name, leave] of [["Keep it open", page => page.find("[data-stay]").o
     assert.strictEqual(page.counting(), 0, "nothing still waits to close it");
     assert.deepStrictEqual(page.sent, ["proceed"], "the page told the hub nothing more");
   });
+
+// The preview counts in a sheet that leaves the page in reach (walk-focus): who goes on reading there keeps the tab.
+test("a click on the page behind the count keeps the tab, and one in the sheet does not stop it", async () => {
+  const page = await open();
+  await page.send("proceed");
+  await page.pass(1500);
+  await page.click(true);
+  assert.strictEqual(page.composer.open, true, "the count goes on");
+  await page.click(false);
+  assert.strictEqual(page.composer.open, false, "the count is gone");
+  await page.pass(10000);
+  assert.deepStrictEqual([page.closed(), page.counting(), page.sent], [0, 0, ["proceed"]], "the tab stays, and the page told the hub nothing more");
+});
+
+for (const [name, use] of [["the wheel", page => page.move("wheel", false)], ["a finger", page => page.move("touchmove", false)], ["a link to the section the address names", page => page.again()]])
+  test(`${name} on the page behind the count keeps the tab as a click does`, async () => {
+    const page = await open();
+    await page.send("proceed");
+    await page.pass(1500);
+    await page.move("wheel", true);
+    await page.move("touchmove", true);
+    assert.strictEqual(page.composer.open, true, "in the sheet they stop nothing");
+    await use(page);
+    assert.strictEqual(page.composer.open, false, "the count is gone");
+    await page.pass(10000);
+    assert.deepStrictEqual([page.closed(), page.counting()], [0, 0]);
+  });
+
+// The sheet of the preview is not modal, and Escape leaves the page in use while the answer is on its way.
+test("a form closed while its approval was on its way says on the bar that it failed", async () => {
+  let answer;
+  const page = await open({ refuse: 409, wait: new Promise(r => { answer = r; }) });
+  const going = page.send("proceed");
+  await settle();
+  page.composer.close();
+  answer();
+  await going;
+  assert.strictEqual(page.dock.querySelector("[role=status]").textContent, "Not completed. Check the connection and latest review round.");
+  const shown = await open({ refuse: 409 });
+  await shown.send("proceed");
+  assert.strictEqual(shown.find("[role=alert]").textContent, "Not completed. Check the connection and latest review round.");
+  assert.strictEqual(shown.dock.querySelector("[role=status]").textContent, null, "an open form says it in its own line alone: nothing was written on the bar");
+});
 
 test("Close now closes the tab at once, and no second time", async () => {
   const page = await open();
@@ -185,5 +233,5 @@ test("the line runs out only for who did not ask for less motion, in the time of
 test("Stable's page closes its tab the same way", () => {
   const stable = fs.readFileSync(path.join(ROOT, "skills/hub/templates/walkthrough.html"), "utf8");
   for (const has of [/window\.close\(\)/, /function bye\(/, /\nconst BYE = 3;\n/]) assert.match(stable, has);
-  assert.ok(unchannel(PAGE) === unchannel(stable), "the two pages differ by the channel's strip alone");
+  assert.ok(unchannel(PAGE) === unchannel(asPreview("templates/walkthrough.html")), "the two pages differ by the channel's strip and the preview's experiments alone");
 });

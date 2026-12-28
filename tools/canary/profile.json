@@ -1,4 +1,4 @@
 {
-  "version": "0.1.18",
-  "features": ["doc-page"]
+  "version": "0.1.20",
+  "features": ["doc-page", "walk-focus", "flow-summary", "hub-plan", "stage-review", "todo-tight", "todo-bulk", "card-talk"]
 }

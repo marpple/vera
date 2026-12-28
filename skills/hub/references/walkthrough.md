@@ -8,7 +8,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 After its checks pass (protocol rule 5) the worker commits locally, does not push, writes `<hub>/walkthroughs/<item-id>-w<n>.js` in the shape below, runs `node <hub>/walkcheck.cjs` on it until it prints `ok`, sends `ask` "ready for review", and waits for the reply (protocol rule 8). Its worktree holds exactly the commits that will be pushed.
 
-The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same design rules as the dashboard ([dashboard.md](dashboard.md), "Design rules the pages hold"), and whose sentences you and the worker write by that file's "Sentences": a header line, the outcome as the title, what the developer should do now, the PR's numbers, then six sections on one page, read by scrolling (the page's labels: Look first → Promises and proof → Flow → The code, explained → Review and risks → Q&A; the `ko` table in `templates/walkthrough.html` has the Korean ones). Section 1 gathers what is open: findings that are not `non-blocking` (those it counts in one line, as kept for later), what is not verified, promises without a test. Section 2 shows each spec line by its `title` with the tests that prove it, section 3 draws the `flow` as a path through the parts of the `map`, section 4 is the `guide`, chapter by chapter over the real lines and their diff (from `<item-id>-w<n>.diff.js`, which walkcheck writes), with every file's whole diff below it, and section 5 shows the independent review and the risks. A click on a flow step opens the chapter that explains its lines, and a code in the text shows the name that `terms` gives it. The page re-reads its files every 5 s, so what you add appears while the developer reads. Never hand-write HTML for a walkthrough: write the data, and the page stays the same for every item and round.
+The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same design rules as the dashboard ([dashboard.md](dashboard.md), "Design rules the pages hold"), and whose sentences you and the worker write by that file's "Sentences": a header line, the outcome as the title, what the developer should do now, the PR's numbers, then six sections on one page, read by scrolling (the page's labels: Look first → Promises and proof → Flow → The code, explained → Review and risks → Q&A; the `ko` table in `templates/walkthrough.html` has the Korean ones). Section 1 gathers what is open: findings that still block (the `non-blocking` ones it counts in one line, as kept for later), what is not verified, promises without a test. Section 2 shows each spec line by its `title` with the tests that prove it, section 3 draws the `flow` as a path through the parts of the `map`, section 4 is the `guide`, chapter by chapter over the real lines and their diff (from `<item-id>-w<n>.diff.js`, which walkcheck writes), with every file's whole diff below it, and section 5 shows the independent review and the risks. A click on a flow step opens the chapter that explains its lines, and a code in the text shows the name that `terms` gives it. The page re-reads its files every 5 s, so what you add appears while the developer reads. Never hand-write HTML for a walkthrough: write the data, and the page stays the same for every item and round.
 
 ```js
 /* <hub>/walkthroughs/<item-id>-w<n>.js. The page runs this file as a script, so it must be plain data: exactly
@@ -18,10 +18,20 @@ The file is data for `<hub>/walkthrough.html`, a fixed page that holds the same 
      const w = { item: "...", ... };
      require("fs").writeFileSync("<file>", "window.HUB_WALK = " + JSON.stringify(w, null, 1) + ";\n");
      WALK
-   Every text is a plain sentence in <the developer's language> a colleague would say, at most 2 lines; labels at most 10 words; no clever
-   phrases. Every file:line and code matches the committed head: walkcheck.cjs compares them line by line. */
+   Every text is in <the developer's language>, in plain words a colleague would say, with no clever phrases. A label, a name or a
+   role is a few words; every other text is a whole sentence, and all sentences are in one register: the polite written form where the
+   language has one (in Korean the formal polite style, whose sentences end in "-mnida"), never mixed with the plain form or with
+   clipped note endings. A thing keeps one word throughout, the everyday one developers say for it. title, purpose.why and
+   purpose.after are read first, by someone who has not read the code: no name from the code there. Every sentence stands by itself:
+   none points at another step or sentence ("that check", "the above").
+   walkcheck.cjs measures each text, a Hangul, kana or Han character as 2 and any other as 1, a name or a path in backticks left out,
+   and a code that terms explains counted with its name, which the page writes before it:
+   a label at most 50 (a spec line's title, a role, a map or link label, a term's or an edge case's name), the title 80, a chapter's
+   text 210, every other sentence 140. The spec line's own text, code, commands, test names and a red have no number. For a text over
+   its number say less, not the same in clipped words.
+   Every file:line and code matches the committed head: walkcheck.cjs compares them line by line. */
 window.HUB_WALK = {
-  item: "<item-id>", round: <n>, title: "<the outcome sentence>",
+  item: "<item-id>", round: <n>, title: "<the outcome, as a sentence someone who has not read the code can check>",
   owner: "<state.js owner>", worker: "<'worker' in the developer's language, e.g. Worker> <item-id>", date: "<YYYY-MM-DD>",
   head: "<short sha, local>", base: "<base branch>", baseSha: "<short sha>", branch: "<branch>",
   kind: "<behaviour | mechanical | schema | docs>",
@@ -29,9 +39,11 @@ window.HUB_WALK = {
     { what: "<what changed, one sentence>", why: "<why>", file: "<repo path>", line: <n> } ], // a removal: removed: true, no line
   afterApproval: <true in a round written after the developer's APPROVED (protocol rule 6f), else false>,
   purpose: {
-    why: "<why this PR exists, one sentence>",
+    why: "<the trouble a user, an operator or the next developer had without this PR, one sentence>",
     after: "<what users or operators can do after it that they could not before>",
     spec: [ { id: "C3", title: "<what this line promises, at most 8 words>", text: "<the spec line, word for word>" } ], // every spec line it implements
+    // check: "<how the line was kept>", only on a line that states no behaviour a test can show, such as a rule of procedure: the page
+    // then asks for no test. Never on a line that states behaviour, nor on one a behaviour in the task's "Evidence required" covers.
     notHere: [ { item: "<item-id>", what: "<what that PR does instead>" } ]
   },
   terms: { // every code or short name the texts use and the developer cannot be expected to know: a screen, a table, a rule, a decision.
@@ -55,7 +67,7 @@ window.HUB_WALK = {
       step: <the number of the flow step it leaves from, counted from 1; leave it out when it leaves from none> }
   ],
   guide: [ // the code explained in the order that makes it easiest to understand, as if you sat beside the developer: 2-7 chapters
-    { title: "<what this chapter shows, one sentence>", text: "<what to understand here and why it is built so, 1-3 sentences>",
+    { title: "<what this chapter shows, one sentence>", text: "<what to understand here and why it is built so, 1-2 sentences>",
       parts: [ { file: "<repo path>", from: <first line>, to: <last line, about 40 lines at most>,
                  notes: [ { line: <n>, text: "<what this line does or guards against, one sentence>" } ] } ] } ],
   design: [ { decision: "<what was chosen>", why: "<why>", rejected: "<the alternative and why not>", rule: "<repo doc path, optional>" } ],
@@ -63,10 +75,14 @@ window.HUB_WALK = {
   tests: [ { spec: "C3", test: "<test name>", file: "<path>", line: <n>, asserts: "<what it asserts>", red: "<the failing assertion before the code>" } ],
   // spec: the id of the spec line the test proves, or a list of ids when it proves several: ["C3", "P1"]. The page counts a spec line that no
   // test names as one without a test, so name every line a test really proves, a policy line beside its criterion included, and no other. Leave spec out when a test proves no spec line.
+  // red: only on a test that failed before the code. A test that passed before too, because it guards behaviour that was already there,
+  // has no red, and the page says so: never write there why it did not fail. What an injection showed goes in injections.
   injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red, each written as in tests>"] } ],
-  verify: { command: "<exact commands>", summary: "<summary line from the final head>" },
+  verify: { command: "<exact commands>", summary: "<the result on the final head, in one sentence that gives the runner's counts>" },
   risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
-  unverified: [ "<what is not verified, and why>" ],
+  unverified: [ // only what this PR promises or touches and could not verify. What the task leaves to others goes in purpose.notHere,
+    // and [] is a good answer: the developer reads every entry before approving.
+    { what: "<what is not verified>", risk: "<what can go wrong because of it>", check: "<who can check it, when and how>" } ],
   followups: [ "<follow-up work>" ],
   files: [ /* one row per line of `git diff --numstat --no-renames --diff-algorithm=myers --ignore-submodules=none origin/<base>...HEAD` (a moved file is two rows: removed
               and added); walkcheck compares with exactly that */
@@ -87,8 +103,9 @@ window.HUB_WALK = {
 Store the ask's message id as `askId`; the worker waits for the answer and needs no message from you until then ([SKILL.md](../SKILL.md), "After every event"). At `very-low`, then run `codereview.cjs check` ([code-review.md](code-review.md), "Every commit approved"). Then, read-only, in the worker's worktree:
 
 - `git -C <path> fetch origin`, then `node <this skill's folder>/templates/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>` prints `ok` (this skill's copy, as for the hash: review.md). It checks that the file is plain JSON data in which every list of records holds only objects, the worktree is clean and at the walkthrough's `head`, every `file:line` exists at that head, every `code` excerpt equals the file line by line, the `map` names real files, layers, and nodes, and `files` equals `git diff --numstat --no-renames --diff-algorithm=myers --ignore-submodules=none origin/<base>...HEAD` path by path (`origin/<base>`, never a local branch that may be behind; while the item holds a `pendingRebase`, the SHA in it: [review.md](review.md), "Changed-lines hash"). Each problem it prints names the field and the `file:line`. On `ok` it writes the diff file the page shows. A line `cannot check: <reason>` (exit 2) is about the run, not the walkthrough: never send it as `FIX-DOC`. Fix how you ran it (`git fetch origin`, the path, the base) and run it again.
-  It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, every code in the texts is explained in `terms`, a test's `spec` is one id or a list of ids, and no flow step is written twice.
-- `purpose.spec` cites only spec lines from this item's task spec, word for word; `flow` is the path the `tests` exercise.
+  It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, every code in the texts is explained in `terms`, a test's `spec` is one id or a list of ids, no flow step is written twice, and no text is wider than the template's number for it.
+- Under `ok`, walkcheck may print one line starting `note:`. It names texts with a Korean sentence that ends in the plain form, where the template asks for the formal polite one. A script cannot tell a quoted line from a sentence, so it is no problem of the file: send the texts it names as `FIX-DOC`, unless each ends in words it quotes.
+- `purpose.spec` cites only spec lines from this item's task spec, word for word; a line with a `check` in place of a test states no behaviour a test can show, and no behaviour in the task spec's "Evidence required" covers it; `flow` is the path the `tests` exercise.
 
 Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`, with the SHA when you ran walkcheck with one. Every reply in this file is `orca orchestration reply --id <askId> --body "<reply>"`; clear `askId` after each one (the worker's next ask brings a new id).
 
@@ -96,7 +113,7 @@ Clean: start the independent review ([review.md](review.md)), unless its "When" 
 
 ## Show it to the developer
 
-As soon as the review passes ([review.md](review.md), "After the verdict"), read `<hub>/walkthroughs/<id>-w<n>.js`, the data the page draws, as the developer would read the page: `title` and `purpose` say what this is and why; every title and label is a plain sentence a colleague would say; no text is longer than 2 lines of the page hold, and no label than 10 words; every flow step says what happens, not which function is called; every sentence still reads well with the names of `terms` in it; the `map` names each changed module once. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
+As soon as the review passes ([review.md](review.md), "After the verdict"), read `<hub>/walkthroughs/<id>-w<n>.js`, the data the page draws, as the developer would read the page: `title` and `purpose` say what this is and why; every title and label is in plain words a colleague would say; every whole sentence is in the one register, and each thing keeps the one word, that [dashboard.md](dashboard.md), "Sentences", rule 8 asks for; `title`, `purpose.why` and `purpose.after` name nothing from the code; no sentence points at another step or sentence ("that check", "the above"); each `unverified` entry is this PR's own gap and says what can go wrong; every flow step says what happens, not which function is called; every sentence still reads well with the names of `terms` in it; the `map` names each changed module once. Unclear text goes back as `FIX-DOC` (wording only: the worker changes no fact the reviewer checked; run walkcheck again when it returns).
 
 Do not open the walkthrough page yourself for this, in a tab or in the browser pane: the developer opens it when they choose to, from the dashboard's Walkthrough button or the link in your message.
 

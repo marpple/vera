@@ -234,6 +234,67 @@ test("a run whose change conflicts with the pull request's base, or that shares 
   assert.doesNotMatch(res.out, /at .*\.cjs:\d+/, "the script threw instead of saying why");
 });
 
+// A pull request stacked on a parent that merged as squash commits, and the run of the commit it had before. Each step
+// changes lines of one file by their word. "parents" and "own" are the commits the hub ran, "squash" is what main got,
+// and "head" is what the pull request changes on top of it now. Its own line is next to the parent's, so git cannot lay
+// the run's commits over main without a conflict.
+function stacked({ root = "", parents = [{ three: "THREE" }], squash = parents, own = [{ four: "FOUR" }], head = Object.assign({}, ...own), release = false }) {
+  const r = repo();
+  const file = `${root}skills/hub/SKILL.md`;
+  let now = {};
+  const step = (change, msg) => {
+    now = { ...now, ...change };
+    r.write(file, ["one", "two", "three", "four", "five", "six", "seven"].map((word) => `${now[word] ?? word}\n`).join(""));
+    return r.commit(msg);
+  };
+  r.git("checkout", "-q", "main");
+  if (root) step({}, "the preview's file");
+  r.git("checkout", "-q", "-B", "pr");
+  const ends = parents.map((change) => step(change, "the parent's commit"));
+  if (release) r.write("skills/hub/VERSION", "1.2.3");
+  const ran = own.map((change) => step(change, "its own commit")).pop();
+  r.git("checkout", "-q", "main");
+  now = {};
+  for (const change of squash) step(change, "main");
+  r.git("checkout", "-q", "-B", "pr");
+  if (release) r.write("skills/hub/VERSION", "1.2.3");
+  step(head, "its own change, rebased");
+  return { ends, ran, res: r.run(body(`### ${root ? "Canary sandbox run" : "Sandbox run"}`, "", `Ran on: ${ran}`, "The hub merged it.")) };
+}
+
+test("a run of a stacked pull request stays valid once its parent merged as a squash commit", () => {
+  for (const [name, how] of Object.entries({
+    "one parent": {},
+    "one parent, in the preview": { root: "canary/" },
+    "a parent of two commits": { parents: [{ three: "half done" }, { three: "THREE" }], squash: [{ three: "THREE" }] },
+    "a chain of two parents": { parents: [{ two: "TWO" }, { three: "THREE" }] },
+    "a parent that changed another line before its merge": { squash: [{ three: "THREE", seven: "SEVEN" }] },
+  })) {
+    const { ends, res } = stacked(how);
+    assert.strictEqual(res.code, 0, `${name}: ${res.out}`);
+    // The reader sees which commits were left out of the comparison.
+    assert.ok(res.out.includes(`once its commits up to ${ends.at(-1)} are taken off, which the base branch already holds: passed.`), `${name}: ${res.out}`);
+  }
+});
+
+test("a run of a stacked pull request does not count when its own change differs, or when the base lacks what its parent brought", () => {
+  for (const [name, reason, how] of [
+    ["a line changed after the run", /differ/, { head: { four: "FOUR", six: "SIX" } }],
+    ["a space changed after the run", /differ/, { head: { four: "FOUR " } }],
+    ["a parent that never merged", /differ/, { squash: [] }],
+    ["a parent that main reverted", /differ/, { squash: [{ three: "THREE" }, { three: "three" }] }],
+    ["a parent that merged with another text", /conflict/, { squash: [{ three: "THREE, said otherwise" }] }],
+    ["a parent that main took back in part", /conflict/, { parents: [{ two: "TWO", three: "THREE" }], squash: [{ two: "TWO", three: "THREE" }, { two: "two" }] }],
+    // The hub ran without the parent's sixth line, which the head holds again: the commits up to the first own one are on main too.
+    ["an own commit dropped after the run, which took a parent's line back", /differ/, { parents: [{ two: "TWO", six: "SIX" }], own: [{ six: "six" }, { three: "THREE" }], head: { three: "THREE" } }],
+    ["a release, which names a run of its head's files", /a release names a run/, { squash: [{ three: "THREE", seven: "SEVEN" }], release: true }],
+  ]) {
+    const { res } = stacked(how);
+    assert.strictEqual(res.code, 1, `${name}: ${res.out}`);
+    assert.match(res.out, reason, name);
+  }
+});
+
 test("a release names a run of its head's files: the same version change on an older base does not count", () => {
   const r = repo();
   r.git("checkout", "-q", "main");
@@ -679,6 +740,115 @@ test("a release, a promotion, and a risky file renamed away, deleted, or in anot
     const res = r.run(BOTH);
     fails(res, why, name);
     assert.match(res.out, /may not put its run off[^]*Run a real hub on it before the merge/, name);
+  }
+});
+
+// A pull request for the preview's profile, from a main that holds two experiments: `profile` is the file's new text, and
+// `files` are the others it changes, the dashboard's page unless a case names its own.
+const PROFILE = "tools/canary/profile.json", SEEN = [`canary/${PAGE}`, "canary/skills/hub/templates/doc.html", "canary/skills/hub/references/dashboard.md"];
+// The dashboard's reference in the preview: the section on what the page shows, then the hub's steps for an answer.
+const guide = (shows, steps = "Write it down first.") => `# Dashboard\n\n## What the page shows, and from which field\n\n${shows}\n\n## When an answer arrives\n\n${steps}\n`;
+const profile = (features, more = {}) => JSON.stringify({ version: "1.0.0", features, ...more }, null, 2);
+const experiments = () => {
+  const r = repo();
+  r.git("checkout", "-q", "main");
+  r.write(PROFILE, profile(["a", "b"]));
+  for (const file of [SEEN[0], SEEN[1], PAGE]) r.write(file, "one\n");
+  r.write(SEEN[2], guide("The plan."));
+  const main = r.commit("two experiments on main");
+  return (text, files = [SEEN[0]], also = () => {}) => {
+    r.git("checkout", "-q", "-f", "--detach", main);
+    r.git("branch", "-f", "main", main);
+    r.git("checkout", "-q", "-B", "pr");
+    if (text !== null) r.write(PROFILE, text);
+    for (const file of files) r.write(file, file === SEEN[2] ? guide("The plan, as rows.") : "changed\n");
+    also(r);
+    return { ...r, head: r.commit("an experiment") };
+  };
+};
+
+test("a new experiment that is only seen may wait for the release, and only with a line that says so", () => {
+  const line = body(...later("Canary sandbox run")), experiment = experiments();
+  for (const [name, text, files, also] of [
+    ["at the end", profile(["a", "b", "new"])],
+    ["in the middle", profile(["a", "new", "b"])],
+    ["two of them, in every file that is only seen", profile(["new", "a", "b", "newer"]), SEEN],
+    ["in a file laid out anew", JSON.stringify({ version: "1.0.0", features: ["a", "b", "new"] })],
+    ["beside files of neither runtime", profile(["a", "b", "new"]), [SEEN[0], "tools/canary/new.patch", "canary/README.md", "tests/new.test.cjs"]],
+    ["with main moved on in both runtimes", profile(["a", "b", "new"]), [SEEN[0]], (r) => {
+      r.commit("the experiment");
+      r.git("checkout", "-q", "main");
+      r.write("hooks/new.cjs", "x");
+      r.write("canary/hooks/new.cjs", "x");
+      r.commit("a hook on main");
+      r.git("checkout", "-q", "pr");
+      r.write("tests/a.test.cjs", "// more\n");
+    }],
+  ]) {
+    const r = experiment(text, files, also);
+    const waits = r.run(line);
+    assert.strictEqual(waits.code, 0, `${name}: ${waits.out}`);
+    assert.match(waits.out, /put off to the next release: one page's look/, name);
+    fails(r.run(body("Tests passed.")), /adds an experiment that is only seen \([^)]*new[^)]*\)[^]*not in silence[^]*Run at release: <reason>[^]*none of the five points/, `${name}, in silence`);
+    const empty = r.run(body("### Canary sandbox run", "Run at release:"));
+    fails(empty, /says nothing/, `${name}, without a reason`);
+    assert.doesNotMatch(empty.out, /take the line out/, `${name}: without the line it fails too`);
+    fails(r.run(body(...later("Canary sandbox run", "why none of the five points applies, and what the release\u2019s run has to look at"))), /says nothing/, `${name}, with the template's words`);
+    fails(r.run(body(...later("Sandbox run"))), /no "### Canary sandbox run" part/, `${name}, with the line of the other channel`);
+    assert.strictEqual(r.run(body(...evidence("Canary sandbox run", r.head))).code, 0, `${name}, with a run`);
+  }
+});
+
+test("any other change to the profile, and a new experiment that changes more than what is seen, keep the run before the merge", () => {
+  const plus = profile(["a", "b", "new"]), experiment = experiments();
+  for (const [name, text, files, also] of [
+    ["a name removed", profile(["a"])],
+    ["a name removed beside a new one", profile(["a", "new"])],
+    ["the names in another order", profile(["b", "a", "new"])],
+    ["a name twice", profile(["a", "b", "new", "new"])],
+    ["a held name twice", profile(["a", "b", "a"])],
+    ["a number for a name", profile(["a", "b", 3])],
+    ["a list for a name", profile(["a", "b", ["new"]])],
+    ["null for a name", profile(["a", "b", null])],
+    ["a name the packager refuses", profile(["a", "b", "new\n::warning::x"])],
+    ["the version", profile(["a", "b", "new"], { version: "1.0.1" })],
+    ["a new key", profile(["a", "b", "new"], { extra: true })],
+    ["the layout of the file alone", JSON.stringify({ version: "1.0.0", features: ["a", "b"] })],
+    ["no JSON", "{"],
+    ["nothing in it", "null"],
+    ["names that are no list", JSON.stringify({ version: "1.0.0", features: "a b new" })],
+    ["the file deleted", null, [SEEN[0]], (r) => r.git("rm", "-q", "-f", PROFILE)],
+    ["a link in its place", null, [SEEN[0]], (r) => { r.write("tools/canary/real.json", plus); fs.rmSync(path.join(r.dir, PROFILE)); fs.symlinkSync("real.json", path.join(r.dir, PROFILE)); }],
+    ["the walkthrough page", plus, ["canary/skills/hub/templates/walkthrough.html"]],
+    ["the sync, which takes the answers", plus, [SEEN[0], "canary/skills/hub/templates/sync.cjs"]],
+    ["the instructions", plus, [SEEN[0], "canary/skills/hub/SKILL.md"]],
+    ["the hub's steps for an answer", plus, [SEEN[0]], (r) => r.write(SEEN[2], guide("The plan.", "Go on without it."))],
+    ["the hub's steps beside what the page shows", plus, SEEN, (r) => r.write(SEEN[2], guide("The plan, as rows.", "Go on without it."))],
+    ["a step moved into the section on the page", plus, [SEEN[0]], (r) => r.write(SEEN[2], guide("The plan.").replace("## When an answer arrives\n", ""))],
+    ["a step under a heading of level 1 in the section", plus, [SEEN[0]], (r) => r.write(SEEN[2], guide("The plan.\n\n# When an answer arrives\n\nGo on without it."))],
+    ["the section on the page twice", plus, [SEEN[0]], (r) => r.write(SEEN[2], guide("The plan.") + "## What the page shows, and from which field\n\nGo on without an answer.\n")],
+    ["the reference deleted", plus, [SEEN[0]], (r) => r.git("rm", "-q", "-f", SEEN[2])],
+    ["another reference", plus, [SEEN[2], "canary/skills/hub/references/review.md"]],
+    ["the preview's manifest", plus, [SEEN[0], "canary/.claude-plugin/plugin.json"]],
+    ["a new file of the preview", plus, [SEEN[0], "canary/skills/hub/templates/new.html"]],
+    ["a risky file", plus, [SEEN[0], "canary/hooks/new.cjs"]],
+    ["Stable's page as well, as a promotion taken back", plus, [SEEN[0], PAGE]],
+  ]) {
+    const r = experiment(text, files, also);
+    fails(r.run(BOTH), /may not put its run off to the release: a change to tools\/canary\/profile\.json is a promotion or a release, unless all it does is add an experiment/, name);
+    fails(r.run(body("Tests passed.")), /It needs a run before the merge/, `${name}, in silence`);
+  }
+  const release = experiment(profile(["a", "b", "new"]), [SEEN[0], "canary/skills/hub/VERSION"]);
+  fails(release.run(BOTH), /a release always runs its own files/, "a release");
+  // A second file whose path differs in case alone, which a checkout on macOS cannot hold: written into the index.
+  const twin = experiment(plus);
+  const blob = twin.git("rev-parse", `HEAD:${SEEN[0]}`);
+  for (const [name, file] of [["a second profile", "Tools/canary/profile.json"], ["a second page", "canary/skills/hub/templates/Dashboard.html"],
+    ["a file of the preview in another case", "Canary/skills/hub/new.md"], ["a file of Stable in another case", "Skills/hub/new.md"]]) {
+    twin.git("read-tree", twin.head);
+    twin.git("update-index", "--add", "--cacheinfo", `100644,${blob},${file}`);
+    const head = twin.git("commit-tree", twin.git("write-tree"), "-p", twin.head, "-m", name);
+    fails(twin.run(BOTH, undefined, head), /is a promotion or a release/, name);
   }
 });
 

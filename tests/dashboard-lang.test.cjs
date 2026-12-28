@@ -36,7 +36,7 @@ async function render(html, { states, live, ticks = states.length, fetch }) {
     } }
   };
   vm.createContext(ctx);
-  vm.runInContext(`Date.now = () => ${NOW};`, ctx);
+  vm.runInContext(`Date.now = () => ${NOW}; Math.random = () => 0;`, ctx); // 0: the first wording of the empty ticket
   vm.runInContext(scriptOf(html) + "\n;globalThis.__L10N = typeof L10N === 'undefined' ? undefined : L10N;", ctx);
   const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
   await settle();
@@ -463,8 +463,8 @@ test("the project name is escaped", async () => {
 // Worker activity: one line per agent, in a section of its own.
 const nowList = html => (html.match(/<section class="sec" id="agents"[\s\S]*?<\/section>/) || [""])[0];
 // A row is a div: its id opens the worker's session, or is plain text. open is the tag of that control, "" when the row has none.
-const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)(?: on)?">(<(span|a|button) [^>]*>)<b>([^<]*)<\/b><\/\3><div class="wn-main"><div class="wn-text"><span class="wn-dot(?: (\w+))?" role="img" aria-label="([^"]*)" title="[^"]*"><svg class="si [^"]*" viewBox="0 0 256 256" aria-hidden="true"><use href="#ph-([\w-]+)".*?<\/svg><\/span>(?:<b class="wn-what">([^<]*)<\/b>)?<span class="wn-say">([^<]*)<\/span><span class="wn-tool mono">([^<]*)<\/span><\/div><span class="wn-age">([^<]*)<\/span><\/div><\/div>/g)]
-  .map(m => ({ tone: m[1], live: m[5] === "run", open: m[2] === '<span class="wn-id">' ? "" : m[2], id: m[4], dot: m[6], sign: m[7], what: m[8], say: m[9], tool: m[10], age: m[11] }));
+const nowRows = html => [...nowList(html).matchAll(/<div class="wn-row t-(\w+)(?: on)?">(<(span|a|button) [^>]*>)<b>([^<]*)<\/b><\/\3><div class="wn-main"><div class="wn-text"><span class="wn-dot(?: (\w+))?" role="img" aria-label="([^"]*)" title="[^"]*"><svg class="si [^"]*" viewBox="0 0 256 256" aria-hidden="true"><use href="#ph-([\w-]+)".*?<\/svg><\/span>(?:<b class="wn-what">([^<]*)<\/b>)?<span class="wn-say">([^<]*)<\/span><\/div><span class="wn-age">([^<]*)<\/span><\/div><\/div>/g)]
+  .map(m => ({ tone: m[1], live: m[5] === "run", open: m[2] === '<span class="wn-id">' ? "" : m[2], id: m[4], dot: m[6], sign: m[7], what: m[8], say: m[9], age: m[10] }));
 // The counts at the head of that list: each a sign named by its words, with its number drawn beside it.
 const nowHead = html => {
   const m = nowList(html).match(/<p class="wn-h">([^<]*)<span>(.*?)<\/span><\/p>/), cnt = /<span class="cnt"><svg class="si [^"]*" viewBox="0 0 256 256" role="img"><title>([^<]*)<\/title>.*?<\/svg><b aria-hidden="true">(\d+)<\/b><\/span>/g;
@@ -482,9 +482,9 @@ test("the working-now list holds every agent at work, prompt waits first, then w
     assert.deepStrictEqual(rows.map(x => x.tone + " " + x.id), ["bad A6", "bad A4", "bad A5", "watch A3", "watch A12", "clay A1", "clay A2"], lang);
     assert.deepStrictEqual(nowHead(r.html), [t.workersH(7), t.counts(0, 6, 0, 1)], lang + ": heading with the count");
     const by = Object.fromEntries(rows.map(x => [x.id, x]));
-    assert.deepStrictEqual([by.A2.sign, by.A2.dot, by.A2.say, by.A2.tool, by.A2.age], ["wait", t.pace.wait, "Looking.", "Bash: ls", t.minAgo(10)], lang + ": the worker's last sentence, its command, its age");
+    assert.deepStrictEqual([by.A2.sign, by.A2.dot, by.A2.say, by.A2.age], ["wait", t.pace.wait, "Looking.", t.minAgo(10)], lang + ": the worker's last sentence and its age");
+    assert.doesNotMatch(r.html, /Bash: ls|wn-tool/, lang + ": no row shows the tool a worker runs, whose input is a piece of a command");
     assert.strictEqual(by.A5.say, t.waitReason("Allow push?"), lang + ": a wait says what it waits for");
-    assert.strictEqual(by.A4.tool, "", lang + ": a wait names its command once, in the sentence");
     assert.deepStrictEqual([by.A1.sign, by.A1.dot, by.A1.say], ["lost", t.activity.unknown, t.startedNew], lang + ": a worker the hub has not recorded yet");
     // The reviewer is not in live.js: a review line shows the status alone, never the item's own worker.
     assert.deepStrictEqual([by.A3.say, by.A3.age, by.A3.live, by.A12.age], [t.st.review, "", false, ""], lang + ": a review line");
@@ -565,10 +565,10 @@ for (const channel of [".", "canary"]) {
     }
     // The empty ticket is a card that says the hub works on.
     const none = (h, words) => h.includes('<div class="rn">') && h.includes(words);
-    assert.ok(none(html, t.todoNone) && !html.includes('class="next"'), "zero after the need and decision clear");
+    assert.ok(none(html, t.todoNone[0]) && !html.includes('class="next"'), "zero after the need and decision clear");
     assert.ok(!html.match(/id="requests"[\s\S]*?<\/section>/)[0].includes(ask));
     const ko = await draw(null, { lang: "ko", ask: "검토자 터미널에서 권한 요청을 확인해 주세요." });
-    assert.ok(none(ko.html, ko.table.ko.todoNone));
+    assert.ok(none(ko.html, ko.table.ko.todoNone[0]));
     for (const other of ["Log in to staging.", "Choose the reviewer permission policy.", "Check the terminal logs.", "권한 설정 방식을 결정해 주세요.",
       "Check the terminal permission settings.", "Edit the terminal permission prompt.", "Check the terminal permission request logs.",
       "검토자 터미널에서 권한 요청 문구를 확인해 주세요.", "터미널에서 권한을 확인하고 로그인해 주세요.", ask + " Log in to staging."]) {

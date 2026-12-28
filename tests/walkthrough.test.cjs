@@ -103,6 +103,168 @@ test("walkcheck names each red of an injection that is no test, and takes one th
   assert.deepEqual(r.out.trim().split("\n").map(l => l.split(" is no test")[0]), ['injections[0]: red "adds two n…"', 'injections[0]: red "Stable: adds one"', 'injections[1]: red "adds t"', 'injections[1]: red " "', "injections[2].red: not a list"]);
 });
 
+// A text over its number takes more than about 2 lines of the page. The writer cannot count lines, so the template gives widths and walkcheck measures them.
+// Every text with a number, where walkcheck names it, and how a round holds it.
+const WIDTHS = [
+  ["title", 80, (d, t) => { d.title = t; }],
+  ["purpose.why", 140, (d, t) => { d.purpose.why = t; }],
+  ["purpose.after", 140, (d, t) => { d.purpose.after = t; }],
+  ["purpose.spec C1: title", 50, (d, t) => { d.purpose.spec[0].title = t; }],
+  ["purpose.spec C1: check", 140, (d, t) => { d.purpose.spec[0].check = t; }],
+  ["purpose.notHere[0].what", 140, (d, t) => { d.purpose.notHere = [{ item: "N2", what: t }]; }],
+  ["changes[0].what", 140, (d, t) => { d.changes = [{ what: t, why: "w", file: "app.js", line: 1 }]; }],
+  ["changes[0].why", 140, (d, t) => { d.changes = [{ what: "w", why: t, file: "app.js", line: 1 }]; }],
+  ["terms D4: name", 50, (d, t) => { d.terms.D4.name = t; }],
+  ["terms D4: means", 140, (d, t) => { d.terms.D4.means = t; }],
+  ["map.nodes[0].label", 50, (d, t) => { d.map.nodes[0].label = t; }],
+  ["map.links[0].label", 50, (d, t) => { d.map.nodes.push({ id: "lib", label: "lib", layer: "code", file: "long.js", state: "existing" }); d.map.links = [{ from: "app", to: "lib", label: t }]; }],
+  ["flow[0].title", 140, (d, t) => { d.flow[0].title = t; }],
+  ["flow[0].note", 140, (d, t) => { d.flow[0].note = t; }],
+  ["edges[0].name", 50, (d, t) => { d.edges = [{ name: t, steps: [{ title: "s", file: "app.js", line: 1 }] }]; }],
+  ["edges[0].steps[0].title", 140, (d, t) => { d.edges = [{ name: "e", steps: [{ title: t, file: "app.js", line: 1 }] }]; }],
+  ["guide[0].title", 140, (d, t) => { d.guide[0].title = t; }],
+  ["guide[0].text", 210, (d, t) => { d.guide[0].text = t; }],
+  ["guide[0]: the note at app.js:2", 140, (d, t) => { d.guide[0].parts[0].notes[0].text = t; }],
+  ["design[0].decision", 140, (d, t) => { d.design = [{ decision: t, why: "w" }]; }],
+  ["design[0].why", 140, (d, t) => { d.design = [{ decision: "d", why: t }]; }],
+  ["design[0].rejected", 140, (d, t) => { d.design = [{ decision: "d", why: "w", rejected: t }]; }],
+  ["data[0].stores", 140, (d, t) => { d.data = [{ stores: t, safe: "s" }]; }],
+  ["data[0].safe", 140, (d, t) => { d.data = [{ stores: "s", safe: t }]; }],
+  ["tests[0].asserts", 140, (d, t) => { d.tests = [{ spec: "C1", test: "adds", file: "app.js", line: 1, asserts: t }]; }],
+  ["injections[0].broke", 140, (d, t) => { d.tests = [{ spec: "C1", test: "adds", file: "app.js", line: 1, asserts: "two" }]; d.injections = [{ broke: t, red: ["adds"] }]; }],
+  ["verify.summary", 140, (d, t) => { d.verify = { command: "c", summary: t }; }],
+  ["risks[0].guard", 140, (d, t) => { d.risks = [{ area: "money", guard: t }]; }],
+  ["unverified[0]", 140, (d, t) => { d.unverified = [t]; }],
+  ["unverified[0].what", 140, (d, t) => { d.unverified = [{ what: t }]; }],
+  ["unverified[0].risk", 140, (d, t) => { d.unverified = [{ what: "w", risk: t }]; }],
+  ["unverified[0].check", 140, (d, t) => { d.unverified = [{ what: "w", check: t }]; }],
+  ["followups[0]", 140, (d, t) => { d.followups = [t]; }],
+  ["files[0].role", 50, (d, t) => { d.files[0].role = t; }],
+];
+test("walkcheck takes each text at its number and names the field, its width and the number of one over it", () => {
+  // Words of one letter, so that no text holds a code that "terms" would have to explain.
+  const text = n => "a ".repeat(n).slice(0, n);
+  for (const [where, max, set] of WIDTHS) {
+    assert.equal(check(d => set(d, text(max))).out, "ok\n", where);
+    assert.equal(check(d => set(d, text(max + 1))).out, `${where}: ${max + 1} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none): say less, not the same in clipped words\n`);
+  }
+  // The template's sentence gives the same four numbers, and no field has another.
+  const template = fs.readFileSync(path.join(HUB, "references", "walkthrough.md"), "utf8").replace(/\s+/g, " ");
+  assert.ok(template.includes("a label at most 50 (a spec line's title, a role, a map or link label, a term's or an edge case's name), the title 80, a chapter's text 210, every other sentence 140."));
+  assert.deepEqual([...new Set(WIDTHS.map(w => w[1]))].sort((a, b) => a - b), [50, 80, 140, 210]);
+  // Two texts over their numbers are two lines.
+  assert.equal(check(d => { d.title = text(81); d.files[0].role = text(51); }).out.trim().split("\n").length, 2);
+});
+
+test("walkcheck names a Korean sentence that ends in the plain form in a note under ok, and passes the file", () => {
+  const NOTE = (n, where) => `ok\nnote: ${n} a Korean sentence that ends in the plain form ("-da"), where the template asks for the formal polite one ("-mnida"): ${where}. Write each again in the polite form, unless it ends in words it quotes.\n`;
+  // A walkthrough in Korean with every sentence in the formal polite style.
+  const ko = change => check(d => {
+    Object.assign(d, { title: "합계에 1을 더합니다" }); Object.assign(d.purpose, { why: "합계가 하나 모자랐습니다.", after: "합계가 맞습니다." });
+    d.terms.D4 = { name: "반올림 규칙", means: "합계를 반올림하지 않습니다." }; d.flow[0].title = "1을 더합니다";
+    Object.assign(d.guide[0], { title: "합계를 봅니다", text: "D4를 따릅니다." }); d.guide[0].parts[0].notes[0].text = "1을 더합니다."; change?.(d);
+  });
+  assert.equal(ko().out, "ok\n", "the polite form has no note");
+  const diff = path.join(fixture().walks, "S9-w1.diff.js"); fs.rmSync(diff, { force: true });
+  const one = ko(d => { d.title = "합계에 1을 더한다"; });
+  assert.deepEqual([one.code, one.out, fs.existsSync(diff)], [0, NOTE("1 text holds", "title"), true], "a note is no problem: exit 0, and the diff file is written");
+  assert.equal(ko(d => { d.title = "합계에 1을 더한다"; d.flow[0].title = "1을 더했다."; }).out, NOTE("2 texts hold", "title; flow[0].title"));
+  // Where a sentence ends: before what closes it, and inside a text too.
+  for (const t of ["먼저 1을 더한다. 그 뒤 저장합니다.", "1을 더한다)", "문구는 \"저장했다\"", "1을 더한다…", "1을 더한다\n저장합니다", "1을 더한다".normalize("NFD"),
+    "저장하는 방식이 아니다.", "\"저장한다.\" 그 뒤 끝냅니다.", "(저장한다.) 그 뒤 끝냅니다.", "값을 더한다(D4).", "값을 더한다 [D4]"])
+    assert.equal(ko(d => { d.purpose.why = t; }).out, NOTE("1 text holds", "purpose.why"), JSON.stringify(t));
+  for (const t of ["1을 더합니다.)", "1을 더합니까?", "1을 더하십시오.", "문구는 `저장했다`", "기록 `1을 더한다. 끝`을 남깁니다.", "It adds one to the sum.", "1을 더함", "합계마다 1을 더합니다", "저장하는 방식이 아닙니다.", "값을 더합니다(D4).", "\"저장합니다.\" 그 뒤 끝냅니다."])
+    assert.equal(ko(d => { d.purpose.why = t; }).out, "ok\n", JSON.stringify(t));
+  // A label, a name and a role are no sentences.
+  assert.equal(ko(d => { d.purpose.spec[0].title = "하나를 더한다"; d.terms.D4.name = "람다"; d.map.nodes[0].label = "더한다"; d.files[0].role = "합계를 더한다"; d.edges = [{ name: "넘친다", steps: [{ title: "오류를 냅니다", file: "app.js", line: 2 }] }]; }).out, "ok\n");
+  // Every other text the width is measured of is read, and a long list is cut after eight.
+  const many = ko(d => { d.followups = Array.from({ length: 11 }, (x, i) => `${i}번을 나중에 고친다`); d.risks = [{ area: "money", guard: "상한이 막는다" }]; }).out;
+  assert.equal(many, NOTE("12 texts hold", "risks[0].guard; " + Array.from({ length: 7 }, (x, i) => `followups[${i}]`).join("; ") + "; and 4 more"));
+  // With a problem in the file the output is the problems, as before.
+  const bad = ko(d => { d.title = "합계에 1을 더한다"; delete d.files; });
+  assert.equal(bad.code, 1); assert.ok(!bad.out.includes("note:") && !bad.out.includes("ok"), bad.out);
+  // The worker and the hub are told what the line is.
+  assert.match(read("references/worker-spec.md"), /until it prints `ok`\. A line starting `note:` under `ok` names sentences to write again as it says: do so, and run it again\./);
+  assert.match(read("references/walkthrough.md"), /\n- Under `ok`, walkcheck may print one line starting `note:`\.[^\n]*it is no problem of the file: send the texts it names as `FIX-DOC`, unless each ends in words it quotes\.\n/);
+});
+
+test("a code that terms explains counts with its name, as the page draws it, and the line says how much of the width the names are", () => {
+  // D4 is "the rounding rule", 17 wide: the page writes it before the code.
+  const role = (text, change) => check(d => { change?.(d); d.files[0].role = text; }).out, a = n => "a".repeat(n);
+  const over = (w, named) => `files[0].role: ${w} wide, at most 50 (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none, and the page writes a term's name before its code: ${named} of the ${w}): say less, not the same in clipped words\n`;
+  assert.equal(role("D4 " + a(30)), "ok\n", "3 and 30 and the 17 of the name are 50");
+  assert.equal(role("D4 " + a(31)), over(51, 17));
+  assert.equal(role("D4, D4 " + a(10)), over(51, 34), "each time the code stands");
+  assert.equal(role("`D4` " + a(49)), "ok\n", "a code in backticks is code: the page writes no name there");
+  const two = d => { d.terms.D5 = { name: "bb", means: "m" }; };
+  assert.equal(role("D4/D5 " + a(25), two), "ok\n", "two codes with a slash between them are two names");
+  assert.equal(role("D4/D5 " + a(26), two), over(51, 19));
+  assert.equal(role("D4 " + a(30), d => { d.terms.D4.name = "the rounding rule (D4)"; }), "ok\n", "the page leaves out the code a name repeats at its end");
+  // A name counts as the page draws it: a wide letter as 2, backticks too, and a name that is nothing but its code as it stands.
+  assert.equal(role("D4 " + a(36), d => { d.terms.D4.name = "반올림 규칙"; }), "ok\n");
+  assert.equal(role("D4 " + a(37), d => { d.terms.D4.name = "반올림 규칙"; }), over(51, 11));
+  assert.equal(role("D4 " + a(31), d => { d.terms.D4.name = "the `a/b.js` file"; }), over(51, 17), "the page draws a name's backticks, so they count");
+  assert.equal(role("D4 " + a(44), d => { d.terms.D4.name = "(D4)"; }), over(51, 4));
+  // Each kind of text the page writes a name into, at its own number.
+  for (const [where, max, put] of [["title", 80, (d, t) => { d.title = t; }], ["purpose.why", 140, (d, t) => { d.purpose.why = t; }], ["guide[0].text", 210, (d, t) => { d.guide[0].text = t; }]]) {
+    assert.equal(check(d => put(d, "D4 " + a(max - 20))).out, "ok\n", where);
+    assert.match(check(d => put(d, "D4 " + a(max - 19))).out, new RegExp(`^${where.replace(/[[\].]/g, "\\$&")}: ${max + 1} wide, at most ${max} .* before its code: 17 of the ${max + 1}\\)`), where);
+  }
+  // What the page draws without a name: a spec line's id, a term's name, its meaning (in a tooltip), and the result's first sentence.
+  assert.equal(role("C1 " + a(47), d => { d.terms.C1 = { name: a(40), means: "m" }; }), "ok\n");
+  assert.equal(check(d => { d.terms.D5 = { name: "D4 " + a(47), means: "m" }; }).out, "ok\n");
+  for (const put of [(d, t) => { d.terms.D5 = { name: "bb", means: t }; }, (d, t) => { d.verify = { summary: t }; }]) {
+    assert.equal(check(d => put(d, "D4 " + a(137))).out, "ok\n");
+    assert.match(check(d => put(d, "D4 " + a(138))).out, /: 141 wide, at most 140 \(a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none\): say less/, "its own letters alone");
+  }
+  // The page finds a code and reaches its name as the check does.
+  const page = fs.readFileSync(path.join(HUB, "templates", "walkthrough.html"), "utf8"), own = fs.readFileSync(path.join(HUB, "templates", "walkcheck.cjs"), "utf8");
+  const named = own.match(/const NAMED = (\/.+\/g);/)[1], strip = own.match(/n\.replace\((\/.+?\$\/), \(m, c\) => c === w \? "" : m\)/)[1];
+  assert.ok(page.includes(`apart(t).replace(${named}, w => { const name = w !== self && !spec.has(w) && inlineTerm(w);`), "say()");
+  assert.ok(page.includes(`t.name.replace(${strip}, (m, c) => c === w ? "" : m)`), "term()");
+});
+
+test("a Hangul, kana or Han character is 2 wide however it is written, any other is 1, and a name or a path in backticks is none", () => {
+  const ga = "\uac00"; // one Hangul syllable
+  const titled = t => check(d => { d.title = t; }).out;
+  assert.equal(titled(ga.repeat(40)), "ok\n", "40 Hangul characters are 80 wide");
+  assert.match(titled(ga.repeat(41)), /^title: 82 wide, at most 80/);
+  assert.equal(titled(ga.normalize("NFD").repeat(40)), "ok\n", "written as its parts, a syllable is still one character");
+  assert.match(titled("\u3042".repeat(41)), /^title: 82 wide/, "a kana");
+  assert.match(titled("\u4e00".repeat(41)), /^title: 82 wide/, "a Han character");
+  assert.match(titled("\u{20000}".repeat(41)), /^title: 82 wide/, "a Han character beyond the first plane");
+  assert.equal(titled("\uff76".repeat(80)), "ok\n", "a half-width kana is 1");
+  assert.equal(titled("\u00e9\u2014".repeat(40)), "ok\n", "a letter with an accent and a dash are 1 each");
+  // A path or a name in backticks cannot be said shorter. A span with a space in it is a command or a phrase, and that can.
+  assert.equal(check(d => { d.files[0].role = "the sum in `" + "src/a/long/path/".repeat(5) + "app.js`"; }).out, "ok\n");
+  assert.match(check(d => { d.files[0].role = "the sum in " + "src/a/long/path/".repeat(5) + "app.js"; }).out, /^files\[0\]\.role: \d+ wide, at most 50/);
+  assert.match(titled("`" + "a ".repeat(45) + "`"), /^title: 92 wide, at most 80/, "prose in backticks is measured as it stands");
+  assert.match(titled("`" + "a".repeat(90)), /^title: 91 wide/, "a backtick that nothing closes opens no code");
+  // The page measures the result of the full check with the same rule.
+  const rule = src => [src.match(/const WIDE = (.+);/)[1], src.match(/const wide = (.+);/)[1]];
+  assert.deepEqual(rule(page), rule(fs.readFileSync(path.join(HUB, "templates", "walkcheck.cjs"), "utf8")));
+});
+
+test("what is quoted or run, and what the hub writes, has no number", () => {
+  const long = "a ".repeat(200);
+  assert.equal(check(d => { d.purpose.spec[0].text = "C1: " + long; d.verify = { command: long, summary: "ok" }; d.tests = [{ spec: "C1", test: long, file: "app.js", line: 1, asserts: "two", red: long }];
+    d.qa = [{ q: long, a: long }]; d.review = [{ round: 1, verdict: "PASS", head: d.head, findings: [{ level: "non-blocking", file: "app.js", line: 1, what: long, fix: long }] }]; }).out, "ok\n");
+});
+
+test("walkcheck takes what is not verified as a sentence or as what, risk and check, and a spec line's check as a sentence", () => {
+  assert.equal(check(d => { d.unverified = ["Speed with many rows", { what: "Speed with many rows", risk: "A slow list", check: "The owner, on staging" }, { what: "Only what" }]; }).out, "ok\n");
+  assert.equal(check(d => { d.unverified = []; d.purpose.spec[0].check = "Recorded in the status file."; }).out, "ok\n");
+  const says = (change, line) => { const r = check(change); assert.equal(r.code, 1, line); assert.ok(r.out.includes(line), r.out); };
+  says(d => { d.unverified = [{ risk: "A slow list" }]; }, "unverified[0]: write { what, risk, check }");
+  says(d => { d.unverified = ["", 3]; }, "unverified[0]: write { what, risk, check }");
+  says(d => { d.unverified = [{ what: "w", check: 3 }]; }, "unverified[0].check: not a sentence");
+  says(d => { d.unverified = "none"; }, "unverified: not a list");
+  says(d => { d.purpose.spec[0].check = " "; }, "purpose.spec C1: check is not a sentence");
+  // A code in the new texts is explained like one in any other.
+  says(d => { d.unverified = [{ what: "w", risk: "Breaks Q7" }]; }, "terms: Q7 (in unverified)");
+  says(d => { d.purpose.spec[0].check = "Kept by Q8."; }, "terms: Q8 (in purpose)");
+});
+
 test("walkcheck asks no guide of a mechanical or a docs round", () => {
   for (const kind of ["mechanical", "docs"]) assert.equal(check(d => { d.kind = kind; delete d.guide; if (kind === "docs") delete d.purpose.spec; }).out, "ok\n", kind);
 });
@@ -212,7 +374,7 @@ const count = (html, text) => html.split(text).length - 1;
 const plain = html => html.replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"');
 
 test("an injection whose red names no test is drawn with what was broken and its red names as written", async () => {
-  for (const [lang, heading] of [["en", "Breaks tied to no test above"], ["ko", "위 시험과 연결되지 않은 망가뜨리기"]]) {
+  for (const [lang, heading] of [["en", "Breaks tied to no test above"], ["ko", "위 테스트와 연결되지 않은 망가뜨리기"]]) {
     const html = sectionOf(await render(walk(d => { d.injections = [{ broke: "returned zero", red: ["adds"] }, { broke: "dropped the <cap>", red: ["Stable: adds D4", "all 23 case tests"] }, { broke: "a name and no list", red: "adds" }]; }), { diff: DIFF, state: { ...EN, lang } }), 2);
     const [tied, rest] = html.split(heading);
     assert.ok(rest, `${lang}: a heading of its own`);
@@ -224,7 +386,7 @@ test("an injection whose red names no test is drawn with what was broken and its
 });
 
 test("an injection tied to a test shows its other red names, those of no test, beside what was broken", async () => {
-  for (const [lang, label] of [["en", "Also went red, no test of this round"], ["ko", "함께 실패했지만 이 회차에 없는 시험"]]) {
+  for (const [lang, label] of [["en", "Also went red, no test of this round"], ["ko", "함께 실패했지만 이 회차에 없는 테스트"]]) {
     const draw = async red => sectionOf(await render(walk(d => { d.injections = [{ broke: "returned zero", red }]; }), { diff: DIFF, state: { ...EN, lang } }), 2);
     assert.ok((await draw(["adds", "Stable: <adds> D4", "all 23 case tests"])).includes(`<dd>returned zero<span class="d">${label}: Stable: &lt;adds&gt; D4 · all 23 case tests</span></dd>`), lang);
     assert.ok((await draw(["adds"])).includes("<dd>returned zero</dd>"), `${lang}: nothing beside it when every name is a test's`);
@@ -244,7 +406,7 @@ test("a test says that nobody broke the code only in a round that holds no injec
     const none = await render(walk(), { diff: DIFF, state: { ...EN, lang } }), some = await render(walk(broken), { diff: DIFF, state: { ...EN, lang } });
     assert.deepEqual([count(none, NOBODY[lang]), count(none, NEVER[lang])], [1, 1], `${lang}: no injection`);
     assert.deepEqual([count(some, NOBODY[lang]), count(some, NEVER[lang])], [0, 0], `${lang}: a round with injections`);
-    assert.equal(count(some, { en: "no injection names this test", ko: "이 시험이 실패했다는 기록이 없습니다" }[lang]), 2, `${lang}: the two tests that none names`);
+    assert.equal(count(some, { en: "no injection names this test", ko: "이 테스트가 실패했다는 기록이 없습니다" }[lang]), 2, `${lang}: the two tests that none names`);
   }
 });
 
@@ -317,6 +479,180 @@ test("each section says what is its own", async () => {
   has(6, "Why two?", "Because.", '<a class="mono" href="#4:0:1">app.js:1</a>', '<span class="mono dim" title="gone.js:4">');
 });
 
+// The reviewer checks each earlier blocking finding again in the next round (reviewer.md, "A later round"), so the last round holds what is open.
+test("only the last review round's findings are open, and an earlier one says which round checked it again", async () => {
+  const html = await render(walk(d => { d.review = [
+    { round: 1, verdict: "CHANGES", head: "aaa1111", findings: [{ level: "blocking", file: "app.js", line: 1, what: "Off by one" }, { level: "blocking", what: "Wrong name", fix: "Renamed" }] },
+    { round: 2, verdict: "PASS", head: "abc1234", findings: [{ what: "No level given" }] }]; }), { diff: DIFF, state: EN });
+  assert.ok(!sectionOf(html, 1).includes("Off by one"), "round 2 checked it again");
+  assert.ok(sectionOf(html, 1).includes("No level given") && sectionOf(html, 1).includes("<small>1 to check</small>"), "the last round's own stays open");
+  assert.ok(sectionOf(html, 5).includes("<small>1 open</small>"));
+  assert.ok(sectionOf(html, 5).includes("Round 1 changes requested · 2 findings · 1 handled · 1 checked in the next round"));
+  assert.match(sectionOf(html, 5), /<li class=""><span class="stub">→<small>seen in 2<\/small><\/span>[\s\S]*?Off by one[\s\S]*?Review round 2 checked this finding again/);
+  assert.doesNotMatch(html, /<li class="hot">/, "nothing is red once the next round took the finding up");
+  const still = await render(walk(d => { d.review = [{ round: 1, verdict: "CHANGES", head: "abc1234", findings: [{ level: "blocking", file: "app.js", line: 1, what: "Off by one" }] }]; }), { diff: DIFF, state: EN });
+  assert.match(sectionOf(still, 1), /<li class="hot">[\s\S]*?Must fix[\s\S]*?Off by one/, "the last round's blocking finding is red");
+});
+
+test("the last round is the one with the highest number, and a finding no later round is told of stays open", async () => {
+  // A round written back by hand stands after the later one until `verdict.cjs record` sorts the list: the page reads them by number.
+  const lost = { level: "blocking", file: "app.js", line: 1, what: "Loses data" };
+  const html = await render(walk(d => { d.review = [{ round: 2, verdict: "CHANGES", head: "abc1234", findings: [lost] }, { round: 1, verdict: "PASS", head: "aaa1111", findings: [] }]; }), { diff: DIFF, state: EN });
+  assert.match(sectionOf(html, 1), /<li class="hot">[\s\S]*?Must fix[\s\S]*?Loses data/, "round 2 is the last, wherever it stands in the list");
+  assert.ok(html.includes("<span>Review<b>Fixing</b></span>") && sectionOf(html, 5).includes("Round 2 changes requested<small>"), "the header and section 5 name the same round");
+  // The brief of a later round lists the blocking findings only (review.md, "Brief"), so nobody checked one of another level again.
+  const odd = await render(walk(d => { d.review = [{ round: 1, verdict: "CHANGES", head: "aaa1111", findings: [{ what: "No level given" }, { level: "note", what: "Name it better" }] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [] }]; }), { diff: DIFF, state: EN });
+  assert.ok(sectionOf(odd, 1).includes("No level given") && sectionOf(odd, 1).includes("Name it better") && sectionOf(odd, 1).includes("<small>2 to check</small>"));
+  assert.ok(!sectionOf(odd, 5).includes("checked this finding again"));
+  // Two rounds without a number of their own: the sentence names no round.
+  const bare = await render(walk(d => { d.review = [{ verdict: "CHANGES", head: "aaa1111", findings: [lost] }, { verdict: "PASS", head: "abc1234", findings: [] }]; }), { diff: DIFF, state: EN });
+  assert.ok(sectionOf(bare, 5).includes("<small>seen again</small>") && sectionOf(bare, 5).includes("The next review round checked this finding again"));
+});
+
+test("beside a line of code, a finding the next round checked is no red note, and a note raised twice stands once", async () => {
+  const at = (level, what) => ({ level, file: "app.js", line: 1, what });
+  const html = await render(walk(d => { d.review = [
+    { round: 1, verdict: "CHANGES", head: "abc1234", findings: [at("blocking", "Off by one"), at("non-blocking", "Name it better")] },
+    { round: 2, verdict: "PASS", head: "abc1234", findings: [at("non-blocking", "Name it better")] }]; }), { diff: DIFF, state: EN });
+  assert.match(sectionOf(html, 4), /<div class="nt1"><span class="pill ">seen in 2<\/span>[\s\S]*?Off by one/);
+  assert.equal(sectionOf(html, 4).split("Name it better").length - 1, 1, "the round that raised it again shows it");
+});
+
+test("a file of the repo that is named like another item's walkthrough is code, not the page", async () => {
+  const note = (what, file) => ({ level: "non-blocking", file, line: 1, what });
+  const html = await render(walk(d => { d.review = [
+    { round: 1, verdict: "PASS", head: "aaa1111", findings: [note("Rename the fixture", "T1-w1.js"), note("Say it once", "S9-w1.js")] },
+    { round: 2, verdict: "PASS", head: "abc1234", findings: [] }]; }), { diff: DIFF, state: EN });
+  // A kept note on the page is of its round alone; one on the code stays until the last round.
+  assert.ok(sectionOf(html, 5).includes("Rename the fixture"));
+  assert.match(sectionOf(html, 1), /1 review note did not block/, "the one on the code counts, the one on the page of an earlier round does not");
+});
+
+test("a kept note counts once: one on the walkthrough file in the last round only, and one a later round raises again in that round", async () => {
+  // A reviewer names the walkthrough file with its folder or by its name alone (round 1 here): both are the page's own file.
+  const note = (what, file = "app.js") => ({ level: "non-blocking", file, line: 1, what });
+  const html = await render(walk(d => { d.review = [
+    { round: 1, verdict: "PASS", head: "aaa1111", findings: [note("The note stands one line early", "S9-w1.js"), note("Name it better — it reads as a count"), note("Only once")] },
+    { round: 2, verdict: "PASS", head: "abc1234", findings: [note("The title says too much", "/tmp/hub/walkthroughs/S9-w1.js"), note("Name it better — said again")] }]; }), { diff: DIFF, state: EN });
+  // The preview's experiment walk-focus tells the kept note on the walkthrough file apart from the two on the code, and calls those
+  // set aside: this case runs on both pages (walkthrough-canary.test.cjs), and counts as the page under test does.
+  const apart = page.includes("docNoteH"), [first, last, before] = apart ? ["2 review notes did not block", "1 set aside · 1 about this page", "1 set aside"] : ["3 review notes did not block", "2 kept for later", "1 kept for later"];
+  assert.ok(sectionOf(html, 1).includes(first), "one of round 1 and the two of round 2");
+  if (apart) assert.ok(sectionOf(html, 1).includes("The reviewer found 1 place where this walkthrough's own text is not exact."), "the one on the walkthrough file, in a line of its own");
+  assert.ok(sectionOf(html, 5).includes(`Round 2 passed<small>2 findings · 0 handled · ${last}</small>`));
+  assert.ok(sectionOf(html, 5).includes(`Round 1 passed · 3 findings · 0 handled · ${before} · 2 left out of the count`), "each finding is in one part of the count");
+  assert.match(sectionOf(html, 5), /old page<\/small>[\s\S]*?A note on the walkthrough of an earlier round[\s\S]*?raised again<\/small>[\s\S]*?A later round raises the same note/);
+  // Whatever became of the note in the later round, it is that round's: handled there, or raised to one that blocks.
+  const later = async second => sectionOf(await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [note("Name it better")] }, { round: 2, verdict: second.fix ? "PASS" : "CHANGES", head: "abc1234", findings: [second] }]; }), { diff: DIFF, state: EN }), 1);
+  assert.ok(!(await later({ ...note("Name it better"), fix: "Renamed" })).includes("did not block"), "a note the next round shows as handled is not kept");
+  const raised = await later({ ...note("Name it better"), level: "blocking" });
+  assert.ok(raised.includes("Must fix") && !raised.includes("did not block"), "a note raised to one that blocks counts there alone");
+  const empty = await later({ level: "non-blocking" });
+  assert.ok(empty.includes("2 review notes did not block"), "two notes without words are not the same note");
+});
+
+test("the tests that failed before the code are counted, and one that names no failure is no gap", async () => {
+  const more = d => { d.tests.push({ spec: "C1", test: "keeps the rest", file: "app.js", line: 1, asserts: "the rest stays" }); d.injections = [{ broke: "returned zero", red: ["adds"] }]; };
+  const html = await render(walk(more), { diff: DIFF, state: EN });
+  assert.ok(sectionOf(html, 2).includes('<div class=""><b>1</b><span>Tests that failed before<small>1 with none recorded</small></span></div>'), "no share, and not in amber");
+  assert.ok(sectionOf(html, 2).includes("<dt>Before</dt><dd>No failure before the code is recorded."));
+  assert.ok(sectionOf(await render(walk(), { diff: DIFF, state: EN }), 2).includes("<b>1</b><span>Tests that failed before</span>"), "nothing beside the count when each test names its failure");
+  // None at all is never green: each behaviour needs one (worker-spec.md, rule 4), and a mechanical round proves itself by the suite as it was.
+  const none = async kind => sectionOf(await render(walk(d => { d.kind = kind; delete d.tests[0].red; }), { diff: DIFF, state: EN }), 2);
+  assert.ok((await none("behaviour")).includes('<div class="part"><b>0</b><span>Tests that failed before<small>1 with none recorded</small>'));
+  assert.ok((await none("mechanical")).includes('<div class="none"><b>0</b><span>Tests that failed before'));
+  assert.match(page, /\.stats \.none b \{ color: var\(--text-2\); \}/);
+  assert.ok(sectionOf(await render(walk(more), { diff: DIFF, state: { ...EN, lang: "ko" } }), 2).includes("잡아내는지 미확인"), "the Korean label of a test no injection names says what is not known");
+});
+
+test("a docs round without a test draws no warning about tests, and the ticket names the kind of the round", async () => {
+  const docs = d => { d.kind = "docs"; delete d.tests; delete d.guide; d.flow = []; d.purpose.spec.push({ id: "C2", title: "Second", text: "Two" }); };
+  const html = await render(walk(docs), { diff: DIFF, state: EN });
+  assert.ok(html.includes("<span>Kind<b>Docs</b></span>"));
+  // The ticket's own class for the extra row is no class the code colours use (.k is a keyword's pink, and it would colour the whole stub).
+  const stub = html.match(/<div class="figs ([^"]+)">/)[1], coloured = [...page.matchAll(/(?:^|[ }])\.([a-z]{1,2}) \{ color:/gm)].map(m => m[1]);
+  assert.ok(coloured.includes("k") && !stub.split(" ").some(c => coloured.includes(c)), `the stub's class ${stub} is one of ${coloured}`);
+  assert.ok(sectionOf(html, 1).includes("No open notes and nothing unverified."), "its spec lines are nothing to check");
+  for (const no of ["Promises without a test", 'class="stats"', "no linked test", " to check<", "every spec line has a test"]) assert.ok(!html.includes(no), no);
+  for (const yes of ["A docs round holds no test. These are the lines it promises.", "One is added", "Second"]) assert.ok(sectionOf(html, 2).includes(yes), yes);
+  assert.ok(!sectionOf(await render(walk(d => { docs(d); d.purpose.spec = []; }), { diff: DIFF, state: EN }), 2).includes("These are the lines"), "no lines, so the lead names none");
+  assert.ok((await render(walk(), { diff: DIFF, state: EN })).includes("<span>Kind<b>Behaviour</b></span>"));
+  assert.ok(!(await render(walk(d => { d.kind = "constructor"; }), { diff: DIFF, state: EN })).includes("<span>Kind"), "a word that is no kind is not drawn");
+  assert.ok(sectionOf(await render(walk(d => { docs(d); d.tests = [{ spec: "C1", test: "adds", file: "app.js", line: 1, asserts: "two" }]; }), { diff: DIFF, state: EN }), 2).includes("Promises without a test"), "a docs round that has a test is read as every other");
+});
+
+test("a round without a flow has no lead about the picture, and the lead of a flow is true at every width", async () => {
+  const none = sectionOf(await render(walk(d => { d.kind = "mechanical"; d.flow = []; delete d.guide; }), { diff: DIFF, state: EN }), 3);
+  assert.ok(none.includes("No change in behaviour") && !none.includes("yellow line"));
+  const lead = sectionOf(await render(walk(), { diff: DIFF, state: EN }), 3).split('class="ln-s"')[0];
+  assert.ok(lead.includes("The yellow line runs from top to bottom") && !/column/i.test(lead), "one column at 640 px and below has no columns to speak of");
+});
+
+test("what is not verified says what can go wrong and who can check it, and a sentence of an earlier round stands as it was", async () => {
+  const html = sectionOf(await render(walk(d => { d.unverified = ["An old sentence", { what: "Speed with many rows", risk: "A slow list for D4", check: "The owner, on staging" }, { what: "Only what" }]; }), { diff: DIFF, state: EN }), 1);
+  assert.ok(html.includes("<li>An old sentence</li>"));
+  assert.match(html, /<li>Speed with many rows<span class="d">Risk: A slow list for [\s\S]*?the rounding rule[\s\S]*?<\/span><span class="d">Check: The owner, on staging<\/span><\/li>/, "with the name of a term in it");
+  assert.ok(html.includes("<li>Only what</li>") && html.includes("<small>3 to check</small>"));
+  const marked = sectionOf(await render(walk(d => { d.unverified = [{ what: "<img src=w>", risk: "<img src=r>", check: "<img src=c>" }]; d.purpose.spec.push({ id: "P2", title: "t", text: "P2: x", check: "<img src=k>" }); }), { diff: DIFF, state: EN }), 1);
+  assert.ok(!marked.includes("<img") && marked.includes("&lt;img src=r&gt;"), "what a worker wrote is text, never markup");
+});
+
+test("a spec line kept without a test is no gap: it says how it was kept, and nothing asks for its test", async () => {
+  const kept = d => { d.purpose.spec.push({ id: "P2", title: "Only the owner runs it", text: "P2: only the owner runs the device", check: "The run is in the status file." }); };
+  const html = await render(walk(kept), { diff: DIFF, state: EN });
+  assert.ok(sectionOf(html, 1).includes("No open notes"), "nothing to check");
+  const s2 = sectionOf(html, 2);
+  assert.ok(s2.includes('<div class=""><b>1<i>/1</i></b><span>Promises with a test<small>1 kept without a test</small></span></div>'), "the share is of the lines a test can prove");
+  assert.match(s2, /<li class=""><span class="stub">–<\/span>[\s\S]*?Only the owner runs it[\s\S]*?<p>Kept without a test: The run is in the status file\.<\/p>/);
+  assert.ok(!s2.includes("Promises without a test"));
+  // Beside a line that only lacks its test, the kept one stays out of the warning.
+  const both = await render(walk(d => { kept(d); d.purpose.spec.push({ id: "C3", title: "Third", text: "Three" }); }), { diff: DIFF, state: EN });
+  assert.ok(sectionOf(both, 1).includes("<small>1 to check</small>") && sectionOf(both, 2).includes("<b>1<i>/2</i></b>"));
+  assert.match(sectionOf(both, 2), /Promises without a test<small>1 ·[\s\S]*?Third/);
+  assert.ok(!sectionOf(both, 2).split("Promises without a test")[1].includes("Only the owner runs it"));
+  assert.ok(!sectionOf(await render(walk(d => { d.purpose.spec.push({ id: "P2", title: "t", text: "P2: x", check: "<img src=k>" }); }), { diff: DIFF, state: EN }), 2).includes("<img"));
+  // A round whose every line is kept without a test shows no share of nothing.
+  const all = sectionOf(await render(walk(d => { d.purpose.spec = [{ id: "P2", title: "Only the owner runs it", text: "P2: x", check: "In the status file." }]; d.tests = [{ spec: [], test: "adds", file: "app.js", line: 1, asserts: "two" }]; }), { diff: DIFF, state: EN }), 2);
+  assert.ok(all.includes('<div class="none"><b>0</b><span>Promises with a test<small>1 kept without a test</small></span></div>'), all.slice(0, 400));
+  const bare = sectionOf(await render(walk(d => { d.purpose.spec = [{ id: "P2", title: "Only the owner runs it", text: "P2: x", check: "In the status file." }]; d.tests = []; d.injections = []; }), { diff: DIFF, state: EN }), 2);
+  assert.ok(bare.includes('class="stats"') && !bare.includes("<i>/0</i>"), "and no tile of a round without tests says 0/0");
+  // A docs round has no tests at all: a line there still says how it was kept.
+  const docs = sectionOf(await render(walk(d => { d.kind = "docs"; d.tests = []; d.injections = []; kept(d); }), { diff: DIFF, state: EN }), 2);
+  assert.ok(docs.includes("Kept without a test: The run is in the status file.") && !docs.includes('class="stats"'));
+  // A check beside a test says nothing: the test proves the line.
+  assert.ok(!sectionOf(await render(walk(d => { d.purpose.spec[0].check = "By hand."; }), { diff: DIFF, state: EN }), 2).includes("Kept without a test"));
+});
+
+test("the result of the full check is one sentence, and a paragraph of an earlier round is folded after its first", async () => {
+  const s2 = async verify => sectionOf(await render(walk(d => { d.verify = verify; }), { diff: DIFF, state: EN }), 2);
+  const short = await s2({ command: "npm test", summary: "12 tests pass." });
+  assert.ok(short.includes('<p class="tt">12 tests pass.</p><details><summary>Show the commands</summary><p class="mono"'));
+  const para = "12 tests pass. " + "The second sentence goes on and on. ".repeat(5).trim();
+  const long = await s2({ command: "npm test", summary: para });
+  assert.ok(long.includes(`<p class="tt">12 tests pass.</p><details><summary>Show the rest and the commands</summary><p>${para.slice(15)}</p><p class="mono"`), long.slice(long.indexOf("12 tests"), long.indexOf("12 tests") + 300));
+  assert.ok((await s2({ summary: para })).includes("<summary>Show the rest</summary>"), "no command");
+  const one = "a".repeat(150);
+  assert.ok((await s2({ summary: one })).includes(`<p class="tt">${one}</p></div>`), "one long sentence has no rest");
+  // Where the first sentence ends: a result seldom ends in a letter and a full stop. It is drawn as written, so its backticks stand.
+  const more = " " + "The second sentence goes on and on. ".repeat(5).trim(), shown = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  for (const head of ["npm test: 142 passed, 0 failed, exit code 0.", "All 142 tests pass (9 new).", "Tests pass in `npm test`.", "All tests pass!", "Did all 142 pass?",
+    "\ud14c\uc2a4\ud2b8 142\uac74\uc774 \ud1b5\uacfc\ud588\uc2b5\ub2c8\ub2e4(9).", "All tests pass, e.g. the unit suite, and lint is clean.", "It takes 1.5 s vs. 3.0 s before, i.e. half.", 'He said "all pass."',
+    "1. All tests pass.", "... All pass.", "Tests pass, approx. 3 s slower than before.", "Run `npm test. all` now.", "No. 5 of the suite passes too.", "v1.2.3 of a.js is fine.", "Fewer than <b>3</b> fail."]) {
+    const html = await s2({ summary: head + more });
+    assert.ok(html.includes(`<p class="tt">${shown(head)}</p><details><summary>Show the rest</summary><p>${more.trim()}</p>`), head + " | " + html.slice(html.lastIndexOf('class="tt"'), html.lastIndexOf('class="tt"') + 160));
+  }
+  // A CJK stop ends a sentence with no space after it.
+  const zh = "\u5168\u90e8\u901a\u8fc7\u3002", cjk = await s2({ summary: zh + "\u4e0b\u4e00\u53e5".repeat(30) + "\u3002" });
+  assert.ok(cjk.includes(`<p class="tt">${zh}</p><details><summary>Show the rest</summary>`));
+  // Space or a line break before the result is not its first line.
+  assert.ok((await s2({ summary: "\n  All pass." + more })).includes('<p class="tt">All pass.</p><details>'));
+  // A command in backticks is drawn, so it counts here: the result is folded after it.
+  const cmd = "Ran `" + "x".repeat(150) + "`.";
+  assert.ok((await s2({ summary: cmd + " All pass." })).includes(`<p class="tt">${cmd}</p><details><summary>Show the rest</summary><p>All pass.</p>`));
+  const lines = await s2({ summary: "142 tests pass\n" + "lint: clean\n".repeat(14) });
+  assert.ok(lines.includes('<p class="tt">142 tests pass</p><details><summary>Show the rest</summary>'), "a line break ends the first line");
+});
+
 test("a round written before the guide, the terms and the titles still draws, with a chapter per flow step", async () => {
   const html = await render(walk(d => { delete d.guide; delete d.terms; delete d.purpose.spec[0].title; }), { diff: { ...DIFF, code: undefined }, state: EN });
   assert.match(html, /id="ch0"[\s\S]*?adds one/);
@@ -368,6 +704,58 @@ test("an entry the page cannot read costs its section, not the page", async () =
   const html = await render(walk(d => { d.risks = [null]; d.qa = [null, { q: "Still here?", a: "Yes." }]; d.review = [null, { round: 1, verdict: "PASS", findings: [null] }]; }), { diff: DIFF, state: EN });
   assert.match(sectionOf(html, 5), /Something under &?"?Review and risks/);
   assert.ok(sectionOf(html, 6).includes("Still here?") && sectionOf(html, 1).includes("has no linked test") === false);
+});
+
+test("a note a later round raises again in other words counts once, where it stands at the same line and three quarters of it are the same", async () => {
+  const note = (what, line = 1, file = "app.js") => ({ level: "non-blocking", file, line, what });
+  // How many notes the first section says did not block, for a note of round 1 and one of round 2.
+  const kept = async (first, second) => Number(sectionOf(await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [first] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [second] }]; }), { diff: DIFF, state: EN }), 1).match(/(\d+) review notes? did not block/)[1]);
+  const OLD = "The test only checks that the value is empty and never that the cookie is cleared";
+  assert.equal(await kept(note(OLD), note("As noted in round 1, the test only checks that the value is empty and never that the cookie is cleared")), 1, "said again with a word before it");
+  assert.equal(await kept(note(OLD), note("The test still only checks that the value is empty and never that the cookie is cleared — it may stay")), 1, "said again with a word in it, and another reason");
+  // Under three quarters both count: a note counted twice costs less than one that is gone.
+  assert.equal(await kept(note(OLD), note("The test still only checks that the value is empty")), 2, "said again in far fewer words");
+  assert.equal(await kept(note("No test covers the empty title"), note("No test covers the missing date")), 2, "two notes in one frame of sentence");
+  assert.equal(await kept(note("The error message does not name the file"), note("The error message does not say what to do")), 2);
+  assert.equal(await kept(note(OLD), note("The name of the helper hides that it also reads the clock")), 2, "another note at the same line");
+  // At another line, in another file and without a line, only the same words are the same note.
+  assert.equal(await kept(note(OLD, 3), note(OLD.replace("never", "not"), 4)), 2, "nearly the same words one line on");
+  assert.equal(await kept(note(OLD, 3), note(OLD, 40)), 1, "the same words, wherever the line went");
+  assert.equal(await kept(note(OLD), note("As noted in round 1, " + OLD, 1, "other.js")), 2, "a note of another file is another note");
+  for (const line of [undefined, null, "", "1"]) assert.equal(await kept({ ...note(OLD), line }, { ...note("As noted in round 1, " + OLD), line }), 2, `a line of ${JSON.stringify(line)} is no place to go by`);
+  const WHY = " — the digest job calls it with the clock of the server, so a user in another time zone is told at night, and the log never says which clock it read";
+  assert.equal(await kept(note("The helper reads the clock twice" + WHY), note("A name hides the weekday check" + WHY)), 2, "what is wrong is compared, not the reason after it");
+  // The note of the earlier round says why it is not counted.
+  const html = await render(walk(d => { d.review = [{ round: 1, verdict: "PASS", head: "aaa1111", findings: [note(OLD)] }, { round: 2, verdict: "PASS", head: "abc1234", findings: [note("As noted in round 1, " + OLD)] }]; }), { diff: DIFF, state: EN });
+  assert.match(sectionOf(html, 5), /Round 1 passed · 1 finding · 0 handled · 1 left out of the count[\s\S]*?raised again<\/small>[\s\S]*?A later round raises the same note again/);
+});
+
+test("a risk area that is none of the six is shown as it is written, also one named like a property every object has", async () => {
+  const stub = async (area, lang) => sectionOf(await render(walk(d => { d.risks = [{ area, guard: "A cap holds it" }]; }), { diff: DIFF, state: { ...EN, lang } }), 5).match(/<span class="stub word">(.*?)<\/span>/s)?.[1];
+  for (const lang of ["en", "ko"]) {
+    for (const area of ["public contract", "constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) assert.equal(await stub(area, lang), area, `${lang}: ${area}`);
+    assert.equal(await stub("<b>", lang), "&lt;b&gt;", "as text");
+  }
+  assert.equal(await stub("money", "ko"), "비용", "one of the six has its name of the table");
+});
+
+test("a name from the data that every object has as a property is read from none of the page's tables: a status, a language, a file's ending, a file's path", async () => {
+  // An item of the state file with such a status reads as one not started, as every status the page does not know.
+  const other = status => ({ ...EN, lanes: [{ name: "l", items: [EN.lanes[0].items[0], { id: "N2", title: "Next", status }] }] });
+  const [odd, unknown] = [await render(walk(), { diff: DIFF, state: other("constructor") }), await render(walk(), { diff: DIFF, state: other("no such status") })];
+  assert.ok(!odd.includes("native code") && odd.includes("<b>N2</b> Next"), "no function in the list of the items");
+  assert.equal(odd, unknown);
+  // A language the page has no table for is the default one, as before.
+  assert.equal(await render(walk(), { diff: DIFF, state: { ...EN, lang: "constructor" } }), await render(walk(), { diff: DIFF, state: { ...EN, lang: "xx" } }));
+  // A file whose ending or whose whole path is such a name: its code is coloured as plain text and its diff is drawn.
+  const lib = read("templates/highlight.min.js");
+  for (const file of ["a.constructor", "constructor", "toString", "__proto__"]) {
+    const w = walk(d => { d.flow[0].file = file; d.guide[0].parts[0].file = file; d.files[0].path = file; d.map.nodes[0].file = file; d.tests[0].file = file; });
+    const p = await open(w, { diff: { ...DIFF, files: [{ ...DIFF.files[0], path: file }], code: [{ ...DIFF.code[0], file }] }, state: EN, library: lib });
+    p.click({ f: file });
+    assert.ok(!/Something under/.test(p.html + p.code()), `${file}: every section is drawn`);
+    assert.match(p.code(), /class="r add/, `${file}: the lines of its diff`);
+  }
 });
 
 test("the colour library is the one the page loads, runs by itself, and ships with its licence", async () => {

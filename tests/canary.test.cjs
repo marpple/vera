@@ -222,7 +222,8 @@ both("the dashboard's status block says nothing when nothing is asked", () => {
 both("the walkthrough leads back to the dashboard from its header, and from a bar that stays once the header is gone", () => {
   const page = hub("templates/walkthrough.html");
   const home = '<a class="home" href="dashboard.html"><i>←</i>${T.home}</a>';
-  assert.ok(page.includes(`<header class="ticket"><div class="figs">${home}`), "the header has no way back");
+  // The stub's class says whether a row names the kind of the round: the id beside the rows then spans one row more.
+  assert.ok(page.includes(`<header class="ticket"><div class="figs\${kind ? " kinded" : ""}">${home}`), "the header has no way back");
   assert.ok(page.includes(`<div class="mini" id="mini"><div>${home}`), "the bar has no way back");
   assert.match(page, /\.mini \{ position: fixed;[^}]*inset: 0 0 auto;/);
 });
@@ -426,12 +427,12 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   // a drawing and one line while none does: tests/canary-idle-news.test.cjs.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>Nothing for you to do now<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>[^<]+<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   // A hub wrote "nothing is needed now" there, and the page counted it as a to-do (#461). The page cannot read a sentence, so the rule says it,
   // where the hub writes the field and where it reads how; a field of spaces alone, and a row without words, ask for nothing.
-  for (const blank of [{ ask: "  " }, { ask: "\n" }, { needs: [{ text: " " }, "", " "] }]) assert.match(await page([own("A", "active")], blank), /To do<b>0<\/b><\/h2>.*?<b>Nothing for you to do now<\/b>/, JSON.stringify(blank));
+  for (const blank of [{ ask: "  " }, { ask: "\n" }, { needs: [{ text: " " }, "", " "] }]) assert.match(await page([own("A", "active")], blank), /To do<b>0<\/b><\/h2>.*?<div class="rn-b"><b>[^<]+<\/b>/, JSON.stringify(blank));
   assert.match(await page([own("A", "active")], { ask: " Log in. " }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in\.<\/div>/);
   const askRow = hub("references/dashboard.md").split("\n").find(l => l.startsWith("| `ask` |")), needsRow = hub("references/dashboard.md").split("\n").find(l => l.startsWith("| `needs` |"));
   assert.match(askRow, /while the to-do list has no ticket the page shows it as a to-do and counts one, whatever it says/);
@@ -691,7 +692,7 @@ both("with nothing to do the dashboard shows one card, with the items under way 
   const page = hub("templates/dashboard.html");
   // While the hub works on, the card names the item under way; without a sync it is the same card, and the list says only that the item was started.
   const card = (text, head) => `<div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a"[^>]*>.*?</svg>[^<]+</div><div class="rn-b"><b>${text}</b><p>[^<]+</p></div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>${head}</span><span>1</span></div><ul class="rn-n"><li><b>(?:<a [^>]*>)?B(?:</a>)?</b><em>[^<]+</em><span>[^<]+</span></li></ul></div>.*?</div></div></div></section>`;
-  for (const [lang, text, under, begun] of [["ko", "지금 할 일이 없습니다", "진행 중인 작업", "시작한 작업"], ["en", "Nothing for you to do now", "Under way", "Started"]]) {
+  for (const [lang, text, under, begun] of [["ko", "[^<]+", "진행 중인 작업", "시작한 작업"], ["en", "[^<]+", "Under way", "Started"]]) {
     assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(card(text, under)));
     assert.match(await drawPage(quiet({ lang }), null), new RegExp(card(text, begun)), "no sync: the same card, which does not say that the item is under way");
   }

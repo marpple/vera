@@ -20,9 +20,12 @@
    reads the hub folder from disk can see.
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
    since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" (optional) }. It comes from the
-   same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. null: Orca lists no such
-   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last or the
-   tool it runs. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late: something is
+   same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. A hub whose session Orca opened
+   again in its pane (after a usage limit, under another account) has another terminal and is still the hub to Orca, by its pane, while
+   the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
+   then, and the next wake tells it to bind the Run again. null: Orca lists no such
+   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last, null
+   before it said anything. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late: something is
    overdue, and the session is idle, is gone, or says working and gave no sign for 3 minutes, for 15 while Orca names a tool, which it
    also does after the tool ended (never one that asks the developer); since is when that thing became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
    it and when last. stalled: as late, once the hub does not answer: 5 minutes passed since its second wake or a later one with no
@@ -57,6 +60,8 @@
    node <hub>/sync.cjs --start  the loop as a process of its own, its output added to sync.log: returns once it runs (or one
                                 already does); exit 1 when it ended at once. The hub starts it this way: an agent's command
                                 tool can end what a command left behind, nohup and & included (Codex does)
+                                After its line it asks GitHub once for the hub's repo, as the sync will, and prints
+                                `warn: gh account:` when the account in use cannot see it
    node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
    node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover; the mark holds
                                 ORCA_TERMINAL_HANDLE, and --answered refuses the terminal that recorded it, unless --receiving
@@ -590,8 +595,8 @@ function undone(S, hub, found) {
 // The wakes sent, by the key of what they named: { count, at: ms of the last, open: ms of the first from the second on that no
 // good turn followed }. Beside them, each a time: `turn` and `failed`, the hub's last turn that ended well and that did not; `gone`,
 // the first cycle that did not list its session; `refused`, the first wake that did not go out since one did; `stalled`, since when
-// it does not answer; `told`, when the developer was last told so. And `free`: which items
-// wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
+// it does not answer; `told`, when the developer was last told so; `pane`, the pane key of the agent last seen at the
+// coordinator's handle. And `free`: which items wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
 const WAKES = path.join(HUB, "wakes.json");
 let wakes = {};
 try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
@@ -604,8 +609,13 @@ const unanswered = at => at > Math.max(wakes.turn || 0, wakes.since || 0); // no
 // Beside it, what a wake has to name now: nothing unless the hub's turn is over and the oldest overdue thing, or a new lookAgain, is due one.
 // sure: this cycle's run-show named the coordinator. Without that a session that Orca does not list proves nothing. read: it read the
 // inbox too. Without that a sync that starts again does not know what is overdue.
+// With nobody at the handle, the hub is the agent in the pane of the one last seen there: Orca knows a coordinator by its pane too,
+// so run-current answers that one as the hub, and no other session in the workspace is in that pane. `moved` says so.
 function hubState(ps, handle, open, sure, read) {
-  const a = handle && rows(result(ps).worktrees).flatMap(r => rows(r.agents)).find(x => x.address === handle), now = tick();
+  const agents = rows(result(ps).worktrees).flatMap(r => rows(r.agents)), at = handle && agents.find(x => x.address === handle), now = tick();
+  const a = at || sure && wakes.pane && agents.find(x => x.paneKey === wakes.pane && !x.parentPaneKey);
+  moved = !!a && !at;
+  if (at && at.paneKey) keep("pane", at.paneKey);
   if (!a && !sure) return [handle ? hubSession : null, []];
   // Another terminal holds the Run than the one before: a session took the hub. What that one left unanswered (a stall, a wake Orca
   // refused, the notification of either) says nothing of this one, which is read and told anew. The counts of the wakes stay: a wake's
@@ -636,7 +646,7 @@ function hubState(ps, handle, open, sure, read) {
     return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : oldest.at), say: oldest.say + (failed && said ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
   return [a ? { state: works ? "working" : "waiting", since: iso(turn),
-    say: (works ? flat(said, 200) || toolOf(a) : oneLine(said, 200)) || null, wakes: woken } : null, []];
+    say: (works ? flat(said, 200) : oneLine(said, 200)) || null, wakes: woken } : null, []];
 }
 
 // Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due
@@ -649,16 +659,17 @@ const MOVE_SAY = {
   in: id => `For the move of the update: another terminal than the one that recorded the install holds the Run. If the invocation started you after that install, you are the receiving session: finish the resume as references/update.md, "Receiving session" says, close the request with --answered ${id} there, and launch nothing.`,
   "": () => `For the move of the update: install nothing, and launch nothing unless references/update.md, "A shell that died" or "One more launch", allows it. ${MOVE_HOW} An outgoing session with ownership unknown or that folder gone handles nothing else of this hub.`
 };
-let toWake = [], nudging = false, renewed = 0; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one
+let toWake = [], nudging = false, renewed = 0, moved = false; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one; the hub is in another terminal than the Run names (hubState)
 function wakeOverdue(S) {
   if (!toWake.length || nudging) return;
   nudging = true;
   const named = toWake, at = Date.now(), count = t => (wakes[t.key] || { count: 0 }).count;
   // The move comes first: a session that may do nothing else of this hub must read that before the order to handle the rest.
   const move = named.find(t => t.key.startsWith(MOVE)), rest = named.some(t => !t.key.startsWith(MOVE));
+  const rebind = moved ? `Your session is in another terminal than this Run names: first run orca orchestration run-use --id ${S.runId} there (references/handover.md, "A new terminal"). ` : "";
   const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
   const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
-    [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
+    rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
       rest && `Handle ${move ? "the rest" : "it"} now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`].filter(Boolean).join(" "),
     ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, (...said) => done(retry, ...said)); } catch (e) { done(retry, e); } }; // one that cannot be started is a refused one
   const done = (retry, err, stdout, stderr) => {
@@ -1468,7 +1479,7 @@ let lastLive = null;
 // is made again after five minutes, not an hour: a computer that woke without its network would say nothing for that long.
 // One that finds no newer version clears it. VERA_LATEST_URL and VERA_UPDATE_TIMEOUT_MS are those of latest.cjs;
 // VERA_UPDATE_EVERY_MS is for the tests.
-const OWN_VERSION = "0.24.0";
+const OWN_VERSION = "0.26.0";
 const LATEST_URL = process.env.VERA_LATEST_URL || "https://raw.githubusercontent.com/marpple/vera/main/.claude-plugin/plugin.json";
 const UPDATE_EVERY_MS = Number(process.env.VERA_UPDATE_EVERY_MS) || 3600000, UPDATE_RETRY_MS = Math.min(UPDATE_EVERY_MS, 300000), UPDATE_MAX_BYTES = 64 * 1024;
 const semver = v => { const m = typeof v === "string" && v.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/); return m ? m.slice(1, 4).map(Number) : null; };
@@ -1628,9 +1639,9 @@ function answerRequest(req, res) {
 }
 
 // Something to read while the dashboard has no to-do, written to reading.js, which only the page loads: for a Korean page the
-// newest stories of GeekNews, from the feed it publishes, and the stories on its front page, else three lists of Hacker News, from
-// its public search API. GeekNews offers its ranking only as that page, and its robots.txt lets a program read it: this script reads
-// the one page by rule (topOf), with no model, at most twice an hour for all the hubs of a user. GeekNews forbids crawling by AI agents
+// newest stories of GeekNews, from the feed it publishes, and the stories on the first two pages of its ranking, else three lists of
+// Hacker News, from its public search API. GeekNews offers its ranking only as its front page and the pages after it, and its robots.txt
+// lets a program read them: this script reads the first two by rule (topOf), with no model, each at most twice an hour for all the hubs of a user. GeekNews forbids crawling by AI agents
 // (news.hada.io/llms.txt): never read a page of it yourself, and add no page of it here that its robots.txt does not allow.
 // The titles are text of strangers: they stay out of live.js and of all that the hub reads. The page asks for them (POST /reading)
 // while its ticket is empty and it is on the screen, so nobody's screen means no request. An answer is kept for half an hour
@@ -1644,10 +1655,11 @@ const READING_MAX_BYTES = 512 * 1024, HALF_HOUR = 1800000;
 const readingOn = () => process.env.VERA_READING !== "0";
 let newsBusy = false;
 // The sources. `every`: how long an answer is kept. `lists`: for each list where it is asked, as a host and a path, and what reads the answer.
+// `next`: the page on which the list goes on (listGet). `grows`: an answer that is short is followed by what the list held before (longer).
 const NEWS_FROM = {
-  geeknews: { every: HALF_HOUR, lists: () => ({ new: ["https://feeds.feedburner.com", "/geeknews-feed", feedOf], top: ["https://news.hada.io", "/", topOf] }) },
-  hn: { every: HALF_HOUR, lists: () => { const api = "https://hn.algolia.com/api/v1"; return { top: [api, "/search?tags=front_page&hitsPerPage=20", newsOf], new: [api, "/search_by_date?tags=story&hitsPerPage=20&numericFilters=points%3E5", newsOf],
-    best: [api, `/search?tags=story&hitsPerPage=20&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}`, newsOf] }; } } };
+  geeknews: { every: HALF_HOUR, lists: () => ({ new: ["https://feeds.feedburner.com", "/geeknews-feed", feedOf, { grows: true }], top: ["https://news.hada.io", "/", topOf, { next: "/?page=2" }] }) },
+  hn: { every: HALF_HOUR, lists: () => { const api = "https://hn.algolia.com/api/v1"; return { top: [api, "/search?tags=front_page&hitsPerPage=50", newsOf], new: [api, "/search_by_date?tags=story&hitsPerPage=50&numericFilters=points%3E5", newsOf],
+    best: [api, `/search?tags=story&hitsPerPage=50&numericFilters=created_at_i%3E${Math.floor(Date.now() / 1000) - 7 * 86400}`, newsOf] }; } } };
 // The source of a page: GeekNews for a Korean one, else Hacker News.
 const newsOfLang = lang => lang === "en" ? "hn" : "geeknews";
 // VERA_READING_EVERY_MS, of the tests, is every source's time.
@@ -1667,9 +1679,10 @@ function newsGet(url, read) {
     req.on("error", e => { clearTimeout(timer); reject(e); });
   });
 }
-// What a list keeps: the page shows them all, in a box that scrolls.
-const READING_KEPT = 20;
-const someOf = all => { const some = all.filter(Boolean).slice(0, READING_KEPT); if (!some.length) throw new Error("no stories"); return some; };
+// What a list keeps, at most: the page shows them all, in a box that scrolls. A story that moved from one page of a ranking to the next
+// between the two requests is there twice, and its first place counts.
+const READING_KEPT = 50;
+const someOf = all => { const ids = new Set(), some = all.filter(s => s && !ids.has(s.id) && ids.add(s.id)).slice(0, READING_KEPT); if (!some.length) throw new Error("no stories"); return some; };
 // One story of a source, or null: what the page builds a link from. An answer of the network and a line of the shared file both pass here.
 const idOf = s => s && typeof s.id === "string" && /^\d{1,12}$/.test(s.id) && typeof s.title === "string" && oneLine(s.title.trim(), 200);
 // A time as the page reads it, or null. Points and comments only where the source gave points: a feed of the newest gives none.
@@ -1706,8 +1719,8 @@ function topOf(body) {
 }
 // What this sync holds of each source: its lists with their time (`news`), and when it looks again (`next`). Of each list by itself:
 // when it last came (`got`), and how often in a row it failed and until when it is left alone (`miss`). `fails`: the failures in a
-// row of a sync that has no shared folder to count them in.
-const held = {}, heldOf = from => held[from] || (held[from] = { news: null, next: 0, looks: 0, got: {}, miss: {}, fails: 0 });
+// row of a sync that has no shared folder to count them in. `after`: the same as `miss`, of the page on which a list goes on.
+const held = {}, heldOf = from => held[from] || (held[from] = { news: null, next: 0, looks: 0, got: {}, miss: {}, fails: 0, after: null });
 // A list that failed is left alone for twice the source's time, then four times, and so on, a day at most: a site that refuses is
 // not asked every half hour for good. Meanwhile the page keeps the list that last came, for three hours.
 const LIST_KEPT_MS = 3 * 3600000, LIST_WAIT_MAX_MS = 86400000;
@@ -1715,6 +1728,27 @@ const listWait = (from, fails) => Math.min(everyOf(from) * 2 ** Math.min(fails, 
 // The times of a source's lists as a file holds them: only those of its own lists, and only what is a time.
 const timesOf = (from, o, each) => Object.fromEntries(Object.keys(NEWS_FROM[from].lists()).map(k => [k, o && typeof o === "object" ? each(o[k]) : null]).filter(([, v]) => v));
 const gotOf = (from, o) => timesOf(from, o, whenOf), missOf = (from, o) => timesOf(from, o, v => v && Number.isInteger(v.fails) && v.fails > 0 && whenOf(v.until) ? { fails: Math.min(v.fails, 10), until: whenOf(v.until) } : null);
+// The stories of a list. Its next page is asked for once the first one gave stories, and the two are read as one text, so that a row's
+// rank counts from the first page's first row. A next page that fails leaves the list as long as the first one is, and this sync then
+// leaves that page alone for the wait of a list that failed.
+async function listGet(from, k, [host, q, read, { next } = {}]) {
+  const get = p => newsGet((process.env.VERA_READING_URL || host) + p, String), h = heldOf(from), body = await get(q), stories = read(body);
+  if (!next || h.after && Date.now() < h.after.until) return stories;
+  try { const all = read(body + await get(next)); h.after = null; return all; }
+  catch (e) {
+    const fails = (h.after ? h.after.fails : 0) + 1;
+    h.after = { fails, until: Date.now() + listWait(from, fails) };
+    console.error(new Date().toISOString(), `reading: ${from} ${k}, the next page:`, oneLine(e.message, 120));
+    return stories;
+  }
+}
+// A feed holds only its newest stories: those the list held before follow them, while they are no three days old. One that is no
+// older than the feed's last story and that the feed does not hold any more was taken back by its source, and goes.
+const GROWS_MS = 3 * 86400000;
+function longer(stories, before) {
+  const last = stories.map(s => s.at).filter(Boolean).sort()[0];
+  return last ? someOf([...stories, ...before.filter(s => s.at && s.at < last && Date.now() - Date.parse(s.at) < GROWS_MS)]) : stories;
+}
 // reading.js: the lists of the page's source and which of their stories the user has read (`seen`). Written when something of it changed.
 let newsKept = "", newsFrom = "";
 function keepNews() {
@@ -1863,10 +1897,10 @@ async function readFrom(from, lang) {
           // Each list by itself. One that fails beside one that came keeps that one back from no page: the page keeps the list that last came, while that is
           // no three hours old, and then shows no such list, as it does at once for a list that never came. A list that failed is not
           // asked with the others again before its own wait is over (listWait).
-          const found = await Promise.all(Object.entries(NEWS_FROM[from].lists()).map(async ([k, [host, q, read]]) => {
+          const found = await Promise.all(Object.entries(NEWS_FROM[from].lists()).map(async ([k, list]) => {
             const kept = () => h.news && now - Date.parse(got[k]) < LIST_KEPT_MS ? h.news.lists[k] || [] : [];
             if (miss[k] && now < Date.parse(miss[k].until)) return [k, kept(), false];
-            try { const stories = await newsGet((process.env.VERA_READING_URL || host) + q, read); got[k] = new Date().toISOString(); delete miss[k]; return [k, stories, true]; }
+            try { const came = await listGet(from, k, list), stories = list[3]?.grows ? longer(came, h.news && h.news.lists[k] || []) : came; got[k] = new Date().toISOString(); delete miss[k]; return [k, stories, true]; }
             catch (e) {
               const fails = (miss[k] ? miss[k].fails : 0) + 1;
               miss[k] = { fails, until: new Date(now + listWait(from, fails)).toISOString() };
@@ -2212,25 +2246,49 @@ if (require.main !== module) {
 } else if (process.argv.includes("--start")) {
   const named = () => { try { return Number(fs.readFileSync(PID, "utf8").trim()) || 0; } catch { return 0; } };
   const running = () => { const pid = named(); return pid && isSync(pid) ? pid : 0; };
-  const other = running();
-  if (other) { console.log(`sync already running (pid ${other})`); process.exit(0); }
-  const log = path.join(HUB, "sync.log"), out = fs.openSync(log, "a");
-  // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
-  const child = spawn(process.execPath, [__filename], { detached: true, stdio: ["ignore", out, out] });
-  const by = Date.now() + 10000;
-  const end = (code, line) => { console.log(line); process.exit(code); };
-  const started = () => {
-    if (named() === child.pid) end(0, `started sync (pid ${child.pid})`);
-    if (child.exitCode !== null || child.signalCode !== null) {
-      const first = running(); // another start at the same moment came first
-      if (first) end(0, `sync already running (pid ${first})`);
-      end(1, `not started: the sync ended at once; its last output is in ${log}`);
-    }
-    if (Date.now() >= by) end(1, `not started: the sync (pid ${child.pid}) did not take sync.pid within 10 s; its output is in ${log}`);
-    setTimeout(started, 50);
+  // A sync runs: is the account it asks GitHub as one that sees the hub's repo? It asks with the environment of the command
+  // that starts it, and a session that resumes a hub may hold another one than the session that started the sync before: a
+  // token one command was given, or none. The sync would say so only in `errors` of live.js, and only once an item has a pull
+  // request, so the start says it, to the hub that can still name the account. One question, as the sync asks (`gh` above), with
+  // a limit: a start never waits on GitHub. Only this sync's own words are printed: an answer gh could not get says nothing here.
+  const account = async () => {
+    let S;
+    try { S = readState(); } catch { return; }
+    if (typeof S.repo !== "string" || !S.repo) return;
+    let limit;
+    const asked = gh(["repo", "view", S.repo, "--json", "nameWithOwner"], S, S.repo).then(() => "", e => (e && e.ghSaid ? String(e.stderr) : ""));
+    const said = await Promise.race([asked, new Promise(resolve => { limit = setTimeout(resolve, Number(process.env.VERA_START_GH_MS) || 8000, ""); })]);
+    clearTimeout(limit);
+    if (said) console.log(`warn: gh account: ${oneLine(said, 300)} (references/start.md, "Another gh account")`);
   };
-  child.on("error", e => end(1, `not started: ${oneLine(e.message, 120)}`));
-  started();
+  let ended = false;
+  const end = (code, line) => {
+    if (ended) return;
+    ended = true;
+    console.log(line);
+    if (code) process.exit(code);
+    account().then(() => process.exit(0), () => process.exit(0));
+  };
+  const other = running();
+  if (other) end(0, `sync already running (pid ${other})`);
+  else {
+    const log = path.join(HUB, "sync.log"), out = fs.openSync(log, "a");
+    // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
+    const child = spawn(process.execPath, [__filename], { detached: true, stdio: ["ignore", out, out] });
+    const by = Date.now() + 10000;
+    const started = () => {
+      if (ended) return;
+      if (named() === child.pid) return end(0, `started sync (pid ${child.pid})`);
+      if (child.exitCode !== null || child.signalCode !== null) {
+        const first = running(); // another start at the same moment came first
+        return first ? end(0, `sync already running (pid ${first})`) : end(1, `not started: the sync ended at once; its last output is in ${log}`);
+      }
+      if (Date.now() >= by) return end(1, `not started: the sync (pid ${child.pid}) did not take sync.pid within 10 s; its output is in ${log}`);
+      setTimeout(started, 50);
+    };
+    child.on("error", e => end(1, `not started: ${oneLine(e.message, 120)}`));
+    started();
+  }
 } else if (process.argv.includes("--stop")) {
   // Stops this hub's running sync. A bare kill of the pid in sync.pid could end another program that got the pid after a reboot.
   // Returns once the sync has ended: one inside a call that blocks it (git, ps, each with a 5 s limit) runs its SIGTERM

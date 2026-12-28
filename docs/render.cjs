@@ -86,14 +86,14 @@ const FRAMES = [
         item("A4", "todo", 0, { after: ["A3"], ext: "Starts after A3 merges." })),
       workers: [w("A1", "Storage", "active"), w("A3", "API", "active")], decisions: [{ ...Q1, status: "open" }],
       log: ["10:00 · Started the workers for A1 and A3"] },
-    live: { A1: { say: "Writing the failing tests for the table", tool: "Bash: node --test" }, A3: { say: "Reading the API rules", tool: "Read: docs/api-rules.md" } } },
+    live: { A1: { say: "Writing the failing tests for the table" }, A3: { say: "Reading the API rules" } } },
   { at: "10:15", s: { ask: "",
       lanes: lanes(item("A1", "review", 3, { done: "Adds the saved_searches table; 5 tests pass.", base: "main", ext: "The independent reviewer is reading it." }),
         item("A2", "todo", 0, { ext: "Stacked on A1." }), item("A3", "active", 2, { done: "List and create endpoints pass 6 tests.", base: "main" }),
         item("A4", "todo", 0, { after: ["A3"], ext: "Starts after A3 merges." })),
       workers: [w("A1", "Storage", "active"), w("A3", "API", "active")], decisions: [{ ...Q1, status: "open" }],
       log: ["10:15 · A1 passed its full check, and the review started", "10:00 · Started the workers for A1 and A3"] },
-    live: { A3: { say: "Running the full test suite", tool: "Bash: npm test" } } },
+    live: { A3: { say: "Running the full test suite" } } },
   { at: "10:25", s: { ask: "Read A1's walkthrough first. A2 waits for it.",
       lanes: lanes(item("A1", "walk", 4, { done: "Adds the saved_searches table; 5 tests pass.", base: "main", risk: ["migration"], ext: "Review passed; waiting for your walkthrough." }),
         item("A2", "todo", 0, { ext: "Stacked on A1." }), item("A3", "review", 3, { done: "Adds list, create, and delete endpoints; 9 tests pass.", base: "main" }),
@@ -109,7 +109,7 @@ const FRAMES = [
       workers: [w("A2", "Storage", "active"), w("A1", "Storage", "support"), w("A3", "API", "support")],
       decisions: [{ ...Q1, status: "open" }],
       log: ["10:40 · You approved the A1 walkthrough, and PR #12 is open", "10:38 · Started the worker for A2"] },
-    live: { A2: { say: "Writing the failing limit tests", tool: "Edit: test/limit.test.ts" } }, prs: { A1: { ci: "pending", pass: 3, fail: 0, pending: 2 } } },
+    live: { A2: { say: "Writing the failing limit tests" } }, prs: { A1: { ci: "pending", pass: 3, fail: 0, pending: 2 } } },
   { at: "10:55", s: { ask: "Approve the merge of A1 first. A2 is stacked on it.",
       lanes: lanes(item("A1", "ready", 7, { done: "Adds the saved_searches table; 5 tests pass.", base: "main", risk: ["migration"], ext: "Merges when you approve it." }),
         item("A2", "active", 2, { done: "The limit check is written and 4 tests pass.", base: "feat/saved-a1", ext: "Stacked on A1." }),
@@ -118,7 +118,7 @@ const FRAMES = [
       workers: [w("A2", "Storage", "active"), w("A1", "Storage", "support"), w("A3", "API", "support")],
       decisions: [{ ...Q1, status: "answered", answer: "No email in this feature" }],
       log: ["10:55 · You approved the A3 walkthrough, and PR #14 is open", "10:50 · CI passed on A1 (#12), so I asked for the merge approval"] },
-    live: { A2: { say: "Running the full test suite", tool: "Bash: node --test" } }, prs: { A1: { ci: "pass", pass: 5 }, A3: { ci: "pending", pass: 2, fail: 0, pending: 3 } } },
+    live: { A2: { say: "Running the full test suite" } }, prs: { A1: { ci: "pass", pass: 5 }, A3: { ci: "pending", pass: 2, fail: 0, pending: 3 } } },
   { at: "11:20", s: { ask: "Approve the merge of A3 first. A4 starts after it.",
       lanes: lanes(item("A1", "merged", 8, { done: "Adds the saved_searches table.", base: "main" }),
         item("A2", "review", 3, { done: "Limits each user to 20 saved searches; 7 tests pass.", base: "main", ext: "Rebased onto main after A1 merged." }),
@@ -182,7 +182,7 @@ const WALK = {
   injections: [{ broke: "removed the userId filter from listFor", red: ["lists only the caller's searches, newest first"] }],
   verify: { command: "npm test", summary: "142 tests pass, 9 of them new" },
   risks: [{ area: "privacy", guard: "every query filters by the signed-in user's id" }],
-  unverified: ["Speed with thousands of searches per user"], followups: ["Paginate the list if the limit is ever raised"],
+  unverified: [{ what: "Speed with thousands of searches per user", risk: "The list could load slowly for a heavy user", check: "Alex, on staging before the limit is raised" }], followups: ["Paginate the list if the limit is ever raised"],
   files: [{ path: "src/api/savedSearches.ts", added: 58, removed: 0, role: "routes" },
     { path: "src/services/savedSearch.ts", added: 31, removed: 4, role: "service" },
     { path: "test/api/savedSearches.test.ts", added: 96, removed: 0, role: "tests" }],
@@ -207,7 +207,7 @@ const STILL = { at: "10:50", s: { ask: "Approve the merge of A1 first. A2 is sta
       item("A4", "todo", 0, { after: ["A3"], ext: "Starts after A3 merges." })),
     workers: [w("A2", "Storage", "active"), w("A1", "Storage", "support"), w("A3", "API", "support")], decisions: [{ ...Q1, status: "open" }],
     log: ["10:50 · CI passed on A1 (#12), so I asked for the merge approval", "10:40 · You approved the A1 walkthrough, and PR #12 is open", "10:30 · A3 passed round 2 of the independent review, and I explained its walkthrough"] },
-  live: { A2: { say: "Running the full test suite", tool: "Bash: node --test" } }, prs: { A1: { ci: "pass", pass: 5 } } };
+  live: { A2: { say: "Running the full test suite" } }, prs: { A1: { ci: "pass", pass: 5 } } };
 
 // The diagrams: plain pages in the dashboard's own colours, on its background, type, and English labels, read from dashboard.html so they
 // follow it. Each read throws when the template no longer has what it looks for, rather than drawing a stale picture.

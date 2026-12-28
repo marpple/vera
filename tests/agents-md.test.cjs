@@ -87,8 +87,10 @@ test("a directory guide names every file in its folder, and only files that exis
   const hub = path.join(root, "skills", "hub");
   const own = (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
   const expected = [...own(hub).map((n) => `hub/${n}`), ...own(path.join(hub, "agents")).map((n) => `hub/agents/${n}`),
-    ...["references", "scripts", "templates"].flatMap((d) => fs.readdirSync(path.join(hub, d)))].sort();
-  assert.deepStrictEqual(listed(skills).sort(), expected, "skills/AGENTS.md lists every file of the hub skill");
+    ...["references", "scripts", "templates"].flatMap((d) => fs.readdirSync(path.join(hub, d))),
+    ...fs.readdirSync(path.join(root, "skills", "statusline"), { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile()).map(entry => path.relative(path.join(root, "skills"), path.join(entry.parentPath, entry.name)))].sort();
+  assert.deepStrictEqual(listed(skills).sort(), expected, "skills/AGENTS.md lists every file of each skill");
 });
 
 test("no guide is shipped inside the hub skill", () => {

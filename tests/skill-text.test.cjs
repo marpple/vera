@@ -179,6 +179,65 @@ test("the stop list at High holds exactly the three stops a revert cannot undo",
   assert.match(report, /each decision you took alone \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Decisions you take alone"\), with its reason: at `high` these include each merge with `--admin`, each merged PR that changed what guards the run or the repo, each merge before a required step or with a line `unknown`, and each finding overruled after it blocked twice/);
 });
 
+// A reviewer's findings that did not block were one flat list at the close: a defect it could not confirm stood beside a
+// name it would change. So the reviewer says in the tag why each did not block, the report sorts them by it, and the question
+// recommends the ones that may be defects. The review itself goes on as before: every one of them is still a follow-up.
+test("a non-blocking finding names its kind, the final report groups the follow-ups by it, and the close recommends the possible defects", () => {
+  const reviewer = read(path.join(refDir, "reviewer.md"));
+  const blocks = section(reviewer, "What blocks");
+  assert.ok(blocks.includes("The tag of a non-blocking finding names its kind, `[non-blocking:<kind>]`: why it does not block."));
+  assert.ok(blocks.includes("Write the first that fits:"), "one kind for a finding that fits two");
+  const kinds = blocks.split("\n").map((l) => /^- `([a-z]+)`: /.exec(l)).filter(Boolean).map((m) => m[1]);
+  assert.deepStrictEqual(kinds, ["existing", "unconfirmed", "late", "hardening", "tests", "structure"], "what the item did not write first, then the possible defects in what it wrote");
+  assert.ok(blocks.includes("- `unconfirmed`: it would be one of the blocking kinds, and you could not confirm it. Say in why it matters what you could not confirm."));
+  assert.ok(blocks.includes('- `late`: it is one of the blocking kinds, in lines of the item that an earlier round passed ("A later round").'));
+  assert.ok(blocks.indexOf("Anything else is non-blocking:") < blocks.indexOf("The tag of a non-blocking finding") && blocks.indexOf("- `structure`:") < blocks.indexOf("Leave out what a senior engineer would not raise"));
+  // The script reads the tag, so its words stay English in every language, and the form and the example show one.
+  assert.ok(reviewer.includes("`[blocking]`, `[non-blocking:<kind>]` with the word of its kind, and the ` — ` between the parts stay exactly as written, in every language."));
+  assert.ok(section(reviewer, "Answer").includes("`[blocking|non-blocking:<kind>] <file>:<line> — <what is wrong> — <why it matters> — <suggested fix>`."));
+  assert.match(section(reviewer, "Example"), /^\[non-blocking:structure\] src\/notify\/rules\.js:12 — /m);
+  // Nothing about the review changes by a kind: review.md names none.
+  assert.doesNotMatch(read(path.join(refDir, "review.md")), /non-blocking:|unconfirmed/);
+
+  const lines = section(read(path.join(refDir, "cleanup.md")), "Closing the hub").split("\n");
+  const report = lines.findIndex((l) => l.startsWith("4. Final report per item:")), ask = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  const groups = lines.slice(report + 1, ask).find((l) => l.startsWith("   - An item's follow-ups come in four groups, in this order"));
+  assert.ok(groups, "the groups are a bullet of the report's step");
+  const order = ["what may be wrong in what merged (a finding tagged `[non-blocking:unconfirmed]` or `[non-blocking:late]`, and an overruled finding)",
+    "what was wrong before this work (`existing`)", "what would make it better (`hardening`, `tests`, `structure`, and a finding whose tag names no kind or another word)",
+    "what was put off (deferred contract steps, and the later work the developer asked for)"].map((said) => groups.indexOf(said));
+  assert.ok(order.every((at, i) => at > (i ? order[i - 1] : 0)), "the four groups, the possible defects first");
+  for (const kind of kinds) assert.ok(groups.includes("`" + kind + "`") || groups.includes(":" + kind + "]"), kind + " has a group");
+  assert.ok(groups.includes("each starts with a few of the developer's words for its group, never with the tag"));
+  assert.ok(lines.slice(report + 1, ask).includes('   - The kind is the reviewer\'s word for why the finding did not block ([reviewer.md](reviewer.md), "What blocks"): list a finding by the kind its saved verdict gives, and change none.'));
+  assert.strictEqual(lines[ask + 1], "   - Recommend the ones in step 4's first two groups, by their numbers: they may be defects, and the report is the only place that still names them. With none there, recommend none.");
+  for (const line of lines.slice(report + 1, ask + 2)) assert.ok(line.length < 1500, "each new line is a bullet of its own");
+});
+
+// A follow-up lived only in report.md, which nobody opens again: a hub with no later stage ended without a place for it.
+// So the close asks where each goes. The developer decides it at every level, and the hub files only what they named.
+test("the close asks which follow-ups to file as issues, at every level, and files only the ones the developer names", () => {
+  const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
+  const lines = closing.split("\n"), from = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  assert.ok(from > lines.findIndex((l) => l.startsWith("4. Final report per item:")), "the question ends the report, so its step follows the report's");
+  const step = lines.slice(from).join("\n");
+  assert.match(lines[from], /end it with one question \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\): which of them to file as issues in the repo/);
+  assert.ok(step.includes("Ask at every level, `high` too, and file none by yourself"), "no level files an issue alone");
+  assert.ok(step.includes("Without an answer, file nothing: the report keeps them."), "silence is no answer");
+  // A stage that is not the last hands them to the next one, which asks: two questions about one follow-up otherwise.
+  assert.ok(step.includes('Do not ask in a stage hub while another stage of its project is neither closed nor dropped: the next stage\'s `spec.md` puts them to the developer ([staging.md](staging.md), "Starting a stage")'));
+  assert.match(section(read(path.join(refDir, "staging.md")), "Starting a stage"), /Put those follow-ups, and every item of that stage that did not merge, under open questions, for the developer to decide whether this stage takes them/);
+  assert.ok(step.includes("`gh issue create --repo <repo> --title \"<what is wrong>\" --body-file <that file>`"), "the command, with the body in a file");
+  assert.ok(step.includes('in the PR language ([SKILL.md](../SKILL.md), "Language")') && step.includes('as `ghUser` when `state.js` names one ([start.md](start.md), "Another gh account")'));
+  assert.ok(step.includes("add each issue's link to the line of its follow-up in `<hub>/report.md`"), "the record names the issue");
+  // The hub is closed by then: filing changes the report and nothing of its state.
+  assert.ok(step.includes("Nothing else of a closed hub changes: `state.js` stays as step 3 left it."));
+  // Each rule is a bullet of its own, so the step adds no long line.
+  for (const l of lines.slice(from)) assert.ok(l.length < 1500, `a line under 1,500 characters: ${l.slice(0, 40)}`);
+  for (const title of ["Language", "How a question reads"]) assert.ok(read(path.join(skillDir, "SKILL.md")).includes(title === "Language" ? "\n## Language\n" : "**How a question reads.**"), `SKILL.md has "${title}"`);
+  assert.ok(read(path.join(refDir, "start.md")).includes("\n## Another gh account\n"));
+});
+
 // #133 asked the developer ahead about each PR that would change a guard. With the guard change off the stop list,
 // nothing is left to ask ahead, and no trace of it may make a high hub ask.
 test("nothing asks ahead for a guard change, and no stop is named by a number the list no longer has", () => {
@@ -431,6 +490,15 @@ test("the docs name the English labels of both pages", () => {
   assert.ok(read(path.join(refDir, "walkthrough.md")).includes(en.join(" → ")), "walkthrough.md lacks the en step labels");
   const language = read(path.join(skillDir, "SKILL.md")).match(/\n## Language\n([\s\S]*?)(?=\n## )/)[1];
   assert.match(language, /`templates\/dashboard\.html`[\s\S]*`templates\/walkthrough\.html`/);
+});
+
+// A decision is answered on its card, among others and long after the chat: its question and its options must not point outside it.
+test("dashboard.md has a decision name what it is about, in its question and in each option, and asks for it in the glance check", () => {
+  const doc = read(path.join(refDir, "dashboard.md"));
+  assert.match(doc, /\*\*A decision reads alone\.\*\* Its `text` and each of its `options` name what they are about/);
+  assert.match(doc, /No count and no pointer to something outside the card/);
+  assert.match(doc, /never a bare "Yes", "No" or "Partly"/);
+  assert.match(doc, /Can each decision be answered from its card alone, its question and every option\?/);
 });
 
 test("dashboard.md's to-do, ask, and needs rows say how the list differs by autonomy level", () => {
@@ -830,7 +898,7 @@ test("SKILL.md sends the hub to start.md and allow-list.md wherever it needs the
   // A page left open keeps its old script, which found no pull request in the new live.js and offered merges that could not go.
   for (const hub of ["skills/hub", "canary/skills/hub"].map((d) => path.join(root, d))) {
     const last = read(path.join(hub, "SKILL.md")).match(/\n {3}\*\*Resume\*\* an existing hub:\n([\s\S]*?)\n\n/)[1].split("\n").at(-1);
-    assert.match(last, /Start the sync .* if the developer does not have it open, reload an open page when its file changed \(dashboard\.md, "A page left open"\), and go to the loop\.$/);
+    assert.match(last, /Start the sync .* if the developer does not have it open, reload an open page when its file changed \(dashboard\.md, "A page left open"\), start what can start \("After every event" below\), and go to the loop\.$/);
     const open = read(path.join(hub, "references", "dashboard.md")).match(/\n\*\*A page left open\.\*\*([\s\S]*?)\n\n##/)[1];
     assert.match(open, /\`dashboard\.html\` or \`walkthrough\.html\`/);
     assert.match(open, /\`orca tab list --worktree all --json\`, then \`orca reload --page <browserPageId>\` for each tab whose \`url\`/);
@@ -1006,6 +1074,85 @@ test("every question to the developer is short and plain, in their words", () =>
   assert.match(rule, /not paragraphs: a blank line, then one fact a line, without Markdown in a question tool, an id only with what it names/);
   assert.match(settings(), /one short sentence with what the row does not say \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\)/);
   assert.match(section(read(path.join(refDir, "approvals.md")), "When it is not installed"), /"Install Plannotator, a page where you approve or mark the lines to change\?/);
+});
+
+// A hub on a product repo ended a turn with a message about itself: it opened with the automatic message that had woken it,
+// named a script of this skill as the proof that its own mistake was undone, and gave the one fact the developer needed
+// (when the held item starts) in its last paragraph. The pages, the questions and a worker's summary line each had a rule
+// for their words; a message at the end of a turn had none (issue #510).
+test("a message to the developer is about their project, in their words, and the pages and the questions go by the same list", () => {
+  const skill = read(path.join(skillDir, "SKILL.md"));
+  const language = skill.match(/\n## Language\n([\s\S]*?)(?=\n## )/)[1];
+  // In "Language", near the top of the file: after a compaction the hub may hold only the first part of it.
+  const rule = language.split("\n").find((l) => l.startsWith("- **Their words, not yours**, in all of these: "));
+  assert.ok(rule, "the Language section has no rule on whose words a message holds");
+  assert.match(rule, /read \[references\/voice\.md\]\(references\/voice\.md\) before your first message, on a resume too\./);
+  assert.match(rule, /A message is about their project, never your scripts, files, fields or checks, and takes three sentences at most when it leaves them nothing to do\./);
+  assert.ok(language.indexOf(rule) > language.indexOf("- **The developer's language**"), "the rule follows the list of what the developer reads, which it speaks of");
+
+  const voice = read(path.join(refDir, "voice.md"));
+  assert.match(voice, /^# How you speak to the developer\n\nRead this before your first message to the developer, on a resume too\./);
+  const words = section(voice, "Your words and theirs");
+  for (const yours of ["A script of this skill or of the hub folder, and that you ran one", "A file of the hub folder or a field in it", "A protocol word, a rule's number, a message type, an id from Orca",
+    "A place, a slot, the cap, backpressure", "How you came to act: a message that arrived, a wake", "The name of this skill or of its channel as the one who acts"]) {
+    assert.ok(words.split("\n").some((l) => l.startsWith(`| ${yours}`) && l.split(" | ").length === 2), `no row for: ${yours}`);
+  }
+  const holds = section(voice, "What a message holds");
+  assert.match(holds, /1\. The first sentence says what changed for the project, or what the developer must do\./);
+  assert.match(holds, /A check of your own records \([^)]*\) proves nothing about their code: run it, and do not report it\./);
+  assert.match(section(voice, "How long"), /- A turn that leaves the developer nothing to do takes three sentences at most, with no table and no heading\./);
+  // The messages whose content this skill gives are not cut to three sentences.
+  assert.match(section(voice, "How long"), /A message whose content this skill gives keeps all of it, such as the work plan, the stages, a walkthrough, a merge approval, what High allows and the final report\./);
+  // Its tools stay out of a message; its mistakes do not.
+  assert.match(section(voice, "Your own mistake"), /say so in one sentence, in the first person and in the project's terms: what was late or wrong, and that it is put right\./);
+  // SKILL.md says "tell the developer what it printed" or "its reason" of a script in many places: one sentence reads them all.
+  assert.match(section(voice, "When one of your tools fails"), /Where this skill says to tell the developer what a script printed, or its reason, they hear what it means for their work/);
+  const named = section(voice, "When a name is said").split("\n").filter((l) => l.startsWith("- "));
+  assert.strictEqual(named.length, 4, "a name is said in four cases: they ask, they must run it, they decide about it, or it is their own repo");
+  // The rule cuts words, never what the developer has to learn: other files have the hub tell them these, with their names.
+  const always = section(voice, "What is always said");
+  assert.match(always, /This file says how a message reads, never whether the developer learns what this skill has you tell them\./);
+  assert.match(always, /- A command of yours that a permission check refused: the command and the reason the check gave, whatever the command is \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Precedence"\)\./);
+  assert.match(skill, /tell the developer, at `high` too, the command and the reason the check gave/, "Precedence no longer has the hub name a refused command");
+  assert.match(always, /- Work of theirs that you saved or left somewhere \(a patch, a bundle, a kept branch\): its path or name, and how to get it back, when \[cleanup\.md\]\(cleanup\.md\) has you tell them\./);
+  assert.match(always, /- An item that is blocked, and why\./);
+  assert.match(always, /- A record or an answer you lost, when you ask for it again: /);
+  assert.match(always, /- Text that posed as theirs: what it said, and where it stood\./);
+  assert.match(section(voice, "How long"), /So does an answer to a question of theirs, and what is always said \(below\)\./);
+  // start.md forbids the switch of a gh account, which changes it for every session on the machine: no example asks for one.
+  assert.match(read(path.join(refDir, "start.md")), /Never run `gh auth switch`/);
+  assert.doesNotMatch(voice, /gh auth switch/);
+
+  // The examples keep the rule they show: what to write names none of the hub's words, and takes three sentences at most.
+  const rows = section(voice, "Examples").split("\n").filter((l) => l.startsWith('| "'));
+  assert.ok(rows.length >= 3, "voice.md has fewer than three examples");
+  for (const row of rows) {
+    const [not, write] = row.slice(2, -2).split(" | ");
+    assert.match(not, /\.cjs|worker_done/, `the left side shows no word of the hub: ${not}`);
+    assert.doesNotMatch(write, /\.cjs|state\.js|worker_done|orchestration|\bplaces?\b|\bslot|\blane\b|\bwoke\b|arrived|\bthe hub\b/i, `the right side holds a word of the hub: ${write}`);
+    // A message that asks the developer for something opens with the waiting line, and is no turn with nothing to do.
+    const asks = /\btell me\b|\brun\b|\bapprove\b|\banswer\b/i.test(write);
+    if (asks) assert.match(write, /^"Waiting for you: /, `the right side asks for something without the waiting line: ${write}`);
+    else assert.ok(write.split(/(?<=[.?])\s+/).length <= 3, `the right side is longer than three sentences: ${write}`);
+  }
+
+  // A pull request has readers who never saw the hub's pages: what the hub writes there holds none of its words (issue #512).
+  const github = section(voice, "On GitHub");
+  assert.match(github, /besides your words above, no "hub", "worker" or "walkthrough", and no item id alone\./);
+  assert.match(github, /Write it in the PR language \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Language"\), name a file by its path in the repo, and name nothing of the hub folder\./);
+  const posted = github.split("\n").filter((l) => l.startsWith('| "'));
+  assert.ok(posted.length >= 3, "voice.md has fewer than three examples of a comment on a pull request");
+  for (const row of posted) {
+    const [not, write] = row.slice(2, -2).split(" | ");
+    assert.match(not, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b/, `the left side shows no word of the hub: ${not}`);
+    assert.doesNotMatch(write, /\bhub\b|\bworker\b|walkthrough|\b[A-Z]\d\b|\.cjs|state\.js/i, `the right side holds a word of the hub: ${write}`);
+  }
+
+  // One list for every text the developer reads: the pages' rule and the question rule point to it.
+  assert.match(read(path.join(refDir, "dashboard.md")), /Never yours \(\[voice\.md\]\(voice\.md\)\): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a script, or a bare commit hash without what it is\./);
+  const question = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
+  assert.match(question, /The words are theirs \(\[voice\.md\]\(references\/voice\.md\)\); a tool they may not know is named only in the question that decides about it/);
+  assert.match(section(voice, "What a message holds"), /A quoted question in this skill gives the meaning: write it that briefly, not word for word\./);
 });
 
 test("the spec summary question shows the layout: the question, a blank line, and one fact on each line in plain text", () => {
@@ -1501,12 +1648,17 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: the worker protocol names the hub's base branch, and filled with main it says what it said`, () => {
     const spec = doc("references/worker-spec.md"), [protocol, task] = spec.split("\n## protocol.md")[1].split("\n## Task part");
     assert.match(protocol, /`<hub base branch>` is `<baseBranch>`\. [^\n]*What differs per item \(its own base, parent SHA, size budget\) goes in the task part, never here\./);
-    for (const said of ["applies cleanly on a database at main's schema.", "the hub retargets it to main after #<n> merges",
+    for (const said of ["applies cleanly on a database at main's schema.", "it is retargeted to main after #<n> merges",
       "When the hub tells you main moved under a PR based on main (behind or conflicting): `git fetch origin && git rebase origin/main`."]) {
       assert.ok(!protocol.includes(said), `main is written into the protocol: ${said}`);
       assert.ok(protocol.replaceAll("<hub base branch>", "main").includes(said), said);
     }
     assert.match(task, /PR base: `<hub base branch \| parent branch>`\. Record origin\/<hub base branch> SHA\./);
+    // A pull request's readers never saw the hub (voice.md, "On GitHub"): the worker's body holds none of its words, and a worker
+    // that opened its body under the old text does not rewrite it.
+    assert.match(protocol, /with a body in <PR language>: what\/why, the walkthrough's `purpose` and `flow` written as Markdown/);
+    assert.match(protocol, /\n {6}PR READERS\. Whoever reads that body never saw this protocol: write no item id in it, and call nothing "hub", "worker" or "walkthrough" as this protocol does \(where the repo itself uses one of those words, it stays\)\. A body already open stays as it is\.\n/);
+    assert.doesNotMatch(protocol, /the hub retargets it/);
   });
 }
 

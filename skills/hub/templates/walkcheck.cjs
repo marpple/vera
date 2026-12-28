@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Checks a walkthrough data file against the worker's committed head, before anyone shows it to the developer.
    Usage: node <hub>/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>
-   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok". Exit 2: the check could not run (wrong arguments, or the
+   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok", and under it at most one line "note: ..." about the
+   writing, which is no problem of the file. Exit 2: the check could not run (wrong arguments, or the
    data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
    about how it was run, not about the walkthrough. It never changes the worktree.
    On "ok" it also writes <id>-w<n>.diff.js beside the data file: the per-file diff and the lines of the code guide the page shows,
@@ -60,6 +61,16 @@ if (D.kind !== "docs" && !spec.length) problems.push("missing field: purpose.spe
 // Lists of records only the page reads: their entries must be objects too.
 for (const k of ["design", "data", "injections", "risks", "qa"]) objs(D[k], k);
 objs(purpose.notHere, "purpose.notHere");
+// What is not verified: a sentence, as a round of an earlier template has it, or { what, risk, check }.
+const said = x => typeof x === "string" && !!x.trim();
+if (D.unverified !== undefined && !Array.isArray(D.unverified)) problems.push("unverified: not a list");
+arr(D.unverified).forEach((u, i) => {
+  if (said(u)) return;
+  if (!isObj(u) || !said(u.what)) return problems.push(`unverified[${i}]: write { what, risk, check }: what is not verified, what can go wrong because of it, and who can check it, when and how`);
+  for (const k of ["risk", "check"]) if (u[k] !== undefined && !said(u[k])) problems.push(`unverified[${i}].${k}: not a sentence: write one, or leave ${k} out`);
+});
+// A spec line no test can prove says how it was kept.
+for (const s of spec) if (s.check !== undefined && !said(s.check)) problems.push(`purpose.spec ${s.id}: check is not a sentence: say how the line was kept, or leave check out`);
 objs(D.review, "review").forEach(r => objs(r.findings, `review[${arr(D.review).indexOf(r)}].findings`));
 
 // 3. The worktree is clean and at the walkthrough's head.
@@ -182,16 +193,72 @@ const PAIR = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?:\/[A-Z]{1,2}\d{1,3})+(?![\w\/-]|
 const CODE = /(?<![\w.\/#-])[A-Z]{1,2}\d{1,3}(?![\w\/-]|\.\w)/g;
 const pick = (xs, ...ks) => arr(xs).filter(isObj).flatMap(x => ks.map(k => x[k]));
 const prose = {
-  title: [D.title], purpose: [purpose.why, purpose.after, ...pick(spec, "title", "text"), ...pick(purpose.notHere, "what")], changes: pick(D.changes, "what", "why"),
+  title: [D.title], purpose: [purpose.why, purpose.after, ...pick(spec, "title", "text", "check"), ...pick(purpose.notHere, "what")], changes: pick(D.changes, "what", "why"),
   map: [...pick(map.nodes, "label"), ...pick(map.links, "label")], flow: pick(D.flow, "title", "note"), edges: [...pick(D.edges, "name"), ...arr(D.edges).filter(isObj).flatMap(e => pick(e.steps, "title"))],
   guide: [...pick(guide, "title", "text"), ...guide.flatMap(c => arr(c.parts).filter(isObj).flatMap(p => pick(p.notes, "text")))],
   design: pick(D.design, "decision", "why", "rejected"), data: pick(D.data, "stores", "safe"), tests: pick(D.tests, "asserts"), injections: pick(D.injections, "broke"),
-  risks: pick(D.risks, "guard"), unverified: arr(D.unverified), followups: arr(D.followups), files: pick(D.files, "role"), terms: Object.values(terms).filter(isObj).flatMap(t => [t.name, t.means]),
+  risks: pick(D.risks, "guard"), unverified: [...arr(D.unverified), ...pick(D.unverified, "what", "risk", "check")], followups: arr(D.followups), files: pick(D.files, "role"), terms: Object.values(terms).filter(isObj).flatMap(t => [t.name, t.means]),
 };
 const unexplained = new Map();
 for (const [where, texts] of Object.entries(prose)) for (const t of texts) if (typeof t === "string")
   for (const [w] of t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(CODE)) if (!known.has(w) && !Object.hasOwn(terms, w)) unexplained.set(w, (unexplained.get(w) || new Set()).add(where));
 for (const [w, at] of unexplained) problems.push(`terms: ${w} (in ${[...at].join(", ")}) is not explained: add terms["${w}"] = { name, means }, write what it stands for instead, or put it in backticks when it is code`);
+
+// A text over its number takes more than about 2 lines of the page in a window of the usual width. A full-width character (Hangul, kana, Han)
+// counts 2 and any other 1, about as wide as the page draws them. A name or a path in backticks is left out, since the writer cannot shorten
+// it: a span with a space in it is a command or a phrase, and counts. The page writes a term's name before its code (walkthrough.html,
+// say()), so each code that "terms" explains counts with the width of its name: a sentence is measured as wide as it is drawn. A spec line's
+// id gets no name there. The page writes no name into a term's name, into its meaning, which stands in a tooltip, or into the result's
+// first sentence, which it draws as it stands: those are measured by their own letters.
+// The numbers are the template's: a label 50, the title 80, a chapter's text 210, every other sentence 140.
+// The spec line's own text, code, commands, test names, a red and what the hub writes (qa, review) have none.
+// walkthrough.html holds the same WIDE and the same wide(), for the result of the full check: change both together.
+const WIDE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
+const wide = t => [...String(t ?? "").normalize("NFC").replace(/`[^`\s]*`/g, "")].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
+// walkthrough.html finds a code with the same pattern (say()) and reaches a term's name the same way (term()): change them together.
+const NAMED = /(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g;
+const specIds = new Set(spec.map(s => String(s.id)));
+const nameOf = w => { const t = Object.hasOwn(terms, w) ? terms[w] : null, n = isObj(t) && typeof t.name === "string" ? t.name : ""; return n.replace(/\s*[(（]\s*([A-Za-z0-9_-]+)\s*[)）]\s*$/, (m, c) => c === w ? "" : m).trim() || n; };
+// The page draws a name as it stands, backticks too, so the name counts in full where it is added.
+const full = t => [...String(t ?? "").normalize("NFC")].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
+const nameWide = t => [...t.replace(/`[^`]+`/g, " ").replace(PAIR, w => w.replace(/\//g, " ")).matchAll(NAMED)].reduce((n, [w]) => n + (specIds.has(w) ? 0 : full(nameOf(w))), 0);
+// The template asks for one register, and in Korean for the formal polite style, whose sentences end in "-mnida". A sentence that ends in
+// "-da" is in the plain form unless "-mni" stands before it: PLAIN reads the letters apart (NFD), where the polite ending is the closing
+// "b" of a syllable (U+11B8), then "ni", then "da". So "anida" is plain and "animnida" is not. A quoted line or a name can end so too, and a
+// script cannot tell them from a sentence: such a text is named in a note under "ok", and is no problem. A label is no sentence, and what
+// stands in backticks is left out, as in the width. A sentence ends at a stop, also one that a quote or a bracket closes, and at a line
+// break; what closes it is passed over, and so is a bracket at its end ("... (D4).").
+const PLAIN = /(?<!\u11B8\u1102\u1175)\u1103\u1161$/, CLOSES = /[\s.?!"'\u2019\u201D\u2026)\]\u300D\u300F:;,]/, plain = [];
+const open = s => { let e = s.length; while (e && CLOSES.test(s[e - 1])) e--; return s.slice(0, e); };
+const plainEnd = t => t.normalize("NFC").replace(/`[^`]*`/g, "x").split(/(?<=[.?!]["'\u2019\u201D)\]\u300D\u300F]{0,3})\s+|\n+/).some(s => { const e = open(s); return [e, open(e.replace(/[(\[][^()\[\]]*$/, ""))].some(x => PLAIN.test(x.normalize("NFD"))); });
+// bare: a text into which the page writes no name.
+const fit = (max, where, t, bare) => {
+  if (typeof t !== "string") return;
+  const named = bare ? 0 : nameWide(t), w = wide(t) + named;
+  if (w <= max) { if (max > 50 && plainEnd(t)) plain.push(where); return; } // a text over its number is a problem, and no note is printed beside one
+  problems.push(`${where}: ${w} wide, at most ${max} (a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none${named ? `, and the page writes a term's name before its code: ${named} of the ${w}` : ""}): say less, not the same in clipped words`);
+};
+const each = (xs, where, f) => arr(xs).forEach((x, i) => { if (isObj(x)) f(x, `${where}[${i}]`); });
+fit(80, "title", D.title);
+for (const k of ["why", "after"]) fit(140, `purpose.${k}`, purpose[k]);
+for (const s of spec) { fit(50, `purpose.spec ${s.id}: title`, s.title); fit(140, `purpose.spec ${s.id}: check`, s.check); }
+each(purpose.notHere, "purpose.notHere", (x, at) => fit(140, `${at}.what`, x.what));
+each(D.changes, "changes", (x, at) => { fit(140, `${at}.what`, x.what); fit(140, `${at}.why`, x.why); });
+for (const [k, t] of Object.entries(terms)) if (isObj(t)) { fit(50, `terms ${k}: name`, t.name, true); fit(140, `terms ${k}: means`, t.means, true); }
+each(map.nodes, "map.nodes", (x, at) => fit(50, `${at}.label`, x.label));
+each(map.links, "map.links", (x, at) => fit(50, `${at}.label`, x.label));
+each(D.flow, "flow", (x, at) => { fit(140, `${at}.title`, x.title); fit(140, `${at}.note`, x.note); });
+each(D.edges, "edges", (e, at) => { fit(50, `${at}.name`, e.name); each(e.steps, `${at}.steps`, (x, at2) => fit(140, `${at2}.title`, x.title)); });
+each(D.guide, "guide", (c, at) => { fit(140, `${at}.title`, c.title); fit(210, `${at}.text`, c.text); each(c.parts, `${at}.parts`, p => each(p.notes, "", n => fit(140, `${at}: the note at ${p.file}:${n.line}`, n.text))); });
+each(D.design, "design", (x, at) => { for (const k of ["decision", "why", "rejected"]) fit(140, `${at}.${k}`, x[k]); });
+each(D.data, "data", (x, at) => { fit(140, `${at}.stores`, x.stores); fit(140, `${at}.safe`, x.safe); });
+each(D.tests, "tests", (x, at) => fit(140, `${at}.asserts`, x.asserts));
+each(D.injections, "injections", (x, at) => fit(140, `${at}.broke`, x.broke));
+fit(140, "verify.summary", isObj(D.verify) ? D.verify.summary : undefined, true);
+each(D.risks, "risks", (x, at) => fit(140, `${at}.guard`, x.guard));
+arr(D.unverified).forEach((u, i) => { if (isObj(u)) for (const k of ["what", "risk", "check"]) fit(140, `unverified[${i}].${k}`, u[k]); else fit(140, `unverified[${i}]`, u); });
+arr(D.followups).forEach((t, i) => fit(140, `followups[${i}]`, t));
+each(D.files, "files", (x, at) => fit(50, `${at}.role`, x.role));
 
 // 8. files equals the diff against the base, path by path and count by count. -z gives each path as it is on disk, never quoted.
 const diff = new Map();
@@ -231,3 +298,4 @@ try {
   fs.renameSync(`${out}.${process.pid}.tmp`, out);
 } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
 console.log("ok");
+if (plain.length) console.log(`note: ${plain.length} text${plain.length > 1 ? "s hold" : " holds"} a Korean sentence that ends in the plain form ("-da"), where the template asks for the formal polite one ("-mnida"): ${plain.slice(0, 8).join("; ")}${plain.length > 8 ? `; and ${plain.length - 8} more` : ""}. Write each again in the polite form, unless it ends in words it quotes.`);

@@ -48,7 +48,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .wn-row { position: relative; display: grid; grid-template-columns: clamp(52px, 8vw, 68px) minmax(0, 1fr); background: var(--card); } .wn-row + .wn-row { margin-top: var(--gap); }
 .wn-id { position: relative; display: grid; align-items: center; min-width: 0; min-height: 58px; padding: 4px 2px 0; background: var(--idle-bg); color: var(--text-2); text-align: center; text-decoration: none; } .wn-id b { justify-self: center; white-space: nowrap; font: bold clamp(24px, 3.4vw, 30px)/1 var(--display); letter-spacing: .01em; }
 .wn-id[data-fail] { padding-bottom: 48px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
-.wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .1rem; } .wn-say { grid-column: 2; } .wn-tool { grid-column: 2; }
+.wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 18px; padding: 10px 16px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; font-size: 15px; } .wn-text .wn-dot { margin-top: .1rem; } .wn-say { grid-column: 2; }
 /* the item's title on one line, and under it what happens now */
 .wn-what { min-width: 0; overflow-wrap: anywhere; } .wn-what + .wn-say { font-size: 13px; color: var(--text-2); }
 .wn-row.t-idle .wn-say { color: var(--text-2); } .wn-row.t-bad .wn-say { color: var(--bad); font-weight: 600; } .wn-row.t-bad .wn-dot { color: var(--bad); } .wn-row.t-watch .wn-dot { color: var(--amber); }
@@ -64,8 +64,8 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px
 .rail i:is(.run, .wait)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--d); pointer-events: none; animation: wn-ping 1.6s var(--ease) infinite; }
 .rail i.wait::after { animation-duration: 3.2s; }
 @keyframes wn-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
-.wn-tool { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } :is(.wn-tool, .wn-age):empty { display: none; }
-.wn-tool, .wn-age { font-size: 12px; color: var(--text-3); }
+.wn-age:empty { display: none; }
+.wn-age { font-size: 12px; color: var(--text-3); }
 .wn-age { min-width: 0; }
 .wn-row.t-watch .wn-age:not(:empty) { background: var(--amber); color: var(--on-amber); padding: 1px 8px; border-radius: var(--r-ctl); font-weight: 600; }
 /* The HUB card, first in the agents section: a stub that opens the hub's session, what the hub does, and a dashed foot. The
@@ -155,7 +155,7 @@ td.l, th.l { text-align: left; }
 ul.items { list-style: none; padding: 0; margin: 0; }
 ul.items li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 ul.items li:last-child { border-bottom: 0; }
-.mono { font-family: var(--mono); font-size: 13px; } .wn-tool.mono { font-size: 12px; }
+.mono { font-family: var(--mono); font-size: 13px; }
 a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 @media (max-width: 600px) { main { padding: 0 12px 12px; } }
 /* the header is one ticket: the run's figures on the stub, what this is and what to do beside them. Once it scrolled away, a bar of one line keeps the figures that matter in view */
@@ -171,9 +171,11 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .figs span b { font: bold 20px/1 var(--display); text-box: trim-both cap alphabetic; } @supports not (text-box: trim-both cap alphabetic) { .figs span b { padding-top: 4px; } } .figs i { font-style: normal; font-size: .65em; opacity: .75; }
 /* The hub's mascot: Claude Code's own creature, 16 by 10 squares of 2 px, that lives on the stub as in a room of its own. What it does
    there says what the hub does (botIs in the script), and it chooses by itself among the things that fit that (BOT_ACTS): the script
-   only names the next one, every few seconds, in a class (a-...), and the way it faces on a walk (d-...). It walks around the
-   percentage, never over it (botRoom). Its parts are boxes that only move, turn or fade, which the compositor draws without the
-   page's own thread. --at is the page's age, set at each redraw: a movement goes on where it was, not from its start. */
+   only names the next one, every few seconds, in a class (a-...), with the way it faces on a walk (d-...) and the mark beside its
+   head (m-...). It walks around the percentage, never over it (botRoom). Its parts are boxes that only move, turn or fade. A
+   movement that repeats is a pose held until the next (steps(1)), so the page is drawn when a pose changes and not in every frame;
+   one that is played once (.once) goes smoothly for its seconds. The script sets each clock once for an element (botPut): --at,
+   since when its act runs, and --life, since when it lives, so that over a redraw a movement goes on where it was, not from its start. */
 .figs, .figs .pct { position: relative; } .figs .pct { z-index: 1; }
 /* Its room keeps its size at every width of the page: the stub is as wide and its figures as large on a narrow page as on a wide one, and the lines
    beside it shorten where they wrapped, since the stub is as high as they are. The facts alone wrap (.facts), into room that stands empty under a title of one line: only a title
@@ -183,58 +185,146 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 20px 14px 10px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 5px 9px; }
 .about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync { flex-wrap: nowrap; } .about .pulse:not(:has(.pill)) .sync { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .next span { overflow: hidden; text-overflow: ellipsis; }
 .about .next span { min-width: 0; white-space: nowrap; }
-.bot { position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
+.bot { contain: layout style; position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
+/* its way, from the place it left to the one it goes to, in the time and the steps the script gives it: a movement of the style, which goes on off the page's thread over a redraw. Two names for one
+   movement, so that a way after another starts anew on the same element */
+.bot.go { animation: bot-go var(--gd, 0s) var(--ge, linear) var(--ga, 0s) 1 both; } .bot.go2 { animation: bot-go2 var(--gd, 0s) var(--ge, linear) var(--ga, 0s) 1 both; }
 .bot b { position: absolute; display: block; }
-.bot b, .bot b::before, .bot b::after { animation: 0s ease-in-out var(--at, 0s) infinite; }
-.bot .bb::before, .bot .bb::after, .bot .be::before, .bot .be::after, .bot .bx::before, .bot .bx::after { content: ""; position: absolute; }
-.bot .bg { left: 0; top: 12px; width: 32px; height: 20px; transform-origin: 16px 10px; transition: transform .25s ease-in-out; }
+/* the digits' box lies over its room: the pointer goes through it to the creature, which answers it and says in its title what the hub does */
+.figs .pct { pointer-events: none; }
+.bot b, .bot b::before, .bot b::after { animation: 0s steps(1) var(--at, 0s) infinite; }
+.bot :is(.bb, .be, .ba, .bm, .bi, .bx)::before, .bot :is(.bb, .be, .ba, .bi, .bx)::after { content: ""; position: absolute; }
+/* its parts: the body with its arms, on it what it wears (.ba), its eyes and its mouth, under it its legs; beside it what it holds (.bi) and the mark beside its head (.bx). A change of pose is eased
+   only on a mascot the script placed before (--tr): the one a redraw just drew would turn there from the pose the page drew it in, upright over the digits in the middle of a climb.
+   Over the upper strip the stub ends 6 px above its body: no movement lifts a part of it higher. */
+.bot .bg { left: 0; top: 12px; width: 32px; height: 20px; transform-origin: 16px 10px; transition: transform var(--tr, 0s) ease-in-out; }
 .bot .bb { left: 4px; top: 0; width: 24px; height: 16px; background: currentColor; transform-origin: bottom; }
 .bot .bb::before, .bot .bb::after { left: -4px; top: 8px; width: 4px; height: 4px; background: currentColor; transform-origin: right; } .bot .bb::after { left: 24px; transform-origin: left; }
-.bot .be { left: 4px; top: 4px; width: 16px; height: 4px; transform-origin: bottom; transition: transform .2s ease-out; }
-.bot .be::before, .bot .be::after { left: 0; bottom: 0; width: 2px; height: 4px; background: var(--on-solid); } .bot .be::after { left: 14px; }
+.bot .be { left: 4px; top: 4px; width: 16px; height: 4px; color: var(--on-solid); transform-origin: bottom; transition: transform calc(var(--tr, 0s) * .8) ease-out; }
+.bot .be::before, .bot .be::after { left: 0; bottom: 0; width: 2px; height: 4px; background: currentColor; transform-origin: bottom; } .bot .be::after { left: 14px; }
 .bot .bl { left: 6px; top: 16px; width: 2px; height: 4px; background: currentColor; box-shadow: 14px 0 currentColor; } .bot .bl + .bl { left: 10px; }
+.bot .ba { left: 0; top: 0; width: 24px; height: 16px; } .bot .bm { left: 10px; top: 10px; width: 4px; height: 4px; color: var(--on-solid); } .bot .bi { left: 0; top: 0; }
 .bot .bx { left: 28px; top: 8px; width: 12px; height: 12px; color: var(--on-solid); font: 800 12px/12px var(--sans); text-align: center; }
+/* its own life under every act: it breathes and blinks, on a clock that no act starts anew (--life) */
+.bot .bb { animation-name: bot-breathe; animation-duration: 3.2s; animation-delay: var(--life, 0s); }
+.bot .be::before, .bot .be::after { animation-name: bot-blink; animation-duration: var(--bk, 7s); animation-delay: var(--life, 0s); }
+/* an act that is one movement (.once) is played once from its start, in the seconds the script gives it (--d), and keeps its end; what it holds and its mark go on as they do */
+.bot.once :is(.bg, .be, .ba, .bm), .bot.once :is(.bg, .bb, .ba, .bm)::before, .bot.once :is(.bg, .bb, .ba)::after { animation-duration: var(--d, 1s); animation-timing-function: ease-in-out; animation-iteration-count: 1; animation-fill-mode: both; }
+/* its face: glad eyes (^ ^) over a smile, shut ones, wide ones over an open mouth, eyes screwed up (> <), and crosses when it is out */
+:is(.a-cheer, .a-dance, .a-yay, .a-pump, .a-nod, .a-greet, .a-spin, .a-flipb, .a-skate, .a-roll) .be::before, :is(.a-cheer, .a-dance, .a-yay, .a-pump, .a-nod, .a-greet, .a-spin, .a-flipb, .a-skate, .a-roll) .be::after { bottom: 2px; height: 2px; box-shadow: -2px 2px, 2px 2px; }
+:is(.a-cheer, .a-dance, .a-yay, .a-pump, .a-nod, .a-greet, .a-skate) .bm::before { left: -2px; top: 0; width: 2px; height: 2px; background: currentColor; box-shadow: 2px 2px, 4px 2px, 6px 0; }
+:is(.a-nap, .a-stir) .be::before, :is(.a-nap, .a-stir) .be::after, .a-greet .be::after { width: 4px; height: 2px; box-shadow: none; animation-name: none; } :is(.a-nap, .a-stir) .be::after, .a-greet .be::after { left: 12px; } .a-greet .be::after { bottom: 1px; }
+:is(.a-startle, .a-idea, .a-fall) .be::before, :is(.a-startle, .a-idea, .a-fall) .be::after { left: -1px; width: 4px; } :is(.a-startle, .a-idea, .a-fall) .be::after { left: 13px; } :is(.a-startle, .a-idea, .a-fall) .bm { left: 11px; top: 11px; width: 2px; height: 2px; }
+:is(.a-yawn, .a-lift, .a-pant, .a-getup) .be::before, :is(.a-yawn, .a-lift, .a-pant, .a-getup) .be::after { bottom: 3px; height: 2px; box-shadow: 2px 2px, 0 4px; animation-name: none; } :is(.a-yawn, .a-lift, .a-pant, .a-getup) .be::after { box-shadow: -2px 2px, 0 4px; }
+:is(.a-flip, .a-trip) .be::before, :is(.a-flip, .a-trip) .be::after { bottom: 1px; height: 2px; box-shadow: -2px -2px, 2px -2px, -2px 2px, 2px 2px; animation-name: none; }
+:is(.a-yawn, .a-startle, .a-idea, .a-fall, .a-pant) .bm { background: currentColor; }
 /* on its way: it sways from leg to leg and looks where it goes; late, it leans into its run */
-:is(.a-walk, .a-run) .bg { animation-name: bot-sway; animation-duration: .8s; } :is(.a-walk, .a-run) .bl { animation-name: bot-up; animation-duration: .4s; } :is(.a-walk, .a-run) .bl + .bl { animation-name: bot-up2; }
+:is(.a-walk, .a-run, .a-sweep) .bg { animation-name: bot-sway; animation-duration: .8s; } :is(.a-walk, .a-run, .a-sweep) .bl { animation-name: bot-up; animation-duration: .4s; } :is(.a-walk, .a-run, .a-sweep) .bl + .bl { animation-name: bot-up2; }
 .a-run .bl { animation-duration: .2s; } .a-run .bg { animation-duration: .4s; } .a-run.d-r .bg { animation-name: bot-lean; } .a-run.d-l .bg { animation-name: bot-lean2; } :is(.d-u, .d-d) .bg { animation-name: none; }
-/* on a way beside the digits it turns a quarter and climbs the stub's edge, its legs on it; what it shows beside its head waits for the strip, and for room at the right */
+/* on a way beside the digits it turns a quarter and climbs the stub's edge, its legs on it; its mark waits for the strip, and for room at the right */
 .wall-l .bg { transform: translateX(-4px) rotate(90deg); } .wall-r .bg { transform: translateX(4px) rotate(-90deg); } :is(.wall-l, .wall-r, .far) .bx { opacity: 0; }
 .wall-l.d-d .be, .wall-r.d-u .be { transform: translateX(2px); } .wall-l.d-u .be, .wall-r.d-d .be { transform: translateX(-2px); }
 .d-r .be { transform: translateX(2px); } .d-l .be { transform: translateX(-2px); } .d-u .be { transform: translateY(-2px); } .d-d .be { transform: translateY(2px); }
-/* thinking, beside the spinner of a Claude Code turn, and typing, behind its laptop */
-.a-think .be { transform: translate(2px, -2px); } .a-think .bx::before, .a-think .bx::after, .b-done .bx::before { left: 5px; top: 5px; width: 2px; height: 2px; background: currentColor; box-shadow: 0 -2px, 0 -4px, 0 2px, 0 4px, -2px 0, -4px 0, 2px 0, 4px 0; }
-.a-think .bx::after { box-shadow: -2px -2px, -4px -4px, 2px -2px, 4px -4px, -2px 2px, -4px 4px, 2px 2px, 4px 4px; animation-name: bot-off; animation-duration: .8s; animation-timing-function: steps(1); } .a-think .bx::before { animation-name: bot-on; animation-duration: .8s; animation-timing-function: steps(1); }
-.a-think .bb { animation-name: bot-breathe; animation-duration: 2.4s; }
-.a-type .bx { left: 9px; top: 22px; } .a-type .bx::before { left: 0; top: 0; width: 14px; height: 8px; background: #3a3c36; box-shadow: inset 0 -2px #6d7067; } .a-type .bx::after { left: -2px; top: 8px; width: 18px; height: 2px; background: var(--on-solid); }
-.a-type .bb::before { animation-name: bot-tap; animation-duration: .3s; } .a-type .bb::after { animation-name: bot-tap2; animation-duration: .3s; } .a-type .be { transform: translateY(2px); }
-/* at rest: it looks around and blinks, tilts its head, sits down, stretches, jumps, and sleeps */
-:is(.a-look, .a-wave, .a-sit) .be { animation-name: bot-look; animation-duration: 6s; } :is(.a-look, .a-sit, .a-nap, .a-wave) .bb { animation-name: bot-breathe; animation-duration: 3.2s; }
-:is(.a-sit, .a-nap) .bb { top: 2px; } :is(.a-nap, .a-flip) .be::before, :is(.a-nap, .a-flip) .be::after { width: 4px; height: 2px; } :is(.a-nap, .a-flip) .be::after { left: 12px; }
-.a-nap .bx { font-size: 9px; } .a-nap .bx::before, .a-nap .bx::after { content: "z"; left: 0; top: 3px; animation-name: bot-z; animation-duration: 3.2s; } .a-nap .bx::after { left: 6px; top: -4px; font-size: 11px; animation-name: bot-z2; }
-:is(.a-stretch, .a-cheer) .bb::before, :is(.a-stretch, .a-cheer) .bb::after { animation-name: bot-arms; animation-duration: 1s; } .a-cheer .bb::before, .a-cheer .bb::after { top: 0; animation-duration: 3s; }
-.a-hop .bg { transform-origin: 16px 20px; animation-name: bot-hop; animation-duration: .62s; } .a-tilt .bg { animation-name: bot-tilt; animation-duration: 2.4s; } .a-tilt .be { animation-name: bot-look; animation-duration: 6s; } .a-cheer .bg { animation-name: bot-hops; animation-duration: 3s; }
-/* what it shows beside its head: its question while the developer's answer is awaited, a drop of sweat while it is late, a star once all is merged */
-.a-wave .bb::after { animation-name: bot-wave; animation-duration: .7s; } .b-ask .bx::before { content: "?"; position: static; }
-.b-late .bx::before { left: 1px; top: -2px; width: 2px; height: 4px; background: #1c6fd0; animation-name: bot-drop; animation-duration: 1.6s; } .a-sweat .bg { animation-name: bot-shake; animation-duration: 2s; }
-.b-done .bx::before { animation-name: bot-on; animation-duration: 1.6s; animation-timing-function: steps(1); }
-/* not answering: on its back, and a leg twitches */
-.a-flip .bg { transform: rotate(180deg); } .a-flip .bl { animation-name: bot-twitch; animation-duration: 3s; }
-.bot.still b, .bot.still b::before, .bot.still b::after { animation: none; }
-@keyframes bot-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } } @keyframes bot-lean { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(11deg); } } @keyframes bot-lean2 { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(-11deg); } }
+/* other ways along its strip: sweeping its room, on a skateboard, and in a cartwheel that takes as many turns as the way is long (--n) */
+.a-sweep .bg { animation-duration: 1.2s; } .a-sweep .bl { animation-duration: .6s; } .a-sweep .bi { left: 27px; top: 12px; transform-origin: 5px 6px; animation-name: bot-sweep; animation-duration: 1.2s; } .a-sweep.d-l .bi { left: -5px; }
+.a-sweep .bi::before { left: 4px; top: 0; width: 2px; height: 16px; background: #8a5a2b; } .a-sweep .bi::after { left: 1px; top: 15px; width: 8px; height: 5px; background: #e9c98a; box-shadow: inset 0 2px #a8672a; }
+.a-skate .bg::after { content: ""; position: absolute; left: 0; top: 18px; width: 32px; height: 4px; background: linear-gradient(#12857a, #12857a) 0 0 / 32px 2px no-repeat, linear-gradient(var(--on-solid), var(--on-solid)) 4px 2px / 4px 2px no-repeat, linear-gradient(var(--on-solid), var(--on-solid)) 24px 2px / 4px 2px no-repeat; }
+.a-skate.d-r .bg { transform: rotate(5deg); } .a-skate.d-l .bg { transform: rotate(-5deg); } .a-skate .bb::before, .a-skate .bb::after { transform: translateY(-3px); }
+.a-roll .bg { transition: none; animation-name: bot-roll; } .a-roll .bl { transform-origin: top; transform: scaleY(.5); }
+/* at work: thinking, typing at its laptop with its headphones on, reading a sheet through its glasses, holding the percentage up, and an idea */
+.a-think .be { transform: translate(2px, -2px); }
+.a-type .bi { left: 9px; top: 22px; } .a-type .bi::before { left: 0; top: 0; width: 14px; height: 8px; background: #3a3c36; box-shadow: inset 0 -2px #6d7067; } .a-type .bi::after { left: -2px; top: 8px; width: 18px; height: 2px; background: var(--on-solid); }
+.a-type .bb::before { animation-name: bot-tap; animation-duration: 2.4s; } .a-type .bb::after { animation-name: bot-tap2; animation-duration: 2.4s; } .a-type .be { transform: translateY(2px); animation-name: bot-desk; animation-duration: 8s; } .a-type .bg { animation-name: bot-bob; animation-duration: 1.2s; }
+.a-type .ba::before { left: 0; top: -2px; width: 24px; height: 2px; background: #2b2d28; } .a-type .ba::after { left: -2px; top: 1px; width: 4px; height: 6px; background: #2b2d28; box-shadow: 24px 0 #2b2d28; }
+.a-read .bi { left: 10px; top: 23px; } .a-read .bi::before { left: 0; top: 0; width: 12px; height: 9px; background: var(--text); } .a-read .bi::after { left: 2px; top: 2px; width: 8px; height: 2px; background: #a9aba1; box-shadow: 0 4px #a9aba1; }
+.a-read .ba::before { left: 2px; top: 3px; width: 6px; height: 6px; background: var(--text); box-shadow: 14px 0 var(--text), 0 0 0 1px #2b2d28, 14px 0 0 1px #2b2d28; } .a-read .ba::after { left: 9px; top: 5px; width: 6px; height: 1px; background: #2b2d28; } .a-read .be { transform: translateX(-2px); animation-name: bot-scan; animation-duration: 3s; }
+.a-lift .bb::before, .a-lift .bb::after { top: -2px; } .a-lift .bg { transform-origin: 16px 20px; animation-name: bot-strain; animation-duration: 1.8s; }
+.a-idea .bg, .a-startle .bg, .a-yay .bg { transform-origin: 16px 20px; animation-name: bot-jump; } .a-idea .bb::before, .a-idea .bb::after, .a-startle .bb::before, .a-startle .bb::after, .a-yay .bb::before, .a-yay .bb::after { animation-name: bot-arms; }
+/* at rest: it looks around, sits and swings its legs, drinks its coffee, plays with a yo-yo, tilts its head, jumps, stretches, turns on its toes and turns a somersault */
+:is(.a-look, .a-wave, .a-sit) .be { animation-name: bot-look; animation-duration: 6s; } :is(.a-sit, .a-nap, .a-stir) .bb { top: 2px; } .a-sit .bl { animation-name: bot-up; animation-duration: 1.6s; } .a-sit .bl + .bl { animation-name: bot-up2; }
+.a-sip .bi { left: 32px; top: 18px; animation-name: bot-sip; animation-duration: 6s; } .a-sip .bi::before { left: 0; top: 0; width: 6px; height: 6px; background: var(--text); box-shadow: inset 0 2px #6b4a3a; } .a-sip .bi::after { left: 2px; top: -4px; width: 2px; height: 2px; background: var(--text); animation-name: bot-steam; animation-duration: 2s; }
+.a-sip .bb::after { animation-name: bot-sip2; animation-duration: 6s; } .a-sip .bg { animation-name: bot-sip3; animation-duration: 6s; }
+.a-yoyo .bb::after { transform: translateY(-6px); animation-name: bot-flick; animation-duration: 1.2s; } .a-yoyo .be { transform: translate(2px, 2px); } .a-yoyo .bi { left: 30px; top: 18px; }
+.a-yoyo .bi::before { left: 0; top: 0; width: 1px; height: 10px; background: var(--on-solid); transform-origin: top; animation-name: bot-string; animation-duration: 1.2s; } .a-yoyo .bi::after { left: -2px; top: 0; width: 5px; height: 4px; background: #c8324a; animation-name: bot-yoyo; animation-duration: 1.2s; }
+.a-tilt .bg { animation-name: bot-tilt; } .a-hop .bg { transform-origin: 16px 20px; animation-name: bot-hop; } .a-stretch .bg { transform-origin: 16px 20px; animation-name: bot-rise2; } .a-stretch .bb::before, .a-stretch .bb::after { animation-name: bot-arms2; }
+.a-spin .bg { animation-name: bot-spin; } .a-spin .bb::before { transform: translateX(-2px); } .a-spin .bb::after { transform: translateX(2px); } .a-flipb .bg { transition: none; animation-name: bot-flipb; }
+/* tired, it yawns, and sleeps under its nightcap, which slips off as it wakes; asleep, it opens one eye for the pointer */
+.a-yawn .bm { animation-name: bot-gape; } :is(.a-yawn, .a-wake) .bg { transform-origin: 16px 20px; animation-name: bot-rise; } :is(.a-yawn, .a-wake) .bb::before, :is(.a-yawn, .a-wake) .bb::after { animation-name: bot-arms; }
+:is(.a-nap, .a-stir, .a-wake) .ba::before { left: 0; top: -6px; width: 28px; height: 10px; background: linear-gradient(#4f6fae, #4f6fae) 8px 0 / 14px 2px no-repeat, linear-gradient(#4f6fae, #4f6fae) 4px 2px / 22px 2px no-repeat, linear-gradient(var(--text), var(--text)) 0 4px / 24px 2px no-repeat, linear-gradient(#4f6fae, #4f6fae) 24px 4px / 2px 2px no-repeat, linear-gradient(var(--text), var(--text)) 24px 6px / 4px 4px no-repeat; }
+.a-wake .ba::before { animation-name: bot-toss; } .a-wake .be::before, .a-wake .be::after { animation: bot-open var(--d, 2s) ease-in-out var(--at, 0s) 1 both; } .a-stir .be::before { animation: bot-peep var(--d, 2s) ease-in-out var(--at, 0s) 1 both; }
+/* while an answer of the developer is awaited: it waves, and points at the line that leads to the request */
+.a-wave .bb::after { animation-name: bot-wave; animation-duration: 3s; } .a-point .bb::after { transform: scaleX(1.5); animation-name: bot-point; animation-duration: 1.4s; } .a-point .be { transform: translateX(2px); } .a-point .bg { transform: rotate(4deg); }
+/* late: it sweats, and after a run it pants, or trips and lies flat for a moment */
+.a-sweat .bg { animation-name: bot-shake; animation-duration: 2s; } .a-pant .bb { animation-name: bot-pant; animation-duration: .5s; } .a-pant .bg { transform: rotate(6deg); } .a-trip .bg { transform-origin: 16px 20px; animation-name: bot-trip; }
+/* not answering: it falls on its back, and a leg twitches; when the hub answers again it rocks itself back on its legs */
+.a-flip .bg, .a-fall .bg { transform: rotate(180deg); } .a-fall .bg { transition: none; animation-name: bot-fall; } .a-flip .bl { animation-name: bot-twitch; animation-duration: 3s; } .a-getup .bg { transition: none; animation-name: bot-getup; }
+/* all merged: under a party hat it cheers and dances, and its sunglasses come down */
+:is(.a-cheer, .a-dance) .ba::before { left: 6px; top: -6px; width: 12px; height: 6px; background: linear-gradient(#e0457b, #e0457b) 4px 0 / 4px 2px no-repeat, linear-gradient(#12857a, #12857a) 2px 2px / 8px 2px no-repeat, linear-gradient(90deg, var(--text) 2px, #12857a 2px 4px, var(--text) 4px 6px, #12857a 6px 8px, var(--text) 8px 10px, #12857a 10px) 0 4px / 12px 2px no-repeat; }
+.a-cheer .bb::before, .a-cheer .bb::after { top: 0; animation-name: bot-arms3; animation-duration: .8s; } .a-cheer .bg { transform-origin: 16px 20px; animation-name: bot-bounce; animation-duration: .8s; } 
+/* its raised hands reach where the star stands: cheering, two small sparks beside them take its place, lit in turn with its bounce */
+.a-cheer .bx { left: 31px; } .a-cheer.m-star .bx::before { box-shadow: 0 -2px, 0 2px, -2px 0, 2px 0; animation-duration: .8s; } .a-cheer.m-star .bx::after { left: 9px; top: 11px; width: 2px; height: 2px; background: currentColor; animation-name: bot-off; animation-duration: .8s; }
+.a-dance .bg { animation-name: bot-dance; animation-duration: 1.6s; } .a-dance .bb::before { animation-name: bot-dance-l; animation-duration: 1.6s; } .a-dance .bb::after { animation-name: bot-dance-r; animation-duration: 1.6s; } .a-dance .bl { animation-name: bot-up; animation-duration: .4s; } .a-dance .bl + .bl { animation-name: bot-up2; }
+.a-cool .ba { z-index: 1; animation-name: bot-shades; } .a-cool .ba::before { left: 2px; top: 3px; width: 8px; height: 5px; background: var(--on-solid); box-shadow: 12px 0 var(--on-solid); } .a-cool .ba::after { left: 2px; top: 3px; width: 20px; height: 2px; background: var(--on-solid); } .a-cool .bg { animation-name: bot-cool; }
+/* what it does at a turn: a start, a nod for an answer, a fist for a step, a wave and a wink for the pointer */
+.a-nod .bg, .a-pump .bg { transform-origin: 16px 20px; animation-name: bot-nods; } .a-pump .bb::after { animation-name: bot-pump; } .a-greet .bb::after { animation-name: bot-hi; } .a-greet .bg { transform: rotate(-4deg); }
+/* the mark beside its head: the spinner of a Claude Code turn while the hub works, its question while an answer is awaited, a drop of sweat, a star once all is merged, and what an act shows there */
+.m-spin .bx::before, .m-spin .bx::after, .m-star .bx::before { left: 5px; top: 5px; width: 2px; height: 2px; background: currentColor; box-shadow: 0 -2px, 0 -4px, 0 2px, 0 4px, -2px 0, -4px 0, 2px 0, 4px 0; }
+.m-spin .bx::after { box-shadow: -2px -2px, -4px -4px, 2px -2px, 4px -4px, -2px 2px, -4px 4px, 2px 2px, 4px 4px; animation-name: bot-off; animation-duration: .8s; } .m-spin .bx::before { animation-name: bot-on; animation-duration: .8s; }
+.m-star .bx::before { animation-name: bot-on; animation-duration: 1.6s; }
+:is(.m-ask, .m-bang, .m-check) .bx { top: 7px; background: var(--text); border-radius: 4px 4px 4px 0; } .m-ask .bx::before { content: "?"; position: static; } .m-bang .bx::before { content: "!"; position: static; } :is(.m-bang, .m-check) .bx { animation: bot-pop .3s ease-out var(--at, 0s) 1 both; }
+.m-check .bx::before { left: 0; top: 0; width: 2px; height: 2px; box-shadow: 8px 3px #1d7a3e, 2px 5px #1d7a3e, 6px 5px #1d7a3e, 4px 7px #1d7a3e; }
+.m-drop .bx::before { left: 1px; top: -2px; width: 2px; height: 4px; background: #1c6fd0; animation-name: bot-drop; animation-duration: 1.6s; }
+.m-zz .bx { font-size: 9px; } .m-zz .bx::before, .m-zz .bx::after { content: "z"; left: 0; top: 3px; animation-name: bot-z; animation-duration: 3.2s; } .m-zz .bx::after { left: 6px; top: -4px; font-size: 11px; animation-name: bot-z2; }
+.m-note .bx::before { content: "♪"; position: static; display: block; animation-name: bot-float; animation-duration: 1.6s; }
+.m-dizzy .bx::before, .m-dizzy .bx::after { left: 5px; top: 4px; width: 2px; height: 2px; background: currentColor; box-shadow: 0 -2px, 0 2px, -2px 0, 2px 0; animation-name: bot-orbit; animation-duration: 1.6s; } .m-dizzy .bx::after { animation-name: bot-orbit2; }
+.m-heart .bx::before { left: 0; top: 0; width: 2px; height: 2px; box-shadow: 3px 1px #e0457b, 7px 1px #e0457b, 1px 3px #e0457b, 3px 3px #e0457b, 5px 3px #e0457b, 7px 3px #e0457b, 9px 3px #e0457b, 1px 5px #e0457b, 3px 5px #e0457b, 5px 5px #e0457b, 7px 5px #e0457b, 9px 5px #e0457b, 3px 7px #e0457b, 5px 7px #e0457b, 7px 7px #e0457b, 5px 9px #e0457b; animation: bot-float var(--d, 2s) ease-out var(--at, 0s) 1 both; }
+.m-bulb .bx::before { left: 0; top: 0; width: 2px; height: 2px; transform-origin: 6px 10px; box-shadow: 4px 0 var(--text), 6px 0 var(--text), 2px 2px var(--text), 4px 2px var(--text), 6px 2px var(--text), 8px 2px var(--text), 2px 4px var(--text), 4px 4px var(--text), 6px 4px var(--text), 8px 4px var(--text), 4px 6px var(--text), 6px 6px var(--text), 4px 8px #2b2d28, 6px 8px #2b2d28; animation: bot-pop .3s ease-out var(--at, 0s) 1 both; }
+.m-conf .bx::before { left: 0; top: 0; width: 2px; height: 2px; transform-origin: 6px 6px; box-shadow: 4px 0 #12857a, 0 2px #e0457b, 10px 2px #2a7de1, 6px 4px var(--text), 2px 6px #2a7de1, 10px 6px #e0457b, 4px 8px #e0457b, 8px 8px #12857a; animation: bot-burst var(--d, 1.4s) ease-out var(--at, 0s) 1 both; }
+/* against every rule of an act, also one with more classes than these: the sparks of the cheer, which a closed run is drawn with, would be lit once at each redraw */
+.bot.still, .bot.still b, .bot.still b::before, .bot.still b::after { animation: none !important; } .bot.off, .bot.off b, .bot.off b::before, .bot.off b::after { animation-play-state: paused; }
+@keyframes bot-go { 0% { transform: translate(var(--x0), var(--y0)); } 100% { transform: translate(var(--x), var(--y)); } } @keyframes bot-go2 { 0% { transform: translate(var(--x0), var(--y0)); } 100% { transform: translate(var(--x), var(--y)); } }
+@keyframes bot-breathe { 0%, 100% { transform: none; } 50% { transform: scaleY(.9375); } } @keyframes bot-pant { 0%, 100% { transform: none; } 50% { transform: scaleY(.875); } }
+@keyframes bot-blink { 0%, 28%, 32%, 74%, 78%, 82%, 86%, 100% { transform: none; } 30%, 76%, 84% { transform: scaleY(.25); } }
+@keyframes bot-open { 0%, 30%, 50% { transform: scaleY(.25); } 40%, 60%, 100% { transform: none; } } @keyframes bot-peep { 0%, 20%, 80%, 100% { transform: none; } 30%, 70% { transform: scale(.5, 2); } }
+@keyframes bot-sway { 0%, 100% { transform: rotate(-4deg); } 25%, 75% { transform: translateY(-1px); } 50% { transform: rotate(4deg); } } @keyframes bot-lean { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(11deg); } } @keyframes bot-lean2 { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(-11deg); } }
 @keyframes bot-up { 0%, 100% { transform: none; } 50% { transform: translateY(-2px); } } @keyframes bot-up2 { 0%, 100% { transform: translateY(-2px); } 50% { transform: none; } }
-@keyframes bot-on { 50% { opacity: 0; } } @keyframes bot-off { 0% { opacity: 0; } 50% { opacity: 1; } }
-@keyframes bot-tap { 0%, 100% { transform: none; } 50% { transform: translateY(2px); } } @keyframes bot-tap2 { 0%, 100% { transform: translateY(2px); } 50% { transform: none; } }
-@keyframes bot-breathe { 0%, 100% { transform: none; } 50% { transform: scaleY(.94); } }
-@keyframes bot-look { 0%, 34%, 56%, 66%, 82%, 94%, 98%, 100% { transform: none; } 40%, 52% { transform: translateX(2px); } 71%, 78% { transform: translateX(-2px); } 96% { transform: scaleY(.1); } }
-@keyframes bot-wave { 0%, 100% { transform: rotate(-15deg); } 50% { transform: rotate(-70deg); } } @keyframes bot-arms { 0%, 100% { transform: none; } 50% { transform: translateY(-6px); } }
-@keyframes bot-hop { 0%, 100% { transform: scale(1.1, .84); animation-timing-function: ease-out; } 50% { transform: translateY(-7px) scale(.94, 1.08); animation-timing-function: ease-in; } }
+@keyframes bot-roll { 0% { transform: translateY(0) rotate(0deg) scale(1); animation-timing-function: linear; } 14% { transform: translateY(-3px) rotate(calc(var(--n, 1) * 50deg)) scale(.8); animation-timing-function: linear; } 86% { transform: translateY(-3px) rotate(calc(var(--n, 1) * 310deg)) scale(.8); animation-timing-function: linear; } 100% { transform: translateY(0) rotate(calc(var(--n, 1) * 360deg)) scale(1); } }
+@keyframes bot-sweep { 0%, 100% { transform: rotate(-12deg); } 25%, 75% { transform: none; } 50% { transform: rotate(14deg); } }
+@keyframes bot-on { 0%, 100% { opacity: 1; } 50% { opacity: 0; } } @keyframes bot-off { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes bot-tap { 0%, 10%, 20%, 30%, 40%, 50%, 60%, 70%, 100% { transform: none; } 5%, 15%, 25%, 35%, 45%, 55%, 65% { transform: translateY(2px); } } @keyframes bot-tap2 { 0%, 5%, 15%, 25%, 35%, 45%, 55%, 65%, 75%, 100% { transform: none; } 10%, 20%, 30%, 40%, 50%, 60%, 70% { transform: translateY(2px); } }
+@keyframes bot-desk { 0%, 100%, 68% { transform: translateY(2px); } 60% { transform: none; } } @keyframes bot-bob { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+@keyframes bot-scan { 0%, 100%, 90% { transform: translateX(-2px); } 30% { transform: none; } 60% { transform: translateX(2px); } }
+@keyframes bot-strain { 0%, 100%, 86% { transform: none; } 30%, 58% { transform: scale(1.06, .9); } 44% { transform: scale(1.08, .86); } 72% { transform: translateY(-2px) scale(.96, 1.06); } }
+@keyframes bot-jump { 0%, 60%, 100% { transform: none; } 10%, 50% { transform: scale(1.1, .86); animation-timing-function: ease-out; } 30% { transform: translateY(-4px) scale(.95, 1.08); animation-timing-function: ease-in; } }
+@keyframes bot-arms { 0%, 100% { transform: none; } 20%, 80% { transform: translateY(-6px); } } @keyframes bot-arms2 { 0%, 50%, 100% { transform: none; } 25%, 75% { transform: translateY(-6px); } } @keyframes bot-arms3 { 0%, 100% { transform: none; } 50% { transform: translateY(-4px); } }
+@keyframes bot-look { 0%, 100%, 54%, 80% { transform: none; } 40% { transform: translateX(2px); } 70% { transform: translateX(-2px); } }
+@keyframes bot-sip { 0%, 100%, 62% { transform: none; } 42%, 58% { transform: translate(-2px, -2px) rotate(-15deg); } 46% { transform: translate(-4px, -4px) rotate(-35deg); } } @keyframes bot-sip2 { 0%, 100%, 62% { transform: none; } 42%, 58% { transform: translateY(-2px); } 46% { transform: translateY(-4px); } } @keyframes bot-sip3 { 0%, 100%, 62% { transform: none; } 46% { transform: rotate(-5deg); } 58% { transform: none; } }
+@keyframes bot-steam { 0%, 100% { opacity: 0; transform: none; } 20% { opacity: .9; transform: none; } 45% { opacity: .9; transform: translateY(-1px); } 70% { opacity: .5; transform: translate(1px, -2px); } 90% { opacity: 0; transform: none; } }
+@keyframes bot-yoyo { 0%, 100%, 87% { transform: none; } 12%, 75% { transform: translateY(3px); } 25%, 62% { transform: translateY(7px); } 37% { transform: translateY(10px); } } @keyframes bot-string { 0%, 100%, 87% { transform: scaleY(0); } 12%, 75% { transform: scaleY(.3); } 25%, 62% { transform: scaleY(.7); } 37% { transform: scaleY(1); } } @keyframes bot-flick { 0%, 100%, 62% { transform: translateY(-6px); } 25% { transform: translateY(-4px); } }
 @keyframes bot-tilt { 0%, 45%, 55%, 100% { transform: none; } 15%, 30% { transform: rotate(-12deg); } 70%, 85% { transform: rotate(12deg); } }
-@keyframes bot-hops { 0%, 10%, 20%, 100% { transform: none; animation-timing-function: ease-out; } 5%, 15% { transform: translateY(-4px); animation-timing-function: ease-in; } }
-@keyframes bot-shake { 0%, 20%, 100% { transform: none; } 4%, 12% { transform: translateX(-2px); } 8%, 16% { transform: translateX(2px); } }
-@keyframes bot-drop { 0% { opacity: 0; transform: none; } 10% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translateY(9px); } 55%, 100% { opacity: 0; transform: translateY(9px); } }
-@keyframes bot-twitch { 0%, 86%, 91%, 96%, 100% { transform: none; } 89%, 93% { transform: translateY(-2px); } }
-@keyframes bot-z { 0%, 10% { opacity: 0; transform: none; } 35%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } } @keyframes bot-z2 { 0%, 35% { opacity: 0; transform: none; } 60%, 80% { opacity: .8; transform: translateY(-1px); } 100% { opacity: 0; transform: translateY(-3px); } }
-@media (prefers-reduced-motion) { .bot b, .bot b::before, .bot b::after { animation: none !important; transition: none !important; } }
+@keyframes bot-hop { 0%, 100% { transform: none; } 6%, 36%, 66%, 94% { transform: scale(1.1, .84); animation-timing-function: ease-out; } 21%, 51%, 81% { transform: translateY(-4px) scale(.94, 1.08); animation-timing-function: ease-in; } }
+@keyframes bot-rise { 0%, 100% { transform: none; } 30%, 70% { transform: scale(.97, 1.1); } } @keyframes bot-rise2 { 0%, 50%, 100% { transform: none; } 25%, 75% { transform: scale(.97, 1.08); } }
+@keyframes bot-spin { 0%, 100% { transform: translateY(0) scaleX(1); animation-timing-function: linear; } 12%, 48%, 84% { transform: translateY(-3px) scaleX(1); animation-timing-function: linear; } 30%, 66% { transform: translateY(-3px) scaleX(-1); animation-timing-function: linear; } }
+@keyframes bot-flipb { 0% { transform: translateY(0) rotate(0deg) scale(1); } 12% { transform: translateY(2px) rotate(0deg) scale(1); } 32% { transform: translateY(-3px) rotate(-90deg) scale(.8); } 50% { transform: translateY(-4px) rotate(-180deg) scale(.8); } 68% { transform: translateY(-3px) rotate(-270deg) scale(.8); } 88% { transform: translateY(1px) rotate(-360deg) scale(1); } 100% { transform: translateY(0) rotate(-360deg) scale(1); } }
+@keyframes bot-gape { 0%, 100% { transform: scale(0); } 25%, 75% { transform: scale(1); } 50% { transform: scale(1.25, 1.5); } }
+@keyframes bot-toss { 0% { transform: none; opacity: 1; } 14%, 100% { transform: translate(9px, 3px) rotate(14deg); opacity: 0; } }
+@keyframes bot-wave { 0%, 100%, 50% { transform: none; } 8%, 24%, 40% { transform: rotate(-70deg); } 16%, 32% { transform: rotate(-15deg); } } @keyframes bot-hi { 0%, 100% { transform: none; } 15%, 45%, 75% { transform: rotate(-70deg); } 30%, 60% { transform: rotate(-20deg); } }
+@keyframes bot-point { 0%, 100%, 75% { transform: scaleX(1.5); } 30%, 60% { transform: scaleX(2.75); } 45% { transform: scaleX(2.25); } }
+@keyframes bot-shake { 0%, 100%, 8%, 16% { transform: translateX(2px); } 4%, 12% { transform: translateX(-2px); } 20% { transform: none; } }
+@keyframes bot-trip { 0%, 100% { transform: none; } 12% { transform: translate(3px, -3px) rotate(20deg); } 24%, 62% { transform: translate(5px, 0) scale(1.2, .45); } 74% { transform: translate(2px, -4px) scale(.95, 1.1); } 86% { transform: scale(1.06, .92); } }
+@keyframes bot-fall { 0% { transform: translateY(0) rotate(0deg) scale(1); } 18% { transform: translateY(0) rotate(-12deg) scale(1); } 55% { transform: translateY(-3px) rotate(100deg) scale(.8); } 80% { transform: translateY(0) rotate(190deg) scale(1); } 90% { transform: translateY(0) rotate(174deg) scale(1); } 100% { transform: translateY(0) rotate(180deg) scale(1); } }
+@keyframes bot-getup { 0% { transform: translateY(0) rotate(180deg) scale(1); } 15% { transform: translateY(0) rotate(166deg) scale(1); } 30% { transform: translateY(0) rotate(196deg) scale(1); } 45% { transform: translateY(0) rotate(158deg) scale(1); } 70% { transform: translateY(-3px) rotate(80deg) scale(.8); } 88% { transform: translateY(0) rotate(-8deg) scale(1); } 100% { transform: translateY(0) rotate(0deg) scale(1); } }
+@keyframes bot-twitch { 0%, 100%, 91%, 96% { transform: none; } 88%, 93% { transform: translateY(-2px); } }
+@keyframes bot-bounce { 0%, 100% { transform: none; } 50% { transform: scale(1.06, .92); } }
+@keyframes bot-dance { 0%, 100% { transform: translateX(-2px) rotate(-8deg); } 25%, 75% { transform: none; } 50% { transform: translateX(2px) rotate(8deg); } } @keyframes bot-dance-l { 0%, 100% { transform: translateY(-6px); } 25% { transform: none; } } @keyframes bot-dance-r { 0%, 100% { transform: none; } 50% { transform: translateY(-6px); } 75% { transform: none; } }
+@keyframes bot-shades { 0% { transform: translateY(-8px); opacity: 0; } 6% { transform: translateY(-8px); opacity: 1; } 26%, 100% { transform: translateY(0); opacity: 1; } } @keyframes bot-cool { 0%, 30%, 100% { transform: none; } 40%, 90% { transform: rotate(-6deg); } }
+@keyframes bot-nods { 0%, 40%, 80%, 100% { transform: none; } 20%, 60% { transform: scale(1.05, .86); } } @keyframes bot-pump { 0%, 100% { transform: none; } 20%, 60% { transform: translateY(-8px); } 40% { transform: translateY(-4px); } }
+@keyframes bot-pop { 0% { transform: scale(0); } 70% { transform: scale(1.15); } 100% { transform: none; } } @keyframes bot-float { 0% { opacity: 0; transform: none; } 15% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(1px, -1px); } 70% { opacity: .6; transform: translate(2px, -3px); } 100% { opacity: 0; transform: translate(2px, -4px); } }
+@keyframes bot-burst { 0% { transform: scale(.2); opacity: 0; } 15% { opacity: 1; } 60% { transform: translateY(-1px) scale(1.15); opacity: 1; } 100% { transform: translateY(3px) scale(1.4); opacity: 0; } }
+@keyframes bot-orbit { 0%, 100% { transform: translate(-4px, 0); opacity: 1; } 25% { transform: translate(0, 2px); opacity: 1; } 50% { transform: translate(4px, 0); opacity: 1; } 75% { transform: translate(0, -2px); opacity: .35; } } @keyframes bot-orbit2 { 0%, 100% { transform: translate(4px, 0); opacity: 1; } 25% { transform: translate(0, -2px); opacity: .35; } 50% { transform: translate(-4px, 0); opacity: 1; } 75% { transform: translate(0, 2px); opacity: 1; } }
+@keyframes bot-drop { 0%, 100%, 60% { opacity: 0; transform: none; } 10% { opacity: 1; transform: none; } 20% { opacity: 1; transform: translateY(2px); } 30% { opacity: 1; transform: translateY(4px); } 40% { opacity: 1; transform: translateY(6px); } 50% { opacity: 1; transform: translateY(8px); } }
+@keyframes bot-z { 0%, 100%, 90% { opacity: 0; transform: none; } 15% { opacity: .8; transform: none; } 45% { opacity: .8; transform: translateY(-1px); } 70% { opacity: .4; transform: translateY(-3px); } } @keyframes bot-z2 { 0%, 100%, 95% { opacity: 0; transform: none; } 40% { opacity: .8; transform: none; } 65% { opacity: .8; transform: translateY(-1px); } 85% { opacity: .4; transform: translateY(-3px); } }
+@media (prefers-reduced-motion) { .bot, .bot b, .bot b::before, .bot b::after { animation: none !important; transition: none !important; } }
 .about { min-width: 0; display: flex; flex-direction: column; padding: 12px 16px 13px; }
 .pulse { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 12px; }
 .sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 12px; color: var(--text-2); }
@@ -548,27 +638,31 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .rn-s { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 2px; background: var(--good); color: var(--on-solid); font: 700 11px/1.2 var(--sans); text-align: center; }
 .rn-a { width: calc(var(--col) * .5); height: calc(var(--col) * .5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rn-b { min-width: 0; padding: 16px clamp(14px, 2.4vw, 22px) 14px; } .rn-b:last-child { grid-row: 1 / span 2; align-self: center; } .rn-b > b { display: block; font: 800 clamp(18px, 2.4vw, 21px)/1.2 var(--sans); letter-spacing: -.02em; color: var(--text); } .rn-b > p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
-.rn-f { min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: 13px; line-height: 1.45; color: var(--text-2); } .rn-fh { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 800; color: var(--text-3); }
+.rn-f { position: relative; min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: 13px; line-height: 1.45; color: var(--text-2); } .rn-fh { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 800; color: var(--text-3); }
 /* the board: every list in one cell, as high as the highest, so a change of list moves nothing; the one that shows leaves upward and the next comes up from below */
 .rn-w { display: grid; overflow: hidden; } .rn-p { grid-area: 1 / 1; min-width: 0; visibility: hidden; } .rn-p.on, .rn-p.out { visibility: visible; }
 .rn-p.out { animation: rn-out .2s ease-in forwards; } .rn-p.in { animation: rn-in .45s cubic-bezier(.2, .9, .3, 1.15); }
 @keyframes rn-out { to { opacity: 0; transform: translateY(-40%); } } @keyframes rn-in { from { opacity: 0; transform: translateY(40%); } }
 @media (prefers-reduced-motion: reduce) { .rn-p { animation: none; } }
-/* a bar for each list, the one that shows in green: a press shows its list */
-.rn-d { display: flex; justify-content: flex-end; gap: 3px; margin: 6px 0 -4px; } .rn-d button { width: 18px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; } .rn-d button::before { content: ""; display: block; height: 4px; background: var(--line); }
+/* a bar for each list, the one that shows in green: a press shows its list. They stand in the room under the last row and take none of their own, so the card ends as it does with one list */
+.rn-d { position: absolute; right: clamp(14px, 2.4vw, 22px); bottom: 0; display: flex; gap: 3px; } .rn-d button { width: 18px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; } .rn-d button::before { content: ""; display: block; height: 4px; background: var(--line); }
 .rn-d button[aria-pressed="true"]::before { background: var(--good); } .rn-d button:focus-visible { outline: 2px solid var(--good); outline-offset: 1px; }
 /* one row for each item of a list: its columns are those of the list, so the stages stand under each other */
 .rn-n { list-style: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0 10px; margin: 0; padding: 0; } .rn-n li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 7px 0 6px; border-top: 1px solid var(--line); }
 .rn-n b { font: bold 19px/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* what there is to read under it: a head with a tab for each list, the lists in one place, of which one shows, and a foot */
 .nw { margin-top: var(--gap); background: var(--card); color: var(--text-3); font-size: 13px; line-height: 1.35; } .nw a { color: inherit; text-decoration: none; } .nw button { border: 0; background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { color: var(--text); }
-.nw-h { display: flex; align-items: stretch; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); } .nw-h > b { margin-right: auto; padding: 12px 0 11px; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
-.nw-h button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; white-space: nowrap; } .nw-h button i { font: 700 11px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--clay); }
+.nw-h { display: flex; align-items: stretch; gap: 4px; padding: 0 6px 0 14px; } .nw-h > b { padding: 12px 0 11px; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
+.nw-h button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; white-space: nowrap; } .nw-h button i { font: 700 11px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--text-3); }
 .nw-h button[aria-pressed="true"] { color: var(--text); } .nw-h button[aria-pressed="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--clay); }
-/* folded: the head's one line, through which the titles pass */
-.nw.shut .nw-h { border-bottom: 0; padding-right: 14px; overflow: hidden; } .nw.shut .nw-h > b { margin-right: 0; } .nw-p { flex: 1; min-width: 0; align-self: center; margin-left: 10px; color: var(--text-2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nw-p:is(:hover, :focus-visible) { color: var(--text); }
+/* beside the head's name, in one place: the tabs, or, folded, the line through which the titles pass */
+.nw-s { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); } .nw-s > * { grid-area: 1 / 1; } .nw-g { justify-self: end; display: flex; gap: 4px; } .nw.shut .nw-g { visibility: hidden; opacity: 0; }
+.nw.shut .nw-h { overflow: hidden; } .nw-p { min-width: 0; align-self: center; margin: 0 8px 0 10px; color: var(--text-2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nw-p:is(:hover, :focus-visible) { color: var(--text); }
+/* the lists' room, which folds to nothing and keeps them drawn, so that it can open and close by degrees (readFold). The room cuts them off, and not the
+   part in it: on the way that part is lower than the room, since a share of less than 1fr is taken twice, and a strip under the rows would stay empty */
+.nw-o { display: grid; grid-template-rows: 1fr; overflow: hidden; } .nw-o > div { min-height: 0; } .nw.shut .nw-o { grid-template-rows: 0fr; visibility: hidden; }
 /* every list lies in the same place, as high as four rows of the one that needs most (readFit), so that a change of tab moves nothing */
-.nw-w { display: grid; } .nw-l { grid-area: 1 / 1; list-style: none; margin: 0; padding: 0; max-height: var(--four, 188px); overflow-y: auto; overscroll-behavior: contain; } .nw-l:not(.on) { visibility: hidden; }
+.nw-w { display: grid; border-top: 1px solid var(--line); } .nw-l { grid-area: 1 / 1; list-style: none; margin: 0; padding: 0; max-height: var(--four, 188px); overflow-y: auto; overscroll-behavior: contain; } .nw-l:not(.on) { visibility: hidden; }
 /* a row is one target: its title's link covers it, and the link to the comments stands over that. A place of one width for the dot or the rank, and two lines of room at its end, whatever stands there */
 .nw-l li { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 9px 12px 9px 14px; border-bottom: 1px solid var(--line); transition: background-color .12s; } .nw-l li:last-child { border-bottom: 0; }
 .nw-l li:hover, .nw-l li:has(.nw-t:focus-visible) { background: var(--idle-bg); } .nw-l li:active { background: var(--line); }
@@ -581,7 +675,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .nw-n { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); } .nw-n > * { display: inline-flex; align-items: center; gap: 1px; } .nw-n svg { width: 10px; height: 10px; fill: currentColor; opacity: .75; } .nw .nw-c { position: relative; z-index: 1; } .nw .nw-c:hover { color: var(--text); }
 .nw-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 6px 14px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 40%, var(--card)); font-size: 11px; } .nw-f span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nw-f button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; font-size: 11px; } .nw-f svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .nw.shut .nw-f svg { transform: rotate(180deg); }
-@media (max-width: 460px) { .rn-n { grid-template-columns: auto minmax(0, 1fr); } .rn-n span { grid-column: 2; } .nw-h { padding-left: 12px; } .nw-h button { padding: 0 8px; } .nw-h button[aria-pressed="true"]::after { left: 8px; right: 8px; } .nw-l li { padding-left: 12px; } .nw-f { padding-left: 12px; } }
+@media (max-width: 460px) { .rn-n { grid-template-columns: auto minmax(0, 1fr); } .rn-n span { grid-column: 2; } .nw-h { padding-left: 12px; } .nw-h button { padding: 0 4px; } .nw-h button[aria-pressed="true"]::after { left: 4px; right: 4px; } .nw-l li { padding-left: 12px; } .nw-f { padding-left: 12px; } }
 /* what moves: in the folded line a title leaves upward and the next one comes up from below, a little past its place. Not for who asked for less motion. */
 .nw-p.out { animation: nw-out .2s ease-in forwards; } .nw-p.in { animation: nw-in .45s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes nw-out { to { opacity: 0; transform: translateY(-110%); } } @keyframes nw-in { from { opacity: 0; transform: translateY(110%); } }
@@ -598,7 +692,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .tablewrap thead th { position: sticky; top: var(--bar); z-index: 2; min-width: 0; padding: 10px 2px 8px; border-bottom: 0; background: var(--gh-bg); box-shadow: 0 calc(-1 * var(--gap)) 0 var(--bg); font: 600 11px/1.3 var(--sans); color: var(--gh-ink); vertical-align: bottom; text-align: center; }
 .tablewrap thead th:first-child { font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-bottom: 6px; }
 .tablewrap .ph { display: inline-block; }
-.tablewrap:lang(ko) .ph { width: 2.1em; word-break: break-all; } /* two characters to a line: the names are made of words of two */
+.tablewrap:lang(ko) .ph { width: min-content; word-break: keep-all; overflow-wrap: normal; } /* a word to a line, and no word broken: the names are made of short words */
 .tablewrap tbody th, .tablewrap tbody td { min-width: 0; height: 38px; padding: 0 2px; vertical-align: middle; text-align: center; line-height: 0; }
 .tablewrap tbody tr:last-child > * { border-bottom: 0; } .tablewrap tbody tr:hover > * { background: var(--soft); }
 .tablewrap th a { color: inherit; text-decoration: none; } .tablewrap th a:hover { color: var(--clay); }
@@ -630,15 +724,29 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
 .up-b:hover, .up-b:focus-visible, .up-b[aria-expanded="true"] { background: var(--clay); color: var(--on-solid); }
 #vera-update .up-b i { position: relative; flex: none; width: 7px; height: 7px; background: currentColor; } /* by the place's id: the header has a rule of its own for its mark */
 .up-b i::after { content: ""; position: absolute; inset: 0; background: currentColor; pointer-events: none; animation: wn-ping 2.4s var(--ease) infinite; }
-.up-b.asked { border-color: var(--line); color: var(--text-2); } .up-b.asked i::after { content: none; }
+.up-b.asked { border-color: var(--line); color: var(--text-2); } .up-b.asked i::after, .up-b.go i::after, .up-b.warn i::after, .up-b.fail i::after { content: none; }
+/* A state that waits for the developer has a colour and a sign of its own, also when the mark is closed and when its word is hidden. */
+.up-b.warn { border-color: var(--watch); color: var(--watch); } .up-b.fail { border-color: var(--bad); color: var(--bad); }
+.up-b.warn:hover, .up-b.warn:focus-visible, .up-b.warn[aria-expanded="true"] { background: var(--watch); color: var(--on-solid); } .up-b.fail:hover, .up-b.fail:focus-visible, .up-b.fail[aria-expanded="true"] { background: var(--bad); color: var(--on-solid); }
+#vera-update .up-b.warn i, #vera-update .up-b.fail i { width: auto; height: auto; background: none; font: 800 12px/1 var(--sans); } .up-b.warn i::before { content: "!"; } .up-b.fail i::before { content: "✕"; }
 .up-b.asked:hover, .up-b.asked:focus-visible, .up-b.asked[aria-expanded="true"] { background: var(--soft); color: var(--text); }
 .up-note { position: absolute; z-index: 8; top: calc(100% + 8px); right: 0; width: min(340px, calc(100vw - 40px)); padding: 14px 16px 16px; background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--clay); box-shadow: 0 12px 32px rgb(0 0 0 / .45); color: var(--text-2); font: 14px/1.5 var(--sans); letter-spacing: 0; text-transform: none; }
 .up-note b { display: block; margin-bottom: 4px; color: var(--text); font-size: 15px; } .up-note p { margin: 0; }
-.up-go { margin-top: 12px; border: 0; border-radius: var(--r-ctl); background: var(--clay); color: var(--on-solid); font: 700 13px/1.4 var(--sans); padding: 8px 14px; cursor: pointer; } .up-go:disabled { cursor: default; opacity: .55; }
+/* the line to type has the note's whole width, so that a usual one shows whole; a longer one scrolls, and the button stands under it */
+.up-line { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 10px; } .up-line code { align-self: stretch; padding: 6px 8px; border: 1px solid var(--line); background: var(--soft); color: var(--text); font: 600 13px/1.4 var(--mono); white-space: nowrap; overflow-x: auto; user-select: all; }
+.up-copy { border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); font: 600 12px/1 var(--sans); padding: 6px 10px; cursor: pointer; } .up-copy:hover, .up-copy:focus-visible { background: var(--soft); color: var(--text); }
+/* The three steps of an update, above what the note says of the one it is at: a bar and a sign each, so no step is told by its colour alone. */
+.up-steps { display: flex; gap: 6px; margin: 10px 0 12px; padding: 0; list-style: none; font-size: 12px; font-weight: 600; line-height: 1.3; }
+.up-steps li { flex: 1; min-width: 0; padding-top: 6px; border-top: 3px solid var(--line); color: var(--text-3); }
+.up-steps li.done { border-color: var(--good); color: var(--text-2); } .up-steps li.now { border-color: var(--clay); color: var(--text); }
+.up-steps li.warn { border-color: var(--watch); color: var(--watch); } .up-steps li.fail { border-color: var(--bad); color: var(--bad); }
+.up-steps .sr, .up-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.up-go { margin-top: 12px; border: 0; border-radius: var(--r-ctl); background: var(--clay); color: var(--on-solid); font: 700 13px/1.4 var(--sans); padding: 8px 14px; cursor: pointer; } .up-go[aria-disabled="true"] { cursor: default; opacity: .55; }
 .up-note .said { margin-top: 10px; padding: 4px 10px; border: 1.5px solid var(--clay-strong); border-radius: var(--r-ctl); background: var(--clay-bg); color: var(--text); font-size: 13px; font-weight: 600; } .up-note .said.fail { border-color: var(--line); background: var(--card); }
 /* a narrow page: the note spans the page under the header's strip, since the mark does not stand at its right edge, and the mark keeps only the version */
-@media (max-width: 560px) { #vera-update { position: static; } .up-note { top: 44px; left: 20px; right: 20px; width: auto; } }
-@media (max-width: 460px) { .up-b .w { display: none; } }
+@media (max-width: 560px) { #vs, #vc { position: relative; } #vera-update { position: static; } .up-note { top: calc(100% + 6px); left: 20px; right: 20px; width: auto; } }
+/* the word leaves the eye and not the name of the button: a reader who hears the page still hears the state */
+@media (max-width: 460px) { .up-b .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 /* Motion. One curve and four lengths for whatever moves once: a press, an unfolding, a mark, a quantity. A redraw makes the page
    anew, so the script at the end compares it with the page before and moves only what changed. The rules stand in a block for who
    did not ask for less motion; the icons that loop, above, keep their own times. */
@@ -672,6 +780,9 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
   .node .links a:active, .fold:active, .docs:active, ol.todo button.opt:active { transform: translateY(1px); }
   .node .id .sess::after { transition: opacity var(--t1) var(--ease); }
   .fold::after { transition: transform var(--t2) var(--ease); }
+  /* the articles open under their head and close into it, while the tabs and the folded line's title change places in the head */
+  .nw-o { transition: grid-template-rows var(--t3) var(--ease), visibility 0s; } .nw.shut .nw-o { transition: grid-template-rows var(--t3) var(--ease), visibility 0s var(--t3); }
+  .nw-g { transition: opacity var(--t3) var(--ease), visibility 0s; } .nw.shut .nw-g { transition: opacity var(--t1) var(--ease), visibility 0s var(--t1); } .nw-f svg { transition: transform var(--t3) var(--ease); }
   /* the HUB's mark: a signal runs to the occupied slots without a pause between rounds, breathes while the hub waits, and blinks once it is late */
   .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .turn { animation: mk-turn 22s linear infinite; } .s-waiting .mk .turn { animation: mk-turn 56s linear infinite; } .s-working .mk .wv { animation: mk-wave 2.8s cubic-bezier(.3, .1, .5, 1) infinite; } .s-working .mk .nd.on { animation: mk-hit 2.8s linear infinite; } .s-working .mk .ans { animation: mk-answer 2.8s linear infinite; } .s-working .mk:has(.ans) .cr { animation: mk-take 2.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-waiting .mk .nd.on { animation: mk-busy 2.2s ease-in-out calc(var(--j) * -.55s) infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; } .s-late .mk .ans { animation: mk-knock 2.6s ease-in-out calc(var(--j) * .32s - 2.6s) infinite; }
   @keyframes mk-turn { to { transform: rotate(360deg); } } @keyframes mk-wave { 0% { transform: scale(.28); opacity: 1; } 32% { transform: scale(1); opacity: .75; } 44%, 100% { transform: scale(1.18); opacity: 0; } } @keyframes mk-hit { 0%, 29% { transform: none; } 35% { transform: scale(1.55); } 50%, 100% { transform: none; } } @keyframes mk-answer { 0%, 48% { transform: none; opacity: 0; } 49% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .5, 1); } 78% { transform: translateY(22px); opacity: 1; } 79%, 100% { transform: translateY(22px); opacity: 0; } } @keyframes mk-take { 0% { transform: scale(.86); } 8%, 76% { transform: none; } 82% { transform: scale(1.35); } 94% { transform: none; } 100% { transform: scale(.86); } } @keyframes mk-busy { 50% { transform: scale(.62); } } @keyframes mk-knock { 0% { transform: none; opacity: 1; } 28%, 44% { transform: translateY(12px); } 36%, 52% { transform: translateY(8.5px); } 60%, 88% { transform: translateY(12px); opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
@@ -712,7 +823,7 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
   ol.todo .sent.in { animation: m-rise var(--t3) var(--ease); }
   /* the mark of a newer version comes down once, and its note rises */
   .up-b, .up-go { transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease), border-color var(--t1) var(--ease), transform var(--t1) var(--ease); } .up-go:active { transform: translateY(1px); }
-  .up-b.in { animation: m-drop var(--t3) var(--ease) backwards; } .up-note { animation: m-rise var(--t2) var(--ease); }
+  .up-b.in { animation: m-drop var(--t3) var(--ease) backwards; } #vera-update[data-rise] .up-note { animation: m-rise var(--t2) var(--ease); }
   @keyframes m-busy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
   /* the page as it opens, once: the ticket comes down, the bar fills, and the sections rise in turn */
   .boot .ticket { animation: m-drop var(--t3) var(--ease) backwards; }
@@ -785,7 +896,8 @@ let lastBeat = "";
 // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
 // them that scrolls by itself, and a list the sync could not read has no tab. sync.cjs fetches them into reading.js when this page
 // asks (POST /reading), and it asks only while the ticket is empty and the page is on the screen. live.js `reading` says that the
-// sync offers it (VERA_READING=0 turns it off). It starts folded: one line, through which the unread titles pass one at a time.
+// sync offers it (VERA_READING=0 turns it off). It starts folded: one line, through which the unread titles pass one at a time, and
+// it unfolds at the story whose title stands there (readFold). A tab counts all the stories of its list, read or not.
 // A story whose title was opened is read: the page tells the sync its number (POST /reading with `read`), which keeps it for every hub of
 // this user, and reading.js names the read ones (`seen`). A read story keeps its place, and its rank, and turns quiet.
 const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_PEEK_MS = 6000, READ_OUT_MS = 200;
@@ -835,7 +947,7 @@ function reading(R) {
   const keys = readLists(R), shut = readHidden();
   if (!keys && !shut) return "";
   const foot = `<div class="nw-f"><span>${R.site}${keys ? ` · ${R.at(ago(NEWS.at))}` : ""}</span><button type="button" data-read="${shut ? "show" : "hide"}" aria-expanded="${!shut}">${shut ? R.show : R.hide}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button></div>`;
-  if (shut) return `<div class="nw shut"><div class="nw-h"><b>${R.h}</b>${readPeekOf(R)}</div>${foot}</div>`;
+  if (!keys) return `<div class="nw shut"><div class="nw-h"><b>${R.h}</b></div>${foot}</div>`;
   const tab = keys.includes(readTab) ? readTab : keys[0];
   const num = (icon, n, tip, href) => { const body = `<svg viewBox="0 0 256 256" aria-hidden="true"><path d="${READ_ICON[icon]}"/></svg>${esc(n)}`; return href ? readOut(href, "nw-c", body, ` title="${esc(tip)}"`) : `<span title="${esc(tip)}">${body}</span>`; };
   const row = (k, s, n) => {
@@ -847,8 +959,32 @@ function reading(R) {
       + readOut(href, "nw-t", `<span>${esc(s.title)}</span>`, readMark(R, s) + (site ? ` title="${esc(site)}"` : "")) + `<span class="nw-m">${counts}${s.at ? `<time>${readAgo(R, s.at)}</time>` : ""}</span></li>`;
   };
   // The list that shows stands first: a story may be in two lists, and what gives the keyboard's focus back after a redraw takes the first link to it.
-  const tabs = keys.map(k => { const n = NEWS.lists[k].filter(s => !readIs(R, s)).length; return `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${R.lists[k]}${n ? `<i>${n}</i>` : ""}</button>`; }).join("");
-  return `<div class="nw"><div class="nw-h"><b>${R.h}</b>${tabs}</div><div class="nw-w"${readFour ? ` style="--four: ${readFour}px"` : ""}>${[tab, ...keys.filter(k => k !== tab)].map(k => `<ol class="nw-l${k === tab ? " on" : ""}" data-list="${k}">${NEWS.lists[k].map((s, n) => row(k, s, n)).join("")}</ol>`).join("")}</div>${foot}</div>`;
+  const tabs = keys.map(k => `<button type="button" data-read="${k}" aria-pressed="${k === tab}">${R.lists[k]}<i>${NEWS.lists[k].length}</i></button>`).join("");
+  // Folded, the lists are drawn too, and hidden: so they can open by degrees. The folded line's title is drawn only while it shows, since it is a second link to a story of the list.
+  return `<div class="nw${shut ? " shut" : ""}"><div class="nw-h"><b>${R.h}</b><div class="nw-s">${shut ? readPeekOf(R) : ""}<div class="nw-g">${tabs}</div></div></div><div class="nw-o"><div><div class="nw-w"${readFour ? ` style="--four: ${readFour}px"` : ""}>${[tab, ...keys.filter(k => k !== tab)].map(k => `<ol class="nw-l${k === tab ? " on" : ""}" data-list="${k}">${NEWS.lists[k].map((s, n) => row(k, s, n)).join("")}</ol>`).join("")}</div></div></div>${foot}</div>`;
+}
+// Folds or unfolds the articles where they stand: a redraw would replace them and leave nothing to animate. They unfold at the story
+// whose title stands in the folded line: its list is the one that shows, and its row the first in the box, or as near to that as the
+// end of the list lets it. That title is of the first list, whichever list showed before the fold.
+function readFold(shut) {
+  const R = READ[S.lang] || READ.ko, keys = readLists(R), id = shut ? "" : app.querySelector(".nw-p")?.dataset.story;
+  if (!shut && keys && readTab && readTab !== keys[0]) { readTab = keys[0]; render(); } // still folded
+  readHide = shut;
+  if (shut) readPeek = 0;
+  const box = keys && app.querySelector(".nw");
+  if (!box) return render();
+  const p = box.querySelector(".nw-p"), b = box.querySelector(".nw-f button"), l = box.querySelector(".nw-l.on"), at = id && l.querySelector(`a[data-story="${id}"]`);
+  if (at) readTop[l.dataset.list] = l.scrollTop += at.closest("li").getBoundingClientRect().top - l.getBoundingClientRect().top;
+  if (shut) {
+    if (p) p.remove();
+    box.querySelector(".nw-s").insertAdjacentHTML("afterbegin", readPeekOf(R));
+    box.querySelector(".nw-p")?.classList.add("in");
+  } else if (p && lessMotion()) p.remove();
+  else if (p) { p.classList.add("out"); setTimeout(() => p.remove(), READ_OUT_MS); }
+  box.classList.toggle("shut", shut);
+  b.dataset.read = shut ? "show" : "hide";
+  b.setAttribute("aria-expanded", String(!shut));
+  b.firstChild.data = shut ? R.show : R.hide;
 }
 // After every drawing, and when the window changes its width: the lists are as high as the first four rows of the one that needs
 // most, and each is where it was scrolled to. The height goes into the next drawing, which so starts with it.
@@ -870,6 +1006,8 @@ document.addEventListener("scroll", e => { const l = e.target; if (l && l.classL
 // The list that shows on the card of no to-do, by its name: the next one takes its place at each beat, in place, and never while the card is under the pointer or
 // has the focus, nor for who asked for less motion, who has the bars. A redraw in between shows the next one at once.
 let boardAt = "";
+// Which of its wordings the empty ticket has: drawn once each time the to-dos run out, and kept through every redraw until there is one again.
+let restAt = null;
 const boardPut = moved => { const ps = [...app.querySelectorAll(".rn-p")]; if (!ps.some(p => p.dataset.list === boardAt)) return; // a redraw without that list shows its first one
   for (const p of ps) { const on = p.dataset.list === boardAt; if (on && moved && !p.classList.contains("on")) p.classList.add("in"); p.classList.toggle("on", on); p.classList.remove("out"); }
   for (const b of app.querySelectorAll("button[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === boardAt)); };
@@ -922,9 +1060,8 @@ document.addEventListener("click", e => {
   const bar = at && at.closest("button[data-board]");
   if (bar) { boardAt = String(bar.dataset.board); render(); app.querySelector(`button[data-board="${boardAt.replace(/\W/g, "")}"]`)?.focus({ preventScroll: true }); return; }
   if (!to) return;
-  if (to === "hide" || to === "show") { readHide = to === "hide"; readPeek = 0; }
-  else readTab = to;
-  render();
+  if (to === "hide" || to === "show") readFold(to === "hide");
+  else { readTab = to; render(); }
   app.querySelector(`button[data-read="${to === "hide" ? "show" : to === "show" ? "hide" : to}"]`)?.focus({ preventScroll: true });
 }, true);
 const POLL_MS = 5000, SYNC_STALE_MIN = 2, STOPPED_MIN = 5, SAME_STEP_MIN = 30, HUB_QUIET_MIN = 30;
@@ -935,7 +1072,7 @@ const L10N = {
     lang: "ko", docTitle: t => `${t} 진행`,
     noState: "state.js 를 읽지 못했습니다. 같은 폴더에 state.js 가 있는지, 문법 오류가 없는지 확인하세요.",
     toTop: "맨 위로",
-    phases: ["시험 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
+    phases: ["테스트 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
     st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
     badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
     stage: { todo: "대기", active: "구현 단계", review: "독립 리뷰", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨" },
@@ -953,12 +1090,22 @@ const L10N = {
     waitAt: terminal => `Orca 터미널 ${terminal}에서 요청을 확인해 주세요.`,
     promptReminder: s => /터미널|term_[\w-]+/.test(s) && /권한\s*(?:요청|승인|프롬프트)?(?:을|에|이|를)?\s*(?:확인|응답|승인|대기|처리)(?:해\s*주세요|하세요| 중)?[.!]?$/.test(s),
     ansOk: "승인", mergeChanged: "워크스루를 승인한 뒤에 코드가 바뀌었습니다. 바뀐 내용은 워크스루에서 확인합니다.",
-    upMoving: "인수 대기", upStuck: "인수 미확인", upReload: "새로고침",
+    upMoving: "이동 중", upStuck: "확인 필요", upLost: "시작 실패", upTaken: "마무리 중", upEnding: "확인 중", upWaitApp: "이동 대기", upReload: "새로고침", upReloadGo: "페이지 새로고침", upSending: "보내는 중…", upCopy: "복사", upCopied: "복사됨",
+    upMovingHead: "새 세션으로 이동 중", upStuckHead: "새 세션 확인 필요", upLostHead: "새 세션 시작 실패", upTakenHead: "새 세션이 허브를 이어받았습니다", upEndingHead: "이동 기록이 닫혔습니다", upDoneHead: "업데이트를 마쳤습니다", upStaleHead: "이전 페이지가 열려 있습니다",
+    upSteps: ["요청", "설치", "새 세션"], upStepSay: { done: "완료", now: "진행 중", warn: "확인 필요", fail: "실패", todo: "대기" }, upHeadAsked: v => `${v} 업데이트를 요청했습니다`,
+    upMoveNote: "설치를 마쳤습니다. 새 세션이 허브를 이어받는 중입니다. 끝나면 여기에서 알려 드립니다.",
+    upMoveNoteAgain: "첫 실행은 시작하자마자 끝나 세션이 되지 못했습니다. 허브가 한 번 더 실행했고, 새 세션이 허브를 이어받는 중입니다. 끝나면 여기에서 알려 드립니다.",
+    upTakenNote: "새 세션이 허브를 이어받아 시작을 마무리하고 있습니다. 끝나면 여기에서 알려 드립니다.",
+    upEndingNote: "새 세션이 이어받았다면 곧 여기에서 새로고침을 안내합니다. 이동을 그만뒀다면 잠시 뒤 업데이트 버튼이 다시 나옵니다.",
+    upDoneNote: "새 세션이 허브를 이어받았습니다. 이 탭을 새로고침하면 새 버전 화면으로 바뀝니다.",
+    upStaleNote: "허브 폴더의 페이지가 이 탭이 열린 뒤에 바뀌었습니다. 이전 페이지는 새 정보를 잘못 보여 줄 수 있으니 새로고침해 주세요.",
+    upClosed: "이전 요청은 업데이트 없이 닫혔습니다. 이유는 허브 대화에 있습니다.",
+    upStuckNote: "설치는 끝났지만 새 세션이 허브를 이어받았는지 아직 확인되지 않았습니다. 새로 열린 탭에 로그인이나 /hooks 검토 요청이 떠 있는지 확인해 주세요. 탭이 닫혔다면 기존 허브 대화에 안내가 있습니다.",
+    upLostNote: (line, app) => `설치는 끝났지만 새 세션이 시작되지 못했습니다. 허브는 다시 설치하지 않습니다. ${line ? `${app ? "" : "허브 작업공간에서 "}새 세션을 열고 아래 명령을 입력하거나, 기존 허브 대화에서 다시 시도해 달라고 말해 주세요. 둘 중 하나만 하면 됩니다.` : "새 세션에 입력할 명령은 기존 허브 대화에 있습니다. 거기서 다시 시도해 달라고 말해도 됩니다."}`,
     upMoveNoteApp: "설치는 끝났습니다. 허브 대화에서 허브를 옮기라고 말하면 새 세션에서 이어 갑니다.",
-    upMoveNote: "설치는 끝났지만 새 세션의 인수는 아직 확인되지 않았습니다. 새 탭에서 로그인이나 /hooks 검토 요청을 확인해 주세요. 세션이 종료됐다면 기존 허브 대화에서 인수 방법을 확인해 주세요.",
     upReloadNote: "이 탭과 동기화 버전이 다릅니다. 페이지를 새로고침하고 표시된 버전을 확인해 주세요.",
     upNew: "업데이트", upAsked: "업데이트 요청됨", upHead: v => `${v} 버전이 나왔습니다`, upBody: "허브가 진행 중인 단계를 마친 뒤 업데이트하고, 새 세션에서 이어 갑니다. 작업자는 그대로 실행됩니다.", upGo: "지금 업데이트",
-    upAskedNote: "허브에 업데이트를 요청했습니다. 허브가 진행 중인 단계를 먼저 마친 뒤 새 세션을 엽니다.", upChat: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요.", upGone: "보내지 못했습니다. 동기화가 최신 버전을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.",
+    upAskedNote: "허브가 진행 중인 단계를 먼저 마친 뒤 설치하고 새 세션을 엽니다.", upChat: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요.", upGone: "보내지 못했습니다. 동기화가 최신 버전을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.",
     startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
     ansSent: (a, t) => `허브에 보냄: ${a}${t ? ` · ${t}` : ""}`, ansWait: "허브가 이 답을 처리하고 있습니다. 바꾸려면 허브 대화에서 말합니다.", ansSaved: (a, t) => `저장함: ${a}${t ? ` · ${t}` : ""}`, ansLate: "저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", ansFail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", ansGone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", ansQuestions: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.", ansApproved: "이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다.", unit: n => `${n}번째 변경`,
     needHow: "끝나면 허브 대화에 알려 줍니다.", recommend: " · 허브 권장", recTag: "허브 권장", decHow: "허브 대화에서 답합니다.", decChat: "이 결정에는 버튼이 없습니다. 허브 대화에서 답해 주세요.", decWaits: ids => ` 이 답을 기다리는 작업: ${ids}`,
@@ -974,7 +1121,8 @@ const L10N = {
     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `병합한 PR ${pr}${sha}`,
     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncLost: m => `끊김 ${m}분째`, syncOn: "실시간 동기화 중. 새 값을 받을 때마다 신호가 움직입니다.", syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
     syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI 는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
-    askHead: o => `${o}님이 지금 할 일`, todoH: "할 일", todoNone: "지금 할 일이 없습니다", todoNoneHow: "허브가 이어서 진행합니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
+    askHead: o => `${o}님이 지금 할 일`, todoH: "할 일", todoNone: ["지금은 편히 계셔도 됩니다", "편히 쉬셔도 좋습니다", "마음 편히 계셔도 됩니다", "커피 한잔하셔도 좋습니다", "차 한잔하기 좋은 때입니다", "바람 쐬고 오셔도 좋습니다", "한숨 돌리셔도 됩니다", "기지개 한번 켜셔도 좋습니다"],
+    todoLeft: ["지금은 맡겨 두셔도 됩니다"], todoNoneHow: "허브가 이어서 진행합니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
@@ -989,7 +1137,7 @@ const L10N = {
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
     hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
-      lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
+      lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, handling: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}을 처리하는 중${ids && ` (${ids})`}`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
       last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다",
       check: "HUB 확인", mute: (t, why) => `HUB가 ${t} 응답하지 않습니다${why && ": " + why}`, cause: { gone: "세션이 닫혔습니다", silent: "작업 중이라고 하지만 아무 신호가 없습니다" },
       help: { gone: "새 세션을 열어 허브를 다시 시작해 주세요.", silent: "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다.", type: 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.' } },
@@ -1020,12 +1168,22 @@ const L10N = {
     promptReminder: s => /\bterminal\b|term_[\w-]+/i.test(s) && (/\bwaiting for permission[.!]?$/i.test(s)
       || /^(?:please )?(?:check|answer|respond to|review) .*?\bpermission(?: request| prompt)?(?: (?:in|on|at) .*(?:terminal|term_[\w-]+))?[.!]?$/i.test(s)),
     ansOk: "Approve", mergeChanged: "The code changed after you approved the walkthrough: the walkthrough lists what changed.",
-    upMoving: "Awaiting takeover", upStuck: "Takeover unconfirmed", upReload: "Reload",
+    upMoving: "Moving", upStuck: "Needs a look", upLost: "Launch failed", upTaken: "Finishing", upEnding: "Checking", upWaitApp: "Waiting to move", upReload: "Reload", upReloadGo: "Reload page", upSending: "Sending…", upCopy: "Copy", upCopied: "Copied",
+    upMovingHead: "Moving to a new session", upStuckHead: "Check the new session", upLostHead: "The new session did not start", upTakenHead: "A new session took the hub", upEndingHead: "The move was closed", upDoneHead: "Update finished", upStaleHead: "This tab shows an older page",
+    upSteps: ["Request", "Install", "New session"], upStepSay: { done: "done", now: "in progress", warn: "needs a look", fail: "failed", todo: "to come" }, upHeadAsked: v => `Update to ${v} requested`,
+    upMoveNote: "Installed. A new session is taking the hub over. This note says so once it has.",
+    upMoveNoteAgain: "The first launch never became a session: it ended at once. The hub launched one more session, which is taking the hub over. This note says so once it has.",
+    upTakenNote: "A new session took the hub and is finishing its start. This note says so once it has.",
+    upEndingNote: "If a new session took the hub, this note asks for a reload in a moment. If the move was given up, the update button comes back shortly.",
+    upDoneNote: "A new session took the hub. Reload this tab to get the page of the new version.",
+    upStaleNote: "The page in the hub folder changed after this tab was opened. The older page can show newer data wrongly: reload it.",
+    upClosed: "The earlier request was closed without an update. The hub's chat says why.",
+    upStuckNote: "Installed, but no new session has taken the hub yet. Check the new tab for a sign-in or a /hooks review that waits for you. If that tab is gone, the original hub chat says what to do.",
+    upLostNote: (line, app) => `Installed, but the new session did not start. The hub does not install again. ${line ? `Open a new session${app ? "" : " in the hub's workspace"} and type the line below, or tell the hub in its original chat to try once more. Do one of the two, not both.` : "The original hub chat has the line to type in a new session. You can also tell the hub there to try once more."}`,
     upMoveNoteApp: "Installed. The hub moves to a new session once you tell it to in its chat.",
-    upMoveNote: "Installed. Takeover is unconfirmed. Check the new tab for sign-in or /hooks review. If it exited, check the original hub chat for recovery steps.",
     upReloadNote: "This tab and the sync show different versions. Reload the page and check its version.",
     upNew: "Update", upAsked: "Update requested", upHead: v => `Version ${v} is out`, upBody: "The hub finishes the step it is on, updates, and goes on in a new session. The workers keep running.", upGo: "Update now",
-    upAskedNote: "The hub was asked to update. It finishes the step it is on first, then opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
+    upAskedNote: "The hub finishes the step it is on first, then installs and opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
     startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
     ansSent: (a, t) => `Sent to the hub: ${a}${t ? ` · ${t}` : ""}`, ansWait: "The hub is handling this answer. To change it, say so in the hub chat.", ansSaved: (a, t) => `Saved: ${a}${t ? ` · ${t}` : ""}`, ansLate: "Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", ansFail: "Could not send it. Answer in the hub chat.", ansGone: "This to-do just changed or was already handled. Check what the page shows now.", ansQuestions: "A question you sent from the walkthrough is still open. Approve after the hub answers it.", ansApproved: "This round was approved already. The hub is handling it.", unit: n => `Change ${n}`,
     needHow: "Tell the hub when it is done.", recommend: " · hub suggests", recTag: "hub suggests", decHow: "Answer in the hub chat.", decChat: "This one has no button. Answer it in the hub chat.", decWaits: ids => ` Waiting on this: ${ids}`,
@@ -1041,7 +1199,8 @@ const L10N = {
     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
     syncDone: "Sync ended (done)", syncOff: "Live sync off", syncLost: m => `Lost for ${m} min`, syncOn: "Live sync on. The signal moves with each new reading.", syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
     syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
-    askHead: o => `What ${o} needs to do now`, todoH: "To do", todoNone: "Nothing for you to do now", todoNoneHow: "The hub carries on. A decision or an approval it needs from you shows here.",
+    askHead: o => `What ${o} needs to do now`, todoH: "To do", todoNone: ["Take it easy for now", "Feel free to relax", "You can rest easy", "Time for a coffee, if you like", "A good moment for a cup of tea", "You could step out for some air", "You can take a breather", "Have a good stretch"],
+    todoLeft: ["You can leave this running"], todoNoneHow: "The hub carries on. A decision or an approval it needs from you shows here.",
     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
@@ -1056,7 +1215,7 @@ const L10N = {
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
     hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
-      lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
+      lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, handling: (n, more, ids) => `Handling ${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"}${ids && ` (${ids})`}`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
       last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
       check: "Check the hub", mute: (t, why) => `The hub has not answered ${t}${why && ": " + why}`, cause: { gone: "its session is closed", silent: "it says that it works, and gives no sign" },
       help: { gone: "Open a new session and start the hub again.", silent: "Look at its session: it goes on by itself once its connection is back.", type: 'Open its session and type "continue": it goes on from there.' } },
@@ -1729,7 +1888,7 @@ function render() {
   const dotOf = id => { const k = paceOf(id), label = activityOf(id) === "unknown" ? T.activity.unknown : T.pace[k]; const a = activityOf(id), sign = a === "prompt" ? "input" : a === "run" ? "run" : items[id]?.status === "review" ? "review" : items[id]?.status === "blocked" ? "blocked" : items[id]?.hold ? "hold" : ST_OF.activity[a] || (k === "wait" ? "wait" : "idle"); const i = items[id], says = a === "prompt" ? T.waitsInput : a === "run" ? label : i?.status === "review" ? T.badge.review : i?.status === "blocked" || i?.hold ? activityLabel(id) : a === "wait" ? label : activityLabel(id) || label; return `<span class="wn-dot${k ? " " + k : ""}" role="img" aria-label="${says}" title="${says}">${stIcon(sign)}</span>`; };
   const stubOf = (id, sw) => !(stale && S.runtime !== "claude-app") && openSession(id, sw, "wn-id opens", `<b>${esc(id)}</b>`, esc(id)) || `<span class="wn-id"><b>${esc(id)}</b></span>`;
   const onIt = id => atSlots.includes(id);
-  const rowOf = (id, sw, tone, say, tool, age, what = items[id] && items[id].title, on = paceOf(id) === "run") => ({ id, tone, on, html: `<div class="wn-row t-${tone}${on ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}${what ? `<b class="wn-what">${esc(what)}</b>` : ""}<span class="wn-say">${esc(say)}</span><span class="wn-tool mono">${esc(tool)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
+  const rowOf = (id, sw, tone, say, age, what = items[id] && items[id].title, on = paceOf(id) === "run") => ({ id, tone, on, html: `<div class="wn-row t-${tone}${on ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}${what ? `<b class="wn-what">${esc(what)}</b>` : ""}<span class="wn-say">${esc(say)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
   const rank = r => r.tone === "bad" ? 0 : r.tone === "watch" && items[r.id]?.status !== "review" ? 1 : r.on ? 2 : r.tone === "watch" ? 3 : 4; // a prompt wait first, then what to look at, who runs, a review, and who waits
   const nowRows = S.closed ? [] : [...new Set([...Object.keys(NEW), ...S.workers.map(w => String(w && w.item)), ...Object.keys(W), ...Object.keys(items).filter(id => items[id].status === "review")])].filter(atWork).map(id => {
     const { i, sw, w, inReview } = agentOf(id);
@@ -1738,17 +1897,17 @@ function render() {
     const tone = sig ? sig[0] : inReview || activityOf(id) === "check" ? "watch" : "clay";
     const detail = sig && sig[0] === "bad" ? sig[1] : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
     const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
-    return rowOf(id, sw, tone, rowText(id, detail, tone), (tone !== "bad" && w && w.tool) || "", age);
+    return rowOf(id, sw, tone, rowText(id, detail, tone), age);
   }).sort((a, b) => rank(a) - rank(b));
   // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
   const shownRows = new Set(nowRows.map(r => r.id));
   const restRows = S.closed ? [] : S.workers.filter(w => w && w.tone !== "done" && !shownRows.has(String(w.item))).map(w => {
     const id = String(w.item);
-    return rowOf(id, w, "idle", w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), "", "");
+    return rowOf(id, w, "idle", w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), "");
   });
   const listed = [...nowRows, ...restRows];
   const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${workerCounts(listed)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
-  const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${w.tool ? `<span class="mono">${esc(w.tool)}</span> · ` : ""}${ago(w.at)}</div></div>`;
+  const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${ago(w.at)}</div></div>`;
   const ciPill = i => {
     const p = prOf(i);
     if (!p || i.status === "merged") return "";
@@ -1847,8 +2006,11 @@ function render() {
   // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
   // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
   const late = !!HS && HS.state === "late", stalled = !!HS && HS.state === "stalled", wakes = (late || stalled) && HS.wakes || {}, woken = Number(wakes.count) || 0;
-  const lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
-  const counts = (late || stalled && !apiErr) && H.count && (Date.parse(HS.since) === Date.parse(H.oldestAt) || stalled && !!H.oldest && String(HS.say).startsWith(H.oldest.subject)), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && esc(HS.say);
+  const handles = !!HS && HS.state === "working" && !HS.say && !!H.count, lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed && !handles, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
+  const counts = (late || stalled && !apiErr) && H.count && (Date.parse(HS.since) === Date.parse(H.oldestAt) || stalled && !!H.oldest && String(HS.say).startsWith(H.oldest.subject)), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && (esc(HS.say) || (handles ? HK.handling(...waits) : ""));
+  // In a turn the card says how long it has lasted, where it otherwise says how long the hub has waited or been late, and with nothing said yet
+  // which worker messages the turn has before it: the sync names no tool here, whose input is a piece of a command.
+  const workM = HS && HS.state === "working" ? mins(HS.since) : null, hubFor = lasts || (workM ? HK.lasts(Math.floor(workM / 60), workM % 60) : "");
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
   const [hubState, hubSay] = HS ? [HK.state[late && woken ? "woken" : HS.state], hubSaid] : ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
@@ -1872,7 +2034,7 @@ function render() {
   const ahead = (ready.length ? `<div class="soon"><dt>${HK.next}</dt><dd>${whys.map(why => `<div>${ids(ready.filter(q => q.why === why))} <small${why ? "" : ' class="gap"'}>${esc(why) || HK.noWhy}</small></div>`).join("")}${left.length ? `<div>${ids(left)}</div>` : ""}</dd></div>` : "")
     + (later.length ? `<div class="later"><dt>${HK.later}</dt><dd>${ids(later)}</dd></div>` : "");
   const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}`;
-  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon({ working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${lasts && `<span class="hb-time">${lasts}</span>`}</div>`
+  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon({ working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
     + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span>${HK.load(used, slots)}<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span></span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}${esc(just[2])}</dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<b>${esc(id)}</b>`).join(" ") : HK.none}</dd></div>${ahead}</dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
@@ -1921,7 +2083,8 @@ function render() {
   // first place with the one act that says so, which is all a reader who asked for less motion sees; botShow gives it its life. A closed run's stands still.
   const botHub = !stale && !liveMissing && L && L.hubSession ? L.hubSession.state : "";
   const botIs = S.closed || allMerged ? "done" : stale || liveMissing ? "sleep" : botHub === "stalled" ? "stalled" : botHub === "late" ? "late" : todoN ? "ask" : botHub === "working" || !botHub && Object.values(W).some(isWorking) ? "working" : "waiting";
-  const bot = `<div class="bot b-${botIs} a-${BOT_ACTS[botIs][0][0]}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="be"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bx"></b></div>`;
+  const botAct = BOT_ACTS[botIs][0][0], bot = `<div class="bot b-${botIs} a-${botAct}${botMark(botIs, botAct)}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="ba"></b><b class="be"></b><b class="bm"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bi"></b><b class="bx"></b></div>`;
+  BOT.n = [reached, merged]; // what botShow compares with the redraw before
   const sinceFig = bot + (ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "");
   const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
   // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
@@ -1958,6 +2121,9 @@ function render() {
   // its stage and, while the hub works on, its worker's last sentence), those that come next (each with the item it follows), those on hold (each with
   // why; a blocked one is a to-do, so this card never stands beside it), and the merged ones (each with its PR). A list names its first three and the others by their ids. One list shows, and the next takes its place at each
   // beat (boardTurn); a run that is over has the merged ones alone. What the hub itself does stands on the HUB card, among the agents.
+  // The wording that tells the developer to leave the work alone (todoLeft) stands only while the hub is known to work on.
+  const restLine = left => { const n = T.todoNone.length, k = Math.floor(restAt * (n + T.todoLeft.length)); return k < n ? T.todoNone[k] : left ? T.todoLeft[k - n] : T.todoNone[k % n]; };
+  restAt = todoN ? null : restAt ?? Math.random();
   const noneCard = () => {
     const all = S.lanes.flatMap(l => l.items), text = i => esc(i.title);
     const waits = own.flatMap(l => l.items.map((i, k) => ({ i, by: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].find(id => idle.has(String(id))) }))).filter(q => idle.has(String(q.i.id)) && !q.i.hold);
@@ -1971,7 +2137,7 @@ function render() {
     const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
       of.length > 3 ? `<li><b>+${of.length - 3}</b><em></em><span>${of.slice(3).map(x => esc((x.i || x).id)).join(" · ")}</span></li>` : ""}</ul></div>`;
     const bars = lists.length > 1 ? `<div class="rn-d">${lists.map(([key, head]) => `<button type="button" data-board="${key}" aria-pressed="${key === at}" aria-label="${head}" title="${head}"></button>`).join("")}</div>` : "";
-    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${T.todoNone}</b>${over ? "" : `<p>${runs ? RD.runsHow : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
+    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
   };
   // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
@@ -2027,22 +2193,38 @@ function spotOf(e) {
 }
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
-// The mascot's life on the stub. For what the hub does (the key), the things it can do there: [act, how often against the others, seconds, where]. The
-// first is the one the page draws by itself. With a place it walks there first; "walk" only goes somewhere, and a jump is made on the upper strip ("up"), which has the stub's edge over it and not the digits. An act of no seconds lasts until the hub does
-// something else. botTick chooses the next one when the last is over, so the page's script runs once in a few seconds, and not at all behind another tab.
+// The mascot's life on the stub. For what the hub does (the key), the things it can do there: [act, how often against the others, seconds, where, what follows it, after how many seconds
+// of that state]. The first is the one the page draws by itself. With a place it goes there first: "any" is anywhere on either strip and "along" anywhere on the strip it is on, "up" is the upper strip,
+// where a jump has the stub's edge over it and not the digits, "desk" and "under" are on the lower one, at its left and under the digits, "right" is the end next to the request, and "home" is where it sleeps.
+// An act of no seconds lasts until the hub does something else, and one that is a way of going (BOT_GO) ends where it leads. It does no act twice in a row, and one of no weight only follows another.
+// botTick chooses the next one when the last is over, so the page's script runs once in a few seconds, and not at all behind another tab or with the header scrolled out of the window.
 const BOT_ACTS = {
-  working: [["think", 3, 5], ["type", 5, 8, "desk"], ["walk", 3, 0, "any"], ["tilt", 1, 2.4]],
-  waiting: [["look", 3, 4], ["walk", 5, 0, "any"], ["tilt", 2, 2.4], ["hop", 2, 1.86, "up"], ["sit", 2, 5], ["stretch", 1, 2], ["nap", 1, 8]],
-  ask: [["wave", 5, 6, "right"], ["hop", 3, 1.86, "up"], ["walk", 2, 0, "any"], ["tilt", 1, 2.4]],
-  late: [["sweat", 2, 3], ["run", 4, 0, "any"]],
+  working: [["think", 3, 5], ["type", 5, 8, "desk"], ["read", 3, 6], ["lift", 2, 5.4, "under"], ["walk", 3, 0, "any", "think"], ["idea", 1, 1.8], ["tilt", 1, 2.4]],
+  waiting: [["look", 3, 4], ["walk", 4, 0, "any", "look"], ["sit", 3, 6], ["sip", 3, 6], ["yoyo", 2, 6], ["sweep", 2, 0, "along"], ["hop", 1, 1.9, "up"], ["spin", 1, 1.4], ["flipb", 1, 1.2], ["roll", 1, 0, "along"], ["tilt", 1, 2.4], ["stretch", 1, 2],
+    ["yawn", 2, 2.4, "", "nap", 60], ["nap", 0, 8, "", "wake"]],
+  ask: [["wave", 5, 6, "right"], ["point", 3, 4.2, "right"], ["hop", 2, 1.9, "up"], ["walk", 2, 0, "any", "wave"], ["tilt", 1, 2.4], ["sit", 3, 6, "right", "", 120]],
+  late: [["sweat", 2, 3], ["run", 3, 0, "any", "pant"], ["run", 1, 0, "any", "trip"], ["pant", 0, 2.5], ["trip", 0, 1.8]],
   stalled: [["flip", 1, 0]],
   sleep: [["nap", 1, 0, "home"]],
-  done: [["cheer", 3, 5, "up"], ["walk", 3, 0, "any"], ["hop", 3, 1.86, "up"], ["stretch", 1, 2]] };
-// Where it is or goes (x, y), from where and since when, the corners still before it (path), and what it does on arrival (then).
-const BOT = { hub: "", act: "", dir: "", wall: "", far: false, x: 4, y: 0, x0: 4, y0: 0, t0: 0, dur: 0, path: [], then: null, timer: 0, fit: 0 };
+  done: [["cheer", 3, 4.8], ["dance", 3, 4.8], ["cool", 2, 5], ["skate", 2, 0, "along"], ["walk", 2, 0, "any"], ["hop", 1, 1.9, "up"], ["spin", 1, 1.4], ["flipb", 1, 1.2], ["roll", 1, 0, "along"], ["stretch", 1, 2]] };
+// How it goes somewhere, in px a second: on foot, at a run while the hub is late, and along its own strip with a broom, on a skateboard or in a cartwheel. It moves by whole pixels, two at a time
+// on the faster ways, so that a way is drawn as often as it has steps and not in every frame; only the cartwheel, which turns in every frame, goes as smoothly as it turns.
+const BOT_GO = { walk: 24, run: 64, sweep: 12, skate: 60, roll: 44 };
+// The acts that are one movement, played once from its start to its end (.once in the page's style) and never a pose that repeats. With seconds, those that no list holds: what it does when
+// the hub turns to something else (botShow), when a step or a merge is reached, and for the pointer.
+const BOT_ONCE = { tilt: 0, hop: 0, stretch: 0, spin: 0, flipb: 0, idea: 0, trip: 0, cool: 0, roll: 0, yawn: 2.4, wake: 2, stir: 2.4, startle: 1, nod: 1.2, pump: 1, greet: 1.8, yay: 1.4, fall: .9, getup: 1.4 };
+// The mark beside its head: one for what the hub does, and before it the one an act shows there, or its none.
+const BOT_SIGN = { working: "spin", ask: "ask", late: "drop", done: "star" };
+const BOT_MARK = { nap: "zz", flip: "dizzy", trip: "dizzy", fall: "bang", startle: "bang", nod: "check", greet: "heart", idea: "bulb", yay: "conf", dance: "note", lift: "drop", stir: "", yawn: "", wake: "", getup: "" };
+const botMark = (hub, act) => { const m = BOT_MARK[act] ?? BOT_SIGN[hub]; return m ? " m-" + m : ""; };
+// Where it is or goes (x, y), from where and since when (t0), how it goes (go) and under which of the way's two names (leg), the corners still before it (path), what it does on arrival (then) and after that (next), the act it chose last (did),
+// since when that act runs (t1) and for a movement its seconds (secs), what the hub did when it last lived (was), what it does at the last redraw (is) and since when (since), the steps and merges of the last redraw (n) and those it has
+// seen (seen), its room as last measured (room), where the pointer was when it last answered it (px, py), and how often it blinks (bk).
+const BOT = { hub: "", act: "", go: "walk", leg: false, dir: "", wall: "", far: false, x: 4, y: 0, x0: 4, y0: 0, t0: 0, t1: 0, dur: 0, secs: 0, turns: 1, path: [], then: null, next: "", did: "", was: "", is: "", since: 0, timer: 0, fit: 0, hi: -1e4, px: -1, py: -1, n: null, seen: null, room: null, away: false,
+  bk: 6 + Math.floor(Math.random() * 7) / 2 };
 // Its room is what the percentage leaves free of the stub, above the lines of figures: the strip over the digits and the one under them, where it
 // stays, and beside the digits the ways between the two, each only where the creature fits turned a quarter, as it climbs them (20 px, and 2 to the edge). From the page as it is laid out, since the digits'
-// width follows the number and the font: null for a strip or a way that is too narrow.
+// width follows the number and the font: null for a strip or a way that is too narrow. This reads the layout, so botShow measures it once for a redraw or a new width, and an act reads none.
 function botRoom(el) {
   const figs = el.closest(".figs"), pct = figs.querySelector(".pct"), box = figs.getBoundingClientRect(), line = pct.getBoundingClientRect(), css = getComputedStyle(pct), text = document.createRange();
   text.selectNodeContents(pct);
@@ -2051,58 +2233,118 @@ function botRoom(el) {
   const rows = [over >= 24 ? even(over - 33) : null, floor - under >= 24 ? even(floor - 34) : null].filter(v => v !== null);
   return { rows: rows.length ? rows : [0], ways: [l >= 24 ? 0 : null, w - r >= 24 ? even(w - 32) : null].filter(v => v !== null), maxX: Math.max(4, even(w - 42)) };
 }
-// The mascot of this redraw takes over what the one before did, at the place its way has reached.
+// The mascot of this redraw takes over what the one before did, at the place its way has reached. The clocks of its movements are set once for an element: the act's (--at) so that a movement is as
+// far as the act is old, its own (--life) so that its breath goes on over a redraw, and its way's (--ga), with where it leads and in how many steps. A clock that changed under a running movement
+// would move it on. The way is a movement of the page's style and none this script makes: on a mascot that a redraw just drew, the browser runs such a one off the page's thread, and one made
+// here on it, measured in Chrome, with a new style of the whole creature in every frame of the way.
 function botPut(el) {
-  const now = performance.now(), at = (x, y) => `translate(${x}px, ${y}px)`;
-  el.className = `bot b-${BOT.hub} a-${BOT.act}${BOT.dir && " d-" + BOT.dir}${BOT.wall && " wall-" + BOT.wall}${BOT.far ? " far" : ""}`;
-  el.style.setProperty("--at", -Math.round(now) + "ms");
-  el.style.transform = at(BOT.x, BOT.y);
-  for (const a of el.getAnimations()) a.cancel();
-  if (now < BOT.t0 + BOT.dur) el.animate([{ transform: at(BOT.x0, BOT.y0) }, { transform: at(BOT.x, BOT.y) }], { duration: BOT.dur, easing: "linear" }).currentTime = now - BOT.t0;
+  const now = performance.now(), goes = now < BOT.t0 + BOT.dur;
+  // An act that is one movement starts at its beginning, also after one that shares a movement with it (a jump for an idea after one for a merge): under the same name on the same part, the
+  // browser would go on with the movement that is over. Without its act for one reading of the style, each of its movements is a new one.
+  if (BOT.secs && el.botAt !== BOT.t1) { el.className = "bot"; el.getAnimations({ subtree: true }); }
+  el.className = `bot b-${BOT.hub} a-${BOT.act}${botMark(BOT.hub, BOT.act)}${BOT.dir && " d-" + BOT.dir}${BOT.wall && " wall-" + BOT.wall}${BOT.far ? " far" : ""}${BOT.secs ? " once" : ""}${goes ? BOT.leg ? " go2" : " go" : ""}`;
+  if (el.botAt !== BOT.t1) { el.botAt = BOT.t1; for (const [k, v] of [["--at", Math.round(BOT.t1 - now) + "ms"], ["--d", (BOT.secs || 1) + "s"], ["--n", BOT.turns]]) el.style.setProperty(k, v); }
+  if (!el.botLife) { el.botLife = 1; el.style.setProperty("--life", -Math.round(now) + "ms"); el.style.setProperty("--bk", BOT.bk + "s"); }
+  else if (el.botLife === 1) { el.botLife = 2; el.style.setProperty("--tr", ".25s"); } // from its second pose on, it turns into a pose; the first is the one a redraw finds it in
+  el.style.transform = `translate(${BOT.x}px, ${BOT.y}px)`;
+  if (!goes || el.botGo === BOT.t0) return;
+  el.botGo = BOT.t0;
+  const steps = Math.max(1, Math.round(Math.hypot(BOT.x - BOT.x0, BOT.y - BOT.y0) / (BOT_GO[BOT.act] > 40 ? 2 : 1)));
+  for (const [k, v] of [["--x0", BOT.x0 + "px"], ["--y0", BOT.y0 + "px"], ["--x", BOT.x + "px"], ["--y", BOT.y + "px"], ["--gd", Math.round(BOT.dur) + "ms"], ["--ga", Math.round(BOT.t0 - now) + "ms"], ["--ge", BOT.secs ? "linear" : `steps(${steps})`]]) el.style.setProperty(k, v);
 }
-// Whether a place is in its room: on a strip, not past its end, or on a way beside the digits.
-const botIn = (x, y, rows, ways, maxX) => rows.includes(y) ? x <= maxX || ways.includes(x) : ways.includes(x);
+// Whether a place is in its room: on a strip, not past its end or the head of the way at its right, where a new state can find it in the middle of a step, or on a way beside the digits, between the two strips.
+const botIn = (x, y, rows, ways, maxX) => rows.includes(y) ? x <= Math.max(maxX, ...ways) : ways.includes(x) && y > rows[0] && y < rows[rows.length - 1];
+// For who asked for less motion it does nothing, also when they ask while it lives.
+const botCalm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function botTick() {
   clearTimeout(BOT.timer);
   const el = app.querySelector(".bot");
-  if (!el || document.hidden || el.classList.contains("still")) { BOT.hub = ""; return; } // botShow starts it again
+  if (!el || document.hidden || BOT.away || el.classList.contains("still") || botCalm()) { BOT.hub = ""; return; } // botShow starts it again
   const now = performance.now(), k = BOT.dur ? Math.min(1, (now - BOT.t0) / BOT.dur) : 1, was = Math.round(BOT.x0 + (BOT.x - BOT.x0) * k), at = Math.round(BOT.y0 + (BOT.y - BOT.y0) * k);
-  // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it.
-  const { rows, ways, maxX } = botRoom(el), near = rows.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a), lost = !botIn(was, at, rows, ways, maxX), x0 = lost ? Math.min(was, maxX) : was, y0 = lost ? near : at, acts = BOT_ACTS[BOT.hub], go = BOT.hub === "late" ? "run" : "walk";
+  // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it. One px past a strip's end is that end:
+  // a way of one px is none, and it would act there without its mark.
+  const { rows, ways, maxX } = BOT.room || (BOT.room = botRoom(el)), near = rows.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a), lost = !botIn(was, at, rows, ways, maxX), x0 = lost || was === maxX + 1 ? Math.min(was, maxX) : was, y0 = lost ? near : at, acts = BOT_ACTS[BOT.hub], foot = BOT.hub === "late" ? "run" : "walk";
   let pick = null;
   if (!BOT.path.length) {
-    pick = BOT.then || (r => acts.find(a => (r -= a[1]) < 0) || acts[0])(Math.random() * acts.reduce((n, a) => n + a[1], 0));
-    const place = pick[3], x = place === "up" && BOT.then ? Math.min(x0, maxX) : place === "any" || place === "up" ? 4 + Math.floor(Math.random() * (maxX - 2) / 2) * 2 : place === "right" ? maxX : 4, y = rows[place === "any" ? Math.floor(Math.random() * rows.length) : place === "desk" ? rows.length - 1 : 0];
-    // To the other strip it goes by the nearer way beside the digits, and stays on its strip where there is none; from a way, where a new state of the hub can find it, it first goes on to a strip, the nearer one for an act that has no place.
+    // What it was to do on arrival, else what follows its last act, else one of those whose time has come, by their weights, and not the last one again.
+    const due = acts.filter(a => a[1] && (a[5] || 0) * 1000 <= now - BOT.since), other = due.filter(a => a[0] !== BOT.did), pool = other.length ? other : due.length ? due : acts;
+    pick = BOT.then || (BOT.next ? acts.find(a => a[0] === BOT.next) || [BOT.next, 0, BOT_ONCE[BOT.next]] : (r => pool.find(a => (r -= a[1]) < 0) || pool[0])(Math.random() * pool.reduce((n, a) => n + a[1], 0)));
+    const place = pick[3], any = () => 4 + Math.floor(Math.random() * (maxX - 2) / 2) * 2;
+    let x = place === "up" && BOT.then ? Math.min(x0, maxX) : place === "any" || place === "up" || place === "along" ? any() : place === "right" ? maxX : place === "under" ? Math.floor((4 + maxX) / 4) * 2 : 4;
+    const y = place === "any" ? rows[Math.floor(Math.random() * rows.length)] : place === "along" ? rows.includes(y0) ? y0 : near : rows[place === "desk" || place === "under" ? rows.length - 1 : 0];
+    // A way of a few steps is none: it goes as far from the strip's other end.
+    if ((place === "any" || place === "along") && y === y0 && Math.abs(x - x0) < 24) x = 4 + maxX - x;
+    // To the other strip it goes by the nearer way beside the digits, and stays on its strip where there is none; from a way, where a new state of the hub can find it, it first goes on to a strip, the nearer one for an act that has no place,
+    // and from the strip's end past the right way back to where what it holds and shows has room.
     const way = ways.slice().sort((a, b) => Math.abs(x0 - a) + Math.abs(x - a) - Math.abs(x0 - b) - Math.abs(x - b))[0];
     // A way is climbed turned a quarter (the third of a corner says so), and the turn takes the 6 px over the lower strip: turned, it is 12 px higher than upright.
     const climb = (w, a, b) => b > a ? [[w, Math.max(a, b - 6), 1], [w, b]] : [...(rows.includes(a) ? [[w, a - 6]] : []), [w, b, 1]];
-    const path = !place ? rows.includes(y0) ? [] : climb(x0, y0, near) : y === y0 ? [[x, y]] : !rows.includes(y0) ? [...climb(x0, y0, y), [x, y]] : way === undefined ? [[x, y0]] : [[way, y0], ...climb(way, y0, y), [x, y]];
+    const path = !place ? [...(rows.includes(y0) ? [] : climb(x0, y0, near)), ...(x0 > maxX ? [[maxX, rows.includes(y0) ? y0 : near]] : [])] : y === y0 ? [[x, y]] : !rows.includes(y0) ? [...climb(x0, y0, y), [x, y]] : way === undefined ? [[x, y0]] : [[way, y0], ...climb(way, y0, y), [x, y]];
     BOT.path = path.filter((p, n) => Math.hypot(p[0] - (n ? path[n - 1] : [x0, y0])[0], p[1] - (n ? path[n - 1] : [x0, y0])[1]) >= 2);
-    BOT.then = BOT.path.length && (pick[0] !== go || !place) ? pick : null;
+    Object.assign(BOT, { go: BOT_GO[pick[0]] ? pick[0] : foot, did: pick[0], next: pick[4] || "", then: BOT.path.length && !(BOT_GO[pick[0]] && place) ? pick : null });
   }
-  const [x, y, turned] = BOT.path.shift() || [x0, y0], d = Math.hypot(x - x0, y - y0), act = d ? go : pick[0] === go ? "look" : pick[0];
-  Object.assign(BOT, { x, y, x0, y0, t0: now, dur: d / (go === "run" ? 64 : 24) * 1000, act, dir: !d ? "" : Math.abs(x - x0) >= Math.abs(y - y0) ? x > x0 ? "r" : "l" : y > y0 ? "d" : "u", wall: turned ? x ? "r" : "l" : "", far: Math.max(x, x0) > maxX });
+  // Along a strip it goes its chosen way, and beside the digits on foot. An act that is a way of going and leads nowhere is a look around.
+  const [x, y, turned] = BOT.path.shift() || [x0, y0], d = Math.hypot(x - x0, y - y0), act = d ? y === y0 ? BOT.go : foot : !pick || BOT_GO[pick[0]] ? "look" : pick[0];
+  const dur = d ? d / BOT_GO[act] * 1000 : 0, secs = !Object.hasOwn(BOT_ONCE, act) ? 0 : d ? dur / 1000 : pick[2];
+  Object.assign(BOT, { x, y, x0, y0, leg: d ? !BOT.leg : BOT.leg, t0: now, t1: d && !secs && act === BOT.act ? BOT.t1 : now, dur, secs, turns: Math.max(1, Math.round(d / 44)) * (x < x0 ? -1 : 1), act, dir: !d ? "" : Math.abs(x - x0) >= Math.abs(y - y0) ? x > x0 ? "r" : "l" : y > y0 ? "d" : "u", wall: turned ? x ? "r" : "l" : "", far: Math.max(x, x0) > maxX });
   botPut(el);
-  const ms = d ? BOT.dur : pick[2] * 1000 || (acts.length > 1 ? 1000 : 0);
+  const ms = d ? dur : (pick && pick[2] * 1000) || (acts.length > 1 ? 1000 : 0);
   if (ms) BOT.timer = setTimeout(botTick, ms + (d ? 120 : 200));
 }
+// What it does at once, in place of what it did: at a turn of the hub, for a step or a merge, and for the pointer.
+function botDo(act) { Object.assign(BOT, { then: [act, 0, BOT_ONCE[act]], path: [], next: "" }); botTick(); }
+// With the stub scrolled out of the window it does nothing, and none of its movements runs (.off) until it is back. The stub is what is watched, not the creature: with half of the stub in the
+// window, a creature that climbs out of it would stand there, and the half that shows would stay empty.
+let botSeen = null;
+const botEye = typeof IntersectionObserver === "function" ? new IntersectionObserver(seen => {
+  const last = seen[seen.length - 1], away = !last.isIntersecting, el = app.querySelector(".bot");
+  if (last.target !== botSeen || away === BOT.away) return;
+  BOT.away = away;
+  if (away) { clearTimeout(BOT.timer); BOT.hub = ""; if (el) el.classList.add("off"); } else if (S) botShow();
+}) : null;
 function botShow() {
   const el = app.querySelector(".bot");
   if (!el) return;
+  const stub = el.closest(".figs"), hub = /\bb-(\w+)/.exec(el.className)[1], first = BOT_ACTS[hub][0][0], is = el.classList.contains("still") ? "closed" : hub;
+  if (botEye && botSeen !== stub) { botEye.disconnect(); botEye.observe(botSeen = stub); }
+  // Since when the hub does what it does, counted at every redraw: also at one the mascot does not live through, or it would be tired at once of a wait that began while nobody looked.
+  if (is !== BOT.is) Object.assign(BOT, { is, since: performance.now() });
+  const had = BOT.room, r = BOT.room = botRoom(el), moved = !had || had.maxX !== r.maxX || String(had.rows) !== String(r.rows) || String(had.ways) !== String(r.ways);
   // Without its life, on a closed run or for who asked for less motion, it stands over the digits at the left, as the page drew it.
-  if (el.classList.contains("still") || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (el.classList.contains("still") || botCalm()) {
     // A run that closes while it lives: the act that was to come is dropped with its timer, or it would go on as before.
     clearTimeout(BOT.timer); BOT.hub = "";
-    return void (el.style.transform = `translate(4px, ${botRoom(el).rows[0]}px)`);
+    // Less motion asked for while it lived: it takes the pose the page draws, and not the one of the act it was in.
+    if (el.botLife && !el.classList.contains("still")) el.className = `bot b-${hub} a-${first}${botMark(hub, first)}`;
+    return void (el.style.transform = `translate(4px, ${r.rows[0]}px)`);
   }
-  const hub = /\bb-(\w+)/.exec(el.className)[1];
-  // The same state: it goes on, unless the stub's layout changed under it and where it is or goes is no place of its room any more.
-  // On its way from strip to strip, that takes the way beside the digits it is on.
-  if (hub === BOT.hub && (r => botIn(BOT.x, BOT.y, r.rows, r.ways, r.maxX) && (BOT.y === BOT.y0 || performance.now() >= BOT.t0 + BOT.dur || r.ways.includes(BOT.x)))(botRoom(el))) return botPut(el);
-  Object.assign(BOT, { hub, then: null, path: [] });
+  // Out of the window or behind another tab it sees nothing: what the hub reached meanwhile gets its fist or its jump when it is back. Corners still before it were those of the room
+  // before, there too: back before its walk is over, it starts anew from where it is.
+  if (BOT.away || document.hidden) {
+    if (moved && BOT.path.length) { clearTimeout(BOT.timer); BOT.hub = ""; }
+    return void (BOT.away && el.classList.add("off"));
+  }
+  // A step or a merge that the hub reached since the last redraw it saw: a fist for the one, a jump for the other, while it is up.
+  const from = BOT.hub, last = from || BOT.was, more = !BOT.seen || !BOT.n || !Object.hasOwn(BOT_SIGN, hub) && hub !== "waiting" || hub === "done" ? "" : BOT.n[1] > BOT.seen[1] ? "yay" : BOT.n[0] > BOT.seen[0] ? "pump" : "";
+  BOT.seen = BOT.n;
+  // The same state: it goes on, unless the stub's layout changed under it and where it is or goes is no place of its room any more, or corners are still before it: they were those of the room
+  // before. On its way from strip to strip, that takes the way beside the digits it is on.
+  if (hub === from && !(moved && BOT.path.length) && botIn(BOT.x, BOT.y, r.rows, r.ways, r.maxX) && (BOT.y === BOT.y0 || performance.now() >= BOT.t0 + BOT.dur || r.ways.includes(BOT.x))) return more ? botDo(more) : botPut(el);
+  // Another state: before it does what belongs to that, it plays the turn. It falls on its back and rocks itself up again, wakes, yawns, starts at a request and at a delay, nods for an answer.
+  // Back in the window or before the other tabs, the turn is from what the hub did when it last lived: a request that came after another while nobody looked is no start, it asked then and asks now.
+  const turn = !last || last === hub ? more : hub === "stalled" ? "fall" : last === "stalled" ? "getup" : last === "sleep" ? "wake" : hub === "sleep" ? "yawn" : hub === "ask" || hub === "late" ? "startle" : hub === "done" ? "yay" : last === "ask" ? "nod" : more;
+  Object.assign(BOT, { hub, path: [], next: "", then: turn ? [turn, 0, BOT_ONCE[turn]] : null, was: hub });
   botTick();
 }
+// The pointer on it: it waves and winks, and asleep it opens one eye. Not on its back, not in the middle of a movement, and not again at once. Only a pointer that came to it from
+// outside and is not where it was at its last answer: its own parts move under a pointer that rests on it, and the browser tells of each as of a pointer that came.
+document.addEventListener("pointerover", e => {
+  const now = performance.now(), inBot = n => !!(n && n.closest && n.closest(".bot"));
+  if (!inBot(e.target) || inBot(e.relatedTarget) || e.clientX === BOT.px && e.clientY === BOT.py || !BOT.hub || BOT.hub === "stalled" || BOT.secs || now - BOT.hi < 4000) return;
+  const naps = BOT.act === "nap";
+  Object.assign(BOT, { hi: now, px: e.clientX, py: e.clientY }); botDo(naps ? "stir" : "greet");
+  if (naps && BOT.hub !== "sleep") BOT.next = "wake";
+});
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) botShow(); });
 addEventListener("resize", () => { clearTimeout(BOT.fit); BOT.fit = setTimeout(() => { if (S) botShow(); }, 200); }); // once the page has its new width
 function fitIds() {
@@ -2144,43 +2386,107 @@ document.addEventListener("click", e => {
 // nothing. A press on the mark opens a note that says what an update does. The button there is the developer's yes, sent
 // as an answer of the kind "update" for that version (references/update.md, "An update asked for on the dashboard"): the hub
 // runs the update at a point it chooses, and this page runs nothing.
-const UP = document.getElementById("vera-update"), UP_KEEP_MS = 120000;
+const UP = document.getElementById("vera-update"), UP_KEEP_MS = 120000, UP_GRACE_MS = 15000;
 // upSeen is the version live.js named last, and when; upAsked is the version an answer was out for, and when it last was.
 // upFail is why the last send was not taken, and for which version: it leaves with that version, and when the note is closed.
-let upOpen = false, upHtml = "", upBusy = false, upFail = null, upSeen = null, upAsked = null;
+// upMove is the move this page last saw recorded (update with installedAt), and when. It stands while a sync that starts again writes
+// a live.js without its answers, and it tells a move that ended from a request that still waits: upEnd is a move that left live.js
+// with no sign yet of who runs the hub, and upDone one that a sync of that version or a newer one followed. upBorn is the version of
+// the sync at this page's first reading, "" when it named none: a page that was loaded under the new sync is the new page already.
+let upOpen = false, upHtml = "", upBusy = false, upFail = null, upSeen = null, upAsked = null, upMove = null, upEnd = null, upDone = null, upBorn = null, upKind = "", upCopied = false;
+// The script this tab runs, as sync.cjs names the one in the folder (pageHash in live.js): FNV-1a, 32 bits, over its text. A tab that was
+// open while a resume or an upgrade copied the templates keeps the older script, which may not read what the newer sync writes.
+const OWN_PAGE = (() => { try { const text = document.currentScript.textContent; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return text ? (h >>> 0).toString(16).padStart(8, "0") : ""; } catch { return ""; } })();
+const UP_LINE = /^[\/$](?:[A-Za-z0-9_-]{1,40}:)?hub [A-Za-z0-9][A-Za-z0-9._-]{0,99}$/, upVersion = x => typeof x === "string" && /^\d+\.\d+\.\d+$/.test(x) ? x : "", upTime = x => Number.isFinite(x) && x > 0 ? x : 0;
+// What a reader who does not see the mark hears when its state changes: one line, in a place that stays while the mark is drawn anew.
+const UP_SAY = UP && UP.after && document.createElement ? document.createElement("span") : null;
+if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
 function drawUpdate() {
   if (!UP || !T) return;
-  const now = Date.now(), told = L && L.update && typeof L.update.version === "string" && /^\d+\.\d+\.\d+$/.test(L.update.version) ? L.update.version : "";
+  const now = Date.now(), newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+  const serving = !!L && Array.isArray(L.answers); // the sync takes answers: what it does not list is not open
+  let up = L && L.update && typeof L.update === "object" && upVersion(L.update.version) ? L.update : null, installed = up ? upTime(up.installedAt) : 0;
+  if (installed) { upMove = { v: up.version, up, at: now }; upEnd = null; }
+  else if (upMove && !serving && now - upMove.at < UP_KEEP_MS) { up = upMove.up; installed = upTime(up.installedAt); } // the first cycle of a sync that starts again
+  const told = up ? up.version : "", sync = L ? upVersion(L.syncVersion) : "";
+  if (upBorn === null && L) upBorn = sync;
+  // The move this page showed is recorded no more. A sync of that version or a newer one means a session took the hub. Without one,
+  // for two minutes, nobody can tell a takeover whose old sync still runs from a move that was given up: the page offers nothing meanwhile.
   const pageVersion = document.querySelector?.("#vc a span")?.textContent?.match(/(\d+\.\d+\.\d+)$/)?.[1];
-  const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
-  // Only a sync newer than this page asks for a reload: the sync of an older copy may run on for a moment after a move.
-  const reload = pageVersion && L && /^\d+\.\d+\.\d+$/.test(L.syncVersion) && newer(L.syncVersion, pageVersion);
+  if (upMove && !installed && serving) { upEnd = { v: upMove.v, at: now }; upMove = null; upAsked = null; }
+  if (upEnd && sync && !newer(upEnd.v, sync)) { if (upBorn && !newer(upEnd.v, upBorn)) upSeen = null; else upDone = { v: upEnd.v }; upEnd = null; }
+  // Nothing is unsure for a page that is of that version itself, or once the sync names another one: that one is what it offers now.
+  if (upEnd && (pageVersion && !newer(upEnd.v, pageVersion) || told && told !== upEnd.v || now - upEnd.at >= UP_KEEP_MS)) upEnd = null;
+  // Only a sync newer than this page asks for a reload: the sync of an older copy may run on for a moment after a move. A page that
+  // names no version of its own asks for one after a move it saw end. A move that still waits comes first (kind): it is not over.
+  // Where the sync names the folder's page, that decides for the script: another one than this tab's asks for a reload, whatever
+  // the versions say and whether this tab saw a move or not, and the same one needs none after a move.
+  const known = !!OWN_PAGE && !!L && typeof L.pageHash === "string" && /^[0-9a-f]{8}$/.test(L.pageHash), stale = known && L.pageHash !== OWN_PAGE;
+  if (known && !stale && !pageVersion && upDone) upDone = upSeen = null; // the move this tab saw end changed nothing in its script
+  const moved = pageVersion ? !!sync && newer(sync, pageVersion) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
   // After a move the sync of the older copy may still run: it names this page's own version, which is no update to offer.
-  const installed = told && L.update.installedAt, named = installed || !pageVersion || newer(told, pageVersion) ? told : "";
-  if (reload) upSeen = { v: L.syncVersion, at: now };
+  const named = installed || !pageVersion || newer(told, pageVersion) ? told : "";
+  if (installed) upSeen = { v: told, at: now };
+  else if (reload) upSeen = { v: upDone && !pageVersion ? upDone.v : sync, at: now, ...(moved ? {} : { stale: true }) };
+  else if (upEnd) upSeen = { v: upEnd.v, at: now };
   else if (named) upSeen = { v: named, at: now };
-  else if (upSeen && pageVersion && !newer(upSeen.v, pageVersion)) upSeen = null;
+  else if (upSeen && (upSeen.stale || pageVersion && !newer(upSeen.v, pageVersion))) upSeen = null; // an older page is no version to offer
   // A reading without it, such as the one cycle another run of the sync wrote, does not take the mark away at once.
   const v = S && !S.closed && !liveMissing && upSeen && now - upSeen.at < UP_KEEP_MS ? upSeen.v : "";
   if (!v) upOpen = false;
   if (upFail && upFail.v !== v) upFail = null;
-  const out = v && L && Array.isArray(L.answers) ? L.answers.find(a => a && a.kind === "update" && a.ref === v) : null;
+  const out = v && serving ? L.answers.find(a => a && a.kind === "update" && a.ref === v) : null;
   if (out) upAsked = { v, at: now };
-  // Two minutes changes the wording only. A pending move never becomes an install button.
-  const app = S && S.runtime === "claude-app", status = reload ? T.upReload : installed ? (!app && now - installed >= UP_KEEP_MS ? T.upStuck : T.upMoving) : ""; // on the app the move waits for the developer's word
-  const asked = !!status || (!!v && !!upAsked && upAsked.v === v && now - upAsked.at < UP_KEEP_MS);
-  const said = status ? "" : asked ? `<div class="said">${out && out.late ? T.ansLate : T.upAskedNote}</div>`
-    : answerAt() ? `<button type="button" class="up-go" data-up="go"${upBusy ? " disabled" : ""}>${T.upGo}</button>` : `<div class="said fail">${T.upChat}</div>`;
-  const note = upOpen ? `<div class="up-note" id="up-note" role="group" aria-label="${esc(status || T.upHead(v))}"><b>${esc(status || T.upHead(v))}</b><p>${reload ? T.upReloadNote : installed ? (app ? T.upMoveNoteApp : T.upMoveNote) : T.upBody}</p>${said}${upFail && !asked ? `<div class="said fail" role="alert">${upFail.text}</div>` : ""}</div>` : "";
-  const html = v ? `<button type="button" class="up-b${asked ? " asked" : ""}" data-up="open" aria-expanded="${upOpen}" aria-controls="up-note"><i aria-hidden="true"></i><span class="w">${status || (asked ? T.upAsked : T.upNew)}</span><span>${esc(v)}</span></button>${note}` : "";
+  // A request that the sync lists no more, with no install recorded for it, was closed without an update: the page says so once, under
+  // the button that comes back. The few seconds after a send belong to a live.js written before it.
+  if (upAsked && upAsked.v === v && serving && !out && !installed && !reload && !upEnd && now - upAsked.at >= UP_GRACE_MS) { upAsked = null; upFail = { v, text: T.upClosed }; }
+  const asked = !!v && !!upAsked && upAsked.v === v && (serving || now - upAsked.at < UP_KEEP_MS); // a sync that takes no answers lists none: two minutes, as the mark
+  // Where the update is. A move that waits never becomes an install button, and two minutes change only its words. taken: another
+  // session than the one that installed holds the hub. lost: the hub recorded that the session it launched ended
+  // (sync.cjs --update-launch-failed). wait: on the Claude app the move waits for the developer's word in the chat.
+  const app = S && S.runtime === "claude-app", lostAt = installed && up.taken !== true ? upTime(up.launchFailedAt) : 0;
+  const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
+  // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
+  const [look, word, head, body, at] = {
+    "": ["", T.upNew, T.upHead(v), T.upBody, ["todo", "todo", "todo"]],
+    asked: ["asked", T.upAsked, T.upHeadAsked(v), T.upAskedNote, ["done", "now", "todo"]],
+    moving: ["asked", T.upMoving, T.upMovingHead, up && upTime(up.relaunched) ? T.upMoveNoteAgain : T.upMoveNote, ["done", "done", "now"]], // relaunched: the hub's own second launch
+    taken: ["asked", T.upTaken, T.upTakenHead, T.upTakenNote, ["done", "done", "now"]],
+    ending: ["asked", T.upEnding, T.upEndingHead, T.upEndingNote, ["done", "done", "todo"]],
+    wait: ["warn", T.upWaitApp, T.upWaitApp, T.upMoveNoteApp, ["done", "done", "warn"]],
+    stuck: ["warn", T.upStuck, T.upStuckHead, T.upStuckNote, ["done", "done", "warn"]],
+    lost: ["fail", T.upLost, T.upLostHead, "", ["done", "done", "fail"]],
+    reload: ["go", T.upReload, upDone ? T.upDoneHead : moved ? T.upReload : T.upStaleHead, upDone ? T.upDoneNote : moved ? T.upReloadNote : T.upStaleNote, ["done", "done", "done"]]
+  }[kind];
+  // The line to type in a new session, only in an invocation's own form, on a line of its own so that no break falls inside it.
+  const line = kind === "lost" && typeof up.invocation === "string" && UP_LINE.test(up.invocation) ? up.invocation : "";
+  const copies = typeof navigator !== "undefined" && !!navigator.clipboard && typeof navigator.clipboard.writeText === "function";
+  if (!line || !upOpen) upCopied = false;
+  // What stands under the note's words: the line to type, the reload it asks for, why an answer is late, the one button, or where to ask instead.
+  const said = line ? `<div class="up-line"><code>${esc(line)}</code>${copies ? `<button type="button" class="up-copy" data-up="copy">${upCopied ? T.upCopied : T.upCopy}</button>` : ""}</div>`
+    : kind === "reload" ? `<button type="button" class="up-go" data-up="reload">${T.upReloadGo}</button>` : kind === "asked" ? (out && out.late ? `<div class="said">${T.ansLate}</div>` : "") : kind ? ""
+    : answerAt() ? `<button type="button" class="up-go" data-up="go"${upBusy ? ' aria-disabled="true"' : ""}>${upBusy ? T.upSending : T.upGo}</button>` : `<div class="said fail">${T.upChat}</div>`;
+  // The three steps: asked for, installed, taken by a new session. Each says its state in words too, for a reader who sees no bar.
+  const steps = kind === "reload" && !moved ? "" : `<ol class="up-steps">${T.upSteps.map((name, k) => `<li class="${at[k]}"${at[k] === "now" ? ' aria-current="step"' : ""}>${{ done: "✓ ", warn: "! ", fail: "✕ " }[at[k]] || ""}${name}<span class="sr"> (${T.upStepSay[at[k]]})</span></li>`).join("")}</ol>`;
+  const note = upOpen ? `<div class="up-note" id="up-note" role="group" aria-label="${esc(head)}"><b>${esc(head)}</b>${steps}<p>${kind === "lost" ? T.upLostNote(!!line, app) : body}</p>${said}${upFail && !kind ? `<div class="said fail" role="alert">${upFail.text}</div>` : ""}</div>` : "";
+  const html = v ? `<button type="button" class="up-b${look ? " " + look : ""}" data-up="open" aria-expanded="${upOpen}" aria-controls="up-note"><i aria-hidden="true"></i><span class="w">${word}</span><span>${esc(v)}</span></button>${note}` : "";
+  if (UP_SAY && kind !== upKind) UP_SAY.textContent = v && kind ? `${head} ${kind === "asked" ? "" : v}`.trim() : "";
+  upKind = kind;
   if (html === upHtml) return;
   const first = !upHtml; // the mark comes down once, when it first shows
+  // The note rises once too, when a press opens it: every draw makes it anew, and one whose words change while it is open must not fade in again.
+  if (UP.toggleAttribute) UP.toggleAttribute("data-rise", !!note && !upHtml.includes('class="up-note"'));
+  // A draw that the page's own reading asked for must not take the keyboard from the mark or the note: it goes back to the button of
+  // the same kind, or to the mark when that one is gone.
+  const on = document.activeElement, inside = !!(on && UP.contains && UP.contains(on)), was = inside && on.dataset ? on.dataset.up : "";
   upHtml = html;
   UP.innerHTML = first ? html.replace('class="up-b', 'class="up-b in') : html;
+  const to = inside && UP.querySelector ? (was && was !== "open" && UP.querySelector(`[data-up=${was}]`)) || UP.querySelector("[data-up=open]") : null;
+  if (to && to.focus) to.focus({ preventScroll: true });
 }
 async function sendUpdate(v) {
   const f = answerAt();
-  if (!f || upBusy) return;
+  if (!f || upBusy || upKind || (L && L.update && L.update.installedAt)) return; // only the offer asks: an update that is asked for, installed or closing is never asked for again, whatever a press reached
   upBusy = true; upFail = null;
   redrawUpdate();
   let fail = "";
@@ -2196,9 +2502,9 @@ async function sendUpdate(v) {
   redrawUpdate();
 }
 // A draw after the developer's own press. It makes the mark anew, and with it the button they stood on: the keyboard goes back
-// to the mark, unless they went elsewhere on the page meanwhile.
+// to the mark, unless they went elsewhere on the page meanwhile. drawUpdate keeps it when it was in the notice.
 function redrawUpdate() {
-  const at = document.activeElement, was = !at || at === document.body || !!(UP.contains && UP.contains(at));
+  const at = document.activeElement, was = !at || at === document.body;
   drawUpdate();
   const mark = was && UP.querySelector ? UP.querySelector("[data-up=open]") : null;
   if (mark && mark.focus) mark.focus({ preventScroll: true }); // a send can end seconds later, with the page scrolled elsewhere
@@ -2208,6 +2514,12 @@ document.addEventListener("click", e => {
   const b = e.target && e.target.closest ? e.target.closest("[data-up]") : null;
   if (!b) { if (upOpen && !(UP.contains && UP.contains(e.target))) { upOpen = false; upFail = null; drawUpdate(); } return; } // a press elsewhere closes the note
   if (b.dataset.up === "go") { if (upSeen) sendUpdate(upSeen.v); return; }
+  if (b.dataset.up === "reload") { if (location.reload) location.reload(); return; }
+  if (b.dataset.up === "copy") { // the line the note shows, and nothing else
+    const shown = UP.querySelector ? UP.querySelector(".up-line code") : null, text = shown ? shown.textContent : "";
+    if (UP_LINE.test(text) && typeof navigator !== "undefined" && navigator.clipboard) navigator.clipboard.writeText(text).then(() => { upCopied = true; redrawUpdate(); }, () => {});
+    return;
+  }
   upOpen = !upOpen;
   if (!upOpen) upFail = null; // one that came while the note was closed is still to be read
   redrawUpdate();
@@ -2331,8 +2643,11 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
 });
 // A redraw makes every element anew, and a new element starts its animation from the first frame: an icon that loops
 // would jump back with each reading. Each animation starts at the page's own zero instead, so it goes on where it was.
-// Only those that loop: one that plays once (a card whose state changed) starts when it is drawn.
-function inPhase() { if (app.getAnimations) for (const a of app.getAnimations({ subtree: true })) if (a.animationName && a.effect && a.effect.getComputedTiming().iterations === Infinity) a.startTime = 0; }
+// Only those that loop: one that plays once (a card whose state changed) starts when it is drawn. And not the mascot's: it keeps the clocks of its own movements over a redraw (botPut), which
+// a start at zero would move on by the age of the page, and a movement that is started here runs on while the header is out of the window, where the mascot's stand.
+function inPhase() {
+  if (app.getAnimations) for (const a of app.getAnimations({ subtree: true })) if (a.animationName && a.effect && a.effect.getComputedTiming().iterations === Infinity && !(a.effect.target && a.effect.target.closest(".bot"))) a.startTime = 0;
+}
 // What changed between two drawings moves once, for who did not ask for less motion: seen() reads the page before the redraw and
 // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
 const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
@@ -2455,6 +2770,8 @@ setInterval(tick, POLL_MS);
     if (!e || !e.isConnected) return null;
     const [size, client, pos] = b.axis === "x" ? [e.scrollWidth, e.clientWidth, e.scrollLeft] : [e.scrollHeight, e.clientHeight, e.scrollTop];
     if (size <= client + 1) return null;
+    const room = e.closest(".nw-o");
+    if (room && room.clientHeight < e.clientHeight) return null; // the articles on their way open or shut: the thumb would stand outside them
     const r = e === root ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : e.getBoundingClientRect();
     const track = (b.axis === "x" ? r.right - r.left : r.bottom - r.top) - 4, len = Math.max(28, track * client / size);
     return { r, size, client, pos, track, len };

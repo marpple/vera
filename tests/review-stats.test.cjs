@@ -72,6 +72,8 @@ test("it reads the form reviewer.md gives, and nothing else", () => {
   const example = /```text\n(VERDICT: [\s\S]*?)```/.exec(fs.readFileSync(path.join(root, "skills", "hub", "references", "reviewer.md"), "utf8"));
   assert.ok(example, "reviewer.md shows an example answer");
   assert.deepStrictEqual(parse(example[1]), { verdict: "CHANGES", code: 1, page: 0, nonBlocking: 1 });
+  assert.match(example[1], /^\[non-blocking:structure\] /m, "the example names a kind in its tag, and the finding counts with it");
+  assert.deepStrictEqual(parse(PASS + NOTE.replace("[non-blocking] ", "[non-blocking:late] ") + NOTE), { verdict: "PASS", code: 0, page: 0, nonBlocking: 2 }, "a tag with a kind and one without count alike");
   assert.deepStrictEqual(parse(`\uFEFF${PASS}\r\n${NOTE}`), { verdict: "PASS", code: 0, page: 0, nonBlocking: 1 }, "a BOM, CRLF and blank lines are dropped, as verdict.cjs drops them");
   assert.deepStrictEqual(parse(changes(PAGE, "[blocking] /home/me/_hub/feature/walkthroughs/N1-w2.js:7 – a wrong sentence – why – fix\n")), { verdict: "CHANGES", code: 0, page: 2, nonBlocking: 0 }, "a walkthrough file by either name the reviewer may give it");
   assert.strictEqual(parse(changes("[blocking] docs/walkthroughs/intro.md:3 — a — b — c\n")).code, 1, "a file of the repo in a folder of that name is code");

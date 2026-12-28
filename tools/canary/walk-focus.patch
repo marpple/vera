@@ -1,0 +1,606 @@
+diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
+index 6cf22c1..83c604d 100644
+--- a/skills/hub/templates/walkthrough.html
++++ b/skills/hub/templates/walkthrough.html
+@@ -18,9 +18,9 @@
+ }
+ * { box-sizing: border-box; }
+ :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+-html { scroll-padding-top: 74px; }
++html { scroll-padding: 74px 0 var(--dock, 0px); } /* what the browser scrolls into view stops under the bar at the top, and above the one at the foot */
+ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+-main { max-width: 1200px; margin: 0 auto; padding: 0 20px 40px; }
++main { max-width: 1200px; margin: 0 auto var(--dock, 0px); padding: 0 20px 40px; } /* --dock: the page ends above the bar at the foot of the window, or above the sheet while it is open */
+ h1, h2, h3, p, ul, ol, dl { margin: 0; padding: 0; } ul, ol { list-style: none; }
+ a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+ button { font: 600 13px/1.3 var(--sans); border: 1px solid var(--line); border-radius: 2px; background: var(--card); color: var(--text); padding: 6px 10px; cursor: pointer; }
+@@ -46,7 +46,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
+ .facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 10px 0 10px; color: var(--text-3); }
+ .act { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 11px; } .say { font-weight: 600; }
+ .say.stop { color: var(--bad); }
+-#reviewDock { margin-top: 10px; } #reviewDock .commands { display: flex; flex-wrap: wrap; gap: 6px; } #reviewDock .commands button { font-size: 15px; padding: 8px 16px; } #reviewDock :is([data-review=proceed], [data-review=merge]) { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #reviewDock p { margin-top: 10px; font-size: 13px; white-space: pre-wrap; color: var(--text-2); } #reviewDock p b { color: var(--clay); } #reviewDock [role=status]:not(:empty) { margin-top: 10px; font-size: 13px; }
++#reviewDock { position: fixed; z-index: 5; inset: auto 0 0; margin: 0; background: var(--card); border-top: 1px dashed var(--perf); } #reviewDock .commands { display: flex; justify-content: flex-end; gap: 6px; } #reviewDock .commands button { font-size: 15px; padding: 8px 16px; white-space: nowrap; } #reviewDock :is([data-review=proceed], [data-review=merge]) { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #reviewDock p { margin-top: 10px; font-size: 13px; white-space: pre-wrap; color: var(--text-2); } #reviewDock p b { color: var(--clay); } #reviewDock [role=status] { grid-column: 1 / -1; font-size: 13px; } #reviewDock [role=status]:empty { display: none; }
+ /* once the ticket scrolled away, one line keeps the way back and the name in view */
+ .mini { position: fixed; z-index: 6; inset: 0 0 auto; background: var(--card); border-bottom: 1px dashed var(--perf); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); } .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
+ .mini > div { max-width: 1200px; height: 56px; margin: 0 auto; padding-right: 20px; display: flex; align-items: center; gap: 14px; }
+@@ -74,6 +74,23 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+ /* names in place of codes */
+ .tm { color: inherit; } .tm small { font: 400 .78em var(--mono); color: var(--text-3); margin-left: 3px; } .on .tm, .on .tm small { color: inherit; }
+ /* flow */
++/* walk-focus */
++.areas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font: 600 12px/1.4 var(--sans); color: var(--text-2); } .areas b { margin-right: 4px; color: var(--text); } .areas a { text-decoration: none; max-width: 100%; overflow-wrap: anywhere; } .areas a.pill:hover { color: var(--on-solid); text-decoration: underline; }
++.fx { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 2px 8px; font-size: 12px; vertical-align: 1px; white-space: nowrap; } .end > .fx:first-child { margin-left: 0; }
++.pl.few > li.fxr { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; } .pl.few > li.fxr > .fx { flex: none; margin: 0; }
++.pl.few { margin-top: 6px; color: var(--text-2); } .pl.few .dim { list-style: none; color: var(--text-3); }
++.in > .pfs { max-width: none; } .pfs > summary { cursor: pointer; font: 600 13px/1.5 var(--sans); color: var(--good); } .pfs.un > summary { color: var(--text-3); } .pfs > .ok { display: grid; gap: 4px; margin-top: 4px; } .pfs + .ok { margin-top: 6px; }
++.skipped { color: var(--text-2); font-size: 13px; }
++.cd.ex .r { grid-template-columns: 42px 16px minmax(0, 1fr); } .cd.ex .r > .o { display: none; }
++/* An edge case is a side branch of the path: one line that leaves the yellow line, which goes on beside it. Its steps show once it is chosen, with the focus, and under a pointer that stays on it: one that only passes moves nothing. */
++.lrow .ifc { position: relative; justify-self: start; width: auto; max-width: calc(50% - 18px); margin-left: calc(50% + 18px); border: 0; background: none; padding: 1px 0; font-size: 12px; } .lrow .ifc.on { background: none; }
++.lanes.one .lrow .ifc { max-width: calc(100% - 36px); margin-left: 36px; }
++.lrow .ifc > small { background: none; color: var(--edge); padding: 0; margin-right: 6px; } .lrow .ifc b { font-weight: 600; color: var(--text-2); }
++.lrow .ifc > span { max-height: 0; overflow: hidden; margin-top: 0; } .lrow .ifc:is(:focus-visible, .on) > span { max-height: none; } .lrow .ifc:hover:not(:focus-visible, .on) > span { max-height: 30em; transition: max-height .15s .3s; } .lrow .ifc:is(:hover, :focus-visible, .on) b { color: var(--text); }
++.lrow .ifc::before { content: ""; position: absolute; left: -18px; top: -5px; bottom: 0; width: 2px; margin-left: -1px; background: var(--clay); } .lrow:last-child .ifc::before { display: none; }
++.lrow .ifc::after { content: ""; position: absolute; left: -17px; top: .75em; width: 11px; border-top: 1px solid var(--edge); }
++@media (max-width: 640px) { .lrow .ifc, .lanes.one .lrow .ifc { max-width: calc(100% - 42px); margin-left: 42px; } }
++@media (hover: none) { .lrow .ifc > span { max-height: none; } } /* a touch screen: no pointer rests on the card, and a press already leads to the code */
+ .ifc { display: block; width: 100%; text-align: left; border: 1px solid var(--edge); background: #16202a; padding: 8px 12px; font: 400 13px/1.45 var(--sans); color: var(--text-2); } .ifc > small { display: inline-block; background: var(--edge); color: var(--on-solid); font: 800 11px/1.5 var(--sans); padding: 0 6px; margin-right: 7px; } .ifc b { color: var(--text); } .ifc > span { display: block; margin-top: 2px; } .ifc.on { background: #23405c; }
+ .ifs { display: grid; gap: 6px; align-content: center; } .h + .ifs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); } .h + .ifs .ifc { height: 100%; } .ifs.row { margin-top: 10px; } .ifs .ifc:hover { border-color: var(--text); }
+ .ln-s { overflow-x: auto; }
+@@ -98,15 +115,38 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+ .nodiff { padding: 10px var(--pad); color: var(--text-2); font-size: 13px; }
+ /* decisions, tests, review */
+ .log { margin: 4px 0 8px; font-size: 13px; color: var(--good); }
+-#composer { width: min(94vw, 560px); background: var(--card); color: var(--text); padding: 0; border: 0; border-top: 3px solid var(--clay); } #composer::backdrop { background: #000b; } #composer form { padding: 16px; position: relative; } #composer form > b { color: var(--clay); font-size: 15px; } #composer p { margin: 4px 0 10px; font-size: 13px; color: var(--text-2); } #composer textarea { display: block; width: 100%; background: var(--soft); color: inherit; border: 1.5px solid var(--line); border-radius: 2px; padding: 11px 12px; font: inherit; resize: none; field-sizing: content; min-height: 108px; max-height: 260px; } #composer textarea:focus { outline: none; border-color: var(--clay); } #composer [role=alert]:not(:empty) { margin: 8px 0 0; color: var(--bad); font-size: 13px; }
+-#composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } kbd { font: 700 12px/1 var(--sans); border: 1px solid currentColor; border-radius: 2px; padding: 2px 5px; opacity: .75; } #composer .x { border: 0; background: none; color: var(--text-3); } #composer .x:hover { color: var(--clay); }
+-#composer .go, #composer .plane { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #composer .go:hover, #composer .plane:hover { filter: brightness(1.1); }
+-#composer .commands { display: flex; justify-content: flex-end; gap: 8px; } #composer .commands .go { font-size: 15px; padding: 9px 16px; } #composer .commands kbd { margin-left: 9px; }
++#composer { position: fixed; z-index: 7; inset: auto 0 0; width: 100%; max-width: none; max-height: 82vh; margin: 0; overflow: auto; background: var(--card); color: var(--text); padding: 0; border: 0; border-top: 3px solid var(--clay); box-shadow: 0 -16px 36px #0009; } #composer form { padding: 12px 20px 16px; } #composer p { margin: 4px 0 10px; font-size: 13px; color: var(--text-2); } #composer textarea { display: block; width: 100%; background: var(--soft); color: inherit; border: 1.5px solid var(--line); border-radius: 2px; padding: 11px 12px; font: inherit; resize: none; field-sizing: content; min-height: 84px; max-height: 34vh; } #composer textarea:focus { outline: none; border-color: var(--text-3); } #composer [role=alert]:not(:empty) { margin: 8px 0 0; color: var(--bad); font-size: 13px; }
++#composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } kbd { font: 700 12px/1 var(--sans); border: 1px solid currentColor; border-radius: 2px; padding: 2px 5px; opacity: .75; } #composer .x { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--text-3); } #composer .x:hover { color: var(--clay); }
++#composer .go { display: inline-flex; align-items: center; gap: 8px; background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #composer .go:hover { filter: brightness(1.1); } #composer [hidden] { display: none; }
++#composer .commands { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; } #composer .commands .go { font-size: 15px; padding: 9px 16px; } #composer .commands kbd { margin-left: 2px; }
+ /* After an approval the form is a ticket that counts down to the closing of the tab: the seconds on its stub, and a line under it that runs out with them. */
+ .bye { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); } .bye > b { display: grid; place-items: center; padding-top: 8px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); font: bold 76px/1 var(--display); }
+ .bye > div { display: grid; gap: 14px; padding: 16px; } .bye strong { display: block; font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; } #composer .bye p { margin: 4px 0 0; }
+ .bye > i { position: absolute; inset: auto 0 0; height: 3px; background: var(--text); transform: scaleX(0); transform-origin: left; } .bye.over > b { background: var(--idle-bg); color: var(--text-3); }
+-.look-a textarea { padding-right: 60px !important; } .look-a .plane { position: absolute; right: 25px; bottom: 61px; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; } .look-a .foot { display: flex; align-items: center; gap: 6px; margin-top: 9px; height: 28px; font-size: 12px; color: var(--text-3); } .look-a .x { margin-left: auto; } .look-a [role=alert]:not(:empty) { position: absolute; bottom: 18px; left: 150px; margin: 0 !important; }
++/* The answers stay in reach: the dock is a bar at the foot of the window, wherever the page is scrolled to. On its left, what is read and what is left to check. */
++/* Over the buttons, what the page says about an approval. The page ends above the bar (--dock), and so does the way to the top. */
++#reviewDock .strip { position: relative; max-width: 1200px; margin: 0 auto; padding: 9px 20px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; }
++#reviewDock .meter { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; min-width: 0; font-size: 13px; color: var(--text-2); }
++#reviewDock .meter > a { color: inherit; text-decoration: none; white-space: nowrap; } #reviewDock .meter > a:hover { color: var(--text); text-decoration: underline; }
++#reviewDock .mail > summary { cursor: pointer; white-space: nowrap; color: var(--clay); font-weight: 800; }
++#reviewDock .mail > div { position: absolute; left: 12px; bottom: calc(100% + 5px); width: min(520px, calc(100% - 24px)); max-height: 50vh; overflow: auto; padding: 2px 14px 14px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--clay); }
++/* The form is a sheet that rises from the foot of the window and is not modal: the page behind it scrolls, and what the words are about stays in sight. */
++/* Yellow is the line over the sheet and the one button that sends. */
++#composer form, #composer .bye { max-width: 760px; margin: 0 auto; }
++#composer .kinds { display: flex; gap: 18px; } #composer .kinds button { padding: 4px 1px 6px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-size: 16px; font-weight: 800; color: var(--text-3); }
++#composer .kinds button:hover { color: var(--text); } #composer .kinds button[aria-pressed=true] { color: var(--text); border-bottom-color: var(--clay); }
++#composer .after { margin: 10px 0; } #composer .aim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--text-3); }
++#composer .aim button { padding: 4px 10px; font-size: 13px; color: var(--text-2); } #composer .aim button[aria-pressed=true] { border-color: var(--text); color: var(--text); } #composer .aim b { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
++#composer .count { margin-right: auto; font-size: 12px; color: var(--text-3); } #composer .count.over { color: var(--bad); font-weight: 800; }
++/* The approval is a ticket: on its stub what is approved, the item, the round, the commit and its size, and beside it what follows, in the order it follows. */
++#composer form.tk { display: grid; grid-template-columns: 148px minmax(0, 1fr); padding: 0; }
++.tk > .tks { padding: 12px 12px 14px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); } .tk > .tks > b { display: block; padding-top: 4px; font: bold 44px/1 var(--display); overflow-wrap: anywhere; }
++.tk dl { margin: 8px 0 0; font-size: 11px; font-weight: 700; } .tk dt { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(16,17,16,.35); } .tk dd { margin: 0; font: 800 13px/1.4 var(--mono); overflow-wrap: anywhere; }
++.tk > .tkb { display: grid; align-content: start; gap: 8px; padding: 16px 20px; } .tk strong { font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; }
++.tk ol { margin: 0; padding-left: 20px; list-style: decimal; font-size: 14px; color: var(--text-2); } #composer .tk p { margin: 0; font-size: 14px; }
++#composer .tk .skipped { display: grid; gap: 3px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--soft); font-size: 13px; } .tk .skipped a { color: var(--text); }
++@media (max-width: 600px) { #reviewDock .strip { grid-template-columns: minmax(0, 1fr); padding: 8px 12px; } #reviewDock .meter > a.rd { display: none; } #reviewDock .commands { justify-content: stretch; } #reviewDock .commands button { flex: 1; padding: 8px 6px; }
++  #composer form { padding: 10px 12px 12px; } #composer form.tk { grid-template-columns: minmax(0, 1fr); } .tk > .tks { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; border-right: 0; border-bottom: 1px dashed var(--perf); } .tk > .tks > b { font-size: 30px; } .tk dl { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; } .tk dt { margin: 0; padding: 0; border: 0; } .tk dd { margin-right: 4px; } .tk > .tkb { padding: 12px; } }
+ /* the way back, large; and what is known about the pull request */
+ .home { display: flex; align-items: center; gap: 7px; font: 800 17px/1 var(--sans); letter-spacing: -.02em; color: var(--on-solid); text-decoration: none; white-space: nowrap; } .home i { font: 800 21px/1 var(--sans); } .figs .home { margin: -12px -14px 0; padding: 13px 12px 12px; border-bottom: 1px dashed rgba(16,17,16,.6); } .home:hover { background: var(--on-solid); color: var(--clay); }
+ .mini > div > .home { align-self: stretch; background: var(--clay); padding: 0 14px 0 20px; border-right: 1px dashed rgba(16,17,16,.6); font-size: 15px; margin-right: -14px; } .mini > div > .home:hover { background: var(--on-solid); color: var(--clay); } .mini > div > b { padding: 5px 16px 0 !important; }
+@@ -160,13 +200,12 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+   button, .fcs > b, .toc a, .pr, .home, .chips > *, .sec a, .stub, details > summary { transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), color var(--t1) var(--ease), transform var(--t1) var(--ease); }
+   button:not(.chh, .fh, .fcs, .ifc, .r > *):active { transform: translateY(1px); }
+   .toc .ind { transition: transform var(--t2) var(--ease); }
+-  /* the form to ask or to approve comes up from below with its backdrop, and leaves the same way; what was sent flies off */
+-  #composer[open] { animation: m-dlg var(--t2) var(--ease); } #composer[open]::backdrop { animation: m-fade var(--t2) ease-out; }
+-  #composer.out { animation: m-dlg-out var(--t1) ease-in forwards; } #composer.out::backdrop { animation: m-fade-out var(--t1) ease-in forwards; }
++  /* the sheet to ask or to approve rises from the foot of the window by its own height, and goes down the same way; what was sent flies off */
++  #composer[open] { animation: m-sheet var(--t2) var(--ease); }
++  #composer.out { animation: m-sheet-out var(--t1) ease-in forwards; }
+   #composer .plane { overflow: hidden; } #composer .plane.fly svg { animation: m-fly var(--t2) ease-in forwards; }
+   .bye:not(.over) > i { animation: m-bye var(--s) linear; } @keyframes m-bye { from { transform: scaleX(1); } }
+-  @keyframes m-dlg { from { opacity: 0; transform: translateY(10px); } } @keyframes m-fade { from { opacity: 0; } }
+-  @keyframes m-dlg-out { to { opacity: 0; transform: translateY(10px); } } @keyframes m-fade-out { to { opacity: 0; } } @keyframes m-fly { to { transform: translate(26px, -26px); opacity: 0; } }
++  @keyframes m-sheet { from { transform: translateY(100%); } } @keyframes m-sheet-out { to { transform: translateY(100%); } } @keyframes m-fly { to { transform: translate(26px, -26px); opacity: 0; } }
+   /* the page as it opens, once */
+   .boot .ticket { animation: m-drop var(--t3) var(--ease) backwards; }
+   .boot .sec { animation: m-lift var(--t3) var(--ease) backwards; animation-delay: calc(140ms + var(--k, 0) * 70ms); }
+@@ -184,7 +223,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+ /* Back to the top: in the margin beside the content where the window has one, else at the corner. It stands over the page: the page keeps no room for it. Its edge fills as far as
+    the page was scrolled (the script at the end of the page). */
+ #app:focus { outline: none; } /* it takes the focus of the button that went, and is nothing to press */
+-#toTop { position: fixed; z-index: 4; bottom: 20px; right: max(16px, calc(50% - 668px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
++#toTop { position: fixed; z-index: 4; bottom: calc(20px + var(--dock, 0px)); right: max(16px, calc(50% - 668px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
+ #toTop[inert] { visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity var(--t2), transform var(--t2), visibility 0s var(--t2); }
+ #toTop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t1); }
+ #toTop .edge { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--line); stroke-width: 3; stroke-linecap: butt; stroke-linejoin: miter; } #toTop .edge path + path { stroke: var(--clay); }
+@@ -299,8 +338,8 @@ const L10N = {
+     changedS: "바뀐 것",
+     calm: "남은 지적, 확인하지 못한 것, 테스트가 없는 약속이 없습니다.",
+     noTestH: n => `약속 ${n}개에 연결된 테스트가 없습니다.`,
+-    keptH: n => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않고 후속 작업으로 남깁니다.`,
+-    keptN: n => `후속 ${n}건`,
++    keptH: (n, can) => `병합을 막지 않는 리뷰 지적 ${n}건은 이 PR에서 고치지 않습니다. 허브가 최종 보고서에 후속 작업으로 모읍니다. ${can ? "지금 고치려면 그 지적의 ‘수정 요청’을 누르세요." : "지금 고치려면 허브에 수정을 요청하세요."}`,
++    keptN: n => `미룬 지적 ${n}건`,
+     seeReview: "‘리뷰와 위험’에서 보기",
+     more: n => `나머지 ${n}개 보기`,
+     exc: "예외",
+@@ -324,6 +363,17 @@ const L10N = {
+     leadN: [n => `확인할 것 ${n}건`, n => `약속 ${n}개`, n => `${n}단계`, n => `${n}장`, n => `남은 지적 ${n}건`, n => `${n}건`],
+     roundL: "회차",
+     followL: "후속",
++    heldL: "미룬 지적",
++    docNoteL: "문서 오류",
++    docNoteN: n => `문서 오류 ${n}건`,
++    docNoteH: (n, can) => `리뷰어가 이 워크스루의 설명에서 정확하지 않다고 본 곳이 ${n}건 있습니다. 코드가 아니라 이 문서의 문장에 대한 지적이며, 고쳐지지 않았습니다.${can ? " 바로잡으려면 그 지적의 ‘수정 요청’을 누르세요." : ""}`,
++    fixDraft: (what, page) => (page ? "워크스루의 이 설명을 바로잡아 주세요: " : "리뷰어가 남긴 이 지적을 지금 고쳐 주세요: ") + what,
++    areasAt: "위험 영역",
++    andMore: n => `외 ${n}건`,
++    proofSum: (n, ok, tried) => !tried ? `테스트 ${n}건 · 망가뜨려 보지 않음` : ok === n ? `테스트 ${n}건 · 모두 망가뜨려 확인` : `테스트 ${n}건 · ${ok}건 망가뜨려 확인`,
++    untoldFold: n => `해설에 나오지 않은 파일 ${n}개 더 보기`,
++    readSoFar: (r, n) => r ? `해설 ${n}장 중 ${r}장을 읽었습니다.` : `해설 ${n}장을 아직 읽지 않았습니다.`,
++    firstHolds: n => `‘먼저 볼 것’에 확인할 것이 ${n}건 있습니다.`,
+     noTestHd: "테스트가 없는 약속",
+     noTestHs: n => `${n}개 · 테스트가 필요 없는 약속인지 확인해 주세요.`,
+     scopeH: n => `이 PR이 맡지 않는 일${n ? ` ${n}건` : ""}과, 전체 작업에서 이 PR의 위치 보기`,
+@@ -336,7 +386,13 @@ const L10N = {
+     readUndo: "읽음 취소",
+     badPart: t => `‘${t}’에 읽을 수 없는 내용이 있어서 이 구역을 표시하지 못했습니다. 허브 대화에 알려 주세요.`,
+     copyPath: "경로 복사",
+-    keySend: "키로 보내기",
++    // The bar and the sheet: what the bar says of the reading, what follows a question or a request, and what the form is about.
++    dockRead: (r, n) => `해설 ${r}/${n}장`, dockFirst: n => `확인할 것 ${n}건`,
++    after: { ask: "허브가 답하면 ‘질의응답’에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
++    ph: { ask: "무엇이 궁금한지 적어 주세요.", change: "무엇을 어떻게 바꿔야 하는지 적어 주세요." },
++    kindsL: "보낼 것", aimL: "대상", aimHere: s => `지금 보는 곳 · ${s}`, secAbout: (n, s) => `워크스루 ${n}구역 ‘${s}’`,
++    count: (n, of) => `${n.toLocaleString("ko")} / ${of.toLocaleString("ko")}`,
++    afterHold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’를 골라 주세요.",
+     riskL: "영향: ",
+     checkL: "확인: ",
+     keptBy: "테스트 없이 지킨 방법: ",
+@@ -453,9 +509,9 @@ const L10N = {
+     changedS: "Changed",
+     calm: "No open notes, nothing unverified, and every spec line has a test.",
+     noTestH: n => n === 1 ? "1 promise has no linked test." : `${n} promises have no linked test.`,
+-    keptH: n => n === 1 ? "1 review note did not block. It is kept as a follow-up, not fixed in this PR." : `${n} review notes did not block. They are kept as follow-ups, not fixed in this PR.`,
++    keptH: (n, can) => (n === 1 ? "1 review note did not block. It is not fixed in this PR: the hub lists it in the final report as a follow-up. To have it fixed now, " : `${n} review notes did not block. They are not fixed in this PR: the hub lists them in the final report as follow-ups. To have one fixed now, `) + (can ? "press Request changes on it." : "ask the hub for the change."),
+     seeReview: "See them under Review",
+-    keptN: n => `${n} kept for later`,
++    keptN: n => `${n} set aside`,
+     more: n => `Show ${n} more`,
+     exc: "Edge case",
+     excOut: "Other cases it handles",
+@@ -471,13 +527,25 @@ const L10N = {
+     inCode: "See it in the code",
+     left: (n, d) => `${n} ${n === 1 ? "finding" : "findings"} · ${d} handled`,
+     whole: "The whole PR",
+-    areas: {  },
++    // \u00AD: where a name may break in the narrow column that holds it, with a hyphen, in place of anywhere.
++    areas: { money: "Money", migration: "Mi\u00ADgra\u00ADtion", permissions: "Per\u00ADmis\u00ADsions", "personal data": "Per\u00ADson\u00ADal data", concurrency: "Con\u00ADcur\u00ADrency", "irreversible send": "Ir\u00ADre\u00ADvers\u00ADible send" },
+     stat: ["Promises with a test", "Tests that failed before", "Tests that failed when broken"],
+     seePromise: "See them under Promises",
+     redL: "Before",
+     leadN: [n => `${n} to check`, n => `${n} ${n === 1 ? "promise" : "promises"}`, n => `${n} ${n === 1 ? "step" : "steps"}`, n => `${n} ${n === 1 ? "chapter" : "chapters"}`, n => `${n} open`, n => `${n}`],
+     roundL: "Round",
+     followL: "later",
++    heldL: "Set aside",
++    docNoteL: "Page note",
++    docNoteN: n => `${n} about this page`,
++    docNoteH: (n, can) => (n === 1 ? "The reviewer found 1 place where this walkthrough's own text is not exact. It is about a sentence of this page, not the code, and it is not corrected." : `The reviewer found ${n} places where this walkthrough's own text is not exact. They are about sentences of this page, not the code, and they are not corrected.`) + (can ? (n === 1 ? " To have it corrected, press Request changes on it." : " To have one corrected, press Request changes on it.") : ""),
++    fixDraft: (what, page) => (page ? "Correct this in the walkthrough: " : "Fix this review note now: ") + what,
++    areasAt: "Risk areas",
++    andMore: n => `and ${n} more`,
++    proofSum: (n, ok, tried) => !tried ? `${n} tests · never broken` : ok === n ? `${n} tests · all confirmed by a break` : `${n} tests · ${ok} confirmed by a break`,
++    untoldFold: n => `Show ${n} more files the guide does not explain`,
++    readSoFar: (r, n) => r ? `You have read ${r} of ${n} chapters.` : n === 1 ? "You have not read the chapter." : `You have read none of the ${n} chapters.`,
++    firstHolds: n => `"Look first" holds ${n} to check.`,
+     noTestHd: "Promises without a test",
+     noTestHs: n => `${n} · check whether ${n === 1 ? "it needs" : "they need"} one.`,
+     scopeH: n => `Show what this PR leaves to others${n ? ` (${n})` : ""} and where it sits in the feature`,
+@@ -490,7 +558,12 @@ const L10N = {
+     readUndo: "Mark as unread",
+     badPart: t => `Something under "${t}" cannot be read, so this section is not shown. Tell the hub in the chat.`,
+     copyPath: "Copy the path",
+-    keySend: "to send",
++    dockRead: (r, n) => `Guide ${r}/${n} read`, dockFirst: n => `${n} to check`,
++    after: { ask: "The hub writes its answer under Q&A.", change: "The hub hands it to the worker. When the code changes, a new round of the walkthrough follows." },
++    ph: { ask: "What do you want to know?", change: "What should change, and how?" },
++    kindsL: "What to send", aimL: "About", aimHere: s => `In view · ${s}`, secAbout: (n, s) => `Section ${n} of the walkthrough, "${s}"`,
++    count: (n, of) => `${n.toLocaleString("en")} / ${of.toLocaleString("en")}`,
++    afterHold: "Until it comes, the approval is not offered.", over: "Too long with the place before the words. Shorten them, or choose the whole PR.",
+     riskL: "Risk: ",
+     checkL: "Check: ",
+     keptBy: "Kept without a test: ",
+@@ -550,6 +623,7 @@ const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="$
+ // ---- code: highlight.js colours it, the page draws the diff
+ let split = false, pick = null, DR = { of: null, by: {} };
+ const openFiles = new Set();
++let reveal = null; // the file a link has just opened: the fold that holds it opens once, and is the developer's again after that
+ try { split = localStorage.getItem("vera-diff") === "two"; } catch {}
+ const base = p => String(p ?? "").split("/").pop(), dir = p => String(p ?? "").split("/").slice(0, -1).join("/");
+ const KIND = { keyword: "k", built_in: "f", string: "s", number: "n", comment: "c", quote: "c", title: "f", name: "t", tag: "t", attr: "at", attribute: "at", property: "at", "selector-class": "t", "selector-tag": "t", "selector-id": "t", "selector-pseudo": "v", "selector-attr": "at", literal: "n", type: "t", variable: "v", "template-variable": "v", regexp: "v", symbol: "v", meta: "k", section: "k", bullet: "n", code: "s", link: "s" };
+@@ -678,7 +752,7 @@ function targetAt(path, line) {
+   const label = path + ":" + line, flow = arr(D.flow).findIndex(f => f?.file === path && includesLine(f, line)), file = fileIndex(path);
+   return flow >= 0 ? { flow, line, label } : file >= 0 ? { file, line, label } : { label, about: label };
+ }
+-const said = (path, line) => [...findings().filter(f => f.now && f.state !== "old" && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.state === "again" ? "" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.state === "again" ? T.againL(esc(f.next)) : f.level === "blocking" ? T.blocking : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
++const said = (path, line) => [...findings().filter(f => f.now && f.state !== "old" && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.state === "again" || f.state === "kept" ? "" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.state === "again" ? T.againL(esc(f.next)) : f.level === "blocking" ? T.blocking : f.state === "kept" ? T.heldL : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
+   ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${esc(q.q)}</summary><p>${say(q.a)}</p></details></div>`)];
+ const UI = { ask: '<path d="M4 4h16v12H10l-5 4v-4H4z"/>', change: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', open: '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>', copy: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>' };
+ const ui = k => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[k]}</svg>`;
+@@ -705,7 +779,8 @@ function under(r, path) {
+   return (pt >= 0 ? `<div class="cm"><b class="pn">${pt + 1}</b><span>${say(PTS[pt][1])}</span></div>` : "") + (wantsNote(r, path) ? noteBox(path, r.n) : "");
+ }
+ function codeHtml(R, path) {
+-  if (!split || PTS) return `<div class="cd${R.some(r => r.o) ? "" : " new"}">${R.map(r => rowHtml(r, path) + under(r, path)).join("")}</div>`;
++  // In the guide a line outside the diff has one number and a line inside it two: one column there, the head's.
++  if (!split || PTS) return `<div class="cd${R.some(r => r.o) ? "" : " new"}${PTS ? " ex" : ""}">${R.map(r => rowHtml(r, path) + under(r, path)).join("")}</div>`;
+   let h = "";
+   for (let x = 0; x < R.length;) {
+     if (R[x].k === "hunk") { h += rowHtml(R[x++], path, "rt0"); continue; }
+@@ -777,15 +852,41 @@ function changeItem(c) {
+ }
+ // What is not verified: a sentence, as an earlier template has it, or what, what can go wrong because of it, and who can check it.
+ const unverItem = u => u && typeof u === "object" ? `<li>${say(u.what)}${u.risk ? `<span class="d">${T.riskL}${say(u.risk)}</span>` : ""}${u.check ? `<span class="d">${T.checkL}${say(u.check)}</span>` : ""}</li>` : `<li>${say(u)}</li>`;
++// A kept note about the walkthrough's own file is no follow-up of the code: nobody corrects it after the merge, so it is told apart.
++const docF = () => keptF().filter(onPage), laterF = () => keptF().filter(f => !onPage(f));
++// The first few of what a row counts, by name, so that the row can be read where it stands.
++const firstFew = (xs, f) => { const names = xs.map(f).filter(Boolean).slice(0, 3); return names.length ? `<ul class="pl few">${names.map(n => `<li${n.endsWith("</button>") ? ' class="fxr"' : ""}>${n}</li>`).join("")}${xs.length > names.length ? `<li class="dim">${T.andMore(xs.length - names.length)}</li>` : ""}</ul>` : ""; };
++// A note that did not block can be taken up now. Its button opens the request with the note in it, for the developer to send or to change;
++// it stands where the dock has the button too. A note of an earlier commit names its place in the text, since its line may have moved.
++// A line of a changed file that the sync takes a request for: one this round's diff file holds, in a hunk or in the guide's code (sync.cjs,
++// shownLine, which reads the same file with the same pattern). The page draws its own buttons on such lines only; a note can stand on any.
++function shows(path, line) {
++  const d = fileDiff(path); let n = 0;
++  if (!d) return false; // no diff file, one of another commit, or a file it does not hold
++  for (const l of arr(d.lines)) { const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l); if (h) n = Number(h[1]); else if (l[0] !== "-" && l[0] !== "\\") { if (n === line) return true; n++; } }
++  return arr(DIFF?.code).some(c => c?.file === path && line >= c.from && line < c.from + arr(c.lines).length);
++}
++// The button of a note: it leads to the note's line where the sync takes that line, and says the place in the words where it does not
++// (a line the page does not show, a note without a line, one on an earlier commit, one on the walkthrough's own file).
++const fixNow = f => { if (!canAsk()) return ""; const line = Number.isInteger(f.line) ? f.line : null, at = f.file ? String(f.file) + (line == null ? "" : ":" + line) : "", there = f.now && line != null ? targetAt(f.file, line) : null,
++  t = there && (there.flow != null || there.file != null && shows(f.file, line)) ? there : at ? { label: at, about: at } : { label: id + " · " + T.whole }, words = claim(f.what);
++  return `<button class="fx" data-review="change" data-t="${esc(JSON.stringify(words ? { ...t, draft: T.fixDraft(words, onPage(f)) } : t))}">${ui("change")}${T.actions.change}</button>`; };
++const areasOf = () => [...new Set(arr(D.risks).map(r => r && r.area).filter(a => typeof a === "string" || typeof a === "number").map(String).filter(a => a.trim()))];
+ function secFirst() {
+-  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), kept = keptF().length, unv = arr(D.unverified), no = untested(), ch = arr(D.changes);
++  const open = openF().sort((a, b) => (b.level === "blocking") - (a.level === "blocking")), later = laterF(), kept = later.length, doc = docF(), unv = arr(D.unverified), no = untested(), ch = arr(D.changes), areas = areasOf();
++  // A row the heading does not count carries a sign in place of a number.
++  const note = (mark, label, body) => `<li class="">${stub(mark, label)}<div class="in">${body}</div><span></span></li>`;
+   const li = (cls, n, label, body) => n ? `<li class="${cls}">${stub(n, label)}<div class="in">${body}</div><span></span></li>` : "";
++  // A note with its button: the words in one piece, the button at the end of the line. A note without words is named nowhere: its button is in the review section.
++  const named = x => { const words = say(claim(x.what)), b = words && fixNow(x); return b ? `<span>${words}</span>${b}` : words; };
+   const list = li(D.afterApproval ? "hot" : "no", ch.length, T.changedS, `<ul class="pl">${ch.map(changeItem).join("")}</ul>`)
+     + li(open.some(f => f.level === "blocking") ? "hot" : "no", open.length, T.openF, more(open, f => `<li class="tt">${f.level === "blocking" ? `<span class="pill bad">${T.blocking}</span> ` : ""}${say(claim(f.what))} ${f.now ? seeCode(f.file, f.line) : ""}</li>`, 5, "pl"))
+     + li("", unv.length, T.unver, more(unv, unverItem, 5, "pl"))
+-    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>`)
+-    + li("", kept, T.followL, `<p>${T.keptH(kept)} <a href="#s5">${T.seeReview}</a></p>`);
+-  return list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${docsOnly() ? T.calmDocs : T.calm}</div>`;
++    + li("", no.length, T.noTestS, `<p>${T.noTestH(no.length)} <a href="#s2">${T.seePromise}</a></p>${firstFew(no, x => say(specTitle(x), x.id))}`)
++    + (doc.length ? note("–", T.docNoteL, `<p>${T.docNoteH(doc.length, canAsk())} <a href="#s5">${T.seeReview}</a></p>${firstFew(doc, named)}`) : "")
++    + (kept ? note("→", T.heldL, `<p>${T.keptH(kept, canAsk())} <a href="#s5">${T.seeReview}</a></p>${firstFew(later, named)}`) : "");
++  const at = areas.length ? `<p class="areas"><b>${T.areasAt}</b>${areas.map(a => `<a class="pill watch" href="#risks">${esc(Object.hasOwn(T.areas, a) ? T.areas[a] : a)}</a>`).join("")}</p>` : "";
++  return at + (list ? `<ul class="rows">${list}</ul>` : `<div class="calm">${docsOnly() ? T.calmDocs : T.calm}</div>`);
+ }
+ // What was promised, and under each promise the tests that prove it.
+ function secPromise() {
+@@ -795,7 +896,9 @@ function secPromise() {
+   // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
+   const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
+   const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd><dt>${T.redL}</dt><dd>${t.red ? say(t.red) : T.heldS}</dd><dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
+-  const row = (cls, n, title, id, text, ts, kept) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""}${kept ? `<p>${T.keptBy}${kept}</p>` : ""}</div><span></span></li>`;
++  // Up to three proofs stand as they are. Of more, the ones a break confirmed are counted in one line and folded: the eye goes to what nothing confirmed.
++  const proofs = ts => { if (ts.length <= 3) return ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""; const ok = ts.filter(t => by(t.test).length), rest = inj.length ? ts.filter(t => !by(t.test).length) : [], folded = inj.length ? ok : ts; return `${folded.length ? `<details class="pfs${inj.length ? "" : " un"}"><summary>${T.proofSum(ts.length, ok.length, inj.length)}</summary><ul class="ok">${folded.map(proof).join("")}</ul></details>` : ""}${rest.length ? `<ul class="ok">${rest.map(proof).join("")}</ul>` : ""}`; };
++  const row = (cls, n, title, id, text, ts, kept) => `<li class="${cls}">${stub(ts.length ? "✓" : "–")}<div class="in">${text ? `<details class="src"><summary class="tt">${title}${id ? ` <span class="id">${esc(id)}</span>` : ""}</summary><p>${text}</p></details>` : `<p class="tt">${title}</p>`}${proofs(ts)}${kept ? `<p>${T.keptBy}${kept}</p>` : ""}</div><span></span></li>`;
+   const used = new Set(spec.flatMap(specTests)), others = tests.filter(t => !used.has(t));
+   const docs = docsOnly(), one = s => { const ts = specTests(s); return row(ts.length ? "yes" : docs || checked(s) ? "" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts, checked(s) ? say(s.check) : ""); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
+   const keptSpec = docs ? [] : bare().filter(checked), rows = spec.filter(s => specTests(s).length).map(one).concat(others.length ? [row("yes", others.length, T.otherT, "", "", others)] : [], keptSpec.map(one)), none = bare().filter(s => docs || !checked(s)).map(one);
+@@ -871,24 +974,41 @@ function ruleRef(rule) {
+   if (at >= 0) return `<a class="mono" href="#4:${at}:0">${esc(rule)}</a>`;
+   return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${esc(rule)}</a>` : say(rule);
+ }
++// The files a chapter explains come first, and with them a file that has an open note. More than three others stand behind one line. A link
++// that leads to one of them opens the line (reveal); closed by the developer, it stays closed, also while a file in it is open.
++function fileRows(files, told) {
++  const rows = xs => `<ul class="rows">${xs.map(f => fileItem(f, told(f))).join("")}</ul>`, noted = f => openF().some(x => x.now && x.file === f.path), yes = files.filter(f => told(f) || noted(f)), no = files.filter(f => !told(f) && !noted(f));
++  if (!files.some(told) || no.length <= 3) return rows(files);
++  return `${rows(yes)}<details class="fold"${reveal != null && no.some(f => f.path === reveal) ? " open data-hold" : ""}><summary><span class="stub">+${no.length}</span><span class="in">${T.untoldFold(no.length)}</span></summary>${rows(no)}</details>`;
++}
+ function secGuide() {
+   const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
+-  return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><p class="tt">${say(d.decision)}</p><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></div><span></span></li>`).join("")}</ul>` : ""}
++  return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><details class="src"><summary class="tt">${say(d.decision)}</summary><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></details></div><span></span></li>`).join("")}</ul>` : ""}
+ ${data.length ? `<p class="h">${T.dataH}</p><ul class="rows">${data.map(d => `<li>${stub(d.table)}<div class="in"><p class="tt">${d.column ? `${esc(d.column)} ` : ""}${say(d.stores)}</p>${d.safe ? `<p>${T.safe}${say(d.safe)}</p>` : ""}</div><span></span></li>`).join("")}</ul>` : ""}
+ ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</small></p><ol class="rows">${cs.map((c, k) => chapter(c, k, cs, k === o)).join("")}</ol>` : ""}
+-<div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div><ul class="rows">${files.map(f => fileItem(f, told(f))).join("")}</ul>`;
++<div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div>${fileRows(files, told)}`;
+ }
+ function secReview() {
+-  const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (of(r, "kept") ? ` · ${T.keptN(of(r, "kept"))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
++  const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, later = r => r.findings.filter(f => f.state === "kept" && !onPage(f)).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (later(r) ? ` · ${T.keptN(later(r))}` : "") + (of(r, "kept") - later(r) ? ` · ${T.docNoteN(of(r, "kept") - later(r))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
+   // What the stub of a finding shows, and the sentence that says why it is neither open nor kept.
+-  const sign = f => ({ fixed: ["✓", T.fixed], again: ["→", T.againL(esc(f.next))], old: ["–", onPage(f) ? T.oldPage : T.oldSame], kept: ["→", T.followL] }[f.state] || ["!", f.level === "blocking" ? T.blocking : T.openL]);
++  const sign = f => ({ fixed: ["✓", T.fixed], again: ["→", T.againL(esc(f.next))], old: ["–", onPage(f) ? T.oldPage : T.oldSame], kept: onPage(f) ? ["–", T.docNoteL] : ["→", T.heldL] }[f.state] || ["!", f.level === "blocking" ? T.blocking : T.openL]);
+   const why = f => f.state === "again" ? T.againS(esc(f.next)) : f.state === "old" ? onPage(f) ? T.oldPageS : T.oldSameS : "";
+-  const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}</div></li>`;
++  const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}${f.state === "kept" ? fixNow(f) : ""}</div></li>`;
+   const round = r => r.findings.length ? `<ul class="rows">${r.findings.map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
+   return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
+-${arr(D.risks).length ? `<p class="h">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(Object.hasOwn(T.areas, r.area) ? T.areas[r.area] : r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
++${arr(D.risks).length ? `<p class="h" id="risks">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(Object.hasOwn(T.areas, r.area) ? T.areas[r.area] : r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
+ ${arr(D.followups).length ? `<p class="h">${T.followupsH}</p><ul class="rows"><li>${stub(arr(D.followups).length, T.followL)}<div class="in"><ul class="pl">${arr(D.followups).map(u => `<li>${say(u)}</li>`).join("")}</ul></div><span></span></li></ul>` : ""}`;
+ }
++// What the developer has not read or looked at yet, on the approval's ticket, each a link to its section: the sheet stays open while they go there.
++// It asks for nothing: the approval goes as it is.
++function skipped() {
++  try {
++    const cs = chapters(), read = cs.filter((_, k) => READ.has(k)).length, n = firstCount(), says = [];
++    if (cs.length && read < cs.length) says.push(`<a href="#s4">${T.readSoFar(read, cs.length)}</a>`);
++    if (n) says.push(`<a href="#s1">${T.firstHolds(n)}</a>`);
++    return says.length ? '<p class="skipped">' + says.join(" ") + '</p>' : '';
++  } catch (e) { console.error(e); return ''; } // an entry the page cannot read costs this line, never the approval
++}
+ function citation(ref) {
+   const m = /^(.+):(\d+)$/.exec(String(ref)), file = m ? fileIndex(m[1]) : -1, flow = m ? arr(D.flow).findIndex(f => f?.file === m[1] && includesLine(f, Number(m[2]))) : -1;
+   return file >= 0 || flow >= 0 ? `<a class="mono" href="#${file >= 0 ? "4:" + file : "3:" + flow}:${m[2]}">${esc(base(m[1]))}:${m[2]}</a>` : `<span class="mono dim" title="${esc(ref)}">${esc(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
+@@ -908,12 +1028,14 @@ const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9
+ // One entry the page cannot read costs its section, not the page.
+ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.error(e); return `<div class="warn">${T.badPart(T.steps[k])}</div>`; } }
+ // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
++// A fold that holds what the page is showing (data-hold) is open whatever it was.
+ function folds(box) { const n = {}; return [...box.querySelectorAll("details")].map(d => { const own = d.closest(".ch, .fi"), t = [d.closest(".sec")?.id, own?.id || own?.dataset.file, d.querySelector("summary")?.textContent].join("|"); return [t + "#" + (n[t] = (n[t] || 0) + 1), d]; }); }
+-function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = html; for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k); }
++function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = html; for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k) || d.dataset.hold != null; }
+ const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
+ function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
+   const el = document.getElementById("b" + n); if (!el) return;
+   draw(el, section(n - 1));
++  if (n === 4) reveal = null;
+   peek();
+ }
+ 
+@@ -950,6 +1072,7 @@ function shut(sent) {
+   if (byeT) clearTimeout(byeT);
+   byeT = 0;
+   if (shutT) clearTimeout(shutT);
++  if (dock) dock.inert = false; // the bar takes keys again before the sheet goes, so that the focus can go back to the button that opened it
+   if (lessMotion()) return composer.close();
+   const plane = sent && composer.querySelector(".plane");
+   if (plane) plane.classList.add("fly");
+@@ -1003,8 +1126,7 @@ async function request(action, target = {}, text = "") {
+ function updateDock() {
+   if (!dock) return;
+   dock.hidden = !inbox;
+-  if (inbox) document.getElementById("slot")?.append(dock);
+-  if (!inbox) return;
++  if (!inbox) return foot();
+   const t = T.actions;
+   const btn = a => '<button data-review="'+a+'">'+t[a]+'</button>';
+   const enabled = ["very-low","low","medium"].includes(inbox.level);
+@@ -1021,14 +1143,35 @@ function updateDock() {
+   // Between the approval of the round and the merge there is nothing to press: the page says so, and that the button comes back.
+   const between = !!i && i.walkthrough === id && i.walkApproved === id && ["walk","active","review","pr"].includes(i.status) && onBase(i) && inbox.level !== "high" && !inbox.ready;
+   const last = arr(D.qa).filter(q => q.feedbackId).at(-1);
+-  dock.innerHTML =     '<div class="commands">'+(enabled ? btn("ask")+btn("change") : "")+
+-    (inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "")+'</div><div role="status">'+(late ? esc(t.late) : merging ? esc(t.mergeSent) : stop ? esc(stop) : i && i.hold ? esc(t.held + i.hold) : inbox.approved ? esc(t.approved) : between ? esc(t.between) : canMerge && i.walkApproved && i.walkApproved !== id ? esc(t.mergeChanged) : "")+'</div>'+
+-    inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+
+-    (last ? '<p><a href="#s6">'+t.answer+' ↗</a> '+esc(last.a)+'</p>' : "");
++  const open = !!dock.querySelector(".mail")?.open; // the list of what waits stays open when the bar is drawn again
++  const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : "";
++  const buttons = (enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
++  dock.hidden = !(buttons || says || inbox.mail.length || last); // a bar with nothing to press and nothing to say is not drawn: the count of the reading alone is no reason for it
++  dock.innerHTML = '<div class="strip"><div role="status">'+esc(says)+'</div><div class="meter">'+meter()+
++    (inbox.mail.length ? '<details class="mail"><summary>'+t.wait+' '+inbox.mail.length+'</summary><div>'+inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+'</div></details>' : "")+
++    (last ? '<a href="#s6" title="'+esc(last.a)+'">'+t.answer+' ↗</a>' : "")+'</div><div class="commands">'+buttons+'</div></div>';
++  if (open && dock.querySelector(".mail")) dock.querySelector(".mail").open = true;
++  foot();
++}
++// What the bar says of the reading: the chapters read and what section 1 holds to check, each a link to its section.
++// An entry the page cannot read costs these two, never a button.
++function meter() {
++  try {
++    const cs = chapters(), read = cs.filter((_, k) => READ.has(k)).length, n = firstCount();
++    return (cs.length ? `<a class="rd" href="#s4">${T.dockRead(read, cs.length)}</a>` : "") + (n ? `<a class="rd" href="#s1">${T.dockFirst(n)}</a>` : "");
++  } catch (e) { console.error(e); return ""; }
+ }
++// The page ends above the bar, or above the sheet while it is open, so that neither covers its last lines.
++// The open sheet lies over the bar, which takes no key and no click until the sheet leaves.
++const foot = () => { dock.inert = !!composer.open && !shutT; document.documentElement.style.setProperty?.("--dock", Math.max(dock.hidden ? 0 : dock.offsetHeight || 0, composer.open ? composer.offsetHeight || 0 : 0) + "px"); };
++if (composer) composer.onclose = foot;
++if (dock && composer && typeof ResizeObserver === "function") for (const e of [dock, composer]) new ResizeObserver(foot).observe(e);
++const kept = new Map(); // the words of each form that was closed before it was sent, and the section chosen for them, by what the form is about
+ async function act(b, a, target) {
+     if (!inbox && a !== "copy") return;
+-    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, ...to } = target, label = to.label;
++    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, draft, near, ...to } = target, label = to.label, key = JSON.stringify(target); // draft: the words the form opens with; near: the form may be about the section in view; key: what the form is about, a note's own words included, since two notes may stand on one line
++    let aim = about; // the place that is sent before the words: a note's, or the section the developer chose
++    const room = () => 2000 - (aim ? String(aim).length + 1 : 0); // what the sync takes, less that place
+     if (a === "open" || a === "copy") {
+       b.disabled = true;
+       try {
+@@ -1038,24 +1181,51 @@ async function act(b, a, target) {
+       finally { b.disabled = false; }
+       return;
+     }
++    if (sending) return; // one answer at a time: the answer of the form before would close this one
+     // The approval is for the merge this dialog shows on this round, whatever state.js holds by the time it is sent.
+     const i = me() || {}, shown = { kind: "merge", ref: i.id, head: i.head, shownHash: shownHash({ ...i, walkthrough: id }) };
+     const head = D.head, diff = me()?.reviewedDiff, level = inbox.level, plain = a === "proceed" || a === "merge";
++    // The section the kept words were written about stays chosen, also when another is in view by now.
++    const was = !plain && kept.get(key), cur = !plain && near && !about ? inView() : -1, pressed = on => ' aria-pressed="'+on+'"';
++    let chosen = near && !about && was && was.aim || "";
++    // The form offers that section, and beside it the one in view where that is another.
++    const secs = [...new Set([chosen ? Number(chosen) : -1, cur])].filter(s => s >= 0), sect = s => T.secAbout(Number(s) + 1, T.steps[s]);
++    const after = k => T.after[k] + (k === "ask" && inbox?.ready ? " " + T.afterHold : ""); // a question holds the approval back only where one is offered
++    if (chosen) aim = sect(chosen);
++    // The approval's ticket shows the sentences the approval carries, split where they end: the first says what is approved, the others what follows.
++    const says = (a === "merge" ? t.confirmMerge : t.confirm).split(/(?<=\.)\s+/), sum = k => arr(D.files).reduce((s, f) => s + (Number(f[k]) || 0), 0), fact = (k, v) => '<dt>'+k+'</dt><dd>'+v+'</dd>';
+     if (byeT) clearTimeout(byeT);
+     byeT = 0;
+     if (shutT) clearTimeout(shutT);
+     shutT = 0; composer.classList?.remove("out");
+-    composer.close(); composer.innerHTML = '<form><b>'+t[a]+'</b><p>'+esc(plain ? id+" · "+(a === "merge" ? "#"+me()?.pr : head) : label)+'</p>'+
+-      (plain ? '<p>'+(a === "merge" ? t.confirmMerge : t.confirm)+'</p>'+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : '') : '<textarea aria-label="'+t[a]+'" maxlength="2000" required rows="4"></textarea>')+
+-      '<div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
+-    composer.className = plain ? "plain" : "look-a";
++    composer.close(); composer.innerHTML = plain ?
++      '<form class="tk"><div class="tks"><b>'+esc(D.item)+'</b><dl>'+fact(T.roundL, esc(D.round))+(a === "merge" ? fact("PR", "#"+esc(me()?.pr)) : "")+fact(T.commitT, esc(head))+fact(T.figs[1], "+"+sum("added")+(sum("removed") ? " −"+sum("removed") : ""))+'</dl></div>'+
++      '<div class="tkb"><strong>'+says[0]+'</strong>'+(says.length > 2 ? '<ol>'+says.slice(1).map(s => '<li>'+s+'</li>').join("")+'</ol>' : says[1] ? '<p>'+says[1]+'</p>' : "")+(a === "proceed" ? skipped() : "")+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : "")+
++      '<div role="alert"></div>'+sendBar(t, plain, a)+'</div></form>' :
++      // A question and a request are two tabs over one field. A form opened from the bar is about the whole pull request or the section in view; one opened from a line or a note names its place.
++      '<form novalidate><div class="kinds" role="group" aria-label="'+T.kindsL+'">'+["ask", "change"].map(k => '<button type="button" data-kind="'+k+'"'+pressed(k === a)+'>'+t[k]+'</button>').join("")+'</div><p class="after">'+after(a)+'</p>'+
++      '<div class="aim"><span>'+T.aimL+'</span>'+(secs.length ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button>'+secs.map(s => '<button type="button" data-aim="'+s+'"'+pressed(String(s) === chosen)+'>'+(s === cur ? T.aimHere(T.toc[s]) : T.toc[s])+'</button>').join("") : '<b>'+esc(label)+'</b>')+'</div>'+
++      '<textarea aria-label="'+t[a]+'" aria-describedby="room" placeholder="'+T.ph[a]+'" maxlength="'+room()+'" required rows="3"></textarea><div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
++    composer.className = plain ? "plain" : "write";
++    composer.setAttribute?.("aria-label", t[a]);
+     composer.querySelector("[data-x]").onclick = () => shut();
++    const field = composer.querySelector("textarea"), alert = composer.querySelector("[role=alert]"), keep = () => { if (field.value) kept.set(key, { words: field.value, aim: chosen }); else kept.delete(key); };
++    const count = () => { const c = composer.querySelector(".count"), over = field.value.length > room(); if (c) { c.textContent = T.count(field.value.length, room()); c.className = "count" + (over ? " over" : ""); } if (!over && alert.textContent === T.over) alert.textContent = ""; };
++    // The tab says what is sent, and the choice beside it what it is about: neither touches the words.
++    composer.onclick = e => {
++      const d = e.target.closest?.("button")?.dataset, each = (q, on) => composer.querySelectorAll(q).forEach(x => x.setAttribute("aria-pressed", String(on(x.dataset))));
++      if (plain || !d || d.kind == null && d.aim == null) return;
++      if (d.kind != null) { a = d.kind === "change" ? "change" : "ask"; each("[data-kind]", x => x.kind === a); composer.querySelector(".after").textContent = after(a); composer.setAttribute?.("aria-label", t[a]); field.setAttribute("aria-label", t[a]); field.setAttribute("placeholder", T.ph[a]); }
++      else { chosen = d.aim; aim = chosen === "" ? undefined : sect(chosen); each("[data-aim]", x => x.aim === chosen); field.setAttribute("maxlength", room()); keep(); count(); }
++      field.focus();
++    };
+     // The form this answer was sent from. Escape closes it while the answer is on its way, and another may open in its place: the count is for a reader who still looks at this one.
+     const form = composer.querySelector("form"), here = () => composer.open && composer.querySelector("form") === form;
+     form.onsubmit = async e => {
+       e.preventDefault();
+       const text = plain ? t.confirm : composer.querySelector("textarea").value.trim();
+       if (sending || shutT) return;
++      if (!plain && text.length > room()) { count(); alert.textContent = T.over; shake(); return; } // the place chosen after the words were written took their room: nothing goes out cut short
+       if (!text) {
+         composer.querySelector("textarea").value = "";
+         composer.querySelector("textarea").reportValidity();
+@@ -1077,26 +1247,36 @@ async function act(b, a, target) {
+           updateDock();
+           return;
+         }
+-        await request(a, a === "proceed" ? {} : to, !plain && about ? about + "\n" + text : text);
++        await request(a, a === "proceed" ? {} : to, !plain && aim ? aim + "\n" + text : text);
+         if (plain) { if (here()) bye(T.approved); refreshMail(); return; }
+-        shut(true);
++        kept.delete(key);
++        if (here()) shut(true);
++        sending = false; // the answer is in: the next form does not wait for the list of what waits
+         await refreshMail();
+-      } catch (e) { composer.querySelector('[role=alert]').textContent = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed; shake(); }
++      } catch (e) {
++        const why = e.message === "approved" ? t.approved : ["changed", "gone"].includes(e.message) ? t.moved : t.failed, bar = dock.querySelector("[role=status]");
++        composer.querySelector('[role=alert]').textContent = why; shake();
++        if (!here() && bar) bar.textContent = why; // the form was closed while its answer was on its way: the bar says what its own line can no longer show
++      }
+       finally { sending = false; }
+     };
+-    composer.showModal();
+-    composer.querySelector("textarea")?.focus();
++    composer.show();
++    // The words written for a place come back with its form, until they are sent.
++    if (field) { field.value = was ? was.words : draft ? String(draft).slice(0, room()) : ""; field.oninput = () => { keep(); count(); }; count(); }
++    (field || composer.querySelector("[data-x]")).focus();
++    foot();
+ }
+ const PLANE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg>', KEY = /Mac|iP/.test(navigator.platform || "") ? "⌘ ↵" : "Ctrl ↵";
++// One row under either form: how much of the sync's room the words take, the way out, and the one button that sends, which says what it does.
+ function sendBar(t, plain, a) {
+-  const x = '<button type="button" data-x class="x" aria-label="' + t.cancel + '">' + t.cancel + '</button>', kbd = "<kbd>" + KEY + "</kbd>";
+-  if (plain) return '<div class="commands">' + x + '<button class="go">' + t[a] + kbd + '</button></div>';
+-  return '<button class="plane" aria-label="' + t.send + '" title="' + t.send + '">' + PLANE + '</button><div class="foot">' + kbd + " " + T.keySend + x + '</div>';
++  const x = '<button type="button" data-x class="x" aria-label="' + t.cancel + '">' + t.cancel + '<kbd>Esc</kbd></button>', kbd = "<kbd>" + KEY + "</kbd>";
++  return '<div class="commands">' + (plain ? x + '<button class="go">' + t[a] : '<span class="count" id="room"></span>' + x + '<button class="go plane">' + PLANE + t.send) + kbd + '</button></div>';
+ }
+ document.addEventListener("keydown", e => {
+   if (!composer?.open) return;
+   if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); shut(); return; }
+   if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return; // the Enter that ends a Korean composition sends nothing
++  if (!composer.contains(document.activeElement)) return; // the sheet is not modal: the keys send only from inside it, not while the page behind it is read
+   e.preventDefault(); composer.querySelector("form")?.requestSubmit();
+ });
+ async function refreshMail() {
+@@ -1138,11 +1318,18 @@ ${facts(i, rounds)}
+ <div class="act">${banner()}<div id="slot"></div></div></div></header>
+ <div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}<i class="ind"></i></nav>${prChip(i, true)}</div></div>
+ ${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}`);
++  reveal = null;
+   updateDock(); peek(); boot();
+ }
++// The section the reader is in: the last one whose head passed under the bar at the top, and the last of all at the foot of the page.
++// Where the sections cannot be measured it is none (-1), and a form is then about the whole pull request.
++function inView() {
++  try { const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top); return scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1); }
++  catch { return -1; }
++}
+ function peek() { const t = app.querySelector?.(".ticket"), m = document.getElementById("mini"); if (t && m) m.classList.toggle("on", t.getBoundingClientRect().bottom < 0);
+   if (!m) return;
+-  const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top), at = scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1);
++  const at = inView();
+   m.querySelectorAll(".toc a").forEach((a, k) => k === at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+   // The line under it: a bar drawn anew is put in place at once, and slides from then on.
+   const ind = m.querySelector?.(".ind"), a = ind && m.querySelectorAll(".toc a")[at];
+@@ -1163,7 +1350,7 @@ let navigate = true;
+ function showCode(path, from, to, pickLine) {
+   lit = { path, from, to };
+   const c = chapterOf(path, from);
+-  if (c >= 0) cur = c; else openFiles.add(path);
++  if (c >= 0) cur = c; else { openFiles.add(path); reveal = path; }
+   pick = pickLine ? { key: path, line: pickLine } : null;
+ }
+ function toCode(path) {
+@@ -1177,26 +1364,29 @@ function toCode(path) {
+ // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
+ const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
+ function navigateToStep() {
+-  const s = /^#s([1-6])$/.exec(location.hash), m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]), sec = s ? Number(s[1]) : STEP[n] || 0;
++  const s = /^#s([1-6])$/.exec(location.hash), m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]), guards = location.hash === "#risks", sec = s ? Number(s[1]) : guards ? 5 : STEP[n] || 0; // #risks: the guards of section 5, from the areas of section 1
+   navigate = !D;
+   let path = "";
+   if (m?.[2] && n === 3 && arr(D?.flow)[k]) { const f = D.flow[k]; at = { k }; path = f.file; showCode(path, line || f.line, line || f.line, line); }
+-  if (m?.[2] && n === 4 && arr(D?.files)[k]) { path = D.files[k].path; if (line) showCode(path, line, line, line); else openFiles.add(path); }
++  if (m?.[2] && n === 4 && arr(D?.files)[k]) { path = D.files[k].path; if (line) showCode(path, line, line, line); else { openFiles.add(path); reveal = path; } }
+   render();
+   if (!app.querySelector || !sec) return;
+   if (path && line) return toCode(path);
+-  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
++  (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
+ }
++// The page behind the sheet is being used again, with a click, the wheel or a finger: the count after an approval stops, and the tab stays.
++const used = e => { if (byeT && !composer.contains(e.target)) shut(); };
+ function clicked(e) {
++  used(e);
+   if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
+   const b = e.target.closest?.("button"); if (!b || !D) return;
+   const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
+-  if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole });
++  if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole, near: true }); // a button of the bar names no place
+   if (d.read != null) { // read: this chapter closes and the next unread one opens
+     const k = Number(d.read), n = chapters().length;
+     if (READ.has(k)) { READ.delete(k); cur = k; } else { READ.add(k); const next = [...Array(n).keys()].find(j => j > k && !READ.has(j)) ?? [...Array(n).keys()].find(j => !READ.has(j)); cur = next ?? -1; }
+     const read = READ.has(k);
+-    foldCh(() => { keep(); lit = null; repaint(4);
++    foldCh(() => { keep(); lit = null; repaint(4); updateDock();
+       const to = document.getElementById("ch" + (cur >= 0 ? cur : k)); if (cur >= 0) growCh(to); if (read) stampCh(document.getElementById("ch" + k));
+       to?.scrollIntoView({ block: "start" }); to?.querySelector("button")?.focus({ preventScroll: true }); });
+   }
+@@ -1208,7 +1398,7 @@ function clicked(e) {
+     showCode(f.file, from, from + n - 1); repaint(3); repaint(4); toCode(f.file);
+   }
+   else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
+-  else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) openFiles.add(D.files[0].path); repaint(4); focus("[data-split]"); }
++  else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) { openFiles.add(D.files[0].path); reveal = D.files[0].path; } repaint(4); focus("[data-split]"); }
+   else if (d.line) { const line = Number(d.line); pick = pick && pick.key === d.path && pick.line === line ? null : { key: d.path, line }; const box = b.closest(".ch, .fi"); repaint(4); (box?.id ? document.getElementById(box.id) : [...app.querySelectorAll(".fi")].find(x => x.dataset.file === box?.dataset.file))?.querySelector(`[data-line="${line}"]`)?.focus({ preventScroll: true }); }
+ }
+ // The hub adds to `review` and `qa` after walkcheck ran: an entry that is no record is left out.
+@@ -1252,6 +1442,7 @@ window.addEventListener("scroll", peek, { passive: true });
+ for (const k of ["mouseover", "focusin", "focusout"]) document.addEventListener(k, hint);
+ window.addEventListener("scroll", hint, { passive: true });
+ document.addEventListener("click", clicked);
++for (const k of ["wheel", "touchmove"]) document.addEventListener(k, used, { passive: true });
+ tick();
+ setInterval(tick, POLL_MS);
+ </script>

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Check each changed channel separately. A run before the merge is asked of a release, a promotion and a change to what
-// is always risky; any other change runs at the next release of its channel, with or without a part that says so.
+// is always risky; any other change runs at the next release of its channel, with or without a part that says so. A new
+// experiment of the preview that is only seen may wait too, but only with a part that says so.
 // Two parts may be left out. The Canary part, when every Canary file the pull request changes is the root file it also
 // changes, byte for byte: the Stable part stands for it. A release's run, when its part names every pull request merged
 // since the last release of its channel as one that ran before its merge ("Each ran: #12, #15").
@@ -24,8 +25,13 @@ const watched = (channel) => icase(channel.paths);
 const RISKY = ["hooks",
   ...["allow", "approval", "archive", "codereview", "compacted", "findhub", "mergecheck", "nested", "statecheck", "trimlog"].map((name) => `skills/hub/scripts/${name}.cjs`),
   ...["allow-list", "approvals", "cleanup", "code-review", "handover", "merging", "upgrade"].map((name) => `skills/hub/references/${name}.md`)];
-// The preview's experiments and version: it changes in a promotion and in a Canary release.
+// The preview's experiments and version: it changes in a promotion, in a Canary release and with a new experiment.
 const PROFILE = "tools/canary/profile.json";
+// All that a new experiment may change of the preview when its run waits for the release: the dashboard, a document's page,
+// and of the dashboard's reference the one section that says what is seen, which also holds a few of the hub's steps. Its
+// other sections are the hub's steps for an answer, a permission prompt and a queued merge.
+const GUIDE = "canary/skills/hub/references/dashboard.md", SHOWS = "## What the page shows, and from which field\n";
+const SEEN = ["canary/skills/hub/templates/dashboard.html", "canary/skills/hub/templates/doc.html", GUIDE];
 const inWatched = (channel, file) => channel.paths.some((path) => {
   const lower = file.toLowerCase();
   return lower === path || lower.startsWith(path + "/");
@@ -49,24 +55,49 @@ const sameWatched = (a, b, channel) => {
   catch (e) { if (e.status === 1) return false; throw e; }
 };
 
-// Replays the named commit's change since it left the base branch onto the pull request's own fork point, with the
-// merge git's own rebase uses, and says why that does not give the head's files under the watched folders, or ""
-// when it does. A clean rebase or a merge of the base branch gives them; any change made after the run (a line moved,
-// a space, a mode, a file renamed) does not. The run's commits are replayed as one change, so a rare rebase that git
-// takes commit by commit (a file the run renamed and then added again) fails here and needs a new run.
-function replays(base, ran, head, channel = STABLE) {
-  const fromRan = forkPoint(base, ran);
-  if (!fromRan) return "it shares no history with the base branch.";
-  const fromHead = forkPoint(base, head);
+// The tree the change from..to gives when it is laid onto the commit "onto", with the merge git's own rebase uses, or ""
+// when it conflicts there in a file of the channel.
+function laid(from, to, onto, channel) {
   let out;
-  try { out = git(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", `--merge-base=${fromRan}`, fromHead, ran]); }
+  try { out = git(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", `--merge-base=${from}`, onto, to]); }
   catch (e) {
     if (e.status !== 1 || !e.stdout) throw new Error(`git merge-tree failed; this check needs git 2.40 or newer. ${String(e.stderr || e.message).trim()}`);
     out = e.stdout;
   }
   const [tree, ...conflicted] = out.split("\0").filter(Boolean);
-  if (conflicted.some((file) => inWatched(channel, file))) return "its changes in this channel do not apply to this pull request's base without a conflict.";
-  return sameWatched(tree, head, channel) ? "" : "its changes in this channel differ from this pull request's.";
+  return conflicted.some((file) => inWatched(channel, file)) ? "" : tree;
+}
+
+// Replays the named commit's change since it left the base branch onto the pull request's own fork point. "why" says why
+// that does not give the head's files under the watched folders, or is "" when it does. A clean rebase or a merge of the
+// base branch gives them; any change made after the run (a line moved, a space, a mode, a file renamed) does not. The
+// run's commits are replayed as one change, so a rare rebase that git takes commit by commit (a file the run renamed and
+// then added again) fails here and needs a new run.
+//
+// A run of a stacked pull request holds its parent's commits too. Once the parent merged as one squash commit, git may
+// find a conflict between those commits and that one, though they say the same. So where the replay conflicts, it is done
+// again without them: "without" names the last commit taken off. A commit is taken off only when all the run held up to
+// it is on the head's fork point already, that is, when laying it there changes nothing. Several commits can be such an
+// end (a chain of parents, or an own commit that takes a parent's line back): each that replays has to give the head's
+// files, or a commit dropped after the run would pass.
+function replays(base, ran, head, channel = STABLE) {
+  const fromRan = forkPoint(base, ran);
+  if (!fromRan) return { why: "it shares no history with the base branch." };
+  const fromHead = forkPoint(base, head);
+  const differs = { why: "its changes in this channel differ from this pull request's." };
+  const whole = laid(fromRan, ran, fromHead, channel);
+  if (whole) return sameWatched(whole, head, channel) ? { why: "" } : differs;
+  let without = "";
+  for (const end of git(["rev-list", "--first-parent", `${base}..${ran}`]).split("\n").filter(Boolean).slice(1)) {
+    const from = forkPoint(base, end);
+    const parent = from && laid(from, end, fromHead, channel);
+    if (!parent || !sameWatched(parent, fromHead, channel)) continue;
+    const own = laid(end, ran, fromHead, channel);
+    if (!own) continue;
+    if (!sameWatched(own, head, channel)) return differs;
+    without = without || end;
+  }
+  return without ? { why: "", without } : { why: "its changes in this channel do not apply to this pull request's base without a conflict." };
 }
 
 // The lines a reader sees, each marked when it sits in a fenced code block. A comment is taken out as GitHub hides it:
@@ -123,10 +154,12 @@ function bodyOf(env) {
 const RAN = /^\s*Ran on:\s*`?([0-9a-f]+)`?\s*$/i;
 const LATER = /^Run at release:(.*)$/;
 const EACH = /^Each ran:(.*)$/;
-const TEMPLATE_REASON = "what the release's run has to reach";
+// The words the pull request template leaves on the line, for any change and for a new experiment.
+const TEMPLATE_REASONS = ["what the release's run has to reach", "why none of the five points applies, and what the release's run has to look at"];
 // The reason on a "Run at release:" line, or "" when it holds no word of its own that a reader sees.
 const reasonOf = (text) => {
-  const own = text.replace(/<[^>]*>|&#?\w+;|\p{Default_Ignorable_Code_Point}/gu, "").replace(/\u2019/g, "'").toLowerCase().replace(TEMPLATE_REASON, "");
+  const said = text.replace(/<[^>]*>|&#?\w+;|\p{Default_Ignorable_Code_Point}/gu, "").replace(/\u2019/g, "'").toLowerCase();
+  const own = TEMPLATE_REASONS.reduce((left, words) => left.replace(words, ""), said);
   return /[\p{L}\p{N}]/u.test(own) ? text.trim() : "";
 };
 const how = (section) => `Under "## Verification", add a "${section}" part: a line Ran on: <full 40-character hash> naming the commit of ` +
@@ -134,7 +167,7 @@ const how = (section) => `Under "## Verification", add a "${section}" part: a li
   "See \"Trying a change in a real hub\" in tests/AGENTS.md. Without access to the sandbox repo, say so in that part: " +
   "a maintainer runs the hub and fills it in. A release whose every pull request since the last release of its channel ran before its merge names them " +
   "instead, on one line at the start of a line, outside a comment and a code block: \"Each ran: #<number>, #<number>\". " +
-  "A change that needs no run before the merge needs no part; in a part, the line \"Run at release: <reason>\" says what the release's run has to reach.";
+  "A change that needs no run before the merge needs no part, unless it adds a Canary experiment; in a part, the line \"Run at release: <reason>\" says what the release's run has to reach.";
 
 // True when every Canary file the pull request changes is, at its head, the root file of the same path, which the pull
 // request changes too: then the run of the Stable part ran these bytes. The preview's manifest, its VERSION and a file an
@@ -192,10 +225,37 @@ function main(env, say) {
   return result;
 }
 
+// The names this pull request adds to the profile, when adding them is all it does there: the version, any other key and
+// the names it held stay, in their order. Else none, also when a side cannot be read, names one twice or holds a name the
+// packager refuses.
+function added(from, head) {
+  const read = (commit) => { try { return JSON.parse(git(["show", `${commit}:${PROFILE}`])); } catch { return null; } };
+  const sides = [read(from), read(head)];
+  if (!sides.every((p) => p && Array.isArray(p.features) && p.features.every((name) => typeof name === "string" && /^[a-z][a-z0-9-]*$/.test(name)) && new Set(p.features).size === p.features.length)) return [];
+  const [was, is] = sides;
+  const kept = { ...is, features: is.features.filter((name) => was.features.includes(name)) };
+  return JSON.stringify(kept) === JSON.stringify(was) ? is.features.filter((name) => !was.features.includes(name)) : [];
+}
+
+// The new experiments of a pull request that does nothing but add them and changes only what is seen of the preview, or
+// none. A change to Stable beside them may be a promotion taken back, so it keeps the run.
+function onlySeen(from, head) {
+  if (changedFiles(from, head, icase([PROFILE])).join() !== PROFILE || changedFiles(from, head, watched(STABLE)).length) return [];
+  const files = changedFiles(from, head, watched(CANARY));
+  // The reference with that section left at its heading. One that a side lacks is that side's own hash: the two differ.
+  const steps = (commit) => {
+    try { return git(["show", `${commit}:${GUIDE}`]).split(/^(?=##? )/m).map((text) => (text.startsWith(SHOWS) ? SHOWS : text)).join(""); }
+    catch { return commit; }
+  };
+  if (files.includes(GUIDE) && steps(from) !== steps(head)) return [];
+  return files.every((file) => SEEN.includes(file)) ? added(from, head) : [];
+}
+
 // Why this pull request may not put its run in this channel off to the release, or "" when it may.
 function mustRun(channel, release, from, head) {
   if (release) return "a release always runs its own files";
-  if (changedFiles(from, head, icase([PROFILE])).length) return `a change to ${PROFILE} is a promotion or a release`;
+  if (changedFiles(from, head, icase([PROFILE])).length && !onlySeen(from, head).length)
+    return `a change to ${PROFILE} is a promotion or a release, unless all it does is add an experiment and the pull request changes nothing else of a runtime than ${SEEN.join(", ")}, and of the last only the section "${SHOWS.slice(3, -1)}"`;
   const risky = changedFiles(from, head, icase(RISKY.map((path) => channel.root + path)));
   return risky.length ? `it changes what is always risky (${risky.join(", ")})` : "";
 }
@@ -208,6 +268,9 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   if (!lines) {
     const why = mustRun(channel, release, from, HEAD_SHA);
     if (why) return fail(say, `${changed} It needs a run before the merge: ${why}. Its body has no "${section}" part. ${how(section)}`);
+    const seen = onlySeen(from, HEAD_SHA);
+    if (seen.length) return fail(say, `${changed} It adds an experiment that is only seen (${seen.join(", ")}). Its run may wait for the next release of this channel, but not in silence, and its body has no "${section}" part. ` +
+      `Under "## Verification", add that part with one line, Run at release: <reason>, that says why none of the five points in AGENTS.md, "Check", applies and what the release's run has to look at. Where one of them applies, or in doubt, run a real hub before the merge and name the run there with a line Ran on: <full 40-character hash>.`);
     say(`${changed} None of them is on the list of what always runs before the merge, and its body names no run: the run waits for the next release of this channel. Run it before the merge all the same when one of the five points in AGENTS.md, "Check", applies.`);
     return 0;
   }
@@ -233,7 +296,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     const why = mustRun(channel, release, from, HEAD_SHA);
     if (why) return fail(say, `${changed} It may not put its run off to the release: ${why}. Run a real hub on it before the merge, and name the run in that part with a line Ran on: <full 40-character hash> (tests/AGENTS.md, "Trying a change in a real hub").`);
     const reason = later.map(reasonOf).find(Boolean);
-    if (!reason) return fail(say, `${changed} The "Run at release:" line of its "${section}" part says nothing. Say on that line, without angle brackets, what the release's run has to reach, or take the line out.`);
+    if (!reason) return fail(say, `${changed} The "Run at release:" line of its "${section}" part says nothing. Say on that line, without angle brackets, what the release's run has to reach${onlySeen(from, HEAD_SHA).length ? "" : ", or take the line out"}.`);
     say(`${changed} Its "${section}" is put off to the next release: ${reason}`);
     return 0;
   }
@@ -247,14 +310,15 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     if (!fetched(sha)) { notes.push(`${sha}: not found. Push the commit the hub ran before you name it.`); continue; }
     // A release runs as it will merge: the named commit must hold the head's files under the watched folders, not
     // only the same version change on an older base.
-    let why;
+    let why, without;
     try {
-      why = release
-        ? (sameWatched(sha, HEAD_SHA, channel) ? "" : "a release names a run of the files its head holds in this channel, and these differ.")
-        : replays(BASE_SHA, sha, HEAD_SHA, channel);
+      ({ why, without } = release
+        ? { why: sameWatched(sha, HEAD_SHA, channel) ? "" : "a release names a run of the files its head holds in this channel, and these differ." }
+        : replays(BASE_SHA, sha, HEAD_SHA, channel));
     } catch (e) { notes.push(`${sha}: git could not compare it: ${e.message.split("\n")[0]}`); continue; }
     if (!why) {
-      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same changes there: passed.`);
+      const parents = without ? `, once its commits up to ${without} are taken off, which the base branch already holds` : "";
+      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same changes there${parents}: passed.`);
       return 0;
     }
     notes.push(`${sha}: ${why} A change made after the run needs a new run: run the hub again on the current head and name that commit.`);
