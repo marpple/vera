@@ -61,6 +61,7 @@ Every reviewer ([review.md](review.md), "Who") gets a model and effort too, chos
 
 - A subagent: pass them in your agent tool's model and effort fields. The tool's model choices are what this agent offers: order them as "What the agent offers" says. Without a model field it runs on its agent type's model, and without an effort field at the session's effort: a step on that axis becomes no step. Log that once.
 - An Orca worker: `--model` and `--effort` as for any worker ("Starting and recording").
+- A reviewer whose model reached a usage limit (its error names a rate limit, or a limit that was hit) gets, for that round, the nearest family that is not limited: one up when the agent offers it, else one down, at the same effort. This is no step: the next reviewer follows the rule above again. Log it with the reason, "Reviewed N1 round 2 one family down: the usual one is at its usage limit", and list it in the final report. With no family within one step, start none: write a `lookAgain` for the time the error gives for the reset, or 30 minutes on when it gives none, and say so at the next checkpoint.
 
 ## Starting and recording
 

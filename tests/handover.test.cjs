@@ -135,3 +135,20 @@ test("stage 1 is handed over like any new hub, and a later stage's session stays
   assert.match(s, /Notes for the plan H go by the stage's row too/);
   assert.match(s, /Start every later stage only in a new session the developer opens/);
 });
+
+// #537: a hub that stopped on a usage limit went on in a session Orca opened again. A worker it reopened never got its task, its
+// reviewers failed on the limited model, and the skill's folder was another account's. The rules are in one place, which the
+// paragraph about a new terminal leads to.
+test("after a usage limit the hub finds this skill's folder again, checks a send that reopened a worker, and starts a stopped reviewer again", () => {
+  const text = handover(), limit = section(text, "After a usage limit");
+  assert.match(text, /\n\*\*A new terminal\.\*\*[^\n]*\n\n[^\n]*what arrived while the session was closed waits there\. Then "After a usage limit" below\.\n/);
+  assert.match(limit, /The stop loses nothing/);
+  assert.match(limit, /Take the folder from this session: the hook's message names `SKILL\.md` in it, and so does the invocation of the skill\. Run no script of this skill by a path from before the stop\./);
+  assert.match(limit, /`delivery` `reopened` and the warning `turn_start_unobserved`[^\n]*Do not send again at once\. Write a `lookAgain` two minutes on/);
+  assert.match(limit, /A session at an empty prompt with no turn since the send, or an `escalation` with `stopReason: needs-input` for that dispatch: it never got it\. Send the same text once more/);
+  assert.match(limit, /It did not fail at the work\. A worker keeps its model and gets no replacement/);
+  assert.match(limit, /start its round again with the same `reviewRound`, on the model that \[worker-model\.md\]\(worker-model\.md\), "The reviewer", gives for a limited one/);
+  const model = read("references/worker-model.md");
+  assert.match(model, /\n- A reviewer whose model reached a usage limit[^\n]*the nearest family that is not limited: one up when the agent offers it, else one down, at the same effort\. This is no step/);
+  assert.match(model, /With no family within one step, start none: write a `lookAgain` for the time the error gives for the reset, or 30 minutes on when it gives none/);
+});
