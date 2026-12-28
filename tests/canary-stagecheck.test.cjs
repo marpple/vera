@@ -4,7 +4,8 @@
 // later stage starts from it. The case behind it: C11 moved from stage 2 to a new stage 6, and the Needs of stage 3 still
 // said "stage 2, C11".
 // Each test writes the smallest project file that shows one line of the script, in a folder of its own, with the hub
-// folders whose state it reads.
+// folders whose state it reads. The last tests read the preview's staging.md: each place where a hub changes or reads the
+// table names the script.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -448,4 +449,44 @@ test("the script is the preview's alone, and writes and runs nothing", () => {
   assert.match(src, /^const \{ topFields, skip \} = require\("\.\/statefile\.cjs"\);$/m);
   assert.match(src, /^const plan = require\("\.\/stageplan\.cjs"\);$/m);
   assert.match(fs.readFileSync(path.join(ROOT, "tools", "canary", "stage-review.patch"), "utf8"), /^\+\+\+ b\/skills\/hub\/scripts\/stagecheck\.cjs$/m);
+});
+
+// The text of the preview's staging.md under one `## ` heading, and under one `### ` heading of "Stage review".
+const staging = fs.readFileSync(path.join(HUB, "references", "staging.md"), "utf8");
+const section = title => staging.split(`\n## ${title}\n`)[1].split("\n## ")[0];
+const part = title => section("Stage review").split(`\n### ${title}\n`)[1].split("\n### ")[0];
+const RUN = "`node <this skill's folder>/scripts/stagecheck.cjs <project file>`";
+
+test("each place where a hub changes the table, starts from it or closes by it names the script", () => {
+  // The project file: what the script checks, and the two forms it reads in Needs.
+  assert.ok(section("The project file").split("\n").includes(`${RUN} checks the table's form and prints each stage's state: it reads a stage in Needs as \`stage <n>\`, a criterion as \`C<n>\`, and never a heading.`));
+  // Starting a stage: before the folder, and only a stage the next: part names.
+  const begin = section("Starting a stage").split("\n"), first = begin.indexOf(`Before you build a stage's folder, run ${RUN}, and start only a stage that its \`next:\` part names: on a \`problem:\`, fix the project file first, and never start from a refused one.`);
+  assert.ok(first > 0 && begin[first - 1] === "" && begin[first + 1] === "", "a paragraph of its own");
+  assert.ok(first < begin.findIndex(l => l.startsWith("1. ")), "before the steps that build the folder");
+  // Moving the items: after the project file and before the items leave state.js.
+  const move = part("Moving the items").split("\n"), then = move.indexOf(`   Then run ${RUN}: a \`problem:\` is a line the move left behind, so fix the project file, and never go on from a refused one.`);
+  assert.ok(then > 0 && move[then - 1] === "" && move[then + 1].startsWith("3. **Remove the items from `state.js`**"), "between step 2 and step 3");
+  assert.ok(move[then - 2].startsWith('   - "Carried forward", under this stage\'s subheading'), "behind the last line of step 2");
+  // Taking a move back: after its step for the project file and before the mark goes.
+  const back = part("Taking a move back").split("\n"), again = back.indexOf("   Then run `scripts/stagecheck.cjs <project file>` as step 2 of the move does, and fix each `problem:` before you remove the mark.");
+  assert.ok(again > 0 && back[again - 1].startsWith("3. **The project file:**") && back[again + 1] === "4. Remove the mark.");
+  // Closing a stage: the form of a verdict, and the check before closed: true.
+  const close = section("Closing a stage").split("\n");
+  assert.ok(close.includes("Write each verdict as a bullet of its own that starts with the criterion's id: `- C4: met`, `- C7: left out: <the developer's words>`, `- C9: moved to stage 4`."));
+  assert.ok(close.includes("A criterion that moved stands in the Criteria of the row it moved to and no longer in this row's, so the check asks for no bullet of it."));
+  assert.ok(close.includes(`${RUN.slice(0, -1)} --close <n>\` with this stage's number, and set \`closed: true\` only after its \`ok:\`, whose \`next:\` part names the stages that can start then: on a \`problem:\`, fix the project file and run it again.`.replace(/^/, "Then run ")));
+  assert.strictEqual(staging.split("stagecheck.cjs").length - 1, 5, "five places, each once");
+});
+
+test("the forms the text gives are the ones the script reads", t => {
+  // The bullets of "Closing a stage", as written there, and the Needs of "Moving the items": "stage 2, C11" becomes "stage 6".
+  const rows = [row(1), row(2, "stage 1", "C4, C7"), row(3, "stage 2", "C9")];
+  const { file, hub } = folder(t, project({ order: "1 → 2 → 3", rows, carried: ["### Stage 2", "", "- C4: met", "- C7: left out: <the developer's words>", "- C9: moved to stage 3"] }));
+  hub(dir(1), "closed");
+  hub(dir(2), "running");
+  assert.strictEqual(check(file, "--close", "2")[0], 0);
+  assert.match(part("Moving the items"), /"stage 2, C11" becomes "stage 6"/);
+  // What the script prints names the text a hub reads for the form.
+  assert.match(fs.readFileSync(SCRIPT, "utf8"), /references\/staging\.md, "The project file"/);
 });

@@ -83,11 +83,15 @@ A stage's number is its name and never changes: a new stage takes the highest nu
 
 So read the "next", the "previous" and the "last" stage from `Order:`, never from the numbers. The "latest closed" stage is the nearest closed one before this stage in `Order:`.
 
+`node <this skill's folder>/scripts/stagecheck.cjs <project file>` checks the table's form and prints each stage's state: it reads a stage in Needs as `stage <n>`, a criterion as `C<n>`, and never a heading.
+
 A stage's state is not written in the table, because a hub from an older version of this skill may close a stage without updating the file. Read it from the hub folder, except that a stage whose subheading in "Carried forward" says it was dropped is dropped, whatever its folder shows. Otherwise: no folder means not started; a folder whose `state.js` does not say `closed: true` means running; `closed: true` means closed. A folder with no `state.js` is a start that was cut short: the stage counts as not started, and it starts in that folder: its files say from where ([handover.md](handover.md), "A handover that was cut short"). When you read a project file with `Status: open` whose stages are all closed or dropped, set `Status: closed`.
 
 ## Starting a stage
 
 A stage can start when every stage it needs is closed and its hub folder does not exist yet or holds no `state.js`, and no other stage of the project is running (unless the developer asks to run both). Stage 1 starts in the session that cut the project, once the developer confirms the stages: that session prepares it and hands it over ([handover.md](handover.md)). If that session ends before stage 1's folder exists, stage 1 starts like a later stage. Start every later stage only in a new session the developer opens ([Closing a stage](#closing-a-stage)).
+
+Before you build a stage's folder, run `node <this skill's folder>/scripts/stagecheck.cjs <project file>`, and start only a stage that its `next:` part names: on a `problem:`, fix the project file first, and never start from a refused one.
 
 When the developer asks for a stage that cannot start, name what it waits for (the stages it needs that are not closed, or the stage of the project that is running), offer to resume a running one or start a startable one, and build no folder.
 
@@ -205,6 +209,8 @@ Only an item that has not started moves: it is `todo` and has no worker row, no 
    - Needs. Each row that names this stage because it comes right after it, or that names a criterion that moved, now names the new stage: "stage 2, C11" becomes "stage 6". A hub of an older version reads the order from Needs alone.
    - `Order:`. The new stage's number goes right behind this stage's. A file that has no such line gets it now, with every stage that is not dropped.
    - "Carried forward", under this stage's subheading: the numbers and the reason of the review, each Needs you rewrote, and for each moved item its title, the spec lines it implements, its open decisions, and the path of any handoff patch that names it.
+
+   Then run `node <this skill's folder>/scripts/stagecheck.cjs <project file>`: a `problem:` is a line the move left behind, so fix the project file, and never go on from a refused one.
 3. **Remove the items from `state.js`**, and run `node <this skill's folder>/scripts/statecheck.cjs <hub> --moved <id>[,<id>...]` with their ids. It passes only when each item had not started and stands in the row of another stage that is in `Order:` and has no folder. On a `problem:`, fix what it names; never leave the id out.
    With `moved: []` nothing leaves `state.js`, and this step is done.
 4. **The rest.** For a new stage, set `stages` in `state.js` and `<total>` in the first line of `spec.md` to the new total; this stage's own number stays in both. Write `summary` and `log` ("What you decided alone"), and remove `STAGE-REVIEW`.
@@ -222,6 +228,7 @@ Only an item that has not started moves: it is `todo` and has no worker row, no 
 1. **The mark:** `STAGE-REVIEW`, with `cut` the id of the new record and "taking CUT-<k> back" in its `text`.
 2. **`state.js`, in one edit:** the items back as `todo`, without the move's `ext`; their ids out of that record's `moved`; and the new record, with `verdict: "keep"`, no `by`, and as `limit` the number of PRs they name, or planned once the items are back.
 3. **The project file:** the ids out of the row. For a new stage, also its number out of `Order:`, each Needs and each criterion written back, and "Dropped: taken back" under its subheading in "Carried forward". Never delete its row: `stages` and `<total>` stay, since the row stays.
+   Then run `scripts/stagecheck.cjs <project file>` as step 2 of the move does, and fix each `problem:` before you remove the mark.
 4. Remove the mark.
 
 After a compaction, a mark with that `text` sends you through these steps again: write only what is missing.
@@ -249,6 +256,12 @@ That `base` is no raise: the one keep of your own is still yours after it.
 Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step 3), update the project file's "Carried forward", checking it against the amendments in `spec.md` and the answered decisions in `state.js`, `archive.js`, and `log.md`. It names every item of this stage that did not merge (parked, dropped), every criterion of its row that is not met, and the follow-ups the final report will list. With the final report (step 4), if every stage is now closed or dropped, set `Status: closed`; otherwise end the report with the stages that can start now (when none can, say what each remaining stage waits for) and: "open a new session and run this skill". Never start the next stage yourself, at any autonomy level: a new session starts with an empty context, and the developer must confirm the deploys the stage waits for before the items that need them start. Never open its session yourself either (no `start_session`, no Orca worker or terminal for it), also when the developer asks in this session: tell them to open one.
 
 A stage closes when every completion criterion of its row has a verdict, not when no item is left. A verdict is one of three: met · moved to stage <n>, whose row now lists it · left out in the developer's words. Write each under this stage's subheading in "Carried forward" before `closed: true`, and ask the developer about a criterion that has none.
+
+Write each verdict as a bullet of its own that starts with the criterion's id: `- C4: met`, `- C7: left out: <the developer's words>`, `- C9: moved to stage 4`.
+
+A criterion that moved stands in the Criteria of the row it moved to and no longer in this row's, so the check asks for no bullet of it.
+
+Then run `node <this skill's folder>/scripts/stagecheck.cjs <project file> --close <n>` with this stage's number, and set `closed: true` only after its `ok:`, whose `next:` part names the stages that can start then: on a `problem:`, fix the project file and run it again.
 
 When the developer drops a stage, first write "Dropped: <reason>" under its subheading in "Carried forward", then close its hub early as [cleanup.md](cleanup.md) says if it has one. A stage that needs a dropped stage cannot start until the developer changes the table. When they drop the project, set `Status: dropped`; a dropped project starts no stage.
 
