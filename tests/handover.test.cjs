@@ -100,6 +100,12 @@ test("a session that is not the hub any more changes nothing, and checks it befo
   assert.match(para[0], /after a compaction, before the steps of the paragraph above/);
   // A real hub that knew the rule still recorded an approval first, so the check is also a line of the command it runs.
   assert.match(read("SKILL.md"), /\*\*When the answer comes\*\*[^\n]*first line of the command[^\n]*`orca orchestration run-current --json \| grep -q '<runId>' \|\| \{ echo 'not the hub: change nothing'; exit 1; \}`/);
+  // #533: the check passes in a terminal the Run does not name, and only a session it shows as the hub binds the Run again.
+  assert.match(para[0], /When it prints it, your terminal may still be a new one: "A new terminal" there\.$/);
+  const fresh = handover().match(/\n\*\*A new terminal\.\*\*[^\n]*/);
+  assert.ok(fresh, "handover.md does not say what a new terminal needs");
+  assert.match(fresh[0], /So when the check shows you are the hub, run `orca orchestration run-show --id <runId> --full --json \| grep -q "\$ORCA_TERMINAL_HANDLE" \|\| orca orchestration run-use --id <runId>`/);
+  assert.match(fresh[0], /never run it in a session the check does not show as the hub/);
   // An open question holds the turn, so another session can take the hub before the answer comes.
   assert.match(para[0], /or as the answer to a question you had open, before you act on it/);
   assert.match(para[0], /"One hub session at a time"/);
@@ -125,7 +131,24 @@ test("a resume from another workspace moves the tree, and gives the old parent i
 
 test("stage 1 is handed over like any new hub, and a later stage's session stays the developer's to open", () => {
   const s = read("references/staging.md");
-  assert.match(s, /Stage 1 starts in the session that cut the project, once the developer confirms the table: that session prepares it and hands it over \(\[handover\.md\]\(handover\.md\)\)/);
+  assert.match(s, /Stage 1 starts in the session that cut the project, once the developer confirms the stages: that session prepares it and hands it over \(\[handover\.md\]\(handover\.md\)\)/);
   assert.match(s, /Notes for the plan H go by the stage's row too/);
   assert.match(s, /Start every later stage only in a new session the developer opens/);
+});
+
+// #537: a hub that stopped on a usage limit went on in a session Orca opened again. A worker it reopened never got its task, its
+// reviewers failed on the limited model, and the skill's folder was another account's. The rules are in one place, which the
+// paragraph about a new terminal leads to.
+test("after a usage limit the hub finds this skill's folder again, checks a send that reopened a worker, and starts a stopped reviewer again", () => {
+  const text = handover(), limit = section(text, "After a usage limit");
+  assert.match(text, /\n\*\*A new terminal\.\*\*[^\n]*\n\n[^\n]*what arrived while the session was closed waits there\. Then "After a usage limit" below\.\n/);
+  assert.match(limit, /The stop loses nothing/);
+  assert.match(limit, /Take the folder from this session: the hook's message names `SKILL\.md` in it, and so does the invocation of the skill\. Run no script of this skill by a path from before the stop\./);
+  assert.match(limit, /`delivery` `reopened` and the warning `turn_start_unobserved`[^\n]*Do not send again at once\. Write a `lookAgain` two minutes on/);
+  assert.match(limit, /A session at an empty prompt with no turn since the send, or an `escalation` with `stopReason: needs-input` for that dispatch: it never got it\. Send the same text once more/);
+  assert.match(limit, /It did not fail at the work\. A worker keeps its model and gets no replacement/);
+  assert.match(limit, /start its round again with the same `reviewRound`, on the model that \[worker-model\.md\]\(worker-model\.md\), "The reviewer", gives for a limited one/);
+  const model = read("references/worker-model.md");
+  assert.match(model, /\n- A reviewer whose model reached a usage limit[^\n]*the nearest family that is not limited: one up when the agent offers it, else one down, at the same effort\. This is no step/);
+  assert.match(model, /With no family within one step, start none: write a `lookAgain` for the time the error gives for the reset, or 30 minutes on when it gives none/);
 });

@@ -4,9 +4,10 @@
 // before each commit at very-low (references/code-review.md). The page is Plannotator's when it is installed; without it
 // the hub shows the change in the chat and this keeps the same record. It installs nothing.
 //   node <this skill's folder>/scripts/codereview.cjs tool
-//   node <this skill's folder>/scripts/codereview.cjs start <hub> <item> <worktree> [--title <text>] [--run <runId>]
+//   node <this skill's folder>/scripts/codereview.cjs start <hub> <item> <worktree> [--title <text>] [--run <runId>] [--chat]
 //   node <this skill's folder>/scripts/codereview.cjs read <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs approve <hub> <item>
+//   node <this skill's folder>/scripts/codereview.cjs void <hub> <item>
 //   node <this skill's folder>/scripts/codereview.cjs stop <hub> [<item>]
 //   node <this skill's folder>/scripts/codereview.cjs check <hub> <item> <worktree> origin/<base> [<head>]
 //   node <this skill's folder>/scripts/codereview.cjs accept <hub> <item> <worktree> origin/<base>
@@ -24,12 +25,15 @@
 //   "annotated: unit <n>"                    they want changes
 //   "pending: unit <n>, ..."                 no decision yet; an open page stays open
 //   "closed: unit <n>, ..."                  the page ended without a decision, which is not an approval
-//   "changed: unit <n>, ..."                 the worktree changed after it was shown: not approved, run start again
-// with "message:" and the page's text after approved and annotated when there is one. stop ends an open page.
+//   "changed: unit <n>, ..."                 the worktree changed after it was shown or held: not approved, run start again
+//   "held: unit <n>, ..."                    void set it aside: the developer took it back, or asked to wait, in the chat
+// with "message:" and what they wrote in the page after it, when there is something. stop ends an open page.
 // check prints "ok: <n> commits, each approved", or one "unapproved: <sha> <subject>" per commit of the branch that the
 // developer did not approve and exits 1. A commit counts as approved when its tree was approved, or when its
 // changed-lines hash was (templates/diffhash.cjs), which a rebase without a conflict keeps. accept records the commits
 // the branch has now as accepted as they are: the ones made at another level. "cannot check: <reason>" and "refused: <reason>" exit 2.
+// With --chat, start opens no page even when Plannotator is installed, and ends one that is open: the developer chose to
+// approve in the chat.
 // With --run, a decision in the page sends the Orca run a message, which wakes the hub; a page this script ended does not.
 //   VERA_CODE_REVIEW_WAIT_MS: how long start waits for the page's address, 10000 by default; VERA_CODE_REVIEW_GRACE_MS:
 //   how long read waits for a decision on its way from a page that is still open, 2000 by default (tests).
@@ -48,7 +52,7 @@ const MAX = 256 * 1024 * 1024;
 class Stop extends Error { constructor(word, why) { super(`${word}: ${why}`); } }
 const refuse = why => { throw new Stop("refused", why); };
 const cannot = why => { throw new Stop("cannot check", why); };
-const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] | read <hub> <item> | approve <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base> | leave <hub> <item> <worktree> origin/<base>";
+const USAGE = "usage: node codereview.cjs tool | start <hub> <item> <worktree> [--title <text>] [--run <runId>] [--chat] | read <hub> <item> | approve <hub> <item> | void <hub> <item> | stop <hub> [<item>] | check <hub> <item> <worktree> origin/<base> [<head>] | accept <hub> <item> <worktree> origin/<base> | leave <hub> <item> <worktree> origin/<base>";
 
 // The objects this script makes (the blobs and tree of what it shows, and the commit it hashes) go into the hub folder,
 // and git reads the repository's own beside them. A hub writes nothing into the repository: a Codex hub's sandbox would
@@ -64,10 +68,34 @@ function sideObjects(s, wt) {
   side = { GIT_OBJECT_DIRECTORY: own };
 }
 
-function git(wt, args, env) {
-  const r = spawnSync("git", ["-c", "core.quotePath=false", "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
-  if (r.error || r.status !== 0) throw new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
+// The user's git config must not change an answer: what a command reads from it is pinned to git's default, by a flag or,
+// where git has none, by one of these. An `add` is the exception: it stages as the worker's own would. A merge reads too many
+// settings for that: see mergeAlone.
+const DIFF_CONF = ["core.attributesFile=/dev/null", "core.bigFileThreshold=512m"];
+
+function git(wt, args, env, conf = []) {
+  const r = spawnSync("git", ["-c", "core.quotePath=false", ...conf.flatMap(c => ["-c", c]), "-C", wt, ...args], { encoding: "utf8", maxBuffer: MAX, env: { ...process.env, ...side, ...env } });
+  if (r.error || r.status !== 0) throw Object.assign(new Error(`git ${args[0]} failed in ${wt}: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`), { status: r.status });
   return r.stdout.trim();
+}
+
+// The tree that git makes of two commits by itself, or null: made in `bare`, an empty repository that only borrows the objects
+// (sideObjects), so that no setting and no merge driver of the user's or of this clone's decides it. The worktree's own
+// .gitattributes still holds. The one of the home folder is read without a setting, so that is pinned.
+function mergeAlone(wt, bare, a, b) {
+  const none = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_COUNT: undefined, GIT_CONFIG_PARAMETERS: undefined };
+  const merge = ["merge-tree", "--write-tree", a, b];
+  const alone = () => git(wt, merge, { ...none, GIT_DIR: bare, GIT_WORK_TREE: wt }, ["core.attributesFile=/dev/null"]).split("\n")[0];
+  if (!fs.existsSync(bare)) {
+    git(wt, ["init", "-q", "--bare", "--template=", `--object-format=${git(wt, ["rev-parse", "--show-object-format"])}`, bare], none);
+    const shallow = path.resolve(wt, git(wt, ["rev-parse", "--git-path", "shallow"])); // where a shallow clone's history ends
+    if (fs.existsSync(shallow)) fs.copyFileSync(shallow, path.join(bare, "shallow"));
+  }
+  try { return alone(); } catch (e) { if (e.status === 1) return null; } // 1: a conflict
+  // An object is missing: in a partial clone git fetches what a merge reads, but only a merge made in the clone itself. What
+  // that merge answers does not count; it looks for renames, which read the most files.
+  try { git(wt, merge, {}, ["merge.renames=true", "merge.renameLimit=7000"]); } catch { /* a conflict, or nothing to fetch */ }
+  try { return alone(); } catch { return null; }
 }
 
 // One item's reviews: <hub>/code-review/<item>/, with record.json, and for unit n u<n>.json (the page's decision) and
@@ -154,7 +182,7 @@ function treeHash(wt, head, tree) {
 }
 
 function filesOf(wt, u) {
-  const rows = git(wt, ["diff", "--numstat", "--no-renames", "--no-ext-diff", u.head, u.tree]).split("\n").filter(Boolean).map(l => {
+  const rows = git(wt, ["diff", "--numstat", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--diff-algorithm=myers", "-O/dev/null", u.head, u.tree], {}, DIFF_CONF).split("\n").filter(Boolean).map(l => {
     const [add, del, ...name] = l.split("\t");
     return add === "-" ? `${name.join("\t")} (binary)` : `${name.join("\t")} +${add} -${del}`;
   });
@@ -175,8 +203,10 @@ async function sessionId(url) {
   return m ? m[1] : null;
 }
 // The mark is a token of plain letters on the page process's command line: ps may escape the other characters of a path.
-const session = (s, u) => ({ pid: u.pid, mark: u.token || s.result(u.n), url: u.url, shows: async () => !!u.session && await sessionId(u.url) === u.session });
+const session = (s, u) => ({ pid: u.pid, mark: u.token || s.result(u.n), url: u.url, shows: async () => { const id = u.session ? await sessionId(u.url) : null; return id && id === u.session; } });
 const isOpen = async (s, u) => !!u.pid && pn.isOpen(session(s, u));
+const unsure = async (s, u) => !!u.pid && await pn.whose(session(s, u)) === "unsure"; // still there, and not to be seen from here
+const OUTSIDE = "page may still be open, but this command cannot reach it: run it again outside the sandbox";
 
 // Ends a unit's page. The .ended file tells the process behind the page that the hub did it and needs no message.
 async function endPage(s, u) {
@@ -195,8 +225,9 @@ const same = (a, b) => a.head === b.head && a.tree === b.tree;
 function said(u) {
   if (u.state === "approved") return [`approved: unit ${u.n}`, `commit: ${u.tree}`, ...words(u)];
   if (u.state === "annotated") return [`annotated: unit ${u.n}`, ...words(u)];
-  if (u.state === "changed") return [`changed: unit ${u.n}, the worktree changed after it was shown, so nothing is approved: run start again`];
+  if (u.state === "changed") return [`changed: unit ${u.n}, the worktree changed after it was shown, so nothing is approved: run start again`, ...words(u)];
   if (u.state === "closed") return [`closed: unit ${u.n}, the page ended without a decision, which is not an approval`];
+  if (u.state === "held") return [`held: unit ${u.n}, the developer took it back or asked to wait in the chat, so nothing is approved`, ...words(u)];
   return [`pending: unit ${u.n}, ${u.url ? "the page is still open with no decision yet" : "shown in the chat with no answer recorded yet"}`];
 }
 
@@ -204,7 +235,7 @@ function said(u) {
 function approveUnit(s, u, message) {
   let now = null;
   try { now = snapshot(s, u.worktree); } catch (e) { refuse(e.message); }
-  Object.assign(u, same(now, u) ? { state: "approved", message } : { state: "changed" });
+  Object.assign(u, same(now, u) ? { state: "approved", message } : { state: "changed", message });
   s.save();
 }
 
@@ -225,9 +256,10 @@ async function start(hub, item, wtArg, opt) {
   const last = s.last;
   if (last && last.state === "shown") {
     settle(s, last);
-    if (last.state === "shown" && last.url && same(last, now) && await isOpen(s, last)) return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
+    if (last.state === "shown" && last.url && !opt.chat && same(last, now) && await isOpen(s, last)) return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
     if (last.state === "shown") {
-      if (!await endPage(s, last)) refuse(`unit ${last.n}'s page shows an older change and did not end when asked: ask the developer to close it, then run start again`);
+      if (await unsure(s, last)) refuse(`unit ${last.n}'s ${OUTSIDE}`);
+      if (!await endPage(s, last)) refuse(`unit ${last.n}'s page did not end when asked: ask the developer to close it, then run start again`);
       if (!settle(s, last)) { last.state = "closed"; s.save(); }
     }
     // notes the developer wrote just now are not dropped for a newer change: the hub passes them on first
@@ -240,8 +272,8 @@ async function start(hub, item, wtArg, opt) {
   const u = { n: last ? last.n + 1 : 1, state: "shown", worktree: wt, ...now, hash: treeHash(wt, now.head, now.tree), at: new Date().toISOString(), token: `vera${crypto.randomBytes(8).toString("hex")}` };
   for (const f of [s.result(u.n), s.ended(u.n), s.opened(u.n), s.ready(u.n), s.log(u.n)]) fs.rmSync(f, { force: true });
   s.data.units.push(u);
-  const bin = pn.find();
-  let why = "Plannotator is not installed";
+  const bin = opt.chat ? null : pn.find();
+  let why = opt.chat ? "the developer approves in the chat" : "Plannotator is not installed";
   if (bin) {
     const log = fs.openSync(s.log(u.n), "a");
     const child = spawn(process.execPath, [__filename, "page", bin, s.result(u.n), wt, opt.title || `${item}: review before the commit`, item, opt.run || "-", u.token], {
@@ -269,31 +301,43 @@ function page(bin, result, wt, title, item, run) {
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", d => { out += d; });
   child.on("error", e => { console.error(e.message); process.exit(1); });
-  child.on("close", code => {
+  child.on("close", async code => {
     const line = out.split("\n").reverse().find(l => { try { return !!JSON.parse(l).decision; } catch { return false; } });
     if (line) { fs.writeFileSync(`${result}.tmp`, line + "\n"); fs.renameSync(`${result}.tmp`, result); }
     else if (out.trim()) console.error(out.trim());
     // No message when the hub ended the page itself, or when the page never opened (start then said chat:).
     const mark = ext => fs.existsSync(result.replace(/\.json$/, ext));
+    // Once the hub read the decision, a late message would only make it read the same approval again. A record this
+    // cannot read counts as waiting: a message too many costs less than a hub that sleeps.
+    // A unit closed with no dismissal in its page is one that read could not see: its decision is news.
+    const waits = () => { try { const u = JSON.parse(fs.readFileSync(path.join(path.dirname(result), "record.json"), "utf8")).units.find(x => `u${x.n}.json` === path.basename(result)); return !u || u.state === "shown" || (u.state === "closed" && !!line && JSON.parse(line).decision !== "dismissed"); } catch { return true; } };
     if (run === "-" || mark(".ended") || !mark(".opened")) process.exit(line ? 0 : 1);
-    // A question, because a status wakes no one (Orca).
-    const r = spawnSync("orca", ["orchestration", "send", "--to", `run:${run}`, "--type", "question", "--subject", `${item}: code review decided`,
-      "--body", `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}. The hub's own script sent this, not a worker: it needs no reply.`], { encoding: "utf8", timeout: 30000 });
-    if (r.error || r.status !== 0) console.error(`orca send failed: ${String((r.error && r.error.message) || r.stderr).trim().split("\n")[0]}`);
+    await pn.wake(run, `${item}: code review decided`, `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}, and write the decision into state.js before the reply. The hub's own script sent this, not a worker: it needs no reply.`, () => !mark(".ended") && waits());
     process.exit(0);
   });
+}
+
+// The decision of a unit recorded as closed whose page gave one since; a dismissal is what closed already says.
+function late(s, u) {
+  const d = u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n)) ? decisionOf(s, u.n) : null;
+  return !!d && d.decision !== "dismissed";
 }
 
 async function read(hub, item) {
   const s = store(hub, item), u = s.last;
   if (!u) return [`nothing: no change of ${item} was shown yet`];
   // A page this script took for closed (it could not see the process) may still have given a decision since.
-  if (u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n))) settle(s, u);
+  if (late(s, u)) settle(s, u);
+  // Notes left in a tab that void could not end count too.
+  if (u.state === "held" && !u.message) { const d = decisionOf(s, u.n); if (d && typeof d.message === "string" && d.message.trim()) { u.message = d.message.trim(); s.save(); } }
+  // Held, and the worker changed it since: what the developer took back is gone, and nobody has seen the new change.
+  if (u.state === "held") { try { if (!same(snapshot(s, u.worktree), u)) { u.state = "changed"; s.save(); } } catch { /* its worktree is gone */ } }
   if (u.state !== "shown" || !u.url) return said(u);
   const until = Date.now() + GRACE_MS;
   let open = true;
   while (!settle(s, u)) {
     if (!open || Date.now() >= until) {
+      if (!open && await unsure(s, u)) return [`pending: unit ${u.n}, its ${OUTSIDE}`];
       if (!open) { u.state = "closed"; s.save(); }
       break;
     }
@@ -307,17 +351,38 @@ async function approve(hub, item) {
   const s = store(hub, item), u = s.last;
   if (!u) refuse(`no change of ${item} was shown yet`);
   if (u.state === "shown") {
+    if (await unsure(s, u)) refuse(`unit ${u.n}'s ${OUTSIDE}`);
     const ended = await endPage(s, u);
     const d = decisionOf(s, u.n);
     if (d && d.decision !== "dismissed") { settle(s, u); return said(u); }
     if (!ended) refuse(`unit ${u.n}'s page did not end when asked: ask the developer to close it`);
   }
   // A page this script took for closed may have given a decision since: that one counts, as in read.
-  const late = u.state === "closed" && u.url && !fs.existsSync(s.ended(u.n)) ? decisionOf(s, u.n) : null;
-  if (late && late.decision !== "dismissed") { settle(s, u); return said(u); }
+  if (late(s, u)) { settle(s, u); return said(u); }
   if (u.state === "annotated") refuse(`unit ${u.n} was annotated: its change is shown again first`);
-  if (["shown", "closed"].includes(u.state)) approveUnit(s, u, "");
+  if (["shown", "closed", "held"].includes(u.state)) approveUnit(s, u, u.message || "");
   return said(u);
+}
+
+// Did the worker commit what the unit showed? After a rebase its tree is another, and its changed lines are the same.
+function committed(u) {
+  try {
+    return commitsOf(u.worktree, u.head).some(c => c.tree === u.tree || (c.parents.length === 1 && hashOf(u.worktree, c.parent, c.sha) === u.hash));
+  } catch { return false; }
+}
+
+// The developer's chat message beats Approve in the page (approvals.md): the last unit stops counting as approved, for read
+// and for check, until approve records their yes or start shows the change again. Notes they left in the page stay.
+async function setAside(hub, item) {
+  const s = store(hub, item), u = s.last;
+  if (!u) refuse(`no change of ${item} was shown yet`);
+  if (u.state === "approved" && committed(u)) refuse(`unit ${u.n} is committed already, so there is nothing to take back: what they want changed is a change to the item`);
+  const ended = u.state !== "shown" || (!await unsure(s, u) && await endPage(s, u));
+  if (u.state === "shown" || late(s, u)) settle(s, u);
+  if (u.state === "annotated") return said(u);
+  u.state = "held";
+  s.save();
+  return [...said(u), ...(ended ? [] : ["its page did not end: ask the developer to close that tab, since Approve in it does nothing now"])];
 }
 
 async function stop(hub, item) {
@@ -327,7 +392,9 @@ async function stop(hub, item) {
   for (const id of items) {
     const line = await locked(hub, id, async () => {
       const s = store(hub, id), u = s.last;
-      if (!u || u.state !== "shown" || !u.url || !await isOpen(s, u)) return null;
+      if (!u || u.state !== "shown" || !u.url) return null;
+      if (await unsure(s, u)) return `still open: ${id} unit ${u.n}'s ${OUTSIDE}`;
+      if (!await isOpen(s, u)) return null;
       const ended = await endPage(s, u);
       const d = decisionOf(s, u.n);
       if (d && d.decision !== "dismissed") return `decided: ${id} unit ${u.n} has a decision; run read`;
@@ -345,7 +412,7 @@ async function stop(hub, item) {
 function commitsOf(wt, base, head = "HEAD") {
   if ([base, head].some(r => String(r).startsWith("-"))) cannot(`${base} or ${head} is not a ref`);
   try {
-    const out = git(wt, ["log", "--reverse", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
+    const out = git(wt, ["log", "--reverse", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x09%T%x09%P%x09%s", `${base}..${head}`]);
     return out.split("\n").filter(Boolean).map(l => { const [sha, tree, parents, ...subject] = l.split("\t"); const ps = parents.split(" ").filter(Boolean); return { sha, tree, parent: ps[0], parents: ps, subject: subject.join(" ") }; });
   } catch (e) { return cannot(e.message); }
 }
@@ -365,12 +432,12 @@ function unapproved(s, wt, base, head = "HEAD") {
     if (!(major > 2 || (major === 2 && minor >= 38))) cannot(`the branch holds a merge commit, and git 2.38 or newer is needed to make that merge again (this is ${major}.${minor})`);
   }
   // A merge nobody wrote, such as GitHub's "Update branch": its tree is what git makes of its two parents by itself.
-  const plainMerge = c => {
-    if (c.parents.length !== 2) return false;
-    try { return git(wt, ["merge-tree", "--write-tree", c.parents[0], c.parents[1]]).split("\n")[0] === c.tree; } catch { return false; }
-  };
-  const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
-  return { commits, bad };
+  const bare = path.join(s.dir, `merge.${process.pid}`);
+  const plainMerge = c => c.parents.length === 2 && mergeAlone(wt, bare, c.parents[0], c.parents[1]) === c.tree;
+  try {
+    const bad = commits.filter(c => !shown.has(`${c.parent} ${c.tree}`) && !shas.has(c.sha) && !plainMerge(c) && !(c.parents.length === 1 && hashes.has(hashOf(wt, c.parent, c.sha))));
+    return { commits, bad };
+  } finally { fs.rmSync(bare, { recursive: true, force: true }); }
 }
 
 function check(hub, item, wtArg, base, head = "HEAD") {
@@ -414,7 +481,8 @@ function leave(hub, item, wtArg, base) {
 
 const okItem = id => /^[A-Za-z0-9_-]+$/.test(String(id));
 function options(args) {
-  const opt = {};
+  const opt = { chat: args.includes("--chat") };
+  args = args.filter(a => a !== "--chat");
   for (let i = 0; i < args.length; i += 2) {
     if (!["--title", "--run"].includes(args[i]) || !args[i + 1]) refuse(USAGE);
     opt[args[i].slice(2)] = args[i + 1];
@@ -424,14 +492,14 @@ function options(args) {
 
 async function main([cmd, hubArg, item, ...rest]) {
   if (cmd === "tool" && !hubArg) { const bin = pn.find(); return [bin ? `ok: ${bin}` : "missing: plannotator is not installed, neither on PATH nor in ~/.local/bin"]; }
-  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, stop: n => n === 0, check: n => n === 2 || n === 3, accept: n => n === 2, leave: n => n === 2 }[cmd];
+  const arity = { start: n => n >= 1, read: n => n === 0, approve: n => n === 0, void: n => n === 0, stop: n => n === 0, check: n => n === 2 || n === 3, accept: n => n === 2, leave: n => n === 2 }[cmd];
   if (!arity || !hubArg || !arity(rest.length) || (cmd !== "stop" && !item) || (item && !okItem(item))) refuse(USAGE);
   const hub = path.resolve(hubArg);
   if (!fs.existsSync(hub)) refuse(`there is no folder ${hub}`);
   if (cmd === "check") return check(hub, item, ...rest); // it only reads
   if (cmd === "stop") return stop(hub, item); // it locks each item it ends
   const opt = cmd === "start" ? options(rest.slice(1)) : null;
-  return locked(hub, item, () => (cmd === "start" ? start(hub, item, rest[0], opt) : { read, approve, accept, leave }[cmd](hub, item, ...rest)));
+  return locked(hub, item, () => (cmd === "start" ? start(hub, item, rest[0], opt) : { read, approve, void: setAside, accept, leave }[cmd](hub, item, ...rest)));
 }
 
 if (process.argv[2] === "page") page(...process.argv.slice(3));

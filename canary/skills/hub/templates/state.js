@@ -13,9 +13,12 @@ window.HUB_STATE = {
   updatedAt: "2026-11-09 14:20",   // local time read from the clock in the command that writes this file, or in one right before the edit that writes it; never a guess (references/dashboard.md, Sentences, rule 7)
   baseSha: "a1b2c3d",
   workerCap: 2,
+  planLimit: 15,             // how many PR items may pass through this hub: startcheck.cjs holds the start that would be one more. It moves only with a CUT-<k> decision (references/staging.md, "Stage review")
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
   // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.
   repo: "acme/app",          // GitHub owner/name: sync.cjs runs `gh pr view --repo` with it
+  // ghUser: only when the repo belongs to another account than gh's active one: that account's login, never a token. sync.cjs and mergecheck.cjs ask GitHub as it (references/start.md, "Another gh account").
+  baseBranch: "main",        // the branch this hub's pull requests merge into (references/start.md, "The base branch"); absent or no text = "main"
   runId: "run_xxxxxxxx",     // bookkeeping for resume
   hubWorktree: "",           // the parent workspace in Orca's sidebar, the hub's own or the repo's main one ("" until references/start.md step 5): workers are its children
   hubWorktreeOldName: "",    // the parent's display name before the hub renamed it ("" when the hub renamed nothing): restored at close
@@ -29,13 +32,17 @@ window.HUB_STATE = {
   protocolFrom: "",          // what scripts/protocolhash.cjs printed when protocol.md was written (references/start.md step 5): a resume writes it again when this changes
   hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (references/upgrade.md, "From hashes in the old form")
   autonomy: "low",          // "very-low" | "low" | "medium" | "high": what the hub leaves to the developer (SKILL.md); absent or unknown = "low"
+  approvals: "",             // "plannotator" | "chat": where the developer approves the spec, the plan, walkthroughs, and merges (references/approvals.md); "" or absent = not asked yet
   lang: "en",                // "ko" or "en": the page's own labels; the hub's sentences follow SKILL.md, "Language"
+  // lookAgain: { at: "2026-11-09 17:40", why: "CI of N1's PR" }: only while you wait for something that sends you no message. On Orca sync.cjs wakes you at that local time, once (SKILL.md, "Loop"); remove it when you have looked.
   closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
   // Every sentence in this file is read by the developer: write it by references/dashboard.md.
-  // ask: one sentence saying which of the developer's to-dos comes first and why. Empty with no to-do or only one.
+  // ask: one sentence saying which of the developer's to-dos comes first and why. Empty with no to-do or only one:
+  //   with no ticket in the list the page counts it as one to-do, so never write here that nothing is needed.
   //   The page lists the to-dos under it by itself: open decisions, walkthroughs, merge approvals, prompt waits, blocked items.
   ask: "Approve the merge of N1 first. N2 is stacked on it.",
-  // needs: what only a human can do and no status shows (a login, a secret). Each becomes a to-do row. Usually empty.
+  // needs: what only a human can do and no status shows (a login, a secret). Each becomes a to-do row. Usually empty:
+  //   remove a row once it is done or put off.
   needs: [],   // e.g. [{ text: "Put the staging DB secret into the N3 worker's terminal.", how: "Open N3 in the Orca sidebar." }]
   // summary: at most 3 sentences the developer should know now and the cards do not show. Replace them; do not pile them up.
   summary: [
@@ -60,7 +67,7 @@ window.HUB_STATE = {
   ],
   lanes: [
     // A lane is a dependency chain: the page draws an arrow from each item to the next.
-    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage strip and the checkpoint table count only these).
+    // countsAsPr: true for lanes whose items are the owner's PRs (the headline, the stage track and the checkpoint table count only these).
     { name: "Earlier (another owner, merged)", countsAsPr: false, items: [
       { id: "P30", title: "Tidy the user settings table", status: "merged", phases: 8, pr: 30, prUrl: "https://github.com/acme/app/pull/30" }
     ]},
@@ -68,23 +75,28 @@ window.HUB_STATE = {
       // id: ASCII letters, digits, - and _ only. title: the one-sentence outcome from the plan.
       // status: todo (waiting, normal) | active (worker coding, fixing review findings, or opening the PR)
       //         | review (independent review running) | walk (walkthrough waiting for the developer)
-      //         | pr (PR open, CI running) | ready (CI green on the reviewed and approved code: on main it waits for merge approval)
+      //         | pr (PR open, CI running) | ready (CI green, or none runs, on the reviewed and approved code: on baseBranch it waits for merge approval)
       //         | merged | blocked (something stops the work)
       // phases: checkpoints reached, 0-8 (red, green, verified, reviewed, walkthrough approved, pr-open, ci-green, merged)
       // done: what this PR does so far, one sentence (from the worker's SUMMARY line; at the merge, what the PR delivered).
-      // pr, prUrl (https only, rendered as a link), risk, mergeSha (on a merged card): rendered. base: not shown; an item on "main" waits for merge approval. ext: one short sentence on why the item is where it is.
+      // pr, prUrl (https only, rendered as a link), risk, mergeSha (on a merged card): rendered. base: not shown; an item on baseBranch waits for merge approval. ext: one short sentence on why the item is where it is.
       // after: ids of items in other lanes that must finish first (rendered as links to their cards).
       // waiting: set while the item's worker waits on the hub or the developer ("Decision: <short question>");
       //   rendered as a pill, and the page then does not mark the worker as stopped. Remove it when answered.
       // walkthrough: the latest walkthrough round, "<id>-w<n>". The card and the checkpoint row link to it in every status.
       // walkApproved: the round the developer approved. A later `walkthrough` renders "Changed after OK" until the merge.
+      // hold: the developer's words when they asked to wait with the item ("until the demo on Friday"); say it in `ext` too. While it is
+      //   set the hub merges nothing of the item and sends its worker nothing that goes on. Remove it when they lift the hold.
       // walkPending / reviewPending: true for an upgraded hub's item that passed that checkpoint's place without it
       //   (rendered: the box late, no merge approval).
+      // mergeApproved: the `reviewedDiff` the developer approved the merge of, set before the merge runs. While the two are
+      //   equal the page shows that the hub carries on, not a merge approval. Remove it when you ask again or they take it back.
       // repo: only when the item's PR lives in another repo than the hub's (sync.cjs looks it up there).
-      // mergeAsked: the head your merge approval message was about. The page offers the item's Merge button only while it equals `head`.
-      // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reviewRound, reviewHead (head sent
+      // mergeAsked: the `head` your merge approval message was about, written in the edit that goes with that message. The Merge button does not wait
+      //   for it: it tells you, after a compaction too, whether a click on the button came after your message.
+      // Bookkeeping (not rendered): askId (id of the worker's pending ask or question: reply --id), reply (the text of an answer you are about to send there, until it went out), reviewRound, reviewHead (head sent
       //   to the reviewer), reviewedDiff (changed-lines hash the reviewer passed), walkDiff (changed-lines hash the developer approved),
-      //   overruled (["finding — why"]), pendingRebase (a rebase command held until the walkthrough is answered), branch, head.
+      //   overruled (["finding — why"]), pendingRebase (a rebase command kept back by a review, a walkthrough, or a `hold`: merging.md, "A held rebase"), branch, head.
       { id: "N1", title: "Add the notification settings table", status: "ready", phases: 7, done: "The table that stores each user's night notification choice is added and 4 tests pass.", base: "main", risk: ["migration"],
         branch: "feat/notify-n1-table", pr: 41, prUrl: "https://github.com/acme/app/pull/41", head: "d4e5f6a",
         reviewRound: 1, reviewHead: "d4e5f6a", reviewedDiff: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", walkDiff: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", ext: "The hub merges it when you approve",
@@ -101,13 +113,18 @@ window.HUB_STATE = {
     // status: open (the developer must answer: shown in the to-do list on top) | watching (the hub is checking) | answered
     // id: the spec.md handle. text: the question as you would ask a colleague, then what depends on it.
     // options (2-4) and recommend (one of them): rendered under an open decision. items: ids waiting for the answer.
+    // unit: only on a CODE-<item id>, the number of the change it asks about (references/code-review.md); without it the row has no button.
     // answer: the developer's choice, once answered. by: "hub" marks one the hub decided alone (listed apart), e.g.
     // { id: "P3", by: "hub", status: "answered", text: "Should the notification text be short?", answer: "Keep it short" }
+    // CUT-<k>: a stage review's conclusion (references/staging.md, "Stage review"), with verdict ("base" | "keep" | "move" | "insert"), count, limit,
+    //   and for a move or a new stage, to and moved. An answered one keeps items: []. planLimit changes only in the edit that writes one.
+    // STAGE-REVIEW: { id: "STAGE-REVIEW", status: "watching", cut: "CUT-<k>", text: "<what you review>" } while a stage review is under way: cut is the id
+    //   its record takes. Remove it when the review is done.
     { id: "Q1", status: "open", text: "Should notifications be off by default from 10 pm to 8 am? N2's default and N4's help text follow this answer.",
       options: ["Off by default", "On by default"], recommend: "Off by default", items: ["N2", "N4"] },
     { id: "P2", status: "answered", text: "Who merges?", answer: "The hub merges once the developer approves" }
   ],
-  // Newest first. The page shows the first 8. On a resume and after a compaction, scripts/trimlog.cjs moves the lines after the 30th to log.md.
+  // Newest first. The page shows the first 5 and folds the rest. On a resume and after a compaction, scripts/trimlog.cjs moves the lines after the 30th to log.md.
   log: [
     "14:20 · CI passed on N1 (#41), so I asked for the merge approval",
     "14:05 · N2 saw its 6 tests fail and started the code",

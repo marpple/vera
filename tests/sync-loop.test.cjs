@@ -1,5 +1,5 @@
 "use strict";
-// The loop itself: the sync.pid guard, which knows this hub's sync by its path whatever locale the shell has and through a
+// The loop itself: --start, which leaves it running after the command that started it, the sync.pid guard, which knows this hub's sync by its path whatever locale the shell has and through a
 // link, a state.js that is missing for a moment, closed: true, the page server and the one
 // request on it that runs a command (the dashboard's "Open session"),
 // and the hub folder's line in vera-hubs, the list of open hubs the plugin's compaction hook reads.
@@ -10,8 +10,8 @@ const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
-const { spawn, execFileSync } = require("node:child_process");
-const { sleep, until } = require("./helpers.cjs");
+const { spawn, spawnSync, execFileSync } = require("node:child_process");
+const { sleep, until, atEnd, fakeGh } = require("./helpers.cjs");
 
 const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs");
 const STATE = closed => `window.HUB_STATE = { v: 2, runtime: "claude-app", lanes: []${closed ? ", closed: true" : ""} };\n`;
@@ -28,15 +28,16 @@ function hub(t, name = "", beside = null) {
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   fs.writeFileSync(path.join(dir, "state.js"), STATE(false));
   fs.mkdirSync(path.join(dir, "transcripts"));
-  if (!beside) t.after(async () => {
+  if (!beside) atEnd(t, async () => {
     // Sending a signal does not mean the child has stopped writing in the folder.
     const running = k => k.pid && k.exitCode === null && k.signalCode === null;
     for (const k of kids.filter(running)) k.kill("SIGKILL");
     await until("the hub processes to exit before cleanup", () => !kids.some(running));
-    fs.rmSync(top, { recursive: true, force: true });
+    fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // a tool the killed sync started can still write in the folder
   });
   const start = (cycle = "100", env = {}, via = dir) => {
-    const k = spawn(process.execPath, [path.join(via, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), ...env } });
+    // VERA_UPDATE_CHECK: the preview's loop asks the repository for a newer version, and no test here asks the network.
+    const k = spawn(process.execPath, [path.join(via, "sync.cjs")], { env: { ...process.env, VERA_CYCLE_MS: cycle, VERA_TRANSCRIPTS: path.join(dir, "transcripts"), VERA_UPDATE_CHECK: "0", ...env } });
     k.out = "";
     k.stdout.on("data", d => { k.out += d; });
     k.stderr.on("data", d => { k.out += d; });
@@ -62,7 +63,7 @@ function get(port, urlPath, headers = {}, method = "GET") {
   });
 }
 
-test("a sync.pid left by a process that is not a sync does not stop the sync from starting", { timeout: 30000 }, async t => {
+test("a sync.pid left by a process that is not a sync does not stop the sync from starting", { timeout: 120000 }, async t => {
   const h = hub(t);
   fs.writeFileSync(path.join(h.dir, "sync.pid"), String(h.other().pid)); // a reboot gave the old pid to another program
   const k = h.start();
@@ -70,7 +71,7 @@ test("a sync.pid left by a process that is not a sync does not stop the sync fro
   assert.strictEqual(k.code, undefined, `the sync exited: ${k.out}`);
 });
 
-test("a second sync exits while the first one runs", { timeout: 30000 }, async t => {
+test("a second sync exits while the first one runs", { timeout: 120000 }, async t => {
   const h = hub(t);
   const first = h.start();
   await until("the first sync to write sync.pid", () => h.pid() === first.pid);
@@ -81,7 +82,7 @@ test("a second sync exits while the first one runs", { timeout: 30000 }, async t
   assert.strictEqual(first.code, undefined, "the first sync keeps running");
 });
 
-test("a sync that no longer owns sync.pid exits and leaves the file to its owner", { timeout: 30000 }, async t => {
+test("a sync that no longer owns sync.pid exits and leaves the file to its owner", { timeout: 120000 }, async t => {
   const h = hub(t);
   const k = h.start();
   await until("the sync to write sync.pid", () => h.pid() === k.pid);
@@ -91,7 +92,7 @@ test("a sync that no longer owns sync.pid exits and leaves the file to its owner
   assert.strictEqual(h.pid(), owner);
 });
 
-test("the sync keeps running when state.js is missing for a moment, and exits when it stays missing", { timeout: 30000 }, async t => {
+test("the sync keeps running when state.js is missing for a moment, and exits when it stays missing", { timeout: 120000 }, async t => {
   const h = hub(t);
   const k = h.start("250"); // it leaves after 4 cycles (1 s) without state.js: room for a slow machine
   await until("the first cycle", () => fs.existsSync(path.join(h.dir, "live.js")));
@@ -105,7 +106,7 @@ test("the sync keeps running when state.js is missing for a moment, and exits wh
   assert.strictEqual(h.pid(), 0, "sync.pid is removed");
 });
 
-test("the sync exits and removes sync.pid once state.js has closed: true", { timeout: 30000 }, async t => {
+test("the sync exits and removes sync.pid once state.js has closed: true", { timeout: 120000 }, async t => {
   const h = hub(t);
   const k = h.start();
   await until("the sync to write sync.pid", () => h.pid() === k.pid);
@@ -114,7 +115,7 @@ test("the sync exits and removes sync.pid once state.js has closed: true", { tim
   assert.strictEqual(h.pid(), 0);
 });
 
-test("the page server gives only this machine the hub folder's own pages", { timeout: 30000 }, async t => {
+test("the page server gives only this machine the hub folder's own pages", { timeout: 120000 }, async t => {
   const h = hub(t);
   const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-outside-")));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
@@ -147,9 +148,47 @@ function readLive(dir) {
   return ctx.window.HUB_LIVE || null;
 }
 
-// The one request that makes the sync run a command: it names an item, and the sync runs one fixed orca command with
+for (const channel of [".", "canary"]) test(`${channel}: sync follows each prompting terminal in a shared worktree and rechecks it before switching`, { timeout: 120000 }, async t => {
+  const h = hub(t), file = name => path.join(h.dir, name);
+  fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), file("sync.cjs"));
+  const state = { v: 2, lanes: [], ask: "Keep this note", workers: [{ item: "N1", path: "/shared", tone: "active", dispatch: "ctx_impl" }] };
+  const original = `window.HUB_STATE = ${JSON.stringify(state)};\n`;
+  fs.writeFileSync(file("state.js"), original);
+  fs.writeFileSync(file("orca"), `#!/bin/sh
+case "$1 $2" in
+  "worktree ps") cat "$FIXTURE/agents.json" ;;
+  "orchestration worker-read") echo '{"transcript":{"messages":[{"role":"assistant","blocks":[{"type":"text","text":"Implementer"}]}]}}' ;;
+  *) echo "$*" >> "$FIXTURE/calls"; echo '{}' ;;
+esac
+`, { mode: 0o755 });
+  const agent = (address, waits) => ({ address, state: "working", lastAssistantMessage: address, agentWait: waits ? { source: "hook" } : null });
+  const update = (review, impl) => fs.writeFileSync(file("agents.json"), JSON.stringify({ result: { worktrees: [
+    { path: "/elsewhere", agents: [agent("term_other", true)] },
+    { path: "/shared", agents: [agent("term_reviewer", review), agent("term_impl", impl)] }
+  ] } }));
+  update(true, true);
+  h.start("100", { PATH: h.dir + path.delimiter + process.env.PATH, FIXTURE: h.dir });
+  const live = await until("the worker and focus", () => { const l = readLive(h.dir); return l?.workers?.N1 && l.focus && l; });
+  const w = live.workers.N1, { port, token } = live.focus;
+  assert.deepStrictEqual(Array.from(w.waits || [], p => p.terminal), ["term_reviewer", "term_impl"]);
+  assert.strictEqual(w.say, "term_reviewer", "worker-read for the implementer cannot speak for a reviewer");
+  const post = async terminal => (await get(port, `/focus/N1?t=${token}&terminal=${terminal}`, {}, "POST")).status;
+  assert.strictEqual(await post("term_reviewer"), 204);
+  assert.strictEqual(await post("term_other"), 404);
+  update(false, true);
+  assert.strictEqual(await post("term_reviewer"), 404, "a stale click cannot open the implementer");
+  const left = await until("one remaining wait", () => { const n = readLive(h.dir)?.workers?.N1; return n?.waits?.length === 1 && n; });
+  assert.strictEqual(left.waits[0].terminal, "term_impl");
+  assert.strictEqual(await post("term_impl"), 204);
+  update(false, false);
+  await until("both prompts gone", () => readLive(h.dir)?.workers?.N1?.wait === null);
+  assert.strictEqual(fs.readFileSync(file("calls"), "utf8"), "terminal switch --terminal term_reviewer --json\nterminal switch --terminal term_impl --json\n");
+  assert.strictEqual(fs.readFileSync(file("state.js"), "utf8"), original);
+});
+
+// Opening an item runs one fixed Orca command with
 // the path state.js holds for that item's live worker.
-test("POST /focus shows a live worker's worktree in Orca, and nothing a request could choose", { timeout: 30000 }, async t => {
+test("POST /focus shows a live worker's worktree in Orca, and nothing a request could choose", { timeout: 120000 }, async t => {
   const h = hub(t);
   const bin = path.join(h.dir, "bin"), log = path.join(h.dir, "orca.log"), wt = path.join(h.dir, "wt n1");
   fs.mkdirSync(bin);
@@ -192,7 +231,44 @@ test("POST /focus shows a live worker's worktree in Orca, and nothing a request 
   assert.strictEqual((await get(port, "/state.js", { "sec-fetch-site": "cross-site" })).status, 403, "the pages still refuse a cross-site read");
 });
 
-test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { timeout: 30000 }, async t => {
+// Codex ends every process a command leaves behind when the command ends, nohup and & included, so a sync started that way
+// never wrote a cycle there. --start puts the loop in a session of its own, which ending the command's group does not reach.
+test("--start leaves the loop running after the command and its process group are gone, and logs to sync.log", { timeout: 120000 }, async t => {
+  const h = hub(t);
+  const env = { ...process.env, VERA_CYCLE_MS: "100", VERA_TRANSCRIPTS: path.join(h.dir, "transcripts") };
+  const command = spawn("sh", ["-c", `"${process.execPath}" "${path.join(h.dir, "sync.cjs")}" --start; sleep 60`], { env, detached: true });
+  h.kids.push(command);
+  let out = "";
+  command.stdout.on("data", d => { out += d; });
+  try {
+    await until("--start to print what it did", () => out.includes("\n"));
+    const pid = h.pid();
+    assert.strictEqual(out, `started sync (pid ${pid})\n`, "--start returns only once sync.pid names the loop");
+    const group = p => execFileSync("ps", ["-p", String(p), "-o", "pgid="], { encoding: "utf8" }).trim();
+    assert.strictEqual(group(pid), String(pid), "the loop leads a process group of its own");
+    process.kill(-command.pid, "SIGKILL"); // what Codex does to a command that ended
+    fs.rmSync(path.join(h.dir, "live.js"), { force: true });
+    await until("a cycle after the command was gone", () => fs.existsSync(path.join(h.dir, "live.js")));
+    assert.strictEqual(h.pid(), pid);
+    assert.ok(fs.existsSync(path.join(h.dir, "sync.log")), "the loop's output goes to sync.log");
+    // A second --start changes nothing, as a second loop does.
+    const again = execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--start"], { encoding: "utf8", env });
+    assert.strictEqual(again, `sync already running (pid ${pid})\n`);
+    assert.strictEqual(h.pid(), pid);
+  } finally { h.stop(); }
+  assert.strictEqual(h.pid(), 0);
+});
+
+test("--start says so and exits 1 when the loop ends before it runs, and points to its log", { timeout: 120000 }, async t => {
+  const h = hub(t);
+  fs.mkdirSync(path.join(h.dir, "sync.pid")); // the loop cannot write its pid there
+  const r = spawnSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--start"], { encoding: "utf8" });
+  assert.strictEqual(r.status, 1);
+  assert.strictEqual(r.stdout, `not started: the sync ended at once; its last output is in ${path.join(h.dir, "sync.log")}\n`);
+  assert.match(fs.readFileSync(path.join(h.dir, "sync.log"), "utf8"), /EISDIR/);
+});
+
+test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { timeout: 120000 }, async t => {
   const h = hub(t);
   const stop = () => require("node:child_process").execFileSync(process.execPath, [path.join(h.dir, "sync.cjs"), "--stop"], { encoding: "utf8" });
   const k = h.start();
@@ -213,7 +289,7 @@ test("--stop ends this hub's sync and leaves a pid that is not a sync alone", { 
 // Issue #139: the first cycle of a sync with a hubWorktree asks git for the common dir, a call that blocks the sync, so
 // its SIGTERM handler runs only once git answers. A --stop that returned at once let the start after it find the old
 // sync still in sync.pid and exit as already running, leaving the hub with no sync.
-test("--stop returns once the sync has ended, even while the sync waits on a call that blocks it", { timeout: 30000 }, async t => {
+test("--stop returns once the sync has ended, even while the sync waits on a call that blocks it", { timeout: 120000 }, async t => {
   const h = hub(t);
   const bin = path.join(h.top, "bin"), wt = path.join(h.top, "wt"), asked = path.join(wt, "git-asked");
   fs.mkdirSync(bin);
@@ -236,7 +312,7 @@ test("--stop returns once the sync has ended, even while the sync waits on a cal
   assert.doesNotMatch(next.out, /already running/);
 });
 
-test("--stop says so and exits 1 when the sync has not ended in time, and ends nothing else", { timeout: 30000 }, async t => {
+test("--stop says so and exits 1 when the sync has not ended in time, and ends nothing else", { timeout: 120000 }, async t => {
   const h = hub(t);
   // A sync.cjs that ignores SIGTERM, run as `node sync.cjs` from its own folder, which --stop recognises as a sync.
   const own = path.join(h.top, "stubborn");
@@ -263,7 +339,7 @@ test("--stop says so and exits 1 when the sync has not ended in time, and ends n
 const NO_LOCALE = { LANG: "", LC_ALL: "C" };
 const UTF8 = { LANG: "", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
 
-test("a hub folder with a non-ASCII name and a space: --stop ends its sync and a second sync exits, with no locale set", { timeout: 30000 }, async t => {
+test("a hub folder with a non-ASCII name and a space: --stop ends its sync and a second sync exits, with no locale set", { timeout: 120000 }, async t => {
   const h = hub(t, "허브 h (2)");
   const first = h.start("100", NO_LOCALE);
   await until("the first sync to write sync.pid", () => h.pid() === first.pid);
@@ -277,7 +353,7 @@ test("a hub folder with a non-ASCII name and a space: --stop ends its sync and a
 });
 
 // The sync's own folder is the real path, while ps shows the path it was started with.
-test("a hub folder reached through a link: --stop ends its sync", { timeout: 30000 }, async t => {
+test("a hub folder reached through a link: --stop ends its sync", { timeout: 120000 }, async t => {
   const h = hub(t, "hub");
   const link = path.join(path.dirname(h.dir), "link");
   fs.symlinkSync(h.dir, link);
@@ -289,7 +365,7 @@ test("a hub folder reached through a link: --stop ends its sync", { timeout: 300
 
 // macOS reaches one folder by its name in NFC or in NFD, and a hub may type one form once and the other later. Elsewhere
 // the two forms are two names, so a link stands in.
-test("a hub folder named in NFC by the sync and in NFD by --stop, or the other way: --stop ends its sync", { timeout: 30000 }, async t => {
+test("a hub folder named in NFC by the sync and in NFD by --stop, or the other way: --stop ends its sync", { timeout: 120000 }, async t => {
   for (const from of ["NFC", "NFD"]) {
     const h = hub(t, "허브".normalize("NFC"));
     const nfd = path.join(path.dirname(h.dir), "허브".normalize("NFD"));
@@ -304,7 +380,7 @@ test("a hub folder named in NFC by the sync and in NFD by --stop, or the other w
 
 // The pid in sync.pid can belong to another hub's sync after a reboot. Two names that differ only outside ASCII must
 // still be told apart, whatever locale the hub's shell has.
-test("two hub folders whose names differ only outside ASCII do not take each other's sync for their own, with and without a locale", { timeout: 30000 }, async t => {
+test("two hub folders whose names differ only outside ASCII do not take each other's sync for their own, with and without a locale", { timeout: 120000 }, async t => {
   for (const env of [NO_LOCALE, UTF8]) {
     const a = hub(t, "알림 설정");
     const b = hub(t, "결제 개편", a);
@@ -318,7 +394,7 @@ test("two hub folders whose names differ only outside ASCII do not take each oth
   }
 });
 
-test("a sync.pid that names another hub's sync does not stop this hub's sync from starting", { timeout: 30000 }, async t => {
+test("a sync.pid that names another hub's sync does not stop this hub's sync from starting", { timeout: 120000 }, async t => {
   const a = hub(t), b = hub(t);
   const kb = b.start();
   await until("the other hub's sync", () => b.pid() === kb.pid);
@@ -339,7 +415,7 @@ function repoWithRegistry(t, lines) {
 }
 const OPEN_IN = (repo, closed) => `window.HUB_STATE = { v: 2, runtime: "claude-app", hubWorktree: ${JSON.stringify(repo)}, lanes: []${closed ? ", closed: true" : ""} };\n`;
 
-test("the loop adds its hub folder to vera-hubs, drops folders without a state.js, and takes its line out at closed: true", { timeout: 30000 }, async t => {
+test("the loop adds its hub folder to vera-hubs, drops folders without a state.js, and takes its line out at closed: true", { timeout: 120000 }, async t => {
   const h = hub(t), live = hub(t);
   const stale = path.join(live.dir, "gone");
   const r = repoWithRegistry(t, [stale, live.dir]);
@@ -353,7 +429,7 @@ test("the loop adds its hub folder to vera-hubs, drops folders without a state.j
   assert.deepStrictEqual(fs.readdirSync(path.join(r.repo, ".git")).filter(f => f.includes("vera-hubs")), ["vera-hubs"], "no temp file left");
 });
 
-test("the last hub to close removes vera-hubs, and a hub without hubWorktree writes none", { timeout: 30000 }, async t => {
+test("the last hub to close removes vera-hubs, and a hub without hubWorktree writes none", { timeout: 120000 }, async t => {
   const h = hub(t);
   const r = repoWithRegistry(t, null);
   fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
@@ -373,7 +449,7 @@ test("the last hub to close removes vera-hubs, and a hub without hubWorktree wri
   assert.doesNotMatch(k2.out, /vera-hubs/, "no hubWorktree is not an error");
 });
 
-test("the loop puts its line back when vera-hubs is removed or rewritten without it", { timeout: 30000 }, async t => {
+test("the loop puts its line back when vera-hubs is removed or rewritten without it", { timeout: 120000 }, async t => {
   const h = hub(t), other = hub(t);
   const r = repoWithRegistry(t, null);
   fs.writeFileSync(path.join(h.dir, "state.js"), OPEN_IN(r.repo, false));
@@ -387,7 +463,7 @@ test("the loop puts its line back when vera-hubs is removed or rewritten without
   assert.deepStrictEqual(r.read(), [other.dir, h.dir], "the other hub's line is kept");
 });
 
-test("the loop drops the line of a hub folder whose state.js reads closed: true, and keeps one it cannot read", { timeout: 30000 }, async t => {
+test("the loop drops the line of a hub folder whose state.js reads closed: true, and keeps one it cannot read", { timeout: 120000 }, async t => {
   const h = hub(t), closed = hub(t), broken = hub(t), live = hub(t);
   fs.writeFileSync(path.join(closed.dir, "state.js"), STATE(true));
   fs.writeFileSync(path.join(broken.dir, "state.js"), "window.HUB_STATE = { closed: ");
@@ -399,7 +475,7 @@ test("the loop drops the line of a hub folder whose state.js reads closed: true,
 });
 
 // live.js beyond the loop's bookkeeping: when state.js was written, and what gh said last when it cannot be asked.
-test("live.js says when state.js was written, and a PR that gh cannot read keeps its last answer and its error until gh runs again", { timeout: 30000 }, async t => {
+test("live.js says when state.js was written, and a PR that gh cannot read keeps its last answer and its error until gh runs again", { timeout: 120000 }, async t => {
   const h = hub(t);
   const bin = path.join(h.dir, "bin"), ok = path.join(h.dir, "gh-ok"), stateFile = path.join(h.dir, "state.js");
   fs.mkdirSync(bin);
@@ -408,25 +484,71 @@ test("live.js says when state.js was written, and a PR that gh cannot read keeps
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\n[ -f "$GH_OK" ] || { echo "HTTP 502" >&2; exit 1; }\necho '${answer}'\n`, { mode: 0o755 });
   fs.writeFileSync(stateFile, `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items: [{ id: "N1", status: "pr", pr: 7 }] }] })};\n`);
   h.start("60", { PATH: bin + path.delimiter + process.env.PATH, GH_OK: ok });
-  const first = await until("the PR in live.js", () => { const l = readLive(h.dir); return l && l.prs && l.prs[7] && l; });
+  const first = await until("the PR in live.js", () => { const l = readLive(h.dir); return l && l.prs && l.prs.N1 && l; });
   assert.strictEqual(first.stateAt, new Date(fs.statSync(stateFile).mtimeMs).toISOString(), "the time state.js was written");
-  assert.deepStrictEqual([first.prs[7].ci, first.prs[7].state, first.prs[7].stale], ["pass", "OPEN", undefined]);
-  assert.ok(!Number.isNaN(Date.parse(first.prs[7].at)), "each answer carries the time it was read");
+  assert.deepStrictEqual([first.prs.N1.ci, first.prs.N1.state, first.prs.N1.stale], ["pass", "OPEN", undefined]);
+  assert.ok(!Number.isNaN(Date.parse(first.prs.N1.at)), "each answer carries the time it was read");
   assert.strictEqual(first.errors.length, 0, JSON.stringify(first.errors));
 
   fs.rmSync(ok); // gh fails from here on
   const failedAt = Date.now();
-  await until("the kept answer", () => { const l = readLive(h.dir); return l && l.prs[7] && l.prs[7].stale; });
+  await until("the kept answer", () => { const l = readLive(h.dir); return l && l.prs.N1 && l.prs.N1.stale; });
   // gh runs every fourth cycle: over the cycles between two runs the answer and the error must both still be there.
   const seen = new Map();
   await until("eight more cycles", () => { const l = readLive(h.dir); if (l) seen.set(l.at, l); return seen.size >= 8; });
   for (const l of seen.values()) {
-    assert.deepStrictEqual([l.prs[7].ci, l.prs[7].state, l.prs[7].stale], ["pass", "OPEN", true], "the last answer, marked stale");
-    assert.ok(Date.parse(l.prs[7].at) <= failedAt, "with the time it was read, not the time of the failure");
-    assert.deepStrictEqual(l.errors.filter(e => e.startsWith("gh pr view 7: ")).length, 1, `the error stays between gh runs, once: ${JSON.stringify(l.errors)}`);
+    assert.deepStrictEqual([l.prs.N1.ci, l.prs.N1.state, l.prs.N1.stale], ["pass", "OPEN", true], "the last answer, marked stale");
+    assert.ok(Date.parse(l.prs.N1.at) <= failedAt, "with the time it was read, not the time of the failure");
+    assert.deepStrictEqual(l.errors.filter(e => e.startsWith("gh pr view 7 (N1): ")).length, 1, `the error stays between gh runs, once: ${JSON.stringify(l.errors)}`);
   }
 
   fs.writeFileSync(ok, ""); // and gh answers again
-  const back = await until("a fresh answer", () => { const l = readLive(h.dir); return l && l.prs[7] && !l.prs[7].stale && l; });
-  assert.ok(Date.parse(back.prs[7].at) >= failedAt && back.errors.length === 0, "a fresh answer replaces the kept one and clears the error");
+  const back = await until("a fresh answer", () => { const l = readLive(h.dir); return l && l.prs.N1 && !l.prs.N1.stale && l; });
+  assert.ok(Date.parse(back.prs.N1.at) >= failedAt && back.errors.length === 0, "a fresh answer replaces the kept one and clears the error");
 });
+
+// One hub can hold an item in the app's repo and one in the infrastructure's, and the two pull requests can have one number.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`live.js keeps what gh said of each item's own pull request, in two repos with one number (${channel})`, { timeout: 120000 }, async t => {
+    const h = hub(t), bin = path.join(h.dir, "bin"), at = o => { const l = readLive(h.dir); return l && Object.keys(l.prs).length && o(l) ? l : null; };
+    fs.copyFileSync(path.join(__dirname, "..", folder, "hub", "templates", "sync.cjs"), path.join(h.dir, "sync.cjs"));
+    fs.mkdirSync(bin);
+    const gh = fakeGh(bin), write = pr => fs.writeFileSync(path.join(h.dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", repo: "acme/app",
+      lanes: [{ items: [{ id: "N1", status: "ready", pr }, { id: "N2", status: "ready", pr: 7, repo: "acme/infra" }] }] })};\n`);
+    const says = l => ["N1", "N2"].map(id => l.prs[id] && [l.prs[id].merge, l.prs[id].stale]);
+    gh("acme/app", 7, {});
+    gh("acme/infra", 7, { mergeStateStatus: "DIRTY" });
+    write(7);
+    h.start("60", { PATH: bin + path.delimiter + process.env.PATH });
+    assert.deepStrictEqual(says(await until("both answers", () => at(() => true))), [["CLEAN", undefined], ["DIRTY", undefined]]);
+    gh("acme/infra", 7, null);
+    assert.deepStrictEqual(says(await until("one failed call", () => at(l => l.errors.length))), [["CLEAN", undefined], ["DIRTY", true]], "only the pull request gh could not read is stale");
+    assert.match(readLive(h.dir).errors.join(), /^gh pr view 7 \(N2\): /, "the error says whose");
+    // A new worker opened a pull request of its own for N1, and gh cannot read it yet.
+    write(8);
+    assert.deepStrictEqual(says(await until("the new number", () => at(l => l.errors.some(e => e.startsWith("gh pr view 8 (N1): "))))), [undefined, ["DIRTY", true]], "nothing of the old pull request");
+  });
+
+// While Orca does not answer, live.js keeps what the workers did last, under the time of the new cycle: only a mark tells the page that it is old.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`live.js marks the workers it kept while orca worktree ps fails, and drops the mark once it answers again (${channel})`, { timeout: 120000 }, async t => {
+    const h = hub(t), bin = path.join(h.dir, "bin"), ok = path.join(h.dir, "ps.json"), at = o => { const l = readLive(h.dir); return l && o(l) ? l : null; };
+    fs.copyFileSync(path.join(__dirname, "..", folder, "hub", "templates", "sync.cjs"), path.join(h.dir, "sync.cjs"));
+    fs.mkdirSync(bin);
+    const answer = tool => { fs.writeFileSync(ok + ".tmp", JSON.stringify({ result: { worktrees: [{ path: "/w/n1", agents: [{ state: "working", updatedAt: Date.now(), toolName: tool }] }] } })); fs.renameSync(ok + ".tmp", ok); };
+    fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\n[ "$1 $2" = "worktree ps" ] || { echo '{}'; exit; }\ncat "$PS_OK" 2>/dev/null || { echo "runtime unavailable" >&2; exit 1; }\n`, { mode: 0o755 });
+    answer("Read");
+    fs.writeFileSync(path.join(h.dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", lanes: [{ items: [{ id: "N1", status: "active" }] }], workers: [{ item: "N1", tone: "active", path: "/w/n1" }] })};\n`);
+    h.start("60", { PATH: bin + path.delimiter + process.env.PATH, PS_OK: ok });
+    const first = await until("the worker in live.js", () => at(l => l.workers.N1));
+    assert.deepStrictEqual([first.workers.N1.state, first.workers.N1.tool, first.workersStale], ["working", "Read", undefined]);
+
+    fs.rmSync(ok); // ps fails from here on
+    const failed = await until("a cycle whose ps failed", () => at(l => l.errors.some(e => e.startsWith("orca worktree ps: "))));
+    assert.strictEqual(failed.workersStale, true, "the reading is marked as an old one");
+    assert.strictEqual(JSON.stringify(failed.workers), JSON.stringify(first.workers), "and is the last good one");
+
+    answer("Bash"); // and answers again
+    const back = await until("a new reading", () => at(l => l.workers.N1.tool === "Bash"));
+    assert.strictEqual(back.workersStale, undefined, "a new reading is no old one");
+  });

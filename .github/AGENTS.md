@@ -20,8 +20,8 @@ How the repo itself is run on GitHub: the forms an issue starts from, the pull r
 | Directory | Purpose |
 |-----------|---------|
 | `ISSUE_TEMPLATE/` | `bug.yml` and `feature.yml`, the two forms; `config.yml` turns blank issues off and sends a vulnerability to a private report |
-| `workflows/` | `ci.yml` runs `node --test` on Linux with Node 18 and 26, and on macOS with Node 26; `sandbox.yml` runs `scripts/sandboxcheck.cjs` on every pull request; `release.yml` tags and publishes a release when `version` in the plugin manifest changes on `main` |
-| `scripts/` | `sandboxcheck.cjs`, the `sandbox` check: it fails a pull request that changes `skills/` or `hooks/` until its body names, under `### Sandbox run`, a commit whose changes there are the pull request's own. It independently checks packaged Canary skills, hooks and the plugin manifest under `### Canary sandbox run`. It replays that commit's change onto the pull request's fork point with `git merge-tree`, so it needs git 2.40 or newer. The check cannot see the run itself: whoever reads the pull request reads what that part says the hub did |
+| `workflows/` | `ci.yml` runs `node --test` on macOS with Node 22 and 26, each in two halves, and its `test` job passes when all four passed; `sandbox.yml` runs `scripts/sandboxcheck.cjs` on every pull request; `release.yml` tags and publishes a release when `version` in the plugin manifest changes on `main` |
+| `scripts/` | `sandboxcheck.cjs`, the `sandbox` check: it fails a release, a promotion, and a change to the files in the script's `RISKY` list until the body names, under `### Sandbox run`, a commit whose changes under `skills/` and `hooks/` are the pull request's own; a release may name one that differs from its head only in the version. Any other change to them passes without a part, and the line `Run at release: <reason>` in one says what the release's run has to reach. It independently checks packaged Canary skills, hooks and the plugin manifest under `### Canary sandbox run`, and asks for no such part where every changed Canary file is the root file the pull request also changes. A change to the Canary profile keeps its run, unless it only adds experiments that change nothing but the files in the script's `SEEN` list, and of the dashboard's reference only the section on what the page shows: such a pull request may wait, and fails until its part says so with `Run at release: <reason>`. A release may name every pull request merged into its channel since the last release in place of a run, `Each ran: #<number>`: the script reads those numbers from the subjects on the base branch. `AGENTS.md`, "Check", has the whole rule. It replays that commit's change onto the pull request's fork point with `git merge-tree`, so it needs git 2.40 or newer. Where that conflicts, it leaves out the commits of a stacked parent whose whole change the fork point already holds, and its output names the last one left out. The check cannot see the run itself: whoever reads the pull request reads what that part says the hub did |
 | `rulesets/` | `main.json` and `release-tags.json`, the rulesets as they are applied in the GitHub settings |
 
 ## For AI Agents
@@ -29,22 +29,22 @@ How the repo itself is run on GitHub: the forms an issue starts from, the pull r
 ### Working In This Directory
 
 - The files in `rulesets/` are a record, not what GitHub reads. A rule changes in two steps: a pull request that changes the file, then the same change in the GitHub settings. Do not change the settings alone.
-- The checks `rulesets/main.json` requires are the Linux jobs of `workflows/ci.yml`, one for each Node version in its matrix, and the `sandbox` job of `workflows/sandbox.yml`. The macOS job reports but is not required. When the Node matrix changes, change both.
+- The checks `rulesets/main.json` requires are the `test` job of `workflows/ci.yml` and the `sandbox` job of `workflows/sandbox.yml`. `test` runs no test: it passes only when every job of the suite passed, on macOS, for each Node version and each half of the matrix. So the matrix changes without a change to the ruleset. A job's name is the required context: a renamed `test` or `sandbox` blocks every pull request until the ruleset in the GitHub settings names it.
 - `workflows/sandbox.yml` runs on `pull_request` with a read-only token, as `ci.yml` does: GitHub blocks `pull_request_target` in a public repository unless an Actions policy allows it, and this repo has none. So a pull request that changes the workflow or `scripts/sandboxcheck.cjs` is judged by its own copy, as one that changes a test is: whoever reviews a change under `.github/` reads it as a change to a check. The script only reads commits with git and reads the body from the event file. Keep it so: no `${{ }}` of text the author writes, and actions pinned to commits. A pull request could also add a job named `sandbox` to another workflow and report a passing check of that name; `tests/repo-setup.test.cjs` refuses that name elsewhere, which catches a mistake, not an intent.
-- `workflows/ci.yml` runs exactly one command, and reads the repo only. A workflow that needs to write declares its own `permissions`.
+- `workflows/ci.yml` runs one command on the repo, `node --test` with the half of the files that job has, and reads the repo only. No run of it holds a runner: a test fails after ten minutes (`--test-timeout`, which on Node 22 bounds the file as a whole), and a job of the suite ends after 30 minutes (`timeout-minutes`), which alone ends a file on Node 26 whose tests are over while a process it started lives. Do not add `--test-force-exit` for that: on Node 22.24.0 it lost the last results of a file, and the run stayed green. A new push to a pull request ends the run of the push before it. A workflow that needs to write declares its own `permissions`.
 - Do not tag a release by hand: `workflows/release.yml` does it, and skips a version that already has a tag.
 - Write the forms and the template in English.
 
 ### Testing Requirements
 
-`tests/repo-setup.test.cjs` reads these files, and `tests/sandboxcheck.test.cjs` runs `scripts/sandboxcheck.cjs`: run `node --test` from the repo root.
+`tests/repo-setup.test.cjs` reads these files, and `tests/sandboxcheck.test.cjs` runs `scripts/sandboxcheck.cjs`: run `node tools/test-changed.cjs` from the repo root.
 
 ## Dependencies
 
 ### Internal
 
 - `AGENTS.md` and `CONTRIBUTING.md` state the rules these files carry out.
-- `.claude-plugin/plugin.json` holds the `version` the release workflow reads; `skills/hub/VERSION` holds the same version for the hub's update check.
+- `.claude-plugin/plugin.json` holds the `version` the release workflow reads; `skills/hub/VERSION` holds the same version for the hub's update check, and the line `OWN_VERSION` of `skills/hub/templates/sync.cjs` for the sync's.
 
 ## Manual Notes
 

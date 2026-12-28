@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { COLOURED } = require("./helpers.cjs");
 
 const CHECKSWAIT = path.join(__dirname, "..", "skills", "hub", "scripts", "checkswait.cjs");
 const HEAD = "a".repeat(40), NEW = "b".repeat(40), T1 = "2026-12-20T10:00:00Z", T2 = "2026-12-20T10:05:00Z";
@@ -129,6 +130,17 @@ test("a check that concluded without passing is named, and only the newest entry
   answer(h.run(), 1, `failed: Release / build (FAILURE), lint (FAILURE); at ${HEAD}, CLEAN`);
 });
 
+// A push run and a pull_request run of one workflow share a name, and the rollup does not say which is which: neither replaces the other.
+test("two entries that started together both count, whatever the order of the rollup", t => {
+  const h = setup(t), both = (a, b, code, line, env) => { for (const list of [[a, b], [b, a]]) { h.answers(pr("CLEAN", list)); answer(h.run([h.repo, "41"], env), code, line(list)); } };
+  const failed = list => `failed: ${list.filter(c => c.conclusion !== "SUCCESS").map(c => `lint (${c.conclusion})`).join(", ")}; at ${HEAD}, CLEAN`;
+  const waiting = () => `waiting: after 1 ms at ${HEAD}: not concluded: lint IN_PROGRESS`, soon = { VERA_CHECKSWAIT_TIMEOUT_MS: "1" };
+  both(run("lint"), run("lint", "FAILURE"), 1, failed);
+  both(run("lint", "CANCELLED"), run("lint", "FAILURE"), 1, failed);
+  both(running("lint"), run("lint", "FAILURE", T2), 3, waiting, soon);
+  both(running("lint"), run("lint", "SUCCESS", T2), 3, waiting, soon);
+});
+
 test("at the timeout it prints waiting with what had not concluded and its status, exit 3", t => {
   const h = setup(t);
   h.answers(pr("UNKNOWN", [run("test (18)"), running("test (26)"), running("e2e", "QUEUED"), status("sandbox", "PENDING")]));
@@ -151,6 +163,14 @@ test("gh that hangs, fails, or prints no JSON is cannot check with exit 2", t =>
     [[], /no folder at /, [path.join(h.root, "gone"), "41"]]]) {
     h.answers(...answers);
     cannot(h.run(args), re);
+  }
+});
+
+test("gh's answer is read also when a variable makes gh colour it", t => {
+  const h = setup(t);
+  for (const env of COLOURED) {
+    h.answers(pr("CLEAN", [run("test (18)")]));
+    answer(h.run([h.repo, "41"], env), 0, `ok: ${HEAD}, CLEAN`);
   }
 });
 
@@ -192,8 +212,8 @@ test("merging.md waits for the checks with checkswait.cjs after an update, and r
   assert.match(behind, /\*\*The bound\.\*\* A `waiting:` line, or a wait cut off with no line, 60 minutes or more after the first logged update from that S sets the item `blocked`, with the line \(or "the wait was cut off with no line"\) as its reason\. Otherwise go on by the line:/);
   assert.match(behind, /3\. `ok:`: run the preflight again for its new S, with all its bullets \(a `CANCELLED` required check included\): the state the line names is a hint, and the preflight's own `gh pr view` decides\./);
   assert.match(behind, /`failed:` names every check that did not pass[^\n]*whether a named check is a required one/);
-  // Only a check that never reported goes to the close and reopen, which restarts a running CI.
-  assert.match(behind, /6\. `waiting:` that says no check has reported yet, or whose every named check is `EXPECTED`: do what "CI did not start after a force-push" says, then start the script again\./);
+  // Only a check that never reported goes to no-ci.md, which says whether CI has not started yet (close and reopen) or none runs.
+  assert.match(behind, /6\. `waiting:` that says no check has reported yet, or whose every named check is `EXPECTED`: decide by \[no-ci\.md\]\(no-ci\.md\)\. Where no CI runs, go on as for `ok:`; otherwise do what its case says, then start the script again\./);
   assert.match(behind, /A `waiting:` that says the head is still the one from before the update: the update did not land\. Read what `gh pr update-branch` printed, run it once more, and start the script again; when the next wait says the same, set the item `blocked`, with the line as its reason\. For any other `waiting:` line, start the script again\./);
   assert.match(behind, /7\. A wait cut off with no line: start it again\./);
   assert.match(behind, /8\. `cannot check:`: run it again once; a second `cannot check:` in a row, whatever its reason, sets the item `blocked`, with the line as its reason\./);

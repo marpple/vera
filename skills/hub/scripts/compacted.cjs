@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 "use strict";
-// Run by the plugin's Claude Code hook (hooks/hooks.json) after every compaction, not by the hub: it runs in every session
-// of every user who has the plugin. For each open hub whose hubWorktree is this session's repo folder it prints a reminder
-// to follow "After a compaction" in SKILL.md, because a compaction's summary tells the model to go on as if nothing
-// happened. Anywhere else it prints nothing. It writes nothing: the session that compacts may not be the hub (the session
+// Run by the plugin's hook (hooks/hooks.json) after every compaction and after every session that was opened again, in
+// Claude Code and, once the developer trusted it there, in Codex, which reads the same file and the same output; not by the
+// hub: it runs in every session of every user who has the plugin. For each open hub whose hubWorktree is this session's repo
+// folder it prints a reminder to follow "After a compaction" in SKILL.md, because a compaction's summary tells the model to go
+// on as if nothing happened; after a session that was opened again (source "resume", or "fork" for a branch of it), a reminder of "A new terminal" in
+// references/handover.md, because the session can have another terminal than the hub's Run names. Anywhere else it prints nothing. It writes nothing: the session that compacts may not be the hub (the session
 // that prepared the hub stays open in its workspace), and the hub may be editing state.js at that moment, so the hub runs
 // trimlog.cjs and archive.cjs itself, once it has checked that it is the hub. It runs no file it finds through the list: it
 // reads closed and hubWorktree of each listed state.js as data, with statefile.cjs's topFields. It never fails: every
 // outcome exits 0, and it exits as soon as its output is written.
-//   stdin: the hook's JSON ({ cwd, session_id, source: "compact" }); empty or not JSON means process.cwd()
+//   stdin: the hook's JSON ({ cwd, session_id, source: "compact" | "resume" | "fork" }); empty or not JSON means process.cwd(), and
+//   any source but "resume" and "fork" is a compaction
 // The open hubs are listed in <git common dir>/vera-hubs, one hub folder per line, kept by each hub's sync.cjs loop.
 // This script only reads that list.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const SKILL = path.resolve(__dirname, "..", "SKILL.md");
+const SKILL = path.resolve(__dirname, "..", "SKILL.md"), HANDOVER = path.resolve(__dirname, "..", "references", "handover.md");
 
 function input() {
   if (process.stdin.isTTY) return {}; // run by hand: no hook JSON to wait for
@@ -40,8 +43,13 @@ function isOpenHubOf(hub, top) {
   } catch { return false; }
 }
 
-// The block for one hub.
-function blockOf(hub) {
+// The block for one hub: after a session that was opened again when `resumed`, else after a compaction.
+function blockOf(hub, resumed) {
+  if (resumed) return [
+    `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`,
+    `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${HANDOVER}: bind the Run to this terminal, then the inbox reconcile.`,
+    "If this session is not the hub (another session in the same folder), or you were just asked to resume the hub with the skill, which does the same, ignore this."
+  ].join("\n") + "\n";
   return [
     `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`,
     `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
@@ -65,7 +73,7 @@ function main() {
   let lines;
   try { lines = fs.readFileSync(path.join(common, "vera-hubs"), "utf8").split("\n"); } catch { return ""; }
   const hubs = [...new Set(lines.map(l => l.trim()).filter(Boolean))].filter(hub => isOpenHubOf(hub, top));
-  return hubs.map(blockOf).join("");
+  return hubs.map(hub => blockOf(hub, ["resume", "fork"].includes(j.source))).join("");
 }
 
 if (require.main !== module) {

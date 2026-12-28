@@ -1,0 +1,970 @@
+"use strict";
+// The feature hub-watch: on every cycle the packaged sync.cjs records in live.js, as hubSession, whether the
+// hub's own session works or waits, and wakes it when something of the hub's stays undone while that session is idle: at the
+// set times, once each, with one message. It edits no state.js, and sends nothing while the hub is at work or has nothing overdue.
+// A hub that does not answer turns "stalled", and the developer gets one macOS notification, here from a fake osascript.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const vm = require("node:vm");
+const { spawn, execFileSync } = require("node:child_process");
+const { until, atEnd } = require("./helpers.cjs");
+
+const HUB = path.join(__dirname, "..", "canary", "skills", "hub"), SYNC = path.join(HUB, "templates", "sync.cjs");
+const STATE = { v: 2, runId: "run_1", lanes: [], workers: [] };
+const min = m => Date.UTC(2026, 11, 24, 8, m); // 08:0m
+const NO_WAKES = { count: 0, at: null };
+
+// An agent as `orca worktree ps --agent-wait --json` lists it: `main` is its own turn, the rest is its row in Orca.
+const agent = (address, main, o = {}) => ({ address, state: main ? main.state : "done", stateStartedAt: min(1), updatedAt: min(9), lastAssistantMessage: null, toolName: null, toolInput: null, agentWait: null, ...(main ? { mainAgent: main } : {}), ...o });
+const worktrees = (...agents) => ({ result: { worktrees: [{ path: "/w/none" }, { path: "/w/hub", agents }] } });
+const coordinator = handle => ({ result: { run: { id: "run_1", coordinator_handle: handle } } });
+
+// A hub folder with the preview's sync.cjs, and an `orca` that answers a subcommand with what orca(name, answer) set, `{}`
+// when nothing did, or the error `why` for null. calls(): the commands it was asked for. clock(ms): what the sync reads as Date.now().
+// Every sync runs as on macOS, where platform() names no other, and beside an `osascript` that shows nothing: tried() is how often the
+// sync started it, notices() the arguments it got once each start has come through, since macOS holds up the first run of a new file, and fail(why) makes it refuse. The clock jumps, which a sync takes for a computer that slept only without VERA_NAP_MS. throws(arg): starting a command with that argument throws. said(): what the sync logged.
+function hub(t) {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-hub-watch-")));
+  const dir = path.join(top, "hub"), bin = path.join(top, "bin"), log = path.join(top, "calls"), shown = path.join(top, "shown"), starts = path.join(top, "starts"), out = path.join(top, "out");
+  let kid = null;
+  const running = () => kid && kid.exitCode === null && kid.signalCode === null;
+  atEnd(t, async () => {
+    if (running()) kid.kill("SIGKILL");
+    await until("the sync to exit before cleanup", () => !running());
+    fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 }); // an orca it started can still write its line in the log
+  });
+  for (const d of [dir, bin]) fs.mkdirSync(d);
+  const put = (file, text, mode = 0o644) => { fs.writeFileSync(file + ".tmp", text, { mode }); fs.renameSync(file + ".tmp", file); }; // a cycle never reads half a file
+  put(path.join(bin, "orca"), `#!/bin/sh\necho "$*" >> "${log}"\n[ ! -f "${bin}/$2.slow" ] || sleep 1\nf="${bin}/$2.json"\n[ -f "$f" ] || { echo '{}'; exit 0; }\n[ -s "$f" ] || { cat "${bin}/$2.err" >&2; exit 1; }\ncat "$f"\n`, 0o755);
+  const orca = (name, answer, why = "runtime unavailable") => { put(path.join(bin, name + ".err"), why + "\n"); put(path.join(bin, name + ".json"), answer ? JSON.stringify(answer) : ""); };
+  const slow = name => put(path.join(bin, name + ".slow"), "");
+  put(path.join(bin, "osascript"), `#!/bin/sh\nprintf '%s\\0' "$@" END >> "${shown}"\n[ ! -f "${bin}/osascript.err" ] || { cat "${bin}/osascript.err" >&2; exit 1; }\n`, 0o755);
+  const got = () => fs.existsSync(shown) ? fs.readFileSync(shown, "utf8").split("END\0").slice(0, -1).map(n => n.split("\0").slice(0, -1)) : [], tried = () => fs.existsSync(starts) ? fs.statSync(starts).size : 0;
+  const notices = async () => { await until("each osascript to run", () => got().length === tried()); return got(); };
+  const set = name => value => value === null ? fs.rmSync(path.join(bin, name), { force: true }) : put(path.join(bin, name), String(value));
+  const clock = set("time"), platform = set("platform"), throws = set("throws"), fail = set("osascript.err"), sync = () => ["-r", path.join(bin, "machine.cjs"), path.join(dir, "sync.cjs")];
+  put(path.join(bin, "machine.cjs"), `const fs = require("fs"), cp = require("child_process"), { execFile } = cp, now = Date.now;
+const set = name => { try { return fs.readFileSync(${JSON.stringify(bin + path.sep)} + name, "utf8"); } catch { return ""; } };
+Object.defineProperty(process, "platform", { value: set("platform") || "darwin" });
+Date.now = () => Number(set("time")) || now();
+cp.execFile = (cmd, args, ...more) => { if ([cmd, ...args].includes(set("throws"))) throw new Error("spawn E2BIG"); if (cmd === "osascript") fs.appendFileSync(${JSON.stringify(starts)}, "."); return execFile(cmd, args, ...more); };`);
+  const write = s => put(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(s)};\n`);
+  fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
+  write(STATE);
+  const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, VERA_CYCLE_MS: "50", VERA_TRANSCRIPTS: top, VERA_NAP_MS: "1e12", VERA_UPDATE_CHECK: "0" }; // no lookup of a newer version: canary-update.test.cjs
+  const live = () => { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); }; // plain objects of this realm
+  const once = () => { execFileSync(process.execPath, [...sync(), "--once"], { env, stdio: "pipe" }); return live(); };
+  const start = () => { const to = fs.openSync(out, "a"); kid = spawn(process.execPath, sync(), { env, stdio: ["ignore", to, to] }); fs.closeSync(to); };
+  const said = () => fs.readFileSync(out, "utf8");
+  const ended = async signal => { if (signal) kid.kill(signal); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); };
+  const at = () => { try { return live().at; } catch { return ""; } };
+  // What the loop says of a change made before this call: the second cycle that ends from now on started after it.
+  const next = async () => { for (const _ of "12") { const last = at(); await until("a cycle", () => at() !== last); } return live(); };
+  const calls = () => fs.readFileSync(log, "utf8").trim().split("\n");
+  return { dir, orca, slow, write, once, start, ended, live, next, calls, clock, platform, throws, fail, tried, notices, said, running, env };
+}
+// What one cycle says of the hub at term_hub, with these agents in its workspace.
+function seen(t, ...agents) {
+  const h = hub(t);
+  h.orca("run-show", coordinator("term_hub"));
+  h.orca("ps", worktrees(...agents));
+  return h.once().hubSession;
+}
+
+test("a hub in its turn works, since its turn began, and says what it said last and never the tool it runs", t => {
+  const turn = { state: "working", stateStartedAt: min(2) };
+  assert.deepStrictEqual(seen(t, agent("term_hub", turn, { lastAssistantMessage: "Reading the review\n\nof N2.", toolName: "Bash", toolInput: "git fetch" })),
+    { state: "working", since: "2026-12-24T08:02:00.000Z", say: "Reading the review of N2.", wakes: NO_WAKES });
+  assert.strictEqual(seen(t, agent("term_hub", turn, { toolName: "Bash", toolInput: "git fetch\ngit log" })).say, null, "a tool and its input are a piece of a command, not a sentence for the card");
+  assert.strictEqual(seen(t, agent("term_hub", turn)).say, null, "nothing said and no tool yet");
+  assert.strictEqual(seen(t, agent("term_hub", null, { state: "working" })).since, "2026-12-24T08:01:00.000Z", "a row that does not name its own turn");
+});
+
+test("a hub whose own turn ended waits since then, also while its row works on for its subagents", t => {
+  const ended = { state: "done", stateStartedAt: min(5) }, said = { lastAssistantMessage: "\nN1 is in review.\n\nN2 starts after it.", toolName: "Bash", toolInput: "git log" };
+  const waits = { state: "waiting", since: "2026-12-24T08:05:00.000Z", say: "N1 is in review.", wakes: NO_WAKES };
+  assert.deepStrictEqual(seen(t, agent("term_hub", ended, said)), waits);
+  assert.deepStrictEqual(seen(t, agent("term_hub", ended, { ...said, state: "working", workingMode: "monitoring" })), waits, "the row's own state is about its subagents and background commands");
+  assert.deepStrictEqual(seen(t, agent("term_hub", ended, { toolName: "Bash" })), { ...waits, say: null }, "a tool it ran before is not what it waits for");
+  assert.strictEqual(seen(t, agent("term_hub", null)).state, "waiting", "a row that does not name its own turn");
+});
+
+test("a hub at a prompt or a question for the developer waits", t => {
+  const agentWait = { source: "hook", since: min(4) };
+  assert.strictEqual(seen(t, agent("term_hub", { state: "waiting", stateStartedAt: min(4) }, { agentWait })).state, "waiting");
+  assert.strictEqual(seen(t, agent("term_hub", { state: "working", stateStartedAt: min(2) }, { agentWait })).state, "waiting", "a permission prompt in the middle of a turn");
+});
+
+// The hub at term_hub works, beside an agent that waits and that Orca lists first, and the loop runs.
+const WORKS = agent("term_hub", { state: "working", stateStartedAt: min(2) }), OTHER = agent("term_other", { state: "done", stateStartedAt: min(3) });
+async function working(t) {
+  const h = hub(t);
+  h.orca("run-show", coordinator("term_hub"));
+  h.orca("ps", worktrees(OTHER, WORKS));
+  h.start();
+  assert.deepStrictEqual((await h.next()).hubSession, IS_WORKING);
+  return h;
+}
+const IS_WORKING = { state: "working", since: "2026-12-24T08:02:00.000Z", say: null, wakes: NO_WAKES };
+
+test("of the agents in the hub's workspace the Run's coordinator is the hub, and another one once the hub was resumed there", { timeout: 120000 }, async t => {
+  const h = await working(t);
+  h.orca("run-show", coordinator("term_other"));
+  const resumed = { state: "waiting", since: "2026-12-24T08:03:00.000Z", say: null, wakes: NO_WAKES };
+  assert.deepStrictEqual((await h.next()).hubSession, resumed);
+  h.orca("run-show", null);
+  const failed = await h.next();
+  assert.deepStrictEqual(failed.hubSession, resumed, "a lookup that failed keeps the last answer");
+  assert.deepStrictEqual(failed.errors, ["orca run-show: runtime unavailable"]);
+});
+
+// #533: Orca opened a hub's conversation again in its pane after a usage limit, with a new terminal. run-current still answered it as
+// the hub, by its pane, while the Run named the old terminal, and the page said for 28 minutes that the session was closed.
+test("a hub that goes on in another terminal than the Run names is the hub by its pane, and no other session is", { timeout: 180000 }, async t => {
+  const h = await undone(t, agent("term_hub", { state: "working", stateStartedAt: at(0) }, { updatedAt: at(0), paneKey: "tab:hub" }));
+  assert.strictEqual((await h.see(1)).state, "working");
+  const moved = o => agent("term_new", { state: "done", stateStartedAt: at(1) }, { updatedAt: at(1), paneKey: "tab:hub", ...o });
+  h.is(agent("term_other", { state: "working", stateStartedAt: at(1) }, { paneKey: "tab:other" }), moved());
+  assert.deepStrictEqual(await h.see(2), { state: "waiting", since: isoAt(1), say: null, wakes: NO_WAKES }, "not gone: it waits in its new terminal");
+  assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(1, 3), 1], "and is woken as an idle hub is");
+  assert.match(h.wakes()[0], / --body Your session is in another terminal than this Run names: first run orca orchestration run-use --id run_1 there \(references\/handover\.md, "A new terminal"\)\. Overdue in this hub /);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(h.dir, "wakes.json"), "utf8")).gone, undefined, "no clock of a closed session runs");
+  h.orca("run-show", coordinator("term_new"));
+  await h.next();
+  assert.deepStrictEqual([(await h.see(8)).state, h.wakes().length], ["late", 2]);
+  assert.doesNotMatch(h.wakes()[1], /another terminal/, "the Run names its terminal again");
+  h.is(agent("term_other", { state: "working", stateStartedAt: at(1) }, { paneKey: "tab:other" }), moved({ parentPaneKey: "pane:1" }));
+  h.orca("run-show", coordinator("term_hub"));
+  await h.next();
+  assert.deepStrictEqual((await h.see(9)).cause, "gone", "another session in the workspace, and a subagent's row, are not the hub");
+  const root = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs"), "utf8"), own = text => (/\nfunction hubState\([\s\S]*?\n}\n/.exec(text) || [""])[0];
+  assert.ok(own(root) && own(root) === own(fs.readFileSync(SYNC, "utf8")), "Stable reads the hub's session with the same code");
+});
+
+test("hubSession is null for a closed session, without a runId, and on the Claude app", { timeout: 120000 }, async t => {
+  const h = await working(t);
+  h.orca("ps", worktrees(OTHER));
+  assert.strictEqual((await h.next()).hubSession, null, "the hub's session is closed");
+  h.orca("ps", worktrees(OTHER, WORKS));
+  for (const [why, state] of [["no runId", { ...STATE, runId: "" }], ["the Claude app", { ...STATE, runtime: "claude-app" }]]) {
+    h.write(STATE);
+    assert.deepStrictEqual((await h.next()).hubSession, IS_WORKING);
+    h.write(state);
+    assert.strictEqual((await h.next()).hubSession, null, why);
+  }
+});
+
+test("hubSession is null while Orca names no coordinator, beside agents it lists without an address", t => {
+  const h = hub(t);
+  h.orca("ps", worktrees(agent(undefined, { state: "working", stateStartedAt: min(2) })));
+  assert.strictEqual(h.once().hubSession, null);
+});
+
+test("a ps that failed keeps what the hub did last", { timeout: 120000 }, async t => {
+  const h = await working(t);
+  h.orca("ps", null);
+  const failed = await h.next();
+  assert.deepStrictEqual(failed.hubSession, IS_WORKING);
+  assert.deepStrictEqual(failed.errors, ["orca worktree ps: runtime unavailable"]);
+});
+
+test("the turn that ends shows within two cycles, and for all of this the sync only reads: state.js stays as it is, and Orca gets no message", { timeout: 120000 }, async t => {
+  const h = await working(t), file = path.join(h.dir, "state.js"), was = () => [fs.readFileSync(file, "utf8"), fs.statSync(file).mtimeMs, fs.statSync(file).ino], before = was();
+  const states = [];
+  for (const ps of [worktrees(agent("term_hub", { state: "done", stateStartedAt: min(5) })), null, worktrees(OTHER)]) { h.orca("ps", ps); states.push((await h.next()).hubSession?.state); }
+  assert.deepStrictEqual(states, ["waiting", "waiting", undefined], "its turn ended, ps failed, its session closed");
+  assert.deepStrictEqual(was(), before);
+  assert.deepStrictEqual([...new Set(h.calls().map(c => c.split(" ").slice(0, 2).join(" ")))].sort(),
+    ["orchestration inbox", "orchestration run-show", "orchestration task-list", "orchestration worker-list", "worktree ps"]);
+});
+
+// ---- The wake of a hub that left something undone ----
+const at = (m, s = 0) => min(m) + s * 1000, isoAt = (m, s) => new Date(at(m, s)).toISOString();
+const mail = (n, m, o = {}) => ({ id: `msg_${n}`, sequence: n, type: "status", subject: `N${n}: pr-open`, body: "", from_handle: "dispatch:ctx_1", created_at: isoAt(m), ...o });
+const inbox = (...messages) => ({ result: { messages } });
+const done = (m, o) => agent("term_hub", { state: "done", stateStartedAt: at(m) }, { lastAssistantMessage: "N1 is in review.", ...o }), IDLE = done(-5);
+const TITLED = { ...STATE, title: "Night hours", lang: "en" }, HANDLED = { ...STATE, lastMsgId: "msg_1" };
+const ID = n => `00000000-0000-4000-8000-00000000000${n}`, ASK = { action: "ask", round: "N1-w1", text: "Why?" };
+const decision = id => ({ decisions: [{ id, status: "open", text: "Off by default?", options: ["Yes", "No"] }] }), YES = ref => ({ action: "answer", kind: "decision", ref, option: "Yes" });
+const late = (count, m, o = {}) => ({ state: "late", since: isoAt(0), say: "N1: pr-open", wakes: count ? { count, at: isoAt(m) } : NO_WAKES, ...o });
+const stalled = (count, m, o) => late(count, m, { state: "stalled", ...o }), GONE = { cause: "gone" }, SILENT = { cause: "silent" };
+const TOOL = m => agent("term_hub", { state: "working", stateStartedAt: at(m) }, { updatedAt: at(m), toolName: "Bash" }), silent = m => agent("term_hub", { state: "working", stateStartedAt: at(m) }, { updatedAt: at(m) });
+const FAILED = { programStatus: { state: "error" }, lastAssistantMessage: "API Error: 529" }, ERR = { say: "N1: pr-open · API Error: 529" };
+
+// A hub that has not handled what its worker sent at 08:00, and the loop, on a clock the test sets. see(m, s): what live.js says
+// of the hub at 08:0m:0s, after cycles that began then and sent what they had to. wakes(): the wakes sent so far. is(): its session.
+// page(): an answer or a request as the page server writes it.
+// A cycle can read what Orca says before a change and the clock after it: a change of orca() that must hold at the new time gets a next() first.
+async function undone(t, session = IDLE, state = STATE) {
+  const h = hub(t);
+  h.clock(at(0));
+  h.orca("run-show", coordinator("term_hub"));
+  h.orca("inbox", inbox(mail(1, 0)));
+  const is = (...agents) => h.orca("ps", worktrees(...agents));
+  is(session);
+  h.write(state);
+  h.start();
+  const see = async (m, s) => { h.clock(at(m, s)); await h.next(); return (await h.next()).hubSession; };
+  const wakes = () => h.calls().filter(c => c.includes(" --subject hub: overdue "));
+  const within = async command => { // from now on `command` takes a second; returns while a cycle that began since waits for it
+    const asked = () => h.calls().filter(c => c.startsWith(command)).length;
+    h.slow(command.split(" ")[1]);
+    await h.next();
+    const before = asked();
+    await until("a cycle that waits for " + command, () => asked() > before);
+  };
+  const page = (dir, n, m, o) => { fs.mkdirSync(path.join(h.dir, dir), { recursive: true }); fs.writeFileSync(path.join(h.dir, dir, ID(n) + ".json"), JSON.stringify({ id: ID(n), at: at(m), ...o })); };
+  return { ...h, is, see, wakes, within, page };
+}
+
+test("an idle hub is woken 3 minutes after a message it did not handle, 5 minutes later, then after 10, 20, 40, 60 and 60 more, and never a second before", { timeout: 180000 }, async t => {
+  const h = await undone(t), file = path.join(h.dir, "state.js"), was = () => [fs.readFileSync(file, "utf8"), fs.statSync(file).mtimeMs, fs.statSync(file).ino], before = was();
+  let count = 0, last = 0;
+  for (const m of [3, 8, 18, 38, 78, 138, 198]) {
+    const early = await h.see(m - 1, 59);
+    assert.deepStrictEqual([h.wakes().length, early.state, early.wakes], [count, ["waiting", "late"][count] || "stalled", late(count, last).wakes], `a second before ${m} minutes`);
+    const now = await h.see(m);
+    assert.deepStrictEqual([h.wakes().length, now], [++count, (count > 2 ? stalled : late)(count, last = m)], `at ${m} minutes`);
+  }
+  assert.strictEqual(new Set(h.wakes().map(c => c.split(" ").pop())).size, count, "each wake has a request id of its own");
+  assert.deepStrictEqual(was(), before, "state.js stays as it is");
+});
+
+test("the wake says what is overdue, since when, and what to do, and counts as no worker's message", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  await h.see(3);
+  const [, body] = /^orchestration send --to run:run_1 --type question --subject hub: overdue --body (.*) --retry-request [0-9a-f-]{36}$/.exec(h.wakes()[0]) || [];
+  for (const part of [/1 worker message, the oldest since 2026-12-24T08:00:00\.000Z/, /not a worker question\./, /No reply needed/, /lastMsgId/, /sync\.cjs --feedback/, /lookAgain/]) assert.match(body || "", part);
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 3, { type: "question", subject: "hub: overdue", body, from_handle: "term_hub" })));
+  h.write(HANDLED);
+  assert.deepStrictEqual([(await h.see(20)).state, h.live().hub.count, h.wakes().length], ["waiting", 0, 1]);
+});
+
+test("no wake goes to a hub in a turn, at a prompt or a question, not listed, on the Claude app or without a Run; one goes out once its turn is over", { timeout: 120000 }, async t => {
+  const h = await undone(t), agentWait = { source: "hook", since: min(1) };
+  let m = 10;
+  h.write(HANDLED);
+  await h.see(2);
+  for (const [why, session, state, says] of [
+    ["closed session", OTHER, STATE, "late"],
+    ["in a turn, in a tool that runs for long", agent("term_hub", { state: "working", stateStartedAt: at(1) }, { toolName: "Bash", updatedAt: at(1) }), STATE, "working"],
+    ["at a prompt", agent("term_hub", { state: "waiting", stateStartedAt: at(1) }, { agentWait }), STATE, "waiting"],
+    ["at a question its row does not count as a turn", done(1, { agentWait }), STATE, "waiting"],
+    ["at a prompt that Orca could not read", agent("term_hub", { state: "waiting", stateStartedAt: at(1) }), STATE, "waiting"],
+    ["blocked, and Orca does not say by what", agent("term_hub", { state: "blocked", stateStartedAt: at(1) }), STATE, "waiting"],
+    ["the Claude app", IDLE, { ...STATE, runtime: "claude-app" }, undefined],
+    ["no Run", IDLE, { ...STATE, runId: "" }, undefined]]) {
+    h.write({ ...HANDLED, runId: "" }); // nothing overdue and nobody to wake, while the session changes
+    await h.next();
+    h.is(session);
+    h.write(state);
+    assert.deepStrictEqual([(await h.see(m++))?.state, h.wakes().length], [says, 0], why);
+  }
+  h.clock(at(m));
+  h.write(STATE);
+  assert.deepStrictEqual([await h.see(m), h.wakes().length], [late(1, m), 1]);
+});
+
+test("a message handled in time wakes no one, and a hub that is closed is not late", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  await h.see(2, 59);
+  h.orca("inbox", null);
+  await h.next();
+  h.write(HANDLED);
+  await h.see(10);
+  assert.strictEqual(h.wakes().length, 0, "the inbox cannot be read: what it said before proves nothing");
+  h.orca("inbox", inbox(mail(1, 0)));
+  assert.deepStrictEqual([(await h.see(10)).state, h.wakes().length], ["waiting", 0]);
+  h.write({ ...STATE, closed: true });
+  await h.ended();
+  assert.deepStrictEqual([h.live().hubSession.state, h.wakes().length], ["waiting", 0]);
+});
+
+test("a message the hub handles while a cycle runs wakes no one, though that cycle read state.js before", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  await h.see(2, 59);
+  await h.within("worktree ps");
+  h.write(HANDLED);
+  h.clock(at(10));
+  await h.next();
+  assert.deepStrictEqual([(await h.next()).hubSession.state, h.wakes().length], ["waiting", 0]);
+});
+
+test("an answer to a to-do that the hub wrote while a cycle ran stays open, though that cycle read state.js before", { timeout: 120000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED);
+  await h.within("worktree ps");
+  h.write({ ...HANDLED, ...decision("Q0") });
+  h.page("answers", 1, 0, YES("Q0"));
+  await h.next();
+  assert.deepStrictEqual([h.live().answers.map(a => a.ref), fs.readdirSync(path.join(h.dir, "answers")).filter(f => f.endsWith(".json"))], [["Q0"], [ID(1) + ".json"]]);
+});
+
+test("a hub that began a turn while a cycle ran gets no wake from what Orca said of it before", { timeout: 120000 }, async t => {
+  const at9 = { path: "/w/n9", agents: [agent("term_n9", { state: "working", stateStartedAt: min(1) })] }; // a worker in its turn: the cycle reads it after ps
+  const ps = session => ({ result: { worktrees: [at9, { path: "/w/hub", agents: [session] }] } });
+  const h = await undone(t, IDLE, { ...STATE, workers: [{ item: "N9", path: at9.path, dispatch: "ctx_9", tone: "run" }] });
+  h.orca("ps", ps(IDLE));
+  await h.see(2, 54);
+  await h.within("orchestration worker-read");
+  h.orca("ps", ps(agent("term_hub", { state: "working", stateStartedAt: at(2, 55) }, { updatedAt: at(3) })));
+  h.clock(at(3));
+  await h.next();
+  assert.deepStrictEqual([(await h.next()).hubSession.state, h.wakes().length], ["working", 0]);
+});
+
+test("a hub that says it works and gave no sign for 3 minutes, or for 15 with a tool named, is late and gets no wake; one at a question is not, and one whose session is gone is", { timeout: 120000 }, async t => {
+  const works = o => agent("term_hub", { state: "working", stateStartedAt: at(0) }, { updatedAt: at(1), lastAssistantMessage: "Reading the review.", ...o });
+  const h = await undone(t, works());
+  assert.strictEqual((await h.see(3, 59)).state, "working", "its last sign is 2:59 old");
+  assert.deepStrictEqual(await h.see(4), late(0, 0, SILENT));
+  h.is(works({ toolName: "Bash", toolInput: "npm test" }));
+  assert.strictEqual((await h.see(15, 59)).state, "working", "a tool can run for 10 minutes");
+  assert.deepStrictEqual(await h.see(16), stalled(0, 0, SILENT), "Orca names a tool also after it ended");
+  for (const toolName of ["AskUserQuestion", "ExitPlanMode"]) {
+    h.is(works({ toolName }));
+    assert.strictEqual((await h.see(61)).state, "working", toolName + " waits for the developer");
+  }
+  h.is(OTHER);
+  h.orca("inbox", inbox(mail(1, 28)));
+  assert.deepStrictEqual(await h.see(31), late(0, 0, { ...GONE, since: isoAt(28) }), "its session is gone");
+  h.write(HANDLED);
+  assert.strictEqual(await h.see(32), null, "gone, and nothing is overdue");
+  h.is(works());
+  assert.strictEqual((await h.see(33)).state, "working", "no sign for long, and nothing is overdue");
+  assert.strictEqual(h.wakes().length, 0);
+});
+
+// A cycle sleeps for what is left of CYCLE_MS since it started, by the clock. With a clock set back while it ran, that was the
+// whole step back: 30 minutes without a cycle here.
+test("a clock set back while a cycle runs does not hold up the next cycle", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  await h.see(61);
+  h.slow("ps"); // from now on a cycle takes a second
+  await h.next();
+  await new Promise(r => setTimeout(r, 400)); // the next cycle runs now
+  assert.strictEqual((await h.see(31)).state, "late", "the cycles go on at the earlier time");
+});
+
+test("a turn after the wake shows as working; once nothing is overdue the hub waits, its wakes are back at 0, and the next message has a clock of its own", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  await h.see(3);
+  h.is(agent("term_hub", { state: "working", stateStartedAt: at(3, 5) }, { updatedAt: at(4), toolName: "Bash" }));
+  assert.deepStrictEqual(await h.see(4), { state: "working", since: isoAt(3, 5), say: null, wakes: { count: 1, at: isoAt(3) } });
+  h.is(done(5));
+  assert.deepStrictEqual(await h.see(6), late(1, 3), "its turn ended and left the message");
+  h.write(HANDLED);
+  assert.deepStrictEqual(await h.see(7), { state: "waiting", since: isoAt(5), say: "N1 is in review.", wakes: NO_WAKES });
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 7)));
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 1]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, { since: isoAt(7), say: "N2: pr-open" }), 2]);
+});
+
+test("a hub whose last turn ended in an API error is woken, and is late with that error", { timeout: 120000 }, async t => {
+  const h = await undone(t, done(-5, { programStatus: { state: "error" }, lastAssistantMessage: "API Error: Unable to connect.\nCheck the network." }));
+  assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(1, 3, { say: "N1: pr-open · API Error: Unable to connect." }), 1]);
+  h.is(done(-5, { programStatus: { state: "error" }, lastAssistantMessage: null }));
+  assert.strictEqual((await h.see(4)).say, "N1: pr-open", "an error that left no text");
+});
+
+test("things overdue together give one message that names them all, on the clock of the oldest; the page's things have a clock of their own once it is handled", { timeout: 120000 }, async t => {
+  const state = { ...STATE, ...decision("Q1") };
+  const h = await undone(t, IDLE, state);
+  await h.see(3);
+  h.page("answers", 1, 4, YES("Q1"));
+  h.page("walk-feedback", 2, 5, ASK);
+  await h.see(7, 45);
+  assert.strictEqual(h.wakes().length, 1);
+  await h.see(8);
+  assert.strictEqual(h.wakes().length, 2);
+  assert.match(h.wakes()[1], /: 1 worker message, the oldest since 2026-12-24T08:00:00\.000Z; a page answer since 2026-12-24T08:04:00\.000Z; a walkthrough request since 2026-12-24T08:05:00\.000Z\. /);
+  assert.strictEqual(h.calls().filter(c => c.includes(" --subject Q1: page answer ")).length, 1, "the notice of the click itself stays as it was");
+  h.write({ ...state, lastMsgId: "msg_1" });
+  assert.deepStrictEqual([await h.see(12, 59), h.wakes().length], [late(1, 8, { since: isoAt(4), say: "Q1: page answer" }), 2]);
+  assert.deepStrictEqual([await h.see(13), h.wakes().length], [late(2, 13, { since: isoAt(4), say: "Q1: page answer" }), 3]);
+  fs.writeFileSync(path.join(h.dir, "walk-feedback", ID(3) + ".json"), "{");
+  h.write(state);
+  assert.strictEqual((await h.see(14)).say, "N1: pr-open", "a request that cannot be read hides no message");
+});
+
+test("a wake that Orca refused is tried again in the next cycle under the same request id, and counts once, from when it went through", { timeout: 120000 }, async t => {
+  const h = await undone(t), ids = () => new Set(h.wakes().map(c => c.split(" ").pop()));
+  h.orca("send", null);
+  assert.deepStrictEqual(await h.see(3), late(0));
+  assert.deepStrictEqual([h.wakes().length > 1, ids().size], [true, 1]);
+  h.orca("ps", null);
+  await h.next();
+  const tries = h.wakes().length;
+  await h.next();
+  assert.strictEqual(h.wakes().length, tries, "Orca cannot say whether the hub is still idle");
+  h.is(IDLE);
+  await h.next();
+  h.write({ ...STATE, runtime: "claude-app" });
+  await h.next();
+  const last = h.wakes().length;
+  await h.next();
+  assert.strictEqual(h.wakes().length, last, "a hub that went on in the Claude app gets none that is left over");
+  h.write(STATE);
+  h.clock(at(4));
+  h.is(IDLE);
+  h.orca("send", {});
+  assert.deepStrictEqual([await h.see(4), ids().size], [late(1, 4), 1]);
+  assert.deepStrictEqual([await h.see(8, 59), ids().size], [late(1, 4), 1]);
+  assert.deepStrictEqual([await h.see(9), ids().size], [late(2, 9), 2]);
+});
+
+test("a wake whose fate Orca does not know goes out under a new id, one it stored before counts, and an Orca without request ids gets it without one", { timeout: 120000 }, async t => {
+  const h = await undone(t), sent = () => h.wakes().map(c => (/ --retry-request (\S+)$/.exec(c) || [])[1]);
+  h.orca("send", null, "error: operation_unknown: Orca quit in between");
+  assert.deepStrictEqual(await h.see(3), late(0));
+  assert.ok(new Set(sent()).size > 1 && !sent().includes(undefined));
+  h.orca("send", null, "error: invalid_argument: unknown flag --retry-request");
+  assert.deepStrictEqual(await h.see(4), late(0));
+  assert.ok(sent().includes(undefined));
+  h.orca("send", null, "error: request_mismatch: another request had this id");
+  assert.strictEqual((await h.see(5)).wakes.count, 1);
+});
+
+test("a wake that cannot be started at all is a refused one: the sync goes on, and tries it again", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  h.throws("hub: overdue");
+  h.clock(at(3));
+  await until("the wake to be tried", () => !h.running() || h.said().includes("hub: overdue: the hub could not be woken, trying again: spawn E2BIG"));
+  assert.ok(h.running(), "the sync ended: " + h.said().slice(0, 300));
+  assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(0), 0]);
+  h.throws(null);
+  assert.deepStrictEqual([await h.see(4), h.wakes().length], [late(1, 4), 1]);
+});
+
+test("a sync that starts again neither repeats a wake nor starts the count over", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  assert.deepStrictEqual(await h.see(3), late(1, 3));
+  await h.ended("SIGTERM");
+  h.start();
+  assert.deepStrictEqual([await h.see(7, 59), h.wakes().length], [late(1, 3), 1]);
+  assert.deepStrictEqual([await h.see(8), h.wakes().length], [late(2, 8), 2]);
+});
+
+// ---- A hub that does not answer ----
+test("an idle hub is stalled 5 minutes after the second wake and stays so through the later ones, until a turn; one that failed is no answer, one that ended well and left the thing makes it late", { timeout: 180000 }, async t => {
+  const h = await undone(t);
+  await h.see(3);
+  await h.see(8);
+  assert.deepStrictEqual(await h.see(12, 59), late(2, 8));
+  assert.deepStrictEqual(await h.see(13), stalled(2, 8));
+  assert.deepStrictEqual([await h.see(17, 59), h.wakes().length], [stalled(2, 8), 2]);
+  assert.deepStrictEqual([await h.see(18), h.wakes().length], [stalled(3, 18), 3], "the wakes go on, and one more is no answer");
+  h.is(agent("term_hub", { state: "working", stateStartedAt: at(18, 5) }, { updatedAt: at(19), toolName: "Bash" }));
+  assert.strictEqual((await h.see(19)).state, "working");
+  h.is(done(20, FAILED));
+  assert.deepStrictEqual(await h.see(21), stalled(3, 18, ERR));
+  h.is(done(21, { ...FAILED, programStatus: undefined, activity: { status: "failed" } }));
+  assert.deepStrictEqual(await h.see(21), stalled(3, 18, ERR), "Orca can name the failure only there, some hours later");
+  h.is(done(22));
+  assert.deepStrictEqual(await h.see(23), late(3, 18));
+  h.write(HANDLED);
+  assert.strictEqual((await h.see(24)).state, "waiting", "nothing is overdue");
+});
+
+test("a hub that answers its wakes and leaves the thing stays late, also after a sync that starts again; once a later wake gets no answer for 5 minutes it is stalled", { timeout: 180000 }, async t => {
+  const h = await undone(t);
+  await h.see(3);
+  await h.see(8);
+  h.is(done(9));
+  await h.see(10);
+  h.is(done(11, FAILED));
+  await h.see(12);
+  await h.ended("SIGTERM");
+  h.start();
+  assert.deepStrictEqual(await h.see(13), late(2, 8, ERR), "the turn after the second wake ended well, and a later one failed");
+  assert.deepStrictEqual([await h.see(18), await h.see(22, 59)], [late(3, 18, ERR), late(3, 18, ERR)]);
+  assert.deepStrictEqual([await h.see(23), h.wakes().length], [stalled(3, 18, { ...ERR, since: isoAt(9) }), 3], "and has not answered since that turn");
+});
+
+test("a hub that no wake can reach is stalled 13 minutes after the thing became its own, with the cause and no wake", { timeout: 180000 }, async t => {
+  for (const [cause, session] of [[GONE, OTHER], [SILENT, silent(0)]]) {
+    const h = await undone(t, session);
+    await h.see(0);
+    assert.deepStrictEqual([await h.see(12, 59), await h.see(13), h.wakes().length], [late(0, 0, cause), stalled(0, 0, cause), 0], cause.cause);
+  }
+  const h = await undone(t);
+  await h.see(3);
+  await h.see(8);
+  h.is(silent(8));
+  await h.next(); // a cycle that read the idle session and then the clock of 08:20:59 would send the third wake, due at 08:18
+  assert.deepStrictEqual([await h.see(20, 59), await h.see(21), h.wakes().length], [late(2, 8, SILENT), stalled(2, 8, SILENT), 2], "the second wake began a turn that gives no sign");
+});
+
+test("the 13 minutes count from the silence: a hub that thinks beside an old message, or whose session starts again, is late and gives no notification", { timeout: 180000 }, async t => {
+  const h = await undone(t, TOOL(13), TITLED);
+  assert.strictEqual((await h.see(14)).state, "working");
+  h.is(silent(14));
+  assert.deepStrictEqual([await h.see(17), await h.see(26, 59)], [late(0, 0, SILENT), late(0, 0, SILENT)]);
+  h.is(OTHER);
+  assert.deepStrictEqual(await h.see(26, 59), late(0, 0, GONE));
+  h.is(TOOL(28));
+  assert.strictEqual((await h.see(28)).state, "working");
+  h.is(OTHER);
+  assert.deepStrictEqual([await h.see(28), await h.see(40, 59), await h.notices()], [late(0, 0, GONE), late(0, 0, GONE), []], "listed in between");
+  assert.deepStrictEqual(await h.see(41), stalled(0, 0, GONE));
+  await until("the notification", h.tried);
+});
+
+test("a cycle whose run-show failed or named no coordinator says nothing new of the session, and gives no notification", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, TITLED);
+  await h.see(3);
+  await h.see(8);
+  h.orca("run-show", null);
+  await h.next();
+  assert.deepStrictEqual(await h.see(13), stalled(2, 8));
+  h.is(OTHER);
+  await h.next(); // as above: the third wake
+  assert.deepStrictEqual(await h.see(30), stalled(2, 8), "no one is gone by an old handle");
+  h.orca("run-show", coordinator(""));
+  assert.deepStrictEqual([await h.see(31), await h.notices()], [null, []]);
+  h.orca("run-show", coordinator("term_hub"));
+  assert.deepStrictEqual([await h.see(32), await h.see(44, 59), await h.notices()], [late(2, 8, GONE), late(2, 8, GONE), []]);
+  assert.deepStrictEqual(await h.see(45), stalled(2, 8, GONE));
+  await until("the notification", h.tried);
+});
+
+test("a hub that is stalled stays so when its silent turn fails, and as soon as the next one is silent, with one notification, until a turn that ended well", { timeout: 180000 }, async t => {
+  for (const wake of [0, 1]) {
+    const h = await undone(t, wake ? IDLE : silent(0), TITLED), m = 3 * wake;
+    if (wake) await h.see(3);
+    h.is(silent(m));
+    await h.next(); // as above: the second wake, due at 08:08
+    assert.deepStrictEqual([await h.see(m + 12, 59), await h.see(m + 13)], [late(wake, 3, SILENT), stalled(wake, 3, SILENT)]);
+    h.is(done(m + 14, FAILED));
+    assert.deepStrictEqual(await h.see(m + 14), stalled(wake + 1, m + 14, ERR), wake + " wakes before");
+    h.is(silent(m + 15));
+    assert.strictEqual((await h.see(m + 17, 59)).state, "working");
+    assert.deepStrictEqual(await h.see(m + 18), stalled(wake + 1, m + 14, SILENT));
+    assert.strictEqual(h.tried(), 1);
+    h.is(done(m + 18));
+    assert.deepStrictEqual(await h.see(m + 18, 30), late(wake + 1, m + 14));
+  }
+});
+
+test("a hub whose every wake Orca refuses is stalled 10 minutes after the first was due", { timeout: 180000 }, async t => {
+  const h = await undone(t);
+  h.orca("send", null);
+  await h.see(3);
+  assert.deepStrictEqual([await h.see(12, 59), await h.see(13)], [late(0), stalled(0)]);
+  h.clock(at(14));
+  await h.next();
+  h.orca("send", {});
+  assert.deepStrictEqual(await h.see(14), stalled(1, 14), "one that goes out is no answer");
+});
+
+test("a wake that goes out ends the refusals before it, and so does a hub with nothing overdue", { timeout: 180000 }, async t => {
+  const h = await undone(t), send = async (m, answer) => { h.clock(at(m)); await h.next(); h.orca("send", answer); };
+  h.orca("send", null);
+  await h.see(3);
+  await send(4, {});
+  assert.deepStrictEqual([await h.see(4), await h.see(9), await h.see(13, 59)], [late(1, 4), late(2, 9), late(2, 9)]);
+  assert.deepStrictEqual(await h.see(14), stalled(2, 9), "5 minutes after the second one that went out");
+  const other = await undone(t);
+  other.orca("send", null);
+  await other.see(3);
+  other.is(done(4, FAILED));
+  other.write(HANDLED);
+  assert.strictEqual((await other.see(5)).state, "waiting");
+  other.orca("send", {});
+  other.orca("inbox", inbox(mail(1, 0), mail(2, 20)));
+  assert.strictEqual((await other.see(23)).state, "late", "the next message has a clock of its own");
+});
+
+test("a hub that worked off its things in a turn that failed is late first over the next one, and one more notification goes out once it is stalled; an inbox that a new sync cannot read ends nothing", { timeout: 180000 }, async t => {
+  const h = await undone(t, silent(0), TITLED);
+  await h.see(0);
+  assert.strictEqual((await h.see(13)).state, "stalled");
+  await until("the notification", h.tried);
+  await h.notices(); // logged, before the second one can be
+  await h.ended("SIGTERM");
+  h.orca("inbox", null);
+  h.start();
+  await h.see(14);
+  h.orca("inbox", inbox(mail(1, 0)));
+  assert.deepStrictEqual([(await h.see(15)).state, h.tried()], ["stalled", 1], "the same stall");
+  h.is(done(16, FAILED));
+  h.write({ ...TITLED, lastMsgId: "msg_1" });
+  assert.strictEqual((await h.see(17)).state, "waiting");
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 20)));
+  assert.deepStrictEqual([(await h.see(23)).state, (await h.see(28)).state, (await h.see(32, 59)).state, h.tried()], ["late", "late", "late", 1]);
+  assert.strictEqual((await h.see(33)).state, "stalled");
+  await until("the second notification", () => h.tried() > 1);
+  await h.see(34);
+  assert.deepStrictEqual(await h.notices(), [notice("The hub does not answer. Look at its session: it goes on by itself once its connection is back."), notice(TYPE)]);
+});
+
+test("the 5 and the 13 minutes start again after a computer that slept, and not in a sync whose cycles go on; a hub that was stalled before stays so", { timeout: 180000 }, async t => {
+  for (const [session, last, minutes, says, then] of [[silent(0), 4, 13, late(0, 0, SILENT), stalled(0, 0, SILENT)], [OTHER, 4, 13, late(0, 0, GONE), stalled(0, 0, GONE)], [IDLE, 8, 5, late(3, 480), stalled(3, 480)]]) {
+    const h = await undone(t, session, TITLED), walk = async (from, to) => { for (let m = from; m < to; m += 2) await h.see(m); };
+    await h.ended("SIGTERM");
+    delete h.env.VERA_NAP_MS;
+    h.start();
+    await h.see(0);
+    await h.see(2);
+    await walk(3, last);
+    await h.see(last);
+    assert.deepStrictEqual(await h.see(480), says);
+    await walk(481, 480 + minutes);
+    assert.deepStrictEqual([await h.see(479 + minutes, 59), await h.notices()], [says, []]);
+    assert.deepStrictEqual(await h.see(480 + minutes), then);
+    await until("the notification", h.tried);
+    for (const m of [960, 965]) assert.deepStrictEqual([(await h.see(m)).state, h.tried()], ["stalled", 1], "after one more sleep");
+  }
+});
+
+// The arguments of the one notification: the script's own lines, then what it says and whose hub it is.
+const notice = (text, title = "Night hours") => ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", text, "Vera HUB · " + title];
+const TYPE = 'The hub does not answer. Open its session and type "continue".';
+
+test("a hub that turns stalled gives one notification, none while it is late or stays stalled, none again from a new sync, and one more only after a turn that ended well", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, TITLED);
+  await h.see(3);
+  await h.see(8);
+  await h.see(12, 59);
+  assert.deepStrictEqual(await h.notices(), []);
+  await h.see(13);
+  await until("the notification", h.tried);
+  await h.ended("SIGTERM"); // at once: the next wake would keep what was forgotten here
+  h.start();
+  assert.strictEqual((await h.see(14)).state, "stalled");
+  await h.see(18);
+  h.is(done(19, FAILED));
+  assert.strictEqual((await h.see(21)).state, "stalled");
+  h.is(done(19));
+  assert.strictEqual((await h.see(21)).state, "stalled", "the same turn, whose error Orca no longer names");
+  assert.deepStrictEqual(await h.notices(), [notice(TYPE)]);
+  h.is(done(22));
+  await h.see(23);
+  assert.strictEqual((await h.see(38)).state, "late");
+  assert.strictEqual(h.tried(), 1);
+  assert.strictEqual((await h.see(43)).state, "stalled");
+  await until("the second notification", () => h.tried() > 1);
+  await h.see(50);
+  assert.deepStrictEqual(await h.notices(), [notice(TYPE), notice(TYPE)]);
+});
+
+test("the notification says what helps in the hub's language, and a title with quotes and a backslash reaches osascript as an argument", { timeout: 180000 }, async t => {
+  const title = 'Night "quiet" \\ hours\' & (beep)';
+  for (const [lang, session, text] of [
+    ["en", OTHER, "The hub's session is closed. Open a new one and start the hub again."], [undefined, OTHER, "HUB 세션이 닫혔습니다. 새 세션을 열어 허브를 다시 시작해 주세요."],
+    ["en", silent(0), "The hub does not answer. Look at its session: it goes on by itself once its connection is back."], ["ko", silent(0), "HUB가 응답하지 않습니다. 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다."],
+    ["ko", IDLE, 'HUB가 응답하지 않습니다. 세션을 열어 "계속"이라고 입력해 주세요.']]) {
+    const h = await undone(t, session, { ...STATE, title, lang });
+    for (const m of [0, 3, 8, 13]) await h.see(m);
+    await until("the notification", h.tried);
+    assert.deepStrictEqual(await h.notices(), [notice(text, title)]);
+  }
+});
+
+test("no notification goes out on another platform, at a prompt or a question, on the Claude app, from one cycle, or on what Orca said before", { timeout: 180000 }, async t => {
+  const h = await undone(t, OTHER, HANDLED), agentWait = { source: "hook", since: at(1) };
+  for (const [why, session, state, says] of [
+    ["at a prompt", agent("term_hub", { state: "waiting", stateStartedAt: at(1) }, { agentWait }), STATE, "waiting"],
+    ["at a question", done(1, { agentWait }), STATE, "waiting"], ["the Claude app", OTHER, { ...STATE, runtime: "claude-app" }, undefined], ["no Run", OTHER, { ...STATE, runId: "" }, undefined]]) {
+    h.write(HANDLED);
+    await h.next();
+    h.is(session);
+    await h.next();
+    h.write(state);
+    assert.deepStrictEqual([(await h.see(20))?.state, h.tried()], [says, 0], why);
+  }
+  h.clock(at(12));
+  await h.next();
+  h.write(STATE);
+  h.is(OTHER);
+  assert.strictEqual((await h.see(12)).state, "late");
+  h.orca("inbox", null);
+  await h.next();
+  assert.deepStrictEqual([(await h.see(33)).state, h.tried()], ["stalled", 0], "the inbox cannot be read");
+  await h.ended("SIGTERM");
+  h.orca("inbox", inbox(mail(1, 0)));
+  assert.deepStrictEqual([h.once().hubSession.state, h.tried()], ["stalled", 0], "--once");
+  h.platform("linux");
+  h.start();
+  assert.deepStrictEqual([(await h.see(34)).state, h.tried()], ["stalled", 0], "on Linux");
+  await h.ended("SIGTERM");
+  h.platform(null);
+  h.start();
+  await until("the notification that was due all along", h.tried);
+});
+
+test("a notification that fails, or that cannot be started, is logged once and not tried again", { timeout: 180000 }, async t => {
+  for (const [why, breaks, tries] of [["execution error: not allowed", h => h.fail("execution error: not allowed\n"), 1], ["spawn E2BIG", h => h.throws("osascript"), 0]]) {
+    const h = await undone(t, OTHER, TITLED), logged = () => h.said().split("\n").filter(l => l.includes("the notification that the hub does not answer failed"));
+    breaks(h);
+    await h.see(0);
+    h.clock(at(13));
+    await until("the failure to be logged", () => !h.running() || logged().length);
+    assert.ok(h.running(), "the sync ended: " + h.said().slice(0, 300));
+    await h.see(14);
+    await h.see(15);
+    assert.deepStrictEqual([logged().length, logged()[0].includes(why), h.tried()], [1, true, tries], why);
+  }
+});
+
+// A time as the hub writes it into state.js: local, to the minute.
+const local = m => { const d = new Date(at(m)), two = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const looks = (m, why = "CI of #41") => ({ ...HANDLED, lookAgain: { at: local(m), why } });
+
+test("a hub that wrote lookAgain is woken at that time, once, and not before, also when the field still stands after its turn", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, looks(10)), LOOK = { since: isoAt(10), say: "CI of #41" };
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, LOOK), 1]);
+  assert.match(h.wakes()[0], /: lookAgain in state\.js since 2026-12-24T08:10:00\.000Z\. /);
+  h.is(done(11, { programStatus: { state: "error" }, lastAssistantMessage: "API Error: 529" }));
+  assert.deepStrictEqual([await h.see(15), h.wakes().length], [late(2, 15, { ...LOOK, say: "CI of #41 · API Error: 529" }), 2], "a turn that ended in an error looked at nothing");
+  h.is(done(16));
+  assert.deepStrictEqual([await h.see(20), h.wakes().length], [{ state: "waiting", since: isoAt(16), say: "N1 is in review.", wakes: NO_WAKES }, 2]);
+  h.is(done(30, { programStatus: { state: "error" } })); // a later turn that failed does not bring it back, nor does a new sync
+  await h.ended("SIGTERM");
+  h.start();
+  assert.deepStrictEqual([(await h.see(60)).state, h.wakes().length], ["waiting", 2]);
+  h.is(done(61));
+  h.write(looks(70));
+  assert.deepStrictEqual([await h.see(70), h.wakes().length], [late(1, 70, { since: isoAt(70), say: "CI of #41" }), 3], "the next time it writes");
+});
+
+test("a lookAgain gets its wake at its time beside an older message too, and the next one is on the clock again", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  await h.see(3);
+  await h.see(8);
+  h.write({ ...looks(10), lastMsgId: "" });
+  assert.deepStrictEqual([await h.see(9, 59), h.wakes().length], [late(2, 8), 2]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(3, 10), 3]);
+  assert.match(h.wakes()[2], /: 1 worker message, the oldest since 2026-12-24T08:00:00\.000Z; lookAgain in state\.js since 2026-12-24T08:10:00\.000Z\. /);
+  assert.deepStrictEqual([await h.see(29, 59), h.wakes().length], [stalled(3, 10), 3]);
+  assert.deepStrictEqual([await h.see(30), h.wakes().length], [stalled(4, 30), 4]);
+});
+
+test("where no wake can go out, a lookAgain makes the hub late 3 minutes after its time", { timeout: 120000 }, async t => {
+  const h = await undone(t, OTHER, looks(10)), LOOK = { since: isoAt(10), say: "CI of #41" };
+  assert.strictEqual(await h.see(12, 59), null);
+  assert.deepStrictEqual(await h.see(13), late(0, 0, { ...LOOK, ...GONE }), "its session is gone");
+  h.is(agent("term_hub", { state: "working", stateStartedAt: at(9) }, { updatedAt: at(9) }));
+  h.write(looks(20));
+  assert.deepStrictEqual([(await h.see(22, 59)).state, await h.see(23), h.wakes().length], ["working", late(0, 0, { ...LOOK, ...SILENT, since: isoAt(20) }), 0], "no sign of it for long");
+});
+
+test("a walkthrough request is over once the hub took a turn after its wake, as it may wait for a worker's answer; the next message has its own 3 minutes", { timeout: 120000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED), WALK = { say: "N1-w1: walkthrough feedback" };
+  h.page("walk-feedback", 1, 0, ASK);
+  assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(1, 3, WALK), 1]);
+  h.is(done(4, { programStatus: { state: "error" }, lastAssistantMessage: null }));
+  assert.deepStrictEqual([await h.see(8), h.wakes().length], [late(2, 8, WALK), 2], "a turn that ended in an error passed nothing on");
+  h.is(done(9));
+  await h.next(); // a cycle that read the turn that failed and then the clock of 08:18 would send the third wake
+  assert.deepStrictEqual([await h.see(18), h.wakes().length], [{ state: "waiting", since: isoAt(9), say: "N1 is in review.", wakes: NO_WAKES }, 2]);
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 39)));
+  assert.deepStrictEqual([(await h.see(41, 59)).state, h.wakes().length], ["waiting", 2]);
+  assert.deepStrictEqual([await h.see(42), h.wakes().length], [late(1, 42, { since: isoAt(39), say: "N2: pr-open" }), 3]);
+});
+
+test("a lookAgain that cannot be read as a time is ignored, and one without a reason is named by its field", { timeout: 120000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED);
+  let m = 10;
+  for (const lookAgain of ["2026-12-24 08:00", null, { why: "CI" }, { at: "soon" }, { at: "08:10" }, { at: 5 }, { at: "2026-13-24 25:61" }]) {
+    h.write({ ...HANDLED, lookAgain });
+    assert.deepStrictEqual([(await h.see(m++)).state, h.wakes().length], ["waiting", 0], JSON.stringify(lookAgain));
+  }
+  h.clock(at(m));
+  h.write({ ...HANDLED, lookAgain: { at: local(5) } });
+  assert.deepStrictEqual(await h.see(m), late(1, m, { since: isoAt(5), say: "lookAgain" }));
+});
+
+// ---- A place that stays free while an item waits ----
+// Two places, a worker on N1, and N2 behind it in its lane: one place is free. n1, n2, o: other fields of the two items and of the state.
+const job = (id, status, o) => ({ id, status, base: "main", ...o }), lane = (...items) => ({ countsAsPr: true, items });
+const plan = (n1, n2, o) => ({ ...HANDLED, lang: "en", workerCap: 2, workers: [{ item: "N1", tone: "active" }], lanes: [lane(job("N1", "active", n1), job("N2", "todo", { title: "Reason", ext: "Reason: after N1", ...n2 }))], ...o });
+const ROOM = { say: "There is room for 1 more worker, and N2 waits" }, names = h => (/ while your session is idle: (.*?)\. This is a local notice /.exec(h.wakes().at(-1)) || [])[1];
+
+test("a place that stays free for 10 minutes while an item waits wakes the hub, with the number and the ids alone; after a good turn no more, until what it waits for is ready or merged", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, plan());
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, ROOM), 1]);
+  assert.strictEqual(names(h), "1 free place for N2 since 2026-12-24T08:00:00.000Z");
+  assert.doesNotMatch(h.wakes()[0], /Reason/);
+  assert.deepStrictEqual([await h.see(15), h.wakes().length], [late(2, 15, ROOM), 2], "no turn yet: as for anything else");
+  h.is(done(16));
+  for (const [m, status, o] of [[17, "active"], [60, "review"], [100, "review", { workerCap: 1 }], [140, "review"], [300, "pr"]]) {
+    h.write(plan({ status }, {}, o));
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m + 11)).state, h.wakes().length], ["waiting", 2], m + " minutes: " + status);
+  }
+  let count = 2;
+  for (const [m, status] of [[320, "ready"], [340, "merged"]]) {
+    h.write(plan({ status }));
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m + 9, 59)).state, h.wakes().length], ["waiting", count], status);
+    assert.deepStrictEqual([await h.see(m + 10), h.wakes().length], [late(1, m + 10, { ...ROOM, since: isoAt(m) }), ++count], status);
+    h.is(done(m + 11));
+  }
+});
+
+test("the 10 minutes start again when another item waits or the place was taken, and neither when a status moves nor with a new sync", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED);
+  await h.see(0);
+  h.write(plan()); // now the clock is all that this cycle has to write into wakes.json
+  await h.see(0);
+  h.write(plan({ status: "review" }));
+  await h.see(4);
+  await h.ended("SIGTERM");
+  h.start();
+  assert.deepStrictEqual([(await h.see(9, 59)).state, await h.see(10), h.wakes().length], ["waiting", late(1, 10, ROOM), 1]);
+  const ko = (...ids) => plan({}, {}, { lang: "ko", workerCap: 3, lanes: ids.map(id => lane(job(id, "todo"))) }), other = await undone(t, IDLE, ko("N7"));
+  await other.see(0);
+  other.write({ ...ko("N7"), workerCap: 1 });
+  await other.see(3);
+  other.write(ko("N7"));
+  await other.see(4);
+  assert.deepStrictEqual([(await other.see(13, 59)).state, other.wakes().length], ["waiting", 0], "taken in between");
+  other.write(ko("N9", "N7"));
+  await other.see(13, 59);
+  other.write(ko("N7", "N9"));
+  assert.deepStrictEqual([(await other.see(23, 58)).state, other.wakes().length], ["waiting", 0], "another item");
+  assert.deepStrictEqual([await other.see(23, 59), names(other)], [{ ...late(1, 0), since: isoAt(13, 59), say: "동시 작업에 여유가 2자리 있고 N7, N9가 기다립니다", wakes: { count: 1, at: isoAt(23, 59) } }, "2 free places for N7, N9 since 2026-12-24T08:13:59.000Z"]);
+  other.is(done(24));
+  other.write(ko("N9", "N7", "N8"));
+  await other.see(25);
+  assert.strictEqual((await other.see(35)).say, "동시 작업에 여유가 2자리 있고 N9, N7, N8이 기다립니다");
+});
+
+const more = (...items) => ({ lanes: [...plan().lanes, lane(...items)] }), open = o => ({ decisions: [{ status: "open", ...o }] });
+const lasting = h => { // [state, wakes sent] after 10 minutes of each state it is given
+  let m = 0;
+  return async (state, session = done(m)) => {
+    h.is(session);
+    h.write(state);
+    await h.see(m);
+    return [(await h.see(m += 10))?.state, h.wakes().length];
+  };
+};
+test("no wake for a place that is not free, for an item that cannot start, or while the hub may not be woken", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED), lasts = lasting(h);
+  const found = [{ result: { workers: [{ dispatchId: "ctx_3", taskId: "task_3", state: "running" }] } }, { result: { tasks: [{ id: "task_3", title: "N3: Quiet hours" }] } }];
+  for (const [k, name] of ["worker-list", "task-list"].entries()) h.orca(name, found[k]);
+  assert.deepStrictEqual(await lasts(plan({}, {}, more(job("N3", "todo"))), IDLE), ["waiting", 0], "a worker the sync found takes the place");
+  h.orca("worker-list", {});
+  for (const [why, state, session, says = "waiting"] of [
+    ["no place is free", plan({}, {}, { workerCap: 1 })], ["no cap", plan({}, {}, { workerCap: undefined })],
+    ["an item that is just being started takes the place", plan({}, {}, more(job("N3", "active")))],
+    ["the plan is open", plan({}, {}, open({ id: "PLAN" }))], ["an open decision names it", plan({}, {}, open({ id: "Q1", items: ["N2"] }))],
+    ["as many items as places wait for the developer", plan({}, {}, more(job("N3", "walk", { walkthrough: "N3-w1" }), job("N4", "ready", { head: "0a1b2c3" })))],
+    ["one of them on hold, at high", plan({}, {}, { autonomy: "high", ...more(job("N3", "walk", { hold: "Wait" }), job("N4", "ready", { hold: "Wait" })) })],
+    ["one of them before its commit", plan({}, {}, { autonomy: "very-low", ...more(job("N3", "walk", { walkthrough: "N3-w1" })), ...open({ id: "CODE-N1" }) })],
+    ["on hold", plan({}, { hold: "Wait" })], ["parked", plan({}, {}, { lanes: [lane(job("N1", "active")), { countsAsPr: false, items: [job("N2", "todo")] }] })],
+    ["the Claude app", plan({}, {}, { runtime: "claude-app" }), IDLE, null], ["at a question", plan(), done(-5, { agentWait: { source: "hook", since: at(0) } })],
+    ["in a turn", plan(), agent("term_hub", { state: "working", stateStartedAt: at(1) }, { updatedAt: at(9999) }), "working"]
+  ]) assert.deepStrictEqual(await lasts(state, session || IDLE), [says ?? undefined, 0], why); // one clock for all: a wrong wake only comes sooner
+});
+
+test("a worker that reported, another owner's item and what the hub approves itself hold no wake back, and a closed hub gets none", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED), lasts = lasting(h);
+  let count = 0; // of the wakes; the item is another one each time, so the clock starts anew
+  for (const [why, o] of [["nothing else", {}], ["at high the hub approves both itself", { autonomy: "high", ...more(job("N3", "walk"), job("N4", "ready")) }], ["a worker that reported takes no place", { workerCap: 1, workers: [{ item: "N1", tone: "support" }] }],
+    ["nor does another owner's item", { lanes: [...plan().lanes, { countsAsPr: false, items: [job("N3", "active")] }] }], ["a decision about another item", open({ id: "Q1", items: ["N1"] })],
+    ["an answered decision about it", { decisions: [{ id: "Q1", status: "answered", items: [..."012345678"].map(n => "W" + n) }] }]]) {
+    assert.deepStrictEqual(await lasts(plan({}, { id: "W" + count }, o)), ["late", ++count], why);
+  }
+  h.write(plan({}, { id: "W9" }));
+  await h.see(80);
+  h.write(plan({}, { id: "W9" }, { closed: true }));
+  h.clock(at(90));
+  await h.ended();
+  assert.strictEqual(h.wakes().length, count, "closed");
+});
+
+test("a free place and an unhandled message go into one wake", { timeout: 120000 }, async t => {
+  const h = await undone(t, IDLE, plan());
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 7)));
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length, names(h)], [late(1, 10, ROOM), 1, "1 free place for N2 since 2026-12-24T08:00:00.000Z; 1 worker message, the oldest since 2026-12-24T08:07:00.000Z"]);
+});
+
+test("a decision that opens or is answered asks for nothing anew, and an item that was started and put back into todo does", { timeout: 180000 }, async t => {
+  const both = (n2, o) => plan({}, {}, { lanes: [...plan({}, n2).lanes, lane(job("N3", "todo"))], ...o }), q = open({ id: "Q1", items: ["N3"] }), h = await undone(t, IDLE, both({}, q));
+  await h.see(0);
+  await h.see(10);
+  assert.strictEqual(names(h), "1 free place for N2 since 2026-12-24T08:00:00.000Z", "without the item that waits for an answer");
+  h.is(done(11));
+  for (const [m, n2, o] of [[12, {}], [24, {}, q], [36, { status: "active" }]]) {
+    h.write(both(n2, o));
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m + 11)).state, h.wakes().length], ["waiting", 1], m + " minutes");
+  }
+  h.write(both({}));
+  await h.see(48);
+  assert.deepStrictEqual([(await h.see(57, 59)).state, h.wakes().length], ["waiting", 1]);
+  await h.see(58);
+  assert.deepStrictEqual([h.wakes().length, names(h)], [2, "1 free place for N2, N3 since 2026-12-24T08:48:00.000Z"]);
+});
+
+test("a free place changes no clock of what was due before it, and a closed session is stalled 10 minutes after the place was due", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, plan()), gone = await undone(t, OTHER, plan());
+  h.orca("inbox", inbox(mail(1, 0), mail(2, 1)));
+  for (const [m, state, count] of [[0, "waiting", 0], [4, "late", 1], [9, "late", 2], [10, "late", 2], [14, "stalled", 2], [19, "stalled", 3]]) {
+    const now = await h.see(m);
+    assert.deepStrictEqual([now.state, now.wakes.count, h.wakes().length, m ? now.say : "N2: pr-open"], [state, count, count, "N2: pr-open"], m + " minutes");
+  }
+  assert.strictEqual(names(h), "1 worker message, the oldest since 2026-12-24T08:01:00.000Z; 1 free place for N2 since 2026-12-24T08:00:00.000Z");
+  const states = [];
+  for (const m of [0, 10, 19, 20]) states.push(((await gone.see(m)) || {}).state);
+  assert.deepStrictEqual(states, [undefined, "late", "late", "stalled"]);
+});
+
+test("statecheck.cjs names an item that a free place could take and that has no ext, and refuses nothing for it", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canary-free-place-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const warns = (s, runId) => {
+    fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ decisions: [], log: [], ...s, runId })};\n`);
+    const [first, ...more] = execFileSync(process.execPath, [path.join(HUB, "scripts", "statecheck.cjs"), dir, "--resume"], { encoding: "utf8" }).trim().split("\n");
+    assert.match(first, /^ok: /);
+    return more;
+  };
+  const N2 = "warn: N2: it is in todo with an empty ext while a place under workerCap is free: start it, or write what it waits for", WAITS = N2.replace("start it, or ", "");
+  for (const [why, state, expected] of [["empty", plan({}, { ext: "" }), [N2]], ["missing", plan({}, { ext: undefined }), [N2]], ["spaces", plan({}, { ext: " " }), [N2]], ["a reason", plan(), []],
+    ["no place is free", plan({}, { ext: "" }, { workerCap: 1 }), []], ["no cap", plan({}, { ext: "" }, { workerCap: undefined }), []], ["closed", plan({}, { ext: "" }, { closed: true }), []], ["no lanes", plan({}, {}, { lanes: [] }), []],
+    ["behind another item in todo", plan({ status: "todo", ext: "Now" }, { ext: "" }, { workers: [] }), []],
+    ["the plan is open", plan({ status: "review" }, { ext: "" }, { workers: [], ...open({ id: "PLAN" }) }), [WAITS]], ["an open decision names it", plan({}, { ext: "" }, open({ id: "Q1", items: ["N2"] })), [WAITS]]]) assert.deepStrictEqual(warns(state, why), expected, why); // each a run of its own, which no saved copy is compared with
+});
+
+test("the instructions tell the hub what to do with the wake, when to write lookAgain, and what hubSession says", () => {
+  const read = f => fs.readFileSync(path.join(__dirname, "..", "canary", "skills", "hub", f), "utf8");
+  const skill = read("SKILL.md").split("\n");
+  const row = skill.find(l => l.startsWith('| "hub: overdue" |')) || "";
+  for (const part of [/sync\.cjs/, /never an `askId`, no reply/, /`lastMsgId`/, /`sync\.cjs --feedback`/, /remove `lookAgain`, or write the next time/, /a free place, start what can start by step 6 of \[references\/start\.md\]\(references\/start\.md\) and write the `ext` of each of the others again/]) assert.match(row, part);
+  assert.match(skill.find(l => l.startsWith("- ") && l.includes("`lookAgain: { at, why }`")) || "", /sends you no message.*as `updatedAt` is written.*On Orca/);
+  assert.ok(skill.some(l => /^\| `wakes\.json` \| `sync\.cjs`/.test(l)), "the file is in the hub folder table");
+  assert.match(read("templates/state.js"), /\/\/ lookAgain: \{ at: "2026-11-09 17:40", why: ".+" \}/);
+  const page = read("references/dashboard.md");
+  for (const word of ["`hubSession`", "`working`", "`waiting`", "`late`", "`stalled`", "`lookAgain`"]) assert.ok(page.includes(word), word);
+  const sync = read("templates/sync.cjs");
+  assert.match(sync, /state\.js has a hubSession of its own: the hub's session id on the Claude app/);
+  assert.match(sync, /cause: "gone" \| "silent" \(optional\) \}/, "the shape of hubSession");
+  assert.doesNotMatch(page + sync, /nothing writes it yet/);
+  assert.match(page, /`late`: something of yours is overdue \([^)]*a place under `workerCap` that stayed free for 10 minutes while an item waits/);
+  for (const [text, when] of [[page, /13 minutes after the thing became yours \(10 after a free place was due\) and your session closed or fell silent/], [sync, /13 since the\n\s+thing became its own \(10 since a free place was due\) and the silence began/]]) assert.match(text, when);
+  assert.match(read("scripts/statecheck.cjs"), /It warns about:\n(?:\/\/ [^\n]*\n)*?\/\/   - an item in todo with an empty ext that a free place could take/);
+  assert.match(skill.join("\n"), /`sync\.cjs` shows no notification of its own, except when you do not answer: /);
+});
+
+test("a wake that takes longer than a cycle is not sent again meanwhile, and without a coordinator's name nobody is late", { timeout: 120000 }, async t => {
+  const h = await undone(t);
+  h.slow("send");
+  await h.see(3);
+  assert.strictEqual(h.wakes().length, 1);
+  const none = hub(t);
+  none.clock(at(9));
+  none.orca("run-show", null);
+  none.orca("ps", worktrees(IDLE));
+  none.orca("inbox", inbox(mail(1, 0)));
+  assert.strictEqual(none.once().hubSession, null, "the sync could not ask yet who the hub is");
+});

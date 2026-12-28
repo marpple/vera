@@ -10,10 +10,10 @@ Write issues, pull requests, commits, and review comments in English.
 |---|---|---|
 | 1. Issue | Open an [issue](https://github.com/marpple/vera/issues/new/choose) for the problem or the proposal | Every required field of the form is filled |
 | 2. Branch | Branch from `origin/main`, or from your fork | One concern per pull request |
-| 3. Change and test | Make the change and run `node --test` | Every test passes |
-| 4. Pull request | Open it with the template filled | The `test (18)`, `test (26)`, and `sandbox` checks pass |
+| 3. Change and test | Make the change and run `node tools/test-changed.cjs` | Every test it picks passes |
+| 4. Pull request | Open it with the template filled | The `test` and `sandbox` checks pass |
 | 5. Review | Ask for one when the change is risky or you want a second reader | Every review conversation is resolved |
-| 6. Merge | A maintainer squash-merges it | The branch is up to date with `main` |
+| 6. Merge | A maintainer squash-merges it | The checks are green and the conversations resolved |
 
 ## 1. Open an issue first
 
@@ -38,21 +38,25 @@ Without write access, fork the repo and open the pull request from a branch of y
 Before editing, use [Maintaining Stable and Canary](docs/maintaining-channels.md) to classify the change, locate its source and choose the verification for each affected channel. Keep the change record in the issue or pull request.
 
 ```sh
-node --test
+node tools/test-changed.cjs
 ```
 
-- There is no build step. CI runs the same command on Linux with Node 18 and Node 26, and on macOS with Node 26. The macOS check reports but is not required.
+- That runs the test files your change can break: the ones that changed, the ones that name a file you changed, and the ones that read the repo as a whole. The whole suite, `node --test`, is CI's to run; on a machine that runs other things it takes many minutes and can fail in tests you did not touch.
+- There is no build step. CI runs `node --test` on macOS with Node 22 and Node 26, each in two halves at the same time, and the required check `test` passes when all four passed. No test runs on Linux.
 - Many tests read the instruction text itself. When you reword a sentence a test quotes, change the test in the same pull request.
-- A change to a file under `skills/` or `hooks/`, a release included, also needs a run of a real hub in the sandbox repo before it merges, written up under `### Sandbox run` in the pull request; the `sandbox` check waits for it. See "Check" in [AGENTS.md](AGENTS.md). The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in.
-- For changes to `canary/skills/`, `canary/hooks/` or `canary/.claude-plugin/plugin.json`, run the packaged preview separately and report it under `### Canary sandbox run` with the same format. A change to both runtimes needs both sections, including for releases.
+- A change to a file under `skills/` or `hooks/` also needs a run of a real hub in the sandbox repo. A release, a promotion, and a change to one of the five points in [AGENTS.md](AGENTS.md#check) run before they merge, written up under `### Sandbox run` in the pull request; the `sandbox` check waits for that part where the change is a release, a promotion, or touches a file on its list. A run before the merge starts as soon as the review passed, if you asked for one, without waiting for CI. Any other change runs at the next release and needs nothing in the body, except for a new Canary experiment (below); the line `Run at release: <reason>` in that part may say what the release's run has to reach. The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in.
+- For changes to `canary/skills/`, `canary/hooks/` or `canary/.claude-plugin/plugin.json`, run the packaged preview separately and report it under `### Canary sandbox run` with the same format and the same rule for when it runs. A change to both runtimes needs both sections, including for releases. One case needs no Canary section: every Canary file the pull request changes is, byte for byte, the root file it also changes, as the packager copies a shared script. The Stable part stands for those files. A Canary release and a change to `tools/canary/profile.json` keep their own run, with one exception, the next two points.
+- A new Canary experiment that is only seen may wait for the next Canary release. The pull request then does nothing to the profile but add names, changes no file under `skills/` or `hooks/`, and changes nothing of the packaged preview but three files in `canary/skills/hub/`: `templates/dashboard.html`, `templates/doc.html` and, in `references/dashboard.md`, the section "What the page shows, and from which field". The other sections of that reference are the hub's steps for an answer, a permission prompt and a queued merge.
+- Such a pull request never waits in silence: its `### Canary sandbox run` part holds the line `Run at release: <reason>`, which says why none of the five points applies and what the release's run has to look at. The check cannot tell one change of the dashboard from another, and the page also holds the to-do tickets, the permission prompts, the level table and the update notice, with the buttons an answer is sent with. A change to what one of them shows, offers or sends runs before the merge. The section of the reference also holds steps of the hub: clearing `askId` and `waiting`, and loading an open page again after a resume or an upgrade. A change to those runs before the merge too.
 - Everything under `skills/` runs on someone else's machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
-- `version` in `.claude-plugin/plugin.json` and `skills/hub/VERSION` change only in a release pull request, together.
+- `version` in `.claude-plugin/plugin.json`, `skills/hub/VERSION` and the line `OWN_VERSION` of `skills/hub/templates/sync.cjs` change only in a release pull request, together.
 
 ## 4. Open the pull request
 
 - The title is an English sentence in the imperative mood, with no type prefix such as `feat:`. After the squash merge it is the commit subject on `main`.
 - Fill the four headings of the template: What, Issue, Verification, Checklist.
 - A pull request that fixes an issue says `Closes #<number>` under "Issue".
+- A pull request that changes no file under `skills/`, `hooks/` or `canary/` may give the change record as one line, and may delete the two checklist lines about the sandbox.
 - Name no AI agent in commits or in the pull request.
 
 ## 5. Review
@@ -65,6 +69,7 @@ node --test
 
 - Only a maintainer merges: an MCO developer with write access to this repo.
 - Squash is the only merge method, and the branch is deleted after the merge.
+- The branch need not hold the newest `main`: CI runs again on `main` after each merge. A release is the exception, since what merges must be what its run saw.
 - A merge alone does not reach anyone's install. Users get a change through a release: see [Releasing](README.md#releasing) in the README.
 
 ## Repo settings

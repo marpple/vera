@@ -14,7 +14,8 @@ const { spawnSync, spawn } = require("node:child_process");
 const HUB = path.join(__dirname, "..", "skills", "hub");
 const SCRIPT = path.join(HUB, "scripts", "statecheck.cjs");
 const TEMPLATE = fs.readFileSync(path.join(HUB, "templates", "state.js"), "utf8");
-const SAMPLE = "ok: 5 items in 3 lanes, 2 worker rows, 2 decisions";
+// Its N1 waits for a merge approval that no message asked for yet, so every first check of the sample warns about it.
+const SAMPLE = ["ok: 5 items in 3 lanes, 2 worker rows, 2 decisions", "warn: N1: it waits for the merge approval, and mergeAsked is not its head: set it in the edit that goes with your approval message (merging.md), so that a click on the Merge button counts as the answer to it"];
 const dirs = [];
 after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
 
@@ -63,8 +64,8 @@ const SLIPS = [
 ];
 
 test("the template's sample state passes", () => {
-  assert.deepStrictEqual(checks(TEMPLATE), [0, SAMPLE]);
-  assert.deepStrictEqual(checks("\uFEFF" + TEMPLATE.replace(/\n/g, "\r\n")), [0, SAMPLE]);
+  assert.deepStrictEqual(checks(TEMPLATE), [0, ...SAMPLE]);
+  assert.deepStrictEqual(checks("\uFEFF" + TEMPLATE.replace(/\n/g, "\r\n")), [0, ...SAMPLE]);
   assert.deepStrictEqual(checks(state(small())), [0, "ok: 1 item in 1 lane, 1 worker row, 0 decisions"]);
 });
 
@@ -72,11 +73,11 @@ test("a state.js that node --check accepts is refused when a status is mistyped,
   for (const [edit, problem] of SLIPS) {
     const dir = hub(sample(edit));
     assert.strictEqual(node("--check", path.join(dir, "state.js")).status, 0, problem);
-    assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", problem]);
+    assert.deepStrictEqual(check(dir), [2, "refused: 1 problem in state.js", problem, SAMPLE[1]]);
   }
   const all = check(hub(sample(...SLIPS.map(s => s[0]))));
   assert.deepStrictEqual(all.slice(0, 2), [2, "refused: 4 problems in state.js"]);
-  assert.deepStrictEqual(all.slice(2).sort(), SLIPS.map(s => s[1]).sort());
+  assert.deepStrictEqual(all.slice(2).sort(), [...SLIPS.map(s => s[1]), SAMPLE[1]].sort());
 });
 
 test("each problem is one line that names the item and the field", () => {
@@ -146,7 +147,7 @@ test("a state.js without v: 2 gets only its first check, says so, and is never s
   const S = small();
   delete S.v;
   const dir = hub(TEMPLATE);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   // The second keeps the sample's runId and drops its merged P30; the last is the oldest layout: ids the upgrade renames,
   // and none of the four lists. No item that left is refused.
   const P30 = '{ id: "P30", title: "Tidy the user settings table", status: "merged", phases: 8, pr: 30, prUrl: "https://github.com/acme/app/pull/30" }';
@@ -169,9 +170,9 @@ test("a state.js that does not run, sets nothing, or never returns is refused wi
   const none = fs.mkdtempSync(path.join(os.tmpdir(), "statecheck-"));
   dirs.push(none);
   assert.deepStrictEqual(check(none), [2, "refused: 1 problem in state.js", "problem: state.js: it cannot be read (ENOENT)"]);
-  const usage = "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]]", bare = node(SCRIPT);
+  const usage = "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]] [--moved <id>[,<id>...]]", bare = node(SCRIPT);
   assert.deepStrictEqual([bare.status, bare.stdout], [2, `${usage}\n`]);
-  for (const args of [["--gone"], ["--gone", "--resume"], ["--again"], ["other"]]) assert.deepStrictEqual(check(none, args), [2, usage], args.join(" "));
+  for (const args of [["--gone"], ["--gone", "--resume"], ["--moved"], ["--again"], ["other"]]) assert.deepStrictEqual(check(none, args), [2, usage], args.join(" "));
 });
 
 test("it writes nothing in the hub folder but its copies, and writes them through a temp file", () => {
@@ -191,7 +192,7 @@ test("it writes nothing in the hub folder but its copies, and writes them throug
   assert.strictEqual(check(dir)[0], 0);
   fs.linkSync(good, old);
   const next = put(dir, sample(RENAMED));
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE[0]]);
   assert.deepStrictEqual([fs.readFileSync(old, "utf8"), fs.readFileSync(good, "utf8")], [TEMPLATE, next]);
   assert.deepStrictEqual(fs.readdirSync(dir).sort(), ["old.js", "state.good.js", "state.js"]);
   // A copy that cannot be written refuses, and its temp file goes.
@@ -204,13 +205,13 @@ test("it writes nothing in the hub folder but its copies, and writes them throug
 
 test("a pass copies state.js to state.good.js, and a refusal leaves the earlier copy", () => {
   const first = "\uFEFF" + TEMPLATE.replace(/\n/g, "\r\n"), dir = hub(first);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   assert.deepStrictEqual(saved(dir), [first, null, null]);
   put(dir, sample(SLIPS[0][0]));
   assert.deepStrictEqual(check(dir, ["--resume"]).slice(0, 2), [2, "refused: 1 problem in state.js"]);
   assert.deepStrictEqual(saved(dir), [first, null, null]);
   const next = put(dir, sample(RENAMED));
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, SAMPLE[0]], "a warning the copy had is not printed again");
   assert.deepStrictEqual(saved(dir), [next, null, null]);
 });
 
@@ -286,19 +287,21 @@ test("an item past todo that left both files is refused until --gone names it, a
 
 test("a saved copy of another run, such as the template's sample, refuses no item of the real plan", () => {
   // On Orca the run is runId: the sample's is not the plan's. A saved copy that does not run compares nothing either.
+  // The limit is not an item: it is held against the newest copy whatever its run (tests/canary-stage-review.test.cjs), and a start keeps the template's.
+  const begun = () => ({ ...plan(), planLimit: 15 });
   let dir = hub(TEMPLATE);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
-  put(dir, state(plan()));
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
+  put(dir, state(begun()));
   assert.deepStrictEqual(check(dir), [0, PLAN]);
   fs.writeFileSync(path.join(dir, "state.good.js"), "window.HUB_STATE = {");
-  const S = plan();
+  const S = begun();
   S.lanes[0].items.splice(1, 1);
   put(dir, state(S));
   assert.deepStrictEqual(check(dir), [0, "ok: 3 items in 1 lane, 1 worker row, 0 decisions"]);
   // On the Claude app the run is hubSession, and runId keeps the sample's.
-  const app = { ...plan(), runId: "run_xxxxxxxx", runtime: "claude-app", hubSession: "local_1" };
+  const app = { ...begun(), runId: "run_xxxxxxxx", runtime: "claude-app", hubSession: "local_1" };
   dir = hub(TEMPLATE);
-  assert.deepStrictEqual(check(dir), [0, SAMPLE]);
+  assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   put(dir, state(app));
   assert.deepStrictEqual(check(dir), [0, PLAN]);
   // The same hubSession is the same run.
@@ -309,6 +312,8 @@ test("a saved copy of another run, such as the template's sample, refuses no ite
 
 // Each warning by what makes it: a change to the plan, and the lines it adds after the first.
 const WARNS = [
+  ["a merge approval for other lines", S => { const i = item(S, "A2"); i.reviewedDiff = "a".repeat(40); i.mergeApproved = "b".repeat(40); }, "warn: A2: mergeApproved is not its reviewedDiff, so it approves nothing and the page asks for the merge: remove it and ask again, and never copy the new hash into it"],
+  ["a merge approval for its reviewed lines", S => { const i = item(S, "A2"); i.reviewedDiff = i.mergeApproved = "a".repeat(40); }],
   ["a ready item without reviewedDiff", S => Object.assign(item(S, "A1"), { status: "ready", phases: 7 }), "warn: A1: it is ready with no reviewedDiff, and reviewPending is not set"],
   ["a ready item without reviewedDiff, with reviewPending", S => Object.assign(item(S, "A1"), { status: "ready", phases: 7, reviewPending: true })],
   ["walkApproved without walkDiff", S => { item(S, "A1").walkApproved = "A1-w2"; }, "warn: A1: walkApproved is set, and walkDiff is empty"],
@@ -316,7 +321,9 @@ const WARNS = [
   ["an open PLAN beside a live worker", S => { S.decisions.push({ id: "PLAN", status: "open" }); }, "warn: PLAN: it is open while a worker row is live"],
   ["a reviewedDiff or walkDiff that is not 40 hex characters", S => Object.assign(item(S, "A2"), { reviewedDiff: HASH.slice(0, 8), walkDiff: `${HASH}0` }),
     'warn: A2: reviewedDiff is "0f1e2d3c", not 40 hex characters', `warn: A2: walkDiff is "${HASH}0", not 40 hex characters`],
-  ["a worker row without tone", S => { delete S.workers[0].tone; }, "warn: workers[0]: it has no tone"]
+  ["a worker row without tone", S => { delete S.workers[0].tone; }, "warn: workers[0]: it has no tone"],
+  ["an approvals that is no known choice", S => { S.approvals = "Plannotatr"; }, 'warn: approvals: it is "Plannotatr", not "plannotator", "chat", or "": the developer counts as not asked'],
+  ["the two choices of approvals", S => { S.approvals = "chat"; }]
 ];
 
 test("each warning is one line after the first, and changes neither the first line nor the exit code", async t => {
@@ -328,6 +335,54 @@ test("each warning is one line after the first, and changes neither the first li
     item(S, "A3").status = "tdo";
     assert.deepStrictEqual(checks(state(S)), [2, "refused: 1 problem in state.js", 'problem: A3: status is "tdo", not one of todo, active, review, walk, pr, ready, merged, blocked', ...warns]);
   });
+});
+
+// A hub wrote "nothing is needed now" into ask, and its page counted that sentence as a to-do (#461): with no ticket the page counts any
+// ask with words. The check reads what the page lists from state.js, by the level as the page does.
+test("an ask with words warns while state.js holds nothing the page lists for the developer", async t => {
+  const ASK = "No device action is needed now.";
+  const warn = ask => `warn: ask: it is ${JSON.stringify(ask)}, and state.js holds nothing the page lists for the developer (a needs row, an open decision, a blocked item, a walkthrough or a merge that waits for them at this level): the page counts it as one to-do. Empty it, or move what only they can do to needs or an open decision`;
+  const own = S => { S.lanes[0].countsAsPr = true; return S; };
+  const ready = { status: "ready", phases: 7, base: "main", pr: 3, head: HASH, mergeAsked: HASH, reviewedDiff: HASH }, walk = { status: "walk", phases: 5, reviewedDiff: HASH, reviewHead: HASH };
+  const CASES = [
+    ["alone", S => {}, true],
+    ["a value the page takes for none", S => { S.ask = 0; }],
+    ["blank", S => { S.ask = " \n"; }],
+    ["empty, absent, or null", S => { S.ask = ""; }], ["absent", S => { delete S.ask; }], ["null", S => { S.ask = null; }],
+    ["beside a needs row", S => { S.needs = [{ text: "Log in to the staging DB." }]; }],
+    ["beside a needs row that is a text", S => { S.needs = ["Log in to the staging DB."]; }],
+    ["beside needs that is one text", S => { S.needs = "Log in to the staging DB."; }],
+    ["beside needs rows without words", S => { S.needs = [{ text: " " }, "", {}, null]; }, true],
+    ["beside an open decision", S => { S.decisions.push({ id: "Q1", status: "open", text: "Default off?", options: ["off", "on"] }); }],
+    ["beside an answered and a watched decision", S => { S.decisions.push({ id: "Q1", status: "answered" }, { id: "Q2", status: "watching" }); }, true],
+    ["beside a blocked item of another owner", S => { item(S, "A3").status = "blocked"; }],
+    ["beside a walkthrough at low", S => { Object.assign(item(own(S), "A3"), walk); }],
+    ["beside a walkthrough at very-low", S => { Object.assign(item(own(S), "A3"), walk); S.autonomy = "very-low"; }],
+    ["beside a walkthrough at medium, which the hub leads", S => { Object.assign(item(own(S), "A3"), walk); S.autonomy = "medium"; }, true],
+    ["beside a walkthrough at medium that is on hold", S => { Object.assign(item(own(S), "A3"), walk, { hold: "until Friday" }); S.autonomy = "medium"; }],
+    ["beside a walkthrough of another owner", S => { Object.assign(item(S, "A3"), walk); }, true],
+    ["beside a merge approval at medium", S => { Object.assign(item(own(S), "A3"), ready); S.autonomy = "medium"; }],
+    ["beside a merge at high, which the hub runs", S => { Object.assign(item(own(S), "A3"), ready); S.autonomy = "high"; }, true],
+    ["beside a merge at high that is on hold", S => { Object.assign(item(own(S), "A3"), ready, { hold: "until Friday" }); S.autonomy = "high"; }],
+    ["beside a merge they approved", S => { Object.assign(item(own(S), "A3"), ready, { mergeApproved: HASH }); }, true],
+    ["beside a ready item on another base", S => { Object.assign(item(own(S), "A3"), ready, { base: "feat/a2" }); }, true],
+    ["beside a ready item whose walkthrough is pending", S => { Object.assign(item(own(S), "A3"), ready, { walkPending: true }); }, true],
+    ["beside a ready item on the hub's base branch", S => { Object.assign(item(own(S), "A3"), ready, { base: "develop" }); S.baseBranch = "develop"; }],
+  ];
+  for (const [name, change, warns] of CASES) await t.test(name, () => {
+    const S = { ...plan(), ask: ASK };
+    change(S);
+    const first = S.decisions.length ? PLAN.replace("0 decisions", `${S.decisions.length} decision${S.decisions.length === 1 ? "" : "s"}`) : PLAN;
+    assert.deepStrictEqual(checks(state(S)), [0, first, ...(warns === undefined ? [] : [warn(S.ask)])]);
+  });
+  // As every warning that stands: once, and again on --resume.
+  const dir = hub("");
+  put(dir, state({ ...plan(), ask: ASK }));
+  assert.deepStrictEqual(check(dir), [0, PLAN, warn(ASK)]);
+  assert.deepStrictEqual(check(dir), [0, PLAN]);
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, PLAN, warn(ASK)]);
+  // The template's sample asks for a merge that waits, and the comment above its ask says what this warning says.
+  assert.deepStrictEqual(checks(TEMPLATE), [0, ...SAMPLE]);
 });
 
 test("a field of an unmerged item that held a value in state.good.js of the same run and is now empty warns once", () => {
@@ -345,6 +400,61 @@ test("a field of an unmerged item that held a value in state.good.js of the same
   empty();
   assert.deepStrictEqual(check(dir), [0, PLAN]);
 });
+
+// worker-model.md, "A replacement worker": once the old worker is cleaned up, one edit takes its review and approvals away.
+const APPROVED = { reviewedDiff: HASH, walkDiff: HASH, walkApproved: "A2-w1", walkthrough: "A2-w1", pr: 12 };
+const approved = () => {
+  const S = plan();
+  Object.assign(item(S, "A2"), { status: "pr", phases: 6, branch: "feat/a2", ...APPROVED });
+  S.workers = [{ item: "A2", tone: "support", dispatch: "ctx_1", path: "/w/a2" }];
+  return S;
+};
+const clean = S => { for (const w of S.workers) if (w.item === "A2") w.tone = "done"; };
+const start = S => { S.workers.push({ item: "A2", tone: "active", dispatch: "ctx_2", path: "/w/a2-2" }); };
+const drop = (S, ...fields) => { for (const k of fields) delete item(S, "A2")[k]; };
+const gone = (...fields) => fields.map(k => `warn: A2: ${k} was ${JSON.stringify(k === "branch" ? "feat/a2" : APPROVED[k])} in state.good.js and is now empty`);
+// Runs one channel's script on a copy of `from`, then on what `change` makes of it, and gives the second run's warnings.
+const warnsAfter = (channel, from, change) => {
+  const dir = hub(state(from)), script = path.join(HUB, "..", "..", channel, "skills", "hub", "scripts", "statecheck.cjs");
+  const lines = () => { const r = node(script, dir); return [r.status, ...r.stdout.split("\n").filter(Boolean)]; };
+  assert.strictEqual(lines()[0], 0);
+  change(from);
+  put(dir, state(from));
+  const [code, first, ...warns] = lines();
+  assert.strictEqual(code, 0);
+  assert.match(first, /^ok: 4 items in 1 lane, /);
+  return warns;
+};
+
+for (const [name, channel] of [["Stable", "."], ["Canary", "canary"]]) {
+  test(`${name}: the review and approvals of an item whose workers are all cleaned up go without a warning, and its branch does not`, () => {
+    const fields = Object.keys(APPROVED), after = (...edits) => { const S = approved(); for (const e of edits) e(S); return S; }, clear = S => drop(S, ...fields);
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { clean(S); clear(S); }), [], "in the edit that sets the row done");
+    assert.deepStrictEqual(warnsAfter(channel, after(clean), clear), [], "in an edit after it");
+    assert.deepStrictEqual(warnsAfter(channel, after(clean, clear), start), [], "when the new worker's row comes");
+    // The next worker's branch takes the place of the old one's, and a parked item keeps its own: an empty one is a slip.
+    assert.deepStrictEqual(warnsAfter(channel, after(clean), S => drop(S, ...fields, "branch")), gone("branch"));
+    // Parked: it goes on only with a new worker, which starts without these.
+    assert.deepStrictEqual(warnsAfter(channel, after(clean, S => { item(S, "A2").status = "todo"; }), clear), [], "parked");
+  });
+
+  test(`${name}: a review or an approval lost while a worker of the item is live still warns, also after an earlier replacement`, () => {
+    const fields = Object.keys(APPROVED), row = w => S => { S.workers.push(w); drop(S, "reviewedDiff"); };
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => drop(S, ...fields)), gone(...fields));
+    // An added row is no replacement while the item's worker is live: its reviewer's, or a second one of the same worker.
+    assert.deepStrictEqual(warnsAfter(channel, approved(), row({ item: "A2", tone: "active", dispatch: "ctx_r" })), gone("reviewedDiff"), "a reviewer's row");
+    assert.deepStrictEqual(warnsAfter(channel, approved(), row({ item: "A2", tone: "support", dispatch: "ctx_9", path: "/w/a2" })), gone("reviewedDiff"), "the same worker twice");
+    assert.deepStrictEqual(warnsAfter(channel, approved(), row({ item: "A3", tone: "done" })), gone("reviewedDiff"), "another item's row");
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { S.workers = []; drop(S, "reviewedDiff"); }), gone("reviewedDiff"), "no row left");
+    // Blocked with its worker still there: it can go on with that worker, so its approvals count.
+    assert.deepStrictEqual(warnsAfter(channel, approved(), S => { item(S, "A2").status = "blocked"; drop(S, "reviewedDiff"); }), gone("reviewedDiff"), "blocked");
+    // The replacement's own review and approval, lost later.
+    const again = approved();
+    clean(again);
+    start(again);
+    assert.deepStrictEqual(warnsAfter(channel, again, S => drop(S, "reviewedDiff", "walkDiff", "walkApproved")), gone("reviewedDiff", "walkDiff", "walkApproved"));
+  });
+}
 
 test("a warning that state.good.js of the same run already had is printed again only with --resume", () => {
   const S = plan(), tone = "warn: workers[0]: it has no tone", ready = "warn: A1: it is ready with no reviewedDiff, and reviewPending is not set";
@@ -491,14 +601,15 @@ test("the Resume step passes --resume on every run until one prints ok:, and say
   assert.ok(bullets[at - 1].startsWith("   - Run `node <this skill's folder>/scripts/trimlog.cjs <hub>` first"), bullets[at - 1]);
   assert.ok(bullets[at - 1].includes("Read `state.js` and `spec.md` once the check below printed `ok:`."), bullets[at - 1]);
   assert.ok(!bullets[at - 1].includes("No `v: 2`"), "state.js is read, and upgraded, before the check");
-  assert.ok(bullets[at + 1].startsWith("   - No `v: 2`, or no `hubWorktree`"), bullets[at + 1]);
+  assert.ok(bullets[at + 1].startsWith("   - Stop-list steps, before the next bullet"), bullets[at + 1]);
+  assert.ok(bullets[at + 2].startsWith("   - No `v: 2`, or no `hubWorktree`"), bullets[at + 2]);
   const bullet = bullets[at];
   assert.ok(bullet.startsWith(`   - Run \`${RUN} --resume\` ("Checking \`state.js\`" below), and never go on from a refused file.`), bullet);
   assert.ok(bullet.includes("Pass `--resume` on every run until one prints `ok:`, and on no other: it ends the copies' generation and prints every warning again."), bullet);
   // Its own bullet, so the first one stays under the long-line limit (tests/size-budget.test.cjs).
   for (const l of bullets.slice(0, at + 1)) assert.ok([...l].length <= 1500, `${[...l].length} characters: ${l.slice(0, 60)}`);
-  // No other step passes it: only the Resume step ends the generation.
-  assert.deepStrictEqual(said(/statecheck\.cjs[^\n`]*--resume/g).filter(l => !l.startsWith("skills/hub/scripts/")).length, 1);
+  // No other step passes it: only the Resume step ends the generation. staging.md names that run for what it says of a review that was cut off, and gives no command.
+  assert.deepStrictEqual(said(/statecheck\.cjs[^\n`]*--resume/g).filter(l => !l.startsWith("skills/hub/scripts/")).sort(), ["skills/hub/SKILL.md: statecheck.cjs <hub> --resume", "skills/hub/references/staging.md: statecheck.cjs --resume"]);
 });
 
 test("the hub fixes and runs again on refused:, goes on after warn:, and copies back a saved copy when state.js is gone or its fix does not hold", () => {
@@ -579,4 +690,16 @@ test("a hash warning is answered only by putting back a value the hub dropped: n
   assert.match(text("references/merging.md"), /\n- Hash differs from `reviewedDiff`: the PR's own lines changed after the review\. It gets a new walkthrough round and a review first/);
   // Until then a resume prints it again (the Resume bullet that runs the check), and a merged item leaves state.js for archive.js.
   assert.ok(resumeBullets().some(l => l.includes("it ends the copies' generation and prints every warning again.")));
+});
+
+test("a ghUser is a warning a resume prints again: the hub's own commands do not read state.js", () => {
+  const line = "warn: ghUser: this hub asks GitHub as joy_corp, not as gh's active account: run preflight.cjs with --gh-user joy_corp, and start each gh command of yours with its token (references/start.md, \"Another gh account\")";
+  const ok = "ok: 1 item in 1 lane, 1 worker row, 0 decisions", dir = hub(state({ ...small(), ghUser: "joy_corp" }));
+  assert.deepStrictEqual(check(dir), [0, ok, line], "when it is new");
+  assert.deepStrictEqual(check(dir), [0, ok], "not at every check");
+  assert.deepStrictEqual(check(dir, ["--resume"]), [0, ok, line], "and again on a resume");
+  for (const bad of ["--web", "joy smith", 42]) {
+    assert.deepStrictEqual(checks(state({ ...small(), ghUser: bad })), [0, ok, `warn: ghUser: it is ${JSON.stringify(bad)}, not a GitHub login: name an account that gh auth status lists`], JSON.stringify(bad));
+  }
+  assert.deepStrictEqual(checks(state({ ...small(), ghUser: "" })), [0, ok]);
 });

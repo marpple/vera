@@ -15,7 +15,7 @@
     {
       "name": "vera-canary",
       "source": "./canary",
-      "description": "Opt-in Vera preview with dashboard tickets and interactive walkthroughs"
+      "description": "Opt-in Vera preview with a hub that shows what it is doing and is woken when it falls behind, and with pages that are easier to read and answer"
     }
   ]
 }

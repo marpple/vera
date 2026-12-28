@@ -403,9 +403,9 @@ const NOW = Date.parse("2026-11-13T12:00:00Z");
 const scriptOf = page => fs.readFileSync(path.join(HUB, "templates", page), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
 const PAGE = scriptOf("dashboard.html"), WALK_PAGE = scriptOf("walkthrough.html");
 async function pages(dir, ticks, between = () => {}, walk = null) {
-  const app = { innerHTML: "", querySelectorAll: () => [] };
+  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   let tick = null;
-  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, setInterval: fn => { tick = fn; }, addEventListener() {}, fetch() {} };
+  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, setInterval: fn => { tick = fn; }, addEventListener() {}, fetch() {}, navigator: { platform: "" } };
   ctx.window = ctx;
   ctx.location = { search: walk ? `?w=${walk}` : "", hash: "#1" };
   ctx.document = {
@@ -441,8 +441,8 @@ test("the dashboard draws the same page before and after archive.cjs", async () 
     assert.strictEqual(run(dir).status, 0);
     assert.ok(fs.existsSync(file(dir, "archive.js")));
     assert.strictEqual(await draw(dir), before, lang);
-    // What moved is on the page: a merged card's sentence, links, and merge SHA, the decisions, the cleaned-up workers.
-    for (const s of ["What M1 delivered.", "https://github.com/o/r/pull/M1", "abcdef1", "Stage check before merging M1 at M1-w2", "Short text?", "wt-p1", "specs/M3.md"]) {
+    // What moved is on the page: a merged card's sentence, links, and merge SHA, and the decisions.
+    for (const s of ["What M1 delivered.", "https://github.com/o/r/pull/M1", "abcdef1", "Stage check before merging M1 at M1-w2", "Short text?", "specs/M3.md"]) {
       assert.ok(before.includes(s), `${lang}: the sample draws ${s}`);
     }
   }
@@ -461,8 +461,8 @@ test("the walkthrough page of a merged item draws the same before and after arch
   assert.strictEqual(await draw(dir, "M1-w2"), before);
 });
 
-// The page lists archive.js's decisions and workers before state.js's. Rows that stayed from between rows that moved
-// come after them: the same rows, in another order.
+// The page lists archive.js's decisions before state.js's. Rows that stayed from between rows that moved
+// come after them: the same rows, in another order, the newest five in view and the rest folded.
 test("rows that stayed between rows that moved are drawn after them, and nothing else changes", async () => {
   const S = sample();
   const at = (list, ids, key) => [...ids.map(id => list.find(x => x[key] === id))];
@@ -474,8 +474,9 @@ test("rows that stayed between rows that moved are drawn after them, and nothing
   assert.strictEqual(run(dir).status, 0);
   const after = await draw(dir);
   assert.notStrictEqual(after, before);
-  const rows = html => html.replace(/<ul class="items">([\s\S]*?)<\/ul>/g, (_, inner) => `<ul class="items">${(inner.match(/<li>[\s\S]*?<\/li>/g) || []).sort().join("")}</ul>`);
-  assert.strictEqual(rows(after), rows(before));
+  const row = /<li class="dec">[\s\S]*?<\/li>/g, rows = html => [html.replace(row, ""), html.match(row).sort()];
+  assert.strictEqual(before.match(row).length, S.decisions.filter(d => d.status === "answered").length);
+  assert.deepStrictEqual(rows(after), rows(before));
 });
 
 test("the page redraws when only archive.js changes, keeps the last good archive.js, and draws state.js alone without one", async () => {

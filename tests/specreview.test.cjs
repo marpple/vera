@@ -18,49 +18,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, spawn } = require("node:child_process");
-const { until, publishDecision } = require("./helpers.cjs");
+const { until, publishDecision, FAKE_PLANNOTATOR: FAKE } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "specreview.cjs");
-
-const FAKE = `#!/usr/bin/env node
-"use strict";
-const fs = require("fs"), http = require("http"), path = require("path");
-const args = process.argv.slice(2);
-const mode = process.env.FAKE_PN_MODE || "serve";
-const rf = args[args.indexOf("--result-file") + 1];
-fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ args, browser: process.env.PLANNOTATOR_BROWSER, ready: process.env.PLANNOTATOR_READY_FILE, cwd: process.cwd(), pid: process.pid }) + "\\n");
-process.on("SIGTERM", () => { fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ sigterm: process.pid }) + "\\n"); process.exit(143); });
-if (mode === "fail") { console.error("File not found: spec.md"); process.exit(2); }
-setTimeout(() => process.exit(0), 300000); // a run cut short, with no test.after, leaves no fake behind for long
-setInterval(() => { if (!fs.existsSync(path.dirname(rf))) process.exit(0); }, 30); // its test is over; "silent" waits here
-if (mode !== "silent") {
-  if (fs.existsSync(rf)) { console.error("Result file already exists: " + rf); process.exit(2); }
-  let settled = null;
-  const settle = d => {
-    if (settled) return;
-    settled = d;
-    console.log(JSON.stringify(d));
-    setTimeout(() => { fs.writeFileSync(rf, JSON.stringify(d)); process.exit(0); }, Number(process.env.FAKE_PN_DELAY || 300));
-  };
-  const srv = http.createServer((req, res) => {
-    if (req.method === "POST" && req.url === "/api/exit" && mode !== "deaf") { res.end('{"ok":true}'); settle({ decision: "dismissed" }); }
-    else if (req.method === "GET" && req.url === "/api/plan") res.end(JSON.stringify({ plan: "", mode: "annotate", filePath: args[1] }));
-    else { res.statusCode = 404; res.end(); }
-  });
-  srv.listen(0, "127.0.0.1", () => {
-    const url = "http://localhost:" + srv.address().port;
-    if (process.env.PLANNOTATOR_READY_FILE && !process.env.FAKE_PN_NOREADY) fs.appendFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url, isRemote: false, port: srv.address().port }) + "\\n");
-    console.error("Resolved: spec.md\\n\\n  Plannotator session ready: " + (process.env.FAKE_PN_NOREADY ? url : "http://localhost:1"));
-  });
-  const decide = path.join(path.dirname(rf), "decide.json");
-  setInterval(() => {
-    if (!fs.existsSync(decide)) return;
-    const d = JSON.parse(fs.readFileSync(decide, "utf8"));
-    fs.unlinkSync(decide);
-    settle(d);
-  }, 30);
-}
-`;
 
 const dirs = [], records = [];
 function tmp(name) {
@@ -176,7 +136,7 @@ test("start runs plannotator annotate on spec.md, gated, as JSON, into r1.json, 
   assert.strictEqual(starts(ctx).length, 1);
   const st = await run(ctx, ["stop", ctx.hub]);
   assert.strictEqual(st.out, "stopped: round 1");
-  assert.ok(!alive(s.pid));
+  await until("the stopped page to end", () => !alive(s.pid)); // stop returns once the page no longer answers; its process leaves a moment later
   assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: no spec review page is open");
 });
 
@@ -253,7 +213,7 @@ test("start after spec.md changed ends the open page and opens the new text as t
   fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G2: search by tag.\n");
   const p = await opened(ctx);
   assert.strictEqual(p.round, 2);
-  assert.ok(!alive(o.pid), "round 1's page ended");
+  await until("round 1's page to end", () => !alive(o.pid));
   assert.deepStrictEqual(sigterms(ctx), [], "through its own exit");
   assert.strictEqual(starts(ctx).length, 2);
   await run(ctx, ["stop", ctx.hub]);
@@ -285,7 +245,7 @@ test("a page that does not answer its exit is ended with a signal", async () => 
   const o = await opened(ctx, [], env);
   assert.strictEqual((await run(ctx, ["read", ctx.hub], { ...env, ...PENDING })).out, "decision: pending (round 1): the page is still open, with no decision yet");
   assert.strictEqual((await run(ctx, ["stop", ctx.hub], env)).out, "stopped: round 1");
-  assert.ok(!alive(o.pid));
+  await until("the signalled page to end", () => !alive(o.pid)); // on a busy machine it is still leaving when stop returns
   assert.deepStrictEqual(sigterms(ctx).map(s => s.sigterm), [o.pid]);
 });
 
@@ -294,7 +254,7 @@ test("a Plannotator with no ready file is found by the address line in its log",
   const o = await opened(ctx, [], { FAKE_PN_NOREADY: "1" });
   assert.notStrictEqual(o.url, "http://localhost:1");
   await run(ctx, ["stop", ctx.hub]);
-  assert.ok(!alive(o.pid));
+  await until("the stopped page to end", () => !alive(o.pid));
 });
 
 test("read after a session that ended without a decision says none and quotes its log", async () => {
@@ -417,9 +377,9 @@ test("without ps, as in a sandbox that refuses it, start, read, and stop still w
   fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G2.\n");
   const q = await opened(ctx);
   assert.strictEqual(q.round, 3);
-  assert.ok(!alive(p.pid), "a changed spec.md ends the old page");
+  await until("the old page to end after spec.md changed", () => !alive(p.pid));
   assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "stopped: round 3");
-  assert.ok(!alive(q.pid));
+  await until("the stopped page to end", () => !alive(q.pid));
   assert.deepStrictEqual(sigterms(ctx), [], "no signal is sent without ps to confirm the process");
 });
 
@@ -437,7 +397,7 @@ test("without ps, a stale open.json whose page shows another spec.md is never as
   assert.match((await run(ctx, ["read", ctx.hub])).out, /^decision: none \(round 1\): the session ended without a decision/);
   assert.ok(alive(theirs.pid));
   await run(other, ["stop", other.hub]);
-  assert.ok(!alive(theirs.pid));
+  await until("the other hub's page to end", () => !alive(theirs.pid));
 });
 
 test("without ps, a plannotator that prints no address is still ended", async () => {

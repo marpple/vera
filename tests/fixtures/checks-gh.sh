@@ -9,4 +9,6 @@ f="$GH_DIR/$n"; [ -f "$f" ] || f="$GH_DIR/last"
 # Each answer is a single line without a trailing newline.
 IFS= read -r answer < "$f" || :
 [ "$answer" = HANG ] && exec sleep 30
+# With one of these set, gh colours its JSON, into a pipe too.
+[ "${CLICOLOR_FORCE:-0}$GH_FORCE_TTY" = 0 ] || { printf '\033[1;37m%s\033[m\n' "$answer"; exit; }
 printf '%s' "$answer"

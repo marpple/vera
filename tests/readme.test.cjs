@@ -2,7 +2,9 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const readme = () => fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
@@ -144,7 +146,7 @@ test("README's release steps ask for the checks and no approval, as the ruleset 
   assert.ok(start > 0, "README has no Releasing section");
   const section = text.slice(start, text.indexOf("\n## ", start + 1));
   assert.doesNotMatch(section, /reviewer has approved/);
-  for (const check of ["`test (18)`", "`test (26)`", "`sandbox`"]) assert.ok(section.includes(check), `Releasing section does not name ${check}`);
+  for (const check of ["`test`", "`sandbox`"]) assert.ok(section.includes(check), `Releasing section does not name ${check}`);
   assert.ok(section.includes("run a real hub from the release branch in the sandbox repo"), "Releasing section does not ask for a sandbox run of the release");
   assert.match(section, /An approval is not required/);
 });
@@ -170,9 +172,17 @@ test("README names Plannotator as optional, outside the prerequisites, and prefl
   const section = text.slice(start, text.indexOf("\n### ", start + 1));
   const list = section.split("\n").filter((l) => l.startsWith("- "));
   assert.ok(list.length >= 4 && list.every((l) => !/plannotator/i.test(l)), "Plannotator is not in the prerequisites list");
-  assert.match(section, /\nOptional: with \[Plannotator\]\(https:\/\/github\.com\/backnotprop\/plannotator\) installed, the hub opens the spec it wrote in Plannotator's page when it asks you to confirm it[^\n]*Without Plannotator you confirm the spec from its summary in the chat, and nothing else changes\./);
+  assert.match(section, /\nOptional: with \[Plannotator\]\(https:\/\/github\.com\/backnotprop\/plannotator\) installed, the hub asks once, at its start, whether to open everything that needs your approval there[^\n]*Without Plannotator, or when you choose the chat, you approve in the chat or, while the live sync runs, with the buttons on the dashboard and the walkthrough page\./);
   const preflight = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "preflight.cjs"), "utf8");
   assert.doesNotMatch(preflight, /plannotator/i);
+});
+
+// The minimum git is the one preflight.cjs refuses below, as tests/agents-md.test.cjs keeps it for Node.
+test("README names the minimum git that preflight.cjs enforces", () => {
+  const named = section(readme(), "Prerequisites").match(/^- `git` (\d+\.\d+) or newer$/m);
+  assert.ok(named, "the prerequisites name the minimum git");
+  const preflight = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "preflight.cjs"), "utf8");
+  assert.ok(preflight.includes(`MIN_GIT = "${named[1]}"`), `preflight.cjs refuses a git older than ${named[1]}`);
 });
 
 // The text of one "### " section of README, up to the next heading of either level.
@@ -207,8 +217,8 @@ test("README says what a hub does not support", () => {
 test("README says what to do when a hub is stuck, and restarts the sync without ending a process", () => {
   const stuck = section(readme(), "When something is stuck");
   const lines = stuck.split("\n").filter((l) => l.startsWith("- "));
-  assert.strictEqual(lines.length, 6, "When something is stuck section does not have one line for each of six cases");
-  for (const needle of ["`missing:`", "hub not updated", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
+  assert.strictEqual(lines.length, 8, "When something is stuck section does not have one line for each of eight cases");
+  for (const needle of ["`missing:`", "inside the sandbox", "hub not updated", "`ghUser`", "**Open session**", "`/reload-plugins`", "`report.md`"]) {
     assert.ok(stuck.includes(needle), `When something is stuck section does not mention ${needle}`);
   }
   const one = (needle) => {
@@ -260,4 +270,94 @@ test("README's Update section tells how to invoke the hub again, as $vera:hub in
   assert.ok(line, "Update section has no line that says to invoke the hub after /reload-plugins");
   assert.ok(line.includes("`/vera:hub`"), "the Update section's invoke line does not say how Claude Code invokes the hub");
   assert.ok(line.includes("`$vera:hub` in Codex"), "the Update section's invoke line does not say how Codex invokes the hub");
+});
+
+// The High cell of the permission-prompt row may say "refused" only of what a rule allow.cjs writes at high refuses.
+// Each thing it lists stands here with commands those rules must refuse, so a new claim fails until a rule backs it.
+const HIGH_REFUSALS = {
+  "a merge": ["gh pr merge 1", "gh pr merge 1 --squash"],
+  "a push to the hub's base branch or to `main` or `master`": ["git push origin develop", "git push origin HEAD:develop", "git push origin main", "git push origin master"],
+  "a plain force push": ["git push --force", "git push -f origin x"]
+};
+
+// The cell of README's "Worker permission prompts" row under the High column.
+function highCell() {
+  const rows = readme().split("\n").filter((l) => l.startsWith("| "));
+  const header = rows.find((l) => l.startsWith("| What |")).split("|");
+  const column = header.findIndex((c) => c.trim() === "**High**");
+  assert.ok(column > 0, "README's level table has no High column");
+  return rows.find((l) => l.startsWith("| Worker permission prompts |")).split("|")[column].trim();
+}
+
+// The rules allow.cjs writes into a fresh worktree at each level, a base branch after it ("high develop") passed on: Claude Code's settings and Codex's prefix rules.
+function writtenRules(t, ...levels) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "readme-allow-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "gitconfig"), "");
+  const env = { ...process.env, HOME: root, GIT_CONFIG_GLOBAL: path.join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" };
+  return levels.map((level) => {
+    const wt = path.join(root, level);
+    assert.strictEqual(spawnSync("git", ["init", "-q", wt], { env }).status, 0, "git init");
+    const r = spawnSync(process.execPath, [path.join(ROOT, "skills", "hub", "scripts", "allow.cjs"), "write", wt, ...level.split(" ")], { env, encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const codex = fs.readFileSync(path.join(wt, ".codex", "rules", "vera-hub.rules"), "utf8");
+    return {
+      deny: JSON.parse(fs.readFileSync(path.join(wt, ".claude", "settings.local.json"), "utf8")).permissions.deny,
+      codex: [...codex.matchAll(/prefix_rule\(([\s\S]*?)\n\)/g)].map(([, body]) => {
+        const field = (k) => JSON.parse(body.match(new RegExp(`^\\s*${k} = (.*),$`, "m"))[1]);
+        return { pattern: field("pattern"), decision: field("decision") };
+      })
+    };
+  });
+}
+
+// Claude Code's Bash rule syntax as allow.test.cjs models it: `*` is any text, a trailing " *" also matches the bare command.
+function claudeMatches(rule, cmd) {
+  const body = rule.match(/^Bash\((.*)\)$/)[1];
+  const esc = (s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  const re = body.endsWith(" *") && body.indexOf("*") === body.length - 1
+    ? esc(body.slice(0, -2)) + "( .*)?"
+    : body.split("*").map(esc).join(".*");
+  return new RegExp(`^${re}$`).test(cmd);
+}
+
+// A Codex prefix rule matches a command whose first words are its pattern, each a word or a list of alternatives.
+const codexForbids = (rules, cmd) => rules.some((r) => r.decision === "forbidden"
+  && r.pattern.every((p, i) => [].concat(p).includes(cmd.split(" ")[i])));
+
+test("README's High cell lists as refused only what a rule refuses, and names no delete", (t) => {
+  const cell = highCell();
+  const listed = cell.split("; ").filter((c) => c.endsWith(" are refused"));
+  assert.strictEqual(listed.length, 1, "the High cell has no single list that ends with \"are refused\"");
+  const [high] = writtenRules(t, "high develop");
+  for (const item of listed[0].slice(0, -" are refused".length).split(/, and |, | and (?=a )/)) {
+    assert.ok(Object.hasOwn(HIGH_REFUSALS, item), `the High cell says a rule refuses ${item}, and this test knows none that does`);
+    for (const cmd of HIGH_REFUSALS[item]) {
+      assert.ok(high.deny.some((r) => claudeMatches(r, cmd)), `no Claude Code rule refuses ${cmd}`);
+      assert.ok(codexForbids(high.codex, cmd), `no Codex rule refuses ${cmd}`);
+    }
+  }
+  assert.doesNotMatch(cell, /delet|remov|\brm\b/i, "the High cell names a delete, and no rule names one");
+});
+
+test("README's High cell says Codex refuses only the prompts the rules turn into refusals", (t) => {
+  const cell = highCell();
+  const CLAIM = "with refusals in place of its push and merge prompts and for a push to the hub's base branch";
+  assert.ok(cell.includes(CLAIM), `the High cell does not say "${CLAIM}": Medium's rm prompts are not refused at High`);
+  const [medium, high] = writtenRules(t, "medium", "high");
+  const asked = medium.codex.filter((r) => r.decision === "prompt"
+    && (r.pattern[0] === "git" && r.pattern[1] === "push" || r.pattern.join(" ") === "gh pr merge"));
+  assert.ok(asked.length > 1, "Medium's Codex rules ask about no push or merge");
+  for (const { pattern } of asked) {
+    assert.ok(high.codex.some((r) => r.decision === "forbidden" && JSON.stringify(r.pattern) === JSON.stringify(pattern)),
+      `high does not refuse what medium asks about: ${JSON.stringify(pattern)}`);
+  }
+  // Medium names the base branch in no rule, and even allows the second form.
+  const [based] = writtenRules(t, "high develop");
+  for (const cmd of ["git push origin develop", "git push -u origin HEAD HEAD:develop"]) {
+    assert.ok(!codexForbids(high.codex, cmd) && codexForbids(based.codex, cmd), `the base branch changes nothing for ${cmd}`);
+  }
+  // No other words of the cell claim a refusal that neither this test nor the one above holds to a rule.
+  const rest = cell.split("; ").filter((c) => !c.endsWith(" are refused")).join("; ").replace(CLAIM, "");
+  assert.doesNotMatch(rest, /refus|forbid|den(y|ie)|block|reject|cannot|not allowed/i, "the High cell claims another refusal");
 });

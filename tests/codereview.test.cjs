@@ -16,7 +16,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
-const { sleep, until, publishDecision } = require("./helpers.cjs");
+const { sleep, until, publishDecision, fakeOrca } = require("./helpers.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
 
@@ -49,6 +49,9 @@ setInterval(() => {
 `;
 const FAKE_ORCA = `#!/usr/bin/env node
 require("fs").appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ orca: process.argv.slice(2) }) + "\\n");
+// FAKE_ORCA_HOLD names a file: the answer waits until the test writes it.
+for (const hold = process.env.FAKE_ORCA_HOLD; hold && !require("fs").existsSync(hold);) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+if (process.env.FAKE_ORCA_FAILS) process.exit(1);
 `;
 
 const dirs = [], pids = [];
@@ -85,7 +88,7 @@ function setup({ plannotator = true, withPs = true } = {}) {
 // it long enough for a slow machine. A read that must answer pending passes PENDING, or it would wait all of that.
 const PENDING = { VERA_CODE_REVIEW_GRACE_MS: "300" };
 const run = (ctx, args, env = {}) => new Promise(resolve => {
-  execFile(process.execPath, [SCRIPT, ...args], {
+  execFile(process.execPath, [ctx.script || SCRIPT, ...args], {
     env: { PATH: ctx.PATH, HOME: ctx.hub, FAKE_RECORD: ctx.record, VERA_CODE_REVIEW_GRACE_MS: "15000", ...env }, encoding: "utf8", timeout: 30000,
   }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
 });
@@ -335,6 +338,40 @@ test("on Orca a decision wakes the hub; a page the hub ended does not", async ()
   assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 2\n/);
 });
 
+test("a wake Orca refuses is not tried again once the hub has read the decision", async () => {
+  const ctx = setup(), sent = () => records(ctx).filter(x => x.orca).length, hold = path.join(ctx.bin, "answer-now");
+  write(ctx, "b.txt", "b\n");
+  // Orca keeps its refusal back until the hub has read: on a busy machine the read took longer than any wait between two tries.
+  await start(ctx, ["--run", "run_1"], { FAKE_ORCA_FAILS: "1", FAKE_ORCA_HOLD: hold, VERA_WAKE_RETRY_MS: "20" });
+  decide(ctx, { decision: "approved", message: "ok" });
+  await until("the first try", sent);
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+  fs.writeFileSync(hold, "");
+  await sleep(1200);
+  assert.strictEqual(sent(), 1);
+});
+
+// approval.test.cjs holds the table of what else Orca can answer.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]])
+  test(`${channel}: a decision whose notice Orca stored without an answer is not told again`, async () => {
+    const at = f => path.join(__dirname, "..", folder, "hub", f), ctx = { ...setup(), script: at("scripts/codereview.cjs") }, orca = fakeOrca(ctx.bin);
+    orca.mode("lost");
+    write(ctx, "b.txt", "b\n");
+    await start(ctx, ["--run", "run_1"], { VERA_WAKE_RETRY_MS: "20" });
+    decide(ctx, { decision: "approved", message: "ok" });
+    await until("the fifth try", () => orca.tries().length === 5);
+    assert.strictEqual(orca.stored().length, 1);
+    const inbox = { result: { messages: [{ ...orca.stored()[0], type: "question", sequence: 1, from_handle: "term_hub" }] } };
+    assert.strictEqual(require(at("templates/sync.cjs")).pending({}, inbox, null, null, new Set(["N1"]), {}).count, 0);
+  });
+
+test("with --chat no page opens although Plannotator is installed, and the chat's approval is recorded", async () => {
+  const ctx = setup();
+  fs.writeFileSync(path.join(ctx.wt, "b.txt"), "new\n");
+  assert.strictEqual((await start(ctx, ["--chat", "--title", "N1: b"])).out, "chat: (unit 1) the developer approves in the chat: show the change in the chat\nfiles:\nb.txt +1 -0");
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 1\ncommit: [0-9a-f]{40}$/);
+});
+
 test("without Plannotator, or when its page does not open, start says chat: and the chat's approval is recorded the same way", async () => {
   const ctx = setup({ plannotator: false });
   write(ctx, "b.txt", "b\n");
@@ -515,6 +552,128 @@ test("a decision that arrives from a page taken for closed is taken, by read and
   }
 });
 
+// read could not see the page (a sandbox refuses ps), wrote it down as closed, and the hub then slept through the Approve.
+test("an approval in a page that read took for closed still wakes the hub, and its Close does not", async () => {
+  for (const [decision, messages] of [["approved", 1], ["dismissed", 0]]) {
+    const ctx = setup();
+    write(ctx, "b.txt", "b\n");
+    await start(ctx, ["--run", "run_1"]);
+    const file = path.join(ctx.hub, "code-review", "N1", "record.json"), rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    rec.units[0].state = "closed";
+    fs.writeFileSync(file, JSON.stringify(rec));
+    decide(ctx, { decision });
+    await until("u1.json", () => onDisk(ctx, 1));
+    if (messages) await until("the hub to be told", () => records(ctx).some(x => x.orca)); else await sleep(600);
+    assert.strictEqual(records(ctx).filter(x => x.orca).length, messages, decision);
+  }
+});
+
+// "Wait with that commit" after an Approve: read, start, and check still gave the approval.
+test("void takes an approval back, for read and check, until the chat approves or the change is shown again", async () => {
+  const ctx = setup(), held = "held: unit 1, the developer took it back or asked to wait in the chat, so nothing is approved";
+  assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).code, 2, "nothing was shown yet");
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "approved" });
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^approved: unit 1\n/);
+  assert.match((await start(ctx)).out, /^approved: unit 1\n/, "without void the same change is not asked about again");
+  assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).out, held);
+  assert.strictEqual((await run(ctx, ["read", ctx.hub, "N1"])).out, held);
+  assert.match((await start(ctx)).out, /^open: .* \(unit 2\)/, "the same change is asked about again");
+  assert.match((await run(ctx, ["void", ctx.hub, "N1"])).out, /^held: unit 2/, "a page that is still open ends");
+  commit(ctx, "too early");
+  assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^unapproved: [0-9a-f]{40} too early$/);
+  git(ctx.wt, "reset", "-q", "HEAD~1");
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 2\n/, "their later yes in the chat counts");
+});
+
+test("void keeps what the developer wrote in the page, whatever read saw of it before", async () => {
+  for (const seen of ["shown", "closed"]) {
+    const ctx = setup();
+    write(ctx, "b.txt", "b\n");
+    await start(ctx);
+    const file = path.join(ctx.hub, "code-review", "N1", "record.json"), rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    rec.units[0].state = seen;
+    fs.writeFileSync(file, JSON.stringify(rec));
+    decide(ctx, { decision: "annotated", message: "b.txt: no." });
+    await until("u1.json", () => onDisk(ctx, 1));
+    assert.strictEqual((await run(ctx, ["void", ctx.hub, "N1"])).out, "annotated: unit 1\nmessage:\nb.txt: no.", seen);
+  }
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  decide(ctx, { decision: "approved", message: "Rename it later." });
+  await until("u1.json", () => onDisk(ctx, 1));
+  assert.match((await run(ctx, ["void", ctx.hub, "N1"])).out, /^held: unit 1.*\nmessage:\nRename it later\.$/);
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 1\ncommit: [0-9a-f]{40}\nmessage:\nRename it later\.$/);
+});
+
+test("a held change that the worker changed since is new, and a committed one cannot be taken back", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  await run(ctx, ["void", ctx.hub, "N1"]);
+  write(ctx, "b.txt", "c\n");
+  assert.match((await run(ctx, ["read", ctx.hub, "N1"])).out, /^changed: unit 1/);
+  assert.match((await start(ctx)).out, /\(unit 2\)/);
+  assert.match((await run(ctx, ["approve", ctx.hub, "N1"])).out, /^approved: unit 2\n/);
+  commit(ctx, "b");
+  const r = await run(ctx, ["void", ctx.hub, "N1"]);
+  assert.deepStrictEqual([r.code, r.out.split(",")[0]], [2, "refused: unit 2 is committed already"]);
+  assert.match((await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"])).out, /^ok: 1 commit/);
+  // A rebase gives the commit another tree with the same changed lines.
+  git(ctx.wt, "switch", "-q", "main"); write(ctx, "other.txt", "o\n"); git(ctx.wt, "add", "-A"); git(ctx.wt, "commit", "-qm", "base moved");
+  git(ctx.wt, "switch", "-q", "feat/x"); git(ctx.wt, "rebase", "-q", "main");
+  assert.match((await run(ctx, ["void", ctx.hub, "N1"])).out, /^refused: unit 2 is committed already/);
+});
+
+// In a sandbox neither ps nor the page answers: the page may be open, and its decision still counts.
+test("a page this command cannot reach is not taken for closed", async () => {
+  const again = /this command cannot reach it: run it again outside the sandbox$/;
+  const hidden = async () => {
+    const ctx = setup(), refused = path.join(ctx.hub, "refused");
+    fs.mkdirSync(refused);
+    fs.writeFileSync(path.join(refused, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    write(ctx, "b.txt", "b\n");
+    await start(ctx);
+    const file = path.join(ctx.hub, "code-review", "N1", "record.json"), was = fs.readFileSync(file, "utf8"), away = JSON.parse(was);
+    away.units[0].url = "http://localhost:1";
+    fs.writeFileSync(file, JSON.stringify(away));
+    return { ctx, blind: { PATH: `${refused}:${ctx.PATH}`, ...PENDING }, found: () => fs.writeFileSync(file, was) };
+  };
+  const a = await hidden(), hub = a.ctx.hub;
+  for (const [args, first] of [[["read", hub, "N1"], /^pending: unit 1/], [["approve", hub, "N1"], /^refused: unit 1/], [["start", hub, "N1", a.ctx.wt], /^refused: unit 1/], [["stop", hub, "N1"], /^still open: N1 unit 1/]]) {
+    const { out } = await run(a.ctx, args, a.blind);
+    assert.match(out, first); assert.match(out, again);
+  }
+  // Without any ps the same silence counts as gone, or a page that is gone would stay for good.
+  assert.match((await run(a.ctx, ["read", hub, "N1"], { PATH: path.join(hub, "none"), ...PENDING })).out, /^closed: unit 1/);
+  a.found();
+  decide(a.ctx, { decision: "approved" });
+  assert.match((await run(a.ctx, ["read", hub, "N1"])).out, /^approved: unit 1\n/);
+  // void says that the tab is still there, and notes they still leave in it are read with the hold.
+  const b = await hidden();
+  assert.match((await run(b.ctx, ["void", b.ctx.hub, "N1"], b.blind)).out, /^held: unit 1.*\nits page did not end: ask the developer to close that tab/);
+  decide(b.ctx, { decision: "annotated", message: "b.txt: no." });
+  await until("u1.json", () => onDisk(b.ctx, 1));
+  assert.match((await run(b.ctx, ["read", b.ctx.hub, "N1"])).out, /^held: unit 1.*\nmessage:\nb\.txt: no\.$/);
+});
+
+test("the hold rules: a change they ask for goes to the worker, and only a wait waits", () => {
+  const md = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "code-review.md"), "utf8");
+  assert.match(md, /\| `held:` \|[^\n]*They asked for a change: reply `CODE-CHANGES: <their words>`[^\n]*They asked to wait: open nothing and reply nothing until they lift it/);
+  assert.match(md, /\*\*Taken back in the chat\.\*\* When `read` printed `approved:`, you have not replied `COMMIT` yet/);
+});
+
+test("start --chat ends the page that shows the change", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n");
+  await start(ctx);
+  const page = records(ctx).find(x => x.pn).pid;
+  assert.match((await start(ctx, ["--chat"])).out, /^chat: \(unit 2\) the developer approves in the chat/);
+  await until("the page to end", () => !alive(page));
+});
+
 // The developer closed the page without deciding and then said yes in the chat: that approval is recorded.
 test("after a page closed without a decision, the chat's approval is recorded", async () => {
   const ctx = setup();
@@ -646,4 +805,179 @@ test("approve, leave, accept, and stop take the item's lock too", async () => {
     assert.match(r.out, says, cmd);
     assert.deepStrictEqual(leftover(ctx), [], `${cmd} took the old lock over and released it`);
   }
+});
+
+// The user's git configuration changes what git prints, never what this script answers. The settings come from a global
+// config file of the test's own, as a user's would.
+const settings = pairs => {
+  const file = path.join(tmp("codereview-config-"), "config");
+  for (const [key, value] of pairs) execFileSync("git", ["config", "--file", file, key, value]);
+  return { GIT_CONFIG_GLOBAL: file };
+};
+// Stands in for ssh-keygen, which a machine may lack: it signs, and calls every signature good.
+const SIGNER = `#!/bin/sh
+case " $* " in
+*" sign "*) for f; do :; done; printf '%s\\n' '-----BEGIN SSH SIGNATURE-----' 'ZmFrZQ==' '-----END SSH SIGNATURE-----' > "$f.sig" ;;
+*" find-principals "*) echo t@example.com ;;
+*" verify "*) echo 'Good "git" signature for t@example.com with ED25519 key SHA256:fake' ;;
+esac
+`;
+// What git prints above a signed commit with log.showSignature: the signer it knows, or that it cannot tell.
+function signing() {
+  const dir = tmp("codereview-signer-"), signer = path.join(dir, "signer"), allowed = path.join(dir, "allowed");
+  fs.writeFileSync(signer, SIGNER, { mode: 0o755 });
+  fs.writeFileSync(allowed, "");
+  const show = [["log.showSignature", "true"], ["gpg.ssh.program", signer]];
+  return {
+    sign: ctx => git(ctx.wt, "-c", "gpg.format=ssh", "-c", `gpg.ssh.program=${signer}`, "-c", "user.signingKey=key::ssh-ed25519 AAAA", "commit", "-q", "--amend", "--no-edit", "-S"),
+    shown: [[/^Good "git" signature/, settings([...show, ["gpg.ssh.allowedSignersFile", allowed]])], [/^No signature/, settings(show)]],
+  };
+}
+const logOf = (ctx, conf) => execFileSync("git", ["-C", ctx.wt, "log", "--format=%H", "-1"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...conf } });
+
+test("check, leave, and accept answer the same with log.showSignature on a branch with a signed commit", async () => {
+  const ctx = setup(), { sign, shown } = signing();
+  // Each answer comes from a copy of the hub folder, so that no command sees what another one recorded.
+  const answers = async conf => {
+    const out = {};
+    for (const [cmd, item] of [["check", "N1"], ["leave", "N1"], ["accept", "NEW"]]) {
+      const hub = path.join(tmp("codereview-copy-"), "hub");
+      fs.cpSync(ctx.hub, hub, { recursive: true });
+      out[cmd] = await run(ctx, [cmd, hub, item, ctx.wt, "main"], conf);
+    }
+    return out;
+  };
+  await unit(ctx, "b.txt", "b\n");
+  sign(ctx);
+  const approved = await answers({}), head = git(ctx.wt, "rev-parse", "HEAD");
+  assert.deepStrictEqual(approved, { check: { code: 0, out: "ok: 1 commit, each approved" }, leave: { code: 0, out: `ok: N1 left very-low at ${head}` }, accept: { code: 0, out: "ok: 1 commit accepted as it is" } });
+  for (const [line, conf] of shown) {
+    assert.match(logOf(ctx, conf), line, "the fixture: git prints a line above the commit");
+    assert.deepStrictEqual(await answers(conf), approved);
+  }
+  write(ctx, "c.txt", "c\n"); commit(ctx, "Nobody saw this"); sign(ctx);
+  const bad = { code: 1, out: `unapproved: ${git(ctx.wt, "rev-parse", "HEAD")} Nobody saw this` };
+  for (const conf of [{}, ...shown.map(([, c]) => c)])
+    assert.deepStrictEqual(await answers(conf), { check: bad, leave: bad, accept: { code: 0, out: "ok: 2 commits accepted as they are" } });
+});
+
+test("void still finds the signed commit of an approved change with log.showSignature", async () => {
+  const ctx = setup(), { sign, shown } = signing();
+  await unit(ctx, "b.txt", "b\n");
+  sign(ctx);
+  for (const conf of [{}, ...shown.map(([, c]) => c)]) {
+    const r = await run(ctx, ["void", ctx.hub, "N1"], conf);
+    assert.deepStrictEqual([r.code, r.out.split(",")[0]], [2, "refused: unit 1 is committed already"]);
+  }
+});
+
+test("check names a commit in UTF-8 whatever i18n.logOutputEncoding says", async () => {
+  const ctx = setup();
+  write(ctx, "b.txt", "b\n"); commit(ctx, "Prüfung");
+  const r = await run(ctx, ["check", ctx.hub, "N1", ctx.wt, "main"], settings([["i18n.logOutputEncoding", "ISO-8859-1"]]));
+  assert.deepStrictEqual(r, { code: 1, out: `unapproved: ${git(ctx.wt, "rev-parse", "HEAD")} Prüfung` });
+});
+
+// The list under `files:` is what the developer reads next to the change, and all they get of it in the chat.
+test("start lists the same files whatever git setting changes a diff", async t => {
+  const ctx = setup(), dir = tmp("codereview-lib-"), lib = path.join(dir, "lib"), mod = path.join(ctx.wt, "mod");
+  execFileSync("git", ["init", "-q", "-b", "main", lib]);
+  for (const n of ["one", "two"]) { fs.writeFileSync(path.join(lib, "f"), n); git(lib, "add", "."); git(lib, "commit", "-qm", n); }
+  git(ctx.wt, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "mod");
+  git(mod, "checkout", "-q", "HEAD~1");
+  write(ctx, "order.txt", "a\nb\nc\na\nb\nb\na\n"); commit(ctx, "a submodule");
+  git(mod, "checkout", "-q", "main");
+  write(ctx, "order.txt", "c\nb\na\nb\na\nc\n");
+  const order = path.join(dir, "order"), attributes = path.join(dir, "attributes");
+  fs.writeFileSync(order, "order.txt\nmod\n"); fs.writeFileSync(attributes, "*.txt -diff\n");
+  write(ctx, "z.txt", "z\n"); write(ctx, "b.txt", "b\n");
+  const list = async conf => { const hub = tmp("codereview-hub-"); return (await run(ctx, ["start", hub, "N1", ctx.wt, "--chat"], conf)).out.split("\n").slice(1); };
+  const plain = ["files:", "b.txt +1 -0", "mod +1 -1", "order.txt +2 -3", "z.txt +1 -0"];
+  assert.deepStrictEqual(await list({}), plain);
+  for (const [key, value] of [["diff.ignoreSubmodules", "all"], ["submodule.mod.ignore", "all"], ["diff.orderFile", order], ["diff.algorithm", "histogram"], ["core.attributesFile", attributes], ["core.bigFileThreshold", "1"]])
+    await t.test(key, async () => assert.deepStrictEqual(await list(settings([[key, value]])), plain));
+});
+
+// GitHub made the merge without the user's settings, so making it again must not use them either. The other way round, a
+// merge that only the user's settings make by itself is one that git by default would have asked about.
+const long = (name, ...changed) => Array.from({ length: 20 }, (_, i) => (changed.includes(i) ? "changed" : `${name} ${i}`)).join("\n") + "\n";
+const all = files => ctx => { for (const [f, text] of Object.entries(files)) write(ctx, f, text); };
+// A branch and a main that each changed the files of `base`, and a merge of the two: git's own with `conf`, or `by`'s files.
+async function merged(base, ours, theirs, conf = [], by = null) {
+  const ctx = setup();
+  git(ctx.wt, "config", "core.autocrlf", "false"); // whatever this machine's own config says
+  git(ctx.wt, "switch", "-q", "main"); base(ctx); commit(ctx, "base");
+  git(ctx.wt, "switch", "-q", "feat/x"); git(ctx.wt, "merge", "-q", "--ff-only", "main");
+  ours(ctx); commit(ctx, "ours");
+  assert.strictEqual((await run(ctx, ["accept", ctx.hub, "N1", ctx.wt, "main"])).code, 0);
+  git(ctx.wt, "switch", "-q", "main"); theirs(ctx); commit(ctx, "theirs");
+  git(ctx.wt, "switch", "-q", "feat/x");
+  const merge = () => git(ctx.wt, ...conf.flatMap(c => ["-c", c]), "merge", "-q", "--no-ff", "-m", "Merge main", "main");
+  if (by) { assert.throws(merge); by(ctx); commit(ctx, "Merge main"); } else merge();
+  return { ctx, check: (conf = {}, wt = ctx.wt) => run(ctx, ["check", ctx.hub, "N1", wt, wt === ctx.wt ? "main" : "origin/main"], conf) };
+}
+// One line for each letter: the base, two sides, and what `git merge-file` makes of them, where `git merge` finds a conflict.
+const REPEATED = ["aaacaacbc", "aaacaac", "daacbacbc", "daacbac"];
+const APPROVED = { code: 0, out: "ok: 2 commits, each approved" };
+const renames = () => merged(all({ "one.txt": long("one"), "two.txt": long("two") }), all({ "one.txt": long("one", 3), "two.txt": long("two", 3) }),
+  c => { for (const n of ["one", "two"]) { git(c.wt, "mv", `${n}.txt`, `${n}.md`); write(c, `${n}.md`, long(n, 15)); } });
+
+test("check makes a merge of the base again without the user's merge settings", async t => {
+  const renamed = await renames();
+  assert.deepStrictEqual(await renamed.check(), APPROVED);
+  for (const [key, value] of [["merge.renames", "false"], ["diff.renames", "false"], ["merge.renameLimit", "1"], ["diff.renameLimit", "1"]])
+    await t.test(key, async () => assert.deepStrictEqual(await renamed.check(settings([[key, value]])), APPROVED));
+  const file = settings([["merge.renames", "false"]]).GIT_CONFIG_GLOBAL;
+  for (const env of [{ GIT_CONFIG_SYSTEM: file }, { GIT_CONFIG_PARAMETERS: "'merge.renames=false'" }, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "merge.renames", GIT_CONFIG_VALUE_0: "false" }])
+    await t.test(`merge.renames in ${Object.keys(env)[0]}`, async () => assert.deepStrictEqual(await renamed.check(env), APPROVED));
+  const attributes = path.join(tmp("codereview-attributes-"), "attributes"), ours = { ".gitattributes": "*.lock merge=ours\n" };
+  fs.writeFileSync(attributes, "*.lock merge=union\n");
+  const line = n => ({ "x.lock": `1\n${n}\n3\n` });
+  // Merges that the setting alone makes without a conflict.
+  for (const [key, value, base, mine, main] of [["merge.directoryRenames", "true", { "old/a.txt": long("a"), "old/b.txt": long("b") }, { "old/new.txt": "new\n" }, c => git(c.wt, "mv", "old", "lib")],
+    ["core.attributesFile", attributes, line(2), line("ours"), all(line("theirs"))], ["merge.default", "union", line(2), line("ours"), all(line("theirs"))],
+    ["merge.ours.driver", "true", { ...line(2), ...ours }, line("ours"), all(line("theirs"))],
+    ["merge.renormalize", "true", { "a.txt": "1\r\n2\r\n3\r\n" }, { ".gitattributes": "*.txt text=auto\n", "a.txt": "1\n2\n3\n" }, all({ "a.txt": "1\r\nmain\r\n3\r\n" })]])
+    await t.test(key, async () => {
+      const { ctx, check } = await merged(all(base), all(mine), main, [`${key}=${value}`]);
+      const plain = await check();
+      assert.match(plain.out, /^unapproved: [0-9a-f]{40} Merge main$/);
+      assert.deepStrictEqual(await check(settings([[key, value]])), plain);
+      git(ctx.wt, "config", key, value);
+      assert.deepStrictEqual(await check(), plain, "the same in the repo's own config");
+    });
+  await t.test("merge.ours.driver, on a merge git makes without it", async () => {
+    const { check } = await merged(all({ "x.lock": long("n"), ...ours }), all({ "x.lock": long("n", 3) }), all({ "x.lock": long("n", 15) }));
+    assert.deepStrictEqual(await check(settings([["merge.ours.driver", "true"]])), APPROVED);
+  });
+  await t.test("the repo's own .gitattributes still holds", async () => {
+    const { check } = await merged(all({ ...line(2), ".gitattributes": "*.lock merge=union\n" }), all(line("ours")), all(line("theirs")));
+    assert.deepStrictEqual(await check(), APPROVED);
+  });
+  // git asks about this merge, and `git merge-file` would not: it takes other lines of the file for the ones that stayed.
+  await t.test("merge.ours.driver, on a merge that another diff algorithm makes", async () => {
+    const [base, mine, main, other] = REPEATED.map(text => ({ "x.lock": text.split("").join("\n") + "\n" }));
+    const { check } = await merged(all({ ...base, ...ours }), all(mine), all(main), [], all(other));
+    for (const conf of [{}, settings([["merge.ours.driver", "true"]])]) assert.match((await check(conf)).out, /^unapproved: [0-9a-f]{40} Merge main$/);
+  });
+  // Read without any setting: the attributes file in the home folder.
+  await t.test("the attributes file of the home folder", async () => {
+    const { ctx, check } = await merged(all(line(2)), all(line("ours")), all(line("theirs")), ["merge.default=union"]);
+    write({ wt: ctx.hub }, ".config/git/attributes", "*.lock merge=union\n");
+    assert.match((await check()).out, /^unapproved: /);
+  });
+});
+
+test("check makes a merge again in a linked worktree, a shallow clone, and a clone without its blobs, and leaves no folder", async t => {
+  const { ctx, check } = await renames(), dir = tmp("codereview-clones-");
+  git(ctx.wt, "config", "uploadpack.allowFilter", "true"); git(ctx.wt, "config", "uploadpack.allowAnySHA1InWant", "true");
+  const clone = (...how) => ["clone", "-q", "--single-branch", "-b", "feat/x", ...how, `file://${ctx.wt}`];
+  // The shallow one ends at the commit the two sides share.
+  for (const [name, args] of [["linked tree", ["worktree", "add", "-q", "--detach"]], ["shallow", clone("--depth", "3")], ["partial", clone("--filter=blob:none")]])
+    await t.test(name, async () => {
+      const wt = path.join(dir, name);
+      git(ctx.wt, ...args, wt); git(wt, "update-ref", "refs/remotes/origin/main", git(ctx.wt, "rev-parse", "main"));
+      assert.deepStrictEqual(await check(settings([["merge.renames", "false"]]), wt), APPROVED);
+    });
+  assert.deepStrictEqual(fs.readdirSync(path.join(ctx.hub, "code-review", "N1")).sort(), ["objects", "record.json"]);
 });

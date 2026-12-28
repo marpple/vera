@@ -1,0 +1,6 @@
+interface:
+  display_name: "Vera Statusline"
+  short_description: "Install, inspect, and restore your terminal status line"
+  default_prompt: "Use $vera:statusline to inspect my status line."
+policy:
+  allow_implicit_invocation: false

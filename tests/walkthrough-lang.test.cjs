@@ -16,19 +16,19 @@ const current = () => fs.readFileSync(path.join(ROOT, REL), "utf8");
 const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const staticTitle = html => html.match(/<title>([^<]*)<\/title>/)[1];
 
-// Runs the page at walkthrough.html?w=<w>#<hash>. files: { "<src>": [value per tick] } (undefined = file missing,
+// Runs the page at walkthrough.html?w=<w>#s<hash>. files: { "<src>": [value per tick] } (undefined = file missing,
 // null = the file loaded but assigned nothing, a syntax error). Returns what the page shows after the last tick.
 async function render(html, { w, files, hash }) {
-  const app = { innerHTML: "", querySelectorAll: () => [] };
+  const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const ticks = Math.max(1, ...Object.values(files).map(v => v.length));
   let tickFn = null, n = 0;
-  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, setInterval: fn => { tickFn = fn; }, addEventListener() {} };
+  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, navigator: { platform: "" }, setInterval: fn => { tickFn = fn; }, addEventListener() {} };
   ctx.window = ctx;
-  ctx.location = { search: w === undefined ? "" : `?w=${w}`, hash: `#${hash}` };
+  ctx.location = { search: w === undefined ? "" : `?w=${w}`, hash: `#s${hash}` };
   const globals = { "state.js": "HUB_STATE" };
   ctx.document = {
     title: staticTitle(html), documentElement: { lang: "ko" }, addEventListener() {},
-    getElementById: k => k === "app" ? app : k === "prev" || k === "next" ? {} : null,
+    getElementById: k => k === "app" ? app : null,
     createElement: () => ({ remove() {} }),
     head: { appendChild(el) {
       const file = el.src.split("?")[0];
@@ -95,16 +95,11 @@ const VARIANTS = {
   missing: at([undefined], [undefined], [lane("active")])
 };
 const withLang = (s, lang) => lang === undefined ? s : { ...(s || {}), lang };
-// Every step of a variant, joined: what the developer can see on the page.
+// What the developer sees of a variant: all six sections stand on one page.
 async function show(html, v, lang) {
   const files = { ...v.files, "state.js": v.files["state.js"].map(s => withLang(s, lang)) };
-  const out = [];
-  let last;
-  for (let hash = 1; hash <= 7; hash++) {
-    last = await render(html, { w: v.w, files, hash });
-    out.push(last.title + "\n" + last.html);
-  }
-  return { text: out.join("\n----\n"), lang: last.lang, table: last.table };
+  const r = await render(html, { w: v.w, files, hash: 1 });
+  return { text: r.title + "\n" + r.html, lang: r.lang, table: r.table };
 }
 
 test("C5 English render has no Hangul in any variant", async () => {
@@ -118,7 +113,7 @@ test("C5 English render has no Hangul in any variant", async () => {
 
 test("F5 English labels with a number or a name render", async () => {
   const en = (await show(current(), VARIANTS.walk, "en")).text;
-  for (const s of ["A4 walkthrough round 2", "Changed since round 1", "2 files changed", "Round 1 changes requested", "Next: Structure"]) assert.ok(en.includes(s), s);
+  for (const s of ["A4 walkthrough round 2", "<span>Files<b>2</b></span>", "5 to check", "1 promise<", "The whole change · 2 files", "Round 1 changes requested · 2 findings · 1 handled"]) assert.ok(en.includes(s), s);
   const err = (await show(current(), VARIANTS.missing, "en")).text;
   assert.ok(err.includes(`Could not read walkthroughs/${ID}.js`), "missing file error");
   assert.ok((await show(current(), VARIANTS.noParam, "en")).text.includes("This address is not valid"), "no ?w= error");
@@ -129,7 +124,7 @@ test("C5 the static <title> shown before the first render has no Korean", () => 
   assert.ok(!HANGUL.test(title), `static title: ${title}`);
 });
 
-// The Korean render of every variant, frozen from the template at 5226eb4 (origin/main, "as today"). To change it on purpose:
+// The Korean render of every variant, frozen from the promoted template. To change it on purpose:
 //   KO_FIXTURE_FROM=<git ref> node --test tests/walkthrough-lang.test.cjs   (renders that ref's template and rewrites the file)
 const FIXTURE = path.join(__dirname, "fixtures", "walkthrough-ko.json");
 test("P7 Korean render (no state.js, lang absent or ko) equals the frozen render of the base template", async () => {
@@ -165,7 +160,8 @@ test("N2 the ko and en tables have the same keys", async () => {
   assert.deepStrictEqual(keys(table.en), keys(table.ko));
   for (const k of keys(table.ko)) {
     assert.strictEqual(typeof table.en[k], typeof table.ko[k], `type of ${k}`);
-    if (typeof table.ko[k] === "object") assert.deepStrictEqual(keys(table.en[k]), keys(table.ko[k]), `keys of ${k}`);
+    // areas is no table of labels: the Korean of the protocol's English risk words, which English shows as they are.
+    if (typeof table.ko[k] === "object" && k !== "areas") assert.deepStrictEqual(keys(table.en[k]), keys(table.ko[k]), `keys of ${k}`);
   }
 });
 
@@ -173,7 +169,7 @@ test("C5 the page script has no Korean literal outside the ko table", () => {
   const src = scriptOf(current());
   const start = src.indexOf("  ko: {"), end = src.indexOf("  en: {");
   assert.ok(start > 0 && end > start, "ko table precedes en table");
-  const rest = (src.slice(0, start) + src.slice(end)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/ .*$/gm, "");
+  const rest = (src.slice(0, start) + src.slice(end)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/ .*$/gm, "").replace("(?<=다\\.|[a-z]\\.) ", ""); // where a sentence of the data ends
   const hit = rest.match(new RegExp(`.{0,40}${HANGUL.source}.{0,40}`));
   assert.ok(!hit, `Korean literal outside the table: ${hit && hit[0]}`);
 });
@@ -201,10 +197,11 @@ test("a round number far beyond any real one does not make the page draw a link 
   assert.ok(links.length > 0 && links.length <= 100, `${links.length} links to a round`); // 99 rounds and the link to the latest one
 });
 
-test("a diff file whose lines are not a list of strings still renders the step", async () => {
-  for (const lines of ["@@ -1 +1 @@", [null, 3, "+a"]]) for (let hash = 1; hash <= 7; hash++) {
+test("a diff file whose lines are not a list of strings still renders its section", async () => {
+  for (const lines of ["@@ -1 +1 @@", [null, 3, "+a"]]) {
     const bad = { ...DIFF, files: [{ path: "src/night.js", lines }] };
-    const r = await render(current(), { ...at([FULL], [bad], [{ ...lane("walk", { walkthrough: ID }), lang: "en" }]), hash });
-    assert.match(r.html, /class="meta"/, `step ${hash} did not render`);
+    const r = await render(current(), { ...at([FULL], [bad], [{ ...lane("walk", { walkthrough: ID }), lang: "en" }]), hash: 4 });
+    assert.strictEqual(r.html.match(/<section class="sec"/g).length, 6);
+    assert.ok(!r.html.includes(r.table.en.badPart("").trim()), "no section gave up");
   }
 });
