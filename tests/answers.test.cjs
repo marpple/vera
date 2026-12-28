@@ -152,6 +152,18 @@ test("for a second after a refusal every answer control is shut and looks it, al
   assert.doesNotMatch(page.parts.app.innerHTML, /<button[^>]* class="opt[^>]* disabled/, "drawn open again");
 });
 
+// The cycle that could not read state.js wrote live.js without focus, and the page then drew the id and the title of every card as plain text
+// until a cycle read it again: 15 seconds without the way to a session, each time the sync met the hub rewriting the file (#565).
+test("a cycle that cannot read state.js keeps the way to a session that the last cycle gave the page", async t => {
+  const s = changes(change(2, 1)); s.workers = [{ item: "N2", tone: "active", state: "At it", path: "/w/n2" }];
+  const h = await hub(t, s);
+  await until("a cycle that gives the page the way to a session", () => h.live()?.focus);
+  const { focus } = h.live();
+  fs.writeFileSync(path.join(h.dir, "state.js"), ""); // as a read between the truncation and the write of the hub's edit finds it
+  await until("the cycle that could not read state.js", () => (h.live()?.errors || []).some(e => /^state\.js:/.test(e)));
+  assert.deepStrictEqual(h.live().focus, focus);
+});
+
 // Both controls had the class that marks an answer on its way, and a refusal took it from them: they lost their look until the next draw.
 test("a refused answer takes no class from the id and the title of a card, which open the worker's session", async t => {
   const at = unit => { const s = changes(change(2, unit)); s.workers = [{ item: "N2", tone: "active", state: "At it", path: "/w/n2" }]; return s; }, h = await hub(t, at(1)), page = await openPage(h, "dashboard.html"), stripped = [];
