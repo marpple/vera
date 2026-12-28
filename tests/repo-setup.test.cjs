@@ -35,8 +35,8 @@ test("the pull request template asks for what AGENTS.md says a body holds", () =
     assert.ok(template.includes(needle), `the template lacks ${needle}`);
   }
   // The sandbox part sits in a comment, so a body left as the template is does not pass the sandbox check.
-  assert.match(template, /<!-- A release, a promotion, and a change to one of the five points in AGENTS\.md, "Check", add this part[^]*?\n### Sandbox run\nRan on: [^\n]+\n[^\n]+\nAny other change to skills\/ or hooks\/ runs at the next release and needs no part\.[^\n]+\nRun at release: <[^\n]+>\n[^\n]+\nEach ran: <[^\n]+>\n-->/);
-  assert.match(template, /\n### Canary sandbox run\nRan on: [^\n]+\n[^\n]+\n[^\n]+\nRun at release: <[^\n]+>\n-->/);
+  assert.match(template, /<!-- A release, a promotion, and a change to one of the five points in AGENTS\.md, "Check", add this part[^]*?\n### Sandbox run\nRan on: [^\n]+\n[^\n]+\nAny other change to skills\/ or hooks\/ runs at the next release and needs no part, except for a new Canary experiment \(below\)\.[^\n]+\nRun at release: <[^\n]+>\n[^\n]+\nEach ran: <[^\n]+>\n-->/);
+  assert.match(template, /\n### Canary sandbox run\nRan on: [^\n]+\n[^\n]+\n[^\n]+\nRun at release: <[^\n]+>\nA new experiment that is only seen [^\n]+\nRun at release: <why none of the five points applies, [^\n]+>\n-->/);
   assert.match(template, /unless every changed Canary file is, byte for byte, the root file this pull request also changes/);
   assert.ok(template.includes("- [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo and `### Sandbox run` names that commit, or this is no release and no promotion and none of the five points in `AGENTS.md`, \"Check\", applies, so its run waits for the release."),
     "the checklist does not ask for the sandbox run");
@@ -110,12 +110,13 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "3. How work is saved, moved or deleted (worktrees, branches, patches, `state.js`).",
     "4. What a worker or the hub may run without asking.",
     "5. How a hub goes on after a compaction, a resume, a handover or an upgrade, the hooks included.",
-    "Any other change runs at the next release of its channel. That is the usual case, and it needs nothing in the body",
+    "Any other change runs at the next release of its channel. That is the usual case, and it needs nothing in the body, except for a new Canary experiment (below)",
     "A change that a script decides alone, and whose tests run that script on each side of it", "unless one of the five points is what it decides",
     "`Run at release: <reason>`", "The reviewer checks a pull request without a run against the five points", "names each pull request since the last release of its channel that had no run of its own",
     "A release whose every pull request since the last release of its channel ran before its merge needs no run of its own", "`Each ran: #<number>, #<number>`",
-    "every Canary file the pull request changes is, byte for byte, the root file it also changes", "The Stable part stands for those files.", "A Canary release and a change to `tools/canary/profile.json` keep their own run.",
-    "a `### Sandbox run` part: a line `Ran on: <full hash>`", "The `sandbox` check (`.github/workflows/sandbox.yml`) asks for a run of a release, a promotion, and a change to the files its script lists as always risky; that list is a floor, not the whole rule.",
+    "every Canary file the pull request changes is, byte for byte, the root file it also changes", "The Stable part stands for those files.", "A Canary release and a change to `tools/canary/profile.json` keep their own run, with one exception, the next two points.",
+    "A new Canary experiment that is only seen may wait for the next Canary release.", "Such a pull request never waits in silence", "A change to what one of them shows, offers or sends runs before the merge.", "A change to those runs before the merge too.",
+    "a `### Sandbox run` part: a line `Ran on: <full hash>`", "The `sandbox` check (`.github/workflows/sandbox.yml`) asks for a run of a release, a promotion, a new Canary experiment that is not only seen, and a change to the files its script lists as always risky; that list is a floor, not the whole rule.",
     "There it fails until the part names a commit whose changes under `skills/` and `hooks/` are the pull request's own",
     "so a change pushed after the run needs a new run", "A passing `node --test` is not this step.",
     "Without access to the sandbox repo, a contributor says so in that part, and a maintainer runs the hub and fills it in."])
@@ -127,7 +128,7 @@ test("the rule documents say when a change to the hub needs a sandbox run before
   const guide = read("tests/AGENTS.md");
   const section = guide.slice(guide.indexOf("### Trying a change in a real hub"));
   for (const needle of ["a pull request that changes a file under `skills/` or `hooks/` runs a real hub: before it merges when it is a release, a promotion or risky, else at the next release",
-    "For a pull request that is no release and no promotion, when none of the five points applies, the run waits for the next release and the body needs no part.",
+    "For a pull request that is no release and no promotion, when none of the five points applies, the run waits for the next release and the body needs no part. A new Canary experiment is the exception: one that is only seen holds the line below, and any other runs before the merge.",
     "the Stable part stands for them and no Canary section is needed", "`Each ran: #<number>, #<number>`",
     "Its first line is `Ran on: <full hash>`", "each pull request names its own commit", "Push that commit before you name it",
     "One hub may run several pull requests that are ready at the same time", "Do not hold a ready one back to gather more",
