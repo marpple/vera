@@ -17,7 +17,7 @@
 //   warn:     with no sync running: an open hub whose items are all merged, one that nobody wrote for --days, and one that
 //             counts a worker whose worktree is gone. A closed hub whose sync runs or whose workers' worktrees are still
 //             there; a hub with only state.good.js left; a hub prepared --days ago and not started; a folder or a file of
-//             the root that is no hub and no project file; this copy, in a client's plugin cache, behind an install of that kind that is current
+//             the root that is no hub and no project file; this copy behind the latest version where it is a git checkout, or a copy in a client's plugin cache while an install of a client is current
 //   note:     what needs nothing now: an open hub of an older layout, or with copies of the templates that are not this
 //             copy's (the next resume sees to both), a folder over --mb, and what could not be looked up or compared
 // Installs: the copy this file runs from, each scope Claude Code records in plugins/installed_plugins.json of its
@@ -96,11 +96,11 @@ function claude(home, given) {
   for (const [id, entries] of Object.entries(plugins)) {
     if (!id.startsWith(PLUGIN + "@")) continue;
     for (const p of rows(entries)) {
-      if (typeof p.installPath === "string") covered.add(real(p.installPath));
       const scope = typeof p.scope === "string" ? p.scope : "user", project = typeof p.projectPath === "string" && p.projectPath;
       const at = `${where}, ${scope} scope${project ? ` of ${project}` : ""}`, here = project ? `, run in ${project}` : "";
       // A record of a project that is gone: no command can run there, and no session loads it.
       if (project && gonePath(project)) { say("note", at, `the folder of that project is gone, so this record of ${id} is stale and was not compared`); continue; }
+      if (typeof p.installPath === "string") covered.add(real(p.installPath));
       found.push({ where: at, id, version: p.version, remove: `uninstall it there (\`${set}claude plugin uninstall ${id} --scope ${scope}\`${here})`,
         update: `\`${set}claude plugin marketplace update ${MARKET} && ${set}claude plugin update ${ID} --scope ${scope}\`${here}` });
     }
@@ -165,6 +165,8 @@ async function checkInstalls() {
   else if (!newer(top, mine)) return;
   // Only a copy in a client's plugin cache is one that the client's update already replaced.
   else if (current && cached) say("warn", where, `it is ${mine.join(".")}, and ${ID} ${top.join(".")} is installed on this machine: a session that runs this copy holds the old skill until it starts again (in Claude Code, \`/reload-plugins\`)`);
+  // A checkout is brought up to date by its owner, not by a client's update.
+  else if (has(PLUGIN_ROOT, ".git") !== false) say("warn", where, `it is a git checkout at ${mine.join(".")}, and ${top.join(".")} is out: pull it when you want the newer skill (\`git -C ${quote(PLUGIN_ROOT)} pull\`)`);
   else say("problem", where, `it is ${mine.join(".")}, and ${top.join(".")} is out: \`${commands()}\``);
 }
 

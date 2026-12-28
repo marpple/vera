@@ -73,11 +73,12 @@ function doctor(m, args = [], { latest, url, env = {} } = {}) {
   return new Promise(resolve => execFile(process.execPath, [SCRIPT, ...args], { env: all, cwd: os.tmpdir(), encoding: "utf8", timeout: 30000, killSignal: "SIGKILL" },
     (err, stdout, stderr) => resolve({ status: err ? err.code : 0, stdout, stderr, lines: stdout.split("\n").filter(Boolean) })));
 }
-const NOT_LOOKED_UP = `note: ${HUB}: the latest version was not looked up, so the installs are compared with the newest on this machine, ${OWN}`;
-const COPY_BEHIND = `problem: this copy (${HUB}): it is ${OWN}, and ${NEXT} is out: \`${COMMANDS}\``;
-const of = (r, word) => r.lines.filter(l => l.startsWith(word + ":"));
 // A path as the script writes it into a command.
 const q = s => /^[\w@%+=:,.\/-]+$/.test(s) ? s : `'${s}'`;
+const NOT_LOOKED_UP = `note: ${HUB}: the latest version was not looked up, so the installs are compared with the newest on this machine, ${OWN}`;
+// The copy under test is a git checkout: its owner pulls it, and no client's update reaches it.
+const COPY_BEHIND = `warn: this copy (${HUB}): it is a git checkout at ${OWN}, and ${NEXT} is out: pull it when you want the newer skill (\`git -C ${q(ROOT)} pull\`)`;
+const of = (r, word) => r.lines.filter(l => l.startsWith(word + ":"));
 const rx = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const state = S => `window.HUB_STATE = ${JSON.stringify({ v: 2, closed: false, lanes: [], workers: [], decisions: [], log: [], ...S }, null, 2)};\n`;
@@ -122,12 +123,23 @@ test("with no hub root and no client it checks this copy alone, and says when th
   assert.ok(!fs.existsSync(m.claude) && !fs.existsSync(m.codex), "it makes no folder of a client");
 });
 
-test("this copy at the latest version is ok with no note, and behind it is a problem with its update commands", async () => {
+test("this copy at the latest version is ok with no note; behind it, a checkout is told to pull and any other copy to update", async () => {
   const m = machine();
   const same = await doctor(m, [], { latest: OWN });
   assert.deepStrictEqual([same.status, same.lines], [0, ["ok: 1 install and 0 hub folders checked, nothing to look at"]]);
   const r = await doctor(m, [], { latest: NEXT });
-  assert.deepStrictEqual([r.status, r.lines], [1, ["found: 1 problem and 0 warnings in 1 install and 0 hub folders", COPY_BEHIND]]);
+  assert.deepStrictEqual([r.status, r.lines], [0, ["found: 0 problems and 1 warning in 1 install and 0 hub folders", COPY_BEHIND]]);
+  // A copy that is no checkout and in no client's cache, as `npx skills` leaves one.
+  const skill = path.join(m.home, ".agents", "skills", "hub");
+  fs.mkdirSync(path.join(skill, "templates"), { recursive: true });
+  fs.cpSync(path.join(HUB, "scripts"), path.join(skill, "scripts"), { recursive: true });
+  fs.copyFileSync(path.join(HUB, "VERSION"), path.join(skill, "VERSION"));
+  claudeHome(m.claude, { "vera@mco": [{ scope: "user", version: NEXT }] });
+  const [status, lines] = await new Promise(resolve => execFile(process.execPath, [path.join(skill, "scripts", "doctor.cjs")],
+    { env: { PATH: "/usr/bin:/bin", HOME: m.home, CODEX_HOME: m.codex, VERA_LATEST_URL: `${base}/v/${NEXT}`, VERA_UPDATE_TIMEOUT_MS: "20000" }, encoding: "utf8" }, (err, stdout) => resolve([err ? err.code : 0, stdout.split("\n").filter(Boolean)])));
+  assert.strictEqual(status, 1, "a client that is current does not make this copy current");
+  assert.strictEqual(lines[0], "found: 1 problem and 0 warnings in 2 installs and 0 hub folders");
+  assert.match(lines[1], new RegExp(`^problem: this copy \\(${rx(skill)}\\): it is ${rx(OWN)}, and ${rx(NEXT)} is out: \`.+\`$`));
 });
 
 test("a copy ahead of main, as a checkout before its release is, holds no install to a version that is not out", async () => {
@@ -149,13 +161,13 @@ test("each scope Claude Code records is an install: one behind and one from anot
   claudeHome(other, { "vera@mco": [{ scope: "local", projectPath: app, version: PREV }] });
   const r = await doctor(m, ["--claude-home", other, "--claude-home", other + path.sep, "--claude-home", m.claude], { latest: NEXT });
   assert.strictEqual(r.status, 1);
-  assert.strictEqual(r.lines[0], "found: 4 problems and 0 warnings in 6 installs and 0 hub folders", "four in the first folder, one in the second, each folder read once, and this copy; the record of a project that is gone is none");
+  assert.strictEqual(r.lines[0], "found: 3 problems and 1 warning in 6 installs and 0 hub folders", "four in the first folder, one in the second, each folder read once, and this copy; the record of a project that is gone is none");
   assert.deepStrictEqual(of(r, "problem"), [
     `problem: Claude Code (${m.claude}), project scope of ${app}: vera@mco is ${OWN}, and ${NEXT} is out: \`claude plugin marketplace update mco && claude plugin update vera@mco --scope project\`, run in ${app}`,
     `problem: Claude Code (${m.claude}), user scope: vera@vera comes from another marketplace than mco, which no release reaches: uninstall it there (\`claude plugin uninstall vera@vera --scope user\`) and install vera@mco (README.md, "Install")`,
     `problem: Claude Code (${other}), local scope of ${app}: vera@mco is ${PREV}, and ${NEXT} is out: \`CLAUDE_CONFIG_DIR=${q(other)} claude plugin marketplace update mco && CLAUDE_CONFIG_DIR=${q(other)} claude plugin update vera@mco --scope local\`, run in ${app}`,
-    COPY_BEHIND,
-  ], "this copy is no copy of a client's cache, so the update of the client did not reach it: it is a problem of its own");
+  ]);
+  assert.deepStrictEqual(of(r, "warn"), [COPY_BEHIND], "this copy is no copy of a client's cache, so the client's update did not reach it");
   assert.deepStrictEqual(of(r, "note"), [
     `note: Claude Code (${m.claude}), project scope of ${gone}: the folder of that project is gone, so this record of vera@mco is stale and was not compared`,
     `note: Claude Code (${m.claude}), local scope of ${app}: the version of vera@mco there (unknown) is not a version, so it was not compared`]);
@@ -172,6 +184,9 @@ test("a copy in a client's plugin cache behind that client's current install is 
     { env: { PATH: "/usr/bin:/bin", HOME: m.home, CODEX_HOME: m.codex, VERA_LATEST_URL: `${base}/v/${NEXT}`, VERA_UPDATE_TIMEOUT_MS: "20000" }, encoding: "utf8" }, (err, stdout) => resolve([err ? err.code : 0, stdout.split("\n").filter(Boolean)])));
   assert.deepStrictEqual(await run(), [0, ["found: 0 problems and 1 warning in 2 installs and 0 hub folders",
     `warn: this copy (${skill}): it is ${OWN}, and vera@mco ${NEXT} is installed on this machine: a session that runs this copy holds the old skill until it starts again (in Claude Code, \`/reload-plugins\`)`]]);
+  // A record of a project that is gone names this copy: it is no install, and the copy still shows.
+  claudeHome(m.claude, { "vera@mco": [{ scope: "user", version: NEXT }, { scope: "project", projectPath: path.join(m.base, "gone"), version: OWN, installPath: old }] });
+  assert.strictEqual((await run())[1].filter(l => l.startsWith("warn: this copy")).length, 1);
   claudeHome(m.claude, { "vera@mco": [{ scope: "user", version: OWN, installPath: old }] });
   const [status, lines] = await run();
   assert.deepStrictEqual([status, lines[0]], [1, "found: 1 problem and 0 warnings in 1 install and 0 hub folders"], "the record names this copy: one install, behind");
@@ -183,8 +198,9 @@ test("with no answer, an install behind another of this machine still shows", as
   codexHome(m.codex, ["vera@mco"], [OWN]);
   const r = await doctor(m);
   assert.strictEqual(r.status, 1);
-  assert.strictEqual(r.lines[0], "found: 2 problems and 0 warnings in 3 installs and 0 hub folders");
-  assert.deepStrictEqual(of(r, "problem").map(l => l.split(": `")[0]), [`problem: Codex (${m.codex}): vera@mco is ${OWN}, and ${NEXT} is out`, `problem: this copy (${HUB}): it is ${OWN}, and ${NEXT} is out`]);
+  assert.strictEqual(r.lines[0], "found: 1 problem and 1 warning in 3 installs and 0 hub folders");
+  assert.deepStrictEqual(of(r, "problem").map(l => l.split(": `")[0]), [`problem: Codex (${m.codex}): vera@mco is ${OWN}, and ${NEXT} is out`]);
+  assert.deepStrictEqual(of(r, "warn"), [COPY_BEHIND]);
   assert.deepStrictEqual(of(r, "note"), [`note: ${HUB}: the latest version was not looked up, so the installs are compared with the newest on this machine, ${NEXT}`]);
 });
 
@@ -238,12 +254,11 @@ test("each Codex home is read from its config.toml and its plugin cache", async 
   const args = [second, third, fourth, fifth, m.codex].flatMap(h => ["--codex-home", h]);
   const r = await doctor(m, args, { latest: NEXT });
   assert.strictEqual(r.status, 1);
-  assert.strictEqual(r.lines[0], "found: 4 problems and 0 warnings in 6 installs and 0 hub folders", "the home named again is read once");
+  assert.strictEqual(r.lines[0], "found: 3 problems and 1 warning in 6 installs and 0 hub folders", "the home named again is read once");
   assert.deepStrictEqual(of(r, "problem"), [
     `problem: Codex (${m.codex}): vera@mco is ${OWN}, and ${NEXT} is out: \`CODEX_HOME=${q(m.codex)} codex plugin marketplace upgrade mco && CODEX_HOME=${q(m.codex)} codex plugin add vera@mco\``,
     `problem: Codex (${second}): vera@vera comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${q(second)} codex plugin remove vera@vera\`) and install vera@mco (README.md, "Install")`,
     `problem: Codex (${fifth}): vera@old comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${q(fifth)} codex plugin remove vera@old\`) and install vera@mco (README.md, "Install")`,
-    COPY_BEHIND,
   ]);
   assert.deepStrictEqual(of(r, "note"), [`note: Codex (${third}): its plugin cache holds no version of vera@mco, so its version was not compared`]);
   const inHome = { ...m, codex: path.join(m.home, ".codex") };
@@ -415,7 +430,7 @@ test("a run writes nothing: the hub roots and the client folders are as they wer
   const before = snapshot(m.base);
   const r = await doctor(m, ["--codex-home", other, "--claude-home", empty, "--claude-home", path.join(m.base, "mistyped"), m.root], { latest: NEXT });
   assert.strictEqual(r.status, 1);
-  assert.ok(of(r, "problem").length >= 5 && of(r, "warn").length >= 3, r.stdout);
+  assert.ok(of(r, "problem").length >= 4 && of(r, "warn").length >= 3, r.stdout);
   assert.deepStrictEqual(snapshot(m.base), before, "an empty folder and one that is not there are as they were, too");
   const src = fs.readFileSync(SCRIPT, "utf8");
   assert.ok(!/writeFileSync|renameSync|rmSync|unlinkSync|mkdirSync|appendFileSync|copyFileSync|utimesSync|chmodSync/.test(src), "the script holds no call that writes");
