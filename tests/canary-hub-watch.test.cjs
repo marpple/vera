@@ -121,6 +121,29 @@ test("of the agents in the hub's workspace the Run's coordinator is the hub, and
   assert.deepStrictEqual(failed.errors, ["orca run-show: runtime unavailable"]);
 });
 
+// #533: Orca opened a hub's conversation again in its pane after a usage limit, with a new terminal. run-current still answered it as
+// the hub, by its pane, while the Run named the old terminal, and the page said for 28 minutes that the session was closed.
+test("a hub that goes on in another terminal than the Run names is the hub by its pane, and no other session is", { timeout: 180000 }, async t => {
+  const h = await undone(t, agent("term_hub", { state: "working", stateStartedAt: at(0) }, { updatedAt: at(0), paneKey: "tab:hub" }));
+  assert.strictEqual((await h.see(1)).state, "working");
+  const moved = o => agent("term_new", { state: "done", stateStartedAt: at(1) }, { updatedAt: at(1), paneKey: "tab:hub", ...o });
+  h.is(agent("term_other", { state: "working", stateStartedAt: at(1) }, { paneKey: "tab:other" }), moved());
+  assert.deepStrictEqual(await h.see(2), { state: "waiting", since: isoAt(1), say: null, wakes: NO_WAKES }, "not gone: it waits in its new terminal");
+  assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(1, 3), 1], "and is woken as an idle hub is");
+  assert.match(h.wakes()[0], / --body Your session is in another terminal than this Run names: first run orca orchestration run-use --id run_1 there \(references\/handover\.md, "A new terminal"\)\. Overdue in this hub /);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(h.dir, "wakes.json"), "utf8")).gone, undefined, "no clock of a closed session runs");
+  h.orca("run-show", coordinator("term_new"));
+  await h.next();
+  assert.deepStrictEqual([(await h.see(8)).state, h.wakes().length], ["late", 2]);
+  assert.doesNotMatch(h.wakes()[1], /another terminal/, "the Run names its terminal again");
+  h.is(agent("term_other", { state: "working", stateStartedAt: at(1) }, { paneKey: "tab:other" }), moved({ parentPaneKey: "pane:1" }));
+  h.orca("run-show", coordinator("term_hub"));
+  await h.next();
+  assert.deepStrictEqual((await h.see(9)).cause, "gone", "another session in the workspace, and a subagent's row, are not the hub");
+  const root = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs"), "utf8"), own = text => (/\nfunction hubState\([\s\S]*?\n}\n/.exec(text) || [""])[0];
+  assert.ok(own(root) && own(root) === own(fs.readFileSync(SYNC, "utf8")), "Stable reads the hub's session with the same code");
+});
+
 test("hubSession is null for a closed session, without a runId, and on the Claude app", { timeout: 120000 }, async t => {
   const h = await working(t);
   h.orca("ps", worktrees(OTHER));

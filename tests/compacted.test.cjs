@@ -142,19 +142,38 @@ test("outside an open hub it prints nothing, writes nothing, and exits 0", () =>
   }
 });
 
-test("hooks/hooks.json runs compacted.cjs on SessionStart after a compaction, and nothing else", () => {
+// A session that Orca opened again (after a usage limit, under another account) starts with the source "resume" and no
+// compaction, in a terminal the hub's Run does not name (#533): the same script reminds the hub of that.
+test("hooks/hooks.json runs compacted.cjs on SessionStart after a compaction and after a session was opened again, and nothing else", () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(ROOT, "hooks", "hooks.json"), "utf8"));
   assert.deepStrictEqual(Object.keys(hooks.hooks), ["SessionStart"]);
-  assert.strictEqual(hooks.hooks.SessionStart.length, 1);
-  const [entry] = hooks.hooks.SessionStart;
-  assert.strictEqual(entry.matcher, "compact");
-  assert.strictEqual(entry.hooks.length, 1);
-  assert.strictEqual(entry.hooks[0].type, "command");
-  assert.strictEqual(entry.hooks[0].timeout, 30, "a hook that hangs must not hold the session longer");
-  const m = entry.hooks[0].command.match(/^node "\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)"$/);
-  assert.ok(m, entry.hooks[0].command);
-  assert.strictEqual(path.join(ROOT, m[1]), SCRIPT);
+  assert.deepStrictEqual(hooks.hooks.SessionStart.map(e => e.matcher), ["compact", "resume"], "one entry for each source, each a plain name");
+  for (const entry of hooks.hooks.SessionStart) {
+    assert.strictEqual(entry.hooks.length, 1);
+    assert.strictEqual(entry.hooks[0].type, "command");
+    assert.strictEqual(entry.hooks[0].timeout, 30, "a hook that hangs must not hold the session longer");
+    const m = entry.hooks[0].command.match(/^node "\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)"$/);
+    assert.ok(m, entry.hooks[0].command);
+    assert.strictEqual(path.join(ROOT, m[1]), SCRIPT);
+  }
   assert.ok(fs.existsSync(SCRIPT));
+});
+
+test("after a session that was opened again the hub is told to bind its Run to this terminal, and nothing is said outside a hub", () => {
+  const r = repo(), h = hub(r), resumed = cwd => JSON.stringify({ cwd, session_id: "s1", source: "resume", hook_event_name: "SessionStart" });
+  assert.strictEqual(run(resumed(r)).stdout, "", "no hub is listed yet");
+  registry(r, [h]);
+  const res = run(resumed(r));
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.strictEqual(res.stdout, [
+    `Vera hub: this session was opened again, and this folder has an open hub: ${h}`,
+    `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${path.join(path.dirname(SKILL), "references", "handover.md")}: bind the Run to this terminal, then the inbox reconcile.`,
+    "If this session is not the hub (another session in the same folder), or you were just asked to resume the hub with the skill, which does the same, ignore this.",
+    ""
+  ].join("\n"));
+  assert.ok(res.stdout.indexOf('"Are you still the hub?"') < res.stdout.indexOf("bind the Run"), "only the hub binds the Run");
+  assert.strictEqual(run(json(r)).stdout, block(h), "a compaction keeps its own words");
+  assert.strictEqual(run(resumed(os.tmpdir())).stdout, "", "outside a repo");
 });
 
 // macOS keeps a folder's name in the form it was created in and matches either form, while git prints the on-disk form
