@@ -908,6 +908,26 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
 <style>#vc{display:flex;align-items:center;gap:8px;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}#vc a{display:inline-flex;align-items:center;gap:7px;height:100%;margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}#vc a:hover,#vc a:focus-visible{color:#ffdc00}#vc svg{width:15px;height:15px;fill:currentColor}body{padding-top:0}#vera-update{margin-left:auto}#vera-update+a{margin-left:0}</style>
 <div id="vc"><i></i><span>VERA CANARY</span><span id="vera-update"></span><a href="https://github.com/marpple/vera" target="_blank" rel="noopener" title="GitHub"><span>PREVIEW 0.1.19</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
 <style>
+/* All suggestions at once, in a sheet of its own: the band over the to-do list. First one line with the press; then the list of
+   what would go, five rows high and scrolled beyond that, and the press that sends them. */
+.bk { margin-bottom: 8px; border: 1.5px solid var(--line); background: var(--card); font-size: 13px; line-height: 1.4; }
+.bk:has(.bk-l) { border-color: var(--clay); }
+.bk-lead, .bk-h, .bk-f { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 7px 10px; }
+.bk-lead span, .bk-h span { color: var(--text-2); } .bk-lead span { margin-right: auto; } .bk-h b { font-weight: 800; } .bk-f { justify-content: flex-end; } .bk-f span { margin-right: auto; color: var(--text-2); }
+.bk button { flex: none; padding: 5px 12px; border: 1.5px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text); font: 700 13px/1.4 var(--sans); cursor: pointer; transition: background-color var(--t1), border-color var(--t1), color var(--t1); }
+.bk button:is(:hover, :focus-visible) { border-color: var(--clay); color: var(--clay); } .bk button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.bk .bk-go { border-color: var(--clay); background: var(--clay); color: var(--on-solid); } .bk .bk-go:hover { background: none; color: var(--clay); } .bk .bk-go:focus-visible { color: var(--on-solid); }
+.bk button:disabled { opacity: .45; cursor: default; pointer-events: none; }
+.bk-l { list-style: none; margin: 0; padding: 0; max-height: 286px; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--line); background: var(--bg); }
+.bk-l:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.bk-l li { display: grid; gap: 2px; padding: 7px 10px; } .bk-l li + li { border-top: 1px solid var(--line); } .bk-l li:has(input:not(:checked)) > * { opacity: .5; }
+.bk-l label { display: flex; align-items: baseline; gap: 8px; min-width: 0; cursor: pointer; } .bk-l input { flex: none; margin: 0; accent-color: var(--clay); translate: 0 2px; }
+.bk-l label b { flex: none; font: bold 15px/1.2 var(--display); } .bk-l label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.bk-l li > div { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 21px; font-weight: 600; } .bk-l li > div span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-l .tag { flex: none; padding: 0 6px; border: 1px solid var(--clay); border-radius: var(--r-ctl); color: var(--clay); font: 700 11px/1.5 var(--sans); } .bk-l .tag.own { border-color: var(--text-3); color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .bk button { transition: none; } }
+</style>
+<style>
 /* The plan of the HUB card, in a sheet of its own. The foot is a list in the order of time, one row for each part. The labels stand in one column, the ids and the time of the last entry in a second, the words in a third */
 .hb .foot-h { margin-bottom: 2px; } .hb .foot-h .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .hb .plan { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 0 14px; }
@@ -1465,6 +1485,79 @@ function showPick(el) {
   send.classList.toggle("woke", send.disabled && !off);
   send.disabled = off; send.title = off ? T.ansPick : `${T.ansSend} (${SEND_KEY})`;
 }
+// All suggestions at once. A hub that opens many decisions at a time suggests an answer for most of them, and the developer may
+// take them all: one press chooses the suggested row on each ticket, and sends nothing. The band then lists what would go, each
+// row with a box to leave it out, and a second press sends them, one POST /answer for each as Send on its ticket would. A plan
+// and a change that waits for its commit take no part: their first row approves, and an approval is given on its own ticket.
+L10N.ko.bkAll = "허브 권장안 모두 적용"; L10N.en.bkAll = "Apply all hub suggestions";
+L10N.ko.bkLead = n => `허브 권장안이 있는 결정 ${n}건`; L10N.en.bkLead = n => `${n} decisions have a hub suggestion`;
+L10N.ko.bkHead = n => `보낼 답 ${n}건`; L10N.en.bkHead = n => n === 1 ? "1 answer to send" : `${n} answers to send`;
+L10N.ko.bkHint = "아직 보내지 않았습니다. 카드에서 답을 바꾸거나 줄을 뺄 수 있습니다."; L10N.en.bkHint = "Nothing is sent yet. Change an answer on its ticket, or leave a row out.";
+L10N.ko.bkSend = n => `${n}건 보내기`; L10N.en.bkSend = n => `Send ${n}`; L10N.ko.bkCancel = "취소"; L10N.en.bkCancel = "Cancel";
+L10N.ko.bkOwn = "직접 고름"; L10N.en.bkOwn = "your choice"; L10N.ko.bkBusy = (k, n) => `보내는 중 ${k}/${n}`; L10N.en.bkBusy = (k, n) => `Sending ${k} of ${n}`;
+L10N.ko.bkList = "보낼 답 목록"; L10N.en.bkList = "Answers to send";
+let BULK = null; // while the band lists what would go: set (by key, the row the press chose), off (by key, left out), top (the list's scroll), busy ([sent, of] while they go)
+const bulkOf = () => ACTS.map((a, n) => ({ a, n, rec: a.bulk ? a.buttons.findIndex(b => b.rec) : -1 })).filter(x => x.rec >= 0);
+function bulkHtml() {
+  if (!answerAt()) return "";
+  const all = bulkOf(), off = shut() ? " disabled" : "";
+  if (BULK && !BULK.busy && !all.some(x => pickOf(x.a) >= 0)) BULK = null;
+  if (!BULK) { const open = all.filter(x => pickOf(x.a) < 0 && !(DRAFT[x.a.key] || "").trim()); return open.length < 2 ? "" : `<div class="bk-lead"><span>${T.bkLead(open.length)}</span><button type="button" class="bk-go" data-bk="apply"${off}>${T.bkAll}</button></div>`; }
+  const rows = all.filter(x => pickOf(x.a) >= 0), on = rows.filter(x => !BULK.off[x.a.key]), busy = BULK.busy, dis = busy || off ? " disabled" : "";
+  return `<div class="bk-h"><b>${T.bkHead(on.length)}</b><span>${T.bkHint}</span></div><ul class="bk-l" tabindex="0" aria-label="${T.bkList}">${rows.map(({ a, n, rec }) => { const k = pickOf(a), o = a.buttons[k];
+    return `<li><label><input type="checkbox" data-bk-row="${n}"${BULK.off[a.key] ? "" : " checked"}${dis}>${a.bulk.id ? `<b>${esc(a.bulk.id)}</b>` : ""}<span>${esc(a.bulk.q)}</span></label><div><span>${esc(o.name || o.label)}</span><i class="tag${k === rec ? "" : " own"}">${k === rec ? T.recTag : T.bkOwn}</i></div></li>`; }).join("")}</ul>`
+    + `<div class="bk-f">${busy ? `<span role="status">${T.bkBusy(busy[0], busy[1])}</span>` : ""}<button type="button" class="bk-x" data-bk="cancel"${dis}>${T.bkCancel}</button><button type="button" class="bk-go" data-bk="send"${on.length ? dis : " disabled"}>${T.bkSend(on.length)}</button></div>`;
+}
+// The band is on the page only while it holds something: a list without one is drawn as it always was.
+const bulkBand = () => { const html = bulkHtml(); return html ? `<div class="bk" id="bk">${html}</div>` : ""; };
+// The band alone, after a press on a row of a ticket or on the band: a redraw of the page would cut a text being typed.
+function bulkDraw(focus) {
+  let e = document.getElementById("bk");
+  const l = e && e.querySelector(".bk-l"); if (l && BULK) BULK.top = l.scrollTop;
+  const html = bulkHtml(), list = !e && html && app.querySelector("ol.todo");
+  if (list) { list.insertAdjacentHTML("beforebegin", '<div class="bk" id="bk"></div>'); e = document.getElementById("bk"); }
+  if (!e) return;
+  if (!html) { e.remove(); return; }
+  if (e.innerHTML !== html) e.innerHTML = html;
+  bulkTop();
+  const to = focus && e.querySelector(focus); if (to) to.focus({ preventScroll: true });
+}
+const bulkTop = () => { const l = BULK && document.querySelector("#bk .bk-l"); if (l) l.scrollTop = BULK.top || 0; };
+async function bulkSend() {
+  if (!BULK || BULK.busy || sending || shut()) return;
+  const keys = bulkOf().filter(x => pickOf(x.a) >= 0 && !BULK.off[x.a.key]).map(x => x.a.key);
+  if (!keys.length) return;
+  BULK.busy = [0, keys.length]; bulkDraw();
+  for (const key of keys) {
+    // By its to-do, not by its number: each answer redraws the page, and the rows count anew.
+    const n = ACTS.findIndex(a => a.key === key), a = ACTS[n], o = a && a.buttons[pickOf(a)], text = (DRAFT[key] || "").trim();
+    if (o) await sendAnswer(n, { ...o.body, ...(text ? { text } : {}) }, [o.name || o.label, text].filter(Boolean).join(" \u00b7 "), app.querySelector(`form.say[data-ans="${n}"]`), true);
+    if (!BULK) return;
+    BULK.busy[0]++; bulkDraw();
+  }
+  BULK = null;
+  if (S) render();
+}
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("[data-bk]") : null;
+  if (!b || shut() || BULK && BULK.busy) return;
+  const forms = () => { for (const f of app.querySelectorAll("form.say")) showPick(f); };
+  if (b.dataset.bk === "apply") {
+    BULK = { set: {}, off: {}, top: 0, busy: null };
+    for (const { a, rec } of bulkOf()) if (pickOf(a) < 0 && !(DRAFT[a.key] || "").trim()) { PICK[a.key] = { k: rec, of: JSON.stringify(a.extra) }; BULK.set[a.key] = rec; }
+    forms(); bulkDraw('[data-bk="send"]');
+  } else if (b.dataset.bk === "cancel") {
+    // What the press chose and they left as it was is chosen no more; a row they chose themselves stays chosen.
+    for (const [key, k] of Object.entries(BULK ? BULK.set : {})) if (PICK[key] && PICK[key].k === k) delete PICK[key];
+    BULK = null; forms(); bulkDraw('[data-bk="apply"]');
+  } else if (b.dataset.bk === "send") bulkSend();
+});
+document.addEventListener("change", e => {
+  const b = e.target && e.target.matches && e.target.matches("input[data-bk-row]") ? e.target : null, a = b && ACTS[b.dataset.bkRow];
+  if (!a || !BULK || BULK.busy) return;
+  if (b.checked) delete BULK.off[a.key]; else BULK.off[a.key] = true;
+  bulkDraw(`input[data-bk-row="${b.dataset.bkRow}"]`);
+});
 const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
@@ -1821,7 +1914,7 @@ function render() {
   // The answer controls of one row, null without a live sync. buttons: [{ html, rec, label, body }]; say: the text field's label.
   const canAnswer = !!answerAt() && !stale && !liveMissing && !stateBroken && !S.closed;
   ACTS = [];
-  const answerOf = (kind, ref, { buttons = [], say = "", extra = {} }) => {
+  const answerOf = (kind, ref, { buttons = [], say = "", extra = {}, bulk = null }) => {
     if (!canAnswer) return null;
     if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
     // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
@@ -1837,7 +1930,7 @@ function render() {
     const live = saidWith(kind, buttons, note || L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)));
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
-    const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
+    const n = ACTS.push({ kind, ref, key, buttons, extra, bulk }) - 1, off = shut() ? " disabled" : "";
     return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : b.unsure ? "unsure" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
       more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
         + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? failLine(key) : ""), how: "" };
@@ -1855,7 +1948,7 @@ function render() {
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
-      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
+      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), refs: [prLink(i), walkLink(i)], links: changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
@@ -2231,7 +2324,7 @@ function render() {
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
   readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `${bulkBand()}<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
@@ -2257,6 +2350,7 @@ ${sec("check", T.checkH, `<div class="tablewrap"><table>
   </table></div>`)}
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
+  bulkTop();
   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
   placeMini();
   fitIds();
@@ -2693,7 +2787,7 @@ document.addEventListener("click", e => {
 });
 // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 // was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").
-async function sendAnswer(n, body, label, el) {
+async function sendAnswer(n, body, label, el, quick) {
   const f = answerAt(), a = ACTS[n];
   if (!f || !a || sending) return;
   sending = { a, body };
@@ -2710,7 +2804,7 @@ async function sendAnswer(n, body, label, el) {
     if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; delete PICK[a.key]; } // words they began since then stay
     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
   } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
-  if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion()) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
+  if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
   const { li } = sending;
   sending = null;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -2737,7 +2831,7 @@ document.addEventListener("click", e => {
   if (!a || !a.buttons[k] || shut() || sending && sending.a.key === a.key) return;
   // A press on the chosen row clears it, but not the second click of a double click.
   if (pickOf(a) !== k) PICK[a.key] = { k, of: JSON.stringify(a.extra) }; else if (!(e.detail > 1)) delete PICK[a.key];
-  showPick(b);
+  showPick(b); bulkDraw();
 });
 document.addEventListener("submit", e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null;
