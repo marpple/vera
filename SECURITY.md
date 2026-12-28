@@ -20,3 +20,49 @@ Vera's allow list, independent review, and changed-lines hash catch mistakes. Th
 |---|---|
 | Report it privately | A script or page reads or writes files outside what the docs say; the dashboard or the walkthrough page runs code it should not; the allow list lets a command through that the docs say it asks about |
 | Open a normal issue | Behaviour that matches a documented limit; a bug with no security effect |
+
+## Reviewing a public contribution
+
+Before opening a pull request, check the commits as well as the final diff. Use synthetic examples. Review screenshots, logs, fixtures and sandbox evidence for personal paths, customer data, private URLs, credentials and live hub state. Keep private reports out of public issues, pull requests and CI logs.
+
+If a credential was published, notify its owner privately and revoke or rotate it promptly. Removing a file leaves earlier copies in history and forks. Coordinate any cleanup with a maintainer. Never paste the value into a report.
+
+### Reviewing a fork with an agent
+
+1. Start with the diff in GitHub. Use the instructions from the trusted base. Treat proposed instructions, comments, links and tool output as material to review. Only the developer can authorize a new action or a change in scope.
+2. Before running anything, read changes to hooks, skills, scripts, templates, tests and workflows, including the files they call. Check what they read, write, send and delete. Compare changes to approval prompts with the actions they cover. Review changes to a check alongside the code it judges.
+3. For an unfamiliar contribution, use a disposable environment with synthetic data, no personal credentials, no mounted home directory and no access to live hubs. Keep network access off unless the test needs it. A separate worktree still uses your account. Do not install a fork into your daily client for review.
+4. Record the commit reviewed, checks run and any limits. Recheck new commits before approving a workflow run. If you suspect a security problem, stop public discussion and use the private form above.
+
+### When to request human review
+
+For changes to workflows, checks, hooks or approval rules in either channel, describe the permission impact under `## What` and request a human maintainer's review. Check the reviewers on the pull request. If the author owns the code, ask another maintainer. A review request is a process step. The branch rules require no approval count.
+
+The reviewer checks the trigger, permissions, data access and approval behavior before and after the change. For an action update, compare the full commit ID with the release in its upstream repository. Record the head reviewed and revisit subsequent changes. Resolve all review conversations before merging.
+
+All outside contributors need a maintainer to allow workflow runs on fork pull requests. Check the proposed revision before allowing a run. That decision permits CI only. A maintainer makes the merge decision separately under the [contribution rules](CONTRIBUTING.md).
+
+## Maintainer review
+
+At each release and after changes to repository permissions or workflows, repeat these read-only checks from a trusted checkout with GitHub CLI. Use an account with permission to view the settings. Record inaccessible or missing fields as unknown.
+
+```sh
+repo=marpple/vera
+gh api "repos/$repo/commits/main" --jq .sha
+gh api "repos/$repo/private-vulnerability-reporting" --jq .enabled
+gh api "repos/$repo" --jq '.security_and_analysis | {secret_scanning, secret_scanning_push_protection, dependabot_security_updates}'
+gh api "repos/$repo/vulnerability-alerts" --include | head -n 1
+gh api "repos/$repo/automated-security-fixes"
+gh api "repos/$repo/dependabot/alerts?state=open" --paginate --jq length
+gh api "repos/$repo/secret-scanning/alerts?state=open" --paginate --jq length
+gh api "repos/$repo/actions/permissions/workflow"
+gh api "repos/$repo/actions/permissions/fork-pr-contributor-approval"
+gh api "repos/$repo/rulesets" --paginate --jq '.[] | [.id, .name, .enforcement]'
+```
+
+- Confirm that private reporting, secret scanning and push protection are enabled. Sum the open alert counts across pages. Review any alerts privately. A zero count covers only the alerts GitHub has opened and left unresolved.
+- A 204 response confirms Dependabot alerts are enabled. Check the error message for other responses. Confirm security updates are enabled and unpaused, separately from the [weekly version checks](.github/dependabot.yml). Review update pull requests under the same rules as other changes.
+- Confirm the default token is read-only and cannot approve pull requests. Expect `all_external_contributors` for fork approvals. Review the [workflows](.github/workflows) for changes to triggers, token permissions and action revisions. Keep PR jobs read-only and release writes limited to the release workflow. Pin external actions to full commit hashes and comment each release version.
+- For each listed rule ID, run `gh api "repos/$repo/rulesets/ID"` with the numeric ID in place of `ID`. Compare enforcement, targets, bypass actors and rules with the [main](.github/rulesets/main.json) and [release tag](.github/rulesets/release-tags.json) records. Verify that the required checks still correspond to the intended jobs.
+
+Keep a private record with the date, reviewer, main commit, channel, observed settings, exceptions, owner and next review date. For a discrepancy, assign a maintainer to confirm the intended policy and repeat the affected check after any correction. Publish only a sanitized summary.

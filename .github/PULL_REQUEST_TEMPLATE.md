@@ -35,6 +35,8 @@ Run at release: <why none of the five points applies, and what the release's run
 ## Checklist
 
 - [ ] This pull request has one concern.
+- [ ] I checked the commits and public evidence for private data using the [security checklist](https://github.com/marpple/vera/blob/main/SECURITY.md#reviewing-a-public-contribution).
+- [ ] For changes to workflows, checks, hooks or approval rules, I described the permission impact and requested human review, or none of these changed.
 - [ ] I ran `node tools/test-changed.cjs` from the repo root and every test it picked passed.
 - [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo and `### Sandbox run` names that commit, or this is no release and no promotion and none of the five points in `AGENTS.md`, "Check", applies, so its run waits for the release.
 - [ ] Where the packaged Canary runtime changed, `### Canary sandbox run` records the separate preview run, or the run waits for the release the same way, or every changed Canary file is the root file this pull request also changes.
