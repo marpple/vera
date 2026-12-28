@@ -1,7 +1,7 @@
 "use strict";
 // What a hub counts of its plan, the limit it holds that count against, and the project file of a stage hub
-// (references/staging.md, "Stage review"). Required by startcheck.cjs and statecheck.cjs, never run by the hub. It is given
-// state.js as its caller read it, reads archive.js, spec.md and the project file itself, and writes nothing.
+// (references/staging.md, "Stage review"). Required by startcheck.cjs, statecheck.cjs and stagecheck.cjs, never run by the
+// hub. It is given state.js as its caller read it, reads archive.js, spec.md and the project file itself, and writes nothing.
 //   archive(hub)           archive.js as plain data; {} when it is missing or does not run.
 //   counts(S, A, started)  the two counts, each a Set of item ids.
 //                          passed: the PR items that have started or are done. An item past todo in a lane with countsAsPr; an
@@ -39,6 +39,17 @@
 //                          the subheading of "Carried forward" that holds its number, its number stands in the line `Order:`
 //                          above the table, and its folder does not exist.
 //   holds(row, id)         true when a cell of that row names the item, as a word of its own.
+// What stagecheck.cjs reads of a project file, with no hub to start from:
+//   sheet(text)            the stage table: { above, rows, unnumbered }, or { why } for a text with no table row. It is the
+//                          table with the most cells that are a hub folder's name, `<project-slug>-s<n>-<stage-slug>`,
+//                          whatever its headings say: the column that holds most of them gives every row's folder, and the
+//                          column where most of those rows hold a whole number gives every row's number. `unnumbered` is
+//                          the folders of the rows that have none there. A text whose tables name no hub folder has no rows.
+//   order(above)           the numbers of the line `Order:` nearest above the table, or null when there is none.
+//   carried(text, rows)    a Map from a stage's number to the lines under its subheadings of "Carried forward". A
+//                          subheading is the stage's whose folder it names, or else the one its first number names.
+//   saysDropped(lines)     true when one of those lines starts with `Dropped:`: the stage is dropped.
+//   cells(line), word(id)  the cells of a table row, and the pattern that finds a name as a word of its own.
 const fs = require("node:fs");
 const path = require("node:path");
 const { run } = require("./statefile.cjs");
@@ -155,18 +166,55 @@ function project(hub) {
 
 // The cells of a table row, each without the marks around a name.
 const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/^[`*]+|[`*]+$/g, "").trim());
-// The rows of the table that holds the hub's own row, each { n, folder, cells, col, num, own }.
-function stages(text, own) {
-  const lines = text.split(/\r?\n/), isRow = l => /^[ \t]*\|/.test(l || "");
-  const mine = lines.map((l, i) => [l, i]).filter(([l]) => isRow(l) && cells(l).includes(own));
-  if (mine.length !== 1) return { why: mine.length ? "more than one row has this hub's folder" : "no row of a table has this hub's folder in a cell" };
-  let from = mine[0][1], to = from;
+const isRow = l => /^[ \t]*\|/.test(l || "");
+// The first and the last line of the table that holds line `at`.
+function block(lines, at) {
+  let from = at, to = at;
   while (isRow(lines[from - 1])) from--;
   while (isRow(lines[to + 1])) to++;
+  return [from, to];
+}
+// The rows of the lines from..to that hold a number in column `num`, each { n, folder, cells, col, num, own }.
+const numbered = (lines, from, to, col, num, own = -1) => lines.slice(from, to + 1).map((l, k) => ({ c: cells(l), own: from + k === own })).filter(r => /^\d+$/.test(r.c[num] || ""))
+  .map(r => ({ n: Number(r.c[num]), folder: r.c[col] || "", cells: r.c, col, num, own: r.own }));
+// The rows of the table that holds the hub's own row.
+function stages(text, own) {
+  const lines = text.split(/\r?\n/);
+  const mine = lines.map((l, i) => [l, i]).filter(([l]) => isRow(l) && cells(l).includes(own));
+  if (mine.length !== 1) return { why: mine.length ? "more than one row has this hub's folder" : "no row of a table has this hub's folder in a cell" };
+  const [from, to] = block(lines, mine[0][1]);
   const mineCells = cells(mine[0][0]), col = mineCells.indexOf(own), num = mineCells.findIndex(c => /^\d+$/.test(c));
   if (num < 0) return { why: "this hub's row has no number" };
-  return { above: lines.slice(0, from), rows: lines.slice(from, to + 1).map((l, k) => ({ c: cells(l), own: from + k === mine[0][1] })).filter(r => /^\d+$/.test(r.c[num] || ""))
-    .map(r => ({ n: Number(r.c[num]), folder: r.c[col] || "", cells: r.c, col, num, own: r.own })) };
+  return { above: lines.slice(0, from), rows: numbered(lines, from, to, col, num, mine[0][1]) };
+}
+// A hub folder's name as "The project file" gives it: <project-slug>-s<n>-<stage-slug>.
+const FOLDER = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-s\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
+// The column, other than `not`, in which the most of these rows pass the test, the first of them on a tie; -1 when none does.
+function most(rows, test, not = -1) {
+  let best = -1, top = 0;
+  for (let k = 0; k < Math.max(0, ...rows.map(c => c.length)); k++) {
+    const n = k === not ? 0 : rows.filter(c => test(c[k] || "")).length;
+    if (n > top) { top = n; best = k; }
+  }
+  return best;
+}
+function sheet(text) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  let any = false, found = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (!isRow(lines[i])) continue;
+    any = true;
+    const [from, to] = block(lines, i), all = lines.slice(from, to + 1).map(cells), col = most(all, c => FOLDER.test(c));
+    i = to;
+    if (col < 0) continue;
+    const named = all.filter(c => FOLDER.test(c[col] || ""));
+    if (!found || named.length > found.named.length) found = { from, to, col, named };
+  }
+  if (!any) return { why: "it holds no table" };
+  if (!found) return { above: [], rows: [], unnumbered: [] };
+  const num = most(found.named, c => /^\d+$/.test(c), found.col);
+  return { above: lines.slice(0, found.from), rows: num < 0 ? [] : numbered(lines, found.from, found.to, found.col, num),
+    unnumbered: found.named.filter(c => num < 0 || !/^\d+$/.test(c[num] || "")).map(c => c[found.col]) };
 }
 // The stages in the order they run, from the line `Order: 1 → 2 → 6 → 3` nearest above the table; null when there is none.
 function order(above) {
@@ -174,18 +222,25 @@ function order(above) {
   return line === undefined ? null : (line.match(/\d+/g) || []).map(Number);
 }
 
-// True when "Carried forward" says the stage is dropped: a line that starts with `Dropped:` under the subheading whose first
-// number is the stage's.
-function dropped(text, n) {
-  const lines = text.split(/\r?\n/), at = lines.findIndex(l => /^##[ \t]+Carried forward[ \t]*$/.test(l));
-  let mine = false;
+const word = id => new RegExp(`(?<![A-Za-z0-9_-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`);
+// The lines under each stage's subheadings of "Carried forward", by the stage's number. A subheading that names the hub
+// folder of one of `rows` is that stage's; any other is the stage's that its first number names.
+function carried(text, rows = []) {
+  const lines = text.split(/\r?\n/), at = lines.findIndex(l => /^##[ \t]+Carried forward[ \t]*$/.test(l)), out = new Map();
+  let now = null;
   for (const l of at < 0 ? [] : lines.slice(at + 1)) {
     if (/^#{1,2}[ \t]/.test(l)) break;
-    if (/^#{3,}[ \t]/.test(l)) mine = Number((/\d+/.exec(l) || [""])[0] || NaN) === n;
-    else if (mine && /^[ \t]*(?:[-*][ \t]+)?Dropped:/.test(l)) return true;
+    if (/^#{3,}[ \t]/.test(l)) {
+      const named = rows.find(r => FOLDER.test(r.folder) && word(r.folder).test(l)), n = named ? named.n : Number((/\d+/.exec(l) || [""])[0] || NaN);
+      if (!out.has(n)) out.set(n, []);
+      now = out.get(n);
+    } else if (now) now.push(l);
   }
-  return false;
+  return out;
 }
+// True when "Carried forward" says the stage is dropped: one of the lines under its subheadings starts with `Dropped:`.
+const saysDropped = lines => (lines || []).some(l => /^[ \t]*(?:[-*][ \t]+)?Dropped:/.test(l));
+const dropped = (text, n, rows) => saysDropped(carried(text, rows).get(n));
 
 function destination(hub, to) {
   const P = project(hub);
@@ -205,6 +260,6 @@ function destination(hub, to) {
   if (fs.existsSync(dir)) return { why: `stage ${to} is prepared: its folder ${row.folder} exists, and what it holds was written without the item` };
   return { row, name: P.name };
 }
-const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && new RegExp(`(?<![A-Za-z0-9_-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`).test(c));
+const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && word(id).test(c));
 
-module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, whole };
+module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, whole, sheet, order, carried, saysDropped, cells, word };
