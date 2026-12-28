@@ -14,7 +14,7 @@ The first row that fits decides:
 |---|---|
 | A new hub, and the invocation is the first message of this session | Stay: you are the fresh session. Go on with step 4 of [start.md](start.md) |
 | You took a handover, or you resumed a hub that has a `state.js` | Stay, however long the run gets: you are the hub |
-| A later stage of a project | Stay. The developer opens its session, never a hub ([staging.md](staging.md), "Closing a stage") |
+| A later stage of a project | Stay. Its session is a new one already: the developer opened it, or a session opened it when they asked ([staging.md](staging.md), "Closing a stage") |
 | The developer wants the hub in this session | Stay, and write their answer as an S line in `spec.md` |
 | A new hub, and this conversation held anything before the developer invoked this skill (a discussion, other work, a summary of either) | Prepare it, then hand it over, at every autonomy level |
 

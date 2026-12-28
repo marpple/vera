@@ -26,10 +26,20 @@ test("the project file, the stage folder, and the first line of a stage's spec h
   assert.match(s, /`Status: open`[^\n]*`closed`[^\n]*`dropped`/);
   assert.match(s, /A stage's state is not written in the table/);
 });
-test("a stage starts in a new session the developer opens, at every autonomy level", () => {
+test("a stage starts in a new session, which a hub opens only when the developer asks, at every autonomy level", () => {
   const s = read("references/staging.md");
   assert.match(s, /Never start the next stage yourself, at any autonomy level/);
-  assert.match(s, /only in a new session the developer opens/);
+  assert.match(s, /only in a new session: the developer opens it, or you open it for them when they ask/);
+  // The developer asked for this on 2026-12-25: a hub may open the next stage's session, but only on their word,
+  // never for a stage that cannot start, and it stays out of that session.
+  const open = s.split("\n").find(l => l.startsWith("**Opening the next stage's session.**"));
+  assert.match(open, /Open it only when the developer asks you to in this session, at every autonomy level: never because a stage closed, and never for a stage that cannot start/);
+  assert.match(open, /\[handover\.md\]\(handover\.md\), "Launching the session"[^\n]*`\/vera:hub <project-slug>-s<n>-<stage-slug>`/);
+  assert.match(open, /On Orca keep `--focus`/);
+  assert.match(s, /You prepare nothing for that session: no folder, no `spec\.md`, and no `ready\.md`/);
+  assert.match(s, /You are not that stage's hub: answer none of its questions, and send it nothing more\./);
+  assert.doesNotMatch(s, /Never open its session yourself/);
+  assert.match(read("references/handover.md"), /\| A later stage of a project \| Stay\. Its session is a new one already: the developer opened it, or a session opened it when they asked/);
   assert.match(s, /Ask the developer[^\n]*confirm[^\n]*deploy wait/);
 });
 test("staging.md has the sections SKILL.md and cleanup.md send the hub to", () => {
