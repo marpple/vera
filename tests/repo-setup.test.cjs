@@ -130,6 +130,7 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "For a pull request that is no release and no promotion, when none of the five points applies, the run waits for the next release and the body needs no part.",
     "the Stable part stands for them and no Canary section is needed", "`Each ran: #<number>, #<number>`",
     "Its first line is `Ran on: <full hash>`", "each pull request names its own commit", "Push that commit before you name it",
+    "One hub may run several pull requests that are ready at the same time", "Do not hold a ready one back to gather more",
     "**A release.**", "`Run at release: <reason>`", "What it could not reach it says plainly.", "the fix is a pull request of its own, and the release waits for it"])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
   for (const text of [check, contributing, section, read(".github/AGENTS.md"), read(".github/PULL_REQUEST_TEMPLATE.md")])
