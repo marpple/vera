@@ -492,6 +492,15 @@ test("the docs name the English labels of both pages", () => {
   assert.match(language, /`templates\/dashboard\.html`[\s\S]*`templates\/walkthrough\.html`/);
 });
 
+// A decision is answered on its card, among others and long after the chat: its question and its options must not point outside it.
+test("dashboard.md has a decision name what it is about, in its question and in each option, and asks for it in the glance check", () => {
+  const doc = read(path.join(refDir, "dashboard.md"));
+  assert.match(doc, /\*\*A decision reads alone\.\*\* Its `text` and each of its `options` name what they are about/);
+  assert.match(doc, /No count and no pointer to something outside the card/);
+  assert.match(doc, /never a bare "Yes", "No" or "Partly"/);
+  assert.match(doc, /Can each decision be answered from its card alone, its question and every option\?/);
+});
+
 test("dashboard.md's to-do, ask, and needs rows say how the list differs by autonomy level", () => {
   const rows = read(path.join(refDir, "dashboard.md")).split("\n");
   for (const start of ["| **To-do list**", "| `ask` |", "| `needs` |"]) {

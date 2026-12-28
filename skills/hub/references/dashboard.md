@@ -66,6 +66,7 @@ Write every field the way you would say it to a colleague who was not here.
 6. **Short enough to scan**: `title`, `ext`, a log line: one line (about 12 words). `ask`, a `summary` line, a decision's `text`: at most two.
 7. **Times from the clock.** Each `log` time and `updatedAt` is the local time you read from the clock in the command that writes `state.js` (for example `date '+%Y-%m-%d %H:%M'`), never a time you did not read: not one you estimate, not one from a message, not one you remember from an earlier command. When a file edit writes `state.js`, read the clock in a command right before that edit.
 8. **One register, and one word for a thing.** Every sentence the developer reads, yours or a worker's, is in one register: the polite written form where the language has one (in Korean the formal polite style, whose sentences end in "-mnida"), never mixed with the plain form or with clipped note endings. A label, a status or a name of a few words is no sentence and keeps its form. A thing keeps one word throughout, the everyday one developers say for it, as the page's labels do: never a second word for variety.
+9. **A decision reads alone.** Its `text` and each of its `options` name what they are about: who, which item, what. No count and no pointer to something outside the card ("the four points", "the above", "option A"): name the things. An option says in a phrase what choosing it sets off, never a bare "Yes", "No" or "Partly", and takes one line.
 
 | Field | Write | Good | Not |
 |---|---|---|---|
@@ -182,6 +183,7 @@ Read the page as the developer would (`state.js` top to bottom is enough once yo
 4. Is `summary` still true and still news? Drop a line once the developer has acted on it.
 5. Does every PR, walkthrough, and cited rule have its link?
 6. Any shorthand, protocol word, or fact said twice? Rewrite it.
+7. Can each decision be answered from its card alone, its question and every option?
 
 ## Design rules the pages hold
 
