@@ -65,7 +65,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 |---|---|---|---|---|
 | Work plan | the developer approves it before any worker starts ([references/start.md](references/start.md), "The work plan") | the developer approves it before any worker starts ([references/start.md](references/start.md), "The work plan") | you start, and show it | you start, and show it |
 | Code before each commit | the developer approves each change before the worker commits it ([references/code-review.md](references/code-review.md)) | you do not show it: the worker commits, and the reviewer reads it | as Low | as Low |
-| Product decisions | the developer answers | the developer answers | the developer answers | you answer by your recommendation and record it; a confirmed line is theirs |
+| Product decisions | the developer answers | the developer answers | the developer answers | you answer by your recommendation and record it; a confirmed line: spec-change.md |
 | Walkthrough | the developer approves it before the PR opens | the developer approves it before the PR opens | you send `APPROVED` once the review passes; the developer reads it with the merge approval | you send `APPROVED` once the review passes; linked in the final report |
 | PR opening | as Low | after the walkthrough approval | once the review passes | once the review passes |
 | Merge | the developer approves each | the developer approves each | the developer approves each | you merge when the preflight passes on green CI |
@@ -103,7 +103,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 |---|---|
 | `dashboard.html`, `sync.cjs`, `walkthrough.html`, `doc.html`, `walkcheck.cjs`, `diffhash.cjs`, `highlight.min.js` | copied from this skill's `templates/`, never edited |
 | `code-review/<item-id>/` | `scripts/codereview.cjs`, only at `very-low`: each change of that item it showed the developer before a commit, and what they decided ([references/code-review.md](references/code-review.md)) |
-| `spec.md` | you, once at the start, from this conversation; amended with your notes for the plan (H lines), any other line by spec-change.md |
+| `spec.md` | you, once at the start, from this conversation; amended with your notes for the plan (H lines), the rest by spec-change.md |
 | `spec-review/` | `scripts/specreview.cjs`, only when Plannotator is installed: one round per look at `spec.md` in its page at [references/start.md](references/start.md) step 3 (`r<n>.json`, the developer's decision; `r<n>.log`; `open.json` while a page is open, with the `spec.md` it shows) |
 | `approvals/` | you and `scripts/approval.cjs`: each approval shown in Plannotator, and its decision ([references/approvals.md](references/approvals.md)) |
 | `ready.md`, then `taken.md` | the session that prepared the hub; renamed by the session that took it ([references/handover.md](references/handover.md)) |

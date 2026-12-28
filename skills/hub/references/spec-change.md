@@ -22,17 +22,17 @@ Do the four steps in order. `spec.md` and `state.js` hold the change before any 
 
 ## 3. Find the items
 
-- **Started.** `grep -lw '<ID>' <hub>/specs/*.md` names the task specs that hold the ID. An item counts when the line stands in its `## Spec` part: the walkthrough template at the end of every task spec names IDs of its own. A task spec need not hold the goal, a flow, a constraint, or what is not in the feature ([worker-spec.md](worker-spec.md)): for such a line, read the `## Scope` of each started item and say which ones it changes.
+- **Started.** `grep -lw '<ID>' <hub>/specs/*.md` names the task specs that hold the ID. An item counts when the line stands in its `## Spec` part: the walkthrough template at the end of every task spec names IDs of its own. A task spec need not hold the goal, a flow, a constraint, or what is not in the feature ([worker-spec.md](worker-spec.md)): for such a line, read the `## Scope` and the `## Rules` of each started item and say which ones it changes.
 - **Not started.** Read the plan in `state.js` for the items in `todo` that were to build the line.
 - **The plan.** Check it as [splitting.md](splitting.md), "Writing the plan into state.js", does. A criterion that is new or changed belongs to an item, in this hub or, in a stage hub, in the row of a later stage. An item that only a dropped line asked for is parked or dropped ([cleanup.md](cleanup.md), "Parking or dropping an item").
 
 ## 4. Record it, then tell each item
 
-Record the change as an `answered` decision in `state.js`: the open one it answers when there is one, otherwise a new one at the end of `decisions`, with the line's ID as `id`, their words as `answer`, and the items of step 3 as `items`. Its `text` says what changed and what the line said before. That decision is the record of the change, and the final report names it ([cleanup.md](cleanup.md), "Closing the hub"). In the message that answers the developer, say which items the change touches and what each one does now.
+Record the change as an `answered` decision in `state.js`: the open one that asked about the line when there is one, otherwise a new one at the end of `decisions`, with the line's ID as `id`, their words as `answer`, and the items of step 3 as `items`. Its `text` says what changed and what the line said before. That decision is the record of the change, and the final report names it ([cleanup.md](cleanup.md), "Closing the hub"). In the message that answers the developer, say which items the change touches and what each one does now.
 
 One change may touch several lines: the decision takes the ID of the line their words change, and its `text` names the lines that changed with it. A line that changes a second time gets a second decision under the same ID. Never rewrite or remove the earlier one: each holds what the line said before its change.
 
-Then, for each started item that is not merged, write its task spec again: the lines of its `## Spec` part, and with them `## Scope` and `## Evidence required`. The reviewer reads that file and blocks on what "Evidence required" lists, and a worker reads it again after its own compaction. Only then tell the worker, by where the item is:
+Then, for each started item that is not merged, write its task spec again: the lines of its `## Spec` part, and with them `## Scope` and `## Evidence required`, and `## Rules` when a constraint changed. The reviewer reads that file and blocks on what "Evidence required" lists, and a worker reads it again after its own compaction. Only then tell the worker, by where the item is:
 
 | Where the item is | What you do |
 |---|---|
@@ -44,9 +44,9 @@ Then, for each started item that is not merged, write its task spec again: the l
 | Merged | Never opened again. A new item carries the change; a change to stored data goes as expand, switch, contract (splitting.md, "Where to cut") |
 | `blocked`, parked, or on `hold` | An item that was `blocked` on the line that changed goes on now: it is in the row above that fits where its worker stopped, with a "ready for review" ask open or with none. Any other one hears nothing that goes on with the work (a `hold`: [dashboard.md](dashboard.md), "When an answer arrives"), and is told by its row when it goes on |
 
-**A worker that is not told yet.** While a row has you wait (a review that runs, an answer that comes first, a `hold`), write into the item's `ext` that its task changed and that its worker has not heard it. A resume or a compaction reads `state.js`, not what you remember: without that sentence the verdict that arrives next would start a walkthrough of the old lines.
+**A worker that is not told yet.** While a row has you wait (a review that runs, an answer that comes first, a `hold`), the item's `ext` says that its worker has not heard the change, and the log says when it has. A resume or a compaction reads `state.js`, not what you remember. A review that starts later reads the task spec you wrote again and blocks on the new lines; one that was running may pass the old ones, so the PASS step looks for a task spec written since its round started ([review.md](review.md), "After the verdict", step 3).
 
-**What a `CHANGES:` carries here.** The lines as they read now, and that `<hub>/specs/<item-id>.md` holds them and is to be read again, with a `file:line` only where you know the code a line touches. An approval of the item that is still open, a page or a row of the dashboard, is set aside first: their change is a change they asked for ([approvals.md](approvals.md), "The decision").
+**What a `CHANGES:` or a `CODE-CHANGES:` carries here.** The lines as they read now, and that `<hub>/specs/<item-id>.md` holds them and is to be read again, with a `file:line` only where you know the code a line touches. An approval page of the item that is still open is set aside first: their change is a change they asked for ([approvals.md](approvals.md), "The decision").
 
 The message to a worker that is at work before `APPROVED`. It is agent-to-agent text: keep it in English, with the parts you wrote again in place of the slot.
 
