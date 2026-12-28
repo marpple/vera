@@ -1,5 +1,5 @@
 "use strict";
-// todo-tight, an experiment of the preview: the tickets of the dashboard's to-do list with less air, fitted to the width the list
+// todo-tight, a part of Stable and of the preview: the tickets of the dashboard's to-do list with less air, fitted to the width the list
 // has. Styles alone, in a sheet of its own, so the test reads the sheet; the look was checked in a browser at 380, 620 and 1296px.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -10,10 +10,9 @@ const ROOT = path.join(__dirname, ".."), read = (...p) => fs.readFileSync(path.j
 const page = dir => read(dir, "skills/hub/templates/dashboard.html"), CANARY = page("canary"), STABLE = page(".");
 const sheet = (CANARY.match(/<style>\n\/\* Tight tickets on the to-do list, in a sheet of its own[\s\S]*?<\/style>/) || [""])[0];
 
-test("the preview's page has the tight tickets in a sheet of its own, and Stable's page has none of it", () => {
+test("the page has the tight tickets in a sheet of its own, and Stable's page has the same sheet", () => {
   assert.ok(sheet, "the sheet is in the preview's page");
-  assert.ok(!STABLE.includes("Tight tickets on the to-do list"));
-  assert.ok(!STABLE.includes("container: todo"));
+  assert.equal(STABLE.split(sheet).length, 2, "and once in Stable's, word for word");
 });
 
 test("the sizes follow the width of the list itself, and an answer keeps a row of its own", () => {
@@ -37,11 +36,4 @@ test("a wide list has the field beside the answers, and a narrow window a lower 
   const narrow = sheet.match(/@media \(max-width: 460px\) \{([\s\S]*?)\n\}/)[1];
   assert.match(narrow, /li:has\(button\.send\) > \.request-body \{ padding-bottom: 44px; \}/);
   assert.match(narrow, /button\.send \{ height: 36px; \}/);
-});
-
-test("the experiment is in the profile and the README, and its patch touches the dashboard alone", () => {
-  assert.ok(require(path.join(ROOT, "tools/canary/profile.json")).features.includes("todo-tight"));
-  assert.match(read("canary", "README.md"), /^`todo-tight` /m);
-  const files = read("tools/canary/todo-tight.patch").match(/^\+\+\+ b\/.*$/gm);
-  assert.deepEqual(files, ["+++ b/skills/hub/templates/dashboard.html"]);
 });

@@ -879,8 +879,99 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 @media (max-width: 460px) and (prefers-reduced-motion: no-preference) { form.go button.send { animation-name: s-drop; } @keyframes s-drop { 25% { transform: translateY(-2px); opacity: 1; } to { transform: translateY(100%); opacity: 0; } } }
 @media (prefers-reduced-motion: reduce) { .rail i::after, .box.now::after, .radar path, .rail-h svg *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
 </style>
+<style>
+/* The summary of the work flow, in a sheet of its own. A lane summarized: its button in the band is pressed, a row stands for each card, and the button beside the head line does the same for every lane. A row is two
+   lines: the state's icon, the id and the title that lead to the card, the checkpoints as dots and the pull request, then one sentence of where the item stands
+   with the card's pills. A merged item has the first line alone. The columns are the lane's, so the ids and the titles of its rows stand under each other. */
+.lane-t b { margin-right: auto; } .lane { clear: both; scroll-margin-top: 64px; } .sm-b.sm-all { float: right; margin: 8px 0 8px 12px; }
+.sm-b { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text-2); font: 700 12px/1.4 var(--sans); letter-spacing: 0; cursor: pointer; }
+.sm-b svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .lane-t .sm-b { color: var(--gh-ink); }
+.sm-b:is(:hover, :focus-visible) { border-color: var(--clay); color: var(--clay); } .sm-b.sm-b[aria-pressed="true"] { border-color: var(--clay); background: var(--clay); color: var(--on-solid); }
+.rows { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) auto auto; gap: 2px 12px; }
+.sr { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 2px; min-width: 0; padding: 8px 14px 9px 11px; border-left: 3px solid var(--s); background: var(--card); }
+.sr:has(.sr-t:is(:hover, :focus-visible)) { background: color-mix(in srgb, var(--s) 9%, var(--card)); }
+.sr-i { display: grid; place-items: center; width: 22px; color: var(--s); font-size: 0; line-height: 0; } .sr-i svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .sr-i svg.si { fill: currentColor; stroke: none; }
+.sr-t { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; min-width: 0; color: var(--text); text-decoration: none; }
+.sr-t b { font: bold 20px/1 var(--display); color: var(--s); white-space: nowrap; } .sr-t span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
+a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visible { outline: none; } a.sr-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
+.sr a:not(.sr-t) { position: relative; z-index: 1; }
+.sr-r { grid-column: 4; display: inline-flex; align-items: center; gap: 3px; } .sr-r i { width: 5px; height: 5px; border-radius: 50%; background: var(--perf); } .sr-r i.on { background: var(--s); }
+.sr-p { grid-column: 5; justify-self: end; color: var(--text-3); font: 600 12px/1 var(--sans); white-space: nowrap; } .sr-p a { color: inherit; text-decoration: none; } .sr-p a:is(:hover, :focus-visible) { color: var(--clay); }
+.sr-l { grid-column: 3 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.sr-l > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sr-l > span > b { color: var(--s); } .sr-l a { color: inherit; }
+.sr-l .pills { flex: none; display: inline-flex; gap: 4px; } .sr-l .pill.pill { padding: 0 7px; font-size: 11px; white-space: nowrap; }
+.sr.k-done { padding-block: 6px; } .sr.k-done .sr-t :is(b, span) { color: var(--text-3); }
+@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } .sr-l { flex-wrap: wrap; gap: 4px 8px; } } @media (max-width: 460px) { .sr-r { display: none; } }
+</style>
 </head>
 <body>
+<style>
+/* All suggestions at once, in a sheet of its own: the band over the to-do list. First one line with the press; then the list of
+   what would go, five rows high and scrolled beyond that, and the press that sends them. */
+.bk { margin-bottom: 8px; border: 1.5px solid var(--line); background: var(--card); font-size: 13px; line-height: 1.4; }
+.bk:has(.bk-l) { border-color: var(--clay); }
+.bk-lead, .bk-h, .bk-f { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 7px 10px; }
+.bk-lead span, .bk-h span { color: var(--text-2); } .bk-lead span { margin-right: auto; } .bk-h b { font-weight: 800; } .bk-f { justify-content: flex-end; } .bk-f span { margin-right: auto; color: var(--text-2); }
+.bk button { flex: none; padding: 5px 12px; border: 1.5px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text); font: 700 13px/1.4 var(--sans); cursor: pointer; transition: background-color var(--t1), border-color var(--t1), color var(--t1); }
+.bk button:is(:hover, :focus-visible) { border-color: var(--clay); color: var(--clay); } .bk button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.bk .bk-go { border-color: var(--clay); background: var(--clay); color: var(--on-solid); } .bk .bk-go:hover { background: none; color: var(--clay); } .bk .bk-go:focus-visible { color: var(--on-solid); }
+.bk button:disabled { opacity: .45; cursor: default; pointer-events: none; }
+.bk-l { list-style: none; margin: 0; padding: 0; max-height: 286px; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--line); background: var(--bg); }
+.bk-l:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.bk-l li { display: grid; gap: 2px; padding: 7px 10px; } .bk-l li + li { border-top: 1px solid var(--line); } .bk-l li:has(input:not(:checked)) > * { opacity: .5; }
+.bk-l label { display: flex; align-items: baseline; gap: 8px; min-width: 0; cursor: pointer; } .bk-l input { flex: none; margin: 0; accent-color: var(--clay); translate: 0 2px; }
+.bk-l label b { flex: none; font: bold 15px/1.2 var(--display); } .bk-l label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.bk-l li > div { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 21px; font-weight: 600; } .bk-l li > div span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-l .tag { flex: none; padding: 0 6px; border: 1px solid var(--clay); border-radius: var(--r-ctl); color: var(--clay); font: 700 11px/1.5 var(--sans); } .bk-l .tag.own { border-color: var(--text-3); color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .bk button { transition: none; } }
+</style>
+<style>
+/* The plan of the HUB card, in a sheet of its own. The foot is a list in the order of time, one row for each part. The labels stand in one column, the ids and the time of the last entry in a second, the words in a third */
+.hb .foot-h { margin-bottom: 2px; } .hb .foot-h .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hb .plan { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 0 14px; }
+.hb .plan > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: 0 14px; align-items: baseline; padding: 9px 0 8px; border-left: 0; border-top: 1px solid var(--line); } .hb .plan > div:first-child { border-top: 0; }
+.hb .plan dt { white-space: nowrap; } .hb .plan dd { grid-column: 2 / -1; display: grid; grid-template-columns: subgrid; gap: 6px 14px; align-items: baseline; margin: 0; max-width: none; }
+.hb .plan dd > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; margin-top: 0; } .hb .plan .ids { padding-right: 4px; } .hb .plan .ids b:last-child { margin-right: 0; } .hb .plan time { display: inline; margin-right: 0; }
+.hb .plan :is(small, .said) { grid-column: 2; font-size: 14px; line-height: 1.45; text-wrap: pretty; } .hb .plan .cur small { color: var(--text); } .hb .plan :is(.rest, .free) { display: block; grid-column: 1 / -1; }
+@container (max-width: 340px) { .hb .plan :is(small, .said) { grid-column: 1 / -1; } }
+/* the places on the stub, under the name: how many are taken of how many, and a box for each, four to a row */
+.hb-slots { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 72%; padding-top: 12px; border-top: 1.5px solid color-mix(in srgb, currentColor 28%, transparent); }
+.hb-slots .n { font: bold 15px/1 var(--display); letter-spacing: .02em; } .hb-slots .n b { font-size: 26px; } .hb-slots small { font-size: 11px; font-weight: 800; opacity: .75; }
+.hb-slots .load { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 49px; margin: 0; } .hb-slots .load i { width: 10px; height: 9px; box-shadow: inset 0 0 0 1.5px currentColor; } .hb-slots .load i.on { background: currentColor; }
+</style>
+<style>
+/* Tight tickets on the to-do list, in a sheet of its own: the same ticket with less air, so that many of them fit a window. The sizes
+   follow the width the list itself has (cqi), not the window's: a list beside something else is narrow too. An answer keeps a row
+   of its own at every width. */
+ol.todo.todo { container: todo / inline-size; }
+ol.todo.todo > li { min-height: 0; }
+ol.todo.todo .stub { padding: clamp(8px, 6px + .5cqi, 11px) 2px; }
+ol.todo.todo > li > .request-body { padding-top: clamp(7px, 5px + .45cqi, 9px); padding-bottom: clamp(7px, 5px + .45cqi, 9px); padding-left: clamp(10px, 4px + 1.3cqi, 16px); gap: clamp(5px, 3.4px + .35cqi, 7px); }
+ol.todo.todo .q { font-size: clamp(14px, 12.9px + .28cqi, 15.5px); font-weight: 700; line-height: 1.4; letter-spacing: 0; }
+ol.todo.todo .opts > button.opt { padding: clamp(4px, 2.6px + .3cqi, 6px) 10px; }
+ol.todo.todo .opts > button.opt::before { width: 18px; height: 18px; font-size: 10px; }
+/* The field for their own words is one line until they go into it or it holds words, and grows over a moment. */
+ol.todo.todo form.say textarea { transition: height 200ms var(--ease), min-height 200ms var(--ease), padding 200ms var(--ease), border-color var(--t1), box-shadow var(--t1), background-color var(--t1); }
+ol.todo.todo form.say textarea:not(:focus):placeholder-shown { height: 32px !important; min-height: 32px; padding-top: 5px; padding-bottom: 5px; overflow: hidden; }
+ol.todo.todo .how { line-height: 1.35; }
+@media (prefers-reduced-motion: reduce) { ol.todo.todo form.say textarea { transition: none; } }
+/* Wide (the list has 900px or more): the field stands beside the answers, as high as they are, and what waits for the answer
+   stands beside the question. Two rows fewer for a ticket. */
+@container todo (min-width: 900px) {
+  ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body { grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr); column-gap: 12px; align-items: start; }
+  ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body > * { grid-column: 1 / -1; order: 5; }
+  ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body > .q { grid-column: 1; order: 1; }
+  ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body > .how { grid-column: 2; order: 2; align-self: center; text-align: right; }
+  ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body > .opts { grid-column: 1; order: 3; }
+  ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body > form.say { grid-column: 2; order: 4; align-self: stretch; }
+  ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body > form.say textarea { height: 100% !important; min-height: 32px; max-height: none; }
+}
+/* Narrow: the page lays Send along the foot of the ticket. The tight ticket keeps room for a lower one, so it covers nothing. */
+@media (max-width: 460px) {
+  ol.todo.todo > li:has(button.send) > .request-body { padding-bottom: 44px; }
+  ol.todo.todo button.send { height: 36px; } ol.todo.todo button.send svg { width: 16px; height: 16px; }
+}
+</style>
 <!-- The signs of the page's states: Phosphor Icons, light weight. MIT License. Copyright (c) 2023 Phosphor Icons. The notice stands in the page's script, beside the two marks of the reading list. -->
 <svg id="si-set" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="ph-input" d="M126,128a6,6,0,0,1-2.25,4.69l-40,32a6,6,0,0,1-7.5-9.38L110.4,128,76.25,100.69a6,6,0,1,1,7.5-9.38l40,32A6,6,0,0,1,126,128Zm50,26H136a6,6,0,0,0,0,12h40a6,6,0,0,0,0-12Zm54-98V200a14,14,0,0,1-14,14H40a14,14,0,0,1-14-14V56A14,14,0,0,1,40,42H216A14,14,0,0,1,230,56Zm-12,0a2,2,0,0,0-2-2H40a2,2,0,0,0-2,2V200a2,2,0,0,0,2,2H216a2,2,0,0,0,2-2Z"/><path id="ph-permit" d="M208,82H174V56a46,46,0,0,0-92,0V82H48A14,14,0,0,0,34,96V208a14,14,0,0,0,14,14H208a14,14,0,0,0,14-14V96A14,14,0,0,0,208,82ZM94,56a34,34,0,0,1,68,0V82H94ZM210,208a2,2,0,0,1-2,2H48a2,2,0,0,1-2-2V96a2,2,0,0,1,2-2H208a2,2,0,0,1,2,2Zm-82-94a26,26,0,0,0-6,51.29V184a6,6,0,0,0,12,0V165.29A26,26,0,0,0,128,114Zm0,40a14,14,0,1,1,14-14A14,14,0,0,1,128,154Z"/><path id="ph-decide" d="M228.24,188.24l-32,32a6,6,0,0,1-8.48,0l-32-32a6,6,0,0,1,8.48-8.48L186,201.51v-63l-58-58-58,58v63l21.76-21.75a6,6,0,0,1,8.48,8.48l-32,32a6,6,0,0,1-8.48,0l-32-32a6,6,0,0,1,8.48-8.48L58,201.51V136a6,6,0,0,1,1.76-4.24L122,69.51V24a6,6,0,0,1,12,0V69.51l62.24,62.25A6,6,0,0,1,198,136v65.51l21.76-21.75a6,6,0,0,1,8.48,8.48Z"/><path id="ph-approve" d="M232,50H160a38,38,0,0,0-32,17.55A38,38,0,0,0,96,50H24a6,6,0,0,0-6,6V200a6,6,0,0,0,6,6H96a26,26,0,0,1,26,26,6,6,0,0,0,12,0,26,26,0,0,1,26-26h72a6,6,0,0,0,6-6V56A6,6,0,0,0,232,50ZM96,194H30V62H96a26,26,0,0,1,26,26V204.31A37.86,37.86,0,0,0,96,194Zm130,0H160a37.87,37.87,0,0,0-26,10.32V88a26,26,0,0,1,26-26h66ZM160,90h40a6,6,0,0,1,0,12H160a6,6,0,0,1,0-12Zm46,38a6,6,0,0,1-6,6H160a6,6,0,0,1,0-12h40A6,6,0,0,1,206,128Zm0,32a6,6,0,0,1-6,6H160a6,6,0,0,1,0-12h40A6,6,0,0,1,206,160Z"/><path id="ph-merge" d="M102,64A30,30,0,1,0,66,93.4v69.2a30,30,0,1,0,12,0V93.4A30.05,30.05,0,0,0,102,64ZM54,64A18,18,0,1,1,72,82,18,18,0,0,1,54,64ZM90,192a18,18,0,1,1-18-18A18,18,0,0,1,90,192Zm116-29.4v-52a21.88,21.88,0,0,0-6.44-15.56L158.48,54H192a6,6,0,0,0,0-12H144a6,6,0,0,0-6,6V96a6,6,0,0,0,12,0V62.48l41.07,41.08a9.91,9.91,0,0,1,2.93,7.07v52a30,30,0,1,0,12,0ZM200,210a18,18,0,1,1,18-18A18,18,0,0,1,200,210Z"/><path id="ph-reread" d="M208,26H72A30,30,0,0,0,42,56V224a6,6,0,0,0,6,6H192a6,6,0,0,0,0-12H54v-2a18,18,0,0,1,18-18H208a6,6,0,0,0,6-6V32A6,6,0,0,0,208,26ZM118,38h52v78L147.59,99.2a6,6,0,0,0-7.2,0L118,116Zm84,148H72a29.87,29.87,0,0,0-18,6V56A18,18,0,0,1,72,38h34v90a6,6,0,0,0,9.6,4.8L144,111.5l28.41,21.3A6,6,0,0,0,182,128V38h20Z"/><path id="ph-again" d="M222,48V96a6,6,0,0,1-6,6H168a6,6,0,0,1,0-12h33.52L183.47,72a81.51,81.51,0,0,0-57.53-24h-.46A81.5,81.5,0,0,0,68.19,71.28a6,6,0,1,1-8.38-8.58,93.38,93.38,0,0,1,65.67-26.76H126a93.45,93.45,0,0,1,66,27.53l18,18V48a6,6,0,0,1,12,0ZM187.81,184.72a81.5,81.5,0,0,1-57.29,23.34h-.46a81.51,81.51,0,0,1-57.53-24L54.48,166H88a6,6,0,0,0,0-12H40a6,6,0,0,0-6,6v48a6,6,0,0,0,12,0V174.48l18,18.05a93.45,93.45,0,0,0,66,27.53h.52a93.38,93.38,0,0,0,65.67-26.76,6,6,0,1,0-8.38-8.58Z"/><path id="ph-mine" d="M222,128a6,6,0,0,1-6,6H128a6,6,0,0,1,0-12h88A6,6,0,0,1,222,128ZM128,70h88a6,6,0,0,0,0-12H128a6,6,0,0,0,0,12Zm88,116H128a6,6,0,0,0,0,12h88a6,6,0,0,0,0-12ZM83.76,43.76,56,71.51,44.24,59.76a6,6,0,0,0-8.48,8.48l16,16a6,6,0,0,0,8.48,0l32-32a6,6,0,0,0-8.48-8.48Zm0,64L56,135.51,44.24,123.76a6,6,0,1,0-8.48,8.48l16,16a6,6,0,0,0,8.48,0l32-32a6,6,0,0,0-8.48-8.48Zm0,64L56,199.51,44.24,187.76a6,6,0,0,0-8.48,8.48l16,16a6,6,0,0,0,8.48,0l32-32a6,6,0,0,0-8.48-8.48Z"/><path id="ph-blocked" d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26Zm90,102a89.6,89.6,0,0,1-22.29,59.22L68.78,60.29A89.95,89.95,0,0,1,218,128ZM38,128A89.6,89.6,0,0,1,60.29,68.78L187.22,195.71A89.95,89.95,0,0,1,38,128Z"/><path id="ph-run" d="M67.84,92.61,25.37,128l42.47,35.39a6,6,0,1,1-7.68,9.22l-48-40a6,6,0,0,1,0-9.22l48-40a6,6,0,0,1,7.68,9.22Zm176,30.78-48-40a6,6,0,1,0-7.68,9.22L230.63,128l-42.47,35.39a6,6,0,1,0,7.68,9.22l48-40a6,6,0,0,0,0-9.22Zm-81.79-89A6,6,0,0,0,154.36,38l-64,176A6,6,0,0,0,94,221.64a6.15,6.15,0,0,0,2,.36,6,6,0,0,0,5.64-3.95l64-176A6,6,0,0,0,162.05,34.36Z"/><path id="ph-review" d="M228.24,219.76l-51.38-51.38a86.15,86.15,0,1,0-8.48,8.48l51.38,51.38a6,6,0,0,0,8.48-8.48ZM38,112a74,74,0,1,1,74,74A74.09,74.09,0,0,1,38,112Z"/><path id="ph-ci" d="M230,128a102,102,0,0,1-204,0c0-40.18,23.35-76.86,59.5-93.45a6,6,0,0,1,5,10.9C58.61,60.09,38,92.49,38,128a90,90,0,0,0,180,0c0-35.51-20.61-67.91-52.5-82.55a6,6,0,0,1,5-10.9C206.65,51.14,230,87.82,230,128Z"/><path id="ph-hub" d="M128,90a38,38,0,1,0,38,38A38,38,0,0,0,128,90Zm0,64a26,26,0,1,1,26-26A26,26,0,0,1,128,154Zm78-26a77.74,77.74,0,0,1-19.86,52,6,6,0,0,1-8.94-8,65.93,65.93,0,0,0,0-88,6,6,0,1,1,8.94-8A77.74,77.74,0,0,1,206,128ZM67.18,102.31A65.93,65.93,0,0,0,78.8,172a6,6,0,0,1-.47,8.47,6,6,0,0,1-8.47-.47,77.93,77.93,0,0,1,0-104,6,6,0,1,1,8.94,8A66.21,66.21,0,0,0,67.18,102.31ZM246,128a117.71,117.71,0,0,1-33.71,82.58,6,6,0,0,1-8.58-8.4,105.88,105.88,0,0,0,0-148.36,6,6,0,0,1,8.58-8.4A117.71,117.71,0,0,1,246,128ZM52.29,202.18a6,6,0,0,1-8.58,8.4,117.92,117.92,0,0,1,0-165.16,6,6,0,1,1,8.58,8.4,105.88,105.88,0,0,0,0,148.36Z"/><path id="ph-sent" d="M225.88,30.12a13.83,13.83,0,0,0-13.7-3.58l-.11,0L20.14,84.77A14,14,0,0,0,18,110.85l85.56,41.64L145.12,238a13.87,13.87,0,0,0,12.61,8c.4,0,.81,0,1.21-.05a13.9,13.9,0,0,0,12.29-10.09l58.2-191.93,0-.11A13.83,13.83,0,0,0,225.88,30.12Zm-8,10.4L159.73,232.43l0,.11a2,2,0,0,1-3.76.26l-40.68-83.58,49-49a6,6,0,1,0-8.49-8.49l-49,49L23.15,100a2,2,0,0,1,.31-3.74l.11,0L215.48,38.08a1.94,1.94,0,0,1,1.92.52A2,2,0,0,1,217.92,40.52Z"/><path id="ph-todo" d="M98.19,36.54a6,6,0,0,1,4.3-7.31,102.12,102.12,0,0,1,51,0,6,6,0,0,1-3,11.62,90,90,0,0,0-45,0A6,6,0,0,1,98.19,36.54Zm-43,20A102.07,102.07,0,0,0,29.7,100.7a6,6,0,0,0,4.19,7.38,5.88,5.88,0,0,0,1.6.22,6,6,0,0,0,5.78-4.4A90,90,0,0,1,63.78,65a6,6,0,1,0-8.56-8.41ZM41.28,152.09a6,6,0,1,0-11.56,3.2,102,102,0,0,0,25.49,44.18,6,6,0,0,0,8.55-8.41A90.11,90.11,0,0,1,41.28,152.09Zm109.21,63.06a90,90,0,0,1-45,0,6,6,0,1,0-3,11.62,102.16,102.16,0,0,0,51,0,6,6,0,0,0-3-11.62Zm71.62-67.23a6,6,0,0,0-7.38,4.18,90,90,0,0,1-22.51,39,6,6,0,1,0,8.56,8.41A102.12,102.12,0,0,0,226.3,155.3,6,6,0,0,0,222.11,147.92Zm-7.39-44a6,6,0,0,0,5.78,4.4,5.88,5.88,0,0,0,1.6-.22,6,6,0,0,0,4.18-7.38,102,102,0,0,0-25.49-44.18,6,6,0,0,0-8.55,8.41A90.05,90.05,0,0,1,214.72,103.91Z"/><path id="ph-wait" d="M198,75.64V40a14,14,0,0,0-14-14H72A14,14,0,0,0,58,40V76a14.06,14.06,0,0,0,5.6,11.2L118,128,63.6,168.8A14.06,14.06,0,0,0,58,180v36a14,14,0,0,0,14,14H184a14,14,0,0,0,14-14V180.36a14.08,14.08,0,0,0-5.56-11.17L138,128l54.49-41.19A14.08,14.08,0,0,0,198,75.64ZM186,180.36V216a2,2,0,0,1-2,2H72a2,2,0,0,1-2-2V180a2,2,0,0,1,.8-1.6L128,135.51l57.22,43.25A2,2,0,0,1,186,180.36Zm0-104.72a2,2,0,0,1-.79,1.6L128,120.49,70.8,77.6A2,2,0,0,1,70,76V40a2,2,0,0,1,2-2H184a2,2,0,0,1,2,2Z"/><path id="ph-idle" d="M238,96a6,6,0,0,1-6,6H214v18a6,6,0,0,1-12,0V102H184a6,6,0,0,1,0-12h18V72a6,6,0,0,1,12,0V90h18A6,6,0,0,1,238,96ZM144,54h10V64a6,6,0,0,0,12,0V54h10a6,6,0,0,0,0-12H166V32a6,6,0,0,0-12,0V42H144a6,6,0,0,0,0,12Zm71.25,100.28a6,6,0,0,1,1.07,6A94,94,0,1,1,95.76,39.68a6,6,0,0,1,7.94,6.79A90.11,90.11,0,0,0,192,154a90.9,90.9,0,0,0,17.53-1.7A6,6,0,0,1,215.25,154.28Zm-14.37,11.34q-4.42.38-8.88.38A102.12,102.12,0,0,1,90,64q0-4.45.38-8.88a82,82,0,1,0,110.5,110.5Z"/><path id="ph-hold" d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26Zm0,192a90,90,0,1,1,90-90A90.1,90.1,0,0,1,128,218ZM110,96v64a6,6,0,0,1-12,0V96a6,6,0,0,1,12,0Zm48,0v64a6,6,0,0,1-12,0V96a6,6,0,0,1,12,0Z"/><path id="ph-mail" d="M224,50H32a6,6,0,0,0-6,6V192a14,14,0,0,0,14,14H216a14,14,0,0,0,14-14V56A6,6,0,0,0,224,50ZM208.58,62,128,135.86,47.42,62ZM216,194H40a2,2,0,0,1-2-2V69.64l86,78.78a6,6,0,0,0,8.1,0L218,69.64V192A2,2,0,0,1,216,194Z"/><path id="ph-late" d="M230,136.49A102.12,102.12,0,1,1,119.51,26a6,6,0,0,1,1,12A90.13,90.13,0,1,0,218,135.51a6,6,0,1,1,12,1ZM122,72v56a6,6,0,0,0,6,6h56a6,6,0,0,0,0-12H134V72a6,6,0,0,0-12,0Zm38-26a10,10,0,1,0-10-10A10,10,0,0,0,160,46Zm36,24a10,10,0,1,0-10-10A10,10,0,0,0,196,70Zm24,36a10,10,0,1,0-10-10A10,10,0,0,0,220,106Z"/><path id="ph-lost" d="M138,204a10,10,0,1,1-10-10A10,10,0,0,1,138,204ZM52.44,36A6,6,0,0,0,43.56,44L61.33,63.58a169.41,169.41,0,0,0-41.14,25,6,6,0,1,0,7.62,9.27A157.58,157.58,0,0,1,69.91,73l26.48,29.13a122.21,122.21,0,0,0-44.12,22.19,6,6,0,0,0,7.46,9.41,110,110,0,0,1,45.87-21.47l31.13,34.25A74.4,74.4,0,0,0,128,146a73.44,73.44,0,0,0-43.53,14.15A6,6,0,0,0,88,171a5.93,5.93,0,0,0,3.53-1.15,62,62,0,0,1,59.76-7.31L203.56,220a6,6,0,0,0,8.88-8.08ZM235.81,88.55A170.32,170.32,0,0,0,128,50a173.45,173.45,0,0,0-21.76,1.38,6,6,0,1,0,1.52,11.9A160.58,160.58,0,0,1,128,62,158.26,158.26,0,0,1,228.19,97.82a6,6,0,1,0,7.62-9.27Zm-39.54,45.2A6,6,0,0,0,200,135a6,6,0,0,0,3.73-10.7,122.26,122.26,0,0,0-50.9-23.81,6,6,0,1,0-2.43,11.75A110,110,0,0,1,196.27,133.75Z"/><path id="ph-fail" d="M164.24,100.24,136.48,128l27.76,27.76a6,6,0,1,1-8.48,8.48L128,136.48l-27.76,27.76a6,6,0,0,1-8.48-8.48L119.52,128,91.76,100.24a6,6,0,0,1,8.48-8.48L128,119.52l27.76-27.76a6,6,0,0,1,8.48,8.48ZM230,128A102,102,0,1,1,128,26,102.12,102.12,0,0,1,230,128Zm-12,0a90,90,0,1,0-90,90A90.1,90.1,0,0,0,218,128Z"/><path id="ph-ready" d="M172.24,99.76a6,6,0,0,1,0,8.48l-56,56a6,6,0,0,1-8.48,0l-24-24a6,6,0,0,1,8.48-8.48L112,151.51l51.76-51.75A6,6,0,0,1,172.24,99.76ZM230,128A102,102,0,1,1,128,26,102.12,102.12,0,0,1,230,128Zm-12,0a90,90,0,1,0-90,90A90.1,90.1,0,0,0,218,128Z"/><path id="ph-merged" d="M208,114a30,30,0,0,0-29.21,23.19l-44-6.28a10,10,0,0,1-6.18-3.39L91.18,83.83A30,30,0,1,0,74,85.4v85.2a30,30,0,1,0,12,0V96.22l33.52,39.11a22,22,0,0,0,13.6,7.46l45.35,6.48A30,30,0,1,0,208,114ZM62,56A18,18,0,1,1,80,74,18,18,0,0,1,62,56ZM98,200a18,18,0,1,1-18-18A18,18,0,0,1,98,200Zm110-38a18,18,0,1,1,18-18A18,18,0,0,1,208,162Z"/></defs></svg>
 <style>#vs{display:flex;justify-content:flex-end;align-items:center;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.1em}#vs:has(#vera-update:empty){display:none}</style>
@@ -891,6 +982,8 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
    Both are re-read every few seconds with <script> tags, because fetch() of local files is blocked on file://. */
 let BAR = false; // the one-line bar is showing: a redraw then draws it in place, so it does not slide in again
 const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
+const SUM = {}; // the lanes of the work flow the developer summarized, by name: the page's own, as OPEN is
+let FLOW = []; // the lanes the work flow drew last, which a summary button names by its place
 let lastBeat = "";
 // Something to read while there is no to-do, under the card that says so while the hub works on: on a Korean page the newest stories of
 // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
@@ -1128,7 +1221,7 @@ const L10N = {
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
     hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
     bot: { working: "작업 중", waiting: "대기 중", ask: "답을 기다리는 중", late: "지연", stalled: "응답 없음", sleep: "동기화 멈춤", done: "완료" },
-    docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름",
+    docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름", sumOne: "요약", sumAll: "전체 요약",
     checkH: "PR별 체크포인트", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
     marks: ["완료", "진행 중", "대기", "재확인 필요"], statusH: "작업 현황", summaryH: "요약", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
@@ -1138,7 +1231,7 @@ const L10N = {
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
     hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
       lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, handling: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}을 처리하는 중${ids && ` (${ids})`}`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
-      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다",
+      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", slots: "슬롯", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca 에서 HUB 의 워크트리를 엽니다",
       check: "HUB 확인", mute: (t, why) => `HUB가 ${t} 응답하지 않습니다${why && ": " + why}`, cause: { gone: "세션이 닫혔습니다", silent: "작업 중이라고 하지만 아무 신호가 없습니다" },
       help: { gone: "새 세션을 열어 허브를 다시 시작해 주세요.", silent: "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다.", type: 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.' } },
     workersH: n => `작업자 ${n}`, asOf: t => `${t} 기준`,
@@ -1206,7 +1299,7 @@ const L10N = {
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
     bot: { working: "At work", waiting: "Waiting", ask: "Waiting for you", late: "Running late", stalled: "Not answering", sleep: "Sync off", done: "Done" },
-    docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow",
+    docsH: n => `Docs ${n}`, docsTip: "The rules and documents this work follows", toDos: n => `To do ${n}`, foldMore: n => `Show ${n} earlier`, foldLess: "Show fewer", flowH: "Work flow", sumOne: "Summary", sumAll: "Summarize all",
     checkH: "Steps per PR", thPr: "PR", thLane: "Lane",
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
     marks: ["Done", "In progress", "Waiting", "Recheck required"], statusH: "Work status", summaryH: "Summary", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
@@ -1216,7 +1309,7 @@ const L10N = {
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
     hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
       lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, handling: (n, more, ids) => `Handling ${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"}${ids && ` (${ids})`}`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
-      last: a => `Last updated ${a}`, foot: "HUB progress", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
+      last: a => `Last updated ${a}`, foot: "HUB progress", slots: "Slots", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
       check: "Check the hub", mute: (t, why) => `The hub has not answered ${t}${why && ": " + why}`, cause: { gone: "its session is closed", silent: "it says that it works, and gives no sign" },
       help: { gone: "Open a new session and start the hub again.", silent: "Look at its session: it goes on by itself once its connection is back.", type: 'Open its session and type "continue": it goes on from there.' } },
     workersH: n => `Workers ${n}`, asOf: t => `as of ${t}`,
@@ -1297,7 +1390,9 @@ L10N.ko.walkHowPr = "PR 은 이미 열려 있습니다. 워크스루를 읽고 �
 const prLink = i => i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">#${esc(i.pr)}</a>` : `<span>#${esc(i.pr)}</span>`) : "";
 // A link the hub wrote: https, or a file inside the hub folder (specs/N1.md). Anything else is shown as plain text.
 const safeRef = h => /^https:\/\/\S+$/.test(String(h || "")) || (/^[A-Za-z0-9_.\/-]+$/.test(String(h || "")) && !/^\/|\.\./.test(String(h)));
-const refLink = (href, label) => safeRef(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
+// A Markdown file of the hub folder opens in doc.html, which draws it in the pages' design.
+const docHref = h => /^[A-Za-z0-9_.\/-]+\.md$/.test(String(h)) && !/\/\//.test(String(h)) ? `doc.html?f=${h}` : h;
+const refLink = (href, label) => safeRef(href) ? `<a href="${esc(docHref(href))}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
 const okId = id => /^[A-Za-z0-9_-]+$/.test(String(id || ""));
 const APP_SESSION = /^local_[A-Za-z0-9-]{1,64}$/; // the session ids the Claude app takes in claude://code/continue?session=
 // live.js focus: where the sync takes "Open session" on an Orca hub (sync.cjs, POST /focus). Null when no sync serves it.
@@ -1390,6 +1485,79 @@ function showPick(el) {
   send.classList.toggle("woke", send.disabled && !off);
   send.disabled = off; send.title = off ? T.ansPick : `${T.ansSend} (${SEND_KEY})`;
 }
+// All suggestions at once. A hub that opens many decisions at a time suggests an answer for most of them, and the developer may
+// take them all: one press chooses the suggested row on each ticket, and sends nothing. The band then lists what would go, each
+// row with a box to leave it out, and a second press sends them, one POST /answer for each as Send on its ticket would. A plan
+// and a change that waits for its commit take no part: their first row approves, and an approval is given on its own ticket.
+L10N.ko.bkAll = "허브 권장안 모두 적용"; L10N.en.bkAll = "Apply all hub suggestions";
+L10N.ko.bkLead = n => `허브 권장안이 있는 결정 ${n}건`; L10N.en.bkLead = n => `${n} decisions have a hub suggestion`;
+L10N.ko.bkHead = n => `보낼 답 ${n}건`; L10N.en.bkHead = n => n === 1 ? "1 answer to send" : `${n} answers to send`;
+L10N.ko.bkHint = "아직 보내지 않았습니다. 카드에서 답을 바꾸거나 줄을 뺄 수 있습니다."; L10N.en.bkHint = "Nothing is sent yet. Change an answer on its ticket, or leave a row out.";
+L10N.ko.bkSend = n => `${n}건 보내기`; L10N.en.bkSend = n => `Send ${n}`; L10N.ko.bkCancel = "취소"; L10N.en.bkCancel = "Cancel";
+L10N.ko.bkOwn = "직접 고름"; L10N.en.bkOwn = "your choice"; L10N.ko.bkBusy = (k, n) => `보내는 중 ${k}/${n}`; L10N.en.bkBusy = (k, n) => `Sending ${k} of ${n}`;
+L10N.ko.bkList = "보낼 답 목록"; L10N.en.bkList = "Answers to send";
+let BULK = null; // while the band lists what would go: set (by key, the row the press chose), off (by key, left out), top (the list's scroll), busy ([sent, of] while they go)
+const bulkOf = () => ACTS.map((a, n) => ({ a, n, rec: a.bulk ? a.buttons.findIndex(b => b.rec) : -1 })).filter(x => x.rec >= 0);
+function bulkHtml() {
+  if (!answerAt()) return "";
+  const all = bulkOf(), off = shut() ? " disabled" : "";
+  if (BULK && !BULK.busy && !all.some(x => pickOf(x.a) >= 0)) BULK = null;
+  if (!BULK) { const open = all.filter(x => pickOf(x.a) < 0 && !(DRAFT[x.a.key] || "").trim()); return open.length < 2 ? "" : `<div class="bk-lead"><span>${T.bkLead(open.length)}</span><button type="button" class="bk-go" data-bk="apply"${off}>${T.bkAll}</button></div>`; }
+  const rows = all.filter(x => pickOf(x.a) >= 0), on = rows.filter(x => !BULK.off[x.a.key]), busy = BULK.busy, dis = busy || off ? " disabled" : "";
+  return `<div class="bk-h"><b>${T.bkHead(on.length)}</b><span>${T.bkHint}</span></div><ul class="bk-l" tabindex="0" aria-label="${T.bkList}">${rows.map(({ a, n, rec }) => { const k = pickOf(a), o = a.buttons[k];
+    return `<li><label><input type="checkbox" data-bk-row="${n}"${BULK.off[a.key] ? "" : " checked"}${dis}>${a.bulk.id ? `<b>${esc(a.bulk.id)}</b>` : ""}<span>${esc(a.bulk.q)}</span></label><div><span>${esc(o.name || o.label)}</span><i class="tag${k === rec ? "" : " own"}">${k === rec ? T.recTag : T.bkOwn}</i></div></li>`; }).join("")}</ul>`
+    + `<div class="bk-f">${busy ? `<span role="status">${T.bkBusy(busy[0], busy[1])}</span>` : ""}<button type="button" class="bk-x" data-bk="cancel"${dis}>${T.bkCancel}</button><button type="button" class="bk-go" data-bk="send"${on.length ? dis : " disabled"}>${T.bkSend(on.length)}</button></div>`;
+}
+// The band is on the page only while it holds something: a list without one is drawn as it always was.
+const bulkBand = () => { const html = bulkHtml(); return html ? `<div class="bk" id="bk">${html}</div>` : ""; };
+// The band alone, after a press on a row of a ticket or on the band: a redraw of the page would cut a text being typed.
+function bulkDraw(focus) {
+  let e = document.getElementById("bk");
+  const l = e && e.querySelector(".bk-l"); if (l && BULK) BULK.top = l.scrollTop;
+  const html = bulkHtml(), list = !e && html && app.querySelector("ol.todo");
+  if (list) { list.insertAdjacentHTML("beforebegin", '<div class="bk" id="bk"></div>'); e = document.getElementById("bk"); }
+  if (!e) return;
+  if (!html) { e.remove(); return; }
+  if (e.innerHTML !== html) e.innerHTML = html;
+  bulkTop();
+  const to = focus && e.querySelector(focus); if (to) to.focus({ preventScroll: true });
+}
+const bulkTop = () => { const l = BULK && document.querySelector("#bk .bk-l"); if (l) l.scrollTop = BULK.top || 0; };
+async function bulkSend() {
+  if (!BULK || BULK.busy || sending || shut()) return;
+  const keys = bulkOf().filter(x => pickOf(x.a) >= 0 && !BULK.off[x.a.key]).map(x => x.a.key);
+  if (!keys.length) return;
+  BULK.busy = [0, keys.length]; bulkDraw();
+  for (const key of keys) {
+    // By its to-do, not by its number: each answer redraws the page, and the rows count anew.
+    const n = ACTS.findIndex(a => a.key === key), a = ACTS[n], o = a && a.buttons[pickOf(a)], text = (DRAFT[key] || "").trim();
+    if (o) await sendAnswer(n, { ...o.body, ...(text ? { text } : {}) }, [o.name || o.label, text].filter(Boolean).join(" \u00b7 "), app.querySelector(`form.say[data-ans="${n}"]`), true);
+    if (!BULK) return;
+    BULK.busy[0]++; bulkDraw();
+  }
+  BULK = null;
+  if (S) render();
+}
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("[data-bk]") : null;
+  if (!b || shut() || BULK && BULK.busy) return;
+  const forms = () => { for (const f of app.querySelectorAll("form.say")) showPick(f); };
+  if (b.dataset.bk === "apply") {
+    BULK = { set: {}, off: {}, top: 0, busy: null };
+    for (const { a, rec } of bulkOf()) if (pickOf(a) < 0 && !(DRAFT[a.key] || "").trim()) { PICK[a.key] = { k: rec, of: JSON.stringify(a.extra) }; BULK.set[a.key] = rec; }
+    forms(); bulkDraw('[data-bk="send"]');
+  } else if (b.dataset.bk === "cancel") {
+    // What the press chose and they left as it was is chosen no more; a row they chose themselves stays chosen.
+    for (const [key, k] of Object.entries(BULK ? BULK.set : {})) if (PICK[key] && PICK[key].k === k) delete PICK[key];
+    BULK = null; forms(); bulkDraw('[data-bk="apply"]');
+  } else if (b.dataset.bk === "send") bulkSend();
+});
+document.addEventListener("change", e => {
+  const b = e.target && e.target.matches && e.target.matches("input[data-bk-row]") ? e.target : null, a = b && ACTS[b.dataset.bkRow];
+  if (!a || !BULK || BULK.busy) return;
+  if (b.checked) delete BULK.off[a.key]; else BULK.off[a.key] = true;
+  bulkDraw(`input[data-bk-row="${b.dataset.bkRow}"]`);
+});
 const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
@@ -1566,7 +1734,7 @@ function load(file, global) {
 // A redraw replaces the text field and would cut a word being composed: it waits while one is in use, two minutes at most.
 // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
 const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + ↵" : "Ctrl + ↵";
-const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
+const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches(".qa textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
   if (s) { raw = s; stateBroken = false; } else stateBroken = true;
@@ -1681,6 +1849,7 @@ async function sendLevel(ref, cancel) {
   drawLevel('[data-lv="open"]');
 }
 function render() {
+  qaHold();
   T = (S && L10N[S.lang]) || L10N.ko;
   document.documentElement.lang = T.lang;
   if (!S) {
@@ -1746,7 +1915,7 @@ function render() {
   // The answer controls of one row, null without a live sync. buttons: [{ html, rec, label, body }]; say: the text field's label.
   const canAnswer = !!answerAt() && !stale && !liveMissing && !stateBroken && !S.closed;
   ACTS = [];
-  const answerOf = (kind, ref, { buttons = [], say = "", extra = {} }) => {
+  const answerOf = (kind, ref, { buttons = [], say = "", extra = {}, bulk = null }) => {
     if (!canAnswer) return null;
     if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
     // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
@@ -1762,7 +1931,7 @@ function render() {
     const live = saidWith(kind, buttons, note || L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)));
     const sent = live || mine;
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
-    const n = ACTS.push({ kind, ref, key, buttons, extra }) - 1, off = shut() ? " disabled" : "";
+    const n = ACTS.push({ kind, ref, key, buttons, extra, bulk }) - 1, off = shut() ? " disabled" : "";
     return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : b.unsure ? "unsure" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
       more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
         + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? failLine(key) : ""), how: "" };
@@ -1780,7 +1949,7 @@ function render() {
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
-      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
+      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
     ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), refs: [prLink(i), walkLink(i)], links: changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
@@ -1934,13 +2103,25 @@ function render() {
     if (!S.closed && !atPrompt && (i.status === "active" || (i.status === "todo" && NEW[i.id])) && !i.hold && !i.walkPending && !i.reviewPending && paceOf(String(i.id)) !== "run") return ["wait", activityLabel(String(i.id))];
     return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
   };
+  const pillsOf = i => `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${(i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("")}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
+  const afterOf = i => (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
+  // A card's row in a summarized lane. Its sentence is the first of these that the item has: why it is held (unless a to-do says it), what its worker says now, what the hub wrote
+  // about it, what was done so far, and what must finish first. The worker's line counts while the item is being built: after that it is the worker's last report,
+  // and the hub's words say where the item stands.
+  const brief = i => {
+    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
+    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+    const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
+    return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
+  };
+  FLOW = S.lanes.filter(l => l.items.length);
+  const sumBtn = (key, on, text) => `<button type="button" ${key} aria-pressed="${!!on}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${text}</button>`;
   const node = i => {
     const [kind, label] = bandOf(i);
-    const risks = (i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("");
     // &shy;: the first column is narrower than the English word, which then breaks between its two parts
     const links = [prLink(i), walkLink(i).replace(">Walkt", ">Walk&shy;t"), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
-    const after = (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
-    const pills = `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risks}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
+    const after = afterOf(i);
+    const pills = pillsOf(i);
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
     const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
@@ -2031,11 +2212,12 @@ function render() {
   const idle = new Set(S.lanes.flatMap(l => l.items).filter(i => i.status === "todo" && !onIt(String(i.id))).map(i => String(i.id)));
   const queue = own.flatMap(l => l.items.map((i, k) => ({ id: String(i.id), hold: i.hold, why: String(i.ext || "").trim(), next: ![...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].some(id => idle.has(String(id))) }))).filter(q => idle.has(q.id) && !q.hold);
   const ready = queue.filter(q => q.next), whys = [...new Set(ready.map(q => q.why))].slice(0, 3), left = ready.filter(q => !whys.includes(q.why)), later = queue.filter(q => !q.next), ids = a => a.map(q => `<b>${esc(q.id)}</b>`).join(" ");
-  const ahead = (ready.length ? `<div class="soon"><dt>${HK.next}</dt><dd>${whys.map(why => `<div>${ids(ready.filter(q => q.why === why))} <small${why ? "" : ' class="gap"'}>${esc(why) || HK.noWhy}</small></div>`).join("")}${left.length ? `<div>${ids(left)}</div>` : ""}</dd></div>` : "")
-    + (later.length ? `<div class="later"><dt>${HK.later}</dt><dd>${ids(later)}</dd></div>` : "");
-  const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}`;
+  const ahead = (ready.length ? `<div class="soon"><dt>${HK.next}</dt><dd>${whys.map(why => `<div><span class="ids">${ids(ready.filter(q => q.why === why))}</span><small${why ? "" : ' class="gap"'}>${esc(why) || HK.noWhy}</small></div>`).join("")}${left.length ? `<div class="rest">${ids(left)}</div>` : ""}</dd></div>` : "")
+    + (later.length ? `<div class="later"><dt>${HK.later}</dt><dd><div class="rest">${ids(later)}</div></dd></div>` : "");
+  const boxes = `<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span>`;
+  const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}${slots ? `<span class="hb-slots"><span class="n"><b>${used}</b>/${slots}</span>${boxes}<small>${HK.slots}</small></span>` : ""}`;
   const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon({ working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${hubSay && `<div class="hb-say">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
-    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span>${HK.load(used, slots)}<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span></span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}${esc(just[2])}</dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<b>${esc(id)}</b>`).join(" ") : HK.none}</dd></div>${ahead}</dl></div></div>`;
+    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span class="heard">${HK.load(used, slots)}</span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}<span class="said">${esc(just[2])}</span></dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<div><span class="ids"><b>${esc(id)}</b></span><small>${esc(items[id] && items[id].title || "")}</small></div>`).join("") : `<span class="free">${HK.none}</span>`}</dd></div>${ahead}</dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
   const on = !S.closed && !liveMissing && !stale, word = S.closed ? T.syncDone : liveMissing ? T.syncOff : stale ? T.syncLost(syncM) : "";
@@ -2143,7 +2325,7 @@ function render() {
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
   readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `${bulkBand()}<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
@@ -2161,19 +2343,21 @@ ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
 ${track}`)}
 ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
-${sec("flow", T.flowH, `${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
-  ${S.lanes.filter(l => l.items.length).map(l => `<div class="lane"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span></div><div class="flow">${l.items.map(node).join("")}</div></div>`).join("")}`)}
+${sec("flow", T.flowH, `${FLOW.length ? sumBtn('class="sm-b sm-all" data-sum-all', FLOW.every(l => SUM[l.name]), T.sumAll) : ""}${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
+  ${FLOW.map((l, at) => `<div class="lane${SUM[l.name] ? " sm" : ""}"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span>${sumBtn(`class="sm-b" data-sum="${at}"`, SUM[l.name], T.sumOne)}</div>${SUM[l.name] ? `<div class="rows">${l.items.map(brief).join("")}</div>` : `<div class="flow">${l.items.map(node).join("")}</div>`}</div>`).join("")}`)}
 ${sec("check", T.checkH, `<div class="tablewrap"><table>
     <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`)}
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
+  bulkTop();
   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
   placeMini();
   fitIds();
   botShow();
   fitSay();
+  qaDraw();
   drawLevel();
   clock();
   inPhase();
@@ -2189,7 +2373,7 @@ function spotOf(e) {
   for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
   const sec = e.closest("section");
   return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
-    e.dataset.open || e.dataset.focus || e.dataset.board || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
+    e.dataset.open || e.dataset.focus || e.dataset.board || e.dataset.sum || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
 }
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
@@ -2379,6 +2563,29 @@ document.addEventListener("click", e => {
   b.textContent = open ? T.foldLess : b.dataset.more;
   // Folding a long list would leave the window far below it.
   if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+// The summary of a lane, or of all of them from the button beside the head line: which lanes are summarized is the page's own too (SUM). A summarized lane
+// draws no card, so the page is drawn again, and a link to a card of such a lane shows the lane in full first: the rows are such links, and so are the ids
+// in the other sections.
+document.addEventListener("click", e => {
+  const at = e.target && e.target.closest ? e.target : null, b = at && at.closest("button[data-sum], button[data-sum-all]"), to = !b && at && at.closest('a[href^="#i-"]');
+  if (to) {
+    const href = to.getAttribute("href"), lane = FLOW.find(l => SUM[l.name] && l.items.some(i => "#i-" + i.id === href));
+    if (!lane) return;
+    e.preventDefault(); // the link itself is drawn again
+    SUM[lane.name] = false;
+    render();
+    history.replaceState(null, "", href);
+    document.getElementById(href.slice(1))?.scrollIntoView({ block: "start", behavior: "auto" });
+    return;
+  }
+  if (!b) return;
+  const one = b.dataset.sum, on = b.getAttribute("aria-pressed") !== "true";
+  for (const l of one === undefined ? FLOW : [FLOW[one]].filter(Boolean)) SUM[l.name] = on;
+  render();
+  // Summarizing a long lane would leave the window far below it.
+  const now = on && document.querySelector(one === undefined ? "button[data-sum-all]" : `button[data-sum="${one}"]`);
+  if (now) (now.closest(".lane") || now.closest(".sec")).scrollIntoView({ block: "nearest", behavior: "auto" });
 });
 
 // A newer version of this skill than the page's own (live.js update: sync.cjs asks the repository once an hour). Its mark
@@ -2582,7 +2789,7 @@ document.addEventListener("click", e => {
 });
 // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 // was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").
-async function sendAnswer(n, body, label, el) {
+async function sendAnswer(n, body, label, el, quick) {
   const f = answerAt(), a = ACTS[n];
   if (!f || !a || sending) return;
   sending = { a, body };
@@ -2599,7 +2806,7 @@ async function sendAnswer(n, body, label, el) {
     if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; delete PICK[a.key]; } // words they began since then stay
     else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
   } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
-  if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion()) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
+  if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
   const { li } = sending;
   sending = null;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -2626,7 +2833,7 @@ document.addEventListener("click", e => {
   if (!a || !a.buttons[k] || shut() || sending && sending.a.key === a.key) return;
   // A press on the chosen row clears it, but not the second click of a double click.
   if (pickOf(a) !== k) PICK[a.key] = { k, of: JSON.stringify(a.extra) }; else if (!(e.detail > 1)) delete PICK[a.key];
-  showPick(b);
+  showPick(b); bulkDraw();
 });
 document.addEventListener("submit", e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null;
@@ -2756,6 +2963,325 @@ document.addEventListener("keydown", e => {
   e.preventDefault();
   if (!e.repeat) form.requestSubmit();
 });
+// The talk under a decision's ticket. Before they answer, the developer may talk a decision through with a session of its own,
+// which the sync starts (POST /talk): it knows the hub from a snapshot and reads the hub folder and the repository. The way in
+// stands on the ticket's stub; the talk opens under the ticket, so the question and its answers stay in sight above it. Nothing
+// said here goes to the hub: the answer is what they send on the ticket, and the sync names the talk's file beside it.
+// A redraw makes the list anew, so what must live through one is kept here and put back (qaDraw): the button on the stub, and
+// the talk's own element with its field, its scroll and what was folded. A press changes its own ticket alone.
+L10N.ko.qaAsk = "물어보기"; L10N.en.qaAsk = "Ask"; L10N.ko.qaTalk = n => `대화 ${n}`; L10N.en.qaTalk = n => `Talk ${n}`;
+L10N.ko.qaAria = (id, n, open, st) => `${id}에 대해 ${n ? `나눈 대화 ${n}회 ${open ? "접기" : "펼치기"}` : open ? "묻기 닫기" : "물어보기"}${st === "new" ? ", 새 답 있음" : st === "wait" ? ", 답변 중" : ""}`;
+L10N.en.qaAria = (id, n, open, st) => `${n ? `${open ? "Fold" : "Open"} the talk about ${id}, ${n === 1 ? "1 question" : n + " questions"}` : open ? `Close the question about ${id}` : `Ask about ${id}`}${st === "new" ? ", new answer" : st === "wait" ? ", answering" : ""}`;
+L10N.ko.qaWriting = "답을 쓰고 있습니다"; L10N.en.qaWriting = "Writing an answer"; L10N.ko.qaLoading = "대화를 불러오는 중"; L10N.en.qaLoading = "Loading the talk"; L10N.ko.qaReading = "맥락을 읽는 중"; L10N.en.qaReading = "Reading the context";
+L10N.ko.qaTool = { read: "읽는 중", search: "검색 중", find: "찾는 중" }; L10N.en.qaTool = { read: "Reading", search: "Searching", find: "Looking for" };
+L10N.ko.qaCount = n => `문답 ${n}개`; L10N.en.qaCount = n => `${n} questions`; L10N.ko.qaFold = "모두 접기"; L10N.en.qaFold = "Fold all"; L10N.ko.qaUnfold = "모두 펼치기"; L10N.en.qaUnfold = "Unfold all";
+L10N.ko.qaAllOpen = n => `대화 ${n}개 모두 펼치기`; L10N.en.qaAllOpen = n => n === 1 ? "Unfold the talk" : `Unfold all ${n} talks`; L10N.ko.qaAllShut = n => `열린 대화 ${n}개 모두 접기`; L10N.en.qaAllShut = n => n === 1 ? "Fold the open talk" : `Fold the ${n} open talks`;
+L10N.ko.qaField = "이 결정에 대해 물어보세요"; L10N.en.qaField = "Ask about this decision"; L10N.ko.qaFieldSent = "이미 보낸 결정입니다"; L10N.en.qaFieldSent = "This decision was sent";
+L10N.ko.qaFieldOf = id => `${id}에 대해 묻기`; L10N.en.qaFieldOf = id => `Ask about ${id}`; L10N.ko.qaThread = id => `${id}에 대한 대화`; L10N.en.qaThread = id => `The talk about ${id}`;
+L10N.ko.qaSend = "질문 보내기"; L10N.en.qaSend = "Send the question"; L10N.ko.qaStop = "답변 멈추기"; L10N.en.qaStop = "Stop the answer";
+L10N.ko.qaStopped = "여기서 멈췄습니다."; L10N.en.qaStopped = "Stopped here."; L10N.ko.qaFailed = "답을 받지 못했습니다. 다시 물어보세요."; L10N.en.qaFailed = "No answer came. Ask again.";
+L10N.ko.qaWhy = { busy: "아직 앞의 답을 쓰고 있습니다.", many: "다른 대화의 답이 끝나면 다시 물어보세요.", gone: "이 결정은 이미 닫혔습니다.", off: "대화 세션에 닿지 못했습니다." };
+L10N.en.qaWhy = { busy: "The answer before this one is still being written.", many: "Ask again once the other talks have their answers.", gone: "This decision is closed.", off: "The talk could not be reached." };
+L10N.ko.qaPut = "카드에 적을 말"; L10N.en.qaPut = "For the ticket's field"; L10N.ko.qaPutGo = "답에 넣기"; L10N.en.qaPutGo = "Put in the answer"; L10N.ko.qaPutDone = "답에 넣음"; L10N.en.qaPutDone = "Put in";
+L10N.ko.qaSugg = (many, items, rec, recShort) => ["이 질문을 쉽게 설명해 주세요", many ? `선택지마다 ${items ? items + "에서 " : ""}무엇이 달라지나요?` : items ? `이 답이 정해지면 ${items}에서 무엇이 시작되나요?` : "허브는 왜 이것을 묻나요?",
+  rec ? (recShort ? `권장안 「${rec}」의 근거가 코드에 있나요?` : "허브 권장안의 근거가 코드에 있나요?") : many ? "나중에 바꾸기 쉬운 쪽은 어느 것인가요?" : "", rec ? "권장안에 반대할 이유가 있나요?" : ""];
+L10N.en.qaSugg = (many, items, rec, recShort) => ["Explain this question in plain words", many ? `What changes ${items ? "in " + items + " " : ""}with each option?` : items ? `What starts in ${items} once this is answered?` : "Why does the hub ask this?",
+  rec ? (recShort ? `Does the code support the suggestion "${rec}"?` : "Does the code support the hub's suggestion?") : many ? "Which option is easier to change later?" : "", rec ? "Is there a reason against the suggestion?" : ""];
+const QA = {};                                     // by decision id: n (questions asked), gist (how the last answer began), busy, unread, turns (once read), loading
+const QA_OPEN = new Set(), QA_SHUT = new Set();    // the talks that are open, and those that are sliding shut
+const QA_FOLD = new Map(), QA_BOX = new Map(), QA_CHIP = new Map(); // what they folded by "id:turn"; each talk's element and each stub's button, which live through a redraw
+let qaListed = "", qaPaintT = 0, qaHeld = null, qaAll = null;
+const QA_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6"/></svg>', QA_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" fill="currentColor" stroke="none"/></svg>';
+// A talk is offered while the sync takes answers and says it can hold one (live.js `talk`), for a decision with an id.
+const qaAt = () => { const f = answerAt(); return f && L.talk === true ? f : null; };
+const qaPost = (body, more = {}) => { const f = qaAt(); return f ? fetch(`http://127.0.0.1:${f.port}/talk`, { method: "POST", redirect: "error", ...more, body: JSON.stringify({ token: f.token, ...body }) }) : Promise.reject(Error("off")); };
+const qaLi = id => app.querySelector(`ol.todo > li[data-qa="${id}"]`);
+const qaOf = id => QA[id] || (QA[id] = { n: 0, gist: "", busy: false, unread: false, turns: null, loading: false });
+const qaState = id => { const t = QA[id]; return !t ? "" : t.busy ? "wait" : t.unread ? "new" : t.n ? "talked" : ""; };
+const qaRich = t => esc(t).replace(/`([^`\n]+)`/g, "<code>$1</code>");
+// The talks the sync holds, asked once for each sync that starts: how many questions each has and how its last answer began.
+function qaList() {
+  const f = qaAt(), key = f ? `${f.port}:${f.token}` : "";
+  if (!f || key === qaListed) return;
+  qaListed = key;
+  qaPost({ do: "list" }, { signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.talks) return;
+    for (const [id, b] of Object.entries(j.talks)) { const t = qaOf(id); if (t.busy) continue; if (t.turns && t.turns.length !== b.turns) t.turns = null; t.n = b.turns; t.gist = b.gist || ""; }
+    qaDraw();
+  }).catch(() => { qaListed = ""; });
+}
+function qaLoad(id) {
+  const t = qaOf(id);
+  if (t.turns || t.loading || !qaAt()) return;
+  t.loading = true;
+  qaPost({ do: "read", ref: id }, { signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : { turns: [] }).then(j => { if (!t.turns) { t.turns = (j.turns || []).map(x => ({ q: x.q, a: x.a || "", stopped: !!x.stopped, error: !!x.error })); t.n = t.turns.length; } })
+    .catch(() => { t.turns = t.turns || []; }).then(() => { t.loading = false; qaBox(id); qaCard(id); });
+}
+// One answer as it is drawn. A last line that begins with the pencil is a sentence for the ticket's own field: they send it, so it is their word.
+function qaAnswer(x) {
+  const m = /(?:^|\n)\s*\u270e\s+([^\n]{2,400})\s*$/.exec(x.a), put = m ? m[1].trim().replace(/^["\u201c\u300c]|["\u201d\u300d]$/g, "") : "", text = (m ? x.a.slice(0, m.index) : x.a).trim();
+  const now = !x.live ? "" : x.now ? x.now : text ? "" : T.qaReading;
+  return (text ? `<div class="qa-txt">${qaRich(text)}</div>` : "")
+    + (put && !x.live ? `<div class="qa-put"><small>${T.qaPut}</small><span>${esc(put)}</span><button type="button" data-qa-put="${esc(put)}">${T.qaPutGo}</button></div>` : "")
+    + (now ? `<div class="qa-now"><i></i><span>${esc(now)}</span></div>` : "")
+    + (x.stopped ? `<div class="qa-end">${T.qaStopped}</div>` : x.error ? `<div class="qa-end bad" role="alert">${esc(x.why || T.qaFailed)}</div>` : "");
+}
+// What a ticket offers to ask first, made from its own decision with no call to a model: the suggested answer and the items
+// that wait are named, so a press sends a question that stands by itself.
+function qaSugg(id) {
+  const d = S.decisions.find(x => String(x.id) === id) || {}, opts = optsOf(d), rec = d.recommend != null && opts.includes(String(d.recommend)) ? String(d.recommend) : "";
+  return T.qaSugg(opts.length > 1, (Array.isArray(d.items) ? d.items : d.items ? [d.items] : []).slice(0, 2).join(", "), rec, rec.length <= 18).filter(Boolean);
+}
+// A height that moves: the element keeps its last frame until the document is changed in that same frame, so nothing shows
+// whole once more at the end. The timer is for a window that draws no frames, where no animation ends.
+function qaStill(el) { if (el._anim) { try { el._anim.cancel(); } catch {} el._anim = null; } clearTimeout(el._animT); el.style.overflow = ""; }
+function qaSlide(el, from, to, done, keep) {
+  qaStill(el);
+  if (lessMotion() || !el.animate) { if (done) done(); return; }
+  const cs = getComputedStyle(el), pt = cs.paddingTop, pb = cs.paddingBottom, ms = 220;
+  const at = h => ({ height: h + "px", paddingTop: h ? pt : "0px", paddingBottom: h ? pb : "0px", opacity: h ? 1 : 0 });
+  el.style.overflow = "hidden";
+  const a = el._anim = el.animate([at(from), at(to)], { duration: ms, easing: EASE, fill: "forwards" });
+  if (keep && keep.start != null) a.startTime = keep.start; // it takes over a slide: the same place in time, a new end
+  el._from = from; el._done = done; el._t0 = keep ? keep.t0 : performance.now();
+  const fin = () => { if (el._anim !== a) return; el._done = null; if (done) done(); qaStill(el); };
+  a.finished.then(fin, () => {});
+  el._animT = setTimeout(fin, Math.max(0, ms + 80 - (performance.now() - el._t0)));
+}
+// An open talk whose own height changed (its turns came, a question was added) moves from the height it was drawn at to the new one.
+function qaSettle(el, h0) {
+  if (!el.isConnected || lessMotion() || QA_SHUT.has(el.dataset.qaBox)) return;
+  const a = el._anim, keep = a ? { start: a.startTime, t0: el._t0 } : null, from = a ? el._from : h0, done = a ? el._done : null;
+  qaStill(el);
+  const h1 = el.offsetHeight;
+  if (a) qaSlide(el, from, h1, done, keep); else if (Math.abs(h1 - h0) > 2) qaSlide(el, h0, h1);
+}
+// One question folds or unfolds: what is drawn stays and the answer's own height moves, so the lines under it follow.
+function qaFoldTurn(d, want) {
+  const a = d.querySelector(":scope > .qa-a"); QA_FOLD.set(d.dataset.qaTurn, want); d.dataset.o = want ? "1" : "0";
+  if (!a || lessMotion() || !d.isConnected || !a.animate) { d.open = want; return; }
+  const h0 = d.open ? a.getBoundingClientRect().height : 0;
+  if (a._fold) { a._fold.cancel(); a._fold = null; clearTimeout(a._foldT); }
+  d.open = true;
+  const pb = getComputedStyle(a).paddingBottom, to = want ? a.offsetHeight : 0;
+  if (Math.abs(to - h0) < 1) { d.open = want; return; }
+  const at = h => ({ height: h + "px", paddingBottom: h ? pb : "0px", opacity: h ? 1 : 0 });
+  a.style.overflow = "hidden";
+  const an = a._fold = a.animate([at(h0), at(to)], { duration: 200, easing: EASE, fill: "forwards" });
+  const fin = () => { if (a._fold !== an) return; a._fold = null; clearTimeout(a._foldT); if (!want) d.open = false; a.style.overflow = ""; an.cancel(); };
+  an.finished.then(fin, () => {}); a._foldT = setTimeout(fin, 300);
+}
+const qaFoldLabel = el => { const b = el.querySelector("[data-qa-fold]"); if (b) b.textContent = [...el.querySelectorAll("details.qa-t")].every(d => d.dataset.o === "1") ? T.qaFold : T.qaUnfold; };
+// The talk's own element: made once for a decision and then only written to, so its field, its scroll and what was folded stay.
+function qaBoxOf(id) {
+  let el = QA_BOX.get(id);
+  if (el) return el;
+  el = document.createElement("div"); el.className = "qa"; el.dataset.qaBox = id;
+  el.innerHTML = `<div class="qa-thread" tabindex="0" role="group"></div><div class="qa-head"></div><form class="qa-form" data-qa-form="${id}"><div class="qa-sugg"></div><div class="qa-field"><textarea name="t" rows="1" maxlength="4000" autocomplete="off"></textarea><button class="qa-go"></button></div></form>`;
+  el.firstChild.addEventListener("scroll", e => { const m = e.target; el._top = m.scrollTop; el._stick = m.scrollHeight - m.scrollTop - m.clientHeight < 60; }, { passive: true });
+  QA_BOX.set(id, el);
+  return el;
+}
+// Its turns and its field, written again only when something in them changed.
+function qaBox(id) {
+  const el = QA_BOX.get(id); if (!el) return;
+  const t = qaOf(id), li = qaLi(id), sent = !!(li && li.querySelector(".sent:not(.fail)")), m = el.firstChild, form = el.lastChild, turns = t.turns || [];
+  const key = [document.documentElement.lang, turns.length, t.busy ? 1 : 0, t.turns ? 1 : 0, sent ? 1 : 0].join("|");
+  if (el.dataset.key === key) return;
+  const h0 = el.isConnected && el.dataset.key ? el.getBoundingClientRect().height : -1; // -1: its first drawing, which the opening slides
+  el.dataset.key = key;
+  const stick = el._stick !== false;
+  m.setAttribute("aria-label", T.qaThread(id));
+  m.innerHTML = !t.turns ? `<div class="qa-now"><i></i><span>${T.qaLoading}</span></div>` : turns.map((x, i) => { const k = `${id}:${i}`, o = QA_FOLD.has(k) ? QA_FOLD.get(k) : i === turns.length - 1;
+    return `<details class="qa-t" data-qa-turn="${k}"${o ? ' open data-o="1"' : ' data-o="0"'}><summary class="qa-q"><span>${esc(x.q)}</span></summary><div class="qa-a"${x.live ? " data-live" : ""}><div class="qa-ab">${qaAnswer(x)}</div></div></details>`; }).join("");
+  el.children[1].innerHTML = turns.length > 1 ? `<span>${T.qaCount(turns.length)}</span><button type="button" class="qa-fold" data-qa-fold="${id}"></button>` : "";
+  qaFoldLabel(el);
+  form.firstChild.innerHTML = t.turns && !turns.length && !sent ? qaSugg(id).map(x => `<button type="button" data-qa-say="${esc(x)}">${esc(x)}</button>`).join("") : "";
+  const ta = form.querySelector("textarea"), go = form.querySelector(".qa-go");
+  ta.disabled = sent; ta.placeholder = sent ? T.qaFieldSent : T.qaField; ta.setAttribute("aria-label", T.qaFieldOf(id));
+  go.innerHTML = t.busy ? QA_STOP : QA_UP; go.type = t.busy ? "button" : "submit"; go.disabled = sent && !t.busy;
+  if (t.busy) go.dataset.qaStop = id; else delete go.dataset.qaStop;
+  go.setAttribute("aria-label", t.busy ? T.qaStop : T.qaSend);
+  m.scrollTop = stick ? m.scrollHeight : el._top || 0;
+  if (h0 >= 0) qaSettle(el, h0);
+}
+// While an answer is written only its own text is drawn again, at most twenty times a second, and by a timer: a tab that is
+// not on screen draws no frames, and the words must be there when it comes back.
+function qaPaint(id) {
+  const t = QA[id], x = t && t.turns && t.turns.at(-1), el = QA_BOX.get(id), a = el && el.querySelector(".qa-a[data-live] > .qa-ab");
+  if (!x || !a || !el.isConnected) return;
+  const m = el.firstChild, stick = m.scrollHeight - m.scrollTop - m.clientHeight < 60;
+  a.innerHTML = qaAnswer(x);
+  if (stick) m.scrollTop = m.scrollHeight;
+}
+// The button on the stub: made once for a decision, then only written to. Its words stay the same whatever the talk does; a
+// mark at its corner says that an answer is on its way or has come.
+function qaChip(li, id) {
+  const t = qaOf(id), st = qaState(id), open = QA_OPEN.has(id), stub = li.querySelector(".stub");
+  let b = QA_CHIP.get(id), links = stub.querySelector(".links");
+  if (!b) { b = document.createElement("button"); b.type = "button"; b.dataset.qa = id; QA_CHIP.set(id, b); }
+  if (!links) { links = document.createElement("span"); links.className = "links"; stub.appendChild(links); }
+  if (b.parentNode !== links) links.appendChild(b);
+  const label = t.n ? T.qaTalk(t.n) : T.qaAsk, key = [st, open, label].join("|");
+  if (b.dataset.key !== key) { b.dataset.key = key; b.className = "qa-chip" + (st ? " " + st : ""); b.setAttribute("aria-expanded", String(open)); b.setAttribute("aria-label", T.qaAria(id, t.n, open, st)); b.textContent = label; }
+}
+// The one line of a closed talk: how its last answer began.
+function qaPeek(wrap, id) {
+  const t = qaOf(id), st = qaState(id); let e = wrap.querySelector(".qa-peek");
+  if (!t.n) { if (e) e.remove(); return null; }
+  if (!e) { e = document.createElement("button"); e.type = "button"; e.dataset.qa = id; e.setAttribute("aria-expanded", "false"); e.innerHTML = '<b></b><span></span><i aria-hidden="true"></i>'; wrap.append(e); }
+  const gist = st === "wait" ? T.qaWriting : t.gist, key = [st, t.n, gist].join("|");
+  if (e.dataset.key !== key) { e.dataset.key = key; e.className = "qa-peek" + (st ? " " + st : ""); e.setAttribute("aria-label", T.qaAria(id, t.n, false, st)); e.firstChild.textContent = T.qaTalk(t.n); e.children[1].textContent = gist; }
+  return e;
+}
+// One ticket's talk as it should stand, with nothing moving. A redraw uses it for every ticket, and a slide at its end.
+function qaCard(id) {
+  const li = qaLi(id); if (!li) return;
+  const t = qaOf(id), shown = QA_OPEN.has(id) || QA_SHUT.has(id), want = shown || !!t.n;
+  qaChip(li, id);
+  li.classList.toggle("qa-has", want); li.classList.toggle("qa-open", shown);
+  let wrap = li.querySelector(":scope > .qa-w"); const box = QA_BOX.get(id);
+  if (!want) { if (wrap) wrap.remove(); if (box) box.remove(); return; }
+  if (!wrap) { wrap = document.createElement("div"); wrap.className = "qa-w"; li.appendChild(wrap); }
+  if (shown) {
+    const el = qaBoxOf(id), fresh = el.parentNode !== wrap;
+    if (fresh) wrap.prepend(el);
+    qaLoad(id); qaBox(id);
+    if (fresh) { const m = el.firstChild; m.scrollTop = el._stick === false ? el._top || 0 : m.scrollHeight; }
+    const pk = wrap.querySelector(".qa-peek"); if (pk && !pk._anim) pk.remove(); // a row that is crossing over is left to its slide
+  } else { if (box && box.isConnected) box.remove(); qaPeek(wrap, id); }
+}
+// The one press over the list that unfolds every talk, or folds the open ones. There only while a ticket has a talk.
+function qaAllSync() {
+  const ids = [...app.querySelectorAll("ol.todo > li[data-qa]")].map(l => l.dataset.qa), nOpen = ids.filter(id => QA_OPEN.has(id)).length, nTalk = ids.filter(id => (QA[id] || {}).n).length;
+  const list = app.querySelector("ol.todo"), want = list && (nOpen || nTalk);
+  if (!want) { if (qaAll) qaAll.remove(); return; }
+  if (!qaAll) { qaAll = document.createElement("div"); qaAll.className = "qa-all"; qaAll.innerHTML = '<button type="button" class="qa-fold"></button>'; }
+  if (qaAll.nextElementSibling !== list) list.before(qaAll);
+  const b = qaAll.firstChild, label = nOpen ? T.qaAllShut(nOpen) : T.qaAllOpen(nTalk);
+  if (b.textContent !== label) { b.dataset.qaAll = nOpen ? "shut" : "open"; b.textContent = label; }
+}
+// After a redraw: every ticket that can have a talk gets its button, its line or its talk back. A talk whose decision left the list is forgotten.
+function qaDraw() {
+  if (!qaAt()) return;
+  // The tickets that can have a talk: an open decision the page can answer, an approval of a plan or of a change left out.
+  for (const li of app.querySelectorAll("ol.todo > li")) {
+    const f = li.querySelector("form.say[data-ans]"), a = f && ACTS[f.dataset.ans], d = a && a.kind === "decision" && S.decisions.find(x => String(x.id) === String(a.ref));
+    if (d && !firstOnly(d) && okId(d.id) && String(d.id).length <= 40) li.dataset.qa = String(d.id);
+  }
+  qaList();
+  const ids = new Set([...app.querySelectorAll("ol.todo > li[data-qa]")].map(l => l.dataset.qa));
+  const open = new Set(S.decisions.filter(d => d.status === "open").map(d => String(d.id))); // a ticket whose answer is on its way has no talk drawn, and keeps what is known of it
+  for (const id of Object.keys(QA)) if (!open.has(id) && !QA[id].busy) { delete QA[id]; QA_OPEN.delete(id); QA_SHUT.delete(id); QA_BOX.delete(id); QA_CHIP.delete(id); }
+  for (const id of ids) qaCard(id);
+  qaAllSync();
+  // The field they were writing in is in the document again: the caret goes back where it was.
+  if (qaHeld && qaHeld.el.isConnected && document.activeElement !== qaHeld.el) { qaHeld.el.focus({ preventScroll: true }); try { qaHeld.el.setSelectionRange(qaHeld.a, qaHeld.b); } catch {} }
+  qaHeld = null;
+}
+// Before a redraw takes the list away: where the caret is, if it is in a talk.
+function qaHold() { const e = document.activeElement; qaHeld = e && e.matches && e.matches(".qa textarea") ? { el: e, a: e.selectionStart, b: e.selectionEnd } : null; }
+function qaToggle(id, on, quiet) {
+  const li = qaLi(id); if (!li) return;
+  const t = qaOf(id), room = () => innerHeight - 10;
+  let wrap = li.querySelector(":scope > .qa-w");
+  if (on) {
+    if (!wrap) { wrap = document.createElement("div"); wrap.className = "qa-w"; li.appendChild(wrap); if (!lessMotion() && wrap.animate) wrap.animate([{ borderTopWidth: "0px" }, { borderTopWidth: "1px" }], { duration: 110 }); }
+    const el = qaBoxOf(id), pk = wrap.querySelector(".qa-peek"), was = el.parentNode === wrap, from = was ? el.getBoundingClientRect().height : 0; // a talk that was sliding shut turns round where it is
+    qaStill(el);
+    QA_OPEN.add(id); QA_SHUT.delete(id); t.unread = false;
+    if (!was) wrap.prepend(el);
+    delete el.dataset.key; qaLoad(id); qaBox(id);
+    if (!was) { const m = el.firstChild; m.scrollTop = el._stick === false ? el._top || 0 : m.scrollHeight; }
+    qaChip(li, id); li.classList.add("qa-has", "qa-open"); qaAllSync();
+    const H = el.offsetHeight;
+    if (Math.abs(H - from) > 2) qaSlide(el, from, H);
+    if (pk) qaSlide(pk, pk.getBoundingClientRect().height, 0, () => pk.remove());
+    if (quiet) return;
+    const ta = el.querySelector("textarea");
+    if (ta && !ta.disabled) ta.focus({ preventScroll: true });
+    const over = el.getBoundingClientRect().top + H - room();
+    if (over > 0) scrollBy({ top: over, behavior: lessMotion() ? "instant" : "smooth" });
+    // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
+    setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
+  } else {
+    QA_OPEN.delete(id);
+    const el = QA_BOX.get(id), was = !!el && !!wrap && el.parentNode === wrap, inBox = was && el.contains(document.activeElement);
+    // The caret was in the talk that goes away: it moves to the button that brings the talk back.
+    const end = () => { QA_SHUT.delete(id); qaCard(id); qaAllSync(); const b = inBox && !quiet && QA_CHIP.get(id), a = document.activeElement; if (b && b.isConnected && (!a || a === document.body || (el && el.contains(a)))) b.focus({ preventScroll: true }); };
+    qaChip(li, id); qaAllSync();
+    if (!was || lessMotion()) return end();
+    QA_SHUT.add(id);
+    const from = el.getBoundingClientRect().height, had = wrap.querySelector(".qa-peek"), h0 = had ? had.getBoundingClientRect().height : 0, pk = qaPeek(wrap, id);
+    if (pk) { qaStill(pk); qaSlide(pk, h0, pk.offsetHeight); } else if (wrap.animate) wrap.animate([{ borderTopWidth: "1px" }, { borderTopWidth: "0px" }], { duration: 110, fill: "forwards" });
+    qaSlide(el, from, 0, end);
+  }
+}
+async function qaAsk(id, text) {
+  const t = qaOf(id);
+  if (!text || t.busy || !qaAt()) return;
+  t.turns = t.turns || [];
+  const x = { q: text, a: "", live: true, now: "" };
+  t.turns.push(x); t.busy = true; t.unread = false; t.n = t.turns.length;
+  const el = QA_BOX.get(id); if (el) el._stick = true;
+  qaBox(id); qaCard(id); qaAllSync();
+  let kept = true;
+  const on = m => {
+    if (m.t === "d") { x.a += m.s; x.now = ""; }
+    else if (m.t === "tool") { x.now = `${T.qaTool[m.what] || T.qaTool.read} · ${m.arg || ""}`; if (x.a && !x.a.endsWith("\n")) x.a += "\n\n"; }
+    else if (m.t === "done") { x.stopped = !!m.stopped; x.error = !!m.error; kept = m.kept !== false; if (m.brief) t.gist = m.brief.gist || ""; }
+    if (!qaPaintT) qaPaintT = setTimeout(() => { qaPaintT = 0; qaPaint(id); }, 50);
+  };
+  try {
+    const r = await qaPost({ do: "ask", ref: id, text });
+    if (!r.ok || !r.body) { let why = ""; try { why = (await r.json()).why; } catch {} x.why = T.qaWhy[why] || T.qaWhy.off; throw Error(why || "off"); }
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    for (let buf = "";;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      for (let i; (i = buf.indexOf("\n")) >= 0; buf = buf.slice(i + 1)) if (i) { try { on(JSON.parse(buf.slice(0, i))); } catch {} }
+    }
+  } catch { x.error = true; kept = false; }
+  x.live = false; x.now = ""; x.a = x.a.trim(); t.busy = false;
+  // A question that got no answer at all is not part of the talk: it goes back into the field, and the line under it says why.
+  if (!kept && !x.a) { t.turns.pop(); t.n = t.turns.length; const box = QA_BOX.get(id), ta = box && box.querySelector("textarea"); if (ta && !ta.value) { ta.value = text; qaGrow(ta); } if (box) { box._why = x.why || T.qaFailed; } }
+  t.unread = !QA_OPEN.has(id) && !!x.a;
+  const box = QA_BOX.get(id); if (box) delete box.dataset.key;
+  qaBox(id); qaCard(id); qaAllSync();
+  if (box && box._why) { const f = box.querySelector(".qa-form"); let w = f.querySelector(".qa-end"); if (!w) { w = document.createElement("div"); w.className = "qa-end bad"; w.setAttribute("role", "alert"); f.appendChild(w); } w.textContent = box._why; box._why = ""; }
+}
+const qaGrow = ta => { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight + 2) + "px"; };
+document.addEventListener("click", e => {
+  const on = sel => e.target && e.target.closest ? e.target.closest(sel) : null; let b;
+  if ((b = on("summary.qa-q"))) { e.preventDefault(); const d = b.parentNode; qaFoldTurn(d, d.dataset.o !== "1"); return qaFoldLabel(d.closest(".qa")); } // folded here and not by the browser, so that the answer's height moves
+  if ((b = on("[data-qa-fold]"))) { const box = b.closest(".qa"), ds = [...box.querySelectorAll("details.qa-t")], want = !ds.every(d => d.dataset.o === "1"); for (const d of ds) if ((d.dataset.o === "1") !== want) qaFoldTurn(d, want); return qaFoldLabel(box); }
+  if ((b = on("[data-qa-all]"))) { const want = b.dataset.qaAll === "open", ids = [...app.querySelectorAll("ol.todo > li[data-qa]")].map(l => l.dataset.qa).filter(id => want ? (QA[id] || {}).n && !QA_OPEN.has(id) : QA_OPEN.has(id)); for (const id of ids) qaToggle(id, want, true); return; }
+  if ((b = on("[data-qa-stop]"))) { qaPost({ do: "stop", ref: b.dataset.qaStop }).catch(() => {}); return; }
+  if ((b = on("[data-qa-say]"))) { const f = b.closest("form[data-qa-form]"); if (f) qaAsk(f.dataset.qaForm, b.dataset.qaSay); return; }
+  if ((b = on("[data-qa-put]"))) {
+    // Into the ticket's own field, after what is there: from there it is theirs to change and to send.
+    const li = b.closest("li"), ta = li && li.querySelector("form.say textarea"); if (!ta) return;
+    ta.value = [ta.value.trim(), b.dataset.qaPut].filter(Boolean).join("\n"); ta.dispatchEvent(new Event("input", { bubbles: true })); ta.focus({ preventScroll: true });
+    b.textContent = T.qaPutDone; b.classList.add("done"); return;
+  }
+  if ((b = on("[data-qa]"))) qaToggle(b.dataset.qa, !QA_OPEN.has(b.dataset.qa));
+});
+document.addEventListener("submit", e => {
+  const f = e.target && e.target.closest ? e.target.closest("form[data-qa-form]") : null; if (!f) return;
+  e.preventDefault();
+  const ta = f.elements.t, text = ta.value.trim(), id = f.dataset.qaForm;
+  if (!text || qaOf(id).busy) return;
+  const w = f.querySelector(".qa-end"); if (w) w.remove();
+  ta.value = ""; qaGrow(ta); qaAsk(id, text);
+});
+// Enter sends a question, Shift+Enter starts a new line, and Enter that ends a composition (Korean) sends nothing.
+document.addEventListener("keydown", e => {
+  const ta = e.target && e.target.matches && e.target.matches(".qa textarea") ? e.target : null;
+  if (!ta || e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault(); if (!e.repeat) ta.form.requestSubmit();
+});
+for (const type of ["input", "focusin"]) document.addEventListener(type, e => { const ta = e.target && e.target.matches && e.target.matches(".qa textarea") ? e.target : null; if (!ta) return; lastInput = Date.now(); if (type === "input") qaGrow(ta); });
 setInterval(tick, POLL_MS);
 </script>
 <script>
@@ -2846,5 +3372,71 @@ setInterval(tick, POLL_MS);
   b.addEventListener("click", () => scrollTo({ top: 0 }));
 })();
 </script>
+<style>
+/* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
+   under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
+   stub of a decision: yellow stays the colour of what goes to the hub. */
+ol.todo > li[data-qa] .opts > button.opt.unsure { display: none; } /* asking has a place of its own */
+ol.todo .stub .links > button.qa-chip { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; background: none; cursor: pointer; transition: background-color 140ms, color 140ms, border-color 140ms; }
+ol.todo .stub .links > button.qa-chip::after { content: ""; position: absolute; inset: -9px -2px; } /* a larger place to press */
+ol.todo .stub .links > button.qa-chip:hover { background: color-mix(in srgb, currentColor 13%, transparent); border-color: color-mix(in srgb, currentColor 75%, transparent); }
+ol.todo .stub .links > button.qa-chip:is(.talked, .new, .wait) { background: color-mix(in srgb, currentColor 10%, transparent); border-color: currentColor; font-weight: 800; }
+ol.todo .stub .links > button.qa-chip:is(.talked, .new, .wait):hover { background: color-mix(in srgb, currentColor 22%, transparent); }
+/* Open: the stub turned inside out, ink for the ground and the stub's own colour for the words. The words stay as they were. */
+ol.todo .stub .links > button.qa-chip.qa-chip[aria-expanded="true"] { background: var(--on-solid); border-color: var(--on-solid); color: var(--check); font-weight: 700; }
+ol.todo .stub .links > button.qa-chip.qa-chip[aria-expanded="true"]:hover { background: color-mix(in srgb, var(--on-solid) 80%, var(--check)); }
+ol.todo .stub .links > button.qa-chip:focus-visible { outline: 2px solid var(--on-solid); outline-offset: 2px; }
+/* A mark at the corner: it breathes while an answer is on its way, and stands in the page's yellow once one has come. */
+ol.todo .stub .links > button.qa-chip:is(.wait, .new)::before { content: ""; position: absolute; z-index: 1; top: -4px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--on-solid); box-shadow: 0 0 0 2px var(--check); }
+ol.todo .stub .links > button.qa-chip.wait::before { animation: qa-breathe 900ms ease-in-out infinite alternate; }
+ol.todo .stub .links > button.qa-chip.wait[aria-expanded="true"]::before { background: var(--check); box-shadow: 0 0 0 2px var(--on-solid); }
+ol.todo .stub .links > button.qa-chip.new::before { background: var(--clay); box-shadow: 0 0 0 2px var(--on-solid); }
+@keyframes qa-breathe { from { opacity: .2; transform: scale(.75); } to { opacity: 1; transform: none; } } @keyframes qa-blink { 50% { opacity: .3; } }
+/* A ticket with a talk has a second row for it. The stub runs down beside both, and Send ends where the talk begins: what is
+   sent there is the answer, never a line of the talk. */
+ol.todo.todo > li.qa-has > .stub { grid-row: 1 / span 2; } ol.todo.todo > li.qa-has > .request-body { position: relative; }
+ol.todo.todo > li > .qa-w { grid-column: 2; min-width: 0; overflow: hidden; border-top: 1px dashed var(--perf); background: #00000038; }
+.qa-all { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.qa-fold { padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); font: 600 12px/1.5 var(--sans); cursor: pointer; transition: border-color var(--t1), color var(--t1); }
+.qa-fold:is(:hover, :focus-visible) { border-color: var(--text); color: var(--text); } .qa-fold:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+/* Closed: one line of the last answer. A button is as wide as its words by itself, so it is told to take the row. */
+.qa-peek { all: unset; box-sizing: border-box; display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; padding: 5px 16px; font: 400 12px/1.5 var(--sans); color: var(--text-2); cursor: pointer; }
+.qa-peek b { flex: none; font-weight: 700; color: var(--check); } .qa-peek span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.qa-peek i { flex: none; width: 7px; height: 7px; margin: 0 2px 3px; border: solid var(--text-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.qa-peek:is(:hover, :focus-visible) span { color: var(--text); } .qa-peek:focus-visible { box-shadow: inset 0 0 0 2px var(--check); }
+.qa-peek.new b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--clay); }
+/* Open: the questions, each a line that opens with the last one open, then the field. They scroll inside themselves once they are longer than half the window. */
+.qa { display: grid; gap: 8px; padding: 10px 16px 12px; font: 400 13.5px/1.6 var(--sans); color: var(--text); }
+.qa-head { order: -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 400 12px/1.5 var(--sans); color: var(--text-3); } .qa-head:empty { display: none; }
+.qa-thread { display: flex; flex-direction: column; max-height: min(52vh, 520px); overflow-y: auto; overscroll-behavior: contain; } .qa-thread:empty { display: none; }
+.qa-thread:focus-visible { outline: 1px solid var(--line); outline-offset: 4px; }
+.qa-t { border-top: 1px solid var(--line); } .qa-t:first-of-type { border-top: 0; }
+summary.qa-q { display: flex; gap: 8px; padding: 6px 0; font-weight: 600; cursor: pointer; list-style: none; white-space: pre-wrap; overflow-wrap: anywhere; } summary.qa-q::-webkit-details-marker { display: none; }
+summary.qa-q::before { content: ""; flex: none; width: 6px; height: 6px; margin: 7px 3px 0 2px; border: solid var(--text-3); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+summary.qa-q:focus-visible { outline: 2px solid var(--check); outline-offset: -2px; }
+details[data-o="1"] > summary.qa-q::before { transform: rotate(45deg); margin-top: 5px; }
+details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); font-weight: 400; }
+.qa-a { min-width: 0; padding: 0 0 10px 19px; } .qa-txt { white-space: pre-wrap; overflow-wrap: anywhere; } .qa-txt code { font: 400 .92em/1.4 var(--mono); padding: 0 3px; background: #ffffff14; border-radius: 3px; }
+.qa-now { display: flex; gap: 7px; align-items: center; font: 400 12px/1.5 var(--sans); color: var(--text-3); } .qa-now span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.qa-now i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--check); animation: qa-blink 1.1s steps(2, end) infinite; }
+.qa-end { font: 400 12px/1.5 var(--sans); color: var(--text-3); margin-top: 2px; } .qa-end.bad { color: var(--bad); }
+/* A sentence the talk worded for the ticket's own field: one press puts it there, and the developer sends it as their word. */
+.qa-put { display: flex; align-items: center; gap: 8px; margin: 7px 0 0; padding: 6px 8px 6px 10px; border-left: 2px solid var(--check); background: color-mix(in srgb, var(--check) 7%, transparent); font-size: 13px; line-height: 1.45; }
+.qa-put small { flex: none; font-size: 11px; font-weight: 700; color: var(--check); } .qa-put span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.qa-put button { flex: none; font: 700 12px/1.5 var(--sans); padding: 2px 9px; border: 1px solid var(--check); border-radius: var(--r-ctl); background: none; color: var(--check); cursor: pointer; }
+.qa-put button:is(:hover, :focus-visible) { background: var(--check); color: var(--on-solid); } .qa-put button.done { border-style: dashed; }
+/* The field: one line that grows, with its button inside. */
+.qa-form { display: grid; gap: 8px; } .qa-sugg { display: flex; flex-wrap: wrap; gap: 6px; } .qa-sugg:empty { display: none; }
+.qa-sugg button { font: 600 12px/1.3 var(--sans); padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); cursor: pointer; text-align: left; }
+.qa-sugg button:is(:hover, :focus-visible) { border-color: var(--text); color: var(--text); outline: none; }
+.qa-field { position: relative; display: flex; }
+.qa-field textarea { flex: 1; min-width: 0; display: block; height: 36px; max-height: 160px; resize: none; overflow-y: auto; padding: 6px 42px 6px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); color: var(--text); font: 400 14px/1.55 var(--sans); }
+.qa-field textarea::placeholder { color: #8b8d84; } .qa-field textarea:focus { outline: none; border-color: var(--check); box-shadow: 0 0 0 1px var(--check); } .qa-field textarea:disabled { background: none; border-style: dashed; }
+.qa-go { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-ctl); background: var(--check); color: var(--on-solid); cursor: pointer; }
+.qa-go::after { content: ""; position: absolute; inset: -8px; } .qa-go:disabled { background: var(--idle-bg); color: var(--text-3); cursor: default; } .qa-go:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.qa-go svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 9px 12px 10px; } .qa-peek { padding: 5px 12px; } .qa-put { flex-wrap: wrap; } .qa-put span { flex-basis: 100%; order: 2; } .qa-put button { order: 3; margin-left: auto; } }
+@media (prefers-reduced-motion: reduce) { .qa-chip::before, .qa-now i { animation: none !important; } .qa-chip, .qa-fold { transition: none !important; } }
+</style>
 </body>
 </html>

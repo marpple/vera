@@ -411,9 +411,11 @@ write("walkthroughs/A3-w1.js", "HUB_WALK", WALK);
 write("walkthroughs/A3-w1.diff.js", "HUB_DIFF", DIFF);
 // One section per picture: a page this long does not fit one. The first keeps the page's header, with the buttons the sync
 // gives it. The window is taller than the page: Chrome may leave the lowest part of a window undrawn.
+// The page fixes its answers in a bar at the foot of the window, which here would stand 3,200px down: the first picture
+// keeps the bar right under its section.
 WALK_PARTS.forEach((p, k) => {
   const name = `walkthrough-${p}.png`;
-  shot(styled("walkthrough.html", `.sec:not(#s${k + 1})${k ? ", header.ticket, #reviewDock" : ""} { display: none; }`), frame(name), { w: W, h: 3200, scale: 2, query: "?w=A3-w1" });
+  shot(styled("walkthrough.html", `.sec:not(#s${k + 1})${k ? ", header.ticket, #reviewDock" : ""} { display: none; }${k ? "" : " #reviewDock { position: static; }"}`), frame(name), { w: W, h: 3200, scale: 2, query: "?w=A3-w1" });
   part(frame(name), out(name));
 });
 

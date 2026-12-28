@@ -1,6 +1,6 @@
 "use strict";
-// hub-plan, an experiment of the preview: the foot of the HUB card is a list in the order of time, one row for each part, and the
-// count of places stands on the card's stub. Stable's page keeps its boxes, and the count in the foot's heading.
+// hub-plan, a part of Stable and of the preview: the foot of the HUB card is a list in the order of time, one row for each part, and the
+// count of places stands on the card's stub.
 // The dashboard's own script runs here in a stand-in window; the look was checked in a browser.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -62,7 +62,7 @@ test("the foot is one row for each part in the order of time: an id or the entry
   assert.ok(!(await card(CANARY, { lanes: [{ name: "Lane", countsAsPr: true, items: [{ ...item("N1", "active"), title: bad }] }] })).includes("<img"), "a title is text");
 });
 
-test("the experiment's styles stand in a sheet of their own, after the page's, and the rows share three columns", () => {
+test("its styles stand in a sheet of their own, after the page's, and the rows share three columns", () => {
   const sheets = html => [...html.matchAll(/<style>\n([\s\S]*?)<\/style>/g)].map(m => m[1]), all = sheets(CANARY), own = all.filter(s => s.includes(".hb-slots"));
   assert.equal(all[0], sheets(STABLE)[0], "the page's own sheet is Stable's");
   assert.ok(own.length === 1 && own[0] !== all[0]);
@@ -73,11 +73,12 @@ test("the experiment's styles stand in a sheet of their own, after the page's, a
   assert.match(own[0], /\.hb-slots \.load i \{ width: 10px;/);
   // The preview's other sheets reach none of the words this one adds to the card.
   for (const name of ["heard", "said", "ids", "free", "rest", "hb-slots"]) for (const other of all.slice(1).filter(s => s !== own[0])) assert.doesNotMatch(other, new RegExp("\\." + name + "\\b"), name);
-  assert.ok(!STABLE.includes("hb-slots"));
+  assert.deepEqual(sheets(STABLE), all, "Stable's page has the same sheets");
 });
 
-test("Stable's card keeps the count in the heading of its foot", async () => {
+test("Stable's card is the preview's: the count on the stub, and the foot in rows", async () => {
+  for (const lang of ["en", "ko"]) assert.equal(await card(STABLE, { lang }), await card(CANARY, { lang }), lang);
   const html = await card(STABLE);
-  assert.equal(stub(html), "<b>HUB</b>");
-  assert.equal(head(html), `<span>HUB progress</span><span>Slots 1/4${boxes(1, 3)}</span>`);
+  assert.equal(stub(html), `<b>HUB</b><span class="hb-slots"><span class="n"><b>1</b>/4</span>${boxes(1, 3)}<small>Slots</small></span>`);
+  assert.equal(head(html), '<span>HUB progress</span><span class="heard">Slots 1/4</span>');
 });

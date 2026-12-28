@@ -1,9 +1,9 @@
 "use strict";
-// flow-summary, an experiment of the preview: the work flow section of the dashboard has a button in each lane's band that
+// flow-summary, a part of Stable and of the preview: the work flow section of the dashboard has a button in each lane's band that
 // summarizes the lane, and one beside its head line for all lanes. A summarized lane draws a row for each card in place of the
 // cards: the state, the id and the title that lead to the card, the checkpoints as dots and the pull request, and under them
 // one sentence of where the item stands with the card's pills. A merged item has the first line alone. Which lanes are
-// summarized is the page's own: every lane starts in full, and the choice holds through a redraw. Stable's page has none of it.
+// summarized is the page's own: every lane starts in full, and the choice holds through a redraw.
 // The dashboard's own script runs here in a stand-in window, over a state.js of the test and no sync. How it looks is for a browser to show.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -123,11 +123,14 @@ test("the words of a hold stand once on the page: not in a row whose to-do says 
   assert.equal(times(), before, "as many as with the card");
 });
 
-test("Stable's dashboard has no summary", async () => {
-  const d = await draw(state(TWO), { hub: STABLE });
-  assert.doesNotMatch(d.app.innerHTML, /sm-b|data-sum|class="rows"|class="sr /);
-  assert.doesNotMatch(page(STABLE), /sumAll|\.sm-b/);
-  assert.equal(d.lanes().length, 2, "its lanes are drawn as before");
+test("Stable's dashboard has the same summary", async () => {
+  const d = await draw(state(TWO), { hub: STABLE }), p = await draw(state(TWO));
+  assert.equal(d.flow(), p.flow(), "every lane in full at first");
+  d.press(0); p.press(0);
+  assert.equal(d.lanes()[0].sum, true);
+  assert.equal(d.flow(), p.flow(), "and a summarized lane drawn as the preview draws it");
+  // The packager adds the preview's strip under the body tag, and moves the place of the update notice into it.
+  assert.equal(page(PREVIEW).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), page(STABLE).replace(/\n<style>#vs\{.*\n<div id="vs">.*/, ""), "the two pages differ by the channel's strip alone");
 });
 
 test("the summary's styles stand in a sheet of their own, and a row that waits or is stuck is drawn like the others", () => {

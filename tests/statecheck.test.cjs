@@ -170,9 +170,9 @@ test("a state.js that does not run, sets nothing, or never returns is refused wi
   const none = fs.mkdtempSync(path.join(os.tmpdir(), "statecheck-"));
   dirs.push(none);
   assert.deepStrictEqual(check(none), [2, "refused: 1 problem in state.js", "problem: state.js: it cannot be read (ENOENT)"]);
-  const usage = "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]]", bare = node(SCRIPT);
+  const usage = "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]] [--moved <id>[,<id>...]]", bare = node(SCRIPT);
   assert.deepStrictEqual([bare.status, bare.stdout], [2, `${usage}\n`]);
-  for (const args of [["--gone"], ["--gone", "--resume"], ["--again"], ["other"]]) assert.deepStrictEqual(check(none, args), [2, usage], args.join(" "));
+  for (const args of [["--gone"], ["--gone", "--resume"], ["--moved"], ["--again"], ["other"]]) assert.deepStrictEqual(check(none, args), [2, usage], args.join(" "));
 });
 
 test("it writes nothing in the hub folder but its copies, and writes them through a temp file", () => {
@@ -287,17 +287,19 @@ test("an item past todo that left both files is refused until --gone names it, a
 
 test("a saved copy of another run, such as the template's sample, refuses no item of the real plan", () => {
   // On Orca the run is runId: the sample's is not the plan's. A saved copy that does not run compares nothing either.
+  // The limit is not an item: it is held against the newest copy whatever its run (tests/canary-stage-review.test.cjs), and a start keeps the template's.
+  const begun = () => ({ ...plan(), planLimit: 15 });
   let dir = hub(TEMPLATE);
   assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
-  put(dir, state(plan()));
+  put(dir, state(begun()));
   assert.deepStrictEqual(check(dir), [0, PLAN]);
   fs.writeFileSync(path.join(dir, "state.good.js"), "window.HUB_STATE = {");
-  const S = plan();
+  const S = begun();
   S.lanes[0].items.splice(1, 1);
   put(dir, state(S));
   assert.deepStrictEqual(check(dir), [0, "ok: 3 items in 1 lane, 1 worker row, 0 decisions"]);
   // On the Claude app the run is hubSession, and runId keeps the sample's.
-  const app = { ...plan(), runId: "run_xxxxxxxx", runtime: "claude-app", hubSession: "local_1" };
+  const app = { ...begun(), runId: "run_xxxxxxxx", runtime: "claude-app", hubSession: "local_1" };
   dir = hub(TEMPLATE);
   assert.deepStrictEqual(check(dir), [0, ...SAMPLE]);
   put(dir, state(app));
@@ -606,8 +608,8 @@ test("the Resume step passes --resume on every run until one prints ok:, and say
   assert.ok(bullet.includes("Pass `--resume` on every run until one prints `ok:`, and on no other: it ends the copies' generation and prints every warning again."), bullet);
   // Its own bullet, so the first one stays under the long-line limit (tests/size-budget.test.cjs).
   for (const l of bullets.slice(0, at + 1)) assert.ok([...l].length <= 1500, `${[...l].length} characters: ${l.slice(0, 60)}`);
-  // No other step passes it: only the Resume step ends the generation.
-  assert.deepStrictEqual(said(/statecheck\.cjs[^\n`]*--resume/g).filter(l => !l.startsWith("skills/hub/scripts/")).length, 1);
+  // No other step passes it: only the Resume step ends the generation. staging.md names that run for what it says of a review that was cut off, and gives no command.
+  assert.deepStrictEqual(said(/statecheck\.cjs[^\n`]*--resume/g).filter(l => !l.startsWith("skills/hub/scripts/")).sort(), ["skills/hub/SKILL.md: statecheck.cjs <hub> --resume", "skills/hub/references/staging.md: statecheck.cjs --resume"]);
 });
 
 test("the hub fixes and runs again on refused:, goes on after warn:, and copies back a saved copy when state.js is gone or its fix does not hold", () => {

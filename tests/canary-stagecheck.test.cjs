@@ -1,10 +1,10 @@
 "use strict";
-// The preview's stagecheck.cjs, of the Canary experiment stage-review: the check of a project file's stage table. A move, a
+// stagecheck.cjs, of stage-review, a part of Stable and of the preview: the check of a project file's stage table. A move, a
 // new stage and a close each rewrite a few lines of that table by hand, and a line that is left behind is seen only when a
 // later stage starts from it. The case behind it: C11 moved from stage 2 to a new stage 6, and the Needs of stage 3 still
 // said "stage 2, C11".
 // Each test writes the smallest project file that shows one line of the script, in a folder of its own, with the hub
-// folders whose state it reads. The last tests read the preview's staging.md: each place where a hub changes or reads the
+// folders whose state it reads. The last tests read staging.md in the preview's copy: each place where a hub changes or reads the
 // table names the script.
 const test = require("node:test");
 const assert = require("node:assert");
@@ -441,17 +441,15 @@ test("stageplan.cjs reads the table for it: the columns by their cells, and the 
   assert.ok(plan.saysDropped(notes.get(3)) && !plan.saysDropped(notes.get(2)) && !plan.saysDropped(notes.get(1)));
 });
 
-test("the script is the preview's alone, and writes and runs nothing", () => {
-  assert.ok(!fs.existsSync(path.join(STABLE, "scripts", "stagecheck.cjs")), "Stable has no stagecheck.cjs");
-  assert.ok(!fs.existsSync(path.join(STABLE, "scripts", "stageplan.cjs")), "nor the module it reads the table with");
+test("the script is one text for both channels, and writes and runs nothing", () => {
   const src = fs.readFileSync(SCRIPT, "utf8");
+  for (const f of ["stagecheck.cjs", "stageplan.cjs"]) assert.strictEqual(fs.readFileSync(path.join(STABLE, "scripts", f), "utf8"), fs.readFileSync(path.join(HUB, "scripts", f), "utf8"), f);
   assert.doesNotMatch(src, /writeFile|appendFile|mkdir|rmSync|unlink|rename|child_process|node:vm|\brun\(/);
   assert.match(src, /^const \{ topFields, skip \} = require\("\.\/statefile\.cjs"\);$/m);
   assert.match(src, /^const plan = require\("\.\/stageplan\.cjs"\);$/m);
-  assert.match(fs.readFileSync(path.join(ROOT, "tools", "canary", "stage-review.patch"), "utf8"), /^\+\+\+ b\/skills\/hub\/scripts\/stagecheck\.cjs$/m);
 });
 
-// The text of the preview's staging.md under one `## ` heading, and under one `### ` heading of "Stage review".
+// The text of staging.md, in the preview's copy, under one `## ` heading, and under one `### ` heading of "Stage review".
 const staging = fs.readFileSync(path.join(HUB, "references", "staging.md"), "utf8");
 const section = title => staging.split(`\n## ${title}\n`)[1].split("\n## ")[0];
 const part = title => section("Stage review").split(`\n### ${title}\n`)[1].split("\n### ")[0];

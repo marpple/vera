@@ -33,7 +33,7 @@ test("a stage starts in a new session the developer opens, at every autonomy lev
   assert.match(s, /Ask the developer[^\n]*confirm[^\n]*deploy wait/);
 });
 test("staging.md has the sections SKILL.md and cleanup.md send the hub to", () => {
-  for (const h of ["When to stage", "Cutting the stages", "The project file", "Starting a stage", "While a stage runs", "A plan that grew", "Closing a stage"])
+  for (const h of ["When to stage", "Cutting the stages", "The project file", "Starting a stage", "While a stage runs", "Stage review", "Closing a stage"])
     assert.match(read("references/staging.md"), new RegExp(`^## ${h}$`, "m"));
 });
 test("the rules for the first stage, one stage at a time, deploy waits, growth, and dropping", () => {
@@ -43,13 +43,14 @@ test("the rules for the first stage, one stage at a time, deploy waits, growth, 
   assert.match(s, /Stage 1 starts in the session that cut the project/);
   assert.match(s, /and no other stage of the project is running \(unless the developer asks to run both\)/);
   assert.match(s, /stays `todo` with an `ext` naming the wait/);
-  assert.match(s, /items in lanes with `countsAsPr: true` are not merged yet/);
-  assert.match(s, /bring this stage back to 12/);
+  // Growth is "Stage review" (tests/canary-stage-review.test.cjs holds its order, its record and its scripts): what a hub counts, and that a cut leaves it inside its limit.
+  assert.match(s, /\*\*Planned\*\* is those and the `todo` items in the lanes with `countsAsPr: true`\. Both are held against `planLimit` in `state\.js`, which is 15 until a record moves it/);
+  assert.match(s, /and leaves this hub at or under its limit/);
   assert.match(s, /with itself as stage 1 under its own folder name/);
   assert.match(s, /`project`, `stage: 1`, and `stages` to `state\.js`/);
   assert.match(s, /write "Dropped: <reason>" under its subheading/);
   assert.match(s, /set `Status: dropped`/);
-  assert.match(s, /When the developer confirms a move[^\n]*and this hub was not part of a project, first run `findhub\.cjs` as "When to stage" does and choose a `<feature-slug>` that no `\.project\.md` file it prints uses \(never overwrite one\)/);
+  assert.match(s, /When the developer confirms a new stage and this hub was not part of a project, write the record first[^\n]*Then run `findhub\.cjs` as "When to stage" does and choose a `<feature-slug>` that no `\.project\.md` file it prints uses \(never overwrite one\)/);
   assert.match(s, /is dropped, whatever its folder shows/);
 });
 
@@ -123,8 +124,7 @@ test("SKILL.md sends work over 12 PRs to staging.md, and a stage hub is not stag
   const sec = read("SKILL.md").split("## Is a hub worth it here?")[1].split("\n## ")[0];
   assert.match(sec, /\*\*Stage it\*\* when your estimate is over 12 PRs: read \[references\/staging\.md\]\(references\/staging\.md\)/);
   assert.match(sec, /A hub whose `spec\.md` starts with a `Project:` line is a stage already: this bullet does not apply to it/);
-  assert.match(sec, /more than 15 PR items that are not merged/);
-  assert.match(sec, /"While a stage runs", when/);
+  assert.match(sec, /A stage hub reads staging\.md, "While a stage runs", when a decision is made that a later stage depends on, yours included\. Any hub reads its "Stage review" before its plan changes\./);
   // the two bullets that were there stay (their opening words)
   assert.match(sec, /\*\*Use a hub\*\* when the work is two or more PRs by \[references\/splitting\.md\]/);
   assert.match(sec, /\*\*Say so and ask\*\* when it is one PR within the size target/);
@@ -150,8 +150,9 @@ test("the hub folder table names the project file", () => {
 test("a stage's hand-off is written before closed: true, and a hub the developer left whole is not staged again", () => {
   const s = read("references/staging.md");
   assert.match(s, /Before you set `closed: true` \(\[cleanup\.md\]\(cleanup\.md\), "Closing the hub", step 3\), update the project file's "Carried forward"/);
-  assert.match(s, /Skip this section when an answered decision in `state\.js` says the developer keeps this work in one hub or declined a move, unless the count is now above the number that decision names/);
-  assert.match(s, /A hub that was not part of a project asks at every autonomy level, `high` included/);
+  // The developer's "one hub is enough" is where that hub's limit starts: a review is owed only above the estimate they agreed to.
+  assert.match(s, /`base` writes down where a limit starts\. There are two: the developer's "one hub is enough" for an estimate over 15, with no `by` and the estimate as `limit`/);
+  assert.match(s, /A hub that is not part of a project asks at every level, `high` included, because its developer never agreed to staging/);
   assert.match(s, /Before you estimate, run `node <this skill's folder>\/scripts\/findhub\.cjs <root>\/_hub\/` and read every line that names a `\.project\.md` file, whatever its first word:/);
   assert.match(s, /Every stage of a project runs in the runtime and on the computer that hold this file/);
 });
