@@ -156,7 +156,7 @@ test("each scope Claude Code records is an install: one behind and one from anot
   claudeHome(m.claude, {
     "vera@mco": [{ scope: "user", version: NEXT, installPath: path.join(m.base, "cache", NEXT) }, { scope: "project", projectPath: app, version: OWN, installPath: path.join(m.base, "cache", OWN) },
       { scope: "local", projectPath: app, version: "unknown" }, { scope: "project", projectPath: gone, version: PREV }],
-    "vera@vera": [{ scope: "user", version: "0.6.1" }], "vera-other@mco": [{ scope: "user", version: "0.0.1" }], "hud@x": [{ scope: "user", version: "0.0.1" }],
+    "vera@vera": [{ scope: "user", version: "0.6.1" }], "vera-other@mco": [{ scope: "user", version: "0.0.1" }], "hud@x": [{ scope: "user", version: "0.0.1" }], "vera@old": { version: "0.1.0" },
   });
   claudeHome(other, { "vera@mco": [{ scope: "local", projectPath: app, version: PREV }] });
   const r = await doctor(m, ["--claude-home", other, "--claude-home", other + path.sep, "--claude-home", m.claude], { latest: NEXT });
@@ -170,6 +170,7 @@ test("each scope Claude Code records is an install: one behind and one from anot
   assert.deepStrictEqual(of(r, "warn"), [COPY_BEHIND], "this copy is no copy of a client's cache, so the client's update did not reach it");
   assert.deepStrictEqual(of(r, "note"), [
     `note: Claude Code (${m.claude}), project scope of ${gone}: the folder of that project is gone, so this record of vera@mco is stale and was not compared`,
+    `note: Claude Code (${m.claude}): its record of vera@old is not a list of installs, so it was not checked`,
     `note: Claude Code (${m.claude}), local scope of ${app}: the version of vera@mco there (unknown) is not a version, so it was not compared`]);
 });
 
@@ -250,7 +251,7 @@ test("each Codex home is read from its config.toml and its plugin cache", async 
   codexHome(second, ["vera@vera"]);
   codexHome(third, ["vera@mco"]);
   codexHome(fourth, ["vera@mco"], [NEXT]);
-  codexHome(fifth, ["'vera@old'"]);
+  codexHome(fifth, ["'vera@old;touch x'"]);
   const args = [second, third, fourth, fifth, m.codex].flatMap(h => ["--codex-home", h]);
   const r = await doctor(m, args, { latest: NEXT });
   assert.strictEqual(r.status, 1);
@@ -258,7 +259,7 @@ test("each Codex home is read from its config.toml and its plugin cache", async 
   assert.deepStrictEqual(of(r, "problem"), [
     `problem: Codex (${m.codex}): vera@mco is ${OWN}, and ${NEXT} is out: \`CODEX_HOME=${q(m.codex)} codex plugin marketplace upgrade mco && CODEX_HOME=${q(m.codex)} codex plugin add vera@mco\``,
     `problem: Codex (${second}): vera@vera comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${q(second)} codex plugin remove vera@vera\`) and install vera@mco (README.md, "Install")`,
-    `problem: Codex (${fifth}): vera@old comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${q(fifth)} codex plugin remove vera@old\`) and install vera@mco (README.md, "Install")`,
+    `problem: Codex (${fifth}): vera@old;touch x comes from another marketplace than mco, which no release reaches: remove it there (\`CODEX_HOME=${q(fifth)} codex plugin remove 'vera@old;touch x'\`) and install vera@mco (README.md, "Install")`,
   ]);
   assert.deepStrictEqual(of(r, "note"), [`note: Codex (${third}): its plugin cache holds no version of vera@mco, so its version was not compared`]);
   const inHome = { ...m, codex: path.join(m.home, ".codex") };

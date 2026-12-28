@@ -55,7 +55,7 @@ const opt = { days: 7, mb: 200, claude: [], codex: [] }, roots = [];
 }
 
 // A path on one line: a control character in a name is written as its escape.
-const show = p => String(p).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+const show = p => String(p).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 const quote = p => /^[\w@%+=:,.\/-]+$/.test(p) ? p : "'" + p.replaceAll("'", "'\\''") + "'";
 const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const real = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
@@ -95,14 +95,15 @@ function claude(home, given) {
   caches.push(real(path.join(home, "plugins", "cache")));
   for (const [id, entries] of Object.entries(plugins)) {
     if (!id.startsWith(PLUGIN + "@")) continue;
+    if (!Array.isArray(entries)) { say("note", where, `its record of ${id} is not a list of installs, so it was not checked`); continue; }
     for (const p of rows(entries)) {
       const scope = typeof p.scope === "string" ? p.scope : "user", project = typeof p.projectPath === "string" && p.projectPath;
       const at = `${where}, ${scope} scope${project ? ` of ${project}` : ""}`, here = project ? `, run in ${project}` : "";
       // A record of a project that is gone: no command can run there, and no session loads it.
       if (project && gonePath(project)) { say("note", at, `the folder of that project is gone, so this record of ${id} is stale and was not compared`); continue; }
       if (typeof p.installPath === "string") covered.add(real(p.installPath));
-      found.push({ where: at, id, version: p.version, remove: `uninstall it there (\`${set}claude plugin uninstall ${id} --scope ${scope}\`${here})`,
-        update: `\`${set}claude plugin marketplace update ${MARKET} && ${set}claude plugin update ${ID} --scope ${scope}\`${here}` });
+      found.push({ where: at, id, version: p.version, remove: `uninstall it there (\`${set}claude plugin uninstall ${quote(id)} --scope ${quote(scope)}\`${here})`,
+        update: `\`${set}claude plugin marketplace update ${MARKET} && ${set}claude plugin update ${ID} --scope ${quote(scope)}\`${here}` });
     }
   }
 }
@@ -117,11 +118,11 @@ function codex(home, given) {
     const id = double || single;
     if (!id.startsWith(PLUGIN + "@")) continue;
     const cache = path.join(home, "plugins", "cache", MARKET, PLUGIN);
-    let versions = [];
-    if (id === ID) try { versions = fs.readdirSync(cache).filter(parse).sort((a, b) => newer(parse(a), parse(b)) ? -1 : 1); } catch {}
-    if (id === ID && !versions.length) { installs++; say("note", where, `its plugin cache holds no version of ${ID}, so its version was not compared`); continue; }
+    let versions = [], why = "holds no version";
+    if (id === ID) try { versions = fs.readdirSync(cache).filter(parse).sort((a, b) => newer(parse(a), parse(b)) ? -1 : 1); } catch (e) { if (e.code !== "ENOENT") why = `cannot be read (${e.code || e.message}) for a version`; }
+    if (id === ID && !versions.length) { installs++; say("note", where, `its plugin cache ${why} of ${ID}, so its version was not compared`); continue; }
     if (versions.length) covered.add(real(path.join(cache, versions[0])));
-    found.push({ where, id, version: versions[0], remove: `remove it there (\`${set}codex plugin remove ${id}\`)`, update: `\`${set}codex plugin marketplace upgrade ${MARKET} && ${set}codex plugin add ${ID}\`` });
+    found.push({ where, id, version: versions[0], remove: `remove it there (\`${set}codex plugin remove ${quote(id)}\`)`, update: `\`${set}codex plugin marketplace upgrade ${MARKET} && ${set}codex plugin add ${ID}\`` });
   }
 }
 
