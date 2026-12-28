@@ -11,7 +11,7 @@ const fs = require("node:fs"), os = require("node:os"), path = require("node:pat
 const { spawn } = require("node:child_process"), { until, atEnd } = require("./helpers.cjs");
 
 const HUB = path.join(__dirname, "..", "canary", "skills", "hub"), PAGE = path.join(HUB, "templates", "dashboard.html");
-// Stable's page, for the cases that spell out the foot, which the preview's hub-plan draws in another way (tests/canary-hub-plan.test.cjs has the preview's).
+// Stable's page, for the cases that spell out the count and the foot: hub-plan draws both, and tests/canary-hub-plan.test.cjs holds its own cases on the preview's page.
 const STABLE = { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") };
 const NOW = Date.parse("2026-12-24T09:00:00Z"), ago = min => new Date(NOW - min * 60000).toISOString(), TOKEN = "a".repeat(32);
 const lag = { hub: { count: 2, oldestAt: ago(6), items: { N4: { count: 2 } } } }, count = (html, piece) => html.split(piece).length - 1; // lag: two messages of N4 wait for the hub
@@ -129,23 +129,27 @@ test("a hub that does not answer is the first to-do: for how long and why, what 
 test("the mark and the count have a place for each worker the cap allows, filled for each occupied slot", async () => {
   const seen = async o => {
     const card = cardOf(await draw(o, session("working"), STABLE)), n = piece => count(card, piece);
-    return [n('<circle class="nd'), n('<circle class="nd on"'), n('<circle class="ans"'), n('<i class="on"></i>'), n("<i></i>"), (card.match(/<span>(Slots [^<]*)/) || [])[1]];
+    return [n('<circle class="nd'), n('<circle class="nd on"'), n('<circle class="ans"'), n('<i class="on"></i>'), n("<i></i>"), (card.match(/<span class="heard">(Slots [^<]*)<\/span>/) || [])[1]];
   };
   assert.deepEqual(await seen({}), [5, 3, 3, 3, 2, "Slots 3/5"], "not the five rows below: one is a review, one rests");
   assert.deepEqual(await seen({ workerCap: 2 }), [2, 2, 2, 2, 0, "Slots 3/2"], "more at work than the cap");
   assert.deepEqual(await seen({ workerCap: undefined }), [3, 3, 3, 0, 0, undefined], "no cap: a place for each one at work");
-  assert.match(cardOf(await draw({ lang: "ko" }, session("working"), STABLE)), /<span>슬롯 3\/5<span class="load" aria-hidden="true">(<i class="on"><\/i>){3}(<i><\/i>){2}<\/span><\/span>/);
+  // The count stands on the stub, with a box for each place, and the foot's heading says it to who hears the page.
+  const ko = cardOf(await draw({ lang: "ko" }, session("working"), STABLE));
+  assert.match(ko, /<span class="hb-slots"><span class="n"><b>3<\/b>\/5<\/span><span class="load" aria-hidden="true">(<i class="on"><\/i>){3}(<i><\/i>){2}<\/span><small>슬롯<\/small><\/span>/);
+  assert.match(ko, /<span class="heard">슬롯 3\/5<\/span>/);
   const none = cardOf(await draw({ workerCap: undefined, workers: [] }, { ...session("waiting"), discovered: {} }));
   assert.deepEqual([count(none, '<circle class="nd'), count(none, " on"), count(none, '<circle class="ans"')], [1, 0, 0], "nobody at work and no cap: one empty place");
 });
 
 test("the foot holds what happened just now, its time apart, and which items occupy slots", async () => {
   const plan = async o => cardOf(await draw(o, session("working"), STABLE)).match(/<dl class="plan">(.*)<\/dl>/)[1];
-  assert.equal(await plan({}), '<div class="past"><dt>Just now</dt><dd><time>08:43</time>N2 opened its pull request</dd></div><div class="cur"><dt>In use</dt><dd><b>N1</b> <b>N2</b> <b>N5</b></dd></div>');
-  assert.equal(await plan({ lang: "ko", log: ["Started"] }), '<div class="past"><dt>방금</dt><dd>Started</dd></div><div class="cur"><dt>점유 중</dt><dd><b>N1</b> <b>N2</b> <b>N5</b></dd></div>');
+  const used = ["N1", "N2", "N5"].map(id => `<div><span class="ids"><b>${id}</b></span><small>Title ${id}</small></div>`).join("");
+  assert.equal(await plan({}), `<div class="past"><dt>Just now</dt><dd><time>08:43</time><span class="said">N2 opened its pull request</span></dd></div><div class="cur"><dt>In use</dt><dd>${used}</dd></div>`);
+  assert.equal(await plan({ lang: "ko", log: ["Started"] }), `<div class="past"><dt>방금</dt><dd><span class="said">Started</span></dd></div><div class="cur"><dt>점유 중</dt><dd>${used}</dd></div>`);
   const idle = { ...session("waiting"), discovered: {} };
   for (const [lang, now, none] of [["en", "In use", "None"], ["ko", "점유 중", "없음"]])
-    assert.match(cardOf(await draw({ lang, log: [], workers: [], lanes: [] }, idle, STABLE)), new RegExp(`<dl class="plan"><div class="cur"><dt>${now}</dt><dd>${none}</dd></div></dl>`));
+    assert.match(cardOf(await draw({ lang, log: [], workers: [], lanes: [] }, idle, STABLE)), new RegExp(`<dl class="plan"><div class="cur"><dt>${now}</dt><dd><span class="free">${none}</span></dd></div></dl>`));
 });
 
 test("on a narrow card the foot's parts are rows of a label and its content with a thin rule over each, and side by side where there is room; what the hub runs takes two lines at most", () => {
@@ -199,7 +203,7 @@ test("next has a line for each sentence, up to three and then ids alone, and say
   assert.deepEqual(await waits(each(["N1", "A"], ["N2", "B"], ["N3", "C"], ["N4", "D"], ["N5", "E"], ["N6", "D"], ["N7", "A"])), { next: [["N1 N7", "A"], ["N2", "B"], ["N3", "C"], ["N4 N5 N6"]] }, "in the order of state.js");
   for (const [lang, next, later, none] of [["en", "Next", "Later", "No reason written yet"], ["ko", "다음", "그 뒤", "아직 이유가 적히지 않았습니다"]]) {
     const html = cardOf(await draw({ lang, workers: [], lanes: [lane(todo("N1", "A"), todo("N2", "B")), lane(todo("N3")), lane(todo("N4", " "))] }, { ...session("working"), discovered: {} }, STABLE));
-    assert.ok(html.endsWith(`<div class="soon"><dt>${next}</dt><dd><div><b>N1</b> <small>A</small></div><div><b>N3</b> <b>N4</b> <small class="gap">${none}</small></div></dd></div><div class="later"><dt>${later}</dt><dd><b>N2</b></dd></div></dl></div></div>`), html);
+    assert.ok(html.endsWith(`<div class="soon"><dt>${next}</dt><dd><div><span class="ids"><b>N1</b></span><small>A</small></div><div><span class="ids"><b>N3</b> <b>N4</b></span><small class="gap">${none}</small></div></dd></div><div class="later"><dt>${later}</dt><dd><div class="rest"><b>N2</b></div></dd></div></dl></div></div>`), html);
   }
   // A line wraps, and no rule for another part of the page reaches these classes: the header has a .next of its own.
   assert.match(PAGE_CSS, /\n\.plan \{ display: flex; flex-wrap: wrap;[^\n]*\.plan > div \{[^}]*min-width: 0;/);
@@ -236,15 +240,13 @@ test("with no session to trust the card shows what state.js holds, with no durat
   }
 });
 
-// The page without the summary buttons of the preview's flow-summary experiment, which Stable's page has not: with no lane summarized they are all that it adds.
+// The page without the summary buttons of flow-summary: with no lane summarized they are all that it adds to a lane's band.
 const noSummary = html => html.replace(/<button type="button" class="sm-b[^"]*" data-sum[^>]*>.*?<\/button>/g, "");
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
   const before = await draw({}, lag);
-  // But for the preview's doc-page experiment: there a link to a Markdown file of the hub folder opens doc.html, which draws it.
-  // And for its flow-summary experiment: there the work flow has a button that summarizes all lanes, and each lane's band one for its own.
-  assert.equal(noSummary(before).replaceAll("doc.html?f=", ""), await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
+  assert.equal(before, await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>.*?<\/span><\/p><div class="wn-row /);
   assert.equal(listOf(before)[1], "Workers 5<span>0 working · 2 waiting · 3 unknown</span>");
   assert.match(before, banner);

@@ -7,6 +7,11 @@
 //   node <this skill's folder>/scripts/startcheck.cjs <hub folder>
 //   Exit 0: "places: <free> of <workerCap> free; taken by <ids or nobody>; next: <ids or none>". The count and the items that
 //   come next are `capacity` of this skill's templates/sync.cjs, the one the sync wakes the hub by; a closed hub has none free.
+//   After the items that come next it says "; plan: ..." when the plan needs a look (references/staging.md, "Stage review"): more
+//   PR items are planned through this hub than its planLimit, a move to another stage is half done, a STAGE-REVIEW decision
+//   marks a review (it then says whether the record that mark names is not written yet, waits for the developer, or is
+//   answered and not finished), or a hub from an older version has more than 15 planned and no planLimit. It counts as
+//   scripts/stageplan.cjs does, from state.js and archive.js.
 //   It ends with "; <id> sent worker_done and state.js still counts its worker: ..." when the count is one to take again.
 // Both count what state.js does not hold yet, so that the place of a start under way is taken:
 //   - the `ok:` this gave another item in the last STARTCHECK_HOLD_MS (60000 by default), while state.js still says `todo`
@@ -20,6 +25,10 @@
 // Exit 1: one "held: <reason>" per reason. The item stays in todo: it has started before, the Run holds a worker for it, it is on hold, no place under the ceiling is free, it has two or more
 //   unmerged dependencies, its dependency has no PR, no passed review or a review or walkthrough to come, the PR is not open,
 //   or its head holds lines no review passed.
+//   Two reasons are the plan's (references/staging.md, "Stage review"): "<id> is leaving for stage <to> (CUT-<k>)", for an item
+//   that a CUT-<k> decision names in `moved` while it is open or once it is answered as a move or a new stage, and "<id> would be PR <n> through this hub, over its limit of <m>", for the start
+//   that would take one PR more through the hub than its planLimit. An item with a worker row is counted already and passes,
+//   and a state.js with no planLimit and no CUT-<k>, from an older version, is never held.
 // Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, or did not within STARTCHECK_TIMEOUT_MS
 //   (120000 by default). It says nothing about the item, so the item stays in todo as well.
 // It takes no flag: nothing passes over a `held:`, in a repo with CI or without, in a new session or a resumed one.
@@ -34,6 +43,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { run } = require("./statefile.cjs");
 const { capacity } = require("../templates/sync.cjs");
+const plan = require("./stageplan.cjs");
 
 const DIFFHASH = path.join(__dirname, "..", "templates", "diffhash.cjs");
 const TIMEOUT_MS = Number(process.env.STARTCHECK_TIMEOUT_MS) || 120000;
@@ -71,7 +81,7 @@ function read() {
   try { given = JSON.parse(fs.readFileSync(STARTS, "utf8")).ok; } catch {}
   const oks = Object.entries(given && typeof given === "object" ? given : {}).filter(([k, at]) => status.get(k) === "todo" && !found[k] && Number.isFinite(at) && at <= now && now - at < HOLD_MS);
   const { free, next } = capacity(state, found);
-  return { state, lanes, items, rows, live, seen, found, oks, now, free, next, cap: Number(state.workerCap) || 0 };
+  return { state, lanes, items, rows, live, seen, found, oks, now, free, next, cap: Number(state.workerCap) || 0, archive: plan.archive(hub) };
 }
 // The places left for `id`: the free ones, less the `ok:` lines of other items.
 const room = (r, id) => { const others = r.oks.filter(([k]) => k !== id); return { others, left: r.free - others.length }; };
@@ -82,6 +92,28 @@ const full = (r, id) => {
   const [k, at] = others[others.length - 1];
   return `no place under the ceiling is free (workerCap ${r.cap}): ${k} holds the last one by its ok of ${secs(r.now - at)} s ago, which stands for ${secs(at + HOLD_MS - r.now)} s more. ${id} starts when a worker ends or that ok runs out`;
 };
+// The plan's limit (references/staging.md, "Stage review"). An item a record moves to another stage never starts here. Any other
+// start takes one PR more through the hub, unless the item is counted already: the starts under way count as well.
+const READ = 'references/staging.md, "Stage review"';
+const leaves = (r, id) => { const c = plan.leaving(r.state, r.archive).get(id); return c ? `${id} is leaving for ${plan.whole(c.to) ? `stage ${c.to}` : "another stage"} (${c.id}): ${READ}` : ""; };
+const over = (r, id) => {
+  const { limit } = plan.limit(r.state, r.archive, hub);
+  if (limit === null) return "";
+  const { passed } = plan.counts(r.state, r.archive, [...Object.keys(r.found), ...r.oks.map(([k]) => k).filter(k => k !== id)]);
+  return passed.has(id) || passed.size < limit ? "" : `${id} would be PR ${passed.size + 1} through this hub, over its limit of ${limit}: ${READ}`;
+};
+// What the count of the places says of the plan, by state.js and archive.js alone: "" when it needs no look.
+function owed(r) {
+  if (r.state.closed === true) return "";
+  const v = plan.review(r.state, r.archive, hub), said = n => `${n} PR items are planned through this hub`;
+  if (v.half.length) { const [c, ids] = v.half[0]; return `; plan: ${ids.join(", ")} ${ids.length > 1 ? "are" : "is"} leaving for ${plan.whole(c.to) ? `stage ${c.to}` : "another stage"} by ${c.id} and still in state.js: go on from step 2 of the move (${READ})`; }
+  if (v.limit === null && v.planned > plan.LIMIT) return `; plan: ${said(v.planned)}, and state.js has no planLimit: write ${v.fresh ? `planLimit: ${plan.LIMIT}` : `planLimit: ${v.planned} and a CUT-${v.next} decision with verdict "base"`} (${READ})`;
+  const over = v.limit !== null && v.staying > v.limit ? `${said(v.staying)}, over its limit of ${v.limit}: ` : "", waits = c => `${c} waits for the developer's answer, and starts go on up to the limit`;
+  // A review that is marked is named whatever the count, so that one cut off after its record is finished and not begun again.
+  if (v.mark) return `; plan: ${over}${v.mark.state === "answered" ? `${v.mark.cut} is answered and STAGE-REVIEW still marks its review, so finish it and decide nothing again (${READ})`
+    : v.mark.state === "open" ? waits(v.mark.cut) : `go on with the stage review that STAGE-REVIEW marks${v.mark.cut ? `, which has no ${v.mark.cut} yet` : ""} (${READ})`}`;
+  return over ? `; plan: ${over}${v.open ? waits(v.open.id) : `a stage review is owed (${READ})`}` : "";
+}
 const started = (r, id) => r.found[id] ? `${id} is todo in state.js, and the Run holds a worker for it (dispatch ${r.found[id].dispatch}, in live.js): record that worker, and never start a second one` : "";
 
 let R = read();
@@ -95,7 +127,7 @@ if (pos.length === 1) {
   let same = false;
   try { same = new Date(fs.statSync(path.join(hub, "state.js")).mtimeMs).toISOString() === R.seen.stateAt; } catch {}
   const ended = same ? [...new Set(active)].filter(k => sent[k] && sent[k].last && sent[k].last.type === "worker_done") : [];
-  say(0, "places", [`${Math.max(R.free - R.oks.length, 0)} of ${R.cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${R.next.map(i => i.id).join(", ") || "none"}` +
+  say(0, "places", [`${Math.max(R.free - R.oks.length, 0)} of ${R.cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${R.next.map(i => i.id).join(", ") || "none"}` + owed(R) +
     ended.map(k => `; ${k} sent worker_done and state.js still counts its worker: write its end into state.js, then count again`).join("")]);
 }
 const one = r => { const found = r.items.filter(i => String(i.id) === id); if (found.length !== 1) cannot(`state.js holds ${found.length} items with the id ${id}, not one`); return found[0]; };
@@ -104,6 +136,7 @@ const it = one(R), main = typeof state.baseBranch === "string" && state.baseBran
 if (it.status !== "todo") say(1, "held", [once(it)]);
 if (started(R, id)) say(1, "held", [started(R, id)]);
 if (it.hold) no.push(`${id} is on hold: ${typeof it.hold === "string" ? it.hold : "the developer asked to wait"}`);
+if (leaves(R, id) || over(R, id)) no.push(leaves(R, id) || over(R, id));
 if (full(R, id)) no.push(full(R, id));
 // The `ok:`. Under the lock it reads state.js again, counts once more, and writes itself down before it is printed.
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -123,7 +156,7 @@ function ok(line) {
   const tmp = `${STARTS}.${process.pid}.tmp`, free = () => { try { fs.closeSync(fd); } catch {} for (const f of [tmp, LOCK]) try { fs.unlinkSync(f); } catch {} };
   process.on("exit", free);
   R = read();
-  const now = one(R), why = now.status !== "todo" ? once(now) : started(R, id) || full(R, id);
+  const now = one(R), why = now.status !== "todo" ? once(now) : started(R, id) || leaves(R, id) || over(R, id) || full(R, id);
   if (why) say(1, "held", [why]);
   try { fs.writeFileSync(tmp, JSON.stringify({ v: 1, ok: { ...Object.fromEntries(R.oks), [id]: R.now } })); fs.renameSync(tmp, STARTS); }
   catch (e) { cannot(`starts.json cannot be written (${e.code || e.message})`); }

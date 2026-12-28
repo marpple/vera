@@ -80,6 +80,7 @@ Speed comes first: run as many workers as there are items that can go in paralle
 - Each item: `id` (ASCII letters, digits, `-`, `_`: the walkthrough link and file names need it), `title` (the outcome sentence), `base`, `risk` (the risky area in the developer's words), `ext` (what it waits for, as one short sentence: [dashboard.md](dashboard.md)).
 - Each item names the `spec.md` lines it implements (completion criteria, test scenarios). Every completion criterion belongs to some item; one that belongs to none is a missing item.
 - `flowSummary`: the lanes in the order they unblock each other, for example "Earlier merges → Base lane → UI lane". The page shows it after the Work flow heading.
+- Before you add an item to a plan that runs, by a split, a missing step or new work, read [staging.md](staging.md), "Stage review".
 
 ## Example
 
