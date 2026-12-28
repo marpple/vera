@@ -16,6 +16,8 @@ Under `walk-focus` the page's answers (a question, a request for changes, the ap
 
 `todo-tight` draws the tickets of the dashboard's to-do list with less air, so that many of them fit a window: smaller gaps, a smaller question, lower answer rows. Each answer keeps a row of its own at every width. The field for the developer's own words is one line until they go into it or it holds words. The sizes follow the width of the list itself: in a list of 900px or more the field stands beside the answers and what waits for the answer beside the question, and in a narrow window Send along the foot of the ticket is lower and covers nothing.
 
+`todo-bulk` lets the developer take every suggestion of the hub at once. When two or more decisions on the to-do list have a suggested answer and no choice yet, a band over the list offers "Apply all hub suggestions". The press chooses the suggested row on each of those tickets and sends nothing. The band then lists what would go, five rows high and scrolled beyond that, each row with a box to leave it out, and "Send N" sends them, one answer for each as Send on its ticket would: a decision that changed meanwhile is refused alone. A row chosen on a ticket meanwhile shows in the list as the developer's own choice, and Cancel takes back only what the press chose. A plan, a change that waits for its commit, a walkthrough and a merge take no part: an approval is given on its own ticket.
+
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
