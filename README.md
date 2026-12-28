@@ -268,7 +268,7 @@ You choose the level when you confirm the spec, and Low is the recommended one. 
 |---|---|---|---|---|
 | Work plan | you approve it before any worker starts | you approve it before any worker starts | the hub starts and shows it | the hub starts and shows it |
 | Code before each commit | you approve each change before the worker commits it | the worker commits; the reviewer reads it | as Low | as Low |
-| Product decisions | you answer | you answer | you answer | the hub decides by its recommendation and records it |
+| Product decisions | you answer | you answer | you answer | the hub decides by its recommendation and records it, and changes no line you confirmed |
 | Walkthrough | you approve it before the PR opens | you approve it before the PR opens | the hub approves it once the review passes; you read it with the merge approval | the hub approves it once the review passes; the final report links it |
 | PR opens | after your walkthrough approval | after your walkthrough approval | once the review passes | once the review passes |
 | Merge | you approve each | you approve each | you approve each | the hub merges on green CI, or where no CI runs, once it ran the checks itself |
