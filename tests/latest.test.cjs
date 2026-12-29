@@ -60,6 +60,33 @@ function install(kind, own) {
   return path.join(skill, "scripts", "latest.cjs");
 }
 
+// Lays out one channel's copy at <temp>/<home>/plugins/cache/mco/<plugin>/0.11.0, with .claude-plugin and no install
+// record, as a client keeps a plugin that is not its marketplace's root. `files` are the ones the home holds.
+const CHANNELS = [["vera", "skills/hub"], ["vera-canary", "canary/skills/hub"]];
+const CLAUDE_FILES = ["plugins/installed_plugins.json", "plugins/known_marketplaces.json"];
+function installIn(home, files, [plugin, source], below = "plugins/cache/mco") {
+  const top = path.join(tmp("latest-home-"), home), root = path.join(top, below, plugin, "0.11.0");
+  const script = path.join(root, "skills", "hub", "scripts", "latest.cjs");
+  for (const f of [script, path.join(root, ".claude-plugin", "plugin.json"), ...files.map(f => path.join(top, f))]) fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, source, "scripts", "latest.cjs"), script);
+  fs.writeFileSync(path.join(root, "skills", "hub", "VERSION"), "0.11.0\n");
+  fs.writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: plugin, version: "0.11.0" }));
+  for (const f of files) fs.writeFileSync(path.join(top, f), "");
+  return script;
+}
+// The commands each channel's copy prints in that layout.
+async function printed(home, files, below) {
+  const out = [];
+  for (const channel of CHANNELS) {
+    const r = await run(installIn(home, files, channel, below), "/v/0.12.0", { VERA_CANARY_LATEST_URL: base + "/v/0.12.0" });
+    assert.deepStrictEqual([r.code, r.err], [0, ""]);
+    out.push(r.out.trim().split("Update with: ")[1]);
+  }
+  return out;
+}
+const CODEX = CHANNELS.map(([p]) => `codex plugin marketplace upgrade mco && codex plugin add ${p}@mco`);
+const CLAUDE = CHANNELS.map(([p]) => `claude plugin marketplace update mco && claude plugin update ${p}@mco`);
+
 // Runs a copy of the script against the test server; resolves with its exit code, output, and how long it took.
 function run(script, urlPath, env = {}) {
   const t0 = Date.now();
@@ -101,6 +128,22 @@ test("a Codex install under any CODEX_HOME is told by Codex's install record alo
   fs.renameSync(pluginRoot, moved);
   const r = await run(path.join(moved, "skills", "hub", "scripts", "latest.cjs"), "/v/0.12.0");
   assert.strictEqual(r.out.match(UPDATE)[1], "codex plugin marketplace upgrade mco && codex plugin add vera@mco");
+});
+
+test("a Codex install is told by the config.toml of its home, with no `.codex` in the path and no install record", async () => {
+  assert.deepStrictEqual(await printed("codex-home", ["config.toml"]), CODEX);
+});
+
+test("a Claude Code home prints Claude Code's commands, also below a folder named `.codex` or beside a config.toml", async () => {
+  assert.deepStrictEqual(await printed("profile", CLAUDE_FILES), CLAUDE);
+  assert.deepStrictEqual(await printed(".codex/profile", CLAUDE_FILES), CLAUDE, "a folder named .codex");
+  assert.deepStrictEqual(await printed("profile", [...CLAUDE_FILES, "config.toml"]), CLAUDE, "a config.toml in the home");
+});
+
+test("a home of neither layout keeps the answer of its path: Codex's below `.codex`, else Claude Code's", async () => {
+  assert.deepStrictEqual(await printed(".codex", []), CODEX);
+  assert.deepStrictEqual(await printed("home", []), CLAUDE);
+  assert.deepStrictEqual(await printed("home", ["config.toml"], "src/work/repos"), CLAUDE, "a config.toml above a copy that is in no plugin cache");
 });
 
 test("a timeout past what a timer holds is capped, with nothing on stderr", async () => {
