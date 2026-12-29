@@ -669,6 +669,23 @@ test("the merge is offered and taken only on the branch the hub merges into", as
   }
 });
 
+// At medium the hub approves a round and the developer the merge: the bar never says that the developer approved the round.
+test("the bar of the walkthrough page says that a round was approved, not by whom", async t => {
+  const SAYS = { en: { N1: "Approved. Once the PR is ready", N2: "The code changed after an earlier round was approved." }, ko: { N1: "승인되었습니다. PR이 병합할 준비가 되면", N2: "앞선 회차가 승인된 뒤에 코드가 바뀌었습니다." } };
+  const own = (id, o) => item(id, { phases: 7, pr: 7, head: "d4e5f6a", walkthrough: `${id}-w2`, ...o });
+  const at = (autonomy, lang) => state({ items: [own("N1", { status: "pr", walkApproved: "N1-w2" }), own("N2", { status: "ready", walkApproved: "N2-w1" })], top: { autonomy, lang, title: "T", owner: "D", updatedAt: "2026-12-24 10:00" } });
+  const h = await hub(t, at("medium", "en"));
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  for (const id of ["N1", "N2"]) fs.writeFileSync(path.join(h.dir, "walkthroughs", `${id}-w2.js`), `window.HUB_WALK = ${JSON.stringify({ item: id, round: 2, head: "d4e5f6a", qa: [], review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  for (const level of ["medium", "low"]) for (const lang of ["en", "ko"]) {
+    h.write(at(level, lang));
+    for (const id of ["N1", "N2"]) {
+      const says = (await openPage(h, "walkthrough.html", `?w=${id}-w2`)).parts.reviewDock.innerHTML.match(/<div role="status">([^<]*)/)[1];
+      assert.ok(says.startsWith(SAYS[lang][id]), `${level}, ${lang}, ${id}: ${says}`);
+    }
+  }
+});
+
 // An item that waits for the merge, one that is blocked, and a question, whose text field holds the dashboard's redraw while a text is typed in it.
 const NOTHING = "Merging sets off nothing.", DEPLOY = "Merging starts the production deploy.", INDEX = "The old index can be dropped or kept: which?", TABLE = "The customer table is in the way: drop it?", ADMIN = "Which limit for the admin API?";
 const asking = (merge = {}, reason = INDEX, ...summary) => state({ decisions: [decision()], top: { lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00", summary },
