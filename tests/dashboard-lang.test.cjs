@@ -343,6 +343,21 @@ test("C11 decisions the hub took alone are listed under their own heading", asyn
   }
 });
 
+// HIGH-TOLD records that the developer was told what High allows (SKILL.md). It has the form of a decision the hub took alone, and is none.
+test("the record that the developer was told what High allows is no decision on the page, in no list and no count", async () => {
+  const told = { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
+  const own = AUTO.decisions.find(d => d.id === "H1"), section = html => html.slice(html.indexOf('<section class="sec" id="decided"')).split("</section>")[0];
+  for (const lang of ["ko", "en"]) for (const level of LEVELS) {
+    const both = await renderAuto(level, lang, { ...AUTO, decisions: [told, own] }), t = both.table[lang], at = `${lang} ${level}`;
+    assert.ok(section(both.html).includes(`<h3>${t.hubDecH}<i>1</i></h3>`) && section(both.html).includes(own.text), `${at}: the hub's one decision is listed, and counted as one`);
+    assert.strictEqual(both.html.includes(`<a href="#decided">${t.hubDecLine(1)}</a>`), level === "high", `${at}: the foot counts one`);
+    const alone = (await renderAuto(level, lang, { ...AUTO, decisions: [told] })).html;
+    assert.ok(!alone.includes('href="#decided"') && !alone.includes(t.hubDecH), `${at}: no foot and no list for the record alone`);
+    assert.ok(alone.includes(`<li>${t.decidedNone}</li>`), `${at}: nothing decided yet`);
+    for (const html of [both.html, alone]) assert.ok(!html.includes(told.id) && !html.includes(told.text) && !html.includes(told.answer), `${at}: the record is in no list`);
+  }
+});
+
 test("C11 the template state.js starts at low and shows a decision the hub took alone", () => {
   const src = fs.readFileSync(path.join(ROOT, "skills/hub/templates/state.js"), "utf8");
   const ctx = {}; ctx.window = ctx;

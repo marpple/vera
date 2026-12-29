@@ -2168,8 +2168,9 @@ function render() {
   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
   const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
   const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
-  const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
-  const rest = S.decisions.filter(d => d.status !== "open" && !hubDec.includes(d)).reverse(); // the hub appends: the newest is last
+  const decs = S.decisions.filter(d => d.id !== "HIGH-TOLD"); // that the developer was told what High allows: a record, and no decision
+  const hubDec = decs.filter(d => d.by === "hub" && d.status === "answered");
+  const rest = decs.filter(d => d.status !== "open" && !hubDec.includes(d)).reverse(); // the hub appends: the newest is last
   // Beside the hub's list, the developer's heading holds only what they answered; other rows (watching) get their own heading.
   const mine = rest.filter(d => d.status === "answered"), other = rest.filter(d => d.status !== "answered");
   const hubLine = LEVEL === "high" && hubDec.length ? `<div class="tk-foot"><a href="#decided">${T.hubDecLine(hubDec.length)}</a></div>` : "";
