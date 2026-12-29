@@ -1743,7 +1743,15 @@ const typing = () => { const e = document.activeElement; return !!(e && e.matche
 // selection, so that one left on the page does not hide what changed. A later redraw puts it back (selectBack). With lastKey empty the page
 // itself asks for the draw, after an answer that was refused because its row changed: that one waits for no selection.
 let selSince = null;
-const selected = () => { const s = typeof getSelection === "function" ? getSelection() : null, r = s && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null; return r && app.contains(r.commonAncestorContainer) ? r : null; };
+// Three clicks on the last row end the selection in the element behind #app: only what stands in #app counts.
+function selected() {
+  const s = typeof getSelection === "function" ? getSelection() : null, r = s && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0).cloneRange() : null;
+  const from = r && app.contains(r.startContainer), to = r && app.contains(r.endContainer);
+  if (!from && !to) return null;
+  if (!from) r.setStart(app, 0);
+  if (!to) r.setEnd(app, app.childNodes.length);
+  return r.collapsed ? null : r;
+}
 const selecting = () => { selSince = selected() ? selSince ?? performance.now() : null; return selSince !== null && performance.now() - selSince < 120000; };
 // Before a redraw: the selected text, and where it stands in the page's text.
 function selectHold() {
@@ -1763,13 +1771,15 @@ function selectBack(was) {
     while (z < 200 && end + z < all.length && now[k + text.length + z] === all[end + z]) z++;
     if (a + z + text.length >= 24 && (best < 0 || a + z > most || (a + z === most && Math.abs(k - at) < Math.abs(best - at)))) { best = k; most = a + z; }
   }
-  if (best < 0) return;
-  const r = document.createRange(), texts = document.createTreeWalker(app, 4), last = best + text.length; // 4: text nodes
+  const s = getSelection(), r = document.createRange();
+  // Not there any more: what the redraw left of the selection can reach over the whole page, so nothing stays selected. All of the page is still all of it.
+  if (best < 0) { s.removeAllRanges(); if (text.trim() === all.trim()) { r.selectNodeContents(app); s.addRange(r); } return; }
+  const texts = document.createTreeWalker(app, 4), last = best + text.length; // 4: text nodes
   for (let n, p = 0; p < last && (n = texts.nextNode()); p += n.data.length) {
     if (best >= p && best < p + n.data.length) r.setStart(n, best - p);
     if (last <= p + n.data.length) r.setEnd(n, last - p);
   }
-  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  s.removeAllRanges(); s.addRange(r);
 }
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
