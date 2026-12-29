@@ -231,11 +231,31 @@ test("the close asks which follow-ups to file as issues, at every level, and fil
   assert.ok(step.includes('in the PR language ([SKILL.md](../SKILL.md), "Language")') && step.includes('as `ghUser` when `state.js` names one ([start.md](start.md), "Another gh account")'));
   assert.ok(step.includes("add each issue's link to the line of its follow-up in `<hub>/report.md`"), "the record names the issue");
   // The hub is closed by then: filing changes the report and nothing of its state.
-  assert.ok(step.includes("Nothing else of a closed hub changes: `state.js` stays as step 3 left it."));
+  assert.ok(step.includes("Nothing else of a closed hub changes but by step 6: `state.js` stays as step 3 left it."));
   // Each rule is a bullet of its own, so the step adds no long line.
   for (const l of lines.slice(from)) assert.ok(l.length < 1500, `a line under 1,500 characters: ${l.slice(0, 40)}`);
   for (const title of ["Language", "How a question reads"]) assert.ok(read(path.join(skillDir, "SKILL.md")).includes(title === "Language" ? "\n## Language\n" : "**How a question reads.**"), `SKILL.md has "${title}"`);
   assert.ok(read(path.join(refDir, "start.md")).includes("\n## Another gh account\n"));
+});
+
+// A closed hub kept everything it and its workers left in the folder: on one machine over 90% of 1.3 GB was no record.
+// The hub folder is in no git history, so the close only asks, at every level, and the script alone deletes.
+test("the close ends by asking which of the folder's leftovers to delete, at every level, and deletes only with the script", () => {
+  const lines = section(read(path.join(refDir, "cleanup.md")), "Closing the hub").split("\n");
+  const from = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  const prune = lines.findIndex((l) => l.startsWith("6. **What the folder holds besides the record.**"));
+  assert.ok(prune > from, "the last step, after the follow-ups question");
+  const last = lines.slice(prune).join("\n");
+  assert.match(lines[prune], /Last, run `node <skill folder>\/scripts\/prune\.cjs <hub>`\. On `ok:`, say and ask nothing\./);
+  assert.ok(last.includes("which of them to delete. Their names, all of them, and none are each an answer."));
+  assert.ok(last.includes("Ask at every level, `high` too, as a question of its own after step 5's, and delete none by yourself. Without an answer, delete nothing"));
+  assert.ok(last.includes("Delete only with `node <skill folder>/scripts/prune.cjs <hub> --delete <name>...`, the names as the lines give them, each in quotes, and never with `rm`"));
+  assert.ok(last.includes("Recommend none for a candidate you cannot place, for one that holds the only copy of something"));
+  assert.ok(last.includes("add to `<hub>/report.md`, under a heading of its own at its end, each entry a `deleted:` line names"));
+  assert.ok(last.includes("Never delete the hub folder, or anything in it another way."));
+  assert.ok(last.includes("On `cannot check:`, tell the developer what it says and delete nothing."));
+  assert.ok(last.includes("A line that ends `holds a git repo` is a checkout: recommend none for it unless"));
+  for (const l of lines.slice(prune)) assert.ok(l.length < 1500, `a line under 1,500 characters: ${l.slice(0, 40)}`);
 });
 
 // #133 asked the developer ahead about each PR that would change a guard. With the guard change off the stop list,
