@@ -1501,6 +1501,9 @@ test("a stacked child's base becomes the hub's base branch together with the mes
   // Only once the rebase has gone out: a held one goes out with the answer to that ask, so neither may wait for the other.
   assert.match(stack, /\n   - Once a rebase has gone out, what the child sent before running it \(a report, a "ready for review" ask\) is about its old commits: check it, and answer the ask, once the child's head holds the merge \(`git -C <worktree path> merge-base --is-ancestor <A's mergeSha> HEAD` exits 0\)\.\n/);
   assert.strictEqual(stack.match(/`base` to `<baseBranch>`/g).length, 1, "one sentence sets it, for every direct child");
+  // Nobody gets a message for a child that no worker is on, so its base waits for its next start, and what is built on it for a branch.
+  assert.match(stack, /\n   - A child that no worker is on, as the preflight's note says: there is no head to record and no command to send\. The `base` of a direct one becomes `<baseBranch>` only in the edit that sets it `active` again, and in its spec\.\n/);
+  assert.match(stack, /\n   - What is built on such a child's old branch stays there, and gets no command until the new worker's branch is on origin\. Then it rebases as C does, onto that branch and from the old branch's head, read then from `origin\/<old branch>`, which is kept, /);
   assert.match(stack, /- Direct child without a PR yet \(D\): the same rebase as B, re-verify, and no push \(protocol rule 9\); say that its PR's base is now `<baseBranch>`/);
 });
 
