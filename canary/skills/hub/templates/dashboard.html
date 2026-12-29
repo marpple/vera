@@ -3324,7 +3324,9 @@ document.addEventListener("click", e => {
     ta.value = [ta.value.trim(), b.dataset.qaPut].filter(Boolean).join("\n"); ta.dispatchEvent(new Event("input", { bubbles: true })); ta.focus({ preventScroll: true });
     b.textContent = T.qaPutDone; b.classList.add("done"); return;
   }
-  if ((b = on("[data-qa]"))) qaToggle(b.dataset.qa, !QA_OPEN.has(b.dataset.qa));
+  // Only its two controls open or close a talk, the stub's button and the one line of a closed talk: the ticket itself carries
+  // data-qa too, and a press on its question, an option, a field or the talk within it is not one on the talk.
+  if ((b = on("button[data-qa]"))) qaToggle(b.dataset.qa, !QA_OPEN.has(b.dataset.qa));
 });
 document.addEventListener("submit", e => {
   const f = e.target && e.target.closest ? e.target.closest("form[data-qa-form]") : null; if (!f) return;
