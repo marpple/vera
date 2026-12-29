@@ -94,12 +94,55 @@ const RM_DENY = ["/", "~", "~/", ".", "./", "..", "../", ".git", ".git/", "./.gi
 const RM_RUNS = ["rm notes.txt", "rm .gitignore", "rm -rf src/old", "rm /tmp/x.txt", "rm -rf /tmp/x", "rm ../other/file", "rm -r ~/x", "rm $DIR/x", "rm -rf -- /tmp/x"];
 const RM_REFUSED = ["rm /", "rm -rf /", "rm -rf ~", "rm -r ..", "rm -rf .", "rm -rf .git", "rm -r .git/hooks", "rm -rf ./.git", "rm -r ./.git/hooks", "rm -rf -- .git", "rm -rf .git src", "rm -rf src .."];
 
-test("low and very-low write the rm rules alone, kept out of git", () => {
+// A worker edits the body of its own pull request by its own judgment (the developer, 2026-12-29, #572): for Claude Code the
+// one form runs that names no pull request, so gh edits the one of the worktree's branch. Ask outranks allow, and no rule
+// names another gh pr edit, so each of those still asks. Codex keeps asking: a prefix rule would let a title through too.
+const EDIT_ALLOW = ["Bash(gh pr edit --body-file *)"];
+const EDIT_ASK = ["Bash(gh pr edit --body-file * *)", ...["/", "~", "$", "-", '"', "'"].map((p) => `Bash(gh pr edit --body-file ${p}*)`), "Bash(gh pr edit --body-file *..*)"];
+const EDIT_RUNS = ["gh pr edit --body-file pr-body.md", "gh pr edit --body-file notes/body.md"];
+// The first two are what a worker ran in a real hub run of this change: Claude Code stopped at "Rule Bash(gh pr edit --body-file * *) … says to ask".
+const EDIT_ASKS = ["gh pr edit --body-file pr-body.md 2>&1", "gh pr edit --body-file pr-body.md 2>&1 | tail -2", "gh pr edit 12 --body-file pr-body.md", "gh pr edit --body-file pr-body.md 12", "gh pr edit --body-file pr-body.md --title t",
+  "gh pr edit --title t --body-file pr-body.md", "gh pr edit 12 --title t", "gh pr edit 12 --base main", "gh pr edit --base main", "gh pr edit --body-file pr-body.md --base main",
+  "gh pr edit --body-file pr-body.md --add-label x", "gh pr edit 12 --add-reviewer u", "gh pr edit 12 --body text", "gh pr edit --body text", "gh pr edit -F pr-body.md",
+  "gh pr edit --body-file=pr-body.md", "gh pr edit --body-file /tmp/x.md", "gh pr edit --body-file ~/x.md", "gh pr edit --body-file $TMPDIR/x.md", "gh pr edit --body-file ../x.md",
+  "gh pr edit --body-file a/../../x.md", "gh pr edit --body-file -", "gh pr edit --body-file --title", 'gh pr edit --body-file "/tmp/x.md"', "gh pr edit --body-file '/tmp/x.md'",
+  "gh pr edit --body-file pr-body.md https://github.com/o/r/pull/3", "gh pr edit --body-file pr-body.md -R o/r", "gh pr edit -R o/r --body-file pr-body.md",
+  "gh pr close 12", "gh pr ready 12", "gh pr comment 12 --body-file pr-body.md", "gh pr review 12 --approve", "gh issue edit 3 --body-file pr-body.md"];
+
+test("the edit of a worker's own pull request body runs at low, very-low and medium in its one form, and every other gh pr edit still asks", () => {
+  for (const level of ["very-low", "low", "medium"]) {
+    const l = lab();
+    assert.strictEqual(l.run("write", l.wt, level).code, 0, level);
+    const p = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
+    for (const r of EDIT_ALLOW) assert.ok(p.allow.includes(r), `${level}: allow lacks ${r}`);
+    for (const r of EDIT_ASK) assert.ok(p.ask.includes(r), `${level}: ask lacks ${r}`);
+    const allowed = (cmd) => p.allow.some((r) => matches(r, cmd)) && ![...p.ask, ...p.deny].some((r) => matches(r, cmd));
+    for (const cmd of EDIT_RUNS) assert.ok(allowed(cmd), `${level}: not pre-allowed: ${cmd}`);
+    for (const cmd of [...EDIT_ASKS, "gh pr merge 12", "gh pr merge"]) assert.ok(!allowed(cmd), `${level}: runs without a prompt: ${cmd}`);
+    if (level === "medium") for (const cmd of ["gh pr merge 12", "gh pr merge"]) assert.ok(p.deny.some((r) => matches(r, cmd)), `no longer denied: ${cmd}`);
+  }
+  // No Codex rule at any level names gh pr edit: there it asks as before (the real matcher: "the real Codex matcher gives ...").
+  for (const level of ["very-low", "low", "medium", "high"]) {
+    const l = lab();
+    assert.strictEqual(l.run("write", l.wt, level).code, 0, level);
+    const text = fs.readFileSync(codexFiles(l.wt).rules, "utf8");
+    assert.ok(!text.includes("edit"), `${level}: a Codex rule or its header names an edit`);
+    for (const cmd of ["gh pr edit --body-file x", ...EDIT_RUNS, ...EDIT_ASKS.filter((c) => c.startsWith("gh pr edit"))]) assert.strictEqual(decide(codexRules(text), cmd), null, `${level}: ${cmd}`);
+  }
+  // High allows Bash by its bare name and asks about nothing, so it holds no rule for the edit; gh pr merge stays refused.
+  const l = lab();
+  assert.strictEqual(l.run("write", l.wt, "high").code, 0);
+  const p = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
+  assert.deepStrictEqual([p.allow.includes("Bash"), p.ask, [...p.allow, ...p.deny].filter((r) => r.includes("gh pr edit"))], [true, [], []]);
+  for (const cmd of ["gh pr merge 12", "gh pr merge"]) assert.ok(p.deny.some((r) => matches(r, cmd)), `high no longer denies: ${cmd}`);
+});
+
+test("low and very-low write the rm rules alone, and for Claude Code the body edit, kept out of git", () => {
   for (const level of ["low", "very-low"]) {
     const l = lab();
     assert.strictEqual(l.run("write", l.wt, level).code, 0, level);
     assert.strictEqual(l.git("status", "--porcelain"), "", `${level}: the allow list shows in git status`);
-    assert.deepStrictEqual(JSON.parse(fs.readFileSync(l.file, "utf8")), { permissions: { allow: ["Bash(rm *)"], ask: [], deny: RM_DENY } }, level);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(l.file, "utf8")), { permissions: { allow: ["Bash(rm *)", ...EDIT_ALLOW], ask: EDIT_ASK, deny: RM_DENY } }, level);
     const rules = codexRules(fs.readFileSync(codexFiles(l.wt).rules, "utf8"));
     const want = Object.fromEntries(Object.entries({ ...CODEX_WANT, ...CODEX_GAPS }).map(([cmd, d]) => [cmd, cmd.startsWith("rm ") ? d : null]));
     assert.deepStrictEqual(Object.fromEntries(Object.keys(want).map((cmd) => [cmd, decide(rules, cmd)])), want, level);
@@ -116,7 +159,7 @@ test("medium and high write their rules kept out of git, and medium's change onl
   // The bytes medium writes into an empty worktree, since every level lets a worker rm. Medium decides what a worker may
   // run while the developer approves every merge: change these only with a change to medium itself.
   const sha = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex");
-  assert.strictEqual(sha(written[0].settings), "1969dd8e96c70f6fd530db6f9f34259d2ee5d3573ec5373a0a1415b932eccb09", "the medium Claude rules changed");
+  assert.strictEqual(sha(written[0].settings), "5bccdad0bd0eb8b99206fb5438f2d226928649a90f0fe10f31cf292e1cd3451c", "the medium Claude rules changed");
   assert.strictEqual(sha(written[0].rules), "20523022c7dadb1f0a376b0d50bb840cf7453b5b6f1cbc0074a014930f8f6186", "the medium Codex rules changed");
   assert.notStrictEqual(written[1].settings, written[0].settings, "high writes medium's Claude rules");
   assert.notStrictEqual(written[1].rules, written[0].rules, "high writes medium's Codex rules");
@@ -535,7 +578,7 @@ test("the gh pr merge deny rules are written at medium and high and not at low",
   const l = lab();
   assert.strictEqual(l.run("write", l.wt, "low").code, 0);
   const { allow, deny } = JSON.parse(fs.readFileSync(l.file, "utf8")).permissions;
-  assert.deepStrictEqual([...allow, ...deny].filter((r) => !r.startsWith("Bash(rm ")), [], "low wrote another rule than the rm ones");
+  assert.deepStrictEqual([...allow, ...deny].filter((r) => !r.startsWith("Bash(rm ") && !EDIT_ALLOW.includes(r)), [], "low wrote another rule than the rm ones and the body edit");
 });
 
 test("a worktree written before the gh pr merge deny rules still removes, checks and changes level cleanly", () => {
@@ -588,6 +631,10 @@ const CODEX_WANT = {
   "git push -u origin HEAD": "allow", "git push --force-with-lease": "allow",
   "gh pr create --title t": "allow", "gh pr create --base feat/a --title t": "allow", "gh pr create --title x --body y": "allow",
   "gh pr create --base feat/a --title x --body y": "allow",
+  // No Codex rule names the body edit of protocol rule 6d, at any level, nor another gh pr edit: each asks as before.
+  "gh pr edit --body-file pr-body.md": null, "gh pr edit --body-file x": null, "gh pr edit --body-file pr-body.md 12 --title t": null, "gh pr edit 12 --body-file pr-body.md": null, "gh pr edit 12 --title t": null, "gh pr edit --title t --body-file pr-body.md": null,
+  "gh pr edit 12 --base main": null, "gh pr edit --base main": null, "gh pr edit --body text": null, "gh pr edit -F pr-body.md": null, "gh pr edit --body-file=pr-body.md": null,
+  "gh pr close 12": null, "gh pr merge 12": "prompt", "gh pr merge 12 --squash": "prompt",
   "git push --force origin HEAD": "forbidden", "git push -f": "forbidden", "git push origin --force": "forbidden",
   "git push origin -f x": "forbidden", "git push -u origin HEAD --force": "forbidden", "git push -u origin HEAD -f": "forbidden",
   "git push -u origin HEAD -fu": "forbidden", "git push -u origin HEAD -uf": "forbidden", "git push -fu origin HEAD": "forbidden",

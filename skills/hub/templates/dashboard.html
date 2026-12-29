@@ -1211,6 +1211,7 @@ const L10N = {
     counts: (run, wait, check, unknown) => [`${run}명 작업 중`, wait && `${wait}명 대기`, check && `${check}명 확인 필요`, unknown && `${unknown}명 미확인`].filter(Boolean).join(" · "),
     stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
+    pushedAfter: "승인 뒤 커밋 추가됨", ciNone: "CI 결과 아직 없음", mergePushed: "승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.", mergeRunning: "CI 가 아직 끝나지 않았습니다.",
     ghMerged: "GitHub 에서 이미 병합됨", ghClosed: "GitHub 에서 닫힘", ghBehind: "기준 브랜치보다 뒤처짐", ghConflict: "충돌 있음", ghChanges: "GitHub 에서 변경 요청",
     startedPending: "작업자 시작됨 · 허브 반영 전", reportedPhase: p => `작업자 보고: ${p} · 허브 반영 전`, msgPending: m => `${m} · 허브 반영 전`,
     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `병합한 PR ${pr}${sha}`,
@@ -1293,6 +1294,7 @@ const L10N = {
     counts: (run, wait, check, unknown) => [`${run} working`, wait && `${wait} waiting`, check && `${check} to check`, unknown && `${unknown} unknown`].filter(Boolean).join(" · "),
     stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
     ciPass: "CI passed", ciFail: n => `CI failed: ${n}`, ciPending: (p, t) => `CI running ${p}/${t}`, ciRead: (ci, a) => `${ci} · read ${a}`,
+    pushedAfter: "Commits after the approval", ciNone: "No CI result yet", mergePushed: "Commits were pushed after the approval: the hub has not checked them yet.", mergeRunning: "CI has not finished yet.",
     ghMerged: "Already merged on GitHub", ghClosed: "Closed on GitHub", ghBehind: "Behind its base", ghConflict: "Has conflicts", ghChanges: "Changes requested on GitHub",
     startedPending: "Worker started · hub not updated", reportedPhase: p => `Worker says: ${p} · hub not updated`, msgPending: m => `${m} · hub not updated`,
     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
@@ -1390,7 +1392,7 @@ const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.o
 L10N.ko.ansNo = { walk: "아직 승인 안 함", merge: "아직 병합 안 함", need: "지금은 못 함" }; L10N.en.ansNo = { walk: "Do not approve yet", merge: "Do not merge yet", need: "Cannot do it now" };
 L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.ansAsk = "Not sure. Explain it more simply"; L10N.ko.ansSayWhy = "이유나 질문 적기"; L10N.en.ansSayWhy = "Say why, or ask";
 // What a to-do asks for, as the class that colours its stub. The card of a hub that does not answer is a problem too.
-const toneOf = t => t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind !== T.kDec ? "do" : String(t.id).startsWith("CODE-") || t.id === "PLAN" ? "ok" : "ask"; // ok: a question whose first option approves a plan or a change
+const toneOf = t => t.tone ? t.tone : t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind !== T.kDec ? "do" : String(t.id).startsWith("CODE-") || t.id === "PLAN" ? "ok" : "ask"; // ok: a question whose first option approves a plan or a change
 const refsOf = t => (t.refs || [t.links]).filter(Boolean);
 // A to-do's title without the id its stub already holds: the title itself leads to the item's card.
 const titleOf = t => { const own = t.id ? jump(t.id) + " " : ""; return own && t.text.startsWith(own) ? (own.startsWith("<a ") ? `<a class="to" href="#i-${t.id}">${t.text.slice(own.length)}</a>` : t.text.slice(own.length)) : t.text; };
@@ -1955,6 +1957,15 @@ function render() {
   // so a clean PR, an unknown merge state, and a PR that live.js does not hold show nothing.
   // An answer gh could not renew (sync.cjs kept it), or any answer once the sync stopped, is old: it shows without its colour.
   const oldPr = p => !!(p.stale || stale);
+  // state.js holds the head the hub handled last, which the approvals are about; live.js holds the head GitHub shows. They
+  // differ from a push until the hub handles it: the card and the merge's ticket say so, beside the check of the new head.
+  const pushedAfter = i => {
+    const p = i.status !== "merged" && prOf(i), a = p && typeof i.head === "string" ? i.head : "", b = p && typeof p.head === "string" ? p.head : "";
+    return !!a && !!b && p.state !== "MERGED" && p.state !== "CLOSED" && !!(i.walkApproved || i.mergeApproved) && !a.startsWith(b) && !b.startsWith(a);
+  };
+  // The check does not let the merge go yet: it runs, or commits came after the approval. The sync takes the answer all the
+  // same (it refuses only a failed check, mergeStop), so the button stays, and the ticket is not drawn as ready.
+  const mergeWaits = i => { const p = prOf(i); return !!p && !mergeStop(i) && (p.ci === "pending" || pushedAfter(i)); };
   const ghFacts = i => {
     const p = i.status !== "merged" && prOf(i);
     if (!p) return [];
@@ -1970,6 +1981,17 @@ function render() {
     const why = !p ? "" : p.state === "MERGED" ? T.ghMerged : p.state === "CLOSED" ? T.ghClosed : p.merge === "DIRTY" ? T.ghConflict : p.ci === "fail" ? T.ciFail(esc(p.fail)) : "";
     const read = why && oldPr(p) ? ago(p.at) : "";
     return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
+  };
+  const ciPill = i => {
+    const p = prOf(i);
+    if (!p || i.status === "merged") return "";
+    const [tone, label] = p.ci === "pass" ? ["good", T.ciPass] : p.ci === "fail" ? ["bad", T.ciFail(esc(p.fail))]
+      : p.ci === "pending" ? ["watch", T.ciPending(esc(p.pass), esc((p.pass || 0) + (p.fail || 0) + (p.pending || 0)))] : [];
+    // gh could not read this PR last time (sync.cjs kept its answer), or the sync stopped: never in its colour, and with its age.
+    const old = oldPr(p), read = old ? ago(p.at) : "", pushed = pushedAfter(i), pill = (tone, text) => `<span class="pill ${old ? "idle" : tone}">${text}</span>`;
+    // Commits after the approval: the check shown is the new head's, and one that has not reported yet says so, not nothing.
+    const said = label || (pushed ? T.ciNone : "");
+    return (pushed ? pill("watch", T.pushedAfter) : "") + (said ? pill(label ? tone : "watch", stIcon(p.ci === "pass" ? "ready" : p.ci === "fail" ? "fail" : "ci") + (read ? T.ciRead(said, read) : said)) : "");
   };
   // The answer controls of one row, null without a live sync. buttons: [{ html, rec, label, body }]; say: the text field's label.
   const canAnswer = !!answerAt() && !stale && !liveMissing && !stateBroken && !S.closed;
@@ -2010,7 +2032,7 @@ function render() {
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
       act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
     ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
-    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : ""), refs: [prLink(i), walkLink(i)], links: changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
+    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
   for (const x of todo) oneSend(x.act);
@@ -2138,16 +2160,6 @@ function render() {
   const listed = [...nowRows, ...restRows];
   const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${workerCounts(listed)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
   const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${ago(w.at)}</div></div>`;
-  const ciPill = i => {
-    const p = prOf(i);
-    if (!p || i.status === "merged") return "";
-    const [tone, label] = p.ci === "pass" ? ["good", T.ciPass] : p.ci === "fail" ? ["bad", T.ciFail(esc(p.fail))]
-      : p.ci === "pending" ? ["watch", T.ciPending(esc(p.pass), esc((p.pass || 0) + (p.fail || 0) + (p.pending || 0)))] : [];
-    if (!label) return "";
-    // gh could not read this PR last time (sync.cjs kept its answer), or the sync stopped: never in its colour, and with its age.
-    const old = oldPr(p), read = old ? ago(p.at) : "";
-    return `<span class="pill ${old ? "idle" : tone}">${stIcon(p.ci === "pass" ? "ready" : p.ci === "fail" ? "fail" : "ci")}${read ? T.ciRead(label, read) : label}</span>`;
-  };
   const reported = i => {
     const h = HI[i.id], bits = [];
     if (NEW[i.id] && ["todo", "blocked"].includes(i.status)) bits.push(`<span class="pill clay">${stIcon("mail")}${T.startedPending}</span>`);

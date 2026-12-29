@@ -27,11 +27,20 @@ const { spawnSync } = require("node:child_process");
 // dangerous rm asks before those.
 const RM_DENY = ["/", ...["~", ".", "..", ".git", "./.git"].flatMap((p) => [p, `${p}/`]), ".git/*", "./.git/*"].flatMap((p) =>
   [`Bash(rm ${p})`, `Bash(rm * ${p})`, `Bash(rm ${p} *)`, `Bash(rm * ${p} *)`]);
-const LOW = { allow: ["Bash(rm *)"], ask: [], deny: RM_DENY };
+// A Claude Code worker edits the body of its own PR without a prompt (protocol rule 6d), below high by these rules: gh pr edit with no number
+// edits the PR of the worktree's branch, so the rule names no PR. It allows the one form "gh pr edit --body-file <name>".
+// Ask outranks allow: a second word after the name (a number, a URL, --title, --base, a label), a name that starts with
+// /, ~, $, - or a quote, and one that holds .. still prompt, and so does every other gh pr edit, which no rule names
+// (a number first, --body, -F, --body-file=<name>). Still allowed: a name with a folder in it, and one that is a link.
+// Codex has no such rule: a prefix rule cannot end a command, so it would also let a title or another PR through.
+const EDIT = "gh pr edit --body-file";
+const EDIT_ALLOW = [`Bash(${EDIT} *)`];
+const EDIT_ASK = [`Bash(${EDIT} * *)`, ...["/", "~", "$", "-", '"', "'"].map((p) => `Bash(${EDIT} ${p}*)`), `Bash(${EDIT} *..*)`];
+const LOW = { allow: ["Bash(rm *)", ...EDIT_ALLOW], ask: EDIT_ASK, deny: RM_DENY };
 const MEDIUM = {
   allow: ["Bash(git push)", "Bash(git push -u origin HEAD)", "Bash(git push --force-with-lease)",
-    "Bash(gh pr create *)", "Bash(rm *)"],
-  ask: ["Bash(gh pr create --repo *)", "Bash(gh pr create * --repo *)", "Bash(gh pr create --repo=*)",
+    "Bash(gh pr create *)", "Bash(rm *)", ...EDIT_ALLOW],
+  ask: [...EDIT_ASK, "Bash(gh pr create --repo *)", "Bash(gh pr create * --repo *)", "Bash(gh pr create --repo=*)",
     "Bash(gh pr create * --repo=*)", "Bash(gh pr create -R*)", "Bash(gh pr create * -R*)",
     ...["--body-file", "-F"].flatMap((f) => ["/", "~", "$", "=/", "=~", "=$"].map((p) => `Bash(gh pr create *${f}${p.startsWith("=") ? p : ` ${p}`}*)`)
       .concat([`Bash(gh pr create *${f}*..*)`]))],

@@ -128,6 +128,13 @@ test("the protocol slots the language section names exist in worker-spec.md", ()
   assert.deepStrictEqual(slots.filter((s) => !spec.includes(s)), []);
 });
 
+// A hub wrote "pull request 209 passes CI" into an item's sentence; a later commit failed CI and the sentence stayed (#572).
+test("dashboard.md keeps a check's result out of the hub's sentences, and says what the page shows of commits pushed after an approval", () => {
+  const doc = read(path.join(refDir, "dashboard.md"));
+  assert.ok(doc.includes("\n   - Never write a check's result as a sentence into an item's `ext` or `done`, into `ask` or into `summary` (\"#41 passes CI\"): the sentence stays while the check moves on. The page shows the check from what the sync read last.\n"));
+  assert.ok(doc.includes("\nWhen GitHub shows another head for an approved item's PR than the `head` you recorded, commits were pushed that you have not handled: the card says so beside the check of the new head, which reads as having no result until one reports. The merge's ticket says the same, and that a check still runs; its button stays, since the sync refuses the answer only for a failed check.\n"));
+});
+
 test("dashboard.md's stage words are the page's en phase and stage labels", () => {
   const html = read(path.join(skillDir, "templates", "dashboard.html"));
   const doc = read(path.join(refDir, "dashboard.md"));
@@ -672,7 +679,7 @@ test("the Codex rules are described as prefixes that also allow what follows, an
   assert.match(row, /guard rules cover fewer forms than Claude's/);
   assert.match(row, /the bare `git push` is not pre-allowed for a Codex worker/, "the table lists the bare push as pre-allowed for Codex");
   // An allow rule names rm for both clients at every level, which for Codex also means outside its sandbox.
-  assert.match(row, /\| pre-allow `rm` only, with literal protections at all levels \(\[references\/allow-list\.md\]\(references\/allow-list\.md\)\) \| [^|]*; the same `rm` as Low\./,
+  assert.match(row, /\| pre-allow `rm`, with literal protections, and a Claude worker's own PR body edit, at all levels \(\[references\/allow-list\.md\]\(references\/allow-list\.md\)\) \| [^|]*; the rest as Low\./,
     "the table does not say every level pre-allows rm");
   assert.match(allowText(), /Codex allows the `rm` argument prefix, which can authorize execution outside its sandbox\./);
   const rule13 = read(path.join(refDir, "worker-spec.md")).split("\n").find((l) => l.startsWith("13. ")) || "";
@@ -1676,9 +1683,10 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
     }
     assert.match(task, /PR base: `<hub base branch \| parent branch>`\. Record origin\/<hub base branch> SHA\./);
     // A pull request's readers never saw the hub (voice.md, "On GitHub"): the worker's body holds none of its words, and a worker
-    // that opened its body under the old text does not rewrite it.
+    // that opened its body under the old text does not rewrite it for that. A body that stayed as it was after a later round named
+    // commits and counts that no longer held (#572): the facts it states follow the pull request.
     assert.match(protocol, /with a body in <PR language>: what\/why, the walkthrough's `purpose` and `flow` written as Markdown/);
-    assert.match(protocol, /\n {6}PR READERS\. Whoever reads that body never saw this protocol: write no item id in it, and call nothing "hub", "worker" or "walkthrough" as this protocol does \(where the repo itself uses one of those words, it stays\)\. A body already open stays as it is\.\n/);
+    assert.match(protocol, /\n {6}PR READERS\. Whoever reads that body never saw this protocol: write no item id in it, and call nothing "hub", "worker" or "walkthrough" as this protocol does \(where the repo itself uses one of those words, it stays\)\. A body already open is not rewritten for this rule\. When a later round changes a fact that body states \(its commits, a count, a line number, the verification summary\), bring that fact up to date with the `gh pr edit` of OWN BODY, still with no item id and none of those words\.\n {6}OWN BODY\. When the body of a pull request you already opened holds such a path, edit it out with `gh pr edit --body-file <name>`/);
     assert.doesNotMatch(protocol, /the hub retargets it/);
   });
 }
@@ -1871,9 +1879,17 @@ test("a worker keeps the folders of the developer's machine out of what it write
   assert.ok(d, "rule 6d starts with the first push");
   assert.ok(d.includes("In that body, and in everything else you write on GitHub (a commit message, a comment, a later edit of the body), name a file by its path in the repo and no other folder of this machine: cut the folder off every path in output you paste there (a stack trace, a test log)"));
   // A worker that opened its pull request under the old text gets this rule on a resume: it cleans what it already wrote.
-  // gh pr edit is not among the commands allow.cjs lets a worker run without a prompt, so the developer must hear that it waits.
-  assert.ok(d.includes("When the body of a pull request you already opened holds such a path, edit it out with `gh pr edit <n> --body-file <file>`, the file one in your worktree that you delete right after and never commit. That command asks <the developer> at every level, so send `--phase approval` with it first (rule 7). A commit message you already pushed stays as it is: never rewrite history for this."));
-  assert.doesNotMatch(read(path.join(skillDir, "scripts", "allow.cjs")), /gh pr edit/);
+  // The developer decided (2026-12-29, #572) that a worker edits the body of its own pull request by its own judgment: allow.cjs
+  // lets a Claude Code worker run the one form that names no pull request. Codex keeps asking, so such a worker still says that it waits.
+  assert.ok(d.includes("a full path shows <the developer>'s user name to every reader. A commit message you already pushed stays as it is: never rewrite history for this."));
+  assert.ok(protocol.includes("\n      OWN BODY. When the body of a pull request you already opened holds such a path, edit it out with `gh pr edit --body-file <name>`, the file one in the root of your worktree, passed by its name alone, that you delete right after and never commit. With no number, that command edits the pull request of your branch: you edit that body by your own judgment, without asking, when it is wrong or a later round changed a fact it states. Never edit another pull request's body, and change no title, base or label this way. In Claude Code the command runs without a prompt only in a call of its own, as exactly `gh pr edit --body-file <name>` with nothing after the name: no redirect (`2>&1`), no pipe, no `;` or `&&` with a second command. Anything after the name makes it ask, and a worker that waits at a prompt stops the item. Delete the file and check the result in separate calls after it. Where it asks (Codex, permission rules written before this sentence, <the developer>'s own settings), send `--phase approval` with it first (rule 7).\n"));
+  // A worker ran the edit with `2>&1 | tail -2; rm -f …` after it: the ask rule for a word after the name stopped it at a prompt, and the
+  // item with it (a real hub run of this change). The paragraph says what the one form excludes.
+  const own = protocol.split("\n").find(l => l.startsWith("      OWN BODY. "));
+  for (const said of ["only in a call of its own", "with nothing after the name", "no redirect (`2>&1`)", "no pipe", "no `;` or `&&` with a second command", "a worker that waits at a prompt stops the item", "Delete the file and check the result in separate calls after it."]) assert.ok(own.includes(said), said);
+  assert.match(read(path.join(skillDir, "scripts", "allow.cjs")), /\nconst EDIT = "gh pr edit --body-file";\n/);
+  assert.ok(allowText().includes("\n**The body of its own pull request.** A worker edits the body of its own PR by its own judgment (protocol rule 6d), with `gh pr edit --body-file <name>`: with no number, `gh` edits the PR of the worktree's branch."));
+  assert.ok(allowText().includes("Codex gets no such rule and asks as before: its format cannot end a command, so the rule would also let a title or another pull request through."));
   assert.doesNotMatch(read(path.join(skillDir, "references", "claude-app.md")), /Rule 6d: leave out/);
 });
 
