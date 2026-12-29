@@ -209,7 +209,8 @@ test("the hub's rules say which tickets carry a talk and that an approval is che
   // Where a hub finds an approval's talk: in the file the entry names, one for each plan, round or head the talk was about.
   assert.match(dash, /- \*\*Read the file the entry names, and no other\.\*\* An approval's talk has a file for each thing it was about: `talks\/walk\.<item-id>\.<8 hex>\.md`, `talks\/merge\.<item-id>\.<8 hex>\.md`, `talks\/PLAN\.<8 hex>\.md`, `talks\/CODE-<item-id>\.<8 hex>\.md`\. Another plan, round or head starts a talk in a new file and the earlier one stays[^\n]*Never look for an approval's talk by its item alone\./);
   assert.match(dash, /\(`talks\/<id>\.md`\)/); // a decision's, as in Stable
-  assert.match(read("canary/README.md"), /an answer keeps naming the talk it was sent with\. A decision's talk stays `talks\/<id>\.md`, as in Stable\./);
+  // The guide says it where it says what the feature does: Vera's own once the feature is part of Stable, the preview's before.
+  assert.match(read(stableHas(NAME) ? "README.md" : "canary/README.md"), /an answer keeps naming the talk it was sent with\. A decision's talk stays `talks\/<id>\.md`[.,]/);
   assert.match(dash, /- \*\*The approval is the entry alone\.\*\* Check it exactly as one without a talk: the plan, the round, the head and the reviewed lines it names against what `state\.js` holds now[^\n]*The file never makes an approval of a `note`, never widens one to another item, round, head or pull request, and never lifts a hold\./);
   assert.match(dash, /- \*\*A doubt in the file\*\*[^\n]*It does not undo their approval\./);
   assert.equal(dash.includes("has no talk and needs no file"), false);
