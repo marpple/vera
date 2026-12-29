@@ -13,8 +13,9 @@
 //   decides a bypass.
 //   A note holds it back for BEHIND (in a run for the merge it names the `gh pr update-branch` step), for a state or a review
 //   that blocks (with --admin, BLOCKED and reviewDecision do not: they are what the bypass passes over), and for a child whose
-//   head the hub did not pass with --child. A child that waits for a new worker (`todo`, every worker row `done`, no open PR on
-//   its old branch) needs none: its note says so and holds nothing back, and what is built on that old branch still needs its own.
+//   head the hub did not pass with --child. A child that no worker is on (`todo`, every worker row `done`) needs none: its
+//   note says so and holds nothing back, and what is built on its old branch still needs its own. It needs one after all while
+//   another item that is not merged and not waiting too names its branch, or an open PR that this walk finds has it as its head.
 //   A PR with no check gets a note that holds it back too: CI may not have started, and only the hub can tell, by
 //   references/no-ci.md. Where none runs it passes --no-ci: the note then says that no CI ran, and holds nothing back.
 // Exit 1: one "refused: <reason>" per reason. The item must not be merged as it is. A method the repo does not allow is one.
@@ -223,7 +224,8 @@ if (!["APPROVED", ""].includes(pr.reviewDecision)) note(`#${it.pr} has no approv
 // An item that waits for a new worker still names the old worker's branch (worker-model.md, "A replacement worker"): nobody
 // rebases that branch, so its head is not asked for, but the walk goes on through it to what is built there.
 const rows = Array.isArray(state.workers) ? state.workers.filter(w => w && typeof w === "object") : [];
-const waits = i => { const own = rows.filter(w => String(w.item) === String(i.id)); return i.status === "todo" && own.length > 0 && own.every(w => w.tone === "done"); };
+const idle = i => { const own = rows.filter(w => String(w.item) === String(i.id)); return i.status === "todo" && own.length > 0 && own.every(w => w.tone === "done"); };
+const waits = i => items.every(o => o.branch !== i.branch || o.status === "merged" || idle(o)); // every item on the branch
 const kids = [], seen = new Set([it.branch]);
 for (const queue = [it.branch]; queue.length;) {
   const b = queue.shift(), list = ask(`gh pr list --base ${b}`, "gh", ["pr", "list", ...on, "--base", b, "--state", "open", "--json", "number,headRefName"], [0], repoPath);
@@ -234,10 +236,14 @@ for (const queue = [it.branch]; queue.length;) {
     .map(i => ({ who: `${i.id}${Number.isInteger(i.pr) ? ` (#${i.pr})` : ""}`, branch: i.branch, pr: i.pr, on: b,
       waiting: waits(i) && !prs.some(p => p.number === i.pr || p.headRefName === i.branch) }));
   for (const p of prs) if (!built.some(k => k.pr === p.number || k.branch === p.headRefName)) built.push({ who: `#${p.number}`, branch: p.headRefName, on: b });
-  for (const k of built) if (!seen.has(k.branch)) { seen.add(k.branch); kids.push(k); queue.push(k.branch); }
+  for (const k of built) {
+    if (!seen.has(k.branch)) { seen.add(k.branch); kids.push(k); queue.push(k.branch); continue; }
+    const had = kids.find(x => x.branch === k.branch); // an open PR on another base than the item's
+    if (had && !k.waiting) had.waiting = false;
+  }
 }
 for (const k of kids) {
-  if (k.waiting) { note(`${k.who} on ${k.branch} is built on ${k.on}: it waits for a new worker, so nobody rebases that branch and its head is not needed`, false); continue; }
+  if (k.waiting) { note(`${k.who} on ${k.branch} is built on ${k.on}: no worker is on it, and a new one starts over from the base, so its head is not needed`, false); continue; }
   const head = heads.get(k.branch);
   note(`${k.who} on ${k.branch} is built on ${k.on}: ${head ? `its head is recorded as ${head}` : `record its head and pass it with --child ${k.branch}=<head> (merging.md, "Merging the bottom of a stack")`}`, !head);
 }
