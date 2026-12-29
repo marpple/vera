@@ -91,7 +91,7 @@ function main(args) {
       if (zero.test(local)) continue;
       if (review(ref)) stop("reference name");
       if (git("cat-file", "-t", local).trim() === "tag" && review(git("cat-file", "tag", local))) stop("tag");
-      // The local origin/main says what origin holds, and nothing of another remote: a push elsewhere is read from the old head.
+      // The local origin/main says what origin holds, and nothing of another remote: a branch that is elsewhere already is read from its old head.
       if (zero.test(remote)) range(base, local); else range(remote, local, args[0] === "origin" ? base : undefined);
     }
   }
