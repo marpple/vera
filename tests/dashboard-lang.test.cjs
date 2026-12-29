@@ -783,6 +783,8 @@ const HELD_LIVE = { at: ago(0.2), focus: FOCUS, prs: {}, hub: { count: 2, oldest
   workers: { P1: { state: "working", at: ago(1), wait: "Allow push?", terminal: "term_p1" }, P2: { state: "working", at: ago(1), say: "Writing" } } };
 const HELD_ARCHIVE = { items: { M1: { pr: 41, prUrl: "https://github.com/o/r/pull/41" } }, decisions: [], workers: [] };
 const LINK = '<a href="https://github.com/o/r/pull/41"', bars = html => [...html.matchAll(/<div class="ask warnbar">([^<]*)<\/div>/g)].map(m => m[1]);
+// The page as each reading of live.js leaves it: a hub stops its own sync with --stop and starts it again while the page is open.
+const redraw = (page, state, ...lives) => render(page, { reads: lives.map(live => ({ state, live })) });
 const BOTH = [["Stable", "skills"], ["Canary", "canary/skills"]].map(([channel, folder]) => [channel, fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8")]);
 for (const [channel, page] of BOTH) {
   test(`${channel}: a Claude app page whose sync is gone keeps its to-do and its links, and says that the sync stopped and how to get it back`, async () => {
@@ -817,14 +819,16 @@ for (const [channel, page] of BOTH) {
     const html = await at({ at: ago(10) });
     assert.deepStrictEqual(ids(html), []);
     assert.ok(html.includes("<code>term_p1</code>") && cardOf(html, "P1").includes("<b>P1</b>") && cardOf(html, "P1").includes("Title P1"), "the terminal, the id and the title stay as text");
+    const again = await redraw(page, HELD("en"), HELD_LIVE, { ...HELD_LIVE, at: ago(10) }, HELD_LIVE);
+    assert.strictEqual(ids(again.html).length, 7, "they come back with the first reading of a sync that runs again");
   });
 
   test(`${channel}: with a stopped sync no warning says that the hub has not handled a worker's message`, async () => {
     for (const lang of ["ko", "en"]) {
-      const s = HELD(lang), draw = async live => { const r = await render(page, { states: [s], live }); return r.html.includes(r.table[lang].hubLag(2, undefined, r.table[lang].minAgo(20))); };
+      const s = HELD(lang), draw = async (...lives) => { const r = await redraw(page, s, ...lives); return r.html.includes(r.table[lang].hubLag(2, undefined, r.table[lang].minAgo(20))); };
       assert.strictEqual(await draw(HELD_LIVE), true, lang + ": a live sync and a late hub");
       for (const [why, live] of [["stopped", { ...HELD_LIVE, at: ago(12) }], ["stopped while the hub worked", { ...HELD_LIVE, at: ago(12), hubSession: { state: "working", since: ago(15), say: "Reading" } }], ["missing", undefined]])
-        assert.strictEqual(await draw(live), false, `${lang}: ${why}`);
+        assert.deepStrictEqual([await draw(live), await draw(HELD_LIVE, live), await draw(HELD_LIVE, live, HELD_LIVE)], [false, false, true], `${lang}: ${why}, and back once the sync runs again`);
       const app = { state: { ...s, runtime: "claude-app" }, live: HELD_LIVE }, gone = await render(page, { reads: [app, {}] });
       assert.ok(!gone.html.includes(gone.table[lang].hubLag(2, undefined, gone.table[lang].minAgo(20))), lang + ": gone with the Claude app's page");
     }
