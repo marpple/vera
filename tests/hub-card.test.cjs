@@ -739,7 +739,7 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.match(row || "", /`hubSession`.*\| nothing: /, "no row for the card");
   for (const words of ["works, waits, is late, or does not answer", "`workerCap`", "`log`", "`ask`"]) assert.ok(row.includes(words), words);
   assert.ok(row.includes("which items come next and what each waits for (its `ext`), and which come later"), "the items that wait");
-  assert.match(rowOf("item `ext`"), /in `todo`, the HUB card shows it.*in `review`, the row of its worker shows it/);
+  assert.match(rowOf("item `ext`"), /in `todo`, the HUB card shows it.*in `review`, the row of its worker and the empty to-do card show it as what happens now/);
   assert.match(rowOf("**Workers**"), /A row holds the item's title.*in review it is the item's `ext`/);
   assert.match(rowOf("Checkpoint table"), /head row stays in view/); assert.match(rowOf("What was decided"), /each list under a heading that stays in view/);
   assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes[^\n]*\n  - [^\n]*for 10 minutes[^\n]*asks you once[^\n]*"hub: overdue"[^\n]*again only when the items that come next change, also because one of them started, or when one they wait for is merged or ready\./);

@@ -1177,7 +1177,7 @@ test("a message to the developer is about their project, in their words, and the
   }
 
   // One list for every text the developer reads: the pages' rule and the question rule point to it.
-  assert.match(read(path.join(refDir, "dashboard.md")), /Never yours \(\[voice\.md\]\(voice\.md\)\): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a script, or a bare commit hash without what it is\./);
+  assert.match(read(path.join(refDir, "dashboard.md")), /Never yours \(\[voice\.md\]\(voice\.md\)\): `ci-green`, `worker_done`, `r2`, "phase 6", a dispatch id, a command, a script, or a bare commit hash without what it is\./);
   const question = skill.split("\n").find((l) => l.startsWith("**How a question reads.**"));
   assert.match(question, /The words are theirs \(\[voice\.md\]\(references\/voice\.md\)\); a tool they may not know is named only in the question that decides about it/);
   assert.match(section(voice, "What a message holds"), /A quoted question in this skill gives the meaning: write it that briefly, not word for word\./);

@@ -649,7 +649,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .rn-d button[aria-pressed="true"]::before { background: var(--good); } .rn-d button:focus-visible { outline: 2px solid var(--good); outline-offset: 1px; }
 /* one row for each item of a list: its columns are those of the list, so the stages stand under each other */
 .rn-n { list-style: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0 10px; margin: 0; padding: 0; } .rn-n li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 7px 0 6px; border-top: 1px solid var(--line); }
-.rn-n b { font: bold 19px/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-n b { font: bold 19px/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { min-width: 0; color: var(--text-3); overflow-wrap: anywhere; text-wrap: pretty; }
 /* what there is to read under it: a head with a tab for each list, the lists in one place, of which one shows, and a foot */
 .nw { margin-top: var(--gap); background: var(--card); color: var(--text-3); font-size: 13px; line-height: 1.35; } .nw a { color: inherit; text-decoration: none; } .nw button { border: 0; background: none; color: var(--text-3); font: 600 13px/1.3 var(--sans); cursor: pointer; } .nw button:hover { color: var(--text); }
 .nw-h { display: flex; align-items: stretch; gap: 4px; padding: 0 6px 0 14px; } .nw-h > b { padding: 12px 0 11px; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
@@ -2377,18 +2377,22 @@ function render() {
   const under = S.lanes.flatMap(l => l.items).filter(i => !i.hold && (i.status === "todo" ? onIt(String(i.id)) : !["merged", "blocked"].includes(i.status))); // one a worker is on counts as started
   const runs = !over && !stale && !liveMissing && !hubBehind && under.length > 0;
   // The card of an empty ticket says it of the developer's to-dos, and under a dashed line holds a list for each kind of item there is: those under way (each with
-  // its stage and, while the hub works on, its worker's last sentence), those that come next (each with the item it follows), those on hold (each with
+  // its stage and, while the hub works on, where it stands), those that come next (each with the item it follows), those on hold (each with
   // why; a blocked one is a to-do, so this card never stands beside it), and the merged ones (each with its PR). A list names its first three and the others by their ids. One list shows, and the next takes its place at each
   // beat (boardTurn); a run that is over has the merged ones alone. What the hub itself does stands on the HUB card, among the agents.
   // The wording that tells the developer to leave the work alone (todoLeft) stands only while the hub is known to work on.
   // During a usage limit the card says that the hub waits, and leaves until when to the HUB card: its sentence holds also where the page does not know that time.
   const restLine = left => { const n = T.todoNone.length, k = Math.floor(restAt * (n + T.todoLeft.length)); return k < n ? T.todoNone[k] : left ? T.todoLeft[k - n] : T.todoNone[k % n]; };
   restAt = todoN ? null : restAt ?? Math.random();
+  // Where an item under way stands, in words written for the developer. Never the line its worker wrote last in its own session: that one names commands,
+  // files and commits, and may be the output of a command that failed. In review, and back from it (`reviewHead`), `ext` comes first: the hub writes it at
+  // each of those steps. Before them it still says that the worker starts, and after them nothing renews it, so there what the PR does so far says it.
+  const standsAt = i => { const ext = ["active", "review"].includes(i.status) ? String(i.ext || "").trim() : ""; return (i.status === "review" || i.reviewHead ? ext || sofar(i) : sofar(i) || ext) || i.title; };
   const noneCard = () => {
     const all = S.lanes.flatMap(l => l.items), text = i => esc(i.title);
     const waits = own.flatMap(l => l.items.map((i, k) => ({ i, by: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].find(id => idle.has(String(id))) }))).filter(q => idle.has(String(q.i.id)) && !q.i.hold);
     const lists = [
-      ["under", runs ? RD.under : RD.begun, under, i => T.stage[stageOf(i)], i => esc((runs && W[i.id] && W[i.id].say) || i.title)],
+      ["under", runs ? RD.under : RD.begun, under, i => T.stage[stageOf(i)], i => esc(runs ? standsAt(i) : i.title)],
       ["next", RD.next, [...waits.filter(q => q.by === undefined), ...waits.filter(q => q.by !== undefined)], q => q.by === undefined ? T.stage.todo : esc(RD.after(q.by)), q => text(q.i)],
       ["held", RD.held, all.filter(i => i.hold && !["merged", "blocked"].includes(i.status)), () => T.badge.hold, i => typeof i.hold === "string" && i.hold.trim() ? esc(i.hold) : text(i)],
       ["merged", RD.merged, all.filter(i => i.status === "merged"), i => prLink(i) || T.stage.merged, text],

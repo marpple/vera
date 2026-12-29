@@ -49,6 +49,12 @@ test("notes keeps each item's newest SUMMARY line, in sequence order", () => {
   assert.strictEqual(out.S2.text, "끝났습니다");
 });
 
+test("a SUMMARY of one long sentence reaches the page whole", () => {
+  const long = `The function that decides night hours is written, ${"with a test for each of its edges, ".repeat(8)}and all of them pass`;
+  assert.ok(long.length > 300 && long.length < 500, String(long.length));
+  assert.strictEqual(run([msg(1, "status", "S1", `SUMMARY: ${long}`)]).S1.text, long);
+});
+
 test("notes ignores other message types and bodies without the line", () => {
   const out = run([
     msg(1, "status", "S1", "SUMMARY: 남습니다"),

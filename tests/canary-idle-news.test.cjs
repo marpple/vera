@@ -119,19 +119,19 @@ test("while the hub waits for a usage limit, the empty ticket says so and never 
   }
 });
 
-test("the card names the first three items under way, each with its stage and what its worker last said, and none where the hub does not work on", async () => {
+test("the card names the first three items under way, each with its stage and where it stands, and none where the hub does not work on", async () => {
   const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "active", phases: 2, base: "main", ...o });
-  const lanes = [{ name: "One", countsAsPr: true, items: [item("N1", { status: "review" }), item("N2", { status: "todo", phases: 0 }), item("N<3>")] }, { name: "Two", countsAsPr: true, items: [item("N4", { hold: "until Monday" }), item("N5"), item("N6", { status: "merged", phases: 8 })] }];
-  const workers = { N5: { state: "working", at: "2026-12-24T09:59:00Z", say: "Reads <the> diff", tool: "Read", wait: null } };
+  const lanes = [{ name: "One", countsAsPr: true, items: [item("N1", { status: "review" }), item("N2", { status: "todo", phases: 0 }), item("N<3>")] }, { name: "Two", countsAsPr: true, items: [item("N4", { hold: "until Monday" }), item("N5", { done: "Counts <the> nights" }), item("N6", { status: "merged", phases: 8 })] }];
+  const workers = { N5: { state: "working", at: "2026-12-24T09:59:00Z", say: "Reads the diff of `4bffcfe`", tool: "Read", wait: null } };
   for (const [lang, review, work, none, head] of [["en", "Review", "Implementation", "No to-do", "Under way"], ["ko", "독립 리뷰", "구현 단계", "할 일 없음", "진행 중인 작업"]]) {
     const box = async (s, live = { workers }) => (await open({ state: state({ lang, ...s }), live })).box();
     const card = await box({ lanes });
     assert.match(card, new RegExp(`<div class="rn"><div class="rn-s"><svg class="rn-a" viewBox="0 0 24 24" aria-hidden="true">.*?</svg>${none}</div><div class="rn-b"><b>${PLAIN[lang]}</b><p>${RUNS[lang].replace(".", "\\.")} [^<]+</p></div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>${head}</span><span>3</span></div><ul class="rn-n">`), `${lang}: the plain ticket's title, and no HUB on the stub: the HUB card among the agents names it`);
-    assert.ok(card.includes(`<ul class="rn-n"><li><b><a href="#i-N1">N1</a></b><em>${review}</em><span>Item N1</span></li><li><b>N&lt;3&gt;</b><em>${work}</em><span>Item N&lt;3&gt;</span></li><li><b><a href="#i-N5">N5</a></b><em>${work}</em><span>Reads &lt;the&gt; diff</span></li></ul>`),
-      `${lang}: those under way, without the one on hold, to do or merged; the worker's sentence, else the item's title`);
+    assert.ok(card.includes(`<ul class="rn-n"><li><b><a href="#i-N1">N1</a></b><em>${review}</em><span>Item N1</span></li><li><b>N&lt;3&gt;</b><em>${work}</em><span>Item N&lt;3&gt;</span></li><li><b><a href="#i-N5">N5</a></b><em>${work}</em><span>Counts &lt;the&gt; nights</span></li></ul>`),
+      `${lang}: those under way, without the one on hold, to do or merged; what the PR does so far, else the item's title`);
     assert.ok((await box({ lanes: [...lanes, { name: "Three", countsAsPr: true, items: [item("N7"), item("N<8>")] }] })).includes(`<span>5</span></div><ul class="rn-n">`) && (await box({ lanes: [...lanes, { name: "Three", countsAsPr: true, items: [item("N7"), item("N<8>")] }] })).includes(`<li><b>+2</b><em></em><span>N7 · N&lt;8&gt;</span></li></ul>`), `${lang}: the others by their ids, and all of them in the count`);
     const dark = await box({ lanes }, null), shut = await box({ lanes, closed: true });
-    assert.ok(/data-list="under"><div class="rn-fh"><span>(Started|시작한 작업)<\/span>/.test(dark) && dark.includes("<span>Item N5</span>") && !dark.includes("Reads"), `${lang}: no sync: the items that were started, without a sentence nobody renews`);
+    assert.ok(/data-list="under"><div class="rn-fh"><span>(Started|시작한 작업)<\/span>/.test(dark) && dark.includes("<span>Item N5</span>") && !dark.includes("Counts"), `${lang}: no sync: the items that were started, without a sentence nobody renews`);
     assert.deepStrictEqual([...shut.matchAll(/data-list="(\w+)"/g)].map(m => m[1]), ["merged"], `${lang}: closed: what was merged, and nothing that would still go on`);
   }
   const css = file(CANARY, "dashboard.html");
@@ -144,6 +144,34 @@ test("the card names the first three items under way, each with its stage and wh
   assert.match(css, /\n@media \(prefers-reduced-motion: reduce\) \{ \.nw-p \{ animation: none; \} \}\n/);
   assert.match(css, /\n@media \(prefers-reduced-motion: reduce\) \{ \.rn-p \{ animation: none; \} \}\n/);
   assert.deepStrictEqual([...css.matchAll(/(\.[\w.-]+(?: \.\w+)?) \{ animation: ((?:rn|nw)-[a-z]+) /g)].map(m => m.slice(1).join(" ")), [".rn-p.out rn-out", ".rn-p.in rn-in", ".nw-p.out nw-out", ".nw-p.in nw-in"], "all that moves is of the board and of the folded line");
+});
+
+// A worker's last message is written in its own session: on real hubs most of them held a commit or a command, cut at 200 characters.
+test("an item under way is told in words written for the developer, whole, and never in its worker's own line", async () => {
+  const RAW = "Ran `node --test` at 4bffcfe, Exit code 1", fresh = { count: 1, items: {}, notes: { N1: { text: "The limit holds and 6 tests pass", at: "2026-12-24T09:59:00Z", fresh: true } } };
+  const EXT = "Fixing the 3 findings from the review", START = "Its worker is starting", DONE = "The limit is read from the settings";
+  for (const hub of [STABLE, CANARY]) {
+    const says = async (o, live = {}) => {
+      const box = (await open({ state: state({ lanes: [{ name: "One", countsAsPr: true, items: [{ id: "N1", title: "Item N1", status: "active", phases: 2, base: "main", ...o }] }], workers: [{ lane: "One", item: "N1", worktree: "w", path: "/w", state: "Working", tone: "active" }] }), live: { workers: { N1: { state: "working", at: "2026-12-24T09:59:00Z", say: RAW, tool: "Bash: node --test", wait: null } }, ...live } }, { hub })).box();
+      assert.doesNotMatch(box, /node --test|4bffcfe|Exit code/, JSON.stringify(o));
+      return /data-list="under">.*?<\/em><span>([^<]*)<\/span>/.exec(box)[1];
+    };
+    for (const [why, o, text, live] of [
+      ["its worker starts", { phases: 0, ext: START }, START],
+      ["being built: what it does so far, since `ext` still says that the worker starts", { ext: START, done: DONE }, DONE],
+      ["being built: the worker's SUMMARY that the hub has not handled yet", { ext: START, done: DONE }, "The limit holds and 6 tests pass", { hub: fresh }],
+      ["in review", { status: "review", reviewRound: 2, ext: "Independent review round 2 is running", done: DONE }, "Independent review round 2 is running"],
+      ["back from a review", { reviewRound: 1, reviewHead: "a1", ext: EXT, done: DONE }, EXT],
+      ["built anew by another worker, which keeps the number of the round and not its head", { reviewRound: 1, ext: START, done: DONE }, DONE],
+      ["past its review: no step from there on has to write `ext` again", { status: "pr", phases: 6, reviewRound: 1, reviewHead: "a1", ext: "Walkthrough approved, opening the PR", done: DONE }, DONE],
+      ["ready, with nothing said of what it does", { status: "ready", phases: 7, base: "n0", reviewRound: 1, reviewHead: "a1", ext: "Independent review round 1 is running" }, "Item N1"],
+      ["a worker on an item still in todo: what it waited for is over", { status: "todo", phases: 0, ext: "Starts once N0 is merged" }, "Item N1"],
+      ["nothing written yet", {}, "Item N1"],
+    ]) assert.strictEqual(await says(o, live), text, `${hub === STABLE ? "Stable" : "Canary"}: ${why}`);
+    const css = file(hub, "dashboard.html"), rule = /\.rn-n span \{([^}]*)\}/.exec(css)[1];
+    assert.match(rule, /overflow-wrap: anywhere;/);
+    assert.doesNotMatch(rule, /nowrap|ellipsis|line-clamp|hidden/, "a sentence of any list takes the lines it needs");
+  }
 });
 
 test("the card holds a list for each kind of item there is, one showing, and the next takes its place at each beat or at a press of its bar", async () => {
