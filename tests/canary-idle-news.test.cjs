@@ -101,6 +101,24 @@ test("the empty ticket is one card in every state, and says that the hub works o
   }
 });
 
+test("while the hub waits for a usage limit, the empty ticket says so and never that the hub carries on, with the reset known or not", async () => {
+  const LIMIT = { en: "The hub waits for a usage limit and goes on by itself once it is lifted. A decision or an approval it needs from you shows here.",
+    ko: "허브가 사용 한도에 걸려 기다립니다. 한도가 풀리면 스스로 이어 갑니다. 결정이나 승인이 필요해지면 여기에 나타납니다." };
+  const card = p => (/<div class="rn-b"><b>([^<]*)<\/b>(?:<p>([^<]*)<\/p>)?<\/div>/.exec(p.box()) || []).slice(1);
+  const waits = o => ({ hubSession: { state: "waiting", since: "2026-12-24T09:50:00Z", say: "You've hit your limit", wakes: { count: 0, at: null }, ...o } });
+  const idle = { lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Item N1", status: "todo", phases: 0, base: "main" }] }] };
+  for (const hub of [STABLE, CANARY]) for (const lang of ["en", "ko"]) {
+    const at = async (live, o = {}) => card(await open({ state: state({ lang, ...o }), live }, { hub, random: () => 0.99 }));
+    for (const until of ["2026-12-24T12:00:00.000Z", null]) for (const o of [{}, idle])
+      // 0.99 draws "You can leave this running" where the hub works on: a hub that waits gets one of the other titles.
+      assert.deepStrictEqual(await at(waits({ cause: "limit", until }), o), [PLAIN[lang], LIMIT[lang]], `${hub === STABLE ? "Stable" : "Canary"}, ${lang}: until ${until}, ${o === idle ? "nothing started" : "an item under way"}`);
+    assert.ok((await at(waits({})))[1].startsWith(RUNS[lang]), `${lang}: a hub that waits for its workers`);
+    assert.ok((await at(waits({}), idle))[1].startsWith(ON[lang]), `${lang}: nothing started, and no limit`);
+    assert.ok((await at({ at: "2026-12-24T09:50:00Z", ...waits({ cause: "limit", until: null }) }))[1].startsWith(ON[lang]), `${lang}: a sync that stopped knows of no limit any more, as on the HUB card`);
+    assert.strictEqual((await at(waits({ cause: "limit", until: null }), { closed: true }))[1], undefined, `${lang}: closed, the title alone`);
+  }
+});
+
 test("the card names the first three items under way, each with its stage and what its worker last said, and none where the hub does not work on", async () => {
   const item = (id, o = {}) => ({ id, title: `Item ${id}`, status: "active", phases: 2, base: "main", ...o });
   const lanes = [{ name: "One", countsAsPr: true, items: [item("N1", { status: "review" }), item("N2", { status: "todo", phases: 0 }), item("N<3>")] }, { name: "Two", countsAsPr: true, items: [item("N4", { hold: "until Monday" }), item("N5"), item("N6", { status: "merged", phases: 8 })] }];
