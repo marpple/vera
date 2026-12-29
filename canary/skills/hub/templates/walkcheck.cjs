@@ -288,7 +288,8 @@ const pathOf = new Map(headers.map((h, i) => [h, paths[i]]));
 const diffFiles = chunks.map(ls => {
   const path = pathOf.get(ls[0]);
   const at = ls.findIndex(l => l.startsWith("@@"));
-  if (at < 0) return { path, note: ls.some(l => l.startsWith("Binary files")) ? "binary" : "mode" };
+  const has = head => ls.some(l => l.startsWith(head)); // without a hunk every line is of the header
+  if (at < 0) return { path, note: has("Binary files") ? "binary" : has("new file mode") ? "added" : has("deleted file mode") ? "deleted" : "mode" };
   const lines = ls.slice(at);
   return lines.length > MAX_LINES ? { path, omitted: lines.length } : { path, lines };
 });
