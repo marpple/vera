@@ -141,6 +141,14 @@ test("a Claude Code home prints Claude Code's commands, also below a folder name
   assert.deepStrictEqual(await printed("profile", [...CLAUDE_FILES, "config.toml"]), CLAUDE, "a config.toml in the home");
 });
 
+test("a home with one of Claude Code's two records is not taken for its home: config.toml or the path decides, as with none", async () => {
+  for (const file of CLAUDE_FILES) {
+    assert.deepStrictEqual(await printed("home", [file, "config.toml"]), CODEX, `${file} beside a config.toml`);
+    assert.deepStrictEqual(await printed(".codex", [file]), CODEX, `${file} below .codex`);
+    assert.deepStrictEqual(await printed("home", [file]), CLAUDE, `${file} alone`);
+  }
+});
+
 test("a home of neither layout keeps the answer of its path: Codex's below `.codex`, else Claude Code's", async () => {
   assert.deepStrictEqual(await printed(".codex", []), CODEX);
   assert.deepStrictEqual(await printed("home", []), CLAUDE);

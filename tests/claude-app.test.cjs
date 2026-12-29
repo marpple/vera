@@ -1156,9 +1156,6 @@ test("claude-app.md never starts a second session for an item whose session fail
   assert.match(resume[1], /A `workers` row with a `session` and no `path` that is not `done` is a session that failed to start \(a `done` one never started and is over\): handle it as "Starting a worker" says, before you start anything\./);
 });
 
-// What "Starting a worker" has the hub write for a session that failed to start, given to the two scripts that read it.
-// The first text of this rule kept the item `active` and put the new session's id into the old row: startcheck.cjs holds
-// that start. It also wrote the held items' to-do into `ask`, where statecheck.cjs warns and any other ticket hides it.
 for (const [channel, hub] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
   const part = name => { const m = read(path.join(hub, "references", "claude-app.md")).match(new RegExp(`\\n## ${name}\\n([\\s\\S]*?)(?=\\n## |$)`)); assert.ok(m, `claude-app.md has no '## ${name}' section`); return m[1]; };
 
@@ -1183,6 +1180,9 @@ for (const [channel, hub] of [["Stable", skillDir], ["Canary", path.join(root, "
   });
 }
 
+// What "Starting a worker" has the hub write for a session that failed to start, given to the two scripts that read it.
+// The first text of this rule kept the item `active` and put the new session's id into the old row: startcheck.cjs holds
+// that start. It also wrote the held items' to-do into `ask`, where statecheck.cjs warns and any other ticket hides it.
 test("the state a failed start leaves passes statecheck.cjs, and startcheck.cjs lets the item start again only from todo", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hub-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
