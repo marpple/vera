@@ -780,6 +780,15 @@ test("a round written after the approval does not say who approved the one befor
   }
 });
 
+test("the first section of a round written after the approval speaks of an approval to come only at a level where the developer gives one", async () => {
+  const before = { en: "Only what you must judge yourself before you approve.", ko: "승인하기 전에 직접 판단해야 하는 내용만 모았습니다." }, done = { en: "What to keep in mind about this PR.", ko: "이 PR을 읽을 때 주의할 내용입니다." };
+  const leadOf = async (level, lang, afterApproval, o) => (await render(walk(d => { d.afterApproval = afterApproval; }), { diff: DIFF, state: stateAt(level, lang, o) })).match(/<div class="lead"><b>.*?<\/b><span>(.*?)<\/span>/)[1];
+  for (const lang of ["en", "ko"]) {
+    for (const [level, says] of [["high", done], ["medium", before], ["low", before], [undefined, before]]) assert.equal(await leadOf(level, lang, true, { walkApproved: "S9-w0" }), says[lang], `${level}, ${lang}`);
+    assert.equal(await leadOf("high", lang, false, { status: "walk" }), before[lang], `a round before the approval at high, ${lang}`);
+  }
+});
+
 // What the page says in place of the lines of a file: `diff` is the file's entry in the diff file, undefined where there is no diff file.
 async function noLines(entry, { lang = "en", pr, old } = {}) {
   const p = await open(walk(d => { if (old) delete d.map; }), { diff: entry && { ...DIFF, files: [{ path: "app.js", ...entry }] }, state: stateAt("low", lang, { pr }) });
