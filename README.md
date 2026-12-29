@@ -331,7 +331,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 - **A worker waits at a permission prompt.** It comes first, in red, under **Worker activity** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
 - **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): it resumes on the new version.
 - **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.
-- **A closed hub's folder takes much room.** The record of a run is a few MB; the rest is what the hub or a worker left there (screenshots, logs, a checkout). At its close a hub lists each such entry of 1 MB or more and asks which to delete. For a hub that closed without that question, run `node <skill folder>/scripts/prune.cjs <hub>`, then the same with `--delete` and the names it printed. It deletes nothing of the record, no patch and no bundle, and nothing in a hub that is not closed.
+- **A closed hub's folder takes much room.** The record of a run is a few MB; the rest is what the hub or a worker left there (screenshots, logs, a checkout). At its close a hub lists each such entry of 1 MB or more and asks which to delete. For a hub that closed without that question, ask [the doctor](#check-your-installs-and-hub-folders), which offers it for a folder over 200 MB, or run `node <skill folder>/scripts/prune.cjs <hub>`, then the same with `--delete` and the names it printed. It deletes nothing of the record, no patch and no bundle, and nothing in a hub that is not closed.
 
 ### Check your installs and hub folders
 
@@ -341,7 +341,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 |---|---|
 | A problem | An install behind the latest version or from another marketplace, a `state.js` that cannot be read |
 | Your call | A hub left open for a week, a hub whose items are all merged and that was never closed, a hub prepared and never started, a folder in a hub root that is no hub |
-| A note | A hub folder over 200 MB, copies the next resume refreshes |
+| A note | A hub folder over 200 MB (for a closed hub it then asks what to delete, as the close does), copies the next resume refreshes |
 
 A hub folder is the only copy of a hub's record (its specs, reviews, decisions and log), and it is in no repository, so the doctor deletes one only after you said yes to that folder. It never touches a hub whose live sync runs. To run the check alone, with no questions: `node <the skill's folder>/scripts/doctor.cjs <hub root>...`, which prints one line per finding and exits 1 when there is a problem.
 

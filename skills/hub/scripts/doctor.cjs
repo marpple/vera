@@ -19,7 +19,8 @@
 //             there; a hub with only state.good.js left; a hub prepared --days ago and not started; a folder or a file of
 //             the root that is no hub and no project file; this copy behind the latest version where it is a git checkout, or a copy in a client's plugin cache while an install of a client is current
 //   note:     what needs nothing now: an open hub of an older layout, or with copies of the templates that are not this
-//             copy's (the next resume sees to both), a folder over --mb, and what could not be looked up or compared
+//             copy's (the next resume sees to both), a folder over --mb (a closed hub's with the command that lists what
+//             of it is not the record), and what could not be looked up or compared
 // Installs: the copy this file runs from, each scope Claude Code records in plugins/installed_plugins.json of its
 // configuration folder, and each Codex home, whose config.toml names the plugin and whose plugin cache holds its version.
 // Both are read as files: `claude plugin list` writes into a folder it has not set up yet, and `codex plugin list` can
@@ -218,12 +219,14 @@ function bytes(p) {
   try { names = fs.readdirSync(p); } catch {}
   return names.reduce((n, name) => n + bytes(path.join(p, name)), 0);
 }
-function size(dir) {
+// A closed hub's line names prune.cjs, which deletes in no other: another session may be running an open one.
+function size(dir, closed) {
   let names = [];
   try { names = fs.readdirSync(dir); } catch {}
   const parts = names.map(name => [name, bytes(path.join(dir, name))]).sort((a, b) => b[1] - a[1]);
   const total = parts.reduce((n, [, b]) => n + b, 0);
-  if (total >= opt.mb * MB) say("note", dir, `it holds ${Math.round(total / MB)} MB, ${Math.round(parts[0][1] / MB)} MB of it in ${parts[0][0]}`);
+  if (total >= opt.mb * MB) say("note", dir, `it holds ${Math.round(total / MB)} MB, ${Math.round(parts[0][1] / MB)} MB of it in ${parts[0][0]}`
+    + (closed ? `, and its hub is closed: \`node ${quote(path.join(__dirname, "prune.cjs"))} ${quote(dir)}\` lists what of it is not the record` : ""));
 }
 const some = list => list.slice(0, 3).join(", ") + (list.length > 3 ? `, and ${list.length - 3} more` : "");
 const rows = v => Array.isArray(v) ? v.filter(w => w && typeof w === "object") : [];
@@ -281,7 +284,8 @@ function checkRoot(root) {
     if (at >= 0) { if (seenHubs.has(real(dir))) continue; seenHubs.add(real(dir)); }
     if (at < 0) { say("warn", dir, "it holds no state.js, state.good.js, or spec.md, so it is no hub folder: a hub of an older layout kept its specs, reviews and patches beside the hub folders, so read it before you remove it"); continue; }
     const file = path.join(dir, HUB_FILES[at]);
-    size(dir);
+    const S = held[at] === true && at < 2 ? data(file, "HUB_STATE") : null;
+    size(dir, at === 0 && S && !S.why && S.value.closed === true);
     if (held[at] !== true) { hubs.other++; say("problem", file, cannotRead(held[at])); continue; }
     if (at === 2) {
       hubs.other++;
@@ -289,7 +293,6 @@ function checkRoot(root) {
       if (age >= opt.days) say("warn", dir, `it was prepared ${count(age, "day")} ago and has not started: start it (handover.md, "A handover that was cut short"), or ask the developer whether it is still wanted`);
       continue;
     }
-    const S = data(file, "HUB_STATE");
     if (S.why) { hubs.other++; say("problem", file, `${S.why}: its hub is neither open nor closed until someone reads the file`); continue; }
     if (at === 0) { checkHub(dir, S.value); continue; }
     if (S.value.closed === true) { hubs.closed++; continue; }
