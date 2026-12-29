@@ -1087,126 +1087,77 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     }
   });
 
-  // The value is the page's own and goes on; the selection was dropped with the old one.
-  test(`${channel}: a selection with an age or a number in it is kept with the new value, and never moves to another row`, async () => {
-    const row = (id, more) => ({ lane: "base", item: id, worktree: `wt-${id.toLowerCase()}`, state: "coding", tone: "active", ...more });
-    const state = text => ({ ...EN, decisions: [{ id: "Q3", status: "answered", text, answer: "hub" }], workers: [row("A2"), row("A9")] });
-    const live = (sec, a2, a9) => ({ at: ago(-sec / 60), workers: { A2: { state: "working", say: "Reading the rules", at: ago(a2) }, A9: { state: "working", say: "Reading the rules", at: ago(a9) } } });
-    const p = await selectable(html(), state("Of the night hours 5 tests pass today."), live(0, 4, 2));
-    const nodes = () => p.app.nodes, ages = () => nodes().filter(n => /^\d+ min ago$/.test(n.data));
-    const a2 = ages().findIndex(n => n.data === "4 min ago"), count = ages().length;
-    // The other worker's age is now what this one's was: the row decides, not the value.
-    p.select("4 min ago");
-    await p.read(5);
-    p.live = live(126, 4, 2);
-    await p.read(126);
-    assert.strictEqual(ages().length, count);
-    assert.strictEqual(p.sel.toString(), "6 min ago");
-    assert.strictEqual(ages().indexOf(p.sel.range.startContainer), a2, "in the same row");
-    p.sel.removeAllRanges(); await p.read(130);
-    p.select("hours 5 tests");
-    await p.read(135);
-    p.state = state("Of the night hours 12 tests pass today.");
-    p.live = live(260, 4, 2);
-    await p.read(260);
-    assert.strictEqual(p.sel.toString(), "hours 12 tests");
-    // Several texts, with ages between the ends.
-    const from = nodes().find(n => n.data === "6 min ago" || n.data === "8 min ago"), to = nodes().findLast(n => n.data.includes("11:50 started") || n.data === "started");
-    p.sel.range.setStart(from, 0); p.sel.range.setEnd(to, to.data.length);
-    const was = p.sel.toString();
-    await p.read(265);
-    p.live = live(400, 4, 2);
-    await p.read(400);
-    assert.notStrictEqual(p.sel.toString(), was, "the ages went on");
-    assert.strictEqual(p.sel.toString().replace(/\d+ min ago/g, "AGE"), was.replace(/\d+ min ago/g, "AGE"));
-    // The digits of an id name another thing.
-    p.sel.removeAllRanges(); p.state = state("Of the night hours see A2 for the rest."); await p.read(405);
-    p.select("see A2 for");
-    await p.read(410);
-    p.state = state("Of the night hours see A3 for the rest.");
-    await p.read(540);
-    assert.ok(p.app.innerHTML.includes("see A3 for"));
-    assert.strictEqual(p.sel.toString(), "");
-  });
-
-  // Every row shows an age, and they share most of their words: with its own row gone the selection went to a count or to another worker's age.
-  test(`${channel}: a selected age never leaves its row, also when the row is gone or only a part of the age is selected`, async () => {
-    const worker = id => ({ lane: "base", item: id, worktree: `wt-${id.toLowerCase()}`, path: `/w/wt-${id.toLowerCase()}`, state: "coding", tone: "active" });
-    const lanes = status => [{ name: "base", countsAsPr: true, items: [item("A2", status, { phases: status === "merged" ? 8 : 2 }), item("A9", "active")] }];
-    const state = (status, ...ids) => ({ ...EN, ask: "", needs: [], decisions: [], lanes: lanes(status), workers: ids.map(worker) });
-    const live = (sec, ages) => ({ at: ago(-sec / 60), workers: Object.fromEntries(Object.entries(ages).map(([id, m]) => [id, { state: "working", say: "Reading the rules of the repo", at: ago(m) }])) });
-    const ids = n => { const row = n.parentElement.closest("li, .node, .wn-row"); return row && row.querySelector(".stub b, .id b, .wn-id").textContent; };
-    const count = (await selectable(html(), state("active", "A2", "A9"), live(0, { A2: 4, A9: 10 }))).app.nodes.filter(n => n.data === "4 min ago").length;
-    assert.ok(count >= 2, "in the list of workers and on the card");
-    for (let nth = 0; nth < count; nth++) for (const [name, words, ages, next, end] of [
-      ["the worker is gone", "4 min ago", { A2: 4, A9: 10 }, state("active", "A9"), { A9: 10 }],
-      ["the item merged", "4 min ago", { A2: 4, A9: 10 }, state("merged", "A9"), { A9: 10 }],
-      ["a part of the age", "4 min", { A2: 4, A9: 2 }, null, { A2: 4, A9: 2 }]]) {
-      const p = await selectable(html(), state("active", "A2", "A9"), live(0, ages)), n = p.select(words, nth);
-      assert.strictEqual(ids(n), "A2");
-      await p.read(5);
-      if (next) p.state = next;
-      p.live = live(130, end);
-      await p.read(130);
-      assert.ok(p.app.nodes.some(x => x.data === (next ? "12 min ago" : "4 min ago")), "drawn");
-      assert.strictEqual(p.sel.toString(), "", `${name}, place ${nth}`);
-    }
-  });
-
-  // Each place shows a value beside another row that is drawn in the same words. What was selected is gone after the redraw, and the other row
-  // stays: the selection went there. `on` finds the text the selection starts in.
-  const W = (id, say, m) => ({ [id]: { state: "working", say, at: ago(m) } }), base = { ...EN, ask: "", needs: [], decisions: [], log: [], summary: [] };
-  const two = (status, a = "A2", b = "A9") => [{ name: "base", countsAsPr: true, items: [item(a, status, { phases: status === "merged" ? 8 : 2 }), item(b, "active")] }];
-  const wk = id => ({ lane: "base", item: id, worktree: `wt-${id}`, path: `/w/${id}`, state: "coding", tone: "active" });
-  const pair = (say2, say9) => ({ workers: { ...(say2 && W("A2", say2, 4)), ...W("A9", say9, 10) } });
-  const waits = (...ms) => ({ workers: { A2: { state: "waiting", at: ago(1), waits: ms.map(([terminal, m]) => ({ terminal, wait: { since: NOW - m * 60000 } })) } } });
-  const sent = (...of) => ({ walk: { port: 4567, token: "a".repeat(32) }, answers: of.map(([k, m]) => ({ kind: "note", ref: `need:${k}`, option: "no", at: ago(m) })) });
-  const active = { ...base, lanes: two("active"), workers: [wk("A2"), wk("A9")] }, merged = { ...base, lanes: two("merged"), workers: [wk("A9")] };
-  const dec = (id, text) => ({ id, status: "answered", text, answer: "hub" });
-  for (const [name, words, on, s0, l0, s1, l1, there] of [
-    ["a part of a prompt's wait, and the prompt is answered", "4 min", "Waiting for input 4 min", active, waits(["t1", 4], ["t2", 10]), null, waits(["t2", 10]), "Waiting for input 12 min"],
-    ["the number of a prompt's wait", "4", "Waiting for input 4 min", active, waits(["t1", 4], ["t2", 10]), null, waits(["t2", 10]), "Waiting for input 12 min"],
-    ["all of a prompt's wait", "Waiting for input 4 min", "Waiting for input 4 min", active, waits(["t1", 4], ["t2", 10]), null, waits(["t2", 10]), "Waiting for input 12 min"],
-    ["the age of an answer, and the next to-do takes the number of the first", "4 min ago", " · 4 min ago", { ...base, needs: ["Log in to the first server.", "Log in to the other server."] }, "first", { ...base, needs: ["Log in to the other server."] }, "other", " · 12 min ago"],
-    ["a number a worker says, and the item merges", "3", "Running the tests, 3 of 8", active, pair("Running the tests, 3 of 8 files done", "Running the tests, 5 of 8 files done"), merged, pair("", "Running the tests, 5 of 8 files done"), "Running the tests, 5 of 8"],
-    ["a number a worker says, and only its sentence changes", "3", "Running the tests, 3 of 8", active, pair("Running the tests, 3 of 8 files done", "Running the tests, 5 of 8 files done"), null, pair("Opening the change", "Running the tests, 5 of 8 files done"), "Running the tests, 5 of 8"],
-    ["an id that is a number", "646", "646", { ...base, lanes: two("active", "646", "647") }, {}, { ...base, lanes: [{ name: "base", countsAsPr: true, items: [item("647", "active")] }] }, {}, "647"],
-    ["a number in a log entry", "Round 2", "Round 2", { ...base, log: ["10:15 · Round 2 of the review", "10:15 · Round 3 of the review"] }, {}, { ...base, log: ["10:15 · Round 3 of the review"] }, {}, "Round 3"],
-    ["a number in a decision", "80 rows", "80 rows", { ...base, decisions: [dec("D2", "The page shows 80 rows at most."), dec("D1", "The page shows 50 rows at most.")] }, {}, { ...base, decisions: [dec("D1", "The page shows 50 rows at most.")] }, {}, "50 rows"],
-    ["a plain word beside a number", "unit", "12 unit tests", active, pair("Running the 12 unit tests of the repo", "Running the 7 unit tests of the repo"), merged, pair("", "Running the 7 unit tests of the repo"), "7 unit tests"],
-    ["a plain word between numbers", "tests,", "Ran 12 tests,", active, pair("Ran 12 tests, 3 failed, 2 to go", "Ran 7 tests, 1 failed, 4 to go"), merged, pair("", "Ran 7 tests, 1 failed, 4 to go"), "Ran 7 tests,"]])
-    test(`${channel}: a selection does not go to another row: ${name}`, async () => {
-      const liveOf = (l, sec) => ({ ...(typeof l === "string" ? sent([l === "first" ? s0.needs[0] : s0.needs[1], l === "first" ? 4 : 10], ...(l === "first" ? [[s0.needs[1], 10]] : [])) : l), at: ago(-sec / 60) });
-      const start = async () => selectable(html(), s0, liveOf(l0, 0)), places = (await start()).app.nodes.filter(n => n.data.includes(on)).length;
-      assert.ok(places, "on the page");
-      for (let nth = 0; nth < places; nth++) {
-        const p = await start(), n = p.app.nodes.filter(x => x.data.includes(on))[nth], o = n.data.indexOf(words, n.data.indexOf(on));
+  // In a worker's row and on an item's card the page can tell whose value it is: there a selected age or number goes on with its new value, or is
+  // dropped. Each case runs at every place that shows the words; `now` is what is selected after the redraw.
+  const says = (id, m, say = "Reading the rules of the repo") => ({ [id]: { state: "working", say, at: ago(m) } }), wk = id => ({ lane: "base", item: id, worktree: `wt-${id}`, path: `/w/${id}`, state: "coding", tone: "active" });
+  const run = (status, ...ids) => ({ ...EN, ask: "", needs: [], decisions: [], lanes: [{ name: "base", countsAsPr: true, items: [item("A2", status, { phases: status === "merged" ? 8 : 2 }), item("A9", "active")] }], workers: ids.map(wk) });
+  const both = run("active", "A2", "A9"), cardOf = n => n.parentElement?.closest(".wn-row, .node"), idOf = n => cardOf(n)?.querySelector(".wn-id, .id b").textContent;
+  for (const [name, words, s0, w0, s1, w1, now] of [
+    ["an age goes on, also when another worker's row shows the old one by then", "4 min ago", both, { ...says("A2", 4), ...says("A9", 2) }, both, { ...says("A2", 4), ...says("A9", 2) }, "6 min ago"],
+    ["a number in a longer text goes on", "3 of 8 files", both, { ...says("A2", 4, "Read 3 of 8 files"), ...says("A9", 2) }, both, { ...says("A2", 4, "Read 12 of 80 files"), ...says("A9", 2) }, "12 of 80 files"],
+    ["the worker left", "4 min ago", both, { ...says("A2", 4), ...says("A9", 10) }, run("active", "A9"), says("A9", 10), ""],
+    ["the item merged", "4 min ago", both, { ...says("A2", 4), ...says("A9", 10) }, run("merged", "A9"), says("A9", 10), ""],
+    ["a part of an age", "4 min", both, { ...says("A2", 4), ...says("A9", 2) }, both, { ...says("A2", 4), ...says("A9", 2) }, ""],
+    ["the same words in another item's row", "Reading the rules of the repo", both, { ...says("A2", 4), ...says("A9", 10) }, run("merged", "A9"), says("A9", 10), ""],
+    ["a word beside a number", "unit", both, { ...says("A2", 4, "Running the 12 unit tests"), ...says("A9", 10, "Running the 7 tests of a unit") }, run("merged", "A9"), says("A9", 10, "Running the 7 unit tests"), ""]])
+    test(`${channel}: a selection in an item's row stays in it or is dropped: ${name}`, async () => {
+      const start = () => selectable(html(), s0, { at: ago(0), workers: w0 }), shows = p => p.app.nodes.filter(n => n.data.includes(words) && cardOf(n) && idOf(n) === "A2");
+      const places = shows(await start()).length;
+      assert.ok(places >= 2, "in the row and on the card");
+      for (let k = 0; k < places; k++) {
+        const p = await start(), n = shows(p)[k], o = n.data.indexOf(words), row = cardOf(n).cls[0];
         p.select(words); p.sel.range.setStart(n, o); p.sel.range.setEnd(n, o + words.length);
-        assert.strictEqual(p.sel.toString(), words);
         await p.read(5);
-        if (s1) p.state = s1;
-        p.live = liveOf(l1, 130);
+        p.state = s1; p.live = { at: ago(-130 / 60), workers: w1 };
         await p.read(130);
-        assert.ok(p.app.nodes.some(x => x.data.includes(there)), "the other row is drawn");
-        assert.strictEqual(p.sel.toString(), "", `place ${nth} of ${places}`);
+        assert.strictEqual(p.app.draws, 2);
+        assert.strictEqual(p.sel.toString(), now, `place ${k}`);
+        if (now) assert.deepStrictEqual([idOf(p.sel.range.startContainer), cardOf(p.sel.range.startContainer).cls[0]], ["A2", row]);
       }
     });
 
-  // A new entry changes what stands around the older ones; the entry itself is the same.
-  test(`${channel}: a long text with a number in it stays selected when only what stands around it changed`, async () => {
-    const said = "10:15 · All 12 tests of the night hours pass now", p = await selectable(html(), { ...EN, log: [said, "10:00 · Started"] }, { at: ago(0) });
-    p.select("All 12 tests of the night hours pass now");
+  test(`${channel}: a selected age is dropped when two rows show the same id, or when it reaches over two rows`, async () => {
+    const live = sec => ({ at: ago(-sec / 60), workers: { ...says("A2", 4), ...says("A9", 2) } }), ages = p => p.app.nodes.filter(n => cardOf(n)?.cls[0] === "node" && / min ago$/.test(n.data));
+    for (const [items, to] of [[[item("A2", "active"), item("A2", "active"), item("A9", "active")], 0], [[item("A2", "active"), item("A9", "active")], 1]]) {
+      const state = { ...both, lanes: [{ name: "base", countsAsPr: true, items }] }, p = await selectable(html(), state, live(0)), [from, end] = [ages(p)[0], ages(p)[to]];
+      p.select(from.data); p.sel.range.setStart(from, 0); p.sel.range.setEnd(end, end.data.length);
+      await p.read(5);
+      p.live = live(130);
+      await p.read(130);
+      assert.strictEqual(p.app.draws, 2);
+      assert.strictEqual(p.sel.toString(), "");
+    }
+  });
+
+  // Everywhere else the page's own text decides, as for any words: a value that went on is dropped, and one that stayed is kept.
+  test(`${channel}: outside the items' rows a selected number is kept while its text stays, and never goes to another number`, async () => {
+    const plan = (status, a, b) => [{ name: "base", countsAsPr: true, items: [{ ...item(a, status), title: "Part 1 of the parser" }, { ...item(b, status === "merged" ? "active" : "todo", { after: [a] }), title: "Part 2 of the parser" }] }];
+    const hub = say => ({ at: ago(0), workers: {}, hubSession: { state: "working", since: ago(1), say } }), ask = { id: "D1", status: "open", text: "Should the hub keep the logs for 30 days, as the plan says?", options: ["yes", "no"], items: ["A2"] };
+    const inHub = n => n.parentElement?.closest(".hb");
+    for (const [words, where, s0, l0, s1, l1, now] of [
+      ["Part 1 of the parser", inHub, { ...both, lanes: plan("active", "A1", "A2"), workers: [wk("A1")] }, hub(""), { ...both, lanes: plan("merged", "A1", "A2"), workers: [wk("A2")] }, hub(""), ""],
+      ["Round 2 of the review", inHub, both, hub("Round 2 of the review"), both, hub("Round 3 of the review"), ""],
+      ["keep the logs for 30 days, as the plan says", n => n.parentElement.closest("ol.todo"), { ...both, decisions: [ask] }, hub(""), { ...both, decisions: [ask] }, hub(""), "keep the logs for 30 days, as the plan says"]]) {
+      const p = await selectable(html(), s0, l0), n = p.app.nodes.find(x => x.data.includes(words) && where(x));
+      assert.ok(n, words);
+      const o = n.data.indexOf(words); p.select(words); p.sel.range.setStart(n, o); p.sel.range.setEnd(n, o + words.length);
+      await p.read(5);
+      p.state = s1; p.live = { ...l1, at: ago(-130 / 60) };
+      await p.read(130);
+      assert.strictEqual(p.app.draws, 2);
+      assert.strictEqual(p.sel.toString(), now, words);
+    }
+  });
+
+  test(`${channel}: a selected space beside a number does not grow to the number`, async () => {
+    const p = await selectable(html(), both, { at: ago(0), workers: says("A2", 4) }), n = p.app.nodes.find(x => x.data === "4 min ago");
+    p.select("4 min ago"); p.sel.range.setStart(n, 1); p.sel.range.setEnd(n, 2);
+    assert.strictEqual(p.sel.toString(), " ");
     await p.read(5);
-    p.state = { ...EN, log: ["10:40 · A2 is in review", said, "10:00 · Started"] };
+    p.live = { at: ago(-130 / 60), workers: says("A2", 4) };
     await p.read(130);
-    assert.ok(p.app.innerHTML.includes("A2 is in review"));
-    assert.strictEqual(p.sel.toString(), "All 12 tests of the night hours pass now");
-    // Also a short one, with a like entry above it.
-    p.sel.removeAllRanges(); p.state = { ...EN, log: ["10:15 · Round 2 of the review"] }; await p.read(135);
-    const old = p.select("Round 2 of the review"); await p.read(140);
-    p.state = { ...EN, log: ["10:40 · Round 2 of the review", "10:15 · Round 2 of the review"] }; await p.read(270);
-    assert.strictEqual(p.sel.toString(), old.data);
-    assert.strictEqual(p.sel.range.startContainer, p.app.nodes.filter(n => n.data === old.data)[1], "the older entry");
+    assert.strictEqual(p.app.draws, 2);
+    assert.strictEqual(p.sel.toString().trim(), "");
   });
 
   // A drag from the end of the last row into the space below it: Chrome ends that selection behind #app too.
