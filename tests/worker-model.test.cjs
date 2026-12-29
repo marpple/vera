@@ -128,6 +128,9 @@ test("no approval and no review of the old worker's code counts for a new worker
 test("the item goes back to todo once the old worker's row is done, before step 6 starts the new one", () => {
   assert.match(replacement, TO_TODO);
   assert.match(replacement, /Then start it by step 6 of \[start\.md\]\(start\.md\), as any other item: `startcheck\.cjs` holds one that is not `todo`\. The edit that sets it `active` \(step 6, 2\) sets its `branch` to the new worker's\./);
+  // The removal list leaves `branch` out, and mergecheck.cjs reads it: a waiting item stacked on the PR it merges is named as built there.
+  assert.ok(!removed().includes("branch"));
+  assert.match(replacement, /Until that edit, `branch` still names the old worker's branch: leave it there, the new worker has none yet\./);
   // Step 6 says it before its first command, so the hub does not meet the `held:` first.
   const before = start.slice(start.indexOf("6. **Start items that can start**"), start.indexOf("   0. Run `node <this skill's folder>/scripts/startcheck.cjs <hub> <item-id>"));
   assert.match(before, /An item that had a worker before is set `todo` first, by \[worker-model\.md\]\(worker-model\.md\), "A replacement worker"\./);
