@@ -848,6 +848,14 @@ function echoedVera(b, at) {
   const text = m ? m[1].replace(/'\\''/g, "'") : "";
   return VERA.test(text.split("\n")[0].trim()) ? parseVera(text, at) : null;
 }
+// The line of a text, or the start of an echo command, that was meant as a VERA message and is not in its form, so that no reader
+// above takes it: a missing colon, bold, double quotes. It is only named in sync.log, since what it says is a guess. isReport:
+// the worker's item, a phase or an outcome follows the kind, which a sentence about such a line does not have.
+const NEAR_VERA = /^[\s>*_`-]*VERA\s+(status|ask|question|done)\s/i, NEAR_ECHO = /^echo\s+["']?VERA\s+(status|ask|question|done)\s/i;
+const isReport = (said, item) => { const rest = said.replace(/^.*?VERA\s+\w+\s+/i, ""); return rest.split(/[^A-Za-z0-9_-]/)[0] === item || /^(\S+\s+)?(phase|outcome)\s*=/.test(rest); };
+const LOST_MAX = 5; // lines for one worker in one cycle
+const nearVera = (b, at) => (b.type === "text" ? b.text.split("\n").filter(l => NEAR_VERA.test(l))
+  : b.name === "Bash" ? [String((b.input || {}).command || "").trim()].filter(l => NEAR_ECHO.test(l)) : []).map(said => ({ at, said }));
 
 // The worker's transcript: the newest top-level .jsonl in its worktree's project folder, and how many there are.
 function transcriptOf(worktree) {
@@ -870,13 +878,19 @@ const transcripts = new Map();
 // handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts.
 const ENDS_TURN = new Set(["ask", "question", "done"]);
 // One assistant message can hold a status twice: in the echo call of rule 0 and as a text, which a worker on the old rule 0
-// writes and which may be the model's summary of the call. It counts once, at the first one's time and in the call's words.
+// writes and which may be the model's summary of the call. It counts once, in the call's words, and at the call's time when the
+// text had others: the hub may have handled that text already, when its line was written before the message was over. Never an
+// earlier time, when the clock was set back. No result of a call may stand between the two, and a call that could be the copy of
+// several texts joins none: a report that is printed twice costs less than another one that is lost. call is null for a SendMessage call: no text is a summary
+// of it, so it joins nothing.
 function addVera(c, v, call = false) {
   const t = c.turnVera;
   if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
-  const i = c.heard.findIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
-  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call) Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary }); return; }
-  c.heard.push({ v, call });
+  const near = call === null ? [] : c.heard.filter(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
+  const copy = near.find(h => h.v.subject === v.subject && h.v.body === v.body) // the one with the same words
+    || (call && near.length > 1 ? null : near[0]); // else a call takes the only one there is
+  if (copy) { c.heard.splice(c.heard.indexOf(copy), 1); const twin = copy.v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) c.joined.push(Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: ms(v.at) > ms(twin.at) ? v.at : twin.at })); return; }
+  if (call !== null && !near.length) c.heard.push({ v, call }); // a call that joined none of several is no copy of a later text either
   c.vera.push(v);
   c.turnVera = v;
 }
@@ -887,7 +901,7 @@ const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reas
 function readTranscript(file) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, heard: [], runs: new Set(), msg: null, msgVera: [] };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, heard: [], joined: [], lost: [], runs: new Set(), msg: null, msgVera: [] };
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -936,7 +950,7 @@ function readTranscript(file) {
           const sent = c.sent.get(b.tool_use_id);
           if (sent && !b.is_error) {
             if (t > ms(sent.v.at)) sent.v.at = o.timestamp; // never back, when the clock was set back
-            addVera(c, sent.v);
+            addVera(c, sent.v, null);
             if (sent.whole && sent.msg && sent.msg === c.msg) c.msgVera.push(sent.v);
           }
           c.sent.delete(b.tool_use_id);
@@ -959,17 +973,20 @@ function readTranscript(file) {
         c.heard = []; // the assistant message before this line is over
         continue;
       }
+      c.joined = []; // the reports that took this line's words
       const had = c.vera.length;
       for (const b of arr(content)) {
         if (b.type === "text" && b.text) {
           c.say = flat(b.text, 200);
           const v = parseVera(b.text, o.timestamp); // a worker that ends its turn with the VERA message as its text
           if (v) addVera(c, v);
+          else c.lost.push(...nearVera(b, o.timestamp));
         }
         if (b.type !== "tool_use") continue;
         c.open.set(b.id, { name: b.name, input: b.input || {}, t });
         const said = echoedVera(b, o.timestamp);
         if (said) addVera(c, said, true);
+        else c.lost.push(...nearVera(b, o.timestamp));
         if (/SendMessage$/.test(b.name || "")) {
           const v = parseVera(b.input && b.input.message, o.timestamp);
           if (v) c.sent.set(b.id, { v, msg: msg.id, whole: !!msg.stop_reason });
@@ -982,6 +999,7 @@ function readTranscript(file) {
       if (!msg.id || msg.id !== c.msg) c.msgVera = [];
       c.msg = msg.id;
       if (msg.stop_reason) c.msgVera.push(...c.vera.slice(had)); // without one the line was written before the message was over, at its own time
+      if (msg.stop_reason || c.msgVera.length) c.msgVera.push(...c.joined); // also with an earlier line of the message that was written once it was over
       if (o.timestamp) for (const v of c.msgVera) if (t > ms(v.at)) v.at = o.timestamp;
       // Each content block is its own line, carrying its message's stop_reason. The turn is over unless the model goes on to a
       // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
@@ -993,8 +1011,10 @@ function readTranscript(file) {
   return c;
 }
 
+// lost: a line for each report that reaches nobody, given once. Only the sync loop writes them, to sync.log: what --wait prints
+// goes to the hub.
 function syncAppWorkers(S, errors) {
-  const workers = {}, vera = [];
+  const workers = {}, vera = [], lost = [];
   for (const w of arr(S.workers)) {
     if (!w.path || !w.item) continue;
     try {
@@ -1006,6 +1026,9 @@ function syncAppWorkers(S, errors) {
       if (found.count > 1 && w.tone !== "done") errors.push(`transcript ${w.item}: ${found.count} transcripts in its folder; showing the newest`);
       const c = readTranscript(found.file);
       vera.push(...c.vera.filter(v => v.item === w.item)); // a worker reports only on its own item
+      for (const v of c.vera) if (v.item !== w.item && !v.lost) { v.lost = true; c.lost.push({ at: v.at, said: `VERA ${v.kind} ${v.item}: ${v.subject}`, other: true }); }
+      const unread = c.lost.splice(0).filter(l => l.other || isReport(l.said, w.item)), more = unread.length - LOST_MAX;
+      lost.push(...unread.slice(0, LOST_MAX).map(l => `transcript ${w.item}: the report of ${l.at} did not reach the hub, not in the form of rule 0 or for another item: ${oneLine(l.said, 120)}`), ...(more > 0 ? [`transcript ${w.item}: and ${more} more`] : []));
       if (w.tone === "done") continue;
       // The call that runs, else the newest one. While one runs, the others of its message wait for their turn, not at a prompt.
       const runs = [...c.open.keys()].find(id => c.runs.has(id));
@@ -1029,7 +1052,7 @@ function syncAppWorkers(S, errors) {
       };
     } catch (e) { errors.push(errLine(`transcript ${w.item}`, e)); }
   }
-  return { workers, vera };
+  return { workers, vera, lost };
 }
 
 // Worker messages newer than state.js lastMsgAt, in the shape pending() gives the page for Orca.
@@ -2530,7 +2553,8 @@ async function syncOnce(withGh) {
   const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
   if (S.runtime === "claude-app") {
     const prs = await readPrs();
-    const { workers, vera } = syncAppWorkers(S, errors);
+    const { workers, vera, lost } = syncAppWorkers(S, errors);
+    for (const l of lost) console.error(new Date().toISOString(), l);
     prev = { workers, prs, discovered: {}, hub: appPending(S, vera), walkAsked: walkAsked(S), walkReady: walksReady(S) };
     writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
     return S;
