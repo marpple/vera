@@ -1,0 +1,41 @@
+{
+  "point": "merge-waiting",
+  "from": "The hub folder of the run for marpple/vera#628 in marpple/vera-sandbox (pull request 224, 2026-12-29), as that hub's statecheck saved it while CI ran, moved on to the green worker_done, with its sentences in English and the machine's paths made neutral.",
+  "captured": {
+    "name": "ringgits",
+    "before": "riels",
+    "item": "N1",
+    "branch": "feat/notes-ringgits",
+    "pr": 224,
+    "base": "73aeb00b7939155c7657bf4e562bf981d34a695e",
+    "head": "748f2b321d92c3446d88d14667b5a83e5ac876aa",
+    "fetch": "refs/pull/224/head",
+    "diff": "323197508b046eebda3a3598a4a104922d6ef737",
+    "runId": "run_9cab33b44243",
+    "dispatch": "ctx_e54f4eeef76f",
+    "lastMsgId": "msg_53bfbcbf189e",
+    "hub": "/home/dev/orca/workspaces/vera-sandbox/_hub/ringgits",
+    "hubWorktree": "/home/dev/orca/workspaces/vera-sandbox/hub-ringgits",
+    "workerPath": "/home/dev/orca/workspaces/vera-sandbox/feat-notes-ringgits",
+    "owner": "devmarpple",
+    "date": "2026-12-29",
+    "at": 1798534920000,
+    "tests": "1596"
+  },
+  "change": {
+    "added": [
+      "src/commands/ringgits.js",
+      "tests/ringgits.test.js"
+    ],
+    "registered": {
+      "file": "bin/notes.js",
+      "line": 117
+    },
+    "subject": "Add notes ringgits to count ringgit signs RM"
+  },
+  "worker": {
+    "model": "haiku",
+    "effort": "low",
+    "agent": "claude"
+  }
+}

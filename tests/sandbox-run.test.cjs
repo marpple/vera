@@ -1,7 +1,10 @@
 "use strict";
 // tools/sandbox-run.cjs: the mechanical steps of a sandbox run, each against folders the test builds: a small git repo
 // with a remote as the plugin's clone, a folder as the sandbox, and a hub folder with a state.js in the template's
-// shape. It starts no session, reaches no network, and answers nothing: the tool never does either.
+// shape. It starts no session, reaches no network, and answers nothing: the tool never does either, but for `seed`,
+// which makes a pull request and a worker in the sandbox: of that, the tests run what needs neither, the refusals before
+// anything is made, the fixtures re-targeted into a hub folder that the hub's own statecheck.cjs passes, and the cleanup
+// by the seed's record.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
@@ -12,7 +15,7 @@ const { spawnSync, execFileSync } = require("node:child_process");
 
 const root = path.join(__dirname, "..");
 const script = path.join(root, "tools", "sandbox-run.cjs");
-const { CANDIDATES, KEPT, STATUSES } = require(script);
+const { CANDIDATES, KEPT, STATUSES, POINTS, fixtureOf, pairsOf, retarget, placeOf, reanchor, renamed, buildHub } = require(script);
 
 function temp(t, name) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `sandbox-run-${name}-`)));
@@ -495,7 +498,8 @@ test("clean refuses a path that is not the hub folder or the frozen copy, a live
 
 test("the usage is printed for an unknown subcommand, a missing option and an unknown one, and nothing in the tool answers", () => {
   for (const args of [[], ["start"], ["prepare"], ["prepare", "--commit"], ["name"], ["wait", "--hub", "x"], ["evidence", "--hub", "x"], ["clean", "--hub", "x"],
-    ["name", "--sandbox", "x", "--yes"], ["wait", "--hub", "x", "--for", "pr", "extra"]]) {
+    ["name", "--sandbox", "x", "--yes"], ["wait", "--hub", "x", "--for", "pr", "extra"], ["seed"], ["seed", "decided"], ["seed", "--sandbox", "x", "--name", "tulips"],
+    ["seed", "decided", "--sandbox", "x"], ["clean", "--sandbox", "x"], ["clean", "--sandbox", "x", "--seed", "tulips", "--frozen", "y"]]) {
     const r = run(...args);
     assert.strictEqual(r.status, 2, args.join(" "));
     assert.match(r.stderr, /^usage: node tools\/sandbox-run\.cjs <subcommand> \[options\]\n {2}prepare /);
@@ -507,13 +511,17 @@ test("the usage is printed for an unknown subcommand, a missing option and an un
     "closed              state.js says closed: true; the hub's last question (which follow-ups to file) comes after it"])
     assert.ok(usage.includes(needle), `the usage does not say: ${needle}`);
   // The answers are given on the page: the tool holds no request to the sync and starts no program but git.
-  const text = fs.readFileSync(script, "utf8");
-  assert.ok(!/node:https?|fetch\(|\/answer|sync\.port|--answered/.test(text), "the tool reaches for the hub's sync");
-  assert.deepStrictEqual([...text.matchAll(/execFileSync\("([^"]+)"/g)].map((m) => m[1]).filter((c) => c !== "git"), []);
-  assert.ok(!/\bspawn|[^.]exec\(|execSync/.test(text));
-  // Nor does it reach the network or Orca: it fetches nothing, and says in one comment what it leaves out for that.
+  // `seed` and the cleanup of one are the exception, in one part of the file: they run Orca, gh and the hub's scripts.
+  const whole = fs.readFileSync(script, "utf8"), from = whole.indexOf("// ---- seed:"), to = whole.indexOf("const COMMANDS = {");
+  assert.ok(from > 0 && to > from);
+  const text = whole.slice(0, from) + whole.slice(to), seeding = whole.slice(from, to);
+  assert.ok(!/node:https?|fetch\(|\/answer|sync\.port|--answered/.test(whole), "the tool reaches for the hub's sync");
+  assert.deepStrictEqual([...whole.matchAll(/execFileSync\("([^"]+)"/g)].map((m) => m[1]).filter((c) => c !== "git"), []);
+  assert.ok(!/\bspawn|[^.]exec\(|execSync/.test(whole));
+  assert.deepStrictEqual([...new Set([...seeding.matchAll(/\btool\(("[a-z]+"|process\.execPath)/g)].map((m) => m[1]))].sort(), ['"gh"', '"orca"', "process.execPath"]);
+  // Nor does the rest reach the network or Orca: it fetches nothing, and says in one comment what it leaves out for that.
   assert.ok(!/"(fetch|pull|push|ls-remote|clone)"/.test(text), "the tool runs a git command that reaches a remote");
-  assert.ok(!/orca [a-z]|"orca"/.test(text), "the tool runs Orca");
+  assert.ok(!/orca [a-z]|"orca"/.test(text.slice(text.indexOf("const fs = require"))), "the tool runs Orca");
   assert.ok(text.includes("// Left out on purpose: commands for Orca (a workspace, a terminal, a tab) and a snapshot of a pull request's body."));
 });
 
@@ -522,6 +530,211 @@ test("the guides name the tool, and say that the answers stay on the page", () =
   assert.ok(agents.includes("`sandbox-run.cjs` does the mechanical steps of a sandbox run"));
   const guide = fs.readFileSync(path.join(root, "tests", "AGENTS.md"), "utf8");
   const section = guide.slice(guide.indexOf("### Trying a change in a real hub"));
-  for (const needle of ["`node tools/sandbox-run.cjs`", "It answers nothing and approves nothing: the answers are still given on the dashboard page"])
+  for (const needle of ["`node tools/sandbox-run.cjs`", "It answers nothing and approves nothing: the answers are still given on the dashboard page",
+    // When a run from a prepared point is enough, and when it is not.
+    "`node tools/sandbox-run.cjs seed <point> --sandbox <workspace> --name <command> --from <terminal>`",
+    "A seeded run is enough when the change takes effect after the point and touches none of these: how a hub starts or resumes",
+    "what a hub checks before it opens a pull request, and anything a hub does before the point",
+    "a release always runs from the first message", "Say in the part that the run was seeded", "It refuses a name without a record."])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
+});
+
+// ---- seed
+
+// The values a seed would have found, for a fixture re-targeted without Orca, gh or a remote.
+function values(point, hub) {
+  return { name: "tulips", hub, hubWorktree: "/w/seed-tulips", oldName: "seed-tulips", oldNameMode: "fixed", owner: "someone", base: "a".repeat(40), date: "2027-01-02",
+    runId: "run_0123456789ab", at: Date.parse("2027-01-02T03:04:05Z"), before: "tildes",
+    ...(point === "merge-waiting" ? { head: "b".repeat(40), diff: "c".repeat(40), pr: 999, prUrl: "https://github.com/acme/sandbox/pull/999", dispatch: "ctx_0123456789ab",
+      workerPath: "/w/feat-notes-tulips", lastMsgId: "msg_0123456789ab", tests: "1701" } : {}) };
+}
+
+test("seed refuses before it makes anything: a point or a name it does not know, no terminal for the Run, a name with a hub folder, a sandbox with no remote", (t) => {
+  const { repo } = plugin(t), box = sandbox(t);
+  const seed = (...args) => run("seed", ...args, "--repo", root);
+  const base = ["--sandbox", box.dir, "--name", "tulips", "--from", "term_1"];
+  assert.deepStrictEqual(POINTS, ["decided", "merge-waiting"]);
+  for (const [args, why] of [
+    [["later", ...base], /^refused: later is no point: decided, merge-waiting\n$/],
+    [["decided", "--sandbox", box.dir, "--name", "Tulips-1", "--from", "term_1"], /^refused: Tulips-1 is no command name/],
+    [["decided", "--sandbox", box.dir, "--name", "tulips"], /^refused: name the terminal the Run is made as, --from <terminal handle>/],
+    [["decided", "--sandbox", path.join(box.root, "none"), "--name", "tulips", "--from", "term_1"], /^refused: .*is no folder/],
+    [["merge-waiting", ...base], /^refused: git fetch origin failed in /],
+  ]) {
+    const r = seed(...args);
+    assert.strictEqual(r.status, 2, args.join(" "));
+    assert.match(r.stderr, why);
+    assert.strictEqual(r.stdout, "");
+  }
+  // A copy with no plugin in it is not the copy under test.
+  assert.match(run("seed", "decided", ...base, "--repo", repo).stderr, /^refused: .* holds no skills\/hub\/scripts: name the copy under test with --repo\n$/);
+  // A name that a hub folder of either channel has, or an earlier seed's record.
+  for (const taken of [path.join(box.root, "_hub", "tulips", "state.js"), path.join(box.root, "_hub-canary", "tulips", "state.js"), path.join(box.root, "_hub-seeds", "tulips.json")]) {
+    write(taken, "{}\n");
+    const r = seed("decided", ...base);
+    assert.strictEqual(r.status, 2);
+    assert.match(r.stderr, /^refused: .* exists already: take another name, or clean the earlier seed up first\n$/);
+    fs.rmSync(path.join(box.root, path.relative(box.root, taken).split(path.sep)[0]), { recursive: true });
+  }
+  assert.deepStrictEqual(fs.readdirSync(box.root), ["run-1"]);
+});
+
+test("a fixture re-targets into a hub folder that the hub's statecheck.cjs passes, with none of the captured run's values left", (t) => {
+  for (const point of POINTS) {
+    const fixture = fixtureOf(point), cap = fixture.captured, hub = path.join(temp(t, point), "_hub", "tulips"), now = values(point, hub);
+    const state = buildHub(fixture, hub, root, now, pairsOf(cap, now));
+    // The templates are the copy's own, byte for byte, and state.js opens with the template's comment.
+    const templates = path.join(root, "skills", "hub", "templates");
+    for (const f of fs.readdirSync(templates).filter((f) => f !== "state.js")) assert.ok(fs.readFileSync(path.join(hub, f)).equals(fs.readFileSync(path.join(templates, f))), f);
+    const head = fs.readFileSync(path.join(templates, "state.js"), "utf8").split("window.HUB_STATE")[0];
+    assert.ok(fs.readFileSync(path.join(hub, "state.js"), "utf8").startsWith(`${head}window.HUB_STATE = {`));
+    const checked = spawnSync(process.execPath, [path.join(root, "skills", "hub", "scripts", "statecheck.cjs"), hub], { encoding: "utf8" });
+    assert.match(checked.stdout, /^ok: 1 item in 1 lane/, checked.stdout + checked.stderr);
+    assert.ok(fs.existsSync(path.join(hub, "state.good.js")));
+    // No value of the captured run is left in what the hub reads.
+    const own = ["state.js", "spec.md", "protocol.md", ...["specs", "reviews", "answers"].flatMap((d) => fs.readdirSync(path.join(hub, d)).map((f) => path.join(d, f)))];
+    const left = [cap.name, cap.hub, cap.hubWorktree, cap.runId, cap.owner, "/home/dev", ...(cap.pr ? [cap.head.slice(0, 7), cap.base.slice(0, 7), cap.diff, cap.dispatch, cap.lastMsgId, cap.before, `#${cap.pr}`] : [])];
+    for (const f of own) for (const value of left) assert.ok(!fs.readFileSync(path.join(hub, f), "utf8").includes(value), `${point}: ${f} still holds ${value}`);
+    assert.deepStrictEqual([state.runId, state.hubWorktree, state.hubWorktreeOldName, state.baseSha, state.updatedAt.length, state.closed], [now.runId, now.hubWorktree, "seed-tulips", "aaaaaaa", 16, false]);
+    assert.strictEqual(fs.readFileSync(path.join(hub, "protocol.md"), "utf8").includes(hub), true);
+    // The log's newest line is the seed's own minute, on this machine's clock, and the lines before it keep their distance.
+    const clock = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    assert.ok(state.log[0].startsWith(`${clock(new Date(now.at))} · `) && state.log.at(-1).startsWith(`${clock(new Date(now.at - (point === "decided" ? 2 : 12) * 6e4))} · `), state.log.join("\n"));
+    assert.strictEqual(state.updatedAt.slice(11), clock(new Date(now.at)));
+    // The answers the hub handled are older than the state, in the order they were given.
+    const answers = fs.readdirSync(path.join(hub, "answers")).filter((f) => f.endsWith(".done.json")).map((f) => JSON.parse(fs.readFileSync(path.join(hub, "answers", f), "utf8")));
+    assert.ok(answers.length && answers.every((a) => a.at < now.at && now.at - a.at < 36e5 && fs.existsSync(path.join(hub, "answers", `${a.id}.read`))));
+    const item = state.lanes[0].items[0];
+    if (point === "decided") {
+      assert.deepStrictEqual([item.status, state.workers.length, state.decisions.some((d) => d.id === "PLAN"), state.decisions.filter((d) => d.status === "open").length], ["todo", 0, false, 0]);
+      assert.deepStrictEqual(state.decisions.filter((d) => d.options).map((d) => [d.id, d.status, d.items]), [["Q1", "answered", ["N1"]]]);
+      assert.deepStrictEqual(fs.readdirSync(path.join(hub, "specs")), []);
+      continue;
+    }
+    assert.deepStrictEqual([item.status, item.phases, item.pr, item.head, item.reviewHead, item.reviewedDiff, item.walkDiff, item.walkApproved, item.mergeAsked, item.branch],
+      ["ready", 7, 999, "bbbbbbb", now.head, now.diff, now.diff, "N1-w1", "bbbbbbb", "feat/notes-tulips"]);
+    assert.deepStrictEqual(state.workers.map((w) => [w.tone, w.dispatch, w.path, w.worktree]), [["support", now.dispatch, now.workerPath, "feat-notes-tulips"]]);
+    assert.strictEqual(state.lastMsgId, now.lastMsgId);
+    const walked = answers.find((a) => a.kind === "walk");
+    assert.deepStrictEqual([walked.round, walked.head, walked.diff], ["N1-w1", "bbbbbbb", now.diff]);
+    // A task spec is its task part and the protocol, as the hub writes one.
+    const spec = fs.readFileSync(path.join(hub, "specs", "N1.md"), "utf8"), protocol = fs.readFileSync(path.join(hub, "protocol.md"), "utf8");
+    assert.ok(spec.endsWith(protocol) && spec.startsWith("# Task: ") && spec.includes("after `tildes`"));
+    assert.strictEqual(fs.readFileSync(path.join(hub, "reviews", "N1-r1.md"), "utf8").trim(), "VERDICT: PASS");
+    // The count of the whole suite is the one the seed ran, where the captured worker's stood.
+    assert.strictEqual(item.done, "The command notes tulips prints the number of RM in the notes that are not archived, and all 1701 tests pass.");
+    assert.ok(!fs.readFileSync(path.join(hub, "state.js"), "utf8").includes(cap.tests));
+    // The walkthrough is the seed's to write, once the commit is there: the folder holds none before.
+    assert.deepStrictEqual(fs.readdirSync(path.join(hub, "walkthroughs")), []);
+  }
+});
+
+test("the registered line goes where the alphabet puts it, and a walkthrough's lines follow the file", () => {
+  const line = (n) => `  ${n}: require("../src/commands/${n}"),`;
+  const list = ["const commands = {", line("add"), line("riels"), '  "title-x": require("../src/commands/title-x"),', line("tugriks"), "};"];
+  assert.deepStrictEqual(placeOf(list, line("ringgits"), "ringgits", "sums"), { at: 3, before: "riels" });
+  assert.deepStrictEqual(placeOf(list, line("ringgits"), "ringgits", "zebras"), { at: 5, before: "tugriks" });
+  assert.throws(() => placeOf(list, line("ringgits"), "ringgits", "aaa"), /would be the first command of the list/);
+  assert.throws(() => placeOf(list, line("ringgits"), "ringgits", "riels"), /already registers a command riels/);
+  assert.throws(() => placeOf(["nothing"], line("ringgits"), "ringgits", "tulips"), /capture a new fixture/);
+  // Code under the new name keeps the width of a column the old name stood in, as a line of the sandbox's help does.
+  assert.strictEqual(renamed('/^  ringgits   Print/ and "ringgits" and ringgits  x', "ringgits", "tulips"), '/^  tulips     Print/ and "tulips" and tulips    x');
+  assert.strictEqual(renamed("ringgits   Print", "ringgits", "umbrellas"), "umbrellas  Print");
+  assert.strictEqual(retarget("ringgits at 748f2b3 of 748f2b321d", [["748f2b321d", "FULL"], ["748f2b3", "SHORT"], ["ringgits", "tulips"]]), "tulips at SHORT of FULL");
+  assert.deepStrictEqual(pairsOf({ name: "ab", head: "1234567890", pr: 7, at: 5 }, { name: "xy", head: "abcdefghij", pr: 8 }), [["1234567890", "abcdefghij"], ["1234567", "abcdefg"], ["pull/7", "pull/8"], ["ab", "xy"], ["#7", "#8"]]);
+  assert.deepStrictEqual(pairsOf({ tests: "1596" }, { tests: "1701" }), [["1596 tests", "1701 tests"], ["1596 pass", "1701 pass"]]);
+  // The captured file: the registration on line 3 between its neighbours, and a function further down. The new one has
+  // two more commands above, and the registration elsewhere.
+  const was = { "bin/x.js": ["{", line("riels"), line("tulips"), line("riyals"), "}", "function go() {", "  return 1;", "}"], "src/tulips.js": ["a", "b", "c"] };
+  const is = { "bin/x.js": ["{", line("riels"), line("riyals"), line("rupees"), line("tildes"), line("tulips"), line("twowords"), "}", "function go() {", "  return 1;", "}"], "src/tulips.js": ["a", "b", "c"] };
+  const walk = { flow: [{ file: "bin/x.js", line: 6 }, { file: "src/tulips.js", line: 2 }], edges: [{ steps: [{ file: "bin/x.js", line: 7 }] }], tests: [{ file: "src/tulips.js", line: 3 }],
+    guide: [{ parts: [{ file: "bin/x.js", from: 2, to: 4, notes: [{ line: 3 }] }, { file: "bin/x.js", from: 6, to: 8, notes: [{ line: 7 }] }] }] };
+  reanchor(walk, (f) => was[f], (f) => is[f], { file: "bin/x.js", was: 3, is: 6 });
+  assert.deepStrictEqual(walk, { flow: [{ file: "bin/x.js", line: 9 }, { file: "src/tulips.js", line: 2 }], edges: [{ steps: [{ file: "bin/x.js", line: 10 }] }], tests: [{ file: "src/tulips.js", line: 3 }],
+    guide: [{ parts: [{ file: "bin/x.js", from: 5, to: 7, notes: [{ line: 6 }] }, { file: "bin/x.js", from: 9, to: 11, notes: [{ line: 10 }] }] }] });
+  assert.throws(() => reanchor({ flow: [{ file: "bin/x.js", line: 6 }] }, (f) => was[f], () => ["other"], null), /bin\/x\.js:6 of the fixture's walkthrough is no longer in the sandbox/);
+});
+
+test("the fixtures are in English, name no machine, and say which run each was captured from", () => {
+  const seeds = path.join(root, "tools", "sandbox-seeds");
+  assert.deepStrictEqual(fs.readdirSync(seeds).sort(), POINTS);
+  const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  for (const file of files(seeds)) {
+    const text = fs.readFileSync(file, "utf8");
+    assert.ok(!/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(text), `${file} holds Hangul`);
+    assert.ok(!/\/Users\/|\/home\/(?!dev\/)/.test(text), `${file} names a home folder`);
+  }
+  for (const point of POINTS) assert.match(fixtureOf(point).from, /^The hub folder of (a|the) run/);
+  assert.throws(() => fixtureOf("later"), /later has no fixture under/);
+});
+
+test("clean --seed removes what the seed's record names, and refuses a hub folder, a branch or a pull request no record names", (t) => {
+  const box = sandbox(t), hub = path.join(box.root, "_hub", "tulips"), record = path.join(box.root, "_hub-seeds", "tulips.json");
+  const clean = (...args) => run("clean", "--sandbox", box.dir, "--seed", "tulips", ...args);
+  // A hub folder and a branch of that name that no seed made: nothing is touched, with --yes too.
+  write(path.join(hub, "state.js"), stateText());
+  git(box.dir, "branch", "feat/notes-tulips");
+  for (const args of [[], ["--yes"]]) {
+    const r = clean(...args);
+    assert.strictEqual(r.status, 2);
+    assert.match(r.stderr, /^refused: no seed tulips was made here: .*tulips\.json is not there, and this tool removes only what its record names\n$/);
+    assert.strictEqual(r.stdout, "");
+  }
+  // A record that names another folder, or another branch than the seed's.
+  for (const made of [{ name: "tulips", hub: path.join(box.root, "_hub", "other") }, { name: "other", hub }, { name: "tulips", hub, branch: "main" }]) {
+    write(record, JSON.stringify(made));
+    const r = clean("--yes");
+    assert.strictEqual(r.status, 2, JSON.stringify(made));
+    assert.match(r.stderr, /^refused: .*tulips\.json names (another seed|a branch that is not the seed's)\n$/);
+  }
+  assert.ok(fs.existsSync(path.join(hub, "state.js")) && git(box.dir, "branch", "--list", "feat/notes-tulips"));
+  // The record of a seed: its hub folder, its local branch and the record go, and only with --yes. A live sync refuses.
+  write(record, JSON.stringify({ point: "merge-waiting", name: "tulips", hub, branch: "feat/notes-tulips", repo: "acme/sandbox" }));
+  write(path.join(hub, "sync.pid"), `${process.pid}\n`);
+  assert.match(clean("--yes").stderr, /^refused: sync\.pid of .* names the live process/);
+  fs.rmSync(path.join(hub, "sync.pid"));
+  const listed = clean();
+  assert.strictEqual(listed.status, 0, listed.stderr);
+  assert.deepStrictEqual(listed.stdout.trim().split("\n"), ["would remove: the sandbox's local branch feat/notes-tulips", `would remove: the hub folder ${hub}`, `would remove: the record ${record}`, "Nothing was removed: pass --yes to remove it."]);
+  assert.ok(fs.existsSync(hub) && fs.existsSync(record));
+  const removed = clean("--yes");
+  assert.strictEqual(removed.status, 0, removed.stdout + removed.stderr);
+  assert.ok(!fs.existsSync(hub) && !fs.existsSync(record) && !git(box.dir, "branch", "--list", "feat/notes-tulips"));
+  assert.strictEqual(git(box.dir, "symbolic-ref", "--short", "HEAD"), "main");
+});
+
+test("seed decided, beside a stand-in orca and gh: the Run is made as the terminal named, the record is written, and clean --seed takes all of it away", (t) => {
+  const box = sandbox(t), bin = temp(t, "bin"), calls = path.join(bin, "calls.log");
+  git(box.root, "init", "-q", "--bare", "remote.git");
+  git(box.dir, "remote", "add", "origin", path.join(box.root, "remote.git"));
+  git(box.dir, "push", "-q", "origin", "main");
+  // Orca knows the sandbox as a repo and its checkout as a workspace, and makes a Run; gh names the repo and the account.
+  const stand = (name, body) => { write(path.join(bin, name), `#!${process.execPath}\nconst a = process.argv.slice(2);\nrequire("fs").appendFileSync(${JSON.stringify(calls)}, "${name} " + a.join(" ") + "\\n");\n${body}\n`); fs.chmodSync(path.join(bin, name), 0o755); };
+  stand("orca", `const out = (r) => console.log(JSON.stringify({ ok: true, result: r }));
+if (a[0] === "repo") out({ repos: [{ id: "repo-1", path: ${JSON.stringify(box.dir)} }] });
+else if (a[0] === "worktree" && a[1] === "list") out({ worktrees: [{ path: ${JSON.stringify(box.dir)}, displayName: "run one", displayNameMode: "automatic" }] });
+else if (a[1] === "run-create") out({ runId: "run_0a1b2c3d4e5f" });
+else process.exit(1);`);
+  stand("gh", `console.log(a[0] === "repo" ? "acme/sandbox" : a[0] === "api" ? "someone" : ""); if (!["repo", "api"].includes(a[0])) process.exit(1);`);
+  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const r = spawnSync(process.execPath, [script, "seed", "decided", "--sandbox", box.dir, "--name", "tulips", "--from", "term_scratch"], { encoding: "utf8", env });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  const hub = path.join(box.root, "_hub", "tulips"), record = path.join(box.root, "_hub-seeds", "tulips.json");
+  assert.match(r.stdout, /statecheck ok: 1 item in 1 lane, 0 worker rows, 6 decisions\nseeded: decided at /);
+  for (const needle of ["Close the terminal term_scratch first: it holds the Run", `  claude --plugin-dir '${root}'`, "  /vera:hub tulips", `clean --sandbox '${box.dir}' --seed tulips --yes`])
+    assert.ok(r.stdout.includes(needle), `seed does not print: ${needle}`);
+  assert.ok(fs.readFileSync(calls, "utf8").includes("orca orchestration run-create --objective notes tulips --from term_scratch --json\n"));
+  // No session, no worker and no pull request for this point: Orca made the Run and nothing else.
+  assert.ok(!/worker-start|worktree create|pr create/.test(fs.readFileSync(calls, "utf8")));
+  const made = JSON.parse(fs.readFileSync(record, "utf8"));
+  assert.deepStrictEqual([made.point, made.name, made.hub, made.repo, made.runId, typeof made.done, made.branch, made.pr], ["decided", "tulips", hub, "acme/sandbox", "run_0a1b2c3d4e5f", "string", undefined, undefined]);
+  const text = fs.readFileSync(path.join(hub, "state.js"), "utf8");
+  for (const needle of ['"runId": "run_0a1b2c3d4e5f"', `"hubWorktree": ${JSON.stringify(box.dir)}`, '"hubWorktreeOldName": "run one"', '"hubWorktreeOldNameMode": "automatic"', '"owner": "someone"', `"baseSha": "${git(box.dir, "rev-parse", "--short=7", "origin/main")}"`])
+    assert.ok(text.includes(needle), `state.js does not hold ${needle}`);
+  assert.ok(fs.existsSync(path.join(hub, "state.good.js")));
+  // A second seed of that name is refused, and the cleanup removes the folder and the record.
+  assert.match(spawnSync(process.execPath, [script, "seed", "decided", "--sandbox", box.dir, "--name", "tulips", "--from", "term_scratch"], { encoding: "utf8", env }).stderr, /^refused: .* exists already/);
+  const cleaned = spawnSync(process.execPath, [script, "clean", "--sandbox", box.dir, "--seed", "tulips", "--yes"], { encoding: "utf8", env });
+  assert.strictEqual(cleaned.status, 0, cleaned.stdout + cleaned.stderr);
+  assert.ok(!fs.existsSync(hub) && !fs.existsSync(record));
 });
