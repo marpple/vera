@@ -1127,8 +1127,8 @@ for (const [channel, hub] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: claude-app.md reads sync.port once the file is there again, and opens the pages again after every restart of the sync`, () => {
     const pages = part("Pages");
     assert.doesNotMatch(pages, /Wait a second/);
-    assert.match(pages, /a starting sync removes the `sync\.port` an earlier one left/);
-    assert.match(pages, /After every restart of the sync[^\n]*\(\[dashboard\.md\]\(dashboard\.md\), "A page left open"\)/);
+    assert.ok(pages.includes("read the port only once `<hub>/sync.port` is there again: a starting sync removes the `sync.port` an earlier one left"), pages);
+    assert.match(pages, /After every restart of the sync[^\n]*\(\[dashboard\.md\]\(dashboard\.md\), "A page left open"\): open them again from the new port\./);
   });
 }
 
