@@ -194,3 +194,19 @@ test("CI reads the repo only, and the release workflow runs when the version fil
   assert.ok(release.includes("gh release create"));
   assert.ok(release.includes("already exists"), "the release workflow skips a version that is already tagged");
 });
+
+test("public workflows use no private inputs and leave no checkout credentials", () => {
+  for (const file of fs.readdirSync(path.join(root, ".github/workflows")).filter((f) => /\.ya?ml$/.test(f))) {
+    const workflow = read(`.github/workflows/${file}`);
+    assert.doesNotMatch(workflow, /\b(?:secrets|vars|id-token|self-hosted)\b|\bpull_request_target\s*:/i, file);
+    assert.deepEqual(workflow.match(/^\s*permissions:.*$/gm)?.map(s => s.trim()), ["permissions:"], file);
+    const grant = file === "release.yml" ? "write" : "read";
+    assert.equal(workflow.match(/^permissions:\n((?:[ \t]+[^\n]+\n)+)/m)?.[1], `  contents: ${grant}\n`, file);
+    // Require the current step layout so an unfamiliar spelling gets a review.
+    const checkouts = workflow.split(/^      - /m).filter(step => /actions\/checkout@/i.test(step));
+    assert.equal(checkouts.length, 1, file);
+    assert.match(checkouts[0], /^uses: actions\/checkout@/, file);
+    assert.match(checkouts[0], /^        with:\n(?:          [^\n]+\n)*?          persist-credentials: false$/m, file);
+    assert.doesNotMatch(workflow, /^\s*runs-on:(?! (?:macos|ubuntu)-latest$)/m, file);
+  }
+});
