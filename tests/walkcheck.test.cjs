@@ -423,7 +423,19 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", flow: [], guide: [], files: [{ path: "app.js", added: 1, removed: 2 }, { path: "lib.js", added: 1, removed: 0 }] });
     const r = walkcheck(s, s.data);
     assert.strictEqual(r.out, "ok\n");
-    assert.deepStrictEqual(diffFiles(r.diff).map(f => [f.path, f.lines[0]]), [["app.js", "@@ -1,2 +0,0 @@"], ["app.js", "@@ -0,0 +1 @@"], ["lib.js", "@@ -0,0 +1 @@"]]);
+    assert.deepStrictEqual(diffFiles(r.diff).map(f => [f.path, f.lines.filter(l => l.startsWith("@@"))]), [["app.js", ["@@ -1,2 +0,0 @@", "@@ -0,0 +1 @@"]], ["lib.js", ["@@ -0,0 +1 @@"]]]);
+  });
+
+  test(`${channel}: walkcheck counts the lines of a file that became a link together with the link's`, t => {
+    const s = { ...setup(t), script };
+    git(s.wt, "reset", "-q", "--hard", "origin/main");
+    fs.writeFileSync(path.join(s.wt, "app.js"), "x\n".repeat(798)); git(s.wt, "commit", "-qam", "base"); git(s.wt, "update-ref", "refs/remotes/origin/main", "HEAD");
+    fs.rmSync(path.join(s.wt, "app.js")); fs.symlinkSync("lib.js", path.join(s.wt, "app.js")); git(s.wt, "commit", "-qam", "a link");
+    Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files: [{ path: "app.js", added: 1, removed: 798 }] });
+    const r = walkcheck(s, s.data);
+    assert.strictEqual(r.out, "ok\n");
+    // 798 lines and their hunk header are 799; the link adds a header, a line and git's note that no line feed ends it.
+    assert.deepStrictEqual(diffFiles(r.diff), [{ path: "app.js", omitted: 802 }]);
   });
 
   test(`${channel}: walkcheck says it cannot check when git's patches and its counts name different files`, t => {
