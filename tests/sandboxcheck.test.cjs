@@ -1113,6 +1113,117 @@ test("the line of a promotion is refused where the history cannot show a run of 
   fails(risky.run(body(...evidence("Sandbox run", risky.head), "### Canary sandbox run", "Experiments ran: #21")), /"Experiments ran:" is a line of "### Sandbox run"/, "in the Canary part");
 });
 
+// A test that draws the page from data, as tests/page.cjs lets it, and one that reads the page's text.
+const DRAWS = 'const { draw, DASHBOARDS } = require("./page.cjs");\n// draws the page\n', READS = 'const page = read("skills/hub/templates/dashboard.html");\n';
+const CARD = "tests/hub-card.test.cjs";
+// A pull request that changes the dashboard of the given channels and whatever `also` writes, from a main that holds the test.
+const pageChange = (roots = ["", "canary/"], also = { [CARD]: DRAWS + "// one more case\n" }) => {
+  const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) text === null ? r.git("rm", "-q", "-f", file) : r.write(file, text); };
+  r.git("checkout", "-q", "main");
+  put({ [PAGE]: "one\ntwo\n", [`canary/${PAGE}`]: "one\nthe experiment\ntwo\n", [CARD]: DRAWS, "tests/text.test.cjs": READS, [PROFILE]: profile(["a", "b"]) });
+  r.commit("the page and its test on main");
+  r.git("checkout", "-q", "-B", "pr");
+  put({ ...Object.fromEntries(roots.map((root) => [root + PAGE, root ? "one\nthe experiment\nTWO\n" : "one\nTWO\n"])), ...also });
+  return { ...r, head: r.commit("change what the page says") };
+};
+const drawn = (heading, test = CARD) => [`### ${heading}`, `Page test: ${test}`];
+
+test("a change the dashboard's script decides alone names the test that draws the page, and needs no run before the merge or at the release", () => {
+  const r = pageChange();
+  const res = r.run(body(...drawn("Sandbox run")));
+  assert.strictEqual(res.code, 0, res.out);
+  assert.match(res.out, /Its "### Sandbox run" says that the page's script decides the change alone, and names a test that draws the page, tests\/hub-card\.test\.cjs: no run is needed, before the merge or at the release\. The check saw that the page is all that changes here and that the test changed with it: a reviewer checks the change against the five points/);
+  // The preview's page takes the same change, so the Stable part stands for it; a part of its own is read the same way.
+  assert.match(res.out, /"### Sandbox run" stands for them\.\n/);
+  assert.strictEqual(r.run(body(...drawn("Sandbox run"), ...drawn("Canary sandbox run"))).code, 0);
+  assert.strictEqual(r.run(body(...drawn("Sandbox run", "`tests/hub-card.test.cjs`"))).code, 0, "the name in backticks");
+  assert.strictEqual(r.run(body("### Sandbox run", "Page test: tests/none.test.cjs", `Page test: ${CARD}`)).code, 0, "one of two lines holds");
+  assert.strictEqual(pageChange(["canary/"]).run(body(...drawn("Canary sandbox run"))).code, 0, "the preview's page alone");
+  assert.strictEqual(pageChange([""], { "tests/new.test.cjs": DRAWS }).run(body(...drawn("Sandbox run", "tests/new.test.cjs"))).code, 0, "a new test");
+  // With a run named, the run decides; without the line, the change waits for the release as before.
+  assert.match(r.run(body(...evidence("Sandbox run", r.head), `Page test: ${CARD}`)).out, /The sandbox run named in its body/);
+  assert.match(r.run(body("Tests passed.")).out, /the run waits for the next release of this channel/);
+});
+
+test("the line of a page test is refused where more than the dashboard changes, where the test did not change with it or does not draw the page, and for a new experiment", () => {
+  for (const [name, why, roots, also, test] of [
+    ["a reference beside the page", /it changes more of this channel than skills\/hub\/templates\/dashboard\.html \(skills\/hub\/references\/dashboard\.md\)/, [""], { [CARD]: DRAWS + "//\n", "skills/hub/references/dashboard.md": "x" }],
+    ["the sync beside the page", /it changes more of this channel than/, [""], { [CARD]: DRAWS + "//\n", "skills/hub/templates/sync.cjs": "x" }],
+    ["another page", /it changes more of this channel than skills\/hub\/templates\/dashboard\.html \(skills\/hub\/templates\/walkthrough\.html\)/, [], { [CARD]: DRAWS + "//\n", "skills/hub/templates/walkthrough.html": "x" }],
+    ["a test that did not change", /it does not change tests\/hub-card\.test\.cjs: a change the page decides comes with the test of each side of it/, [""], {}],
+    ["a test that reads the page's text", /tests\/text\.test\.cjs does not draw the page with tests\/page\.cjs/, [""], { "tests/text.test.cjs": READS + "//\n" }, "tests/text.test.cjs"],
+    ["a test that is deleted", /tests\/hub-card\.test\.cjs does not draw the page with tests\/page\.cjs, or is not there at the head/, [""], { [CARD]: null }],
+    ["a test that draws no dashboard", /does not draw the page/, [""], { [CARD]: 'require("./page.cjs");\n' }],
+    ["a file that is no test", /the line names no test file as tests\/<file>\.test\.cjs/, [""], { "tests/page.cjs": "// the helper\n" }, "tests/page.cjs"],
+    ["a path out of tests/", /the line names no test file/, [""], undefined, "../tests/hub-card.test.cjs"],
+    ["no name", /the line names no test file/, [""], undefined, ""],
+    ["a new experiment that is only seen", /it changes tools\/canary\/profile\.json: a new experiment says what the release's run has to look at/, ["canary/"], { [CARD]: DRAWS + "//\n", [PROFILE]: profile(["a", "b", "new"]) }],
+  ]) {
+    const r = pageChange(roots, also);
+    const res = r.run(body(...drawn(roots[0] === "canary/" ? "Canary sandbox run" : "Sandbox run", test)));
+    fails(res, why, name);
+    assert.match(res.out, /Its "Page test:" line does not show a change that the page's script decides alone: [^]*or take the line out: the run then waits for the release\./, name);
+  }
+  // What always runs before the merge is not put off by a test of the page, nor is a release.
+  const risky = pageChange([""], { [CARD]: DRAWS + "//\n", [ALLOW]: "x" });
+  fails(risky.run(body(...drawn("Sandbox run"))), /A page test does not stand for its run: it changes what is always risky \(skills\/hub\/scripts\/allow\.cjs\)\. Run a real hub on it before the merge/, "a risky file");
+  const release = pageChange([""], { [CARD]: DRAWS + "//\n", "skills/hub/VERSION": "2" });
+  fails(release.run(body(...drawn("Sandbox run"))), /names no commit by its full 40-character hash/, "a release");
+  fails(pageChange().run(body("### Sandbox run", "```", `Page test: ${CARD}`, "```")), /names no commit by its full 40-character hash/, "in a code block");
+});
+
+// main: a release, then #12 (the skill), #13 (the preview), #14 (a test), #15 (a hook), as `released` leaves them, and then
+// #16: the dashboard with a test that draws it, in both channels.
+const withPage = (files = { [PAGE]: "the page says more\n", [`canary/${PAGE}`]: "the page says more\n", [CARD]: DRAWS }, subject = "Say more on the page (#16)") => {
+  const r = released();
+  r.git("checkout", "-q", "main");
+  for (const [file, text] of Object.entries(files)) r.write(file, text);
+  r.commit(subject);
+  r.git("checkout", "-q", "-B", "pr");
+  return r;
+};
+
+test("a release names the pull requests a page test showed apart from the ones that ran, and the commits have to bear it out", () => {
+  const r = withPage();
+  r.write("skills/hub/VERSION", "1.1.0");
+  r.commit("Release 1.1.0");
+  const part = (...lines) => r.run(body("### Sandbox run", ...lines));
+  const ok = part("Each ran: #12, #15", "Page tested: #16");
+  assert.strictEqual(ok.code, 0, ok.out);
+  assert.match(ok.out, /names each of the 2 pull request\(s\) merged into this channel since its last release as run before its merge, and #16 as changes the page's script decides alone, each with a test that draws the page: passed\. A reader checks each of them\./);
+  assert.strictEqual(part("Each ran: #12, #15, #16").code, 0, "it ran after all");
+  assert.strictEqual(part("Each ran: #12, #15, #16", "Page tested: #16").code, 0, "named on both lines, it ran");
+  fails(part("Each ran: #12, #15"), /Its "Each ran:" line leaves out #16/, "left out");
+  fails(part("Each ran: #12", "Page tested: #16"), /Its "Each ran:" and "Page tested:" lines leave out #15/, "another left out");
+  fails(part("Each ran: #12", "Page tested: #15, #16"), /Its "Page tested:" line names #15, which is no change that the page's script decides alone with a test of it: it changes more of this channel than skills\/hub\/templates\/dashboard\.html \(hooks\/hooks\.json\)[^]*Name it on "Each ran:" when it ran before its merge/, "a hook is no page");
+  fails(part("Each ran: #12, #15", "Page tested: #16, #99"), /names #99, which is no change[^]*it merged nothing into this channel since its last release/, "a number of no pull request here");
+  // The preview's release reads its own channel.
+  r.write("canary/skills/hub/VERSION", "0.2.0");
+  r.commit("Release Vera Canary 0.2.0");
+  assert.strictEqual(r.run(body("### Sandbox run", "Each ran: #12, #15", "Page tested: #16", "### Canary sandbox run", "Each ran: #13", "Page tested: #16")).code, 0);
+  // A release of nothing but page changes names no run at all.
+  const only = released([]);
+  only.git("checkout", "-q", "main");
+  only.write(PAGE, "more\n"); only.write(CARD, DRAWS);
+  only.commit("Say more on the page (#16)");
+  only.git("checkout", "-q", "-B", "pr");
+  only.write("skills/hub/VERSION", "1.1.0");
+  only.commit("Release 1.1.0");
+  const alone = only.run(body("### Sandbox run", "Page tested: #16"));
+  assert.strictEqual(alone.code, 0, alone.out);
+  // The page without a test of it, with a test that only reads it, or with more of the channel, ran or runs with the release.
+  for (const [name, why, files] of [
+    ["no test", /it changes no test with the page/, { [PAGE]: "more\n" }],
+    ["a test that reads the text", /no test it changes draws the page with tests\/page\.cjs/, { [PAGE]: "more\n", "tests/text.test.cjs": READS }],
+    ["the reference too", /it changes more of this channel than/, { [PAGE]: "more\n", [CARD]: DRAWS, "skills/hub/references/dashboard.md": "x" }],
+  ]) {
+    const other = withPage(files);
+    other.write("skills/hub/VERSION", "1.1.0");
+    other.commit("Release 1.1.0");
+    fails(other.run(body("### Sandbox run", "Each ran: #12, #15", "Page tested: #16")), why, name);
+  }
+});
+
 test("every file on the always risky list exists and refuses the line, in its own channel only", () => {
   assert.ok(RISKY.length >= 18, "the script names no list of files that are always risky");
   const r = pages();

@@ -24,6 +24,10 @@ A release whose every pull request since the last one ran before its merge, this
 Each ran: <#number, #number>
 A promotion that leaves the packaged preview as it was, and whose experiments each ran there before their merge, this one line in place of both:
 Experiments ran: <#number, #number>
+A change the dashboard's script decides alone, with a test that draws the page on each side of it (tests/page.cjs), needs no run and no Run at release line. To have the check hold it to that, this one line in place of both:
+Page test: <tests/file.test.cjs>
+A release names such pull requests apart from the ones that ran, beside or in place of Each ran:
+Page tested: <#number, #number>
 -->
 
 <!-- For packaged Canary skills, hooks or plugin manifest changes that run before the merge, and for a new experiment that waits, include this section too, unless every changed Canary file is, byte for byte, the root file this pull request also changes, or takes the same change as that root file (the same lines removed and added). Keep only the sections for the runtimes you changed.

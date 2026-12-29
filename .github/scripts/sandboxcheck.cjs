@@ -8,6 +8,11 @@
 // one that ran before its merge ("Each ran: #12, #15").
 // A promotion's run too, when it leaves the packaged preview as it was and its part names every pull request that changed
 // the promoted experiments, each held for a run of the preview by this check before its merge ("Experiments ran: #12").
+// A change that the dashboard's script decides alone needs no run at all, when a test draws the page on each side of
+// it: its part names the test ("Page test: tests/hub-card.test.cjs"), and a release names such pull requests apart from
+// the ones that ran ("Page tested: #14"). The check reads in the commits that the dashboard is all that changed of the
+// channel, and that a test that draws it changed with it; whether one of the five points is what the page decides, a
+// reviewer reads.
 // A run may be one of several pull requests together: a commit that holds every change of this one in the channel, and
 // more, counts when the part names the pull requests the rest belongs to ("Ran with: #12, #15").
 // A release may name a run on a commit that holds its head's files but for the version: the release changes no other line.
@@ -188,6 +193,10 @@ const LATER = /^Run at release:(.*)$/;
 const EACH = /^Each ran:(.*)$/;
 const WITH = /^Ran with:(.*)$/;
 const TRIED = /^Experiments ran:(.*)$/;
+const DRAWN = /^Page test:(.*)$/;
+const TESTED = /^Page tested:(.*)$/;
+// The page whose script a test can run from data, by its path under a channel's root, and the helper that runs it.
+const PAGE = "skills/hub/templates/dashboard.html", DRAWS = /require\((["'])\.\/page\.cjs\1\)/;
 // The words the pull request template leaves on the line, for any change and for a new experiment.
 const TEMPLATE_REASONS = ["what the release's run has to reach", "why none of the five points applies, and what the release's run has to look at"];
 // The reason on a "Run at release:" line, or "" when it holds no word of its own that a reader sees.
@@ -202,6 +211,7 @@ const how = (section) => `Under "## Verification", add a "${section}" part: a li
   "a maintainer runs the hub and fills it in. A release whose every pull request since the last release of its channel ran before its merge names them " +
   "instead, on one line at the start of a line, outside a comment and a code block: \"Each ran: #<number>, #<number>\". " +
   "A promotion that leaves the packaged preview as it was names, in place of a run, the pull requests whose Canary part ran its experiments: \"Experiments ran: #<number>, #<number>\". " +
+  "A change the dashboard's script decides alone, with a test that draws the page on each side of it, names the test in place of a run: \"Page test: tests/<file>.test.cjs\". " +
   "A run of several pull requests together names a commit that holds this one's changes, and the others on the next line: \"Ran with: #<number>, #<number>\". " +
   "A change that needs no run before the merge needs no part, unless it adds a Canary experiment; in a part, the line \"Run at release: <reason>\" says what the release's run has to reach.";
 
@@ -247,13 +257,36 @@ const versionLineOnly = (from, head, file) => {
 };
 
 // The pull requests merged into this channel since its last release, by the number the squash merge leaves at the end
-// of a subject, and the subjects that end in none. null when no release is found.
+// of a subject, with the commits of each, and the subjects that end in none. null when no release is found.
 function sinceRelease(channel, from) {
   const last = git(["log", "-1", "--format=%H", from, "--", `:(icase)${channel.paths[0]}/hub/VERSION`]).trim();
   if (!last) return null;
-  const subjects = git(["log", "--format=%s", `${last}..${from}`, "--", ...watched(channel)]).split("\n").filter(Boolean);
+  const commits = git(["log", "--format=%H %s", `${last}..${from}`, "--", ...watched(channel)]).split("\n").filter(Boolean).map((l) => [l.slice(0, 40), l.slice(41)]);
+  const subjects = commits.map(([, subject]) => subject);
   const numbered = subjects.map((s) => (s.match(/\(#(\d+)\)\s*$/) || [])[1]);
-  return { numbers: [...new Set(numbered.filter(Boolean))], unnamed: subjects.filter((_, i) => !numbered[i]) };
+  const hashes = {};
+  commits.forEach(([hash], i) => { if (numbered[i]) (hashes[numbered[i]] = hashes[numbered[i]] || []).push(hash); });
+  return { numbers: [...new Set(numbered.filter(Boolean))], unnamed: subjects.filter((_, i) => !numbered[i]), hashes };
+}
+
+// Why the change from..head is not one that the dashboard's script decides alone and a test shows, or "" when it is. In
+// this channel it changes the dashboard and no other file, and nothing of the preview's profile; and it changes a test
+// file, the one named or any, that is there at the head, loads the helper that draws a page from data (tests/page.cjs)
+// and names the dashboard, by its file or by the helper's name for it. That the test holds each side of the change is the reviewer's to read, as for any test.
+function pageDecides(channel, from, head, named) {
+  const files = changedFiles(from, head, watched(channel));
+  const other = files.filter((file) => file !== channel.root + PAGE);
+  if (!files.length || other.length) return `it changes more of this channel than ${channel.root + PAGE}${other.length ? ` (${other.slice(0, MAX_NAMED).join(", ")})` : ""}`;
+  if (changedFiles(from, head, icase([PROFILE])).length) return `it changes ${PROFILE}: a new experiment says what the release's run has to look at`;
+  if (named !== undefined && !/^tests\/[\w.-]+\.test\.cjs$/.test(named)) return "the line names no test file as tests/<file>.test.cjs";
+  const tests = named === undefined ? changedFiles(from, head, [":(glob)tests/*.test.cjs"]) : changedFiles(from, head, [`:(literal)${named}`]);
+  if (!tests.length) return named === undefined ? "it changes no test with the page" : `it does not change ${named}: a change the page decides comes with the test of each side of it`;
+  const draws = tests.some((file) => {
+    let text;
+    try { text = git(["show", `${head}:${file}`]); } catch { return false; }
+    return DRAWS.test(text) && /dashboard\.html|\bDASHBOARDS?\b/.test(text);
+  });
+  return draws ? "" : `${named === undefined ? "no test it changes" : named} ${named === undefined ? "draws" : "does not draw"} the page with tests/page.cjs${named === undefined ? "" : ", or is not there at the head"}`;
 }
 
 function main(env, say) {
@@ -399,7 +432,8 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   }
   const said = lines.filter((l) => !l.code);
   const each = said.map((l) => l.text.match(EACH)).filter(Boolean).map((m) => m[1]);
-  if (release && each.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
+  const tested = said.map((l) => l.text.match(TESTED)).filter(Boolean).map((m) => m[1]);
+  if (release && (each.length || tested.length) && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
     // Only a release that changes nothing but its version: a file of the runtime it changes has run in no pull request.
     const own = files.filter((file) => ![`${channel.paths[0]}/hub/version`, `${channel.root}.claude-plugin/plugin.json`].includes(file.toLowerCase())
       && !(file.toLowerCase() === `${channel.paths[0]}/hub/templates/sync.cjs` && versionLineOnly(from, HEAD_SHA, file)));
@@ -408,9 +442,16 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     if (!since) return fail(say, `${changed} No earlier release of this channel is in the history, so "Each ran:" has nothing to be read against. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
     if (since.unnamed.length) return fail(say, `${changed} "Each ran:" needs every change since the last release to be a pull request, and ${since.unnamed.length} commit(s) name none: ${since.unnamed.slice(0, MAX_NAMED).join("; ")}. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
     const named = new Set(each.join(" ").match(/#\d+/g) || []);
-    const left = since.numbers.filter((n) => !named.has(`#${n}`));
-    if (left.length) return fail(say, `${changed} Its "Each ran:" line leaves out ${left.map((n) => `#${n}`).join(", ")}, merged into this channel since its last release. Name each one that ran before its merge; when one did not, run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
-    say(`${changed} Its "${section}" names each of the ${since.numbers.length} pull request(s) merged into this channel since its last release as run before its merge: passed. A reader checks each of them.`);
+    // The ones the release names as shown by a page test, which the commits have to bear out. One that also ran needs none.
+    const drawn = [...new Set(tested.join(" ").match(/#\d+/g) || [])].filter((n) => !named.has(n));
+    for (const n of drawn) {
+      const why = (since.hashes[n.slice(1)] || [null]).map((hash) => (hash ? pageDecides(channel, `${hash}^`, hash) : "it merged nothing into this channel since its last release")).find(Boolean);
+      if (why) return fail(say, `${changed} Its "Page tested:" line names ${n}, which is no change that the page's script decides alone with a test of it: ${why}. Name it on "Each ran:" when it ran before its merge; else run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
+    }
+    const left = since.numbers.filter((n) => !named.has(`#${n}`) && !drawn.includes(`#${n}`));
+    if (left.length) return fail(say, `${changed} Its ${tested.length ? "\"Each ran:\" and \"Page tested:\" lines leave" : "\"Each ran:\" line leaves"} out ${left.map((n) => `#${n}`).join(", ")}, merged into this channel since its last release. Name each one that ran before its merge; when one did not, run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
+    const ran = since.numbers.length - drawn.length;
+    say(`${changed} Its "${section}" names each of the ${ran} pull request(s) merged into this channel since its last release as run before its merge${drawn.length ? `, and ${drawn.join(", ")} as changes the page's script decides alone, each with a test that draws the page` : ""}: passed. A reader checks each of them.`);
     return 0;
   }
   const tried = said.map((l) => l.text.match(TRIED)).filter(Boolean).map((m) => m[1]);
@@ -421,6 +462,17 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     if (why) return fail(say, `${changed} Its "Experiments ran:" line does not stand for a run: ${why}. ${run}`);
     say(`${changed} It promotes ${names.join(", ")} and leaves the packaged preview as it was, and its "${section}" names every pull request that changed ${names.length > 1 ? "those experiments" : "that experiment"} (${ran.join(", ")}), each held for a run of the preview before its merge: passed. ` +
       "A reader checks each of those runs, and that the tests of what was promoted run both copies.");
+    return 0;
+  }
+  const shown = said.map((l) => l.text.match(DRAWN)).filter(Boolean).map((m) => m[1].replace(/`/g, "").trim());
+  if (!release && shown.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
+    const why = mustRun(channel, release, from, HEAD_SHA);
+    if (why) return fail(say, `${changed} A page test does not stand for its run: ${why}. Run a real hub on it before the merge, and name the run in that part with a line Ran on: <full 40-character hash> (tests/AGENTS.md, "Trying a change in a real hub").`);
+    const whys = shown.map((name) => pageDecides(channel, from, HEAD_SHA, name));
+    const held = shown.find((_, k) => !whys[k]);
+    if (!held) return fail(say, `${changed} Its "Page test:" line does not show a change that the page's script decides alone: ${whys[0]}. Name the test that draws the page on each side of the change (tests/AGENTS.md, "A test that draws the page"), or take the line out: the run then waits for the release.`);
+    say(`${changed} Its "${section}" says that the page's script decides the change alone, and names a test that draws the page, ${held}: no run is needed, before the merge or at the release. ` +
+      "The check saw that the page is all that changes here and that the test changed with it: a reviewer checks the change against the five points in AGENTS.md, \"Check\", and that the test holds each side of it.");
     return 0;
   }
   const later = said.map((l) => l.text.match(LATER)).filter(Boolean).map((m) => m[1]);
@@ -437,7 +489,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const unique = [...new Set(named.filter((s) => /^[0-9a-f]{40}$/.test(s)))];
   const full = unique.slice(0, MAX_NAMED);
   if (!full.length) return fail(say, `${changed} Its "${section}" part names no commit by its full 40-character hash.${both} ${how(section)}`);
-  if (!lines.some((l) => l.text.trim() && (l.code || !(RAN.test(l.text) || LATER.test(l.text) || WITH.test(l.text) || TRIED.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
+  if (!lines.some((l) => l.text.trim() && (l.code || ![RAN, LATER, WITH, TRIED, DRAWN, TESTED].some((line) => line.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
   // The pull requests a run of several together names beside this one. A release names a run of its own files.
   const others = release ? [] : [...new Set(said.map((l) => l.text.match(WITH)).filter(Boolean).flatMap((m) => m[1].match(/#\d+/g) || []))];
   const notes = [];
