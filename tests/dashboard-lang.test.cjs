@@ -929,3 +929,139 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       assert.ok(loud.includes(question) && banner.test(loud), `${lang}: a real question`);
     }
   });
+
+// Text the developer had selected was gone within half a minute: each redraw replaces the elements it stands in. A page whose text nodes
+// are the words between the tags, with the parts of a document a selection needs; `at` moves the page's clock.
+async function selectable(html, state, live) {
+  // after: an element behind #app, as the page's scroll bars are. A redraw takes the end of a selection that stands in #app, and leaves the other one.
+  const after = {}, all = () => app.textContent.length, before = (n, o) => n === after ? all() : n === app ? (o ? all() : 0) : app.nodes.slice(0, app.nodes.indexOf(n)).reduce((sum, x) => sum + x.data.length, 0) + o;
+  const app = { nodes: [], draws: 0, html: "", get innerHTML() { return this.html; }, querySelector: () => null, querySelectorAll: () => [], contains: n => n === app || app.nodes.includes(n),
+    get childNodes() { return this.nodes; }, get textContent() { return this.nodes.map(n => n.data).join(""); },
+    set innerHTML(v) { this.html = v; this.draws++; if (sel.range && app.contains(sel.range.startContainer)) { sel.range.setStart(app, 0); if (app.contains(sel.range.endContainer)) sel.range = null; } this.nodes = v.split(/<[^>]*>/).filter(Boolean).map(data => ({ data })); } };
+  const newRange = () => ({ setStart(n, o) { this.startContainer = n; this.startOffset = o; }, setEnd(n, o) { this.endContainer = n; this.endOffset = o; }, selectNodeContents(n) { this.setStart(n, 0); this.setEnd(n, 1); },
+    get commonAncestorContainer() { return this.startContainer === this.endContainer ? this.startContainer : this.endContainer === after ? {} : app; }, get collapsed() { return !this.toString(); },
+    cloneRange() { const r = newRange(); r.setStart(this.startContainer, this.startOffset); r.setEnd(this.endContainer, this.endOffset); return r; }, toString() { return app.textContent.slice(before(this.startContainer, this.startOffset), before(this.endContainer, this.endOffset)); } });
+  const sel = { range: null, get rangeCount() { return this.range ? 1 : 0; }, get isCollapsed() { return !this.range; }, getRangeAt() { return this.range; }, removeAllRanges() { this.range = null; }, addRange(r) { this.range = r; }, toString() { return this.range ? this.range.toString() : ""; } };
+  const every = [], page = { app, after, sel, live, state, every, clock: 0, run: code => vm.runInContext(code, ctx) };
+  const ctx = { console, queueMicrotask, setInterval: (fn, ms) => every.push({ fn, ms }), setTimeout() {}, addEventListener() {}, getSelection: () => sel, performance: { now: () => page.clock }, fetch: async () => { throw new TypeError("Failed to fetch"); } };
+  ctx.window = ctx;
+  ctx.document = { title: "", visibilityState: "visible", documentElement: { style: {} }, getElementById: k => k === "app" ? app : null, createElement: () => ({ remove() {} }), addEventListener() {}, createRange: newRange,
+    createTreeWalker: () => { let k = 0; return { nextNode: () => app.nodes[k++] || null }; },
+    head: { appendChild(el) { const f = el.src.split("?")[0], v = f === "state.js" ? page.state : f === "live.js" ? page.live : undefined;
+      queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[f === "state.js" ? "HUB_STATE" : "HUB_LIVE"] = structuredClone(v); el.onload(); }); } } };
+  vm.createContext(ctx);
+  ctx.now = () => NOW + page.clock;
+  vm.runInContext("Date.now = () => now(); Math.random = () => 0;", ctx);
+  const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
+  vm.runInContext(scriptOf(html), ctx);
+  await settle();
+  // The nth text that holds the words, selected as a drag over them would.
+  page.select = (words, nth = 0) => { const n = app.nodes.filter(x => x.data.includes(words))[nth], r = newRange(), o = n.data.indexOf(words); r.setStart(n, o); r.setEnd(n, o + words.length); sel.range = r; return n; };
+  page.read = async sec => { page.clock = sec * 1000; every.find(x => x.ms === 5000).fn(); await settle(); };
+  return page;
+}
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]]) {
+  const html = () => fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8");
+  const EN = { ...SAMPLE, lang: "en", summary: ["The night hours are one function now.", "A second fact."] }, open = () => selectable(html(), EN, { at: ago(0) });
+
+  test(`${channel}: a redraw waits while text is selected, and what changed meanwhile is drawn once the selection ends`, async () => {
+    const p = await open();
+    await p.read(35);
+    assert.strictEqual(p.app.draws, 2, "nothing selected: the ages are drawn again");
+    p.select("night hours");
+    await p.read(40); await p.read(75);
+    assert.strictEqual(p.app.draws, 2, "nothing changed: nothing is written");
+    assert.strictEqual(p.sel.toString(), "night hours");
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    await p.read(80);
+    assert.strictEqual(p.app.draws, 2, "a change waits too");
+    p.sel.removeAllRanges();
+    await p.read(85);
+    assert.strictEqual(p.app.draws, 3);
+    assert.ok(p.app.innerHTML.includes("News."), "the change is not lost");
+  });
+
+  test(`${channel}: a selection left on the page holds the redraws for two minutes, and each one after that keeps it`, async () => {
+    const p = await open(), old = p.select("night hours");
+    await p.read(5);
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    await p.read(120);
+    assert.ok(!p.app.innerHTML.includes("News."), "not yet");
+    await p.read(126);
+    assert.ok(p.app.innerHTML.includes("News."), "drawn with the text still selected");
+    assert.strictEqual(p.sel.toString(), "night hours");
+    assert.ok(p.sel.range.startContainer !== old && p.app.contains(p.sel.range.startContainer), "in the new element");
+    const draws = p.app.draws;
+    await p.read(160);
+    assert.strictEqual(p.app.draws, draws + 1, "the same selection holds no second time");
+    assert.strictEqual(p.sel.toString(), "night hours");
+    // A short text that stands in many places comes back where it was, and not on another when its own is gone.
+    p.state = { ...EN, summary: ["Rows: A2.", "Ends."] };
+    await p.read(165);
+    p.sel.removeAllRanges(); await p.read(170);
+    const row = p.select("A2", p.app.nodes.filter(n => n.data.includes("A2")).findIndex(n => n.data === "Rows: A2."));
+    assert.strictEqual(row.data, "Rows: A2.");
+    await p.read(175);
+    p.state = { ...EN, summary: ["Before.", "Rows: A2.", "Ends."] };
+    await p.read(300);
+    assert.deepStrictEqual([p.sel.toString(), p.sel.range.startContainer.data], ["A2", "Rows: A2."]);
+    p.state = { ...EN, summary: ["Ends."] };
+    await p.read(305);
+    assert.strictEqual(p.sel.toString(), "", "its own text is gone, and no other is selected in its place");
+  });
+
+  // Three clicks on the last row of the page: Chrome ends the selection at the start of the element behind #app, and a redraw stretched it to the whole page.
+  test(`${channel}: a selection that ends behind the last row waits and is kept as any other`, async () => {
+    const p = await open(), last = p.app.nodes.at(-1).data;
+    p.select(last, p.app.nodes.filter(n => n.data.includes(last)).length - 1);
+    p.sel.range.setEnd(p.after, 0);
+    await p.read(35);
+    assert.deepStrictEqual([p.app.draws, p.sel.toString()], [1, last], "nothing changed: nothing is written");
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    await p.read(160);
+    assert.deepStrictEqual([p.app.innerHTML.includes("News."), p.sel.toString()], [true, last], "drawn, with the same text selected");
+  });
+
+  test(`${channel}: a selection whose text is gone after the redraw leaves nothing selected, and all of the page stays all of it`, async () => {
+    const p = await open(), last = p.app.nodes.at(-1).data;
+    p.select(last, p.app.nodes.filter(n => n.data.includes(last)).length - 1);
+    p.sel.range.setEnd(p.after, 0);
+    await p.read(5);
+    p.state = { ...EN, log: ["12:00 another"] };
+    await p.read(130);
+    assert.ok(p.app.innerHTML.includes("12:00 another"));
+    assert.strictEqual(p.sel.toString(), "", "not the whole page in its place");
+    await p.read(135);
+    p.select(p.app.nodes[0].data);
+    p.sel.range.setEnd(p.after, 0);
+    await p.read(140);
+    for (const [sec, fact] of [[270, "Newer."], [275, "Newest of all."]]) {
+      p.state = { ...EN, summary: [fact] };
+      await p.read(sec);
+      assert.ok(p.app.innerHTML.includes(fact));
+      assert.strictEqual(p.sel.toString(), p.app.textContent, fact);
+    }
+  });
+
+  // An answer refused because its row changed asks for a draw in any case: until then its buttons are those of the earlier change.
+  test(`${channel}: a draw the page itself asked for does not wait for a selection`, async () => {
+    const p = await open();
+    p.select("night hours");
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    p.run('lastKey = ""');
+    await p.read(5);
+    assert.ok(p.app.innerHTML.includes("News."), "drawn at once");
+    assert.strictEqual(p.sel.toString(), "night hours");
+  });
+
+  test(`${channel}: the lists and titles that show in turn stand still while text is selected`, async () => {
+    const p = await open(), panel = on => ({ dataset: { list: on ? "a" : "b" }, out: false, classList: { contains: () => on, add() { this.out = true; } } }), ps = [panel(true), panel(false)], title = { ...panel(true), matches: () => false };
+    p.app.querySelector = q => q === ".rn-w" ? { querySelectorAll: () => ps, parentNode: { matches: () => false } } : q === ".nw-p" ? title : null;
+    p.run("readShown = true");
+    const turn = p.every.find(x => x.ms === 6000).fn;
+    p.select("night hours"); turn();
+    assert.deepStrictEqual([ps[0].classList.out, title.classList.out], [undefined, undefined], "what holds the selection stays");
+    p.sel.removeAllRanges(); turn();
+    assert.deepStrictEqual([ps[0].classList.out, title.classList.out], [true, true], "without one the next ones come");
+  });
+}
