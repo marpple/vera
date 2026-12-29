@@ -790,6 +790,26 @@ test("the first section of a round speaks of an approval to come only at a level
   }
 });
 
+test("a round not approved yet asks for an approval of the PR only at a level where the developer gives it", async () => {
+  const ask = { en: "Once the independent review passes, the hub explains this page and asks you to approve opening the PR.", ko: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 PR 생성 승인을 요청합니다." };
+  const opens = { en: "After independent review passes, the hub proceeds with PR creation. No approval is needed at this step.", ko: "독립 리뷰를 통과하면 허브가 PR 생성을 진행합니다. 이 단계에서는 별도 승인이 필요하지 않습니다." };
+  const isOpen = { en: "After independent review passes, the hub approves this round itself. No approval is needed at this step.", ko: "독립 리뷰를 통과하면 허브가 이 회차를 직접 승인합니다. 이 단계에서는 별도 승인이 필요하지 않습니다." };
+  const merged = { en: "Merged.", ko: "병합됨." };
+  const chip = { own: { en: "PR opens once approved", ko: "PR은 승인 후 생성" }, hub: { en: "PR opens once the review passes", ko: "PR은 리뷰 통과 후 생성" } };
+  const PR = '<a href="https://example.com/pull/7" target="_blank" rel="noopener">PR #7</a>', wrong = [];
+  for (const lang of ["en", "ko"]) for (const level of ["high", "medium", "low", "very-low", undefined]) for (const status of ["active", "review", "walk", "blocked", "pr", "merged"]) for (const pr of status === "pr" || status === "merged" ? [7] : [undefined, 7]) {
+    const hub = level === "high" || level === "medium", html = await render(walk(), { diff: DIFF, state: stateAt(level, lang, { status, pr, prUrl: pr && "https://example.com/pull/7" }) });
+    const says = saysOf(html).trim(), at = `${level}, ${lang}, ${status}, ${pr ? "PR open" : "no PR"}`;
+    const want = hub ? status === "merged" ? `${PR} ${merged[lang]}` : pr ? `${isOpen[lang]} ${PR}` : opens[lang] : ask[lang];
+    // At the levels where the developer approves, an item that waits for them asks them by name.
+    if (!hub && status === "walk") assert.ok(says.startsWith("<b>Dev</b>") && says.includes(pr ? { en: "is not merged before you approve", ko: "승인 전에는 병합하지 않습니다" }[lang] : { en: "The PR is not created before you approve.", ko: "승인 전에는 PR이 만들어지지 않습니다." }[lang]), `${at}: ${says}`);
+    else if (says !== want) wrong.push(`${at}: ${says}`);
+    const none = html.match(/<span class="pr none">.*?<\/svg>(.*?)<\/span>/)?.[1], label = pr ? undefined : chip[hub ? "hub" : "own"][lang];
+    if (none !== label) wrong.push(`${at}: ${none}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 // What the page says in place of the lines of a file: `diff` is the file's entry in the diff file, undefined where there is no diff file.
 async function noLines(entry, { lang = "en", pr, old } = {}) {
   const p = await open(walk(d => { if (old) delete d.map; }), { diff: entry && { ...DIFF, files: [{ path: "app.js", ...entry }] }, state: stateAt("low", lang, { pr }) });
