@@ -850,8 +850,8 @@ function echoedVera(b, at) {
 // The line of a text, or the start of an echo command, that was meant as a VERA message and is not in its form, so that no reader
 // above takes it: a missing colon, bold, double quotes. It is only named in sync.log, since what it says is a guess. isReport:
 // the worker's item, a phase or an outcome follows the kind, which a sentence about such a line does not have.
-const NEAR_VERA = /^[\s>*_`-]*VERA\s+(status|ask|question|done)\s/, NEAR_ECHO = /^echo\s+["']?VERA\s+(status|ask|question|done)\s/;
-const isReport = (said, item) => { const rest = said.replace(/^.*?VERA\s+\w+\s+/, ""); return rest.split(/[^A-Za-z0-9_-]/)[0] === item || /^(\S+\s+)?(phase|outcome)\s*=/.test(rest); };
+const NEAR_VERA = /^[\s>*_`-]*VERA\s+(status|ask|question|done)\s/i, NEAR_ECHO = /^echo\s+["']?VERA\s+(status|ask|question|done)\s/i;
+const isReport = (said, item) => { const rest = said.replace(/^.*?VERA\s+\w+\s+/i, ""); return rest.split(/[^A-Za-z0-9_-]/)[0] === item || /^(\S+\s+)?(phase|outcome)\s*=/.test(rest); };
 const LOST_MAX = 5; // lines for one worker in one cycle
 const nearVera = b => b.type === "text" ? b.text.split("\n").find(l => NEAR_VERA.test(l))
   : b.name === "Bash" ? [String((b.input || {}).command || "").trim()].find(l => NEAR_ECHO.test(l)) : null;
@@ -879,12 +879,14 @@ const ENDS_TURN = new Set(["ask", "question", "done"]);
 // One assistant message can hold a status twice: in the echo call of rule 0 and as a text, which a worker on the old rule 0
 // writes and which may be the model's summary of the call. It counts once, in the call's words, and at the call's time when the
 // text had others: the hub may have handled that text already, when its line was written before the message was over. Never an
-// earlier time, when the clock was set back. call is null for a SendMessage call: no text is a summary of it, so it joins nothing.
+// earlier time, when the clock was set back. A call joins the nearest text, and no result of a call may stand between the two: a
+// report that is printed twice costs less than another one that is lost. call is null for a SendMessage call: no text is a summary
+// of it, so it joins nothing.
 function addVera(c, v, call = false) {
   const t = c.turnVera;
   if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
-  const i = call === null ? -1 : c.heard.findIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
-  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: ms(v.at) > ms(twin.at) ? v.at : twin.at }); return; }
+  const i = call === null ? -1 : c.heard.findLastIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
+  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) c.joined.push(Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: ms(v.at) > ms(twin.at) ? v.at : twin.at })); return; }
   if (call !== null) c.heard.push({ v, call });
   c.vera.push(v);
   c.turnVera = v;
@@ -896,7 +898,7 @@ const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reas
 function readTranscript(file) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, heard: [], lost: [], runs: new Set(), msg: null, msgVera: [] };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, heard: [], joined: [], lost: [], runs: new Set(), msg: null, msgVera: [] };
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -965,10 +967,10 @@ function readTranscript(file) {
             if (from !== "task-notification") c.turnVera = null;
           }
         }
-        if (!c.msg) c.heard = []; // the assistant message before this line is over; one with an id can go on after a call's result
+        c.heard = []; // the assistant message before this line is over
         continue;
       }
-      if (msg.id !== c.msg) c.heard = [];
+      c.joined = []; // the reports that took this line's words
       const had = c.vera.length;
       for (const b of arr(content)) {
         if (b.type === "text" && b.text) {
@@ -994,6 +996,7 @@ function readTranscript(file) {
       if (!msg.id || msg.id !== c.msg) c.msgVera = [];
       c.msg = msg.id;
       if (msg.stop_reason) c.msgVera.push(...c.vera.slice(had)); // without one the line was written before the message was over, at its own time
+      if (msg.stop_reason || c.msgVera.length) c.msgVera.push(...c.joined); // also with an earlier line of the message that was written once it was over
       if (o.timestamp) for (const v of c.msgVera) if (t > ms(v.at)) v.at = o.timestamp;
       // Each content block is its own line, carrying its message's stop_reason. The turn is over unless the model goes on to a
       // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
