@@ -1,6 +1,7 @@
 "use strict";
 // tools/test-changed.cjs, the check before a push: it picks the test files a change can break, and the rule documents
 // send an agent to it in place of the whole suite, which CI runs.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -1,6 +1,7 @@
 "use strict";
 // Part of todo-send, in Stable and in the preview: "Open session" of a worker that waits in its terminal stands on the edge of the ticket, as
 // Send does. The dashboard's own script runs here in a stand-in window; the look was checked in a browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

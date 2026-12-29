@@ -10,6 +10,7 @@
 // the end, and in two runs of three never again. With four places and three workers nothing went wrong. With one place left both
 // items would have had their `ok:`. So the check counts what state.js cannot hold yet: the `ok:` it gave another item in the
 // last 60 s (starts.json), and the worker the sync found in the Run that state.js does not name (live.js).
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

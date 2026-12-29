@@ -3,6 +3,7 @@
 // running workers, so they stop following rules the skill no longer has. scripts/protocolhash.cjs hashes only the parts
 // of the skill that protocol.md is written from; state.js records that hash as protocolFrom, so a resume after a change
 // elsewhere sends nothing.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

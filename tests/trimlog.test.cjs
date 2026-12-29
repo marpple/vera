@@ -1,4 +1,5 @@
 // Keeps true: trimlog.cjs moves only the log lines after the 30th out of state.js into log.md, leaves every other byte alone, changes nothing on a second run, and refuses without touching either file when it cannot be sure.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -5,6 +5,7 @@
 // shown by a run of a real hub, not here.
 // The page of these cases is Stable's, with the words of walk-focus: a finding that did not block is "set aside", and the first
 // section names the first of them in a row its heading does not count. canary-walk-focus.test.cjs holds that row's own cases.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

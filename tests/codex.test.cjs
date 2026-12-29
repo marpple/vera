@@ -4,6 +4,7 @@
 // allows outside Plan mode; exec returns after 30 s while the prompt still stands; spawn_agent hands a subagent the whole
 // conversation by default; a subagent that ends starts no turn of a hub whose turn has ended; and what a command leaves
 // behind with & ends with the command.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

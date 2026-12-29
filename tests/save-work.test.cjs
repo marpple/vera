@@ -2,6 +2,7 @@
 // The commands the instructions give to save, set aside, and bring back uncommitted work, taken out of the text and run in a
 // temp repo. They run right before the original is deleted, so they give back the identical tree whatever the user's git
 // settings say, and when the patch cannot be written they leave the original where it is.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

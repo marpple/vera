@@ -4,6 +4,7 @@
 // a hub's history; it reads state.js and archive.js as data, the way skills/hub/scripts/statefile.cjs does; it finds a
 // stage hub's row in the project file by the cell with its folder's name, and reads the row's estimate only where it
 // can be sure of it. It writes nothing, and prints of a hub folder only its name, numbers and level.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

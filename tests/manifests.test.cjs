@@ -1,6 +1,7 @@
 // Keeps the install manifests valid: Claude Code and Codex both read
 // .claude-plugin/marketplace.json and .claude-plugin/plugin.json;
 // `npx skills` scans skills/*/SKILL.md.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

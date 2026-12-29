@@ -1,5 +1,6 @@
 // Keeps the files that run the repo itself in step with the rules AGENTS.md and CONTRIBUTING.md state:
 // the issue forms, the pull request template, the main ruleset on record, and the three workflows.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

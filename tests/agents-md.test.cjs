@@ -1,6 +1,7 @@
 "use strict";
 // AGENTS.md is the contributors' guide that both Claude Code (through CLAUDE.md) and Codex read. These tests keep the
 // paths it names real, so it does not send an agent to a file that moved.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -4,6 +4,7 @@
 // every to-do has one look, none lit for standing first: the stub says by its colour what the to-do asks for, the options stand
 // in the frame of the field, and the send key is a sign. The dashboard's own script runs here in a stand-in window; how the
 // tickets look is checked in a real browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

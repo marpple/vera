@@ -2,6 +2,7 @@
 // The walkthrough: what walkcheck asks of the worker's code guide and words, what the page draws from them, and that the
 // page still draws a round written before they existed. These cases run on Stable here, and on the packaged Canary from
 // walkthrough-canary.test.cjs.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

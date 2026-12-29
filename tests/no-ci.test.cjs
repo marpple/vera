@@ -2,6 +2,7 @@
 // Keeps true: where no check runs on a pull request, its item still goes from the worker's report to the merge, and "no
 // checks" is never read as "CI passed". references/no-ci.md alone says what no checks means. Each case is played by its text,
 // in both channels: its commands run in a real repo with a fake `gh`, and the first row of its table that holds is the case.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

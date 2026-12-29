@@ -3,6 +3,7 @@
 // named, only in a closed hub. The record is every entry the hub folder table of SKILL.md names, and every patch and
 // bundle: none of them is ever a candidate or deleted, inside a candidate either. A run without --delete writes nothing,
 // and a --delete that is refused deletes nothing, the candidates named beside a wrong name included.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

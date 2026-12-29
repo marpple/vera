@@ -18,6 +18,8 @@
 // another one or through the packager: in one traced run on 2026-12-25 the tests read repo files 1,111 times, and this
 // picked the reading test for 505 of them.
 // --list prints the picked files and runs nothing. It exits as `node --test` does, and 0 when it picked nothing.
+// Started by git (a hook, `git rebase --exec`), it reads this repo all the same, not the one git's variables name.
+require("../tests/git-env.cjs");
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");

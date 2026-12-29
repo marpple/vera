@@ -3,6 +3,7 @@
 // stub takes the tone of the hub at work and a mark for what the answer is, the question steps back, and the answer
 // stands over a tear line. The dashboard's own script runs here in a stand-in window, over a state.js and a live.js of
 // the test; the look itself was checked in a browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -12,6 +12,7 @@
 // from POST /api/exit (a plain "dismissed", or the decision already made), prints it, and writes the result file
 // FAKE_PN_DELAY ms later, just before it exits. In every mode it ends by itself when the result's folder is gone, or
 // after five minutes.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
