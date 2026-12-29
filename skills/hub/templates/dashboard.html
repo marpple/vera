@@ -2297,7 +2297,7 @@ function render() {
     + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span class="heard">${HK.load(used, slots)}</span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}<span class="said">${esc(just[2])}</span></dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<div><span class="ids"><b>${esc(id)}</b></span><small>${esc(items[id] && items[id].title || "")}</small></div>`).join("") : `<span class="free">${HK.none}</span>`}</dd></div>${ahead}</dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
-  const on = !S.closed && !liveMissing && !stale, word = S.closed ? T.syncDone : liveMissing ? T.syncOff : stale ? T.syncLost(syncM) : "";
+  const on = !S.closed && !liveMissing && !stale, word = S.closed ? T.syncDone : stale && syncM !== null ? T.syncLost(syncM) : liveMissing ? T.syncOff : "";
   const beat = on && L && L.at !== lastBeat; if (on && L) lastBeat = L.at;
   const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
   const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;

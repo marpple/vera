@@ -829,6 +829,17 @@ for (const [channel, page] of BOTH) {
     }
   });
 
+  test(`${channel}: a Claude app page whose sync is gone says in the header how old its last reading is, where it had one`, async () => {
+    for (const lang of ["en", "ko"]) {
+      const state = { ...HELD(lang), runtime: "claude-app" }, said = html => [...html.matchAll(/<svg class="radar (\w*)"[^>]*aria-label="([^"]*)".*?<\/svg><b class="(\w*)">([^<]*)<\/b>/g)].map(m => m.slice(1));
+      const gone = async (...reads) => { const { html, table } = await render(page, { reads: [...reads, {}] }), t = table[lang]; assert.deepStrictEqual(bars(html), [t.syncGone], lang + ": the notice"); return [said(html), t]; };
+      // The header and the line that stays on top hold the same signal.
+      const twice = word => [["lost", word, "lost", word], ["lost", word, "lost", word]];
+      for (const m of [1, 12]) { const [is, t] = await gone({ state, live: { ...HELD_LIVE, at: ago(m) } }); assert.deepStrictEqual(is, twice(t.syncLost(m)), `${lang}: last read ${m} min ago`); }
+      for (const [why, live] of [["no reading at all", undefined], ["a reading without its time", { ...HELD_LIVE, at: "" }]]) { const [is, t] = await gone({ state, live }); assert.deepStrictEqual(is, twice(t.syncOff), `${lang}: ${why}`); }
+    }
+  });
+
   test(`${channel}: a Claude app page that read closed: true and then loses its server says that the hub closed, and keeps what it shows`, async () => {
     for (const [lang, closes, wrong] of [["en", /^This hub is closed/, /sync has stopped|start the sync|editing the file/], ["ko", /^이 허브는 닫혔습니다/, /동기화가 멈춰|동기화를 다시|고치는 중/]]) {
       const all = { state: { ...HELD(lang), runtime: "claude-app", closed: true }, live: HELD_LIVE, archive: HELD_ARCHIVE }, draw = (...reads) => render(page, { reads });
