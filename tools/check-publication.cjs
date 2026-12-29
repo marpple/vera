@@ -35,29 +35,44 @@ function main(args) {
     console.error(`publication: review ${reason}${commit ? " in " + commit.slice(0, 12) : ""} privately before pushing`);
     process.exit(1);
   }
-  function range(from, to) {
+  const secret = /(?:^|\/)(?:\.env(?:\..*)?|\.npmrc|\.netrc|id_rsa|id_ed25519|[^/]+\.(?:p12|pfx|key))$/i;
+  // also: a ref whose commits are public already, left out of the range when it is there. A branch the remote has, rebased onto
+  // a newer main or with main merged into it, is then read for its own commits and not for those of main.
+  function range(from, to, also) {
     const start = git("rev-parse", "--verify", "--end-of-options", from + "^{commit}").trim();
     const end = git("rev-parse", "--verify", "--end-of-options", to + "^{commit}").trim();
     if (!oid.test(start) || !oid.test(end)) throw Error();
     git("merge-base", start, end);
-    for (const commit of git("rev-list", end, "^" + start).trim().split("\n").filter(Boolean)) {
+    const known = [start];
+    try { if (also) known.push(git("rev-parse", "--verify", "--quiet", "--end-of-options", also + "^{commit}").trim()); }
+    catch {} // no such ref: nothing more is known to be public
+    if (!known.every(k => oid.test(k))) throw Error();
+    for (const commit of git("rev-list", end, ...known.map(k => "^" + k)).trim().split("\n").filter(Boolean)) {
       if (checked.has(commit)) continue;
       checked.add(commit);
       if (review(git("show", "-s", "--format=%B", commit))) stop("commit message", commit);
-      // The side branch commits are visited separately. A merge can add its own edits.
-      const show = (...opts) => git("show", "--format=", "--root", "--diff-merges=first-parent",
-        "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", ...opts, commit, "--");
-      for (const file of show("--name-only", "-z", "--diff-filter=AMT").split("\0").filter(Boolean)) {
-        if (review(file) || /(?:^|\/)(?:\.env(?:\..*)?|\.npmrc|\.netrc|id_rsa|id_ed25519|[^/]+\.(?:p12|pfx|key))$/i.test(file))
-          stop("file name", commit);
-      }
-      let inHunk = false;
-      for (const line of show("--unified=0").split("\n")) {
-        if (line.startsWith("diff --git ")) inHunk = false;
-        if (line.startsWith("@@ ")) inHunk = true;
-        if (inHunk && line.startsWith("+") && review(line.slice(1))) stop("added text", commit);
-        if (!inHunk && line.startsWith("Binary files ")) console.error(`publication: review binary content in ${commit.slice(0, 12)} manually`);
-      }
+      // A merge is read against each of its parents: its own edits are the names and the lines that no parent holds. What one
+      // parent brought is read in that parent's commits, which are visited separately, or is public.
+      const parents = git("rev-list", "--parents", "-n", "1", commit).trim().split(" ").slice(1);
+      const sides = (parents.length > 1 ? parents : [null]).map(parent => {
+        const diff = parent
+          ? (...opts) => git("diff-tree", "-r", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", ...opts, parent, commit, "--")
+          : (...opts) => git("show", "--format=", "--root", "--diff-merges=first-parent",
+            "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", ...opts, commit, "--");
+        const names = new Set(diff("--name-only", "-z", "--diff-filter=AMT").split("\0").filter(Boolean)), lines = new Set(), binary = new Set();
+        let inHunk = false;
+        for (const line of diff("-p", "--unified=0").split("\n")) {
+          if (line.startsWith("diff --git ")) inHunk = false;
+          if (line.startsWith("@@ ")) inHunk = true;
+          if (inHunk && line.startsWith("+") && review(line.slice(1))) lines.add(line);
+          if (!inHunk && line.startsWith("Binary files ")) binary.add(line);
+        }
+        return { names, lines, binary };
+      });
+      const everywhere = key => [...sides[0][key]].filter(x => sides.every(side => side[key].has(x)));
+      if (everywhere("names").some(file => review(file) || secret.test(file))) stop("file name", commit);
+      if (everywhere("lines").length) stop("added text", commit);
+      for (const _ of everywhere("binary")) console.error(`publication: review binary content in ${commit.slice(0, 12)} manually`);
     }
   }
 
@@ -75,7 +90,7 @@ function main(args) {
       if (zero.test(local)) continue;
       if (review(ref)) stop("reference name");
       if (git("cat-file", "-t", local).trim() === "tag" && review(git("cat-file", "tag", local))) stop("tag");
-      range(zero.test(remote) ? base : remote, local);
+      if (zero.test(remote)) range(base, local); else range(remote, local, base);
     }
   }
   console.log(`publication: checked ${checked.size} commits`);

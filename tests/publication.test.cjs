@@ -96,3 +96,73 @@ test("Git runs the trusted hook on a real push and the remote stays unchanged on
   assert.throws(push, e => e.stderr.includes("review added text") && !e.stderr.includes(marker));
   assert.equal(git("--git-dir=.git/receiver", "rev-parse", "refs/heads/topic"), base);
 });
+
+// A branch that is on the remote and was brought onto a newer main: the range from its old head held main's own commits,
+// which are public already, and the push stopped on a line one of them added.
+function moved(t) {
+  const f = fixture(t), { git, write, commit, base } = f;
+  git("checkout", "-q", "-b", "topic");
+  write("notes", "mine");
+  const pushed = commit("Add notes");
+  git("checkout", "-q", "-b", "trunk", base);
+  write("guide", "https://github.com/" + "marpple/example-internal");
+  const trunk = commit("Document the other repository");
+  git("update-ref", "refs/remotes/origin/main", trunk);
+  git("checkout", "-q", "topic");
+  const push = head => `HEAD ${head} refs/heads/topic ${pushed}\n`;
+  return { ...f, pushed, trunk, push };
+}
+
+test("a branch rebased onto a newer main is checked for its own commits, not for those main already holds", t => {
+  const { git, write, commit, marker, check, trunk, push } = moved(t);
+  git("rebase", "-q", trunk);
+  const rebased = git("rev-parse", "HEAD");
+  assert.match(check(0, push(rebased)), /checked 1 commits/, "the commit of the branch, written again by the rebase");
+  // A commit the rebase wrote again is new, whatever the old head held.
+  write("notes", marker);
+  git("add", "-A");
+  git("commit", "-q", "--amend", "--no-edit");
+  const amended = git("rev-parse", "HEAD");
+  assert.ok(check(1, push(amended)).includes(amended.slice(0, 12)));
+  write("notes", "mine");
+  commit("Clean up");
+  assert.ok(check(1, push(git("rev-parse", "HEAD"))).includes(amended.slice(0, 12)), "a later cleanup hides nothing");
+});
+
+test("a merge of main is checked for the lines no parent holds", t => {
+  const { git, write, commit, marker, check, trunk, pushed, push } = moved(t);
+  git("merge", "-q", "--no-ff", "-m", "Merge main", trunk);
+  const merge = git("rev-parse", "HEAD");
+  assert.match(check(0, push(merge)), /checked 1 commits/, "the merge alone: main's commit is public, and the merge added nothing");
+  assert.match(check(0), /checked 2 commits/, "a run by hand, from origin/main: the branch's commit and the merge");
+  // The merge's own edit, in a file each parent has and in a new one.
+  for (const [file, data, reason] of [["guide", marker, "added text"], [marker, "clean", "file name"]]) {
+    git("reset", "-q", "--hard", pushed);
+    git("merge", "-q", "--no-ff", "--no-commit", trunk);
+    write(file, data);
+    const own = commit("Merge main");
+    const out = check(1, push(own));
+    assert.ok(out.includes(reason) && out.includes(own.slice(0, 12)), out);
+  }
+  // A side branch that is not public is still read commit by commit.
+  git("reset", "-q", "--hard", pushed);
+  git("checkout", "-q", "-b", "side", pushed);
+  write("more", marker);
+  const side = commit("Add more");
+  write("more", "public");
+  commit("Clean up");
+  git("checkout", "-q", "topic");
+  git("merge", "-q", "--no-ff", "-m", "Merge side", "side");
+  assert.ok(check(1, push(git("rev-parse", "HEAD"))).includes(side.slice(0, 12)));
+});
+
+test("without a local origin/main, a branch on the remote is checked from its old head as before", t => {
+  const { git, write, commit, check, trunk, push } = moved(t);
+  git("update-ref", "-d", "refs/remotes/origin/main");
+  write("notes", "mine too");
+  const next = commit("Add to the notes");
+  assert.match(check(0, push(next)), /checked 1 commits/);
+  git("rebase", "-q", trunk);
+  assert.ok(check(1, push(git("rev-parse", "HEAD"))).includes(trunk.slice(0, 12)), "nothing says that main's commit is public");
+  check(2, `HEAD ${next} refs/heads/new ${"0".repeat(40)}\n`); // a new branch has no base to start from
+});
