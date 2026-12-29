@@ -151,7 +151,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(none, /\*\*A required check that never reports\*\*[^\n]*One whose workflow or app does run for this PR is only late[^\n]*\*\*CI started\*\* or \*\*Not started yet\*\*[^\n]*merge queue[^\n]*in place of `--admin`/);
     // checkswait.cjs sees no check that has not reported, so its `ok:` came at once, again and again.
     assert.match(none, /\*\*A late required check\*\*[^\n]*`checkswait\.cjs` prints `ok: <S>, BLOCKED` at once[^\n]*does not end the wait[^\n]*start it again behind a `sleep 300`, within the same 60 minutes[^\n]*`answered` decision that no CI runs in this repo, and no check reported since, such a check never reports either/);
-    assert.match(line("references/merging.md", "- No check in `statusCheckRollup`"), /`mergeStateStatus: BLOCKED`[^\n]*"A required check that never reports"/);
+    assert.match(line("references/merging.md", "- GitHub cannot merge the PR as it is"), /`mergeStateStatus: BLOCKED`[^\n]*"A required check that never reports"/);
   });
 
   test(`${channel}: a merge through the queue is only queued, and merged once GitHub says so`, () => {
@@ -190,7 +190,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.deepStrictEqual(waits.filter(([f, l]) => !ELSEWHERE.some(([file, start]) => file === f && l.startsWith(start))).map(([f, l]) => `${f}: ${l.slice(0, 80)}`), []);
     const PLACES = [["SKILL.md", "| `worker_done` succeeded, first report"], ["SKILL.md", "| `worker_done` succeeded, follow-up"], ["SKILL.md", "| `worker_done` failed |"], ["SKILL.md", "2. Compute the changed-lines hash at the pushed head"],
       ["references/splitting.md", "- An item **can start**"], ["references/review.md", "a green `worker_done` at this head"], ["references/cleanup.md", "Final report per item"],
-      ["references/merging.md", "Ask for approval only for an item"], ["references/merging.md", "- No check in `statusCheckRollup`, or only `EXPECTED` ones"], ["references/merging.md", "says no check has reported yet"], ["references/merging.md", "the preflight passing on green CI"]];
+      ["references/merging.md", "Ask for approval only for an item"], ["references/merging.md", "- No check has reported on the PR"], ["references/merging.md", "says no check has reported yet"], ["references/merging.md", "the preflight passing on green CI"]];
     assert.deepStrictEqual(PLACES.filter(([f, words]) => !/no-ci\.md/.test(line(f, words))), []);
   });
 
@@ -198,7 +198,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   test(`${channel}: a cancelled run holds the merge only while it is the newest of its check`, () => {
     const rule = line("references/merging.md", "`gh run rerun <run-id>`");
     // "The newest run counts" also hid a failed job behind a later job of the same name and run.
-    assert.match(rule, /^- A run of a check that a newer run replaced does not count\. A required check whose newest run is `CANCELLED` blocks the merge[^\n]*An older cancelled run beside a newer one that passed blocks nothing: leave it\./);
+    assert.match(rule, /^- A run of a check that a newer run replaced does not count\. A check whose newest run is `CANCELLED` blocks the merge, required or not[^\n]*An older cancelled run beside a newer one that passed blocks nothing: leave it\./);
   });
 
   test(`${channel}: walkthrough.md gives the hub the count command that it gives the worker`, () => {

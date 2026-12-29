@@ -10,7 +10,8 @@
 //   it; an item of state.js or an open PR is built on its branch, directly or not. Only in a run with --for-merge (made after
 //   the approval), and only when no note holds the merge back, the last line is "merge: gh pr merge <n> --repo <repo>
 //   --<method> --match-head-commit <S>", with " --admin" at its end only when the hub passed --admin: the script never
-//   decides a bypass.
+//   decides a bypass. <repo> is OWNER/NAME, and HOST/OWNER/NAME for a repo that is not on github.com: the hub runs the line
+//   as it is printed.
 //   A note holds it back for BEHIND (in a run for the merge it names the `gh pr update-branch` step), for a state or a review
 //   that blocks (with --admin, BLOCKED and reviewDecision do not: they are what the bypass passes over), and for a child whose
 //   head the hub did not pass with --child. A child that no worker is on (`todo`, every worker row `done`) needs none: its
@@ -203,12 +204,13 @@ if (pr.mergeStateStatus === "UNKNOWN") cannot(`GitHub has not worked out yet whe
 // 7. In a run for the merge, the method asked for, if the repo allows it.
 let name = "";
 if (forMerge) {
-  const rv = ask("gh repo view", "gh", ["repo", "view", ...(repo ? [String(repo)] : []), "--json", "nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"], [0], repoPath);
+  const rv = ask("gh repo view", "gh", ["repo", "view", ...(repo ? [String(repo)] : []), "--json", "nameWithOwner,url,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"], [0], repoPath);
   const allowed = { squash: "squashMergeAllowed", merge: "mergeCommitAllowed", rebase: "rebaseMergeAllowed" }[flag.method];
-  let info = null;
-  try { info = JSON.parse(rv.out); } catch {}
-  if (!info || typeof info.nameWithOwner !== "string" || typeof info[allowed] !== "boolean") cannot(`gh repo view did not answer with nameWithOwner and ${allowed}`);
-  name = info.nameWithOwner;
+  let info = null, host = "";
+  try { info = JSON.parse(rv.out); host = new URL(info.url).host.toLowerCase(); } catch {}
+  if (!info || typeof info.nameWithOwner !== "string" || !host || typeof info[allowed] !== "boolean") cannot(`gh repo view did not answer with nameWithOwner, url, and ${allowed}`);
+  // gh names a repo without its host, and `--repo OWNER/NAME` asks github.com where gh knows more than one host.
+  name = host === "github.com" ? info.nameWithOwner : `${host}/${info.nameWithOwner}`;
   if (!info[allowed]) say(1, "refused", [`${name} does not allow --${flag.method} merges`]);
 }
 

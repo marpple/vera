@@ -1,6 +1,6 @@
 # A pull request with no checks
 
-Read this when a pull request that should have green CI shows no check at all: `gh pr checks <n>` prints "no checks reported" (exit 1), a worker's report, a failed one included, says "CI: no checks reported" or "CI: not known", `checkswait.cjs` ends with "no check has reported yet", or `statusCheckRollup` holds no check, or only `EXPECTED` ones, in the merge preflight. That is neither green nor red: either no CI runs here, or CI has not started. This file alone says which, and every rule that waits for green CI sends you here. A preflight that shows `mergeStateStatus: BLOCKED` although every check passed needs only "A required check that never reports".
+Read this when a pull request that should have green CI shows no check at all: `gh pr checks <n>` prints "no checks reported" (exit 1), a worker's report, a failed one included, says "CI: no checks reported" or "CI: not known", `checkswait.cjs` ends with "no check has reported yet" or names only `EXPECTED` checks, or a note of the merge preflight says that no check has reported. That is neither green nor red: either no CI runs here, or CI has not started. This file alone says which, and every rule that waits for green CI sends you here. A preflight that shows `mergeStateStatus: BLOCKED` although every check passed needs only "A required check that never reports".
 
 Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 
