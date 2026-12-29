@@ -1097,7 +1097,7 @@ addEventListener("resize", readFit);
 document.addEventListener("scroll", e => { const l = e.target; if (l && l.classList && l.classList.contains("nw-l")) readTop[l.dataset.list] = l.scrollTop; }, true);
 // Folded, the next title takes the line every few seconds: while the page is seen, and the line is neither under the pointer nor has the focus.
 // The list that shows on the card of no to-do, by its name: the next one takes its place at each beat, in place, and never while the card is under the pointer or
-// has the focus, nor for who asked for less motion, who has the bars. A redraw in between shows the next one at once.
+// has the focus, nor while text of the page is selected, nor for who asked for less motion, who has the bars. A redraw in between shows the next one at once.
 let boardAt = "";
 // Which of its wordings the empty ticket has: drawn once each time the to-dos run out, and kept through every redraw until there is one again.
 let restAt = null;
@@ -1105,6 +1105,7 @@ const boardPut = moved => { const ps = [...app.querySelectorAll(".rn-p")]; if (!
   for (const p of ps) { const on = p.dataset.list === boardAt; if (on && moved && !p.classList.contains("on")) p.classList.add("in"); p.classList.toggle("on", on); p.classList.remove("out"); }
   for (const b of app.querySelectorAll("button[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === boardAt)); };
 function boardTurn() {
+  if (selected()) return;
   const w = S && document.visibilityState === "visible" ? app.querySelector(".rn-w") : null, ps = w ? [...w.querySelectorAll(".rn-p")] : [];
   if (ps.length < 2 || w.parentNode.matches(":hover, :focus-within") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   const k = Math.max(0, ps.findIndex(p => p.classList.contains("on")));
@@ -1116,6 +1117,7 @@ function boardTurn() {
 // The title that stands there leaves first (.out), then the next one comes in its place (.in): a redraw in between shows the next one at once.
 setInterval(() => {
   boardTurn();
+  if (selected()) return;
   const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
   if (!p || p.matches(":hover, :focus") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   readPeek++;
@@ -1218,6 +1220,7 @@ const L10N = {
     todoLeft: ["지금은 맡겨 두셔도 됩니다"], todoNoneHow: "허브가 이어서 진행합니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
     hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
     stateBroken: "state.js 를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
+    syncGone: "실시간 동기화가 멈춰 이 화면이 더 이상 갱신되지 않습니다. 아래는 마지막으로 읽은 값입니다. 허브에게 동기화를 다시 시작해 달라고 하면, 허브가 이 페이지를 새 주소로 다시 엽니다.",
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
     hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
     bot: { working: "작업 중", waiting: "대기 중", ask: "답을 기다리는 중", late: "지연", stalled: "응답 없음", sleep: "동기화 멈춤", done: "완료" },
@@ -1297,6 +1300,7 @@ const L10N = {
     todoLeft: ["You can leave this running"], todoNoneHow: "The hub carries on. A decision or an approval it needs from you shows here.",
     hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
     stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
+    syncGone: "Live sync has stopped, so this page no longer updates. What it shows is from the last reading. Ask the hub to start the sync again: the hub then opens this page at a new address.",
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
     bot: { working: "At work", waiting: "Waiting", ask: "Waiting for you", late: "Running late", stalled: "Not answering", sleep: "Sync off", done: "Done" },
@@ -1706,7 +1710,7 @@ const waitLabel = e => {
   return (m === null ? T.wait : T.waitMin(m)) +(e.tool ? ` · ${String(e.tool).slice(0, 40)}` : "");
 };
 
-let S = null, L = null, A = null, raw = null, stateBroken = false, liveMissing = true, lastKey = "";
+let S = null, L = null, A = null, raw = null, stateBroken = false, liveMissing = true, syncGone = false, lastKey = "";
 
 // archive.js (scripts/archive.cjs) holds what was moved out of state.js: a merged item's fields, the answered decisions about
 // merged items, and their done worker rows. The page draws state.js with it underneath: an item is its archived fields with the
@@ -1737,17 +1741,63 @@ function load(file, global) {
 // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
 const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + ↵" : "Ctrl + ↵";
 const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches(".qa textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
+// It would also take away text selected to be copied: it waits for that too, two minutes at most from the first read that found a
+// selection, so that one left on the page does not hide what changed. A later redraw puts it back (selectBack). With lastKey empty the page
+// itself asks for the draw, after an answer that was refused because its row changed: that one waits for no selection.
+let selSince = null;
+// Three clicks on the last row end the selection in the element behind #app: only what stands in #app counts.
+function selected() {
+  const s = typeof getSelection === "function" ? getSelection() : null, r = s && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0).cloneRange() : null;
+  const from = r && app.contains(r.startContainer), to = r && app.contains(r.endContainer);
+  if (!from && !to) return null;
+  if (!from) r.setStart(app, 0);
+  if (!to) r.setEnd(app, app.childNodes.length);
+  return r.collapsed ? null : r;
+}
+const selecting = () => { selSince = selected() ? selSince ?? performance.now() : null; return selSince !== null && performance.now() - selSince < 120000; };
+// Before a redraw: the selected text, and where it stands in the page's text.
+function selectHold() {
+  const r = selected(); if (!r) return null;
+  const to = document.createRange(); to.selectNodeContents(app); to.setEnd(r.startContainer, r.startOffset);
+  return { text: r.toString(), at: to.toString().length, all: app.textContent };
+}
+// After it: of the places with the same text, the one with the most of the same text around it, then the nearest. A short text such as an
+// id stands in many places, so one that matches in fewer than 24 characters, those around it included, is taken for another one.
+function selectBack(was) {
+  if (!was || !was.text) return;
+  const { text, at, all } = was, now = app.textContent, end = at + text.length;
+  let best = -1, most = 0;
+  for (let k = now.indexOf(text); k >= 0; k = now.indexOf(text, k + 1)) {
+    let a = 0, z = 0;
+    while (a < 200 && a < k && a < at && now[k - a - 1] === all[at - a - 1]) a++;
+    while (z < 200 && end + z < all.length && now[k + text.length + z] === all[end + z]) z++;
+    if (a + z + text.length >= 24 && (best < 0 || a + z > most || (a + z === most && Math.abs(k - at) < Math.abs(best - at)))) { best = k; most = a + z; }
+  }
+  const s = getSelection(), r = document.createRange();
+  // Not there any more: what the redraw left of the selection can reach over the whole page, so nothing stays selected. All of the page is still all of it.
+  if (best < 0) { s.removeAllRanges(); if (text.trim() === all.trim()) { r.selectNodeContents(app); s.addRange(r); } return; }
+  const texts = document.createTreeWalker(app, 4), last = best + text.length; // 4: text nodes
+  for (let n, p = 0; p < last && (n = texts.nextNode()); p += n.data.length) {
+    if (best >= p && best < p + n.data.length) r.setStart(n, best - p);
+    if (last <= p + n.data.length) r.setEnd(n, last - p);
+  }
+  s.removeAllRanges(); s.addRange(r);
+}
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
   if (s) { raw = s; stateBroken = false; } else stateBroken = true;
   // After state.js, which archive.cjs writes second: a pair read while it runs can show a moved entry twice, never lose one.
   // A missing archive.js is a hub that moved nothing; one that does not run keeps the last good read.
   const a = await load("archive.js", "HUB_ARCHIVE");
-  if (a === undefined) A = null; else if (a) A = a;
   const l = await load("live.js", "HUB_LIVE");
-  if (l === undefined) { L = null; liveMissing = true; } else if (l) { L = l; liveMissing = false; }
-  const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, Math.floor(Date.now() / 30000)]);
-  if (key !== lastKey && !typing()) { lastKey = key; S = withArchive(raw, A); render(); }
+  // On the Claude app the sync serves this page, so no live.js is no reason to drop what the page had. While state.js cannot be read
+  // the sync serves no file but still answers, and nothing changes here; one that does not answer is gone.
+  const served = l === undefined && !!raw && raw.runtime === "claude-app";
+  syncGone = served && !(await fetch("live.js", { method: "HEAD", cache: "no-store" }).then(() => true, () => false));
+  if (a) A = a; else if (a === undefined && !served) A = null;
+  if (l) { L = l; liveMissing = false; } else if (l === undefined && (syncGone || !served)) { liveMissing = true; if (!served) L = null; }
+  const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, syncGone, Math.floor(Date.now() / 30000)]);
+  if ((!selecting() || !lastKey) && key !== lastKey && !typing()) { lastKey = key; S = withArchive(raw, A); render(); }
   drawUpdate();
   readNews(); // never waited for
 }
@@ -1852,6 +1902,7 @@ async function sendLevel(ref, cancel) {
 }
 function render() {
   qaHold();
+  const picked = selectHold();
   T = (S && L10N[S.lang]) || L10N.ko;
   document.documentElement.lang = T.lang;
   if (!S) {
@@ -1869,7 +1920,9 @@ function render() {
   const lagM = H.count && H.oldestAt ? mins(H.oldestAt) : null;
   // A sync that stopped: live.js is as it was then. What it says still shows; what the page would work out from its age does not.
   const syncM = L ? mins(L.at) : null;
-  const stale = !S.closed && !liveMissing && syncM !== null && syncM >= SYNC_STALE_MIN;
+  // gone: the sync that served this page on the Claude app does not answer (tick), whatever the age of its last live.js.
+  const gone = syncGone && !S.closed;
+  const stale = gone || !S.closed && !liveMissing && syncM !== null && syncM >= SYNC_STALE_MIN;
   const own = S.lanes.filter(l => l.countsAsPr);
   const prs = own.flatMap(l => l.items);
   const merged = prs.filter(i => i.status === "merged").length;
@@ -1888,7 +1941,7 @@ function render() {
     if (S.runtime === "claude-app") return T.waitHowApp;
     if (!/^term_[A-Za-z0-9_-]+$/.test(terminal)) return T.waitHow;
     const how = T.waitAt(`<code>${esc(terminal)}</code>`);
-    if (!focusAt() || !okId(id) || !S.workers.some(w => String(w.item) === id && w.tone !== "done" && String(w.path).startsWith("/"))) return how;
+    if (stale || !focusAt() || !okId(id) || !S.workers.some(w => String(w.item) === id && w.tone !== "done" && String(w.path).startsWith("/"))) return how;
     return how + openStub(`data-focus="${id}" data-terminal="${esc(terminal)}" aria-label="${T.sessionOf(esc(terminal))}"`);
   };
   const started = new Set(S.workers.map(w => w.item));
@@ -2057,7 +2110,9 @@ function render() {
     return T.counts(...c).split(" · ").map((words, k) => `<span class="cnt">${stIcon(signs[k][0], words)}<b aria-hidden="true">${signs[k][1]}</b></span>`).join("");
   };
   const dotOf = id => { const k = paceOf(id), label = activityOf(id) === "unknown" ? T.activity.unknown : T.pace[k]; const a = activityOf(id), sign = a === "prompt" ? "input" : a === "run" ? "run" : items[id]?.status === "review" ? "review" : items[id]?.status === "blocked" ? "blocked" : items[id]?.hold ? "hold" : ST_OF.activity[a] || (k === "wait" ? "wait" : "idle"); const i = items[id], says = a === "prompt" ? T.waitsInput : a === "run" ? label : i?.status === "review" ? T.badge.review : i?.status === "blocked" || i?.hold ? activityLabel(id) : a === "wait" ? label : activityLabel(id) || label; return `<span class="wn-dot${k ? " " + k : ""}" role="img" aria-label="${says}" title="${says}">${stIcon(sign)}</span>`; };
-  const stubOf = (id, sw) => !(stale && S.runtime !== "claude-app") && openSession(id, sw, "wn-id opens", `<b>${esc(id)}</b>`, esc(id)) || `<span class="wn-id"><b>${esc(id)}</b></span>`;
+  // On Orca the sync opens a session: none is offered once it stopped. The Claude app opens its own links.
+  const opens = (...of) => !(stale && S.runtime !== "claude-app") && openSession(...of);
+  const stubOf = (id, sw) => opens(id, sw, "wn-id opens", `<b>${esc(id)}</b>`, esc(id)) || `<span class="wn-id"><b>${esc(id)}</b></span>`;
   const onIt = id => atSlots.includes(id);
   const rowOf = (id, sw, tone, say, age, what = items[id] && items[id].title, on = paceOf(id) === "run") => ({ id, tone, on, html: `<div class="wn-row t-${tone}${on ? " on" : ""}">${stubOf(id, sw)}<div class="wn-main"><div class="wn-text">${dotOf(id)}${what ? `<b class="wn-what">${esc(what)}</b>` : ""}<span class="wn-say">${esc(say)}</span></div><span class="wn-age">${esc(age)}</span></div></div>` });
   const rank = r => r.tone === "bad" ? 0 : r.tone === "watch" && items[r.id]?.status !== "review" ? 1 : r.on ? 2 : r.tone === "watch" ? 3 : 4; // a prompt wait first, then what to look at, who runs, a review, and who waits
@@ -2127,7 +2182,7 @@ function render() {
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
     const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
-    const session = (body, name) => openSession(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
+    const session = (body, name) => opens(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
     const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
@@ -2160,8 +2215,9 @@ function render() {
   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
   const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
   const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
-  const hubDec = S.decisions.filter(d => d.by === "hub" && d.status === "answered");
-  const rest = S.decisions.filter(d => d.status !== "open" && !hubDec.includes(d)).reverse(); // the hub appends: the newest is last
+  const decs = S.decisions.filter(d => d.id !== "HIGH-TOLD"); // that the developer was told what High allows: a record, and no decision
+  const hubDec = decs.filter(d => d.by === "hub" && d.status === "answered");
+  const rest = decs.filter(d => d.status !== "open" && !hubDec.includes(d)).reverse(); // the hub appends: the newest is last
   // Beside the hub's list, the developer's heading holds only what they answered; other rows (watching) get their own heading.
   const mine = rest.filter(d => d.status === "answered"), other = rest.filter(d => d.status !== "answered");
   const hubLine = LEVEL === "high" && hubDec.length ? `<div class="tk-foot"><a href="#decided">${T.hubDecLine(hubDec.length)}</a></div>` : "";
@@ -2192,7 +2248,7 @@ function render() {
   // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
   // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
   const late = !!HS && HS.state === "late", stalled = !!HS && HS.state === "stalled", wakes = (late || stalled) && HS.wakes || {}, woken = Number(wakes.count) || 0;
-  const handles = !!HS && HS.state === "working" && !HS.say && !!H.count, lagging = H.count && lagM >= HUB_LAG_MIN && !S.closed && !handles, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
+  const handles = !!HS && HS.state === "working" && !HS.say && !!H.count, lagging = H.count && lagM >= HUB_LAG_MIN && !stale && !S.closed && !handles, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
   const counts = (late || stalled && !apiErr) && H.count && (Date.parse(HS.since) === Date.parse(H.oldestAt) || stalled && !!H.oldest && String(HS.say).startsWith(H.oldest.subject)), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && (esc(HS.say) || (handles ? HK.handling(...waits) : ""));
   // In a turn the card says how long it has lasted, where it otherwise says how long the hub has waited or been late, and with nothing said yet
   // which worker messages the turn has before it: the sync names no tool here, whose input is a piece of a command.
@@ -2341,8 +2397,8 @@ function render() {
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 ${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
-${stateBroken ? `<div class="ask warnbar">${T.stateBroken}</div>` : ""}
-${stale ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
+${gone || stateBroken ? `<div class="ask warnbar">${gone ? T.syncGone : T.stateBroken}</div>` : ""}
+${stale && !gone ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
 ${head ? `<h1>${esc(head)}</h1>` : ""}
 ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
@@ -2368,6 +2424,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   inPhase();
   moved(was);
   if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
+  selectBack(picked);
 }
 // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
 // next to-do's button could stand there by now, and Enter would approve that one.

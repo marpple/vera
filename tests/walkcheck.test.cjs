@@ -402,6 +402,18 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     assert.strictEqual(walkcheck(s, s.data).out, 'files: a"b.txt changed (+1 −0) but is not listed\nfiles: "a\\"b.txt" is listed but did not change\n');
   });
 
+  test(`${channel}: walkcheck tells an empty file that was added or deleted from a change of the mode and from a binary file`, t => {
+    const s = { ...setup(t), script }, put = (f, v) => fs.writeFileSync(path.join(s.wt, f), v), commit = m => { git(s.wt, "add", "-A"); git(s.wt, "commit", "-qm", m); };
+    git(s.wt, "reset", "-q", "--hard", "origin/main");
+    put("gone.txt", ""); put("run.sh", "echo\n"); put("bare.sh", ""); commit("base"); git(s.wt, "update-ref", "refs/remotes/origin/main", "HEAD");
+    fs.rmSync(path.join(s.wt, "gone.txt")); put("new.txt", ""); put("pic.bin", Buffer.from([0, 1, 2])); for (const f of ["run.sh", "bare.sh"]) fs.chmodSync(path.join(s.wt, f), 0o755); commit("feature");
+    const notes = { "bare.sh": "mode", "gone.txt": "deleted", "new.txt": "added", "pic.bin": "binary", "run.sh": "mode" };
+    Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files: Object.keys(notes).map(p => ({ path: p, added: 0, removed: 0 })) });
+    const r = walkcheck(s, s.data);
+    assert.strictEqual(r.out, "ok\n");
+    assert.deepStrictEqual(Object.fromEntries(diffFiles(r.diff).map(f => [f.path, f.note])), notes);
+  });
+
   // git shows a file that became a link as two patches, the file removed and the link added, and counts it in one row.
   test(`${channel}: walkcheck shows a file that became a link, and the file after it, each under its own name`, t => {
     const s = { ...setup(t), script };

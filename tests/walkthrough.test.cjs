@@ -758,6 +758,50 @@ test("a name from the data that every object has as a property is read from none
   }
 });
 
+// state.js does not say who approved a round: at medium and high the hub does, at every other level the developer.
+const stateAt = (autonomy, lang, o) => ({ ...EN, lang, autonomy, lanes: [{ name: "l", items: [{ ...EN.lanes[0].items[0], status: "pr", ...o }] }] });
+const saysOf = html => html.match(/<div class="say[^"]*">([\s\S]*?)<\/div>/)[1];
+test("the page calls a round the developer's approval only at a level where the developer approves it", async () => {
+  const own = { en: "You approved this round.", ko: "이 회차를 승인했습니다." }, open = { en: "This round was approved.", ko: "이 회차는 승인되었습니다." };
+  for (const lang of ["en", "ko"]) for (const [level, says, not] of [["medium", open, own], ["high", open, own], ["low", own, open], ["very-low", own, open], [undefined, own, open]]) for (const status of ["pr", "merged"]) {
+    const html = await render(walk(), { diff: DIFF, state: stateAt(level, lang, { status, walkApproved: "S9-w1" }) });
+    assert.ok(saysOf(html).startsWith(says[lang]), `${level}, ${lang}, ${status}: ${saysOf(html)}`);
+    assert.ok(!html.includes(not[lang]), `${level}, ${lang}, ${status}`);
+  }
+});
+
+test("a round written after the approval does not say who approved the one before, and asks for the merge approval only where there is one", async () => {
+  const after = { en: "The code changed after the walkthrough was approved.", ko: "워크스루가 승인된 뒤 코드가 바뀌었습니다." }, merge = { en: "when you approve the merge", ko: "병합 승인 때" };
+  for (const lang of ["en", "ko"]) for (const level of ["low", "medium", "high"]) {
+    const says = saysOf(await render(walk(d => { d.afterApproval = true; }), { diff: DIFF, state: stateAt(level, lang, { walkApproved: "S9-w0" }) }));
+    assert.ok(says.includes(after[lang]), `${level}, ${lang}: ${says}`);
+    assert.deepEqual([says.includes(merge[lang]), says.includes("<b>Dev</b>")], level === "high" ? [false, false] : [true, true], `${level}, ${lang}: ${says}`);
+  }
+});
+
+// What the page says in place of the lines of a file: `diff` is the file's entry in the diff file, undefined where there is no diff file.
+async function noLines(entry, { lang = "en", pr, old } = {}) {
+  const p = await open(walk(d => { if (old) delete d.map; }), { diff: entry && { ...DIFF, files: [{ path: "app.js", ...entry }] }, state: stateAt("low", lang, { pr }) });
+  p.click({ f: "app.js" });
+  return p.code().match(/data-file="app\.js"[\s\S]*?<p class="nodiff">([^<]*)<\/p>/)[1];
+}
+test("an empty file that was added or deleted is shown as that, and a note the page does not know as a change of the mode", async () => {
+  const mode = { en: "The content is the same; only the file mode changed.", ko: "내용은 그대로이고 파일 속성만 바뀌었습니다." };
+  for (const [note, says] of [["added", { en: "An empty file was added.", ko: "빈 파일이 추가되었습니다." }], ["deleted", { en: "An empty file was deleted.", ko: "빈 파일이 삭제되었습니다." }],
+    ["mode", mode], ["constructor", mode], [undefined, mode], ["binary", { en: "This is not a text file, so its content cannot be shown.", ko: "글자가 아닌 파일이라 내용을 보여 줄 수 없습니다." }]])
+    for (const lang of ["en", "ko"]) assert.equal(await noLines({ note }, { lang }), says[lang], `${note}, ${lang}`);
+});
+
+test("the note of a file left out, or of a round without a diff, names the PR page only when there is a PR", async () => {
+  const at = { en: " See it on the PR page.", ko: " PR 화면에서 보세요." };
+  for (const [entry, old, says] of [[{ omitted: 900 }, false, { en: "The diff has 900 lines, so it is left out here.", ko: "변경이 900줄이라 여기서는 생략합니다." }],
+    [undefined, true, { en: "This round uses an older format and has no diff.", ko: "이전 형식의 회차라 변경 내용이 없습니다." }]])
+    for (const lang of ["en", "ko"]) {
+      assert.equal(await noLines(entry, { lang, old }), says[lang], `no PR, ${lang}`);
+      assert.equal(await noLines(entry, { lang, old, pr: 7 }), says[lang] + at[lang], `PR 7, ${lang}`);
+    }
+});
+
 test("the colour library is the one the page loads, runs by itself, and ships with its licence", async () => {
   const lib = read("templates/highlight.min.js"), ctx = {};
   assert.ok(page.includes('<script src="highlight.min.js"></script>'));

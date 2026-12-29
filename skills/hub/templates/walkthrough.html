@@ -244,7 +244,7 @@ const POLL_MS = 5000;
    Another language is one more table with the same keys. Texts that hold a number or a name are functions. */
 const L10N = {
   ko: {
-    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub에서 이미 병합되었습니다. 허브 대화에 알려 주세요.", stopClosed:"GitHub에서 PR이 닫혔습니다. 허브 대화에 알려 주세요.", stopConflict:"PR이 기준 브랜치와 충돌해 아직 병합할 수 없습니다.", stopCi:"PR의 CI가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말해 주세요: ", between:"승인했습니다. PR이 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차를 승인한 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인해 주세요.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", moved:"보내지 않았습니다. 이 병합의 내용이 바뀌었거나 더는 승인을 기다리지 않습니다. 창을 닫고 지금 상태를 확인해 주세요.", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
+    actions: { ask:"질문", change:"수정 요청", proceed:"승인 · PR 열기", merge:"병합 승인", confirmMerge:"이 PR의 병합을 승인합니다. 허브가 병합 전 확인을 거쳐 바로 병합합니다.", mergeSent:"병합 승인을 허브에 보냈습니다. 허브가 처리하고 있습니다.", stopMerged:"GitHub에서 이미 병합되었습니다. 허브 대화에 알려 주세요.", stopClosed:"GitHub에서 PR이 닫혔습니다. 허브 대화에 알려 주세요.", stopConflict:"PR이 기준 브랜치와 충돌해 아직 병합할 수 없습니다.", stopCi:"PR의 CI가 실패해 아직 병합할 수 없습니다.", held:"보류 중입니다. 풀려면 허브 대화에서 말해 주세요: ", between:"승인되었습니다. PR이 병합할 준비가 되면 이 자리에 병합 승인 버튼이 나타납니다.", mergeChanged:"앞선 회차가 승인된 뒤에 코드가 바뀌었습니다. ‘먼저 볼 것’에서 바뀐 내용을 확인한 뒤 병합을 승인해 주세요.", open:"열기 ↗", copy:"경로 복사", copied:"복사했습니다.", opened:"Orca에 열기를 요청했습니다.", wait:"허브 답변 대기", waitChat:"허브가 승인을 처리하는 중", late:"저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", answer:"답변", confirm:"이 회차를 승인합니다. 허브가 바로 PR 생성을 진행합니다. 병합 승인은 따로 묻습니다.", cancel:"취소", send:"허브에 보내기", moved:"보내지 않았습니다. 이 병합의 내용이 바뀌었거나 더는 승인을 기다리지 않습니다. 창을 닫고 지금 상태를 확인해 주세요.", failed:"처리하지 못했습니다. 연결과 최신 검토 회차를 확인하세요.", approved:"이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다." },
     lang: "ko",
     pageTitle: "PR 워크스루",
     toTop: "맨 위로",
@@ -255,13 +255,15 @@ const L10N = {
     owner: o => `<b>${o}</b>님: `,
     latest: "최신 회차 보기",
     approved: "이 회차를 승인했습니다.",
+    approvedAny: "이 회차는 승인되었습니다.",
     bye: { left: n => `이 탭은 ${n}초 뒤에 닫힙니다.`, stay: "열어 두기", now: "지금 닫기", self: "브라우저가 이 탭을 닫지 못했습니다. 직접 닫아 주세요.", ok: "확인" },
     mergedDot: "병합됨.",
     changedLater: " 승인 뒤 코드가 바뀌었습니다.",
     askAnytime: " 궁금한 점은 언제든 허브 대화에서 물어보세요.",
     older: "이전 회차입니다.",
     afterMerged: "워크스루 승인 뒤 바뀐 코드를 보여 주는 회차입니다.",
-    afterOpen: "워크스루를 승인한 뒤 코드가 바뀌었습니다. ‘먼저 볼 것’의 바뀐 것을 보고 병합 승인 때 함께 판단해 주세요.",
+    afterOpen: "워크스루가 승인된 뒤 코드가 바뀌었습니다. ‘먼저 볼 것’의 바뀐 것을 보고 병합 승인 때 함께 판단해 주세요.",
+    afterOpenHigh: "워크스루가 승인된 뒤 코드가 바뀌었습니다. 바뀐 것은 ‘먼저 볼 것’에 있습니다.",
     hubReview: "독립 리뷰를 통과하면 허브가 PR 생성을 진행합니다. 이 단계에서는 별도 승인이 필요하지 않습니다.",
     walkAsk: "여섯 구역을 읽고 허브 대화에서 질문하거나, 이해했으면 <b>\"PR 올려\"</b>로 승인해 주세요.",
     prOpen: pr => `이미 열려 있는 ${pr}도 승인 전에는 병합하지 않습니다.`,
@@ -270,10 +272,13 @@ const L10N = {
     removed: "삭제",
     walkLink: "워크스루 보기",
     noFlow: "동작 변화 없음",
-    diffOld: "이전 형식의 회차라 변경 내용이 없습니다. PR 화면에서 보세요.",
+    diffOld: "이전 형식의 회차라 변경 내용이 없습니다.",
+    diffOnPr: " PR 화면에서 보세요.",
     diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck를 돌리면 나타납니다.",
-    diffOmitted: n => `변경이 ${n}줄이라 여기서는 생략합니다. PR 화면에서 보세요.`,
+    diffOmitted: n => `변경이 ${n}줄이라 여기서는 생략합니다.`,
     diffBinary: "글자가 아닌 파일이라 내용을 보여 줄 수 없습니다.",
+    diffAdded: "빈 파일이 추가되었습니다.",
+    diffDeleted: "빈 파일이 삭제되었습니다.",
     diffMode: "내용은 그대로이고 파일 속성만 바뀌었습니다.",
     designH: "이렇게 만든 이유",
     none: "없음",
@@ -415,7 +420,7 @@ const L10N = {
     oldSameS: "이후 회차에서 같은 지적이 다시 나왔습니다. 그 회차의 지적으로 한 번만 셉니다."
   },
   en: {
-    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with its base branch, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after you approved an earlier round. Read what changed under Look first, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", moved:"Nothing was sent: this merge changed or no longer waits for your approval. Close this window to see how it stands now.", failed:"Not completed. Check the connection and latest review round.", approved:"This round was approved already. The hub is handling it." },
+    actions: { ask:"Ask", change:"Request changes", proceed:"Approve · open the PR", merge:"Approve the merge", confirmMerge:"Approve merging this PR. The hub merges it at once, after its checks.", mergeSent:"The merge approval was sent to the hub, which is handling it.", stopMerged:"Already merged on GitHub. Tell the hub.", stopClosed:"The PR was closed on GitHub. Tell the hub.", stopConflict:"The PR conflicts with its base branch, so it cannot merge yet.", stopCi:"The CI of the PR failed, so it cannot merge yet.", held:"On hold. To lift it, say so in the hub chat: ", between:"Approved. Once the PR is ready to merge, the button to approve the merge appears here.", mergeChanged:"The code changed after an earlier round was approved. Read what changed under Look first, then approve the merge.", open:"Open ↗", copy:"Copy path", copied:"Copied.", opened:"Requested opening in Orca.", wait:"Awaiting hub", waitChat:"The hub is handling the approval", late:"Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", answer:"Reply", confirm:"Approve this round. The hub has the PR opened at once. The merge is asked separately.", cancel:"Cancel", send:"Send to hub", moved:"Nothing was sent: this merge changed or no longer waits for your approval. Close this window to see how it stands now.", failed:"Not completed. Check the connection and latest review round.", approved:"This round was approved already. The hub is handling it." },
     lang: "en",
     pageTitle: "PR walkthrough",
     toTop: "Back to top",
@@ -426,13 +431,15 @@ const L10N = {
     owner: o => `<b>${o}</b>: `,
     latest: "See the latest round",
     approved: "You approved this round.",
+    approvedAny: "This round was approved.",
     bye: { left: n => `This tab closes in ${n} second${n === 1 ? "" : "s"}.`, stay: "Keep it open", now: "Close now", self: "The browser did not close this tab. Close it yourself.", ok: "OK" },
     mergedDot: "Merged.",
     changedLater: " The code changed after approval.",
     askAnytime: " Ask anything in the hub chat at any time.",
     older: "This is an earlier round.",
     afterMerged: "This round shows the code that changed after the walkthrough was approved.",
-    afterOpen: "The code changed after you approved the walkthrough. Read what changed under \"Look first\" and weigh it when you approve the merge.",
+    afterOpen: "The code changed after the walkthrough was approved. Read what changed under \"Look first\" and weigh it when you approve the merge.",
+    afterOpenHigh: "The code changed after the walkthrough was approved. What changed is under \"Look first\".",
     hubReview: "After independent review passes, the hub proceeds with PR creation. No approval is needed at this step.",
     walkAsk: "Read the six sections and ask in the hub chat, or once it is clear, approve with <b>\"open the PR\"</b>.",
     prOpen: pr => `${pr} is already open and is not merged before you approve.`,
@@ -441,10 +448,13 @@ const L10N = {
     removed: "Removed",
     walkLink: "Walkthrough",
     noFlow: "No change in behaviour",
-    diffOld: "This round uses an older format and has no diff. See it on the PR page.",
+    diffOld: "This round uses an older format and has no diff.",
+    diffOnPr: " See it on the PR page.",
     diffNotYet: "The diff of this file is not made yet. It appears when the hub runs walkcheck.",
-    diffOmitted: n => `The diff has ${n} lines, so it is left out here. See it on the PR page.`,
+    diffOmitted: n => `The diff has ${n} lines, so it is left out here.`,
     diffBinary: "This is not a text file, so its content cannot be shown.",
+    diffAdded: "An empty file was added.",
+    diffDeleted: "An empty file was deleted.",
     diffMode: "The content is the same; only the file mode changed.",
     designH: "Why it is built this way",
     none: "None",
@@ -798,13 +808,16 @@ function codeHtml(R, path) {
 const fileHead = (path, more) => `<div class="fh" title="${esc(path)}">${esc(base(path))}<span>${esc(dir(path))}</span>${more || ""}</div>`;
 
 // ---- what the developer should do with this page now
-function hubReviews(i) { return i?.status === "walk" && ["medium", "high"].includes(S?.autonomy); }
+// Who approves a round: the hub at medium and high, the developer at every other level. state.js does not say who approved this one, and the level may have
+// changed since, so where the hub approves, the page names nobody.
+const hubApproves = () => ["medium", "high"].includes(S?.autonomy);
+function hubReviews(i) { return i?.status === "walk" && hubApproves(); }
 function banner() {
   const i = me(), merged = i && i.status === "merged", line = (t, stop) => `<div class="say${stop ? " stop" : ""}">${t}</div>`;
   const latest = i && i.walkthrough && i.walkthrough !== id && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
-  if (i && i.walkApproved === id) return line(`${T.approved} ${prLink(i)} ${merged ? T.mergedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
+  if (i && i.walkApproved === id) return line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
   if (latest) return line(`${T.older}${latest}`);
-  if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
+  if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : S?.autonomy === "high" ? line(`${T.afterOpenHigh} ${prLink(i)}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
   if (hubReviews(i)) return line(`${T.hubReview} ${prLink(i)}`);
   if (i && i.status === "walk") return line(`${T.owner(esc(D.owner))}${i.pr ? T.prOpen(prLink(i)) : inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet}`, true);
   return line(T.pending);
@@ -965,7 +978,9 @@ function chapter(c, k, cs, open) {
 }
 function fileItem(f, told) {
   const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
-  const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : T.diffMode) : null;
+  const onPr = me()?.pr ? T.diffOnPr : "";
+  const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld + onPr : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) + onPr
+    : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : d.note === "added" ? T.diffAdded : d.note === "deleted" ? T.diffDeleted : T.diffMode) : null;
   return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${codeHtml(rowsOf(f.path), f.path)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
 // The rule a decision follows: a file this PR changed opens on this page, any other file of the repo on GitHub as it stood under the change.

@@ -231,11 +231,31 @@ test("the close asks which follow-ups to file as issues, at every level, and fil
   assert.ok(step.includes('in the PR language ([SKILL.md](../SKILL.md), "Language")') && step.includes('as `ghUser` when `state.js` names one ([start.md](start.md), "Another gh account")'));
   assert.ok(step.includes("add each issue's link to the line of its follow-up in `<hub>/report.md`"), "the record names the issue");
   // The hub is closed by then: filing changes the report and nothing of its state.
-  assert.ok(step.includes("Nothing else of a closed hub changes: `state.js` stays as step 3 left it."));
+  assert.ok(step.includes("Nothing else of a closed hub changes but by step 6: `state.js` stays as step 3 left it."));
   // Each rule is a bullet of its own, so the step adds no long line.
   for (const l of lines.slice(from)) assert.ok(l.length < 1500, `a line under 1,500 characters: ${l.slice(0, 40)}`);
   for (const title of ["Language", "How a question reads"]) assert.ok(read(path.join(skillDir, "SKILL.md")).includes(title === "Language" ? "\n## Language\n" : "**How a question reads.**"), `SKILL.md has "${title}"`);
   assert.ok(read(path.join(refDir, "start.md")).includes("\n## Another gh account\n"));
+});
+
+// A closed hub kept everything it and its workers left in the folder: on one machine over 90% of 1.3 GB was no record.
+// The hub folder is in no git history, so the close only asks, at every level, and the script alone deletes.
+test("the close ends by asking which of the folder's leftovers to delete, at every level, and deletes only with the script", () => {
+  const lines = section(read(path.join(refDir, "cleanup.md")), "Closing the hub").split("\n");
+  const from = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  const prune = lines.findIndex((l) => l.startsWith("6. **What the folder holds besides the record.**"));
+  assert.ok(prune > from, "the last step, after the follow-ups question");
+  const last = lines.slice(prune).join("\n");
+  assert.match(lines[prune], /Last, run `node <skill folder>\/scripts\/prune\.cjs <hub>`\. On `ok:`, say and ask nothing\./);
+  assert.ok(last.includes("which of them to delete. Their names, all of them, and none are each an answer."));
+  assert.ok(last.includes("Ask at every level, `high` too, as a question of its own after step 5's, and delete none by yourself. Without an answer, delete nothing"));
+  assert.ok(last.includes("Delete only with `node <skill folder>/scripts/prune.cjs <hub> --delete <name>...`, the names as the lines give them, each in quotes, and never with `rm`"));
+  assert.ok(last.includes("Recommend none for a candidate you cannot place, for one that holds the only copy of something"));
+  assert.ok(last.includes("add to `<hub>/report.md`, under a heading of its own at its end, each entry a `deleted:` line names"));
+  assert.ok(last.includes("Never delete the hub folder, or anything in it another way."));
+  assert.ok(last.includes("On `cannot check:`, tell the developer what it says and delete nothing."));
+  assert.ok(last.includes("A line that ends `holds a git repo` is a checkout: recommend none for it unless"));
+  for (const l of lines.slice(prune)) assert.ok(l.length < 1500, `a line under 1,500 characters: ${l.slice(0, 40)}`);
 });
 
 // #133 asked the developer ahead about each PR that would change a guard. With the guard change off the stop list,
@@ -2098,4 +2118,24 @@ test("every page in which the developer decides something opens in front", () =>
   }
   for (const f of ["approvals.md", "code-review.md", "start.md"]) assert.match(read(path.join(refDir, f)), /orca tab create --url "<url>" --split right --focus --json/, f);
   assert.match(read(path.join(refDir, "approvals.md")), /bring its tab to the front in place of a second one: `orca tab switch --page <page id> --focus`/);
+});
+
+// `ask` is empty with exactly one to-do (dashboard.md), so a card marked by `ask` stayed read while the hub waited for the developer.
+test("the hub's own card is unread while the developer has a to-do, one alone included, and says which one", () => {
+  for (const hub of [skillDir, path.join(root, "canary", "skills", "hub")]) {
+    const card = read(path.join(hub, "SKILL.md")).split("\n").find((l) => l.startsWith("- Mirror the hub on its own card")) || "";
+    assert.ok(card.includes('--unread` while the dashboard lists a to-do, one alone included, `--read` with none.'), `${hub}: the unread mark does not follow the to-dos: ${card}`);
+    assert.ok(card.includes('--comment "<ask; if empty, the one to-do; with none, how many of the PRs are merged>"'), `${hub}: the comment does not name a to-do that waits alone: ${card}`);
+  }
+});
+
+// A worker reports `verified` again after a review fix, also after the approval, and the item went back from 5 to 3.
+test("a worker's status never lowers an item's phases, and a pull request opened after an approval is no breach", () => {
+  for (const hub of [skillDir, path.join(root, "canary", "skills", "hub")]) {
+    const row = read(path.join(hub, "SKILL.md")).split("\n").find((l) => l.startsWith("| `status --phase` |")) || "";
+    assert.ok(row.includes("then raise `phases`, which a worker's status never lowers: red 1, green 2, verified 3, pr-open 6 ("), `${hub}: a late status can lower phases: ${row}`);
+    assert.ok(row.includes('A `pr-open` on an item whose phases were below 5, with no `walkApproved`: walkthrough.md, "An open PR without an approved walkthrough".'), `${hub}: the breach is judged by the number alone: ${row}`);
+    assert.ok(section(read(path.join(hub, "references", "walkthrough.md")), "An open PR without an approved walkthrough").includes("(a `pr-open` with phases below 5 and no `walkApproved`; the number alone does not show it, since a change asked for after the approval sets it back to 3)"),
+      `${hub}: walkthrough.md judges the breach by the number alone`);
+  }
 });

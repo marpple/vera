@@ -297,7 +297,8 @@ test("the app instructions keep workers off SendMessage and the hub on sync.cjs 
   assert.match(app, /omit it: the worker inherits the hub's mode\. A worker in another mode may never run the hub's messages, with no prompt in either session/);
   assert.match(app, /When the result reads `delivery: unconfirmed`, the worker may not have the message: do not send it again, because it may still run the first one, and tell the developer in the same turn that the message may not have arrived\./);
   assert.doesNotMatch(app, /always stops on a prompt|The app asks the developer to allow each one/);
-  assert.match(app, /Read <hub>\/specs\/<id>\.md in full before anything else and follow it exactly\. Write every hub message as your own text, never with SendMessage\./);
+  // Not "as your own text": a status the worker keeps working after is no text (rule 0, below).
+  assert.match(app, /Read <hub>\/specs\/<id>\.md in full before anything else and follow it exactly\. Write every hub message as rule 0 of that file says, never with SendMessage\./);
   assert.match(app, /0\. MESSAGES\. Never call SendMessage: it can stop on a prompt the developer cannot answer\./);
   assert.match(app, /For a question, list the options in the body as \(a\), \(b\), \(c\) with your recommendation; the hub asks the developer with them\./);
   // Before step 5 of references/start.md there is no sync.cjs in the hub folder to run.
@@ -552,6 +553,132 @@ test("readTranscript reads a VERA message that follows a summary in the same tex
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+// A model can give back the text it wrote before a tool call as a summary of it, or as no text at all, so a status the worker
+// keeps working after is not a text: rule 0 carries it in a Bash call whose whole command is echo and the message in one pair of
+// single quotes. The transcript keeps a tool call's input as it was written. blockOf is one content block of an assistant
+// message, on a line of its own as the app writes it; echoOf is that call, and resultOf the line with its result.
+const blockOf = (at, b, stop = "tool_use") => JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: stop, content: [b] } });
+const echoOf = (id, message) => ({ type: "tool_use", id, name: "Bash", input: { command: `echo '${message.replace(/'/g, "'\\''")}'`, description: "Status for the hub" } });
+const resultOf = (at, id, content = "") => JSON.stringify({ type: "user", timestamp: at, message: { content: [{ type: "tool_result", tool_use_id: id, content }] } });
+const working = at => blockOf(at, { type: "tool_use", id: "work", name: "Bash", input: { command: "node --test" } }); // the worker is still at work: no stop line
+const waitNow = l => spawnSync(process.execPath, [path.join(l.hub, "sync.cjs"), "--wait", "--now"], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(l.dir, "projects") }, encoding: "utf8", timeout: 20000 });
+
+test("sync.cjs --wait prints a status carried in an echo call word for word, though its message holds only a summary of it or no text", async () => {
+  const l = waitLab("2026-11-23T00:00:00Z");
+  try {
+    const red = "VERA status S1 phase=red: red\nSUMMARY: It's red: `night()` gives $(nothing) for \"23:00\"\nThe test fails; the code comes next && nothing else.";
+    const approval = "VERA status S1 phase=approval: git push -u origin HEAD";
+    fs.appendFileSync(l.file, [
+      blockOf("2026-11-23T00:01:00Z", { type: "thinking", thinking: "Told the hub that the test is red." }), // what the model gave back of the worker's words
+      blockOf("2026-11-23T00:01:00Z", echoOf("a", red)), resultOf("2026-11-23T00:01:01Z", "a", red),
+      blockOf("2026-11-23T00:02:00Z", { type: "text", text: "I reported the push that waits for an approval." }),
+      blockOf("2026-11-23T00:02:00Z", echoOf("b", approval)), resultOf("2026-11-23T00:02:01Z", "b", approval),
+      blockOf("2026-11-23T00:03:00Z", echoOf("c", "VERA status S1 phase=green: green")), resultOf("2026-11-23T00:03:01Z", "c"), // no text at all
+      working("2026-11-23T00:04:00Z")
+    ].join("\n") + "\n");
+    const lines = "2026-11-23T00:01:00Z VERA status S1 phase=red: red\n" +
+      "    SUMMARY: It's red: `night()` gives $(nothing) for \"23:00\"\n    The test fails; the code comes next && nothing else.\n" +
+      "2026-11-23T00:02:00Z VERA status S1 phase=approval: git push -u origin HEAD\n2026-11-23T00:03:00Z VERA status S1 phase=green: green\n";
+    const r = await within(5000, l.start().exited);
+    assert.ok(r, "--wait did not exit");
+    assert.strictEqual(r.code, 0, r.out);
+    assert.strictEqual(r.out, lines);
+    assert.strictEqual(waitNow(l).stdout, lines, "--wait --now prints the same lines");
+    execFileSync(process.execPath, [path.join(l.hub, "sync.cjs"), "--once"], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(l.dir, "projects") }, encoding: "utf8" });
+    const live = new Function("window", `${read(path.join(l.hub, "live.js"))}; return window.HUB_LIVE;`)({});
+    assert.strictEqual(live.hub.notes.S1.text, "It's red: `night()` gives $(nothing) for \"23:00\"", "the card's sentence is the worker's own");
+    assert.strictEqual(live.hub.items.S1.phase, "green");
+    assert.strictEqual(live.hub.count, 3);
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+// A worker that started under the old rule 0 writes every message as a text, and goes on doing so until the hub sends it the new rule.
+test("sync.cjs --wait still prints a status a worker on the old rule 0 wrote as a text before a tool call", () => {
+  const l = waitLab("2026-11-23T00:00:00Z");
+  try {
+    fs.appendFileSync(l.file, [
+      blockOf("2026-11-23T00:01:00Z", { type: "text", text: "VERA status S1 phase=red: red\nSUMMARY: The test for night hours fails as expected" }),
+      working("2026-11-23T00:01:00Z")
+    ].join("\n") + "\n");
+    assert.strictEqual(waitNow(l).stdout, "2026-11-23T00:01:00Z VERA status S1 phase=red: red\n    SUMMARY: The test for night hours fails as expected\n");
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+// A worker between the two rules writes a status both ways in one message, and the text may be the model's summary of it. The hub
+// hears it once, in the call's words. Two statuses in two messages are two: a status is never a rewrite (the test above this group).
+test("sync.cjs --wait prints a status that one message holds as a text and in an echo call once, in the call's words", () => {
+  const l = waitLab("2026-11-23T00:00:00Z");
+  try {
+    const red = "VERA status S1 phase=red: red\nSUMMARY: The test for night hours fails as expected";
+    const green = "VERA status S1 phase=green: green\nSUMMARY: The function that decides night hours is written and 6 tests pass";
+    fs.appendFileSync(l.file, [
+      blockOf("2026-11-23T00:01:00Z", { type: "text", text: red }), // the same words
+      blockOf("2026-11-23T00:01:00Z", echoOf("a", red)), resultOf("2026-11-23T00:01:01Z", "a", red),
+      blockOf("2026-11-23T00:02:00Z", { type: "text", text: "VERA status S1 phase=green: green\nSUMMARY: Night hours work." }), // a summary of them
+      blockOf("2026-11-23T00:02:00Z", echoOf("b", green)), resultOf("2026-11-23T00:02:01Z", "b", green),
+      blockOf("2026-11-23T00:03:00Z", { type: "text", text: "VERA status S1 phase=approval: git push" }), // one prompt it waits at …
+      blockOf("2026-11-23T00:03:00Z", { type: "tool_use", id: "p", name: "Bash", input: { command: "git push" } }), resultOf("2026-11-23T00:03:30Z", "p"),
+      blockOf("2026-11-23T00:04:00Z", echoOf("c", "VERA status S1 phase=approval: git push")), resultOf("2026-11-23T00:04:01Z", "c"), // … and the next, in a later message
+      working("2026-11-23T00:05:00Z")
+    ].join("\n") + "\n");
+    assert.strictEqual(waitNow(l).stdout, "2026-11-23T00:01:00Z VERA status S1 phase=red: red\n    SUMMARY: The test for night hours fails as expected\n" +
+      "2026-11-23T00:02:00Z VERA status S1 phase=green: green\n    SUMMARY: The function that decides night hours is written and 6 tests pass\n" +
+      "2026-11-23T00:03:00Z VERA status S1 phase=approval: git push\n2026-11-23T00:04:00Z VERA status S1 phase=approval: git push\n");
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+// "Alone in its text block" kept a quoted VERA line from being a message. In a call, the whole command is the echo and its one
+// quoted word, whose first line is the VERA line: the same words anywhere else are what the worker works on, not what it tells the hub.
+test("sync.cjs --wait takes no VERA line for a status that stands in a command that is not the echo of rule 0, or in a file", () => {
+  const l = waitLab("2026-11-23T00:00:00Z");
+  try {
+    const v = "VERA status S1 phase=red: red", bash = (id, command) => ({ type: "tool_use", id, name: "Bash", input: { command } });
+    const calls = [
+      bash("a", `git commit -m '${v}'`), bash("b", `grep -n '${v}' notes.md`), bash("c", `echo '${v}' > notes.md`), bash("d", `echo 'done' && echo '${v}'`),
+      bash("e", `echo 'What the old rule wrote:\n${v}'`), bash("f", `echo "${v}"`), bash("g", `echo '${v}' 'and more'`), bash("h", `cat <<'EOF'\n${v}\nEOF`),
+      bash("i", `printf '%s\\n' '${v}'`), bash("j", `echo -n '${v}'`), bash("k", `echo '${v}' # for the hub`), bash("m", `echo '${v}'\necho 'done'`),
+      { type: "tool_use", id: "n", name: "Write", input: { file_path: "notes.md", content: `${v}\n` } },
+      { type: "tool_use", id: "o", name: "Edit", input: { file_path: "notes.md", old_string: "x", new_string: `echo '${v}'` } },
+      { type: "tool_use", id: "q", name: "Read", input: { file_path: "notes.md" } }
+    ];
+    fs.appendFileSync(l.file, calls.flatMap((c, i) => {
+      const at = `2026-11-23T00:${String(i + 1).padStart(2, "0")}:00Z`;
+      return [blockOf(at, c), resultOf(at, c.id, `${v}\n`)]; // what the command printed, or the file it read, is no message either
+    }).concat(working("2026-11-23T00:30:00Z")).join("\n") + "\n");
+    assert.strictEqual(waitNow(l).stdout, "");
+    // The one that is a status, to show the fixture is read: the same line as the whole command.
+    fs.appendFileSync(l.file, [blockOf("2026-11-23T00:31:00Z", echoOf("z", v)), resultOf("2026-11-23T00:31:01Z", "z")].join("\n") + "\n");
+    assert.strictEqual(waitNow(l).stdout, "2026-11-23T00:31:00Z VERA status S1 phase=red: red\n");
+  } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
+});
+
+// The rule and the reader are written apart, so the form the rule gives is filled in here as the rule says and read by the sync.
+test("rule 0 on the Claude app gives a status the worker keeps working after the echo form sync.cjs reads, and says why", () => {
+  const app = read(path.join(skillDir, "references", "claude-app.md"));
+  const rule = app.match(/^- Add this rule before rule 1: `(0\. MESSAGES\. [^\n]*)`$/m);
+  assert.ok(rule, "claude-app.md has no rule 0");
+  assert.match(rule[1], /Every message to the hub starts with the line VERA <kind> <item-id>\[ phase=<phase>\]\[ outcome=<succeeded\|failed>\]: <subject>;/);
+  assert.match(rule[1], /An ask, a question, and a done are a text you write, alone in its text block\./);
+  assert.match(rule[1], /A status you keep working after is never a text, because a text you write before a tool call can reach the transcript as a summary of it, or not at all: run a Bash call whose whole command is echo '<the message>', the message between one pair of single quotes with its lines as they are and each ' in it written as '\\'', and nothing before or after it\./);
+  // SKILL.md's "walkthrough answered" row knows a stop that needs nothing by the status that is the turn's last text.
+  assert.match(rule[1], /Only a status your turn ends with is a text, your last one\./);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tr-"));
+  try {
+    const sync = require(path.join(skillDir, "templates", "sync.cjs"));
+    const message = "VERA status S1 phase=red: red\nSUMMARY: It's red", file = path.join(dir, "t.jsonl");
+    const command = rule[1].match(/whose whole command is (echo '<the message>'),/)[1].replace("<the message>", () => message.split("'").join(rule[1].match(/each ' in it written as (\S+),/)[1]));
+    fs.writeFileSync(file, blockOf("2026-11-23T00:01:00Z", { type: "tool_use", id: "a", name: "Bash", input: { command } }) + "\n");
+    assert.deepStrictEqual(sync.readTranscript(file).vera.map(v => [v.kind, v.phase, v.subject, v.summary]), [["status", "red", "red", "It's red"]]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const toHub = app.match(/\n## Worker to hub\n([\s\S]*?)(?=\n## )/)[1];
+  assert.match(toHub, /A `status` the worker keeps working after is not a text: a model can give back what it wrote before a tool call as a summary of it, or as no text at all/);
+  assert.match(toHub, /The worker carries it in a Bash call whose whole command is `echo '<the message>'`, because the transcript keeps the input of a call as it was written\./);
+  // At low the allow list holds only rm (allow.cjs), so the command has to be one that runs without a rule.
+  assert.match(toHub, /`echo` is one of the read-only commands Claude Code runs without asking, so the call needs no allow rule at any level, `low` included \(measured on 2026-12-29 with Claude Code 2\.1\.358 in manual mode and no allow rule, where a message of several lines ran with no prompt; not measured in the app\)\./);
+  assert.match(toHub, /`sync\.cjs` goes on reading a status written as a text, as a worker that started under the earlier rule 0 writes it, and a status that one message holds both ways counts once, in the call's words\./);
+  assert.doesNotMatch(app, /every worker message is a text|Every message to the hub is a text you write|as your own text/);
+});
+
 test("sync.cjs --wait prints a VERA message a worker on the old rule 0 sent with SendMessage", async () => {
   const l = waitLab("2026-11-23T00:01:00Z");
   try {
@@ -784,6 +911,112 @@ test("sync.cjs --wait counts a worker as stopped when it only quoted a backgroun
     assert.match(r.out, /stopped S1: I read the log and stop here\./);
   } finally { fs.rmSync(l.dir, { recursive: true, force: true }); }
 });
+
+// What a worker's transcript holds, read exactly, on both channels. The shapes below are Claude Code's own, taken on 2026-12-29
+// with 2.1.358 from sessions started for it: the lines of one assistant message share its id, each has the time its block ended,
+// and all are written together once the message is over; the result of a quick call can stand between them. A message from another
+// session that arrives while a turn runs is a queued_command attachment with the origin of a peer. A call-started line says that a
+// call which changes something begins to run, after its prompt if it had one, and can stand before the line of the call itself.
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]]) {
+  const SYNC = path.join(root, folder, "hub", "templates", "sync.cjs");
+  // A hub with two workers. handled(at) is the hub setting lastMsgAt; live() is one cycle of the sync.
+  const lab = lastMsgAt => {
+    const two = { workers: ["s1", "s2"].map(s => ({ item: s.toUpperCase(), path: `/w/app/.claude/worktrees/${s}` })), lanes: [{ items: [{ id: "S1", status: "active" }, { id: "S2", status: "active" }] }] };
+    const l = waitLab(lastMsgAt, two), other = path.join(l.dir, "projects", "-w-app--claude-worktrees-s2");
+    fs.copyFileSync(SYNC, path.join(l.hub, "sync.cjs"));
+    fs.mkdirSync(other);
+    const write = (file, lines) => fs.appendFileSync(file, lines.map(o => typeof o === "string" ? o : JSON.stringify(o)).join("\n") + "\n");
+    return {
+      ...l, s1: (...lines) => write(l.file, lines), s2: (...lines) => write(path.join(other, "t.jsonl"), lines),
+      handled: at => fs.writeFileSync(path.join(l.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ runtime: "claude-app", ...two, lastMsgAt: at })};`),
+      live: () => {
+        execFileSync(process.execPath, [path.join(l.hub, "sync.cjs"), "--once"], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(l.dir, "projects") }, encoding: "utf8" });
+        return new Function("window", `${read(path.join(l.hub, "live.js"))}; return window.HUB_LIVE;`)({});
+      }
+    };
+  };
+  const inLab = (lastMsgAt, fn) => () => { const l = lab(lastMsgAt); try { fn(l); } finally { fs.rmSync(l.dir, { recursive: true, force: true }); } };
+  const part = (at, id, b, stop = "tool_use") => ({ type: "assistant", timestamp: at, message: { id, stop_reason: stop, content: [b] } });
+  const queued = (at, a) => ({ type: "attachment", timestamp: at, attachment: { type: "queued_command", timestamp: at, ...a } });
+  const started = (at, id, command) => ({ type: "call-started", timestamp: at, toolUseId: id, name: "Bash", input: { command } });
+  const bash = (id, command) => ({ type: "tool_use", id, name: "Bash", input: { command } });
+
+  test(`${channel}: sync.cjs --wait prints a message's first line whole, and one over 4,000 characters with the mark of a cut body`, inLab("2026-11-23T00:00:00Z", l => {
+    const mark = "… (cut here: read the rest with list_events)", stop = n => "STOP LIST: ".padEnd(n - 1, "psql -c x; ") + "Z";
+    for (const [i, n] of [200, 201, 1200, 4000, 4001].entries()) l.add(`2026-11-23T00:0${i + 1}:00Z`, `VERA ask S1: ${stop(n)}\nWhy the item needs it.`, "tool_use"), l.peer(`2026-11-23T00:0${i + 1}:30Z`, "Go on.");
+    const said = waitNow(l).stdout.split("\n").filter(x => !x.startsWith("    ")).map(x => x.replace(/^\S+ VERA ask S1: /, ""));
+    assert.deepStrictEqual(said, [stop(200), stop(201), stop(1200), stop(4000), `${stop(4001).slice(0, 4000)} ${mark}`, ""]);
+  }));
+
+  test(`${channel}: sync.cjs --wait prints a second request of a turn that the hub's answer or the developer's words reached as an attachment`, () => {
+    const answer = { prompt: "<cross-session-message from=\"local_hub\">\nGo with (a).\n</cross-session-message>", commandMode: "prompt", isMeta: true, origin: { kind: "peer", from: "local_hub", body: "Go with (a)." } };
+    const ended = { prompt: notice("bg1"), commandMode: "task-notification", origin: { kind: "task-notification" } };
+    for (const [what, a, lines] of [
+      ["the hub's answer", answer, "2026-11-23T00:05:00Z VERA question S1: And the colour?\n"],
+      ["the developer's words", { prompt: "Take (a).", commandMode: "prompt" }, "2026-11-23T00:05:00Z VERA question S1: And the colour?\n"],
+      ["the end of a task, which answers nothing", ended, ""]
+    ]) inLab("2026-11-23T00:02:00Z", l => {
+      l.add("2026-11-23T00:02:00Z", "VERA question S1: Which label?", "end_turn"); // handled
+      l.note("2026-11-23T00:03:00Z", notice("bg0")); // a command of its own ended and woke it before the answer came
+      l.s1(blockOf("2026-11-23T00:03:10Z", bash("a", "node --test")), queued("2026-11-23T00:03:20Z", a), resultOf("2026-11-23T00:04:00Z", "a"));
+      l.add("2026-11-23T00:05:00Z", "VERA question S1: And the colour?", "end_turn");
+      assert.strictEqual(waitNow(l).stdout, lines, what);
+    })();
+  });
+
+  test(`${channel}: sync.cjs --wait prints a status once that was written after the hub handled a newer message of another worker`, () => {
+    const file = { type: "tool_use", id: "w", name: "Write", input: { file_path: "night.js", content: "long" } }, status = "VERA status S1 phase=red: red";
+    for (const said of [
+      [part("2026-11-23T00:01:00Z", "m1", { type: "text", text: status })],
+      [part("2026-11-23T00:01:00Z", "m1", echoOf("e", status)), resultOf("2026-11-23T00:01:01Z", "e", status)] // the call ran while the model still wrote the file
+    ]) inLab("2026-11-23T00:00:00Z", l => {
+      l.s2(part("2026-11-23T00:01:10Z", "n1", { type: "text", text: "VERA ask S2: ready for review: w1." }, "end_turn"));
+      assert.strictEqual(waitNow(l).stdout, "2026-11-23T00:01:10Z VERA ask S2: ready for review: w1.\n");
+      l.handled("2026-11-23T00:01:10Z");
+      l.s1(...said, part("2026-11-23T00:01:26Z", "m1", file)); // the whole message, once the file's text is over
+      assert.strictEqual(waitNow(l).stdout, `2026-11-23T00:01:26Z ${status}\n`);
+      const hub = l.live().hub;
+      assert.deepStrictEqual([hub.count, hub.items.S1.phase], [1, "red"]);
+      l.handled("2026-11-23T00:01:26Z");
+      l.s1(resultOf("2026-11-23T00:01:27Z", "w"), part("2026-11-23T00:02:00Z", "m2", bash("t", "node --test")));
+      assert.strictEqual(waitNow(l).stdout, "", "the next message moves no time");
+    })();
+  });
+
+  // A line with no stop_reason was written before its message was over: the hub may have handled it already, at its own time.
+  test(`${channel}: sync.cjs --wait prints a status once whose line was written while its message still ran`, inLab("2026-11-23T00:00:00Z", l => {
+    l.s1(part("2026-11-23T00:01:00Z", "m1", { type: "text", text: "VERA status S1 phase=red: red" }, null));
+    assert.strictEqual(waitNow(l).stdout, "2026-11-23T00:01:00Z VERA status S1 phase=red: red\n");
+    l.handled("2026-11-23T00:01:00Z");
+    l.s1(part("2026-11-23T00:01:26Z", "m1", bash("a", "node --test"), null));
+    assert.strictEqual(waitNow(l).stdout, "");
+  }));
+
+  // The app writes a line about a tenth of a second after its time, so another worker's older line can still be on its way.
+  test(`${channel}: sync.cjs --wait holds a line for two seconds, so that no older line of another worker comes after it`, () => {
+    const { waitLines, parseVera } = require(SYNC), S = { lastMsgAt: "2026-11-23T00:00:00Z", lanes: [{ items: [{ id: "S1" }, { id: "S2" }] }] };
+    const at = "2026-11-23T00:01:00.000Z", t = Date.parse(at), vera = [parseVera("VERA status S1 phase=red: red", at)], workers = { S2: { state: "idle", endedAt: at, say: "Stuck." } };
+    assert.deepStrictEqual(waitLines(S, workers, vera, t + 1999), []);
+    assert.deepStrictEqual(waitLines(S, workers, vera, t + 2000), [`${at} VERA status S1 phase=red: red`, `${at} stopped S2: Stuck.`]);
+    assert.strictEqual(waitLines(S, workers, vera, t - 60000).length, 2, "a clock that was set back holds nothing");
+  });
+
+  test(`${channel}: live.js shows a wait for a call open over five minutes only while no line says that it runs`, () => {
+    const min = 60000, call = (ago, id, command) => part(iso(ago), "m1", bash(id, command));
+    for (const [what, lines, wait, tool] of [
+      ["no line", [call(6 * min, "a", "git push")], true, "Bash: git push"],
+      ["its line", [call(6 * min, "a", "node --test"), started(iso(6 * min), "a", "node --test")], false, "Bash: node --test"],
+      ["its line first", [started(iso(6 * min), "a", "node --test"), call(6 * min, "a", "node --test")], false, "Bash: node --test"],
+      ["another call's line, over", [started(iso(9 * min), "z", "node --test"), call(9 * min, "z", "node --test"), resultOf(iso(8 * min), "z"), call(6 * min, "a", "git push")], true, "Bash: git push"],
+      ["a call behind the one that runs", [started(iso(6 * min), "a", "node --test"), call(6 * min, "a", "node --test"), call(6 * min - 1, "b", "git push")], false, "Bash: node --test"],
+      ["a call whose turn came a minute ago", [started(iso(6 * min), "a", "node --test"), call(6 * min, "a", "node --test"), call(6 * min - 1, "b", "git push"), resultOf(iso(min), "a")], false, "Bash: git push"]
+    ]) inLab("", l => {
+      l.s1(...lines);
+      const w = l.live().workers.S1;
+      assert.deepStrictEqual([!!w.wait, w.tool, w.state], [wait, tool, "working"], what);
+    })();
+  });
+}
 
 test("live.js counts the worker's running background tasks, and the dashboard does not call such a worker stopped", () => {
   const sync = require(path.join(skillDir, "templates", "sync.cjs"));

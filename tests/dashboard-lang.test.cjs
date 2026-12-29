@@ -19,8 +19,9 @@ const current = () => fs.readFileSync(path.join(ROOT, REL), "utf8");
 const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 // Runs the page script. states: what state.js assigns on each tick (undefined = file missing).
-// fetch: what the page's fetch does. The result's click(target) fires the page's click handlers.
-async function render(html, { states, live, ticks = states.length, fetch }) {
+// reads: in place of states and live, what each tick finds: { state, live, archive }, a missing key a file that does not load.
+// fetch: what the page's fetch does; no server answers without it. The result's click(target) fires the page's click handlers.
+async function render(html, { reads, states = reads.map(r => r.state), live, ticks = states.length, fetch = async () => { throw new TypeError("Failed to fetch"); } }) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, on = [];
   let tickFn = null, n = 0;
   const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; }, addEventListener() {}, fetch };
@@ -30,7 +31,7 @@ async function render(html, { states, live, ticks = states.length, fetch }) {
     head: { appendChild(el) {
       const file = el.src.split("?")[0];
       // No archive.js: these hubs never ran scripts/archive.cjs (tests/archive.test.cjs draws one that did).
-      const v = file === "state.js" ? states[Math.min(n++, states.length - 1)] : file === "live.js" ? live : undefined;
+      const v = file === "state.js" ? states[Math.min(n++, states.length - 1)] : reads ? reads[n - 1][file.slice(0, -3)] : file === "live.js" ? live : undefined;
       const g = file === "state.js" ? "HUB_STATE" : file === "live.js" ? "HUB_LIVE" : "HUB_ARCHIVE";
       queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[g] = structuredClone(v); el.onload(); });
     } }
@@ -339,6 +340,21 @@ test("C11 decisions the hub took alone are listed under their own heading", asyn
     assert.ok(full.includes("Checking it."), `${lang}: the watching row still renders`);
     const hubOnly = (await renderAuto("high", lang, { ...AUTO, decisions: AUTO.decisions.filter(d => d.by === "hub" || d.status === "open") })).html;
     assert.ok(!hubOnly.includes(t.yourDecH("Dev")) && !hubOnly.includes(t.decidedNone), `${lang}: nothing under an empty developer heading`);
+  }
+});
+
+// HIGH-TOLD records that the developer was told what High allows (SKILL.md). It has the form of a decision the hub took alone, and is none.
+test("the record that the developer was told what High allows is no decision on the page, in no list and no count", async () => {
+  const told = { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
+  const own = AUTO.decisions.find(d => d.id === "H1"), section = html => html.slice(html.indexOf('<section class="sec" id="decided"')).split("</section>")[0];
+  for (const lang of ["ko", "en"]) for (const level of LEVELS) {
+    const both = await renderAuto(level, lang, { ...AUTO, decisions: [told, own] }), t = both.table[lang], at = `${lang} ${level}`;
+    assert.ok(section(both.html).includes(`<h3>${t.hubDecH}<i>1</i></h3>`) && section(both.html).includes(own.text), `${at}: the hub's one decision is listed, and counted as one`);
+    assert.strictEqual(both.html.includes(`<a href="#decided">${t.hubDecLine(1)}</a>`), level === "high", `${at}: the foot counts one`);
+    const alone = (await renderAuto(level, lang, { ...AUTO, decisions: [told] })).html;
+    assert.ok(!alone.includes('href="#decided"') && !alone.includes(t.hubDecH), `${at}: no foot and no list for the record alone`);
+    assert.ok(alone.includes(`<li>${t.decidedNone}</li>`), `${at}: nothing decided yet`);
+    for (const html of [both.html, alone]) assert.ok(!html.includes(told.id) && !html.includes(told.text) && !html.includes(told.answer), `${at}: the record is in no list`);
   }
 });
 
@@ -774,6 +790,72 @@ test("a stopped sync gets a banner, and no warning worked out from the age of wh
   }
 });
 
+// A sync that stopped, on the pages of both channels. On the Claude app the sync serves the page: once it is gone, no file loads.
+// P1 waits at a prompt in a terminal, P2 works, two messages of P2 wait for the hub, and archive.js holds M1's pull request.
+const HELD = lang => ({ ...openState({ lang }), lanes: [{ name: "b", countsAsPr: true, items: [item("P1", "active"), item("P2", "active"), item("M1", "merged", { phases: 8 })] }],
+  workers: ["P1", "P2"].map(id => ({ lane: "b", item: id, worktree: "wt", state: "coding", tone: "active", path: "/w/" + id })) });
+const HELD_LIVE = { at: ago(0.2), focus: FOCUS, prs: {}, hub: { count: 2, oldestAt: ago(20), items: { P2: { last: { type: "status" } } } },
+  workers: { P1: { state: "working", at: ago(1), wait: "Allow push?", terminal: "term_p1" }, P2: { state: "working", at: ago(1), say: "Writing" } } };
+const HELD_ARCHIVE = { items: { M1: { pr: 41, prUrl: "https://github.com/o/r/pull/41" } }, decisions: [], workers: [] };
+const LINK = '<a href="https://github.com/o/r/pull/41"', bars = html => [...html.matchAll(/<div class="ask warnbar">([^<]*)<\/div>/g)].map(m => m[1]);
+// The page as each reading of live.js leaves it: a hub stops its own sync with --stop and starts it again while the page is open.
+const redraw = (page, state, ...lives) => render(page, { reads: lives.map(live => ({ state, live })) });
+const BOTH = [["Stable", "skills"], ["Canary", "canary/skills"]].map(([channel, folder]) => [channel, fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8")]);
+for (const [channel, page] of BOTH) {
+  test(`${channel}: a Claude app page whose sync is gone keeps its to-do and its links, and says that the sync stopped and how to get it back`, async () => {
+    for (const [lang, stopped, ask] of [["en", /sync has stopped/, /Ask the hub to start the sync again/], ["ko", /동기화가 멈춰/, /허브에게 동기화를 다시 시작해 달라고/]]) {
+      const all = { state: { ...HELD(lang), runtime: "claude-app" }, live: HELD_LIVE, archive: HELD_ARCHIVE }, draw = (...reads) => render(page, { reads });
+      const before = await draw(all), t = before.table[lang], wait = [`${t.kWait} P1`], late = t.hubLag(2, undefined, t.minAgo(20));
+      assert.deepStrictEqual([todoRows(before.html), before.html.includes(LINK)], [wait, true], lang + ": while the sync runs");
+      const { html } = await draw(all, {});
+      assert.deepStrictEqual([todoRows(html), html.includes(LINK)], [wait, true], lang + ": the rows and the links it had");
+      const [bar, ...more] = bars(html);
+      assert.ok(stopped.test(bar) && ask.test(bar) && !more.length, `${lang}: one notice of its own: ${[bar, ...more].join(" | ")}`);
+      assert.deepStrictEqual(nowRows(html).filter(x => x.live).map(x => x.id), [], lang + ": no worker counts as running from the last reading");
+      // A sync that ends between two files of one reading leaves the page as one that ended before it.
+      for (const half of [{ state: all.state }, { state: all.state, archive: all.archive }])
+        assert.strictEqual((await draw(all, half, {})).html, html, `${lang}: gone after ${Object.keys(half).join(" and ")}`);
+      // A state.js that does not load, or holds half a file, while the others load is a file being edited; and a closed run's sync ended on purpose.
+      for (const state of [undefined, null]) assert.deepStrictEqual(bars((await draw(all, { ...all, state })).html), [late, t.stateBroken], lang + ": the hub edits state.js");
+      // While state.js cannot be read the sync serves no file, but it still answers: that is the last good screen, and no stopped sync.
+      const kept = await render(page, { reads: [all, {}], fetch: async () => ({ ok: false, status: 404 }) });
+      assert.deepStrictEqual([bars(kept.html), todoRows(kept.html), kept.html.includes(LINK)], [[late, t.stateBroken], wait, true], lang + ": a sync that answers 404");
+      assert.deepStrictEqual(nowRows(kept.html).filter(x => x.live).map(x => x.id), ["P2"], lang + ": what it had, as it was");
+      const closed = { ...all, state: { ...all.state, closed: true } };
+      assert.ok(!stopped.test(bars((await draw(closed, {})).html).join()), lang + ": closed");
+      // An Orca hub's page is a file: a folder that is gone is no stopped sync.
+      assert.deepStrictEqual(bars((await draw({ ...all, state: HELD(lang) }, {})).html), [t.stateBroken], lang + ": Orca");
+    }
+  });
+
+  test(`${channel}: with a stopped sync no button opens a session, and a to-do still names its terminal`, async () => {
+    const at = async live => (await render(page, { states: [HELD("en")], live: { ...HELD_LIVE, ...live } })).html, ids = html => [...html.matchAll(/<button [^>]*data-focus="(\w+)"[^>]*>/g)].map(m => [m[1], (/class="([\w-]+)/.exec(m[0]) || [])[1]].join(" ")).sort();
+    assert.deepStrictEqual(ids(await at()), ["P1 send", "P1 sess", "P1 sess", "P1 wn-id", "P2 sess", "P2 sess", "P2 wn-id"], "a fresh one: the to-do, each card's id and title, each agent");
+    const html = await at({ at: ago(10) });
+    assert.deepStrictEqual(ids(html), []);
+    assert.ok(html.includes("<code>term_p1</code>") && cardOf(html, "P1").includes("<b>P1</b>") && cardOf(html, "P1").includes("Title P1"), "the terminal, the id and the title stay as text");
+    const again = await redraw(page, HELD("en"), HELD_LIVE, { ...HELD_LIVE, at: ago(10) }, HELD_LIVE);
+    assert.strictEqual(ids(again.html).length, 7, "they come back with the first reading of a sync that runs again");
+  });
+
+  test(`${channel}: with a stopped sync no warning says that the hub has not handled a worker's message`, async () => {
+    for (const lang of ["ko", "en"]) {
+      const s = HELD(lang), draw = async (...lives) => { const r = await redraw(page, s, ...lives); return r.html.includes(r.table[lang].hubLag(2, undefined, r.table[lang].minAgo(20))); };
+      assert.strictEqual(await draw(HELD_LIVE), true, lang + ": a live sync and a late hub");
+      for (const [why, live] of [["stopped", { ...HELD_LIVE, at: ago(12) }], ["stopped while the hub worked", { ...HELD_LIVE, at: ago(12), hubSession: { state: "working", since: ago(15), say: "Reading" } }], ["missing", undefined]])
+        assert.deepStrictEqual([await draw(live), await draw(HELD_LIVE, live), await draw(HELD_LIVE, live, HELD_LIVE)], [false, false, true], `${lang}: ${why}, and back once the sync runs again`);
+      const app = { state: { ...s, runtime: "claude-app" }, live: HELD_LIVE }, gone = await render(page, { reads: [app, {}] });
+      assert.ok(!gone.html.includes(gone.table[lang].hubLag(2, undefined, gone.table[lang].minAgo(20))), lang + ": gone with the Claude app's page");
+    }
+  });
+
+  // No page test measures a width: these rules let the header's line break where a long error stands in it, and the error itself.
+  test(`${channel}: a long sync error wraps in the header, so that a narrow window does not scroll sideways`, () => {
+    for (const rule of [/\n\.pulse \{ display: flex; flex-wrap: wrap;/, /\n\.sync \{ display: inline-flex; flex-wrap: wrap;/, /\nmain \.pill \{[^}]* white-space: normal; \}/, /\nbody \{[^}]* overflow-wrap: anywhere;/])
+      assert.match(page, rule);
+  });
+}
+
 test("a PR that gh could not read keeps its CI pill, muted, with the time it was read", async () => {
   const pills = async prs => { const r = await render(current(), { states: [QUIET], live: { at: ago(0.2), workers: working(1), prs } }); return [cardOf(r.html, "C1"), r.table.en]; };
   const [kept, t] = await pills({ C1: { pr: 9, ci: "fail", fail: 1, stale: true, at: ago(3) } });
@@ -847,3 +929,139 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       assert.ok(loud.includes(question) && banner.test(loud), `${lang}: a real question`);
     }
   });
+
+// Text the developer had selected was gone within half a minute: each redraw replaces the elements it stands in. A page whose text nodes
+// are the words between the tags, with the parts of a document a selection needs; `at` moves the page's clock.
+async function selectable(html, state, live) {
+  // after: an element behind #app, as the page's scroll bars are. A redraw takes the end of a selection that stands in #app, and leaves the other one.
+  const after = {}, all = () => app.textContent.length, before = (n, o) => n === after ? all() : n === app ? (o ? all() : 0) : app.nodes.slice(0, app.nodes.indexOf(n)).reduce((sum, x) => sum + x.data.length, 0) + o;
+  const app = { nodes: [], draws: 0, html: "", get innerHTML() { return this.html; }, querySelector: () => null, querySelectorAll: () => [], contains: n => n === app || app.nodes.includes(n),
+    get childNodes() { return this.nodes; }, get textContent() { return this.nodes.map(n => n.data).join(""); },
+    set innerHTML(v) { this.html = v; this.draws++; if (sel.range && app.contains(sel.range.startContainer)) { sel.range.setStart(app, 0); if (app.contains(sel.range.endContainer)) sel.range = null; } this.nodes = v.split(/<[^>]*>/).filter(Boolean).map(data => ({ data })); } };
+  const newRange = () => ({ setStart(n, o) { this.startContainer = n; this.startOffset = o; }, setEnd(n, o) { this.endContainer = n; this.endOffset = o; }, selectNodeContents(n) { this.setStart(n, 0); this.setEnd(n, 1); },
+    get commonAncestorContainer() { return this.startContainer === this.endContainer ? this.startContainer : this.endContainer === after ? {} : app; }, get collapsed() { return !this.toString(); },
+    cloneRange() { const r = newRange(); r.setStart(this.startContainer, this.startOffset); r.setEnd(this.endContainer, this.endOffset); return r; }, toString() { return app.textContent.slice(before(this.startContainer, this.startOffset), before(this.endContainer, this.endOffset)); } });
+  const sel = { range: null, get rangeCount() { return this.range ? 1 : 0; }, get isCollapsed() { return !this.range; }, getRangeAt() { return this.range; }, removeAllRanges() { this.range = null; }, addRange(r) { this.range = r; }, toString() { return this.range ? this.range.toString() : ""; } };
+  const every = [], page = { app, after, sel, live, state, every, clock: 0, run: code => vm.runInContext(code, ctx) };
+  const ctx = { console, queueMicrotask, setInterval: (fn, ms) => every.push({ fn, ms }), setTimeout() {}, addEventListener() {}, getSelection: () => sel, performance: { now: () => page.clock }, fetch: async () => { throw new TypeError("Failed to fetch"); } };
+  ctx.window = ctx;
+  ctx.document = { title: "", visibilityState: "visible", documentElement: { style: {} }, getElementById: k => k === "app" ? app : null, createElement: () => ({ remove() {} }), addEventListener() {}, createRange: newRange,
+    createTreeWalker: () => { let k = 0; return { nextNode: () => app.nodes[k++] || null }; },
+    head: { appendChild(el) { const f = el.src.split("?")[0], v = f === "state.js" ? page.state : f === "live.js" ? page.live : undefined;
+      queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[f === "state.js" ? "HUB_STATE" : "HUB_LIVE"] = structuredClone(v); el.onload(); }); } } };
+  vm.createContext(ctx);
+  ctx.now = () => NOW + page.clock;
+  vm.runInContext("Date.now = () => now(); Math.random = () => 0;", ctx);
+  const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
+  vm.runInContext(scriptOf(html), ctx);
+  await settle();
+  // The nth text that holds the words, selected as a drag over them would.
+  page.select = (words, nth = 0) => { const n = app.nodes.filter(x => x.data.includes(words))[nth], r = newRange(), o = n.data.indexOf(words); r.setStart(n, o); r.setEnd(n, o + words.length); sel.range = r; return n; };
+  page.read = async sec => { page.clock = sec * 1000; every.find(x => x.ms === 5000).fn(); await settle(); };
+  return page;
+}
+for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills"]]) {
+  const html = () => fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8");
+  const EN = { ...SAMPLE, lang: "en", summary: ["The night hours are one function now.", "A second fact."] }, open = () => selectable(html(), EN, { at: ago(0) });
+
+  test(`${channel}: a redraw waits while text is selected, and what changed meanwhile is drawn once the selection ends`, async () => {
+    const p = await open();
+    await p.read(35);
+    assert.strictEqual(p.app.draws, 2, "nothing selected: the ages are drawn again");
+    p.select("night hours");
+    await p.read(40); await p.read(75);
+    assert.strictEqual(p.app.draws, 2, "nothing changed: nothing is written");
+    assert.strictEqual(p.sel.toString(), "night hours");
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    await p.read(80);
+    assert.strictEqual(p.app.draws, 2, "a change waits too");
+    p.sel.removeAllRanges();
+    await p.read(85);
+    assert.strictEqual(p.app.draws, 3);
+    assert.ok(p.app.innerHTML.includes("News."), "the change is not lost");
+  });
+
+  test(`${channel}: a selection left on the page holds the redraws for two minutes, and each one after that keeps it`, async () => {
+    const p = await open(), old = p.select("night hours");
+    await p.read(5);
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    await p.read(120);
+    assert.ok(!p.app.innerHTML.includes("News."), "not yet");
+    await p.read(126);
+    assert.ok(p.app.innerHTML.includes("News."), "drawn with the text still selected");
+    assert.strictEqual(p.sel.toString(), "night hours");
+    assert.ok(p.sel.range.startContainer !== old && p.app.contains(p.sel.range.startContainer), "in the new element");
+    const draws = p.app.draws;
+    await p.read(160);
+    assert.strictEqual(p.app.draws, draws + 1, "the same selection holds no second time");
+    assert.strictEqual(p.sel.toString(), "night hours");
+    // A short text that stands in many places comes back where it was, and not on another when its own is gone.
+    p.state = { ...EN, summary: ["Rows: A2.", "Ends."] };
+    await p.read(165);
+    p.sel.removeAllRanges(); await p.read(170);
+    const row = p.select("A2", p.app.nodes.filter(n => n.data.includes("A2")).findIndex(n => n.data === "Rows: A2."));
+    assert.strictEqual(row.data, "Rows: A2.");
+    await p.read(175);
+    p.state = { ...EN, summary: ["Before.", "Rows: A2.", "Ends."] };
+    await p.read(300);
+    assert.deepStrictEqual([p.sel.toString(), p.sel.range.startContainer.data], ["A2", "Rows: A2."]);
+    p.state = { ...EN, summary: ["Ends."] };
+    await p.read(305);
+    assert.strictEqual(p.sel.toString(), "", "its own text is gone, and no other is selected in its place");
+  });
+
+  // Three clicks on the last row of the page: Chrome ends the selection at the start of the element behind #app, and a redraw stretched it to the whole page.
+  test(`${channel}: a selection that ends behind the last row waits and is kept as any other`, async () => {
+    const p = await open(), last = p.app.nodes.at(-1).data;
+    p.select(last, p.app.nodes.filter(n => n.data.includes(last)).length - 1);
+    p.sel.range.setEnd(p.after, 0);
+    await p.read(35);
+    assert.deepStrictEqual([p.app.draws, p.sel.toString()], [1, last], "nothing changed: nothing is written");
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    await p.read(160);
+    assert.deepStrictEqual([p.app.innerHTML.includes("News."), p.sel.toString()], [true, last], "drawn, with the same text selected");
+  });
+
+  test(`${channel}: a selection whose text is gone after the redraw leaves nothing selected, and all of the page stays all of it`, async () => {
+    const p = await open(), last = p.app.nodes.at(-1).data;
+    p.select(last, p.app.nodes.filter(n => n.data.includes(last)).length - 1);
+    p.sel.range.setEnd(p.after, 0);
+    await p.read(5);
+    p.state = { ...EN, log: ["12:00 another"] };
+    await p.read(130);
+    assert.ok(p.app.innerHTML.includes("12:00 another"));
+    assert.strictEqual(p.sel.toString(), "", "not the whole page in its place");
+    await p.read(135);
+    p.select(p.app.nodes[0].data);
+    p.sel.range.setEnd(p.after, 0);
+    await p.read(140);
+    for (const [sec, fact] of [[270, "Newer."], [275, "Newest of all."]]) {
+      p.state = { ...EN, summary: [fact] };
+      await p.read(sec);
+      assert.ok(p.app.innerHTML.includes(fact));
+      assert.strictEqual(p.sel.toString(), p.app.textContent, fact);
+    }
+  });
+
+  // An answer refused because its row changed asks for a draw in any case: until then its buttons are those of the earlier change.
+  test(`${channel}: a draw the page itself asked for does not wait for a selection`, async () => {
+    const p = await open();
+    p.select("night hours");
+    p.state = { ...EN, summary: ["News.", ...EN.summary] };
+    p.run('lastKey = ""');
+    await p.read(5);
+    assert.ok(p.app.innerHTML.includes("News."), "drawn at once");
+    assert.strictEqual(p.sel.toString(), "night hours");
+  });
+
+  test(`${channel}: the lists and titles that show in turn stand still while text is selected`, async () => {
+    const p = await open(), panel = on => ({ dataset: { list: on ? "a" : "b" }, out: false, classList: { contains: () => on, add() { this.out = true; } } }), ps = [panel(true), panel(false)], title = { ...panel(true), matches: () => false };
+    p.app.querySelector = q => q === ".rn-w" ? { querySelectorAll: () => ps, parentNode: { matches: () => false } } : q === ".nw-p" ? title : null;
+    p.run("readShown = true");
+    const turn = p.every.find(x => x.ms === 6000).fn;
+    p.select("night hours"); turn();
+    assert.deepStrictEqual([ps[0].classList.out, title.classList.out], [undefined, undefined], "what holds the selection stays");
+    p.sel.removeAllRanges(); turn();
+    assert.deepStrictEqual([ps[0].classList.out, title.classList.out], [true, true], "without one the next ones come");
+  });
+}

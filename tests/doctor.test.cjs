@@ -391,9 +391,29 @@ test("a folder over --mb is named with its largest part", async () => {
   fs.writeFileSync(path.join(dir, "log.md"), Buffer.alloc(1024 * 1024));
   fs.symlinkSync(path.join(dir, "handoff"), path.join(dir, "link"));
   const r = await doctor(m, ["--mb", "3", m.root]);
-  assert.deepStrictEqual(of(r, "note"), [NOT_LOOKED_UP, `note: ${dir}: it holds 3 MB, 2 MB of it in handoff`]);
+  const script = path.join(HUB, "scripts", "prune.cjs"), command = `node ${/[^\w@%+=:,.\/-]/.test(script) ? `'${script}'` : script} '${dir}'`;
+  assert.deepStrictEqual(of(r, "note"), [NOT_LOOKED_UP, `note: ${dir}: it holds 3 MB, 2 MB of it in handoff, and its hub is closed: \`${command}\` lists what of it is not the record`]);
   assert.strictEqual(r.lines[0], "ok: 1 install and 1 hub folder (0 open, 1 closed) checked, nothing to look at");
   assert.deepStrictEqual(of(await doctor(m, ["--mb", "4", m.root]), "note"), [NOT_LOOKED_UP], "a link is not followed, so the folder is under 4 MB");
+});
+
+test("the command for a closed hub's large folder runs as it is printed, and no other large folder gets one", async () => {
+  const m = machine();
+  const large = (name, files) => {
+    const dir = put(m.root, name, files, { templates: false });
+    fs.mkdirSync(path.join(dir, "handoff", "shots"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "handoff", "shots", "a.png"), Buffer.alloc(2 * 1024 * 1024));
+    return dir;
+  };
+  const closed = large("closed one", { "state.js": state({ closed: true }) });
+  const others = [large("open", { "state.js": state({}) }), large("saved", { "state.good.js": state({ closed: true }) }), large("broken", { "state.js": "window.HUB_STATE = {" }), large("prepared", { "spec.md": "# x\n" })];
+  const notes = of(await doctor(m, ["--mb", "2", m.root]), "note").filter(l => l.includes("it holds"));
+  assert.deepStrictEqual(notes.filter(l => l.includes("prune.cjs")).map(l => l.startsWith(`note: ${closed}: `)), [true]);
+  for (const dir of others) assert.ok(notes.some(l => l.startsWith(`note: ${dir}: `) && l.endsWith("of it in handoff")), dir);
+  const command = notes.find(l => l.includes("prune.cjs")).match(/`(node [^`]+)`/)[1].replace(/^node /, "\"$NODE\" ");
+  const listed = execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { NODE: process.execPath, PATH: "/usr/bin:/bin" } });
+  assert.match(listed, /^candidate: handoff\/shots: 2 MB in 1 file\n/);
+  assert.ok(fs.existsSync(path.join(closed, "handoff", "shots", "a.png")), "it lists and deletes nothing");
 });
 
 test("a hub root that is not there is a note, and one that is a hub folder or cannot be listed is a problem", async () => {

@@ -765,7 +765,8 @@ function tellDeveloper(S) {
 }
 
 // ---- Claude app runtime (state.js runtime: "claude-app"; references/claude-app.md) ----
-const APP_WAIT_MS = 5 * 60000; // a tool call open this long may be a permission prompt
+const APP_WAIT_MS = 5 * 60000; // a tool call open this long may be a permission prompt, unless the transcript says that it runs
+const APP_SETTLE_MS = 2000; // a line reaches the transcript a moment after its time (about 0.1 s, measured)
 // A background command, agent, or workflow the worker started: its end starts the worker's next turn, so a turn that ended
 // while one runs is no stop. The transcript says so in fields, never only in text the worker could have quoted: a tool
 // result's toolUseResult names the task it started (backgroundTaskId, also for a command moved to the background after a
@@ -800,7 +801,7 @@ const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+
 const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "worker_done" }; // VERA kind → Orca type
 const ms = t => { const v = Date.parse(t || ""); return Number.isFinite(v) ? v : 0; };
 
-// One VERA message (references/claude-app.md, "Worker to hub") from a worker's text or a SendMessage call, or null.
+// One VERA message (references/claude-app.md, "Worker to hub") from a worker's text, its echo call, or a SendMessage call, or null.
 // The message starts at the block's first VERA line, so a summary the worker wrote above it does not hide it.
 function parseVera(text, at) {
   const all = String(text || "").split("\n");
@@ -814,6 +815,17 @@ function parseVera(text, at) {
   const subject = raw.startsWith(`${m[2]}:`) ? raw.slice(m[2].length + 1).trim() : raw; // Orca subjects already start with the id
   const body = lines.slice(1).join("\n").trim();
   return { kind: m[1], item: m[2], phase: opts.phase || null, outcome: opts.outcome || null, subject, at, summary: hit ? hit[1].trim() : null, body };
+}
+
+// A status the worker keeps working after comes in a Bash call whose whole command is echo and the message in one pair of
+// single quotes, each ' in it written '\'' (references/claude-app.md, rule 0): the transcript keeps a call's input as it was
+// written, while a text before a tool call can come back as a summary of it, or not at all. The VERA line is the message's
+// first line, so the same words in another command, or after other words, are not a message.
+const ECHO = /^echo '((?:[^']|'\\'')*)'$/;
+function echoedVera(b, at) {
+  const m = b.name === "Bash" && ECHO.exec(String((b.input || {}).command || "").trim());
+  const text = m ? m[1].replace(/'\\''/g, "'") : "";
+  return VERA.test(text.split("\n")[0].trim()) ? parseVera(text, at) : null;
 }
 
 // The worker's transcript: the newest top-level .jsonl in its worktree's project folder, and how many there are.
@@ -836,9 +848,14 @@ const transcripts = new Map();
 // again (a Stop hook asked it to rewrite its text, say), whatever its subject: keep the first one's time, so a hub that
 // handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts.
 const ENDS_TURN = new Set(["ask", "question", "done"]);
-function addVera(c, v) {
+// One assistant message can hold a status twice: in the echo call of rule 0 and as a text, which a worker on the old rule 0
+// writes and which may be the model's summary of the call. It counts once, at the first one's time and in the call's words.
+function addVera(c, v, call = false) {
   const t = c.turnVera;
   if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
+  const i = c.heard.findIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
+  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call) Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary }); return; }
+  c.heard.push({ v, call });
   c.vera.push(v);
   c.turnVera = v;
 }
@@ -846,7 +863,7 @@ const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reas
 function readTranscript(file) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, heard: [], runs: new Set(), msg: null, msgVera: [] };
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -858,8 +875,12 @@ function readTranscript(file) {
     c.rest = all.subarray(cut);
     for (const line of all.subarray(0, cut).toString("utf8").split("\n")) {
       let o; try { o = JSON.parse(line); } catch { continue; }
-      if (o.type === "attachment" && o.attachment) { // the app's notes in the transcript: only how background work ended matters here
+      if (o.type === "attachment" && o.attachment) { // the app's notes in the transcript: a message to the worker, and how background work ended
         const a = o.attachment;
+        const from = a.origin && a.origin.kind;
+        // A message that arrives while a turn runs (the hub's reply to a worker its own task woke, or the developer's words) comes as this
+        // attachment and not as a user line. It starts a new turn as one does: the next ask is a new one, not the last one written again.
+        if (a.type === "queued_command" && (from === "peer" || (a.commandMode === "prompt" && !a.isMeta))) { c.ended = false; c.turnVera = null; }
         if (a.type === "queued_command") bgEnded(c, typeof a.prompt === "string" ? a.prompt : JSON.stringify(a.prompt || ""), 0);
         if (a.type === "task_status" && a.taskId && a.status && a.status !== "running") c.bg.delete(String(a.taskId));
         continue;
@@ -870,6 +891,8 @@ function readTranscript(file) {
         else if (o.operation === "remove") bgEnded(c, text, 0);
         continue;
       }
+      // A call that changes something begins to run, after its prompt when it had one. The line can come before the call's own.
+      if (o.type === "call-started") { c.runs.add(o.toolUseId); continue; }
       if (o.type !== "assistant" && o.type !== "user") continue;
       const t = ms(o.timestamp), msg = o.message || {}, content = msg.content;
       if (t) c.at = Math.max(c.at, t);
@@ -883,6 +906,7 @@ function readTranscript(file) {
         for (const b of arr(content)) {
           if (b.type !== "tool_result") continue;
           c.open.delete(b.tool_use_id);
+          c.runs.delete(b.tool_use_id);
           // A VERA message counts once its SendMessage returned without an error.
           const v = c.sent.get(b.tool_use_id);
           if (v && !b.is_error) addVera(c, v);
@@ -899,8 +923,10 @@ function readTranscript(file) {
           // A compaction's summary is no prompt either: the worker still waits on what it asked.
           if (from !== "task-notification" && !o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) c.turnVera = null;
         }
+        c.heard = []; // the assistant message before this line is over
         continue;
       }
+      const had = c.vera.length;
       for (const b of arr(content)) {
         if (b.type === "text" && b.text) {
           c.say = flat(b.text, 200);
@@ -909,11 +935,20 @@ function readTranscript(file) {
         }
         if (b.type !== "tool_use") continue;
         c.open.set(b.id, { name: b.name, input: b.input || {}, t });
+        const said = echoedVera(b, o.timestamp);
+        if (said) addVera(c, said, true);
         if (/SendMessage$/.test(b.name || "")) {
           const v = parseVera(b.input && b.input.message, o.timestamp);
           if (v) c.sent.set(b.id, v);
         }
       }
+      // The lines of one message are written together once it is over, each with the time its block ended: a status before a long file is
+      // recorded long after its own time, when the hub may have handled a newer line of another worker. So a VERA message has the time of
+      // its message's last line. The result of a call can stand between two lines of one message: only the id tells where it ends.
+      if (!msg.id || msg.id !== c.msg) c.msgVera = [];
+      c.msg = msg.id;
+      if (msg.stop_reason) c.msgVera.push(...c.vera.slice(had)); // without one the line was written before the message was over, at its own time
+      if (o.timestamp) for (const v of c.msgVera) v.at = o.timestamp;
       // Each content block is its own line, carrying its message's stop_reason. The turn is over unless the model goes on to a
       // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
       c.ended = o.isApiErrorMessage === true || (!!msg.stop_reason && !TURN_GOES_ON.has(msg.stop_reason));
@@ -938,7 +973,9 @@ function syncAppWorkers(S, errors) {
       const c = readTranscript(found.file);
       vera.push(...c.vera.filter(v => v.item === w.item)); // a worker reports only on its own item
       if (w.tone === "done") continue;
-      const open = [...c.open.values()].sort((x, y) => y.t - x.t)[0] || null;
+      // The call that runs, else the newest one. While one runs, the others of its message wait for their turn, not at a prompt.
+      const runs = [...c.open.keys()].find(id => c.runs.has(id));
+      const open = c.open.get(runs) || [...c.open.values()].sort((x, y) => y.t - x.t)[0] || null;
       const i = open ? open.input : {};
       const arg = i.command || i.file_path || i.description || i.pattern || "";
       const now = Date.now(), bg = [...c.bg.values()].filter(t => t);
@@ -954,7 +991,7 @@ function syncAppWorkers(S, errors) {
         // A notice of a task's end still queued for the worker after its turn ended: the later of the two times
         wakeFrom: c.ended && c.endedAt && queuedAt(c) ? new Date(Math.max(c.endedAt, queuedAt(c))).toISOString() : null,
         tool: open ? `${open.name}${arg ? `: ${oneLine(arg, 80)}` : ""}` : null,
-        wait: open && open.t && Date.now() - open.t >= APP_WAIT_MS ? { source: "transcript", since: open.t, reason: null } : null
+        wait: open && !runs && c.at && now - c.at >= APP_WAIT_MS ? { source: "transcript", since: c.at, reason: null } : null // since the last line: a call's turn may come long after it was written
       };
     } catch (e) { errors.push(errLine(`transcript ${w.item}`, e)); }
   }
@@ -979,14 +1016,18 @@ function appPending(S, vera) {
 }
 
 // --wait: the lines that end the wait, or none. Each starts with the time to set lastMsgAt to once it is handled.
+// The first line is whole, as the body is, up to 4,000 characters: a request is often one long line.
 // The body follows its line, each line indented by four spaces: the options of a question, a SUMMARY:, the background.
-const veraLine = v => `${v.at} VERA ${v.kind} ${v.item}${v.phase ? ` phase=${v.phase}` : ""}${v.outcome ? ` outcome=${v.outcome}` : ""}: ${oneLine(v.subject, 200)}` +
-  (v.body ? "\n" + (v.body.length > 4000 ? `${v.body.slice(0, 4000)}\n… (cut here: read the rest with list_events)` : v.body).split("\n").map(l => `    ${l}`).join("\n") : "");
+const capped = (s, gap) => s.length > 4000 ? `${s.slice(0, 4000)}${gap}… (cut here: read the rest with list_events)` : s;
+const veraLine = v => `${v.at} VERA ${v.kind} ${v.item}${v.phase ? ` phase=${v.phase}` : ""}${v.outcome ? ` outcome=${v.outcome}` : ""}: ${capped(oneLine(v.subject), " ")}` +
+  (v.body ? "\n" + capped(v.body, "\n").split("\n").map(l => `    ${l}`).join("\n") : "");
 const WAITS_ON_HUB = new Set(["ask", "question", "done"]);
 function waitLines(S, workers, vera, now = Date.now()) {
   const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
   const after = ms(S.lastMsgAt);
-  const out = vera.filter(v => ids.has(v.item) && ms(v.at) > after).sort((a, b) => ms(a.at) - ms(b.at)).map(veraLine);
+  // A line this new waits for the next look: an older line of another worker may still be on its way, and lastMsgAt would pass it.
+  const isNew = at => ms(at) > after && !(now >= ms(at) && now - ms(at) < APP_SETTLE_MS);
+  const out = vera.filter(v => ids.has(v.item) && isNew(v.at)).sort((a, b) => ms(a.at) - ms(b.at)).map(veraLine);
   // A worker whose turn ended after lastMsgAt without ask, question, or done stopped on its own, whenever that happened,
   // unless a background command, agent, or workflow it started still runs: that one's end starts its next turn.
   // A task with no end stops counting after an hour, and the worker stopped then: the line takes that time, so a hub that
@@ -998,7 +1039,7 @@ function waitLines(S, workers, vera, now = Date.now()) {
     const woke = w.wakeFrom ? ms(w.wakeFrom) + BG_WAKE_MS : 0; // when the queued notice had started no turn
     if (woke > now) continue;
     const at = [w.bgGoneAt, woke ? new Date(woke).toISOString() : null].reduce((a, b) => b && ms(b) > ms(a) ? b : a, w.endedAt);
-    if (ms(at) > after) out.push(`${at} stopped ${item}: ${w.say || ""}`);
+    if (isNew(at)) out.push(`${at} stopped ${item}: ${w.say || ""}`);
   }
   return out;
 }
@@ -2519,7 +2560,7 @@ function unregister(S) {
 }
 
 if (require.main !== module) {
-  module.exports = { notes, pending, discover, parseVera, appPending, transcriptOf, readTranscript, syncAppWorkers, capacity }; // loaded by tests and scripts/statecheck.cjs: export the pure functions, start nothing
+  module.exports = { notes, pending, discover, parseVera, appPending, waitLines, transcriptOf, readTranscript, syncAppWorkers, capacity }; // loaded by tests and scripts/statecheck.cjs: export the pure functions, start nothing
 } else if (process.argv[2] === "--update-relaunch") {
   relaunch(process.argv[3], process.argv[4]).catch(e => { console.error("no automatic relaunch: " + oneLine(e.message, 200)); process.exit(1); });
 } else if (["--update-installed", "--update-failed", "--update-launch-failed", "--update-withdrawn"].includes(process.argv[2])) {
