@@ -1098,6 +1098,8 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     ["the worker left", "4 min ago", both, { ...says("A2", 4), ...says("A9", 10) }, run("active", "A9"), says("A9", 10), ""],
     ["the item merged", "4 min ago", both, { ...says("A2", 4), ...says("A9", 10) }, run("merged", "A9"), says("A9", 10), ""],
     ["a part of an age", "4 min", both, { ...says("A2", 4), ...says("A9", 2) }, both, { ...says("A2", 4), ...says("A9", 2) }, ""],
+    ["the hub adds a sentence", "Moved 3 of the 7 fields.", both, { ...says("A2", 4, "Moved 3 of the 7 fields."), ...says("A9", 2) }, both, { ...says("A2", 4, "Moved 3 of the 7 fields. Now the tests."), ...says("A9", 2) }, "Moved 3 of the 7 fields."],
+    ["a second card with the same id appears", "waits for step 3 since round 2", both, { ...says("A2", 4, "waits for step 3 since round 2"), ...says("A9", 2) }, { ...both, lanes: [{ ...both.lanes[0], items: [...both.lanes[0].items, item("A2", "active")] }] }, { ...says("A2", 4, "waits for step 3 since round 2"), ...says("A9", 2) }, "waits for step 3 since round 2"],
     ["the same words in another item's row", "Reading the rules of the repo", both, { ...says("A2", 4), ...says("A9", 10) }, run("merged", "A9"), says("A9", 10), ""],
     ["a word beside a number", "unit", both, { ...says("A2", 4, "Running the 12 unit tests"), ...says("A9", 10, "Running the 7 tests of a unit") }, run("merged", "A9"), says("A9", 10, "Running the 7 unit tests"), ""]])
     test(`${channel}: a selection in an item's row stays in it or is dropped: ${name}`, async () => {

@@ -1785,7 +1785,7 @@ function itemRun(name, texts) {
 // put an element of the old page into the new one.
 function itemHold(text, at) {
   if (!text.trim()) return null;
-  const from = at + text.search(/\S/), to = at + text.trimEnd().length, picked = [];
+  const from = at, to = at + text.trimEnd().length, picked = [];
   let p = 0;
   for (const n of textNodes()) { if (p < to && p + n.data.length > from) picked.push([n, Math.max(0, from - p), Math.min(n.data.length, to - p)]); p += n.data.length; }
   const row = itemRow(picked[0][0]), name = itemName(row);
@@ -1814,7 +1814,8 @@ function selectBack(was) {
   // No character was selected, as from the end of the last row into the space below it: the redraw can stretch that to the whole page.
   if (!was.text) { if (selected()?.toString()) getSelection().removeAllRanges(); return; }
   const { text, at, all, item } = was;
-  if (item?.value) { const r = itemBack(item); getSelection().removeAllRanges(); if (r) getSelection().addRange(r); return; }
+  const back = item?.value ? itemBack(item) : null;
+  if (back) { getSelection().removeAllRanges(); getSelection().addRange(back); return; }
   const now = app.textContent, end = at + text.length;
   let best = -1, most = 0;
   for (let k = now.indexOf(text); k >= 0; k = now.indexOf(text, k + 1)) {
@@ -1832,7 +1833,8 @@ function selectBack(was) {
     if (last <= p + n.data.length) r.setEnd(n, last - p);
   }
   s.removeAllRanges();
-  if (!item || itemName(itemRow(r.startContainer)) === item.name) s.addRange(r); // the same words in another item's row are not what was selected
+  // What was selected in an item's row is not selected anywhere outside that row, also not in the same item's row in another section.
+  if (!item || itemName(itemRow(r.startContainer)) === item.name) s.addRange(r);
 }
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
