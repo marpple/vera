@@ -106,6 +106,7 @@ function moved(t) {
   const pushed = commit("Add notes");
   git("checkout", "-q", "-b", "trunk", base);
   write("guide", "https://github.com/" + "marpple/example-internal");
+  write(".env.example", "fixture"); // a name that stops a push, which main already holds too
   const trunk = commit("Document the other repository");
   git("update-ref", "refs/remotes/origin/main", trunk);
   git("checkout", "-q", "topic");
@@ -118,6 +119,8 @@ test("a branch rebased onto a newer main is checked for its own commits, not for
   git("rebase", "-q", trunk);
   const rebased = git("rev-parse", "HEAD");
   assert.match(check(0, push(rebased)), /checked 1 commits/, "the commit of the branch, written again by the rebase");
+  // The local origin/main says nothing of another remote: a push there is read from the old head, main's commit included.
+  assert.ok(check(1, push(rebased), ["--pre-push", "elsewhere", "unused"]).includes(trunk.slice(0, 12)));
   // A commit the rebase wrote again is new, whatever the old head held.
   write("notes", marker);
   git("add", "-A");
@@ -144,6 +147,34 @@ test("a merge of main is checked for the lines no parent holds", t => {
     const out = check(1, push(own));
     assert.ok(out.includes(reason) && out.includes(own.slice(0, 12)), out);
   }
+  // A line that only the branch's own parent holds was read when that parent was pushed.
+  git("reset", "-q", "--hard", pushed);
+  write("notes", "https://github.com/" + "marpple/example-internal");
+  const linked = commit("Add a link");
+  git("merge", "-q", "--no-ff", "-m", "Merge main", trunk);
+  assert.match(check(0, `HEAD ${git("rev-parse", "HEAD")} refs/heads/topic ${linked}\n`), /checked 1 commits/);
+  // Against a parent that holds the file as binary git shows no lines, so that parent clears none of the merge's.
+  git("reset", "-q", "--hard", pushed);
+  git("checkout", "-q", "trunk");
+  write("notes", "\0");
+  const binary = commit("Add binary notes");
+  git("update-ref", "refs/remotes/origin/main", binary);
+  git("checkout", "-q", "topic");
+  git("merge", "-q", "-s", "ours", "--no-commit", binary);
+  write("notes", "mine\n" + marker);
+  const text = commit("Merge main");
+  const stopped = check(1, push(text));
+  assert.ok(stopped.includes("added text") && stopped.includes(text.slice(0, 12)), stopped);
+  // A binary file the merge itself changed is named for a review by hand, whichever parent held it.
+  git("reset", "-q", "--hard", pushed);
+  write("shot", "\0one");
+  const shot = commit("Add a shot");
+  git("merge", "-q", "-s", "ours", "--no-commit", binary);
+  write("shot", "\0two");
+  const edited = commit("Merge main");
+  const notice = check(0, `HEAD ${edited} refs/heads/topic ${shot}\n`);
+  assert.ok(notice.includes(`review binary content in ${edited.slice(0, 12)} manually`), notice);
+  git("update-ref", "refs/remotes/origin/main", trunk);
   // A side branch that is not public is still read commit by commit.
   git("reset", "-q", "--hard", pushed);
   git("checkout", "-q", "-b", "side", pushed);
@@ -165,4 +196,21 @@ test("without a local origin/main, a branch on the remote is checked from its ol
   git("rebase", "-q", trunk);
   assert.ok(check(1, push(git("rev-parse", "HEAD"))).includes(trunk.slice(0, 12)), "nothing says that main's commit is public");
   check(2, `HEAD ${next} refs/heads/new ${"0".repeat(40)}\n`); // a new branch has no base to start from
+});
+
+test("a merge of several branches counts what is new against every parent", t => {
+  const { git, write, commit, marker, check, trunk, pushed, push } = moved(t);
+  git("checkout", "-q", "-b", "side", pushed);
+  write("more", "public");
+  commit("Add more");
+  git("checkout", "-q", "topic");
+  // main is the last of three parents: what it brought is new against the other two, and public.
+  git("merge", "-q", "--no-ff", "-m", "Merge both", "side", trunk);
+  assert.match(check(0, push(git("rev-parse", "HEAD"))), /checked 2 commits/, "the side branch's commit and the merge");
+  git("reset", "-q", "--hard", pushed);
+  git("merge", "-q", "--no-ff", "--no-commit", "side", trunk);
+  write("more", marker);
+  const own = commit("Merge both");
+  const out = check(1, push(own));
+  assert.ok(out.includes("added text") && out.includes(own.slice(0, 12)), out);
 });
