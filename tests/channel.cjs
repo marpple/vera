@@ -12,7 +12,7 @@
 // read names out of its prose would break with a reworded sentence.
 const test = require("node:test");
 
-const PROMOTED = ["doc-page", "walk-focus", "flow-summary", "hub-plan", "stage-review", "todo-tight", "todo-bulk", "card-talk"];
+const PROMOTED = ["doc-page", "walk-focus", "flow-summary", "hub-plan", "stage-review", "todo-tight", "todo-bulk", "card-talk", "talk-approvals", "talk-thread", "talk-web"];
 
 // The three questions for one profile. `run` registers a test, as `node:test` does.
 function channel(features, promoted = PROMOTED, run = test) {
