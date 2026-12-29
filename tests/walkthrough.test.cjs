@@ -796,10 +796,11 @@ test("a round not approved yet asks for an approval of the PR only at a level wh
   const isOpen = { en: "After independent review passes, the hub approves this round itself. No approval is needed at this step.", ko: "독립 리뷰를 통과하면 허브가 이 회차를 직접 승인합니다. 이 단계에서는 별도 승인이 필요하지 않습니다." };
   const merged = { en: "Merged.", ko: "병합됨." }, PR = '<a href="https://example.com/pull/7" target="_blank" rel="noopener">PR #7</a>';
   // A PR that is open before the round is approved: one the worker pushed early, or of a hub that an older version left (walkthrough.md, "An open PR without an approved walkthrough").
-  const askOpen = { en: `Once the independent review passes, the hub explains this page and asks you to approve this round. ${PR} is already open and is not merged before you approve.`, ko: `독립 리뷰를 통과하면 허브가 이 문서로 설명하고 이 회차의 승인을 요청합니다. 이미 열려 있는 ${PR}도 승인 전에는 병합하지 않습니다.` };
+  // It names no round: after a change the developer asked for, the hub asks about the round after this page's.
+  const askOpen = { en: `Once the independent review passes, the hub explains the walkthrough and asks for your approval. ${PR} is already open and is not merged before you approve.`, ko: `독립 리뷰를 통과하면 허브가 워크스루로 설명하고 승인을 요청합니다. 이미 열려 있는 ${PR}도 승인 전에는 병합하지 않습니다.` };
   const chip = { own: { en: "PR opens once approved", ko: "PR은 승인 후 생성" }, hub: { en: "PR opens once the review passes", ko: "PR은 리뷰 통과 후 생성" } };
   const wrong = [];
-  for (const lang of ["en", "ko"]) for (const level of ["high", "medium", "low", "very-low", undefined]) for (const status of ["active", "review", "walk", "blocked", "pr", "merged"]) for (const pr of status === "pr" || status === "merged" ? [7] : [undefined, 7]) {
+  for (const lang of ["en", "ko"]) for (const level of ["high", "medium", "low", "very-low", undefined]) for (const status of ["todo", "ready", "active", "review", "walk", "blocked", "pr", "merged"]) for (const pr of status === "pr" || status === "merged" ? [7] : [undefined, 7]) {
     const hub = level === "high" || level === "medium", html = await render(walk(), { diff: DIFF, state: stateAt(level, lang, { status, pr, prUrl: pr && "https://example.com/pull/7" }) });
     const says = saysOf(html).trim(), at = `${level}, ${lang}, ${status}, ${pr ? "PR open" : "no PR"}`;
     const want = status === "merged" ? `${PR} ${merged[lang]}` : hub ? pr ? `${isOpen[lang]} ${PR}` : opens[lang] : pr ? askOpen[lang] : ask[lang];
