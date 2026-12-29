@@ -6,6 +6,7 @@
 // left in has its line, no line tells anyone to resume a hub whose sync runs, and a hub in good shape prints nothing.
 // Exit 1 only with a problem. It runs skills/hub/scripts/doctor.cjs with a HOME and client folders of the test, never
 // the machine's own, and with no `claude` or `codex` on the PATH: the script starts neither.
+require("./git-env.cjs");
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
