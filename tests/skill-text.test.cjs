@@ -2119,3 +2119,23 @@ test("every page in which the developer decides something opens in front", () =>
   for (const f of ["approvals.md", "code-review.md", "start.md"]) assert.match(read(path.join(refDir, f)), /orca tab create --url "<url>" --split right --focus --json/, f);
   assert.match(read(path.join(refDir, "approvals.md")), /bring its tab to the front in place of a second one: `orca tab switch --page <page id> --focus`/);
 });
+
+// `ask` is empty with exactly one to-do (dashboard.md), so a card marked by `ask` stayed read while the hub waited for the developer.
+test("the hub's own card is unread while the developer has a to-do, one alone included, and says which one", () => {
+  for (const hub of [skillDir, path.join(root, "canary", "skills", "hub")]) {
+    const card = read(path.join(hub, "SKILL.md")).split("\n").find((l) => l.startsWith("- Mirror the hub on its own card")) || "";
+    assert.ok(card.includes('--unread` while the dashboard lists a to-do, one alone included, `--read` with none.'), `${hub}: the unread mark does not follow the to-dos: ${card}`);
+    assert.ok(card.includes('--comment "<ask; if empty, the one to-do; with none, how many of the PRs are merged>"'), `${hub}: the comment does not name a to-do that waits alone: ${card}`);
+  }
+});
+
+// A worker reports `verified` again after a review fix, also after the approval, and the item went back from 5 to 3.
+test("a worker's status never lowers an item's phases, and a pull request opened after an approval is no breach", () => {
+  for (const hub of [skillDir, path.join(root, "canary", "skills", "hub")]) {
+    const row = read(path.join(hub, "SKILL.md")).split("\n").find((l) => l.startsWith("| `status --phase` |")) || "";
+    assert.ok(row.includes("then raise `phases`, which a worker's status never lowers: red 1, green 2, verified 3, pr-open 6 ("), `${hub}: a late status can lower phases: ${row}`);
+    assert.ok(row.includes('A `pr-open` on an item whose phases were below 5, with no `walkApproved`: walkthrough.md, "An open PR without an approved walkthrough".'), `${hub}: the breach is judged by the number alone: ${row}`);
+    assert.ok(section(read(path.join(hub, "references", "walkthrough.md")), "An open PR without an approved walkthrough").includes("(a `pr-open` with phases below 5 and no `walkApproved`; the number alone does not show it, since a change asked for after the approval sets it back to 3)"),
+      `${hub}: walkthrough.md judges the breach by the number alone`);
+  }
+});
