@@ -598,6 +598,47 @@ both("the dashboard says that an approval sent from the walkthrough page is with
     for (const re of said) assert.doesNotMatch(await draw("en", item, l, why === "the hub carries walkthroughs" ? "medium" : "low"), re, why);
 });
 
+// A card kept the hub's "passes CI" while a commit pushed after the approval failed its check (#572). state.js holds the head
+// the hub handled, live.js the head GitHub shows: the card names the difference beside the new head's check, and the merge's
+// ticket is not drawn as ready while that check runs. The sync refuses a merge answer only for a failed check, so only then
+// is the button gone.
+both("a card says that commits came after the approval, with the check of the new head, and the merge's ticket shows a check that runs", async () => {
+  const at = new Date().toISOString(), NEW = "9".repeat(40), OLD = "d4e5f6a" + "0".repeat(33);
+  const item = { id: "N1", title: "Rows", status: "ready", phases: 7, base: "main", pr: 7, head: "d4e5f6a", walkthrough: "N1-w1", walkApproved: "N1-w1" };
+  const draw = (pr, lang = "en", more = {}) => drawPage(quiet({ lang, lanes: [{ name: "Lane", countsAsPr: true, items: [{ ...item, ...more }] }] }),
+    { at, stateAt: at, workers: {}, prs: { N1: { pr: 7, state: "OPEN", at, pass: 0, fail: 0, pending: 0, ...pr } }, answers: [], walk: { port: 4321, token: "a".repeat(32) } });
+  const plain = h => h.replace(/<svg.*?<\/svg>/g, "");
+  const card = h => [...plain(h).split('<div class="node ').find(c => c.includes('id="i-N1"')).matchAll(/<span class="pill (\w+)">([^<]*)<\/span>/g)].map(m => m[1] + " " + m[2]);
+  const ticket = h => plain(h).match(/<ol class="todo">(.*?)<\/ol>/)[1], button = h => /data-ans="[^>]*>(?:<span>)?Merge N1/.test(h);
+  const same = await draw({ head: OLD, ci: "pass", pass: 3 });
+  assert.deepEqual(card(same), ["good CI passed"], "the head the hub recorded, in its short form");
+  assert.match(ticket(same), /<li class="tn-go">/);
+  assert.ok(button(same) && !/Commits|has not finished/.test(ticket(same)));
+  const running = await draw({ head: NEW, ci: "pending", pass: 1, pending: 2 });
+  assert.deepEqual(card(running), ["watch Commits after the approval", "watch CI running 1/3"]);
+  assert.match(ticket(running), /<li class="tn-ask">.*<span class="pill watch">Commits after the approval<\/span><span class="pill watch">CI running 1\/3<\/span>.*<div class="how">Commits were pushed after the approval: the hub has not checked them yet\.<\/div>/);
+  assert.ok(button(running), "the sync takes the answer while a check runs, so the button stays");
+  const failed = await draw({ head: NEW, ci: "fail", pass: 2, fail: 1 });
+  assert.deepEqual(card(failed), ["watch Commits after the approval", "bad CI failed: 1"]);
+  assert.match(ticket(failed), /CI failed: 1\. Check in the hub chat before you approve\./);
+  assert.ok(!button(failed), "the sync refuses the answer for a failed check");
+  assert.deepEqual(card(await draw({ head: NEW, ci: "none" })), ["watch Commits after the approval", "watch No CI result yet"], "no check reported on the new head yet");
+  assert.deepEqual(card(await draw({ head: OLD, ci: "none" })), [], "no check and no push: nothing");
+  assert.deepEqual(card(await draw({ head: NEW, ci: "pass", pass: 3, stale: true })).map(p => p.split(" ")[0]), ["idle", "idle"], "an old reading has no colour");
+  assert.deepEqual(card(await draw({ head: NEW, ci: "pass", pass: 3 }, "en", { walkApproved: undefined })), ["good CI passed"], "no approval, no label");
+  const waits = await draw({ head: OLD, ci: "pending", pass: 1, pending: 2 });
+  assert.deepEqual(card(waits), ["watch CI running 1/3"]);
+  assert.match(ticket(waits), /<li class="tn-ask">.*<span class="pill watch">CI running 1\/3<\/span>.*<div class="how">CI has not finished yet\.<\/div>/);
+  assert.ok(button(waits) && !/Commits/.test(ticket(waits)));
+  const ko = await draw({ head: NEW, ci: "pending", pass: 1, pending: 2 }, "ko");
+  assert.deepEqual(card(ko), ["watch 승인 뒤 커밋 추가됨", "watch CI 진행 중 1/3"]);
+  assert.ok(ticket(ko).includes('<div class="how">승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.</div>'));
+  assert.ok(ticket(await draw({ head: OLD, ci: "pending", pass: 1, pending: 2 }, "ko")).includes('<div class="how">CI 가 아직 끝나지 않았습니다.</div>'));
+  assert.deepEqual(card(await draw({ head: NEW, ci: "none" }, "ko")), ["watch 승인 뒤 커밋 추가됨", "watch CI 결과 아직 없음"]);
+  // What the sync does with the answer, as the ticket assumes: it refuses a merged, closed, conflicting or failed pull request.
+  assert.match(hub("templates/sync.cjs"), /const mergeStopped = i => \{ const p = lastPr\(i\); return !!p && \(p\.state === "MERGED" \|\| p\.state === "CLOSED" \|\| p\.merge === "DIRTY" \|\| p\.ci === "fail"\); \};/);
+});
+
 // The merge button went away for a check that had failed once and then passed on the same commit.
 both("the two pages offer the merge when the newest run of each check passed, and not when it failed", async () => {
   const at = new Date().toISOString(), cases = ["failed, then passed", "cancelled, then passed", "passed, then failed"];
