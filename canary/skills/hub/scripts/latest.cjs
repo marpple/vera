@@ -29,14 +29,24 @@ function ownVersion() {
   try { return fs.readFileSync(VERSION, "utf8"); } catch { return null; }
 }
 
-// The commands that update the install this copy runs from. Codex keeps a plugin under a `.codex` folder and writes
-// .codex-marketplace-install.json beside its .claude-plugin; Claude Code keeps .claude-plugin alone; `npx skills`
-// copies only the skill folder.
+// Whether Codex keeps this copy. Both clients keep one at <home>/plugins/cache/<marketplace>/<plugin>/<version>. The
+// install record is Codex's alone, but it stands at the marketplace's root, so only a plugin that is that root has it.
+// Claude Code keeps its two records beside its cache; a Codex home holds config.toml, under any CODEX_HOME. A layout
+// that is neither is told by a `.codex` folder in the path.
+function fromCodex(has) {
+  if (has(".codex-marketplace-install.json")) return true;
+  const plugins = "../../../..", dirs = PLUGIN_ROOT.split(path.sep);
+  if (has(`${plugins}/installed_plugins.json`) && has(`${plugins}/known_marketplaces.json`)) return false;
+  const cached = dirs.slice(-5, -3).join("/") === "plugins/cache";
+  return (cached && has(`${plugins}/../config.toml`)) || dirs.includes(".codex");
+}
+
+// The commands that update the install this copy runs from. Both clients keep .claude-plugin; `npx skills` copies only
+// the skill folder.
 function commands() {
   const has = f => { try { return fs.existsSync(path.join(PLUGIN_ROOT, f)); } catch { return false; } };
   if (has(".claude-plugin/plugin.json")) {
-    const codex = has(".codex-marketplace-install.json") || PLUGIN_ROOT.split(path.sep).includes(".codex");
-    return codex ? "codex plugin marketplace upgrade mco && codex plugin add vera-canary@mco"
+    return fromCodex(has) ? "codex plugin marketplace upgrade mco && codex plugin add vera-canary@mco"
       : "claude plugin marketplace update mco && claude plugin update vera-canary@mco";
   }
   return "update vera-canary through the mco marketplace";
