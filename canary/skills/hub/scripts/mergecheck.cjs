@@ -21,8 +21,7 @@
 //   references/no-ci.md. Where none runs it passes --no-ci: the note then says that no CI ran, and holds nothing back.
 //   --queue is for a base whose merge queue runs a required check that never reports on the PR (references/no-ci.md, "A
 //   required check that never reports"): BLOCKED holds nothing back then, and the line has no --admin, so GitHub still
-//   holds the PR to every rule. A check that GitHub only expects (EXPECTED) beside ones that reported is a note too, and
-//   no refusal, with --queue, and with --admin below high: at high no bypass is for a check, so it refuses there.
+//   holds the PR to every rule. It is for a merge the developer approved: at high, where none is asked, it changes nothing.
 // Exit 1: one "refused: <reason>" per reason. The item must not be merged as it is. A method the repo does not allow is one.
 //   A check is named with its conclusion, "test (CANCELLED)", or while it runs with its status, "test IN_PROGRESS", as
 //   checkswait.cjs names them: a cancelled one is run again, and any other failure is the worker's.
@@ -65,7 +64,7 @@ while (args.length) {
   else pos.push(a);
 }
 if (pos.length !== 3 || pos.some(a => !a) || (flag["--for-merge"] && !flag.method) || (flag["--queue"] && (flag["--admin"] || !flag["--for-merge"]))) cannot(USAGE);
-const [hub, id, repoPath] = pos, forMerge = Boolean(flag["--for-merge"]), admin = Boolean(flag["--admin"]), queue = Boolean(flag["--queue"]);
+const [hub, id, repoPath] = pos, forMerge = Boolean(flag["--for-merge"]), admin = Boolean(flag["--admin"]);
 
 // The gh account of this hub, as templates/sync.cjs takes it: `ghUser` in state.js names a login other than gh's active one, for a
 // repo that one cannot see. Its token goes into the environment of this script's gh and git calls and nowhere else, and no line
@@ -175,10 +174,7 @@ function checks(rollup) {
 // over for a pull_request run that started later and passed: GitHub's own mergeStateStatus, read below, is the second guard,
 // but --admin passes over BLOCKED.
 const all = flag["--no-ci"] && pr.statusCheckRollup.every(c => c && c.state === "EXPECTED") ? [] : checks(pr.statusCheckRollup);
-// A check GitHub only expects never reports where nothing runs it for the PR: the queue runs it, or the bypass the developer
-// approved passes over it. At high no bypass is for a check (no-ci.md), so there it still refuses.
-const expected = queue || (admin && state.autonomy !== "high") ? all.filter(c => !c.result && c.status === "EXPECTED") : [];
-const running = all.filter(c => !c.result && !expected.includes(c)).map(c => `${c.name} ${c.status}`);
+const running = all.filter(c => !c.result).map(c => `${c.name} ${c.status}`);
 const failed = all.filter(c => c.result && !PASSED.includes(c.result)).map(c => `${c.name} (${c.result})`);
 if (failed.length) no.push(`a check of #${it.pr} failed or was cancelled: ${failed.join(", ")}`);
 if (running.length) no.push(`a check of #${it.pr} still runs: ${running.join(", ")}`);
@@ -224,13 +220,14 @@ if (forMerge) {
   if (!info[allowed]) say(1, "refused", [`${name} does not allow --${flag.method} merges`]);
 }
 
-// 8. What comes first: each note says it, and one that holds the merge back leaves out the merge line.
+// 8. What comes first: each note says it, and one that holds the merge back leaves out the merge line. The queue is the
+// developer's answer to a question, and at high none is asked (no-ci.md, "A required check that never reports").
+const viaQueue = Boolean(flag["--queue"]) && state.autonomy !== "high";
 const notes = [], note = (text, hold) => notes.push({ text, hold });
 if (!all.length) note(flag["--no-ci"] ? `no CI ran on #${it.pr} at ${S}: the merge question says so (no-ci.md, "No CI runs here")`
   : `no check has reported on #${it.pr} at ${S}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`, !flag["--no-ci"]);
-if (expected.length) note(`GitHub expects a check of #${it.pr} that has not reported: ${expected.map(c => c.name).join(", ")}: ${queue ? "the merge queue runs it" : "--admin passes over it"}`, false);
 if (pr.mergeStateStatus === "BEHIND") note(`#${it.pr} is behind ${it.base}: ${forMerge ? `run gh pr update-branch ${it.pr} --repo ${name}, ${flag["--no-ci"] ? 'go on by no-ci.md, "No CI runs here"' : "wait for green CI"}, and run this again for its new head` : "it needs a base update before the merge"}`, true);
-else if (!["CLEAN", "HAS_HOOKS"].includes(pr.mergeStateStatus)) note(`GitHub cannot merge #${it.pr} as it is: mergeStateStatus is ${pr.mergeStateStatus}`, !((admin || queue) && pr.mergeStateStatus === "BLOCKED"));
+else if (!["CLEAN", "HAS_HOOKS"].includes(pr.mergeStateStatus)) note(`GitHub cannot merge #${it.pr} as it is: mergeStateStatus is ${pr.mergeStateStatus}`, !((admin || viaQueue) && pr.mergeStateStatus === "BLOCKED"));
 if (!["APPROVED", ""].includes(pr.reviewDecision)) note(`#${it.pr} has no approving review on GitHub: reviewDecision is ${pr.reviewDecision}`, !admin);
 // Built on its branch, directly or not, as merging.md's stack recipe records them: for each branch in turn, the items of
 // state.js that have a branch of their own and are not merged, and the open pull requests.
