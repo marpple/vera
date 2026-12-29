@@ -19,7 +19,8 @@
    state.js holds for that item's live worker; POST /focus-hub?t=<token>, from the HUB card, does so for hubWorktree. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
-   since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" (optional) }. It comes from the
+   since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" | "limit" (optional),
+   until: <ISO time or null> (with "limit" alone) }. It comes from the
    same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. A hub whose session Orca opened
    again in its pane (after a usage limit, under another account) has another terminal and is still the hub to Orca, by its pane, while
    the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
@@ -33,7 +34,13 @@
    thing became its own (10 since a free place was due) and the silence began. It stays so until such a turn or until nothing is overdue; since is
    when the last such turn ended, if that is later.
    cause, in late and stalled, says why no wake can reach it: "gone", Orca does not list the session, or "silent", it says working
-   and gives no sign. state.js has a hubSession of its own: the hub's session id on the Claude app.
+   and gives no sign. In waiting, "limit" says that a usage limit ended the hub's last turn, whatever is overdue: until is when the
+   limit is lifted, null when its message names no time that can be read. No wake goes out before a minute after that time, or 30
+   minutes after a stop without one and 60 after each further one; a minute after Orca opened the session again in another terminal, or
+   after a later turn that ended on another error, since the limit may be over then. From then on the turn the limit cut off is overdue
+   itself, before all else, and has the wakes and the states of any other thing. A turn that ended well, or another session, ends it.
+   A session that was opened again and took no turn yet does not. A refusal of a busy server is no usage limit (isLimit).
+   state.js has a hubSession of its own: the hub's session id on the Claude app.
    The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
    page, a state.js lookAgain ({ at: <local time>, why }) whose time came, or a place under workerCap that an item in todo could
    take. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place), 5 minutes
@@ -44,7 +51,7 @@
    install holds the terminal that recorded it, and the Run's coordinator is that one or another. No wake names a move whose
    launch is recorded as failed, until another session holds the Run.
    wakes.json holds the end of the hub's last turn that ended
-   well, since when it does not answer, when the developer was last told so, the items a free place waits for, and the
+   well, the usage limit that ended one, since when it does not answer, when the developer was last told so, the items a free place waits for, and the
    wakes sent, so a sync that starts again repeats none.
    In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
    newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
@@ -597,7 +604,7 @@ function undone(S, hub, found) {
 // good turn followed }. Beside them, each a time: `turn` and `failed`, the hub's last turn that ended well and that did not; `gone`,
 // the first cycle that did not list its session; `refused`, the first wake that did not go out since one did; `stalled`, since when
 // it does not answer; `told`, when the developer was last told so; `pane`, the pane key of the agent last seen at the
-// coordinator's handle. And `free`: which items wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
+// coordinator's handle. `limit`: the usage limit that ended the turn `at`, { at, until: when it is lifted, if known, due: when the hub is woken, handle: the terminal it was in }. And `free`: which items wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
 const WAKES = path.join(HUB, "wakes.json");
 let wakes = {};
 try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
@@ -622,6 +629,48 @@ function holds(ps, handle) {
   keep("holder", handle);
 }
 
+// When a usage limit is lifted, from the words of the error, the one place that says so: "resets 9am (Asia/Seoul)", "resets Dec 28 at
+// 3am (Asia/Seoul)", "resets Jan 2, 2027 at 11am (Asia/Seoul)". from: when the turn ended. undefined for what cannot be read, and for a
+// time that is not ahead of the turn or is over a month away: a wrong one would leave the hub asleep. A turn that ended as the limit was
+// lifted names a time that has just passed.
+const RESETS = /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i, MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const ahead = (ms, from) => ms > from - 5 * 60000 && ms - from < 32 * 86400000;
+function resetAt(text, from) {
+  const [, mon, day, year, hour, minute, half, zone] = RESETS.exec(text) || [], month = mon && MONTHS.indexOf(mon.toLowerCase());
+  if (!hour || month === -1 || !Number.isFinite(from)) return;
+  try {
+    const clock = zone && new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    const wall = ms => { // what a clock in that zone shows at ms, as if it were UTC; without a zone, this computer's
+      if (!clock) return ms - new Date(ms).getTimezoneOffset() * 60000;
+      const p = Object.fromEntries(clock.formatToParts(ms).map(x => [x.type, Number(x.value)]));
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    };
+    const real = w => { const guess = w - (wall(w) - w); return guess - (wall(guess) - w); }; // the second step is for a change of the clocks in between
+    const now = new Date(wall(from)), y = Number(year) || now.getUTCFullYear(), h = Number(hour) % 12 + (half.toLowerCase() === "pm" ? 12 : 0);
+    const on = k => real(mon ? Date.UTC(y + k, month, Number(day), h, Number(minute || 0)) : Date.UTC(y, now.getUTCMonth(), now.getUTCDate() + k, h, Number(minute || 0)));
+    return [on(0), ...(year ? [] : [on(1)])].find(ms => ahead(ms, from)); // with no year or no day: the next one
+  } catch {} // a zone this Node does not know
+}
+const LIMIT = "limit ", LIFTED_MS = 60000, UNKNOWN_MS = [30 * 60000, 60 * 60000]; // how long after the limit is lifted the hub is woken; without a time, after the first stop and after each further one
+const CUT = { ko: "사용 한도로 멈춘 턴이 남아 있습니다", en: "A turn that a usage limit cut off" };
+// Orca names the kind of the error (mainAgent.failure): Codex has one for its usage limit. Claude Code's rate_limit is any refusal with
+// a 429, also a short one of a busy server that says nothing of the account, so there the text has to name the limit or its reset.
+// In a row without a kind the text decides alone.
+const HIT = /\byou(?:'|’)ve hit your (?:[\w'’-]+ )*limit\b/i;
+const isLimit = ({ error }, said) => error === "usage_limit_exceeded" || (error ? error === "rate_limit" && (HIT.test(said) || RESETS.test(said)) : said.search(HIT) === 0);
+// What the wakes say of a hub that did not answer before that time is over: a new stall has a clock and a notification of its own.
+function anew(before = Infinity) {
+  for (const name of ["stalled", "refused", "told"]) if (wakes[name] < before) keep(name);
+  for (const w of Object.values(wakes)) if (w && w.open < before) { delete w.open; keepWakes(); }
+}
+// Noted once for each turn: Orca can forget how a turn ended.
+function noteLimit(at, said, resets, handle) {
+  const last = wakes.limit, until = ahead(resets, at) ? resets : resetAt(said, at);
+  if (last && last.at === at) return;
+  anew();
+  keep("limit", { at, until, due: until ? Math.max(until, at) + LIFTED_MS : at + UNKNOWN_MS[last && !last.until && unanswered(last.at) ? 1 : 0], handle });
+}
+
 // The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
 // workspace. null when Orca lists none there (the session is closed) or names no coordinator: some agents have no address either.
 // Beside it, what a wake has to name now: nothing unless the hub's turn is over and the oldest overdue thing, or a new lookAgain, is due one.
@@ -629,19 +678,33 @@ function holds(ps, handle) {
 // inbox too. Without that a sync that starts again does not know what is overdue.
 // With nobody at the handle, the hub is the agent in the pane of the one last seen there: Orca knows a coordinator by its pane too,
 // so run-current answers that one as the hub, and no other session in the workspace is in that pane. `moved` says so.
-function hubState(ps, handle, open, sure, read) {
+function hubState(ps, handle, open, sure, read, lang) {
   const agents = rows(result(ps).worktrees).flatMap(r => rows(r.agents)), at = handle && agents.find(x => x.address === handle), now = tick();
   const a = at || sure && wakes.pane && agents.find(x => x.paneKey === wakes.pane && !x.parentPaneKey);
   moved = !!a && !at;
   if (at && at.paneKey) keep("pane", at.paneKey);
   if (!a && !sure) return [handle ? hubSession : null, []];
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
-  const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state } = a || {}, main = mainAgent || {};
+  const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state, prompt } = a || {}, main = mainAgent || {}, failure = main.failure || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
-  const said = String(lastAssistantMessage || "").trim(), turn = main.stateStartedAt || stateStartedAt, failed = (programStatus || {}).state === "error" || (activity || {}).status === "failed"; // how its last turn ended: Orca drops the first after a while
+  const turn = main.stateStartedAt || stateStartedAt, failed = main.outcome === "failure" || (programStatus || {}).state === "error" || (activity || {}).status === "failed", said = String(failed && failure.message || lastAssistantMessage || "").trim(); // how its last turn ended: Orca drops the first after a while
+  // A session that was opened again and has taken no turn is done too, with neither a prompt nor a message. That ends no limit.
+  const cutOff = () => wakes.limit && unanswered(wakes.limit.at) ? wakes.limit : null, fresh = prompt === "" && !lastAssistantMessage && !main.outcome;
   if (idle && failed) keep("failed", turn);
-  else if (idle && unanswered(turn) && turn !== wakes.failed) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
+  else if (idle && unanswered(turn) && turn !== wakes.failed && !(fresh && cutOff())) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
+  if (idle && failed && isLimit(failure, said)) noteLimit(turn, said, failure.resetsAt, a.address);
   keep("gone", a ? undefined : wakes.gone || now);
+  // The turn a usage limit ended: the hub waits for the limit, and then that turn is the first thing it left undone, until one ends well.
+  // Its clock starts there, so nothing that lay there all the while makes a hub late or stalled at once. The hub is woken sooner once
+  // something says that the limit may be over: a later turn ended on another error, or Orca opened the session again in another
+  // terminal, as it does under another account. A limit that still stands ends that turn too and is noted anew.
+  let limit = cutOff(); // read after what this cycle noted
+  if (idle && limit && fresh && turn > limit.at) anew(turn);
+  if (idle && limit && turn > limit.at && turn + LIFTED_MS < limit.due && (turn === wakes.failed || fresh && a.address !== limit.handle)) keep("limit", limit = { ...limit, due: turn + LIFTED_MS });
+  const cut = limit && limit.at === turn;
+  if (idle && limit && now < limit.due) return [{ state: "waiting", since: iso(limit.at), say: oneLine(said, 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
+  // First for a hub that can go on with it. One that is closed or hung is late for what it left first.
+  if (limit) open = [{ key: LIMIT + limit.at, at: limit.at, due: limit.due, from: limit.due, what: "your turn that a usage limit cut off,", say: CUT[lang] || CUT.ko }, ...open].sort((x, y) => idle ? 0 : x.from - y.from);
   // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, a free place, whose
   // items can wait for a merge, and the move of an update, which the session that holds the Run can only check, are over with the
   // first turn that ended well after a wake for them. Until such a turn the wake comes again, and a hub that does not answer is stalled.
@@ -652,12 +715,12 @@ function hubState(ps, handle, open, sure, read) {
   const cause = !a ? "gone" : works && !ASKS.includes(toolName) && now - updatedAt >= (toolName ? TOOL_MS : LATE_MS) ? "silent" : null;
   if (!oldest && read) for (const name of ["stalled", "refused", "told"]) keep(name); // what comes next has clocks and a notification of its own
   if (oldest && (idle || cause && now - oldest.at >= LATE_MS)) {
-    const due = idle && (overdue.some(t => t.key.startsWith(LOOK) && !wakes[t.key]) || now >= (sent ? sent.at + WAKE_GAPS[Math.min(sent.count, WAKE_GAPS.length) - 1] : oldest.due));
-    const over = (from, ms) => now - Math.max(from, awake) >= ms, since = Math.max(oldest.at, wakes.turn || 0);
+    const begun = oldest.key.startsWith(LIMIT) ? oldest.from : oldest.at, due = idle && (overdue.some(t => t.key.startsWith(LOOK) && !wakes[t.key]) || now >= (sent ? sent.at + WAKE_GAPS[Math.min(sent.count, WAKE_GAPS.length) - 1] : oldest.due));
+    const over = (from, ms) => now - Math.max(from, awake) >= ms, since = Math.max(begun, wakes.turn || 0);
     const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.from, wakes.gone || updatedAt), STALLED_MS)
       : sent && unanswered(sent.open) && over(sent.open, WAKE_GAPS[0]) || unanswered(wakes.refused) && over(wakes.refused, REFUSED_MS));
     if (stalled && cause !== "gone" && !unanswered(wakes.stalled)) keep("stalled", now); // a session that is listed again starts anew
-    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : oldest.at), say: oldest.say + (failed && said ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
+    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : begun), say: oldest.say + (failed && said && !cut ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
   return [a ? { state: works ? "working" : "waiting", since: iso(turn),
     say: (works ? flat(said, 200) : oneLine(said, 200)) || null, wakes: woken } : null, []];
@@ -684,6 +747,7 @@ function wakeOverdue(S) {
   const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
   const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
     rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
+      named.some(t => t.key.startsWith(LIMIT)) && 'Go on with that turn first, as references/handover.md, "After a usage limit", says.',
       rest && `Handle ${move ? "the rest" : "it"} now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`].filter(Boolean).join(" "),
     ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000 }, (...said) => done(retry, ...said)); } catch (e) { done(retry, e); } }; // one that cannot be started is a refused one
   const done = (retry, err, stdout, stderr) => {
@@ -2383,7 +2447,7 @@ async function syncOnce(withGh) {
   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
-  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox);
+  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox, S.lang);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";
