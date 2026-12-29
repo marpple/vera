@@ -1,0 +1,82 @@
+"use strict";
+// Not a test: a template page drawn from data, without a browser. `draw(file, o)` runs the page's own script, the one
+// <script> of `dashboard.html` in either copy, in a stand-in window (node:vm) over the `state.js` and the `live.js` a test
+// gives, and returns what the page drew, what it asked its sync for, and the listeners it set, to press and to poll.
+// So a change that the page's script decides alone is shown by a test on each side of it, in both copies and both
+// locales, also where no real hub reaches the state: a hub that waits for a usage limit, a sync that stopped.
+//
+//   const p = await draw(DASHBOARD, { state: { lang: "ko" }, live: { hubSession: { state: "waiting", cause: "limit" } } });
+//   p.html()                      what the page drew into #app
+//   p.posts                       each request it sent: { url, method, body }
+//   p.press({ "button[data-read]": { dataset: { read: "top" } } })   a click whose target answers `closest` for these selectors
+//   p.listener("click", 'on("summary.qa-q")')                        the one listener whose source holds the text
+//   p.set({ state, live }); await p.tick()                           other files, and the page's next reading
+//   p.run("QA_OPEN")              a name of the page's script, which `const` keeps off the window
+//
+// The stand-in has no layout and no elements: what a step measures or looks up in the document it does not show. A
+// change that needs those is looked at in a browser, as before.
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.join(__dirname, "..");
+// The dashboard of each copy, by its path from the repo's root: Stable's first.
+const DASHBOARD = "skills/hub/templates/dashboard.html", DASHBOARDS = [DASHBOARD, `canary/${DASHBOARD}`];
+const TOKEN = "ab".repeat(16);
+// A hub with one item and nothing to ask, which a test changes key by key.
+const STATE = { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00", hubWorktree: "/w/hub", log: [], needs: [], workers: [], decisions: [],
+  lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Title N1", status: "active", phases: 2, base: "main" }] }] };
+
+// state, live: keys over the defaults, or null for a file that is not there; `more`: other files the page loads, by name
+// and global, such as { "reading.js": ["HUB_READING", value] }. now: the page's clock, which then stands still until
+// tick(); random: its Math.random; calm: whether the reader asked for less motion; stored: what localStorage holds;
+// fetch(url, options): the reply to a request, in place of an empty 202.
+async function draw(file, { state = {}, live = {}, more = {}, now, random = () => 0, visible = "visible", calm = false, stored = {}, fetch, height = 800 } = {}) {
+  const el = () => ({ innerHTML: "", textContent: "", scrollTop: 0, querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {}, remove() {} }), app = el();
+  const at = { now: now === undefined ? null : +new Date(now) }, time = () => at.now === null ? Date.now() : at.now, iso = () => new Date(time()).toISOString();
+  const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(time()); } static now() { return time(); } };
+  const given = { state, live }, posts = [], loads = [], listeners = [], timers = [], intervals = [];
+  const files = { ...Object.fromEntries(Object.entries(more).map(([name, [global, value]]) => [name, [global, () => value]])),
+    "state.js": ["HUB_STATE", () => given.state && { ...STATE, ...given.state }],
+    "live.js": ["HUB_LIVE", () => given.live && { at: iso(), stateAt: iso(), prs: {}, workers: {}, discovered: {}, answers: [], focus: { port: 4321, token: TOKEN }, walk: { port: 4321, token: TOKEN }, ...given.live }] };
+  const body = text => { try { return JSON.parse(text); } catch { return text; } };
+  const ctx = { console, performance, AbortSignal, URL, URLSearchParams, queueMicrotask, Date: Clock, navigator: { platform: "" }, location: { search: "", hash: "" }, innerHeight: height,
+    setTimeout: (fn, ms = 0) => timers.push({ fn, ms }), clearTimeout() {}, setInterval: (fn, ms) => intervals.push({ fn, ms }), clearInterval() {}, addEventListener() {},
+    matchMedia: () => ({ matches: calm }), localStorage: { getItem: k => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
+    fetch: (url, o = {}) => { posts.push({ url, method: o.method, body: body(o.body) }); return Promise.resolve(fetch ? fetch(url, o) : { ok: true, status: 202, json: async () => ({}) }); } };
+  ctx.document = { title: "", activeElement: null, visibilityState: visible, documentElement: { style: {}, lang: "en" }, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ remove() {} }),
+    getElementById: k => k === "app" ? app : null, addEventListener: (type, fn, capture) => listeners.push({ type, fn, capture: capture === true }),
+    head: { appendChild: e => queueMicrotask(() => { const name = e.src.split("?")[0], [global, get] = files[name] || [], value = get && get(); loads.push(name); if (!value) return e.onerror(); ctx[global] = structuredClone(value); e.onload(); }) } };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext("Math", ctx).random = random;
+  const script = fs.readFileSync(path.join(ROOT, file), "utf8").match(/<script>([\s\S]*?)<\/script>/);
+  if (!script) throw Error(`tests/page.cjs: ${file} holds no script`);
+  vm.runInContext(script[1], ctx, { filename: file });
+  const settle = async () => { for (let k = 0; k < 40; k++) await new Promise(r => setImmediate(r)); };
+  await settle();
+  // A click as the browser hands it on: the listeners of the capture phase first, and none after one that stops it.
+  const press = near => {
+    const seen = [], target = typeof near.closest === "function" ? near : { closest: sel => near[sel] || null };
+    let stopped = false;
+    for (const { fn } of [...listeners.filter(l => l.type === "click" && l.capture), ...listeners.filter(l => l.type === "click" && !l.capture)]) {
+      if (stopped) break;
+      fn({ target, preventDefault: () => seen.push("prevented"), stopPropagation() {}, stopImmediatePropagation: () => { stopped = true; seen.push("stopped"); } });
+    }
+    return seen;
+  };
+  const listener = (type, has) => {
+    const found = listeners.filter(l => l.type === type && String(l.fn).includes(has));
+    if (found.length !== 1) throw Error(`tests/page.cjs: ${found.length} ${type} listeners of ${file} hold ${has}`);
+    return found[0].fn;
+  };
+  return { html: () => app.innerHTML, app, ctx, posts, loads, stored, listeners, press, listener, settle,
+    run: code => vm.runInContext(code, ctx),
+    set: o => { Object.assign(given, o); },
+    // What the page put off by no time at all, such as a step after its draw.
+    later: () => { const due = timers.filter(t => !t.ms); timers.splice(0, timers.length, ...timers.filter(t => t.ms)); for (const t of due) t.fn(); },
+    // The page's next reading: its clock moves on by `ms`, and every interval of that length runs once.
+    tick: async (ms = 5000) => { if (at.now !== null) at.now += ms; for (const i of intervals.filter(i => i.ms === ms)) await i.fn(); await settle(); } };
+}
+
+module.exports = { draw, DASHBOARD, DASHBOARDS, STATE, TOKEN };

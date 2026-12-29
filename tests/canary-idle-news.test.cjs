@@ -15,6 +15,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 const { sleep, until, atEnd, unchannel, asPreview } = require("./helpers.cjs");
+const page = require("./page.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const file = (hub, name) => fs.readFileSync(path.join(hub, "templates", name), "utf8");
@@ -101,14 +102,16 @@ test("the empty ticket is one card in every state, and says that the hub works o
   }
 });
 
+// What the page's script decides alone, drawn by `page.cjs` from the data of a state no real hub is brought into, in both copies.
 test("while the hub waits for a usage limit, the empty ticket says so and never that the hub carries on, with the reset known or not", async () => {
   const LIMIT = { en: "The hub waits for a usage limit and goes on by itself once it is lifted. A decision or an approval it needs from you shows here.",
     ko: "허브가 사용 한도에 걸려 기다립니다. 한도가 풀리면 스스로 이어 갑니다. 결정이나 승인이 필요해지면 여기에 나타납니다." };
-  const card = p => (/<div class="rn-b"><b>([^<]*)<\/b>(?:<p>([^<]*)<\/p>)?<\/div>/.exec(p.box()) || []).slice(1);
+  const card = p => (/<div class="rn-b"><b>([^<]*)<\/b>(?:<p>([^<]*)<\/p>)?<\/div>/.exec((/<section class="sec" id="requests"[\s\S]*?<\/section>/.exec(p.html()) || [""])[0]) || []).slice(1);
   const waits = o => ({ hubSession: { state: "waiting", since: "2026-12-24T09:50:00Z", say: "You've hit your limit", wakes: { count: 0, at: null }, ...o } });
   const idle = { lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Item N1", status: "todo", phases: 0, base: "main" }] }] };
-  for (const hub of [STABLE, CANARY]) for (const lang of ["en", "ko"]) {
-    const at = async (live, o = {}) => card(await open({ state: state({ lang, ...o }), live }, { hub, random: () => 0.99 }));
+  for (const file of page.DASHBOARDS) for (const lang of ["en", "ko"]) {
+    const hub = file === page.DASHBOARD ? STABLE : CANARY;
+    const at = async (live, o = {}) => card(await page.draw(file, { state: state({ lang, ...o }), live: { reading: true, ...live }, now: "2026-12-24T10:00:00Z", random: () => 0.99 }));
     for (const until of ["2026-12-24T12:00:00.000Z", null]) for (const o of [{}, idle])
       // 0.99 draws "You can leave this running" where the hub works on: a hub that waits gets one of the other titles.
       assert.deepStrictEqual(await at(waits({ cause: "limit", until }), o), [PLAIN[lang], LIMIT[lang]], `${hub === STABLE ? "Stable" : "Canary"}, ${lang}: until ${until}, ${o === idle ? "nothing started" : "an item under way"}`);

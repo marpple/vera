@@ -10,6 +10,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");
 const { spawn } = require("node:child_process"), { until, atEnd } = require("./helpers.cjs");
+const page = require("./page.cjs");
 
 const HUB = path.join(__dirname, "..", "canary", "skills", "hub"), PAGE = path.join(HUB, "templates", "dashboard.html");
 // Stable's page, for the cases that spell out the count and the foot: hub-plan draws both, and tests/canary-hub-plan.test.cjs holds its own cases on the preview's page.
@@ -95,6 +96,7 @@ test("the card says in words and in colour whether the hub works, waits, is late
   assert.equal(bodyOf(await draw({}, session("waiting", { since: null })))[1], body("[wait]Waiting", say), "no time to count from");
 });
 
+// What the page's script decides alone, drawn by `page.cjs` from the data of a state no real hub is brought into, in both copies.
 test("a hub that a usage limit stopped says until when it waits and what helps sooner, and is no to-do", async () => {
   const two = n => String(n).padStart(2, "0"), hm = d => `${two(d.getHours())}:${two(d.getMinutes())}`, far = new Date(Date.parse(ago(0)) + 4 * 86400000), near = new Date(Date.parse(ago(0)) + 60000);
   const today = near.toDateString() === new Date(Date.parse(ago(0))).toDateString();
@@ -104,13 +106,17 @@ test("a hub that a usage limit stopped says until when it waits and what helps s
     ...(today ? [["ko", near, `사용 한도에 걸려 기다립니다. ${hm(near)}에 풀리면 스스로 이어 갑니다. 더 일찍 이어 가려면 계정이나 모델을 바꾸고 세션에 "계속"이라고 입력해 주세요.`]] : []),
     ["ko", null, '사용 한도에 걸려 기다립니다. 풀리는 시각은 알 수 없어, 때때로 다시 시도합니다. 더 일찍 이어 가려면 계정이나 모델을 바꾸고 세션에 "계속"이라고 입력해 주세요.'],
     ["en", null, 'It hit a usage limit and waits. When the limit is lifted is not known, so the hub tries again from time to time. To go on sooner, change the account or the model and type "continue" in its session.'],
-  ]) {
-    const html = await draw({ lang }, session("waiting", { cause: "limit", until: until && until.toISOString(), say: "You've hit your Fable limit" }));
+  ]) for (const file of page.DASHBOARDS) {
+    const drawn = live => page.draw(file, { state: { ...STATE, lang }, live: { ...LIVE, ...live }, now: NOW }).then(p => p.html());
+    const html = await drawn(session("waiting", { cause: "limit", until: until && until.toISOString(), say: "You've hit your Fable limit" }));
     // The text is the page's own and ends with what helps, so it stands whole, where what the hub said last takes two lines at most.
     const whole = body(lang === "ko" ? "[wait]사용 한도가 풀리기를 기다리는 중" : "[wait]Waiting for a usage limit", text, lang === "ko" ? "<b>12</b>분째" : "for <b>12</b> min").replace('class="hb-say"', 'class="hb-say whole"');
-    assert.deepEqual(bodyOf(html), ["s-waiting", whole]);
-    assert.equal(headOf(html), lang === "ko" ? "HUB 한도 대기 12분째" : "HUB waiting for a limit for 12 min");
+    assert.deepEqual(bodyOf(html), ["s-waiting", whole], file);
+    assert.equal(headOf(html), lang === "ko" ? "HUB 한도 대기 12분째" : "HUB waiting for a limit for 12 min", file);
     assert.ok(!html.includes('<ol class="todo">'), "nothing asks the developer");
+    // The other side: a hub that waits for its workers says what it said last, in two lines at most.
+    const plain = bodyOf(await drawn(session("waiting", { say: "You've hit your Fable limit" })))[1];
+    assert.ok(plain.includes('<div class="hb-say">You\'ve hit your Fable limit</div>') && !plain.includes("hb-say whole"), `${file}: ${plain}`);
   }
 });
 

@@ -3,8 +3,8 @@
 // copy that holds the feature, the preview's alone while it is an experiment and Stable's too once it is promoted
 // (`channel.cjs`, `copies`), at the same time, so that the second copy adds little to the time a file takes. fn gets the test and
 // what belongs to that copy: `hub(t, o)`, a hub folder with the copy's sync running for real, a repository folder beside it and a
-// stand-in `claude` on the PATH that writes down how it was started; `open(live, state)`, which runs the copy's page in a stand-in
-// window and keeps what it posts to the sync; and `page`, the page's text. No hub is started any other way: a test of a promoted
+// stand-in `claude` on the PATH that writes down how it was started; `open(live, state)`, which draws the copy's page with `page.cjs`
+// and keeps what it posts to the sync; and `page`, the page's text. No hub is started any other way: a test of a promoted
 // feature cannot start one copy alone.
 const test = require("node:test");
 const fs = require("node:fs");
@@ -15,6 +15,7 @@ const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { until, atEnd, shownNow } = require("./helpers.cjs");
 const channel = require("./channel.cjs");
+const { draw } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, ".."), read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
 const PAGE = read("canary/skills/hub/templates/dashboard.html");
@@ -78,28 +79,17 @@ async function hub(sync, t, { state = {}, claude = true, env = {} } = {}) {
   return { top, dir, repo, live, talk, one, calls, feedback, answer, write, first, mode: m => fs.writeFileSync(log + ".mode", m) };
 }
 
-// The page's own script over one state.js and one live.js, in a stand-in window: enough to see what it asks the sync.
-async function open(live = {}, html = PAGE, state = {}) {
-  const el = () => ({ innerHTML: "", scrollTop: 0, querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {}, remove() {} }), app = el(), now = new Date().toISOString(), TOKEN = "ab".repeat(16);
-  const files = { "state.js": ["HUB_STATE", { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-28 10:00", hubWorktree: "/w/hub", log: [], needs: [], workers: [], decisions: [decision("K1"), decision("PLAN", { options: ["Approve", "Ask for changes"] })],
-    lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Title N1", status: "todo", phases: 0, base: "main" }] }], ...state }],
-    "live.js": ["HUB_LIVE", { at: now, stateAt: now, prs: {}, workers: {}, discovered: {}, focus: { port: 4321, token: TOKEN }, walk: { port: 4321, token: TOKEN }, answers: [], ...live }] };
-  const posts = [];
-  const ctx = { console, performance, setTimeout: () => 0, clearTimeout() {}, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search: "", hash: "" }, addEventListener() {}, setInterval() {}, matchMedia: () => ({ matches: false }), innerHeight: 800,
-    fetch: async (url, o) => { if (!/\/talk$/.test(url)) return { ok: true, status: 204 }; posts.push(JSON.parse(o.body)); return { ok: true, status: 200, json: async () => ({ talks: { K1: { turns: 2, gist: "Ten holds." } } }) }; } };
-  ctx.document = { title: "", activeElement: null, documentElement: { style: {}, lang: "en" }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => k === "app" ? app : null, addEventListener() {},
-    head: { appendChild: e => queueMicrotask(() => { const [name, value] = files[e.src.split("?")[0]] || []; if (!name) return e.onerror(); ctx[name] = structuredClone(value); e.onload(); }) } };
-  ctx.window = ctx;
-  vm.createContext(ctx);
-  vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
-  for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
-  return { app, posts, ctx };
+// One copy's page over one state.js and one live.js, in a stand-in window (`page.cjs`): enough to see what it asks the sync for its talks.
+async function open(file, live = {}, state = {}) {
+  const p = await draw(file, { state: { decisions: [decision("K1"), decision("PLAN", { options: ["Approve", "Ask for changes"] })], lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Title N1", status: "todo", phases: 0, base: "main" }] }], ...state }, live,
+    fetch: url => /\/talk$/.test(url) ? { ok: true, status: 200, json: async () => ({ talks: { K1: { turns: 2, gist: "Ten holds." } } }) } : { ok: true, status: 204 } });
+  return { app: p.app, posts: p.posts.filter(q => /\/talk$/.test(q.url)).map(q => q.body), ctx: p.ctx };
 }
 
 // What one copy gives a behaviour test: its sync started in a hub folder, its page opened in a stand-in window, and the page's text.
 function copyOf({ name, root }) {
-  const sync = path.join(ROOT, root, "skills/hub/templates/sync.cjs"), page = read(root, "skills/hub/templates/dashboard.html");
-  return { name, root, sync, page, hub: (t, o) => hub(sync, t, o), open: (live, state) => open(live, page, state) };
+  const sync = path.join(ROOT, root, "skills/hub/templates/sync.cjs"), file = root + "skills/hub/templates/dashboard.html";
+  return { name, root, sync, page: read(file), hub: (t, o) => hub(sync, t, o), open: (live, state) => open(file, live, state) };
 }
 
 // One test of what the feature does, run on every copy that holds it. Each copy is a subtest with its name, and they run at the same

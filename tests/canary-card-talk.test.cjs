@@ -11,6 +11,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { until, asPreview } = require("./helpers.cjs");
 const { read, PAGE, decision, behaviour } = require("./talk.cjs");
+const { draw, DASHBOARDS } = require("./page.cjs");
 
 behaviour("card-talk", "live.js offers a talk only where one can be held: Claude Code on the PATH, a worktree to read, and not on the Claude app", async (t, { hub }) => {
   assert.equal((await hub(t)).live().talk, true);
@@ -182,9 +183,11 @@ test("the talk is drawn without a redraw of the list: its button and its element
 });
 
 // The page's own click handler over a stand-in ticket, whose elements answer `closest` as a browser does for the selectors the
-// handler asks for. The ticket carries data-qa, which finds it, and the talk's box is inside it: so only a press on one of the
-// talk's two buttons may open or close it. A real pointer in Chrome showed the same on each element here.
-test("a press on the ticket's question, an option, a field or the open talk leaves the talk as it is: only the stub's button and the one line toggle it", () => {
+// handler asks for. The page is drawn from a hub's data with a talk on offer (`page.cjs`), in both copies, and the listener is the
+// one that page set; only `qaToggle` is stood in for, since it slides an element the stand-in window has not. The ticket carries
+// data-qa, which finds it, and the talk's box is inside it: so only a press on one of the talk's two buttons may open or close it.
+// A real pointer in Chrome showed the same on each element here.
+test("a press on the ticket's question, an option, a field or the open talk leaves the talk as it is: only the stub's button and the one line toggle it", async () => {
   const node = (tag, o = {}, kids = []) => { const n = { tag, cls: o.cls || [], attrs: o.attrs || {}, dataset: o.data || {}, parentNode: null, kids }; for (const k of kids) k.parentNode = n;
     n.is = sel => { const [, t, rest] = /^([a-z]*)(.*)$/.exec(sel), parts = rest.match(/\.[\w-]+|\[[\w-]+\]/g) || [];
       assert.equal(parts.join(""), rest, sel); // a selector this stand-in cannot read fails here, and is not taken for no match
@@ -192,9 +195,11 @@ test("a press on the ticket's question, an option, a field or the open talk leav
     n.closest = sel => { for (let x = n; x; x = x.parentNode) if (x.is(sel)) return x; return null; };
     return n; };
   const qa = { attrs: { "data-qa": "K1" }, data: { qa: "K1" } };
-  for (const [channel, page] of [["Canary", PAGE], ["Stable", read("skills/hub/templates/dashboard.html")]]) {
-    const src = page.match(/\ndocument\.addEventListener\("click", (e => \{\n  const on = sel => [^\n]*\n  if \(\(b = on\("summary\.qa-q"\)\)\)[\s\S]*?\n\})\);\n/);
-    assert.ok(src, channel);
+  for (const file of DASHBOARDS) {
+    const p = await draw(file, { state: { decisions: [decision("K1")] }, live: { talk: true }, fetch: () => ({ ok: true, status: 200, json: async () => ({ talks: {} }) }) });
+    assert.match(p.html(), /<ol class="todo">/, file);
+    const press = p.listener("click", 'on("summary.qa-q")'), shown = p.run("QA_OPEN"), toggles = [];
+    p.ctx.qaToggle = (id, on) => { toggles.push([id, on]); on ? shown.add(id) : shown.delete(id); };
     const el = {
       chip: node("button", { cls: ["qa-chip"], ...qa }), question: node("span", { cls: ["ask-q"] }), option: node("button", { cls: ["opt"], attrs: { "data-ans": "0", "data-opt": "1" } }), field: node("textarea"),
       waits: node("span", { cls: ["tail"] }), talkField: node("textarea"), sugg: node("div", { cls: ["qa-sugg"] }), answer: node("div", { cls: ["qa-txt"] }), gist: node("span"),
@@ -203,15 +208,13 @@ test("a press on the ticket's question, an option, a field or the open talk leav
     const box = node("div", { cls: ["qa"], attrs: { "data-qa-box": "K1" } }, [node("div", { cls: ["qa-thread"] }, [node("details", { cls: ["qa-t"] }, [node("div", { cls: ["qa-a"] }, [el.answer])])]), node("form", { cls: ["qa-form"], attrs: { "data-qa-form": "K1" } }, [el.sugg, el.talkField])]);
     el.ticket = node("li", { cls: ["tn-ask"], ...qa }, [node("span", { cls: ["stub"] }, [node("span", { cls: ["links"] }, [el.chip])]),
       node("div", { cls: ["request-body"] }, [node("div", { cls: ["q"] }, [el.question]), node("div", { cls: ["opts"] }, [el.option]), node("form", { cls: ["say"] }, [el.field]), node("div", { cls: ["how"] }, [el.waits])]), node("div", { cls: ["qa-w"] }, [box, peek])]);
-    const toggles = [], ctx = { QA_OPEN: new Set(), qaToggle: (id, on) => { toggles.push([id, on]); on ? ctx.QA_OPEN.add(id) : ctx.QA_OPEN.delete(id); } };
-    const press = vm.runInNewContext(`(${src[1]})`, ctx);
     for (const open of [false, true]) {
-      ctx.QA_OPEN = new Set(open ? ["K1"] : []);
-      for (const k of ["question", "option", "field", "waits", "ticket", "talkField", "sugg", "answer"]) { press({ target: el[k] }); assert.deepEqual(toggles, [], `${channel}: ${k}, the talk ${open ? "open" : "closed"}`); }
+      shown.clear(); if (open) shown.add("K1");
+      for (const k of ["question", "option", "field", "waits", "ticket", "talkField", "sugg", "answer"]) { press({ target: el[k] }); assert.deepEqual(toggles, [], `${file}: ${k}, the talk ${open ? "open" : "closed"}`); }
     }
-    ctx.QA_OPEN = new Set();
+    shown.clear();
     press({ target: el.chip }); press({ target: el.chip }); press({ target: el.gist }); // the one line is pressed on the words inside it
-    assert.deepEqual(toggles, [["K1", true], ["K1", false], ["K1", true]], channel);
+    assert.deepEqual(toggles, [["K1", true], ["K1", false], ["K1", true]], file);
   }
 });
 
