@@ -332,6 +332,18 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 - **You updated Vera while a hub is open.** Run `/reload-plugins` (in Codex, open a new session) and invoke the hub again (`/vera:hub`, or `$vera:hub` in Codex): it resumes on the new version.
 - **You want to stop a hub before its last merge.** Tell it to close. It parks each open item (or drops it, if you say so), cleans up its workers, and saves its final report as `report.md` in the hub folder.
 
+### Check your installs and hub folders
+
+`/vera:hub doctor` (`$vera:hub doctor` in Codex) checks the Vera of your machine and starts no hub. It looks at each install (every Claude Code scope, each Codex home) and at the hub folders of the hub roots it can find, and it changes nothing on its own: it shows what it found, asks what to do with each hub, and reads a folder before it offers to delete it.
+
+| It reports | Such as |
+|---|---|
+| A problem | An install behind the latest version or from another marketplace, a `state.js` that cannot be read |
+| Your call | A hub left open for a week, a hub whose items are all merged and that was never closed, a hub prepared and never started, a folder in a hub root that is no hub |
+| A note | A hub folder over 200 MB, copies the next resume refreshes |
+
+A hub folder is the only copy of a hub's record (its specs, reviews, decisions and log), and it is in no repository, so the doctor deletes one only after you said yes to that folder. It never touches a hub whose live sync runs. To run the check alone, with no questions: `node <the skill's folder>/scripts/doctor.cjs <hub root>...`, which prints one line per finding and exits 1 when there is a problem.
+
 ### Update
 
 When a hub starts or resumes, it checks whether a newer Vera is out. It reads the version on `main` of this repo, once, and gives up after 2 seconds, saying nothing when it is offline. When there is one, it shows you an `update:` line with the commands for your install and asks whether to update now. It runs them only if you say yes. Set `VERA_UPDATE_CHECK=0` to turn the check off.
