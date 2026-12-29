@@ -116,6 +116,50 @@ test("the sync exits and removes sync.pid once state.js has closed: true", { tim
   assert.strictEqual(h.pid(), 0);
 });
 
+// A sync that crashed leaves its sync.port. The hub reads that file right after it starts the sync again, and opened an address nobody serves.
+for (const channel of [".", "canary"]) test(`${channel}: a starting sync removes the sync.port an earlier one left, and the file comes back with the port that is served`, { timeout: 120000 }, async t => {
+  const h = hub(t), file = path.join(h.dir, "sync.port"), port = () => { try { return fs.readFileSync(file, "utf8"); } catch { return null; } };
+  fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), path.join(h.dir, "sync.cjs"));
+  fs.writeFileSync(path.join(h.dir, "dashboard.html"), "<p>dashboard</p>");
+  fs.writeFileSync(file, "1"); // no server listens there
+  fs.writeFileSync(path.join(h.dir, "state.js"), "window.HUB_STATE = {"); // no cycle can read it, so the sync does not serve yet
+  const k = h.start();
+  await until("the new sync to take sync.pid", () => h.pid() === k.pid);
+  assert.strictEqual(port(), null, "the stale port is still there once sync.pid names the new sync");
+  fs.writeFileSync(path.join(h.dir, "state.js"), STATE(false));
+  const served = await until("the port of the new sync", () => { const p = port(); assert.notStrictEqual(p, "1", "the stale port came back"); return Number(p); });
+  assert.deepStrictEqual(await get(served, "/dashboard.html"), { status: 200, body: "<p>dashboard</p>" });
+});
+
+// A page reads state.js every 5 s, and a hidden one once a minute. A server that ended with the first cycle that saw the close was
+// often gone before an open page had read it, and the page then said that the sync stopped and that the hub starts it again.
+for (const channel of [".", "canary"]) test(`${channel}: on the Claude app a closed hub's sync serves its pages for five more cycles, so that an open page reads the close, and then exits`, { timeout: 120000 }, async t => {
+  const h = hub(t);
+  fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), path.join(h.dir, "sync.cjs"));
+  const k = h.start("400"), port = await until("sync.port", () => { try { return Number(fs.readFileSync(path.join(h.dir, "sync.port"), "utf8")); } catch { return 0; } });
+  const closedAt = Date.now();
+  fs.writeFileSync(path.join(h.dir, "state.js"), STATE(true));
+  await sleep(1200); // three cycles
+  assert.strictEqual(k.code, undefined, "the sync ended with the first cycle that saw the close");
+  assert.match((await get(port, "/state.js")).body, /closed: true/);
+  assert.strictEqual(await k.done, 0);
+  assert.ok(Date.now() - closedAt >= 1900, "five cycles of 400 ms, less what a timer may round off");
+  assert.deepStrictEqual([h.pid(), fs.existsSync(path.join(h.dir, "sync.port"))], [0, false]);
+  // Started on a hub that is closed already, it serves nothing and leaves at once. An Orca hub's pages are files and need no server.
+  const late = h.start("60000");
+  assert.strictEqual(await late.done, 0);
+  assert.doesNotMatch(late.out, /serving/);
+  fs.writeFileSync(path.join(h.dir, "state.js"), "window.HUB_STATE = { v: 2, lanes: [] };\n");
+  fs.mkdirSync(path.join(h.dir, "bin"));
+  fs.writeFileSync(path.join(h.dir, "bin", "orca"), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
+  const orca = h.start("1500", { PATH: path.join(h.dir, "bin") + path.delimiter + process.env.PATH });
+  await until("the Orca hub's sync to serve", () => orca.out.includes("serving"));
+  const at = Date.now();
+  fs.writeFileSync(path.join(h.dir, "state.js"), "window.HUB_STATE = { v: 2, lanes: [], closed: true };\n");
+  assert.strictEqual(await orca.done, 0);
+  assert.ok(Date.now() - at < 7000, "an Orca hub's sync leaves with the first cycle that sees the close");
+});
+
 test("the page server gives only this machine the hub folder's own pages", { timeout: 120000 }, async t => {
   const h = hub(t);
   const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-outside-")));

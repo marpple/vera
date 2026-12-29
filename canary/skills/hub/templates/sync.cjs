@@ -54,7 +54,8 @@
    The one exception, on macOS, is a hub that turns "stalled", whose app then has nothing to show: tellDeveloper sends one, and
    one more only for a new stall, after a turn that ended well or once nothing was overdue.
 
-   node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true,
+   node <hub>/sync.cjs          loop (one instance per hub folder, guarded by sync.pid); it exits by itself once state.js has closed: true
+                                (on the Claude app five cycles later, so that an open page it serves still reads the close),
                                 state.js has been missing for 4 cycles, or sync.pid names another process. Only without an
                                 option: one that this copy does not have exits 2 and starts nothing
    node <hub>/sync.cjs --start  the loop as a process of its own, its output added to sync.log: returns once it runs (or one
@@ -102,7 +103,7 @@ const { spawn, execFile, execFileSync } = require("child_process");
 const HUB = __dirname;
 const STATE = path.join(HUB, "state.js"), ARCHIVE = path.join(HUB, "archive.js"), LIVE = path.join(HUB, "live.js"), PID = path.join(HUB, "sync.pid"), PORT = path.join(HUB, "sync.port"), WAIT_PID = path.join(HUB, "wait.pid");
 const PROJECTS = process.env.VERA_TRANSCRIPTS || path.join(os.homedir(), ".claude", "projects"); // claude-app transcripts
-const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, GH_EVERY = 4, INBOX_LIMIT = 60, MISSING_CYCLES = 4;
+const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, GH_EVERY = 4, INBOX_LIMIT = 60, MISSING_CYCLES = 4, CLOSED_CYCLES = 5;
 const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }; // status --phase → state.js phases
 const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escalation"]);
 // The notices that wake the hub for the developer's click or decision, and its own reviewer's, are questions too, since Orca
@@ -2602,9 +2603,10 @@ if (require.main !== module) {
     console.log(`sync already running (pid ${other})`);
     process.exit(0);
   }
+  fs.rmSync(PORT, { force: true }); // a sync that crashed left its port: gone before sync.pid names this one, so nobody opens an address that nobody serves
   fs.writeFileSync(PID, String(process.pid));
   const stop = () => { try { if (ownsPid()) { fs.unlinkSync(PID); fs.rmSync(PORT, { force: true }); } } catch {} process.exit(0); };
-  let missing = 0;
+  let missing = 0, closedFor = 0;
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
   // One cycle at a time: the next starts CYCLE_MS after this one started, or right away when it ran longer.
@@ -2620,9 +2622,11 @@ if (require.main !== module) {
     let S = null;
     try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { console.error(new Date().toISOString(), e); }
     if (S) copyDocs(S); // before a closed hub's sync leaves: its documents stay readable
-    if (S && S.closed) { unregister(S); stop(); } // the hub set closed: true after the final sweep
-    if (S) register(S);
-    if (S) { wakeOverdue(S); tellDeveloper(S); }
+    if (S && S.closed) { // the hub set closed: true after the final sweep
+      unregister(S);
+      // An open page of the Claude app hears of the close only from this server, and a hidden one asks it once a minute.
+      if (!serving || S.runtime !== "claude-app" || ++closedFor > CLOSED_CYCLES) stop();
+    } else if (S) { register(S); wakeOverdue(S); tellDeveloper(S); }
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     if (serving) wakeHub(); // again for each click whose notice failed
     if (S) lookForUpdate();

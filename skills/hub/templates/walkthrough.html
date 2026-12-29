@@ -296,6 +296,7 @@ const L10N = {
     badAddress: "주소가 올바르지 않습니다. walkthrough.html?w=&lt;작업 id&gt;-w&lt;회차&gt;로 여세요.",
     noWalk: id => `walkthroughs/${id}.js를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
     broken: "데이터 파일을 읽지 못했습니다(문법 오류). 마지막으로 읽은 내용을 보여 줍니다.",
+    hubClosed: "이 허브는 닫혔습니다. 화면은 더 이상 갱신되지 않으며, 아래는 마지막으로 읽은 값입니다.",
     passed: "통과",
     fixing: "수정 중",
     waiting: "대기",
@@ -472,6 +473,7 @@ const L10N = {
     badAddress: "This address is not valid. Open it as walkthrough.html?w=&lt;item id&gt;-w&lt;round&gt;.",
     noWalk: id => `Could not read walkthroughs/${id}.js. Check that the file exists and has no syntax error.`,
     broken: "Could not read the data file (syntax error). Showing the last good read.",
+    hubClosed: "This hub is closed. The page no longer updates, and what it shows is from the last reading.",
     passed: "Passed",
     fixing: "Fixing",
     waiting: "Waiting",
@@ -602,7 +604,7 @@ const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const arr = x => Array.isArray(x) ? x : [];
 const id = new URLSearchParams(location.search).get("w") || "";
-let D = null, S = null, DIFF = null, broken = false, lastKey = "", raw = null, A = null;
+let D = null, S = null, DIFF = null, broken = false, hubGone = false, lastKey = "", raw = null, A = null;
 
 // archive.js (scripts/archive.cjs) holds the fields a merged item's stub in state.js no longer carries: the page reads the
 // item as its archived fields with the stub's over them. Without archive.js, state.js as it is.
@@ -1325,7 +1327,7 @@ function render() {
   const rounds = `<span class="rounds">${T.roundL}<b>${latest > 1 ? Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<u>${k + 1}</u>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("") : esc(D.round)}</b></span>`;
   const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length))}px` : "", kind = Object.hasOwn(T.kinds, String(D.kind)) ? T.kinds[D.kind] : "";
   if (dock && app.contains(dock)) app.after(dock);
-  draw(app, `${broken ? `<div class="warn">${T.broken}</div>` : ""}
+  draw(app, `${hubGone || broken ? `<div class="warn">${hubGone ? T.hubClosed : T.broken}</div>` : ""}
 <header class="ticket"><div class="figs${kind ? " kinded" : ""}"><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b style="${size}">${esc(D.item)}</b>${rounds}${kind ? `<span>${T.kindL}<b>${kind}</b></span>` : ""}<span>${T.figs[0]}<b>${files.length}</b></span><span>${T.figs[1]}<b>+${sum("added")}${sum("removed") ? ` −${sum("removed")}` : ""}</b></span><span>${T.figs[3]}<b>${last ? (last.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</b></span></div>
 <div class="about"><h1>${say(D.title)}</h1>
 <dl class="whys"><dt>${T.why}</dt><dd>${say(p.why)}</dd><dt>${T.then}</dt><dd>${say(p.after)}</dd></dl>
@@ -1435,9 +1437,11 @@ async function tick() {
   // After state.js, as dashboard.html reads it. A missing archive.js is a hub that moved nothing; one that does not run
   // keeps the last good read.
   const a = await load("archive.js", "HUB_ARCHIVE");
-  if (a === undefined) A = null; else if (a) A = a;
+  // On the Claude app the hub's sync serves this page and ends with the hub: a closed hub whose server no longer answers.
+  hubGone = a === undefined && !!raw?.closed && raw.runtime === "claude-app" && location.protocol !== "file:" && !(await fetch("state.js", { method: "HEAD", cache: "no-store" }).then(() => true, () => false));
+  if (a) A = a; else if (a === undefined && !hubGone) A = null;
   S = withArchive(raw, A);
-  const key = JSON.stringify([D, broken, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved])]);
+  const key = JSON.stringify([D, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved])]);
   if (dock && ID_RE.test(id)) {
     const live = await load("live.js", "HUB_LIVE");
     bridge = live?.walk;

@@ -829,6 +829,21 @@ for (const [channel, page] of BOTH) {
     }
   });
 
+  test(`${channel}: a Claude app page that read closed: true and then loses its server says that the hub closed, and keeps what it shows`, async () => {
+    for (const [lang, closes, wrong] of [["en", /^This hub is closed/, /sync has stopped|start the sync|editing the file/], ["ko", /^이 허브는 닫혔습니다/, /동기화가 멈춰|동기화를 다시|고치는 중/]]) {
+      const all = { state: { ...HELD(lang), runtime: "claude-app", closed: true }, live: HELD_LIVE, archive: HELD_ARCHIVE }, draw = (...reads) => render(page, { reads });
+      const served = await draw(all);
+      assert.deepStrictEqual(bars(served.html), [], lang + ": while the closed hub's sync still serves the page");
+      const { html } = await draw(all, {}), [bar, ...more] = bars(html);
+      assert.ok(closes.test(bar) && !wrong.test(bar) && !more.length, `${lang}: ${[bar, ...more].join(" | ")}`);
+      assert.deepStrictEqual([html.includes(LINK), todoRows(html)], [true, todoRows(served.html)], lang + ": the links and rows it had");
+      // The server can end between two files of one reading.
+      assert.deepStrictEqual(bars((await draw(all, { state: all.state })).html), [bar], lang + ": gone after state.js");
+      // The hub closed while the page was open: the last reading before the server ended is the one that counts.
+      assert.deepStrictEqual(bars((await draw({ ...all, state: { ...all.state, closed: false } }, all, {})).html), [bar], lang + ": closed while the page was open");
+    }
+  });
+
   test(`${channel}: with a stopped sync no button opens a session, and a to-do still names its terminal`, async () => {
     const at = async live => (await render(page, { states: [HELD("en")], live: { ...HELD_LIVE, ...live } })).html, ids = html => [...html.matchAll(/<button [^>]*data-focus="(\w+)"[^>]*>/g)].map(m => [m[1], (/class="([\w-]+)/.exec(m[0]) || [])[1]].join(" ")).sort();
     assert.deepStrictEqual(ids(await at()), ["P1 send", "P1 sess", "P1 sess", "P1 wn-id", "P2 sess", "P2 sess", "P2 wn-id"], "a fresh one: the to-do, each card's id and title, each agent");
