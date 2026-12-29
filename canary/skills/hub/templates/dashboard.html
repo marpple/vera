@@ -1097,7 +1097,7 @@ addEventListener("resize", readFit);
 document.addEventListener("scroll", e => { const l = e.target; if (l && l.classList && l.classList.contains("nw-l")) readTop[l.dataset.list] = l.scrollTop; }, true);
 // Folded, the next title takes the line every few seconds: while the page is seen, and the line is neither under the pointer nor has the focus.
 // The list that shows on the card of no to-do, by its name: the next one takes its place at each beat, in place, and never while the card is under the pointer or
-// has the focus, nor for who asked for less motion, who has the bars. A redraw in between shows the next one at once.
+// has the focus, nor while text of the page is selected, nor for who asked for less motion, who has the bars. A redraw in between shows the next one at once.
 let boardAt = "";
 // Which of its wordings the empty ticket has: drawn once each time the to-dos run out, and kept through every redraw until there is one again.
 let restAt = null;
@@ -1105,6 +1105,7 @@ const boardPut = moved => { const ps = [...app.querySelectorAll(".rn-p")]; if (!
   for (const p of ps) { const on = p.dataset.list === boardAt; if (on && moved && !p.classList.contains("on")) p.classList.add("in"); p.classList.toggle("on", on); p.classList.remove("out"); }
   for (const b of app.querySelectorAll("button[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === boardAt)); };
 function boardTurn() {
+  if (selected()) return;
   const w = S && document.visibilityState === "visible" ? app.querySelector(".rn-w") : null, ps = w ? [...w.querySelectorAll(".rn-p")] : [];
   if (ps.length < 2 || w.parentNode.matches(":hover, :focus-within") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   const k = Math.max(0, ps.findIndex(p => p.classList.contains("on")));
@@ -1116,6 +1117,7 @@ function boardTurn() {
 // The title that stands there leaves first (.out), then the next one comes in its place (.in): a redraw in between shows the next one at once.
 setInterval(() => {
   boardTurn();
+  if (selected()) return;
   const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
   if (!p || p.matches(":hover, :focus") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   readPeek++;
@@ -1737,6 +1739,38 @@ function load(file, global) {
 // Enter starts a new line in the answer field, so this key sends it; the field's placeholder names the key.
 const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘ + ↵" : "Ctrl + ↵";
 const typing = () => { const e = document.activeElement; return !!(e && e.matches && (e.matches("form.say textarea") || e.matches(".qa textarea") || e.matches("input[data-reason]"))) && Date.now() - lastInput < 120000; };
+// It would also take away text selected to be copied: it waits for that too, two minutes at most from the first read that found a
+// selection, so that one left on the page does not hide what changed. A later redraw puts it back (selectBack). With lastKey empty the page
+// itself asks for the draw, after an answer that was refused because its row changed: that one waits for no selection.
+let selSince = null;
+const selected = () => { const s = typeof getSelection === "function" ? getSelection() : null, r = s && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null; return r && app.contains(r.commonAncestorContainer) ? r : null; };
+const selecting = () => { selSince = selected() ? selSince ?? performance.now() : null; return selSince !== null && performance.now() - selSince < 120000; };
+// Before a redraw: the selected text, and where it stands in the page's text.
+function selectHold() {
+  const r = selected(); if (!r) return null;
+  const to = document.createRange(); to.selectNodeContents(app); to.setEnd(r.startContainer, r.startOffset);
+  return { text: r.toString(), at: to.toString().length, all: app.textContent };
+}
+// After it: of the places with the same text, the one with the most of the same text around it, then the nearest. A short text such as an
+// id stands in many places, so one that matches in fewer than 24 characters, those around it included, is taken for another one.
+function selectBack(was) {
+  if (!was || !was.text) return;
+  const { text, at, all } = was, now = app.textContent, end = at + text.length;
+  let best = -1, most = 0;
+  for (let k = now.indexOf(text); k >= 0; k = now.indexOf(text, k + 1)) {
+    let a = 0, z = 0;
+    while (a < 200 && a < k && a < at && now[k - a - 1] === all[at - a - 1]) a++;
+    while (z < 200 && end + z < all.length && now[k + text.length + z] === all[end + z]) z++;
+    if (a + z + text.length >= 24 && (best < 0 || a + z > most || (a + z === most && Math.abs(k - at) < Math.abs(best - at)))) { best = k; most = a + z; }
+  }
+  if (best < 0) return;
+  const r = document.createRange(), texts = document.createTreeWalker(app, 4), last = best + text.length; // 4: text nodes
+  for (let n, p = 0; p < last && (n = texts.nextNode()); p += n.data.length) {
+    if (best >= p && best < p + n.data.length) r.setStart(n, best - p);
+    if (last <= p + n.data.length) r.setEnd(n, last - p);
+  }
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
 async function tick() {
   const s = await load("state.js", "HUB_STATE");
   if (s) { raw = s; stateBroken = false; } else stateBroken = true;
@@ -1751,7 +1785,7 @@ async function tick() {
   if (a) A = a; else if (a === undefined && !served) A = null;
   if (l) { L = l; liveMissing = false; } else if (l === undefined && (syncGone || !served)) { liveMissing = true; if (!served) L = null; }
   const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, syncGone, Math.floor(Date.now() / 30000)]);
-  if (key !== lastKey && !typing()) { lastKey = key; S = withArchive(raw, A); render(); }
+  if ((!selecting() || !lastKey) && key !== lastKey && !typing()) { lastKey = key; S = withArchive(raw, A); render(); }
   drawUpdate();
   readNews(); // never waited for
 }
@@ -1856,6 +1890,7 @@ async function sendLevel(ref, cancel) {
 }
 function render() {
   qaHold();
+  const picked = selectHold();
   T = (S && L10N[S.lang]) || L10N.ko;
   document.documentElement.lang = T.lang;
   if (!S) {
@@ -2374,6 +2409,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   inPhase();
   moved(was);
   if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
+  selectBack(picked);
 }
 // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
 // next to-do's button could stand there by now, and Enter would approve that one.
