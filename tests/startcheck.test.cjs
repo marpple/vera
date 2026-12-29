@@ -163,6 +163,17 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.deepStrictEqual(h.calls(), []);
   });
 
+  // worker-model.md, "A replacement worker": the old worker's row is `done`, and one edit set the item `todo` and cleared what it left.
+  test(`${channel}: an item whose worker is replaced starts once it is back in todo, and is held while it still has its old status`, t => {
+    const h = setup(t), run = (s1, tone) => { h.state({}, { workerCap: 1, workers: [{ item: "S1", tone, dispatch: "ctx_1", path: "/w/s1" }] }, [lane(s1)]); const r = h.run(); return [r.code, ...r.lines]; };
+    const cleared = item("S1", "todo", { phases: 0, base: "main", branch: "feat/s1", reviewRound: 1, ext: "A new worker starts it again" });
+    assert.deepStrictEqual(run(cleared, "done"), [0, "ok: S1 waits for no unmerged item: it starts from main." + HOLD]);
+    for (const status of ["active", "review", "walk", "pr"]) assert.deepStrictEqual(run({ ...cleared, status }, "done"), [1, `held: S1 is ${status}, not todo: it started before, and an item starts once`]);
+    // The row goes first: a worker that still counts keeps its place.
+    assert.deepStrictEqual(run(cleared, "active"), [1, "held: no place under the ceiling is free (workerCap 1): S1 starts when a worker ends"]);
+    assert.deepStrictEqual(h.calls(), []);
+  });
+
   // The look after every event starts with the count: how many places, who holds them, what comes next.
   test(`${channel}: with the hub folder alone it counts the places, and no free place holds an item`, t => {
     const h = setup(t), before = files(h.hub), places = () => { const r = h.run(h.hub); return [r.code, ...r.lines]; };

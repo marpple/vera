@@ -105,6 +105,7 @@ test("a worker on the Claude app gets the chosen effort, capped at the hub's own
 
 // "A replacement worker": what the hub takes from an item that gets another worker.
 const replacement = rule.slice(rule.indexOf("\n## A replacement worker\n"), rule.indexOf("\n## The reviewer\n"));
+const TO_TODO = /Once the old worker's row is `done` \(it stays\), set the item `todo` in one edit, with an `ext` that says a new worker starts it again\./;
 const removed = () => {
   const [, names] = replacement.match(/remove these fields: ((?:`\w+`(?:,? and |, )?)+)\./) || assert.fail("the section names no fields to remove");
   return [...names.matchAll(/`(\w+)`/g)].map(m => m[1]);
@@ -119,7 +120,16 @@ test("no approval and no review of the old worker's code counts for a new worker
   assert.match(replacement, /an open `CODE-<item-id>` decision to `answered`/);
   assert.match(replacement, /- \*\*`hold` stays\*\*: it is the developer's word, and it still stops the item\./);
   // statecheck.cjs takes a field that goes while the item has a live worker for a slip.
-  assert.match(replacement, /The old worker's row is `done` by then and stays/);
+  assert.match(replacement, /Once the old worker's row is `done` \(it stays\)/);
+});
+
+// startcheck.cjs holds an item that is not `todo`, and a worker that failed leaves its item `active`, `review`, `walk` or `pr`.
+test("the item goes back to todo once the old worker's row is done, before step 6 starts the new one", () => {
+  assert.match(replacement, TO_TODO);
+  assert.match(replacement, /Then start it by step 6 of \[start\.md\]\(start\.md\), as any other item: `startcheck\.cjs` holds one that is not `todo`\. The edit that sets it `active` \(step 6, 2\) sets its `branch` to the new worker's\./);
+  // Step 6 says it before its first command, so the hub does not meet the `held:` first.
+  const before = start.slice(start.indexOf("6. **Start items that can start**"), start.indexOf("   0. Run `node <this skill's folder>/scripts/startcheck.cjs <hub> <item-id>"));
+  assert.match(before, /An item that had a worker before is set `todo` first, by \[worker-model\.md\]\(worker-model\.md\), "A replacement worker"\./);
 });
 
 test("a new worker's rounds go on from the old one's, and its spec says where they start", () => {
@@ -192,36 +202,41 @@ test("after a new worker's review passes at low, each channel's dashboard asks f
   }
 });
 
-// A replacement by the text, cut off at each place. The steps after the cleanup have start.md's numbers; the edit that clears
-// the item is the one the text names: 2, before the worker starts, or 4, with its row. A resume that finds the worker
-// running adds the row by itself ("Reconcile the worker list", SKILL.md) and reads neither step 6 nor this section.
-const clears = /the edit that sets the item `active` \(\[start\.md\]\(start\.md\), step 6, 2\)/.test(replacement) ? "2" : "4";
-for (const [cut, name] of [["1", "the cleanup"], ["2", "the edit that clears the item"], ["3", "worker-start, before its row is written"]]) {
+// A replacement by the text, cut off at each place. "cleanup" and "todo" are the steps of this section, and the others have
+// start.md's numbers. The text's edit sets the item `todo` and clears it, and without it step 6, 0 holds the item. A resume that
+// finds the worker running adds the row by itself ("Reconcile the worker list", SKILL.md) and reads neither step 6 nor this section.
+for (const [cut, name] of [["cleanup", "the cleanup"], ["todo", "the edit that clears the item"], ["2", "the edit that sets it active"], ["3", "worker-start, before its row is written"]]) {
   test(`a replacement cut off after ${name} leaves the new worker no old approval, no old answer, and no field to put back`, async t => {
     for (const channel of [".", "canary"]) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-cut-"));
       t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-      const S = stateOf({ ...old, status: "active", askId: "msg_1", reply: "APPROVED: open the PR", done: "The old code works" }, [{ item: "N1", tone: "support", dispatch: "ctx_1", path: "/w/n1" }]), item = S.lanes[0].items[0];
+      const S = { ...stateOf({ ...old, status: "active", askId: "msg_1", reply: "APPROVED: open the PR", done: "The old code works" }, [{ item: "N1", tone: "support", dispatch: "ctx_1", path: "/w/n1" }]), workerCap: 1 }, item = S.lanes[0].items[0];
       const check = (...args) => {
         fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(S, null, 1)};\n`);
         const r = spawnSync(process.execPath, [path.join(skillDir, "..", "..", channel, "skills", "hub", "scripts", "statecheck.cjs"), dir, ...args], { encoding: "utf8" });
         assert.match(r.stdout, /^ok: /, channel);
         assert.doesNotMatch(r.stdout, /is now empty/, channel);
+        return r.stdout;
       };
       check();
       let reply;
-      for (const step of ["1", "2", "3", "4"]) {
-        if (step === "1") S.workers[0].tone = "done";
-        if (step === "2") item.status = "active";
-        if (step === "4") { S.workers.push({ item: "N1", tone: "active", dispatch: "ctx_2", path: "/w/n1-2" }); item.branch = "feat/n1-again"; }
-        if (step === clears && !(step === "4" && cut === "3")) { for (const k of removed()) delete item[k]; item.phases = 0; }
-        check();
+      for (const step of ["cleanup", "todo", "0", "2", "3", "4"]) {
+        if (step === "cleanup") S.workers[0].tone = "done";
+        if (step === "todo" && TO_TODO.test(replacement)) { for (const k of removed()) delete item[k]; Object.assign(item, { status: "todo", phases: 0, ext: "A new worker starts it again" }); }
+        if (step === "0") {
+          const r = spawnSync(process.execPath, [path.join(skillDir, "..", "..", channel, "skills", "hub", "scripts", "startcheck.cjs"), dir, "N1", dir], { encoding: "utf8" });
+          assert.match(r.stdout, /^ok: N1 waits for no unmerged item: it starts from main\./, channel);
+        }
+        if (step === "2") Object.assign(item, { status: "active", branch: "feat/n1-again", ext: "Its worker is starting" });
+        if (step === "4") S.workers.push({ item: "N1", tone: "active", dispatch: "ctx_2", path: "/w/n1-2" });
+        const said = check();
+        if (step === "todo") assert.strictEqual(said, "ok: 1 item in 1 lane, 1 worker row, 0 decisions\n", channel);
         if (step === cut) { check("--resume"); reply = item.reply; }
       }
-      assert.deepStrictEqual(item, { id: "N1", title: "Save a search", base: "main", branch: "feat/n1-again", status: "active", phases: 0, reviewRound: 1 }, channel);
+      assert.deepStrictEqual(item, { id: "N1", title: "Save a search", base: "main", branch: "feat/n1-again", status: "active", phases: 0, reviewRound: 1, ext: "Its worker is starting" }, channel);
       assert.match((await todos(channel, passed(item))).join("\n"), /^[^\n]*Walkthrough[^\n]*$/, channel);
       // Only the first cut leaves the old answer for a resume to find, and the next test keeps it from a worker that is gone.
-      assert.strictEqual(reply, cut === "1" ? "APPROVED: open the PR" : undefined, channel);
+      assert.strictEqual(reply, cut === "cleanup" ? "APPROVED: open the PR" : undefined, channel);
     }
   });
 }
@@ -246,7 +261,7 @@ test("a replaced item whose parent merged while its rebase was held starts from 
   assert.match(read("references/merging.md"), /Write the full command with its SHAs into the item's `pendingRebase` now, so it survives a compaction, and leave `base` as it is\./);
   assert.match(start, /--base-branch origin\/<base>/);
   const item = { ...old, status: "review", base: "feat/a", pendingRebase: "git fetch origin && git rebase --onto origin/main " + "a".repeat(40) + " feat/n1" };
-  if (/When the item's parent has merged, set its `base` to `<baseBranch>` in that edit too, and in the spec: a rebase that was held had left the parent's branch there\./.test(replacement)) item.base = "main";
+  if (/When the item's parent has merged, set its `base` to `<baseBranch>` in the edit that sets it `active`, and in the spec: a rebase that was held had left the parent's branch there\./.test(replacement)) item.base = "main";
   for (const k of removed()) delete item[k];
   assert.deepStrictEqual([item.base, item.pendingRebase], ["main", undefined]);
   const ready = { ...item, status: "ready", phases: 7, pr: 42, prUrl: "https://github.com/o/r/pull/42", walkthrough: "N1-w2", walkApproved: "N1-w2", walkDiff: "2".repeat(40), reviewedDiff: "2".repeat(40) };
