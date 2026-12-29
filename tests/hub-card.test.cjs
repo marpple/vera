@@ -106,7 +106,9 @@ test("a hub that a usage limit stopped says until when it waits and what helps s
     ["en", null, 'It hit a usage limit and waits. When the limit is lifted is not known, so the hub tries again from time to time. To go on sooner, change the account or the model and type "continue" in its session.'],
   ]) {
     const html = await draw({ lang }, session("waiting", { cause: "limit", until: until && until.toISOString(), say: "You've hit your Fable limit" }));
-    assert.deepEqual(bodyOf(html), ["s-waiting", body(lang === "ko" ? "[wait]사용 한도가 풀리기를 기다리는 중" : "[wait]Waiting for a usage limit", text, lang === "ko" ? "<b>12</b>분째" : "for <b>12</b> min")]);
+    // The text is the page's own and ends with what helps, so it stands whole, where what the hub said last takes two lines at most.
+    const whole = body(lang === "ko" ? "[wait]사용 한도가 풀리기를 기다리는 중" : "[wait]Waiting for a usage limit", text, lang === "ko" ? "<b>12</b>분째" : "for <b>12</b> min").replace('class="hb-say"', 'class="hb-say whole"');
+    assert.deepEqual(bodyOf(html), ["s-waiting", whole]);
     assert.equal(headOf(html), lang === "ko" ? "HUB 한도 대기 12분째" : "HUB waiting for a limit for 12 min");
     assert.ok(!html.includes('<ol class="todo">'), "nothing asks the developer");
   }
@@ -170,12 +172,13 @@ test("the foot holds what happened just now, its time apart, and which items occ
     assert.match(cardOf(await draw({ lang, log: [], workers: [], lanes: [] }, idle, STABLE)), new RegExp(`<dl class="plan"><div class="cur"><dt>${now}</dt><dd><span class="free">${none}</span></dd></div></dl>`));
 });
 
-test("on a narrow card the foot's parts are rows of a label and its content with a thin rule over each, and side by side where there is room; what the hub runs takes two lines at most", () => {
+test("on a narrow card the foot's parts are rows of a label and its content with a thin rule over each, and side by side where there is room; what the hub runs takes two lines at most, and a usage limit as many as it needs", () => {
   const all = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), narrow = "@container (max-width: 470px)";
   assert.deepEqual(all(".hb .tk-foot", "container-type"), [["", "inline-size"]], "the card's own width decides, not the page's");
   assert.deepEqual([all(".plan", "display"), all(".hb .plan", "display")], [[["", "flex"]], [[narrow, "block"]]]);
   assert.deepEqual(["display", "grid-template-columns", "border-left", "border-top"].map(p => all(".hb .plan > div", p)), ["grid", "3em minmax(0, 1fr)", "0", "1px solid var(--line)"].map(v => [[narrow, v]]));
   assert.deepEqual(["display", "-webkit-line-clamp", "overflow"].map(p => all(".hb-say", p)[0]), ["-webkit-box", "2", "hidden"].map(v => ["", v]));
+  assert.deepEqual(all(".hb-say.whole", "-webkit-line-clamp"), [["", "none"]]);
 });
 
 // What the foot says of the items that wait: { next: [[ids, sentence], …, [ids left over]], later: [ids] }, without a group that is not drawn.
