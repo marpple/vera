@@ -2,6 +2,7 @@
 // tools/review-stats.cjs: it counts the review rounds of hub folders from the verdicts saved under reviews/, in the form
 // skills/hub/references/reviewer.md gives a reviewer, and leaves out an item it cannot count whole. With --repo it asks
 // git in the repo's clone what moved the head before each later round, and how far the item's own patch moved.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

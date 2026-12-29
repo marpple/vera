@@ -1,6 +1,7 @@
 "use strict";
 // The Claude desktop app runtime (skills/hub/references/claude-app.md): the hub picks it by itself,
 // preflight checks the app instead of Orca, and sync.cjs reads workers' transcripts instead of Orca's inbox.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

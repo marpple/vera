@@ -4,6 +4,7 @@
 // gh calls and the merge preflight's `git fetch` only. `gh` is a script first on PATH with five accounts: dd, the active one, sees
 // no repo; joy and joy_corp see joy/chalk; bot sees acme/app; corp is logged in to ghe.example.com. It logs every call's
 // arguments, and who asked.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

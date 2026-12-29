@@ -2,6 +2,7 @@
 // todo-send, a part of Stable and of the preview: a press on a row of a to-do only chooses it, and the one Send of the card sends the row,
 // the words in the field, or both as one answer. The dashboard's own script runs here in a stand-in window over files of the
 // test, and the sync over a hub folder; the look and the motion were checked in a browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

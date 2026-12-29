@@ -5,6 +5,7 @@
 // The page asks its sync.cjs for them (POST /reading), which fetches them twice an hour at most into reading.js and calls no model.
 // The hubs of one user share the fetch through a file in the user's cache folder: one of them asks, and the others copy.
 // The page's own script runs here in a stand-in window, and the sync as a process, beside a server and a `claude` of the test.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

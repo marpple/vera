@@ -5,6 +5,7 @@
 // word, the reviewer reads that file, and only a level change or a new protocol ever wrote it again. A starting stage asked about
 // what the latest closed stage left, so a criterion that two stages in a row did not meet stood in no row and in no question.
 // Read in both channels, since the text is shared.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

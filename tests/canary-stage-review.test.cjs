@@ -9,6 +9,7 @@
 // changes a running plan sends the hub there. Both channels run the same scripts and hold the same rule.
 // The case behind it: stage 2 of a project, estimated at about 15 PRs, took 51 through one hub and then split one item
 // into eight, and nothing but a sentence in staging.md stood in its way. The last tests replay it.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

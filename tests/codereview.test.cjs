@@ -10,6 +10,7 @@
 // A fake `plannotator` stands in for the real one: it serves a page on 127.0.0.1, takes a decision from decide.json next
 // to its log, or from POST /api/exit, and prints one JSON line, as `plannotator review --gate --json` does; it ends by
 // itself when that folder is gone, or after five minutes. A fake `orca` records what it is asked to send.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

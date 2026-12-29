@@ -6,6 +6,7 @@
 // Each test writes the smallest project file that shows one line of the script, in a folder of its own, with the hub
 // folders whose state it reads. The last tests read staging.md in the preview's copy: each place where a hub changes or reads the
 // table names the script.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

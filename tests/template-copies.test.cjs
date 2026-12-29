@@ -2,6 +2,7 @@
 // The hub copies its templates into the hub folder in four places: the hub folder table, resume, building the
 // folder, and the upgrade. A template missing from one of them is never copied there, and a resumed hub keeps
 // running the old copy. These tests keep every full copy list equal to what templates/ holds.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

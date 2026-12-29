@@ -3,6 +3,7 @@
 // does not read archive.js; a second run changes nothing; a field set on a
 // stub wins; a run cut short adds no second copy; it refuses without touching either file when it cannot be sure; and
 // dashboard.html draws the same page from the two files as it drew from state.js alone.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

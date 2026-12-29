@@ -4,6 +4,7 @@
 // read a .md file, so sync.cjs copies each of them to md/<path>.js. The sync runs here over a hub folder with
 // an `orca` and a `gh` that only answer, and the page's own script in a stand-in window over the copies the test gives it.
 // How the page looks (the ticket, the strips, a narrow window) is checked in a real browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

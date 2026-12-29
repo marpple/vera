@@ -3,6 +3,7 @@
 // keeps the rules that make a report safe to act on: every change needs the developer's yes, a target is read before a
 // delete is offered, a hub whose sync runs is never touched, and the check runs again at the end. README.md documents
 // the command. It reads the instruction text; tests/doctor.test.cjs runs the script.
+require("./git-env.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

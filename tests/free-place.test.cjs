@@ -4,6 +4,7 @@
 // hub left three of four places free until the docs worker's report, minutes later. The rule on what can start allowed both
 // (references/splitting.md), and the sync named both as next; the Loop only looked after an approval, a merge, a worker_done or a
 // park. Read in both channels, since the text is shared.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -2,6 +2,7 @@
 // todo-bulk, a part of Stable and of the preview: one press chooses the hub's suggestion on every decision that has one and sends nothing;
 // the band over the to-do list then lists what would go, and a second press sends them, one POST /answer for each.
 // The dashboard's own script runs here in a stand-in window; the look was checked in a browser in both locales.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

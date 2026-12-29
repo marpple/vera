@@ -3,6 +3,7 @@
 // link, a state.js that is missing for a moment, closed: true, the page server and the one
 // request on it that runs a command (the dashboard's "Open session"),
 // and the hub folder's line in vera-hubs, the list of open hubs the plugin's compaction hook reads.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

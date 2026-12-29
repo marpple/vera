@@ -3,6 +3,7 @@
 // when the hub runs. These tests keep the instructions free of model names, so a new model needs no new release,
 // and keep the bounds of the choice in place. They also hold what a new worker of an item starts without: every approval
 // and review of the old worker's code, shown on each channel's dashboard.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

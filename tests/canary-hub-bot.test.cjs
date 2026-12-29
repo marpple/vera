@@ -3,6 +3,7 @@
 // says what the hub does, on a way around the percentage. The dashboard's own script runs here in a stand-in window, over a state.js and a live.js of the
 // test; the mascot's own life (botShow, botTick) runs over a stand-in element that records what the script asks of it. Its style is read as text: which acts have a look, what its
 // movements change, and what keeps them from being drawn anew in every frame.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

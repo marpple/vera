@@ -3,6 +3,7 @@
 // then the page closes its own tab, as Plannotator's page does. The page's own script runs here in a stand-in window with a
 // clock the test moves and a sync that answers what the test says. What that window cannot show (the ticket, the line that
 // runs out, the tab that goes in Orca's browser) is checked in a real browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

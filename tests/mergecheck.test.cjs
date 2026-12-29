@@ -3,6 +3,7 @@
 // git, is the head GitHub shows and holds the lines the reviewer passed; anything else is `refused:` (exit 1) or
 // `cannot check:` (exit 2). After `ok:` come its `note:` lines, and only in a run made for the merge, with nothing to do
 // first, a `merge:` line. `gh` is a script first on PATH that logs each call, and origin is a local repo.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

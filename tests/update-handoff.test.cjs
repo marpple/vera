@@ -8,6 +8,7 @@
 // new attempt. The terminal that recorded the install never closes the move, unless a session started there after it.
 // Every case runs on Stable's copy and on the preview's, with a stand-in `orca` and clock: no session, install or launch is real.
 // The page's side is tests/update-notice.test.cjs.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

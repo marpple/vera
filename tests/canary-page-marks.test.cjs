@@ -2,6 +2,7 @@
 // page-marks, a part of Stable and of the preview: small signs of the dashboard and the walkthrough page. What opens a session shows two
 // corners under the pointer, a line of the log is a card, the work flow has an icon of its own, and the walkthrough page's
 // last section and narrow layout line up. All but the icon is style: how it looks is checked in a real browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

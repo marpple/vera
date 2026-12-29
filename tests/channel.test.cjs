@@ -2,6 +2,7 @@
 // `channel.cjs`, which tells a test of a Canary experiment whether Stable has the feature yet: an experiment of the
 // profile and a promoted feature get opposite answers, a name in neither list or in both throws, and a test of what
 // only an experiment has is skipped after the promotion. The repo's own lists are held against the patch files.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

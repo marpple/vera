@@ -2,6 +2,7 @@
 // helpers.cjs, atEnd: a test's cleanup steps all run, the one given last first, whatever one of them does. With t.after a
 // step that throws keeps the steps after it from running: a process one of them was to end lives on, and a test file with a
 // live process does not end. A hung CI job ran for more than two hours that way (#428).
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

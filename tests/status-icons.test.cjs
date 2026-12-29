@@ -2,6 +2,7 @@
 // The signs of the dashboard's states, in Stable and in the preview: each state the page names has one sign, drawn from the set at the top of
 // the page, with the words it stands for as its name. The dashboard's own script runs here in a stand-in window; the look and the motion were
 // checked in a browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

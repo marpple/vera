@@ -4,6 +4,7 @@
 // compacts may not be the hub (since #69 the session that prepared the hub stays open in its workspace), and only the hub
 // writes its state.js. It runs no state.js it found through the list: it reads closed and hubWorktree from the text. In a
 // session whose folder has no open hub it prints nothing. It always exits 0.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

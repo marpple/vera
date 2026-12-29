@@ -1,5 +1,6 @@
 // walkthrough.html renders its own labels in the language state.js names (lang: "ko" | "en", Korean by default).
 // The page script runs in node:vm with a minimal document stub, once per step; no browser, no files written.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const vm = require("node:vm");

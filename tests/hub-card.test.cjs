@@ -5,6 +5,7 @@
 // A hub that does not answer is the developer's first to-do.
 // In the development flow a lane is one band with its cards under it.
 // The page script runs in node:vm with a small document stub, and the sync with a fake `orca`: no browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");

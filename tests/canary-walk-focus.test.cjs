@@ -5,6 +5,7 @@
 // files no chapter explains stand behind one line, an edge case of the flow is a side branch of one line, and the approval's
 // dialog says what was not read. The cases read the preview's page, and Stable's is the same but for the channel's strip.
 // The page's own script runs here in a stand-in window, as in walkthrough.test.cjs. How the page looks is for a browser to show.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

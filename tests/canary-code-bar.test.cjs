@@ -2,6 +2,7 @@
 // code-bar, a part of Stable and of the preview: the dashboard's overall progress is the bar code on the lower edge of the header's ticket,
 // lit as far as the work went, and the bar of the header that stays on top is the same code. Only the style changes: the page
 // draws the bar as before. The dashboard's own script runs here in a stand-in window; how the code looks is checked in a real browser.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

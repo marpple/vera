@@ -2,6 +2,7 @@
 // The answers to the dashboard's to-dos from the page: POST /answer on sync.cjs, the answers/ inbox the hub reads with
 // --feedback and marks with --answered, and the buttons of the dashboard. These cases run on Stable here, and on the
 // packaged Canary from answers-canary.test.cjs, a process of its own because they take a minute.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -4,6 +4,7 @@
 // generations of copies; an item past todo that left state.js and archive.js since the copy of the same run is refused
 // until --gone names it. It writes nothing else in the hub folder. The instructions run it wherever they ran
 // `node --check` on state.js, and say what the hub does with each first line it prints and when state.js is gone.
+require("./git-env.cjs");
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

@@ -4,6 +4,7 @@
 // characters, and no more lines than a number are over 1,500 characters, all counted with \r removed. The numbers are
 // ceilings (<=), not a ratchet, so a pull request that only cuts never edits one; one that adds text moves it to a
 // reference, or raises the number here with the reason under "## What" of its body.
+require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
