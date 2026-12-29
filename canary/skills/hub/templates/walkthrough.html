@@ -272,6 +272,7 @@ const L10N = {
     prOpen: pr => `이미 열려 있는 ${pr}도 승인 전에는 병합하지 않습니다.`,
     noPrYet: "승인 전에는 PR이 만들어지지 않습니다.",
     pending: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 PR 생성 승인을 요청합니다.",
+    pendingPr: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 이 회차의 승인을 요청합니다.",
     removed: "삭제",
     walkLink: "워크스루 보기",
     noFlow: "동작 변화 없음",
@@ -453,6 +454,7 @@ const L10N = {
     prOpen: pr => `${pr} is already open and is not merged before you approve.`,
     noPrYet: "The PR is not created before you approve.",
     pending: "Once the independent review passes, the hub explains this page and asks you to approve opening the PR.",
+    pendingPr: "Once the independent review passes, the hub explains this page and asks you to approve this round.",
     removed: "Removed",
     walkLink: "Walkthrough",
     noFlow: "No change in behaviour",
@@ -832,7 +834,8 @@ function banner() {
   if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : S?.autonomy === "high" ? line(`${T.afterOpenHigh} ${prLink(i)}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
   if (hubApproves()) return line(merged ? `${prLink(i)} ${T.mergedDot}` : i?.pr ? `${T.hubReviewPr} ${prLink(i)}` : T.hubReview);
   if (i && i.status === "walk") return line(`${T.owner(esc(D.owner))}${i.pr ? T.prOpen(prLink(i)) : inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet}`, true);
-  return line(T.pending);
+  // Not approved and not waiting for the developer: a PR that is open before that (walkthrough.md, "An open PR without an approved walkthrough"), or merged on GitHub meanwhile, is said as it is.
+  return line(merged ? `${prLink(i)} ${T.mergedDot}` : i?.pr ? `${T.pendingPr} ${T.prOpen(prLink(i))}` : T.pending);
 }
 
 // ---- the six sections. Everything that is listed has one anatomy: a stub of 80px, what it says, what stands at its end.
