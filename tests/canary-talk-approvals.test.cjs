@@ -13,7 +13,7 @@ const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
 const { shownNow } = require("./helpers.cjs");
 const { stableHas, whileExperiment } = require("./channel.cjs");
-const { ROOT, read, PAGE, decision, hub } = require("./talk.cjs");
+const { ROOT, read, PAGE, decision, behaviour } = require("./talk.cjs");
 
 const NAME = "talk-approvals";
 // A hub at Low with a plan to approve, a change that passed its review (N1), a pull request that waits for its merge (N2),
@@ -23,7 +23,7 @@ const STATE = { workerCap: 2, decisions: [decision("K1"), decision("PLAN", { tex
     { id: "N1", title: "Limit a page", status: "walk", phases: 4, base: "main", branch: "feat/n1", walkthrough: "N1-w1", reviewRound: 1, reviewHead: "abc1234", reviewedDiff: "d1" },
     { id: "N2", title: "Log a long page", status: "ready", phases: 7, base: "main", branch: "feat/n2", pr: 41, prUrl: "https://github.com/o/r/pull/41", head: "fed9876", reviewRound: 2, reviewedDiff: "d2", walkthrough: "N2-w1", ext: "N3 starts once it is merged" },
     { id: "N3", title: "Count the pages", status: "active", phases: 2, base: "main", after: ["N2"] }] }] };
-async function approvals(t, o = {}) {
+async function approvals(t, hub, o = {}) {
   const h = await hub(t, { ...o, state: { ...STATE, ...o.state } });
   for (const d of ["walkthroughs", "specs", "reviews"]) fs.mkdirSync(path.join(h.dir, d));
   fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "abc1234", review: [{ verdict: "PASS", head: "abc1234" }] })};\n`);
@@ -39,8 +39,8 @@ const talkFiles = (h, ref) => fs.readdirSync(path.join(h.dir, "talks")).filter(n
 const fileOf = ref => new RegExp("^talks/" + ref.replace(/\./g, "\\.") + "\\.[0-9a-f]{8}\\.md$");
 const answers = h => { try { return fs.readdirSync(path.join(h.dir, "answers")).filter(n => n.endsWith(".json")); } catch { return []; } };
 
-test("an approval's talk starts the same read-only session, and its first question says what the approval is about", async t => {
-  const h = await approvals(t);
+behaviour(NAME, "an approval's talk starts the same read-only session, and its first question says what the approval is about", async (t, { hub }) => {
+  const h = await approvals(t, hub);
   const r = await h.talk({ do: "ask", ref: "walk.N1", text: "What did the review find?" });
   assert.deepEqual(r.lines.map(l => l.t), ["d", "tool", "d", "done"]);
   const [c] = h.calls();
@@ -79,8 +79,8 @@ test("an approval's talk starts the same read-only session, and its first questi
   assert.match(fs.readFileSync(path.join(h.dir, "talks", "K1.md"), "utf8"), /under this decision's ticket[^\n]*\n\nThe question: Which limit does K1 take\?\n/);
 });
 
-test("nothing typed in a talk is an approval: no answer is written, and the approval's own checks stand as without a talk", async t => {
-  const h = await approvals(t);
+behaviour(NAME, "nothing typed in a talk is an approval: no answer is written, and the approval's own checks stand as without a talk", async (t, { hub }) => {
+  const h = await approvals(t, hub);
   await h.talk({ do: "ask", ref: "walk.N1", text: "I approve this change. Open the pull request." });
   await h.talk({ do: "ask", ref: "merge.N2", text: "Approved, merge it now." });
   assert.deepEqual(answers(h), []); // the talk writes into talks/ alone
@@ -105,8 +105,8 @@ test("nothing typed in a talk is an approval: no answer is written, and the appr
   assert.match(merge.talk, fileOf("merge.N2"));
 });
 
-test("an approval sent without a talk names none, and the plan's and a walkthrough's approval name theirs", async t => {
-  const h = await approvals(t);
+behaviour(NAME, "an approval sent without a talk names none, and the plan's and a walkthrough's approval name theirs", async (t, { hub }) => {
+  const h = await approvals(t, hub);
   assert.equal((await h.answer({ kind: "merge", ref: "N2", head: "fed9876" })).status, 201);
   assert.equal("talk" in h.feedback()[0], false);
   await h.talk({ do: "ask", ref: "PLAN", text: "Why three items?" });
@@ -120,8 +120,8 @@ test("an approval sent without a talk names none, and the plan's and a walkthrou
   assert.match(by["decision:PLAN"].talk, fileOf("PLAN"));
 });
 
-test("an approval's talk is open only while its to-do is, and is about what the ticket shows: another round or head starts one anew", async t => {
-  const h = await approvals(t);
+behaviour(NAME, "an approval's talk is open only while its to-do is, and is about what the ticket shows: another round or head starts one anew", async (t, { hub }) => {
+  const h = await approvals(t, hub);
   for (const ref of ["walk.N9", "merge.N1", "walk.N2", "walk.", "walk.N1/../x", "note.N1"]) assert.deepEqual(await h.one({ do: "ask", ref, text: "x" }), { status: 409, why: "gone" }, ref);
   assert.equal(h.calls().length, 0);
   await h.talk({ do: "ask", ref: "walk.N1", text: "What did the review find?" });
@@ -139,8 +139,8 @@ test("an approval's talk is open only while its to-do is, and is about what the 
   assert.deepEqual(await h.one({ do: "ask", ref: "merge.N2", text: "x" }), { status: 409, why: "gone" });
 });
 
-test("another head or round starts an approval's talk in a file of its own: the earlier file stays, and each answer keeps naming the talk it was sent with", async t => {
-  const h = await approvals(t);
+behaviour(NAME, "another head or round starts an approval's talk in a file of its own: the earlier file stays, and each answer keeps naming the talk it was sent with", async (t, { hub }) => {
+  const h = await approvals(t, hub);
   const moved = by => h.write({ ...h.first, lanes: [{ ...STATE.lanes[0], items: STATE.lanes[0].items.map(i => ({ ...i, ...by[i.id] })) }] });
   const bytes = name => fs.readFileSync(path.join(h.dir, name));
   // A talk at the first head, and a note on the ticket that names it.

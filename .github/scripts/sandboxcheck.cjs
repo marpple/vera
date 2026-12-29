@@ -6,6 +6,8 @@
 // changes, byte for byte, or takes the same change as that root file (the same lines removed and added): the Stable part
 // stands for it. A release's run, when its part names every pull request merged since the last release of its channel as
 // one that ran before its merge ("Each ran: #12, #15").
+// A promotion's run too, when it leaves the packaged preview as it was and its part names every pull request that changed
+// the promoted experiments, each held for a run of the preview by this check before its merge ("Experiments ran: #12").
 // A run may be one of several pull requests together: a commit that holds every change of this one in the channel, and
 // more, counts when the part names the pull requests the rest belongs to ("Ran with: #12, #15").
 // A release may name a run on a commit that holds its head's files but for the version: the release changes no other line.
@@ -185,6 +187,7 @@ const RAN = /^\s*Ran on:\s*`?([0-9a-f]+)`?\s*$/i;
 const LATER = /^Run at release:(.*)$/;
 const EACH = /^Each ran:(.*)$/;
 const WITH = /^Ran with:(.*)$/;
+const TRIED = /^Experiments ran:(.*)$/;
 // The words the pull request template leaves on the line, for any change and for a new experiment.
 const TEMPLATE_REASONS = ["what the release's run has to reach", "why none of the five points applies, and what the release's run has to look at"];
 // The reason on a "Run at release:" line, or "" when it holds no word of its own that a reader sees.
@@ -198,6 +201,7 @@ const how = (section) => `Under "## Verification", add a "${section}" part: a li
   "See \"Trying a change in a real hub\" in tests/AGENTS.md. Without access to the sandbox repo, say so in that part: " +
   "a maintainer runs the hub and fills it in. A release whose every pull request since the last release of its channel ran before its merge names them " +
   "instead, on one line at the start of a line, outside a comment and a code block: \"Each ran: #<number>, #<number>\". " +
+  "A promotion that leaves the packaged preview as it was names, in place of a run, the pull requests whose Canary part ran its experiments: \"Experiments ran: #<number>, #<number>\". " +
   "A run of several pull requests together names a commit that holds this one's changes, and the others on the next line: \"Ran with: #<number>, #<number>\". " +
   "A change that needs no run before the merge needs no part, unless it adds a Canary experiment; in a part, the line \"Run at release: <reason>\" says what the release's run has to reach.";
 
@@ -281,16 +285,79 @@ function main(env, say) {
   return result;
 }
 
-// The names this pull request adds to the profile, when adding them is all it does there: the version, any other key and
-// the names it held stay, in their order. Else none, also when a side cannot be read, names one twice or holds a name the
-// packager refuses.
-function added(from, head) {
+// The profile before and after, or null when a side cannot be read, names an experiment twice or holds a name the packager refuses.
+function profiles(from, head) {
   const read = (commit) => { try { return JSON.parse(git(["show", `${commit}:${PROFILE}`])); } catch { return null; } };
   const sides = [read(from), read(head)];
-  if (!sides.every((p) => p && Array.isArray(p.features) && p.features.every((name) => typeof name === "string" && /^[a-z][a-z0-9-]*$/.test(name)) && new Set(p.features).size === p.features.length)) return [];
-  const [was, is] = sides;
+  return sides.every((p) => p && Array.isArray(p.features) && p.features.every((name) => typeof name === "string" && /^[a-z][a-z0-9-]*$/.test(name)) && new Set(p.features).size === p.features.length) ? sides : null;
+}
+
+// The names this pull request adds to the profile, when adding them is all it does there: the version, any other key and
+// the names it held stay, in their order. Else none.
+function added(from, head) {
+  const [was, is] = profiles(from, head) || [];
+  if (!was) return [];
   const kept = { ...is, features: is.features.filter((name) => was.features.includes(name)) };
   return JSON.stringify(kept) === JSON.stringify(was) ? is.features.filter((name) => !was.features.includes(name)) : [];
+}
+
+// The names this pull request takes out of the profile, when taking them out is all it does there. Else none.
+function removed(from, head) {
+  const [was, is] = profiles(from, head) || [];
+  if (!was) return [];
+  const kept = { ...was, features: was.features.filter((name) => is.features.includes(name)) };
+  return JSON.stringify(kept) === JSON.stringify(is) ? was.features.filter((name) => !is.features.includes(name)) : [];
+}
+
+const patchOf = (name) => `tools/canary/${name}.patch`;
+// The lines an experiment's patch adds and takes out, with the files it names: what the experiment is. The lines around
+// them and their numbers change whenever the root file does, and say nothing of it. "" where the commit has no such file.
+const ownLines = (commit, name) => { try { return git(["show", `${commit}:${patchOf(name)}`]).split("\n").filter((l) => /^[+-]/.test(l)).join("\n"); } catch { return ""; } };
+
+// True when this check, as it stands, held the commit of a merged pull request until its Canary part named a run: it
+// changed the packaged preview with a new experiment that is more than seen or with a file that is always risky, was no
+// release, and its Canary files did not repeat the root files, for which the Stable part may have stood.
+function heldForPreview(commit) {
+  try {
+    const before = `${commit}^`, files = changedFiles(before, commit, watched(CANARY));
+    if (!files.length || files.some((file) => file.toLowerCase() === "canary/skills/hub/version")) return false;
+    return Boolean(mustRun(CANARY, false, before, commit)) && !repeatsRoot(files, changedFiles(before, commit, watched(STABLE)), before, commit);
+  } catch { return false; } // a commit without a parent
+}
+
+// Why the line "Experiments ran:" does not stand for the run of this pull request, or "" with the experiments and pull
+// requests it stood for. It stands for a promotion that moves into Stable what the preview already ran: the profile
+// only loses names, each with its patch; the packaged preview is as it was, so that it is still the one that ran; no file
+// that is always risky changes; and of each experiment, every commit of the base branch that changed its own lines since
+// its patch was added is a pull request the line names, which this check held for a run of the preview. The check reads
+// no body: that the run was written up it knows from its own rule, which held that merge until a part named a commit.
+function experimentsRan(from, head, numbers) {
+  const names = removed(from, head);
+  if (!names.length) return { why: `it is for a promotion, and this pull request does more or other to ${PROFILE} than take experiments out` };
+  const preview = changedFiles(from, head, watched(CANARY));
+  if (preview.length) return { why: `it is for a promotion that leaves the packaged preview as it was, and this one changes ${preview.slice(0, MAX_NAMED).join(", ")}` };
+  const risky = changedFiles(from, head, icase(RISKY));
+  if (risky.length) return { why: `this promotion changes what is always risky (${risky.slice(0, MAX_NAMED).join(", ")})` };
+  const stood = new Set();
+  for (const name of names) {
+    const file = patchOf(name);
+    if (changedFiles(from, head, [`:(literal)${file}`]).length !== 1 || ownLines(head, name)) return { why: `the patch of ${name} (${file}) is not taken out with its name` };
+    const start = git(["log", "-1", "--diff-filter=A", "--format=%H", from, "--", file]).trim();
+    const log = git(["log", "--format=%H %s", from, "--", file]).split("\n").filter(Boolean).map((l) => [l.slice(0, 40), l.slice(41)]);
+    const since = log.slice(0, log.findIndex(([hash]) => hash === start) + 1);
+    if (!start || !since.length) return { why: `the history does not show when ${file} was added` };
+    for (const [hash, subject] of since) {
+      if (hash !== start && ownLines(hash, name) === ownLines(`${hash}^`, name)) continue;
+      const number = (subject.match(/\(#(\d+)\)\s*$/) || [])[1];
+      if (!number) return { why: `a commit that changed the experiment ${name} is no pull request: ${subject}` };
+      if (!numbers.includes(`#${number}`)) return { why: `it leaves out #${number}, which changed the experiment ${name}` };
+      if (!heldForPreview(hash)) return { why: `#${number}, which changed the experiment ${name}, is no pull request this check held for a run of the preview before its merge, so the history cannot show that it ran` };
+      stood.add(`#${number}`);
+    }
+  }
+  const other = numbers.filter((n) => !stood.has(n));
+  if (other.length) return { why: `it names ${other.slice(0, MAX_NAMED).join(", ")}, which changed no experiment this pull request promotes` };
+  return { why: "", names, ran: [...stood] };
 }
 
 // The new experiments of a pull request that does nothing but add them and changes only what is seen of the preview, or
@@ -346,6 +413,16 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     say(`${changed} Its "${section}" names each of the ${since.numbers.length} pull request(s) merged into this channel since its last release as run before its merge: passed. A reader checks each of them.`);
     return 0;
   }
+  const tried = said.map((l) => l.text.match(TRIED)).filter(Boolean).map((m) => m[1]);
+  if (!release && tried.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
+    const run = "Run a real hub on the promotion and name the run with a line Ran on: <full 40-character hash>.";
+    if (channel !== STABLE) return fail(say, `${changed} "Experiments ran:" is a line of "### ${STABLE.heading}": a promotion that needs no run changes nothing of the packaged preview. ${run}`);
+    const { why, names, ran } = experimentsRan(from, HEAD_SHA, [...new Set(tried.join(" ").match(/#\d+/g) || [])]);
+    if (why) return fail(say, `${changed} Its "Experiments ran:" line does not stand for a run: ${why}. ${run}`);
+    say(`${changed} It promotes ${names.join(", ")} and leaves the packaged preview as it was, and its "${section}" names every pull request that changed ${names.length > 1 ? "those experiments" : "that experiment"} (${ran.join(", ")}), each held for a run of the preview before its merge: passed. ` +
+      "A reader checks each of those runs, and that the tests of what was promoted run both copies.");
+    return 0;
+  }
   const later = said.map((l) => l.text.match(LATER)).filter(Boolean).map((m) => m[1]);
   const both = later.length ? " With a \"Ran on:\" line the run decides, not the \"Run at release:\" line." : "";
   if (later.length && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
@@ -360,7 +437,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const unique = [...new Set(named.filter((s) => /^[0-9a-f]{40}$/.test(s)))];
   const full = unique.slice(0, MAX_NAMED);
   if (!full.length) return fail(say, `${changed} Its "${section}" part names no commit by its full 40-character hash.${both} ${how(section)}`);
-  if (!lines.some((l) => l.text.trim() && (l.code || !(RAN.test(l.text) || LATER.test(l.text) || WITH.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
+  if (!lines.some((l) => l.text.trim() && (l.code || !(RAN.test(l.text) || LATER.test(l.text) || WITH.test(l.text) || TRIED.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
   // The pull requests a run of several together names beside this one. A release names a run of its own files.
   const others = release ? [] : [...new Set(said.map((l) => l.text.match(WITH)).filter(Boolean).flatMap((m) => m[1].match(/#\d+/g) || []))];
   const notes = [];

@@ -7,8 +7,10 @@
 //   whileExperiment("todo-bulk", "the patch changes the page alone", () => { ... });
 //
 // A promotion takes the name out of the profile and adds it to PROMOTED, and the tests follow. A name in neither list
-// throws: without that, a mistyped name or a promotion that forgot the list would pass as "Stable has it". The list
-// stands here and not in `canary/README.md`: that file is written by hand for the preview's users, and a test that
+// throws: without that, a mistyped name or a promotion that forgot the list would pass as "Stable has it".
+// A test that runs a feature's scripts asks `copies(name)` which copies to run: the preview's alone while the feature is
+// an experiment, and Stable's too once it is promoted, so that the promotion is shown by a test and not by a hub's run.
+// The list stands here and not in `canary/README.md`: that file is written by hand for the preview's users, and a test that
 // read names out of its prose would break with a reworded sentence.
 const test = require("node:test");
 
@@ -25,6 +27,8 @@ function channel(features, promoted = PROMOTED, run = test) {
     throw Error(`tests/channel.cjs: "${name}" is neither in tools/canary/profile.json nor in PROMOTED. Add a promoted feature to PROMOTED; remove the tests of an experiment that was withdrawn.`);
   };
   return { isExperiment,
+    // The copies of the templates and scripts that hold the feature, the preview's first: `root` is "canary/" or "".
+    copies: name => [{ name: "the preview", root: "canary/" }, ...(isExperiment(name) ? [] : [{ name: "Stable", root: "" }])],
     // True once the feature is part of Stable.
     stableHas: name => !isExperiment(name),
     // A test of what only an experiment has: its patch file, its profile entry, its line in the preview's README.

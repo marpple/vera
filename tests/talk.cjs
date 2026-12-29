@@ -1,7 +1,12 @@
 "use strict";
-// Not a test: what the tests of the talk under a ticket share. `hub(t, o)` is a hub folder with the preview's sync running for
-// real, a repository folder beside it and a stand-in `claude` on the PATH that writes down how it was started; `open(live, html, state)`
-// runs the page's own script in a stand-in window and keeps what it posts to the sync.
+// Not a test: what the tests of the talk under a ticket share. `behaviour(feature, title, fn)` is a test that runs fn once for each
+// copy that holds the feature, the preview's alone while it is an experiment and Stable's too once it is promoted
+// (`channel.cjs`, `copies`), at the same time, so that the second copy adds little to the time a file takes. fn gets the test and
+// what belongs to that copy: `hub(t, o)`, a hub folder with the copy's sync running for real, a repository folder beside it and a
+// stand-in `claude` on the PATH that writes down how it was started; `open(live, state)`, which runs the copy's page in a stand-in
+// window and keeps what it posts to the sync; and `page`, the page's text. No hub is started any other way: a test of a promoted
+// feature cannot start one copy alone.
+const test = require("node:test");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -9,9 +14,10 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { until, atEnd, shownNow } = require("./helpers.cjs");
+const channel = require("./channel.cjs");
 
 const ROOT = path.join(__dirname, ".."), read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
-const SYNC = path.join(ROOT, "canary/skills/hub/templates/sync.cjs"), PAGE = read("canary/skills/hub/templates/dashboard.html");
+const PAGE = read("canary/skills/hub/templates/dashboard.html");
 const decision = (id, o = {}) => ({ id, status: "open", text: `Which limit does ${id} take?`, options: ["Ten", "Twenty"], recommend: "Ten", items: ["N1"], ...o });
 
 // The stand-in for Claude Code: it writes down how it was started, then answers as `claude -p --output-format stream-json` does.
@@ -29,14 +35,14 @@ if (mode === "slow") setTimeout(() => {}, 60000);
 else { d("\`src/limit.js\` caps a page at ten.\\n\\u270e Keep ten, and log a page that asks for more."); say({ type: "result", session_id: of("--session-id") || of("--resume"), duration_ms: 5, is_error: false, result: "x" }); }
 `;
 
-// A hub folder with the preview's sync running, a repository folder beside it, and `claude` on the PATH unless told otherwise.
-async function hub(t, { state = {}, claude = true, env = {} } = {}) {
+// A hub folder with the sync of one copy running, a repository folder beside it, and `claude` on the PATH unless told otherwise.
+async function hub(sync, t, { state = {}, claude = true, env = {} } = {}) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-talk-")));
   const dir = path.join(top, "hub"), bin = path.join(top, "bin"), repo = path.join(top, "repo"), log = path.join(top, "claude.log");
   for (const d of [dir, bin, repo]) fs.mkdirSync(d);
   for (const name of ["orca", "gh", "osascript"]) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
   if (claude) fs.writeFileSync(path.join(bin, "claude"), CLAUDE, { mode: 0o755 });
-  fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
+  fs.copyFileSync(sync, path.join(dir, "sync.cjs"));
   const write = s => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(s)};\n`);
   const first = { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "Limits", owner: "Dev", repo: "o/r", hubWorktree: repo, updatedAt: "2026-12-28 10:00", workers: [], needs: [], log: ["10:00 started"],
     lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Limit", status: "active", phases: 0, base: "main" }] }], decisions: [decision("K1"), decision("K2", { recommend: undefined })], ...state };
@@ -90,4 +96,17 @@ async function open(live = {}, html = PAGE, state = {}) {
   return { app, posts, ctx };
 }
 
-module.exports = { ROOT, read, SYNC, PAGE, decision, hub, open };
+// What one copy gives a behaviour test: its sync started in a hub folder, its page opened in a stand-in window, and the page's text.
+function copyOf({ name, root }) {
+  const sync = path.join(ROOT, root, "skills/hub/templates/sync.cjs"), page = read(root, "skills/hub/templates/dashboard.html");
+  return { name, root, sync, page, hub: (t, o) => hub(sync, t, o), open: (live, state) => open(live, page, state) };
+}
+
+// One test of what the feature does, run on every copy that holds it. Each copy is a subtest with its name, and they run at the same
+// time: each has a hub folder, a port and a cache of its own. `run` registers the test, as `node:test` does.
+function behaviour(feature, title, fn, { copies = channel.copies, run = test } = {}) {
+  const all = copies(feature).map(copyOf);
+  run(title, { concurrency: all.length }, async t => { await Promise.all(all.map(copy => t.test(copy.name, s => fn(s, copy)))); });
+}
+
+module.exports = { ROOT, read, PAGE, decision, behaviour, copyOf };

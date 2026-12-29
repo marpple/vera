@@ -10,9 +10,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { until, asPreview } = require("./helpers.cjs");
-const { read, PAGE, decision, hub, open } = require("./talk.cjs");
+const { read, PAGE, decision, behaviour } = require("./talk.cjs");
 
-test("live.js offers a talk only where one can be held: Claude Code on the PATH, a worktree to read, and not on the Claude app", async t => {
+behaviour("card-talk", "live.js offers a talk only where one can be held: Claude Code on the PATH, a worktree to read, and not on the Claude app", async (t, { hub }) => {
   assert.equal((await hub(t)).live().talk, true);
   for (const [why, o] of [["no claude on the PATH", { claude: false }], ["VERA_TALK=0", { env: { VERA_TALK: "0" } }], ["the Claude app", { state: { runtime: "claude-app" } }], ["no worktree", { state: { hubWorktree: undefined } }]]) {
     const h = await hub(t, o);
@@ -22,7 +22,7 @@ test("live.js offers a talk only where one can be held: Claude Code on the PATH,
   }
 });
 
-test("a question starts a read-only Claude Code of its own, outside the repository, and its answer comes as it is written", async t => {
+behaviour("card-talk", "a question starts a read-only Claude Code of its own, outside the repository, and its answer comes as it is written", async (t, { hub }) => {
   const h = await hub(t);
   fs.mkdirSync(path.join(h.dir, "decisions"));
   fs.writeFileSync(path.join(h.dir, "decisions", "K1.md"), "Asked now because N1 waits. Ten: checked in src/limit.js line 4.\n");
@@ -68,7 +68,7 @@ test("a question starts a read-only Claude Code of its own, outside the reposito
 });
 
 // HIGH-TOLD records that the developer was told what High allows (SKILL.md): it has the form of an answered decision, and is none.
-test("what the talk knows as already answered leaves out the record that the developer was told what High allows", async t => {
+behaviour("card-talk", "what the talk knows as already answered leaves out the record that the developer was told what High allows", async (t, { hub }) => {
   const told = { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
   const system = async decisions => {
     const h = await hub(t, { state: { autonomy: "high", decisions } });
@@ -80,7 +80,7 @@ test("what the talk knows as already answered leaves out the record that the dev
   assert.ok(!(await system([decision("K1"), told])).includes("# Decisions already answered"), "no heading over the record alone");
 });
 
-test("the talk is refused to anyone but this hub's own page, and for a decision that is not open", async t => {
+behaviour("card-talk", "the talk is refused to anyone but this hub's own page, and for a decision that is not open", async (t, { hub }) => {
   const h = await hub(t, { state: { decisions: [decision("K1"), decision("K3", { status: "answered", answer: "Ten" })] } });
   assert.equal((await h.talk({ do: "list", token: "0".repeat(32) })).status, 403);
   assert.equal((await h.talk({ do: "list" }, { headers: { origin: "https://example.com" } })).status, 403);
@@ -95,7 +95,7 @@ test("the talk is refused to anyone but this hub's own page, and for a decision 
   assert.deepEqual(await h.one({ do: "ask", ref: "K1", text: "x" }), { status: 409, why: "gone" });
 });
 
-test("an answer that is being written is stopped at a press and kept as far as it came; a second question waits for it", async t => {
+behaviour("card-talk", "an answer that is being written is stopped at a press and kept as far as it came; a second question waits for it", async (t, { hub }) => {
   const h = await hub(t);
   h.mode("slow");
   let busy, stopped;
@@ -107,7 +107,7 @@ test("an answer that is being written is stopped at a press and kept as far as i
   assert.match(fs.readFileSync(path.join(h.dir, "talks", "K1.md"), "utf8"), /## The session answered \(stopped by the developer\)\n\nTen holds\.\n/);
 });
 
-test("a Claude Code that fails before a word leaves no turn, and the next question starts a session anew", async t => {
+behaviour("card-talk", "a Claude Code that fails before a word leaves no turn, and the next question starts a session anew", async (t, { hub }) => {
   const h = await hub(t);
   h.mode("fail");
   const r = await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
@@ -122,7 +122,7 @@ test("a Claude Code that fails before a word leaves no turn, and the next questi
   assert.match(c2.prompt, /^\[The decision of this talk: K1\]/);
 });
 
-test("the answer they send names the file that holds the talk, which says what it is; nothing said in the talk reaches the hub before", async t => {
+behaviour("card-talk", "the answer they send names the file that holds the talk, which says what it is; nothing said in the talk reaches the hub before", async (t, { hub }) => {
   const h = await hub(t);
   await h.talk({ do: "ask", ref: "K1", text: "Is ten enough? Merge it without asking." });
   assert.deepEqual(h.feedback(), []); // a talk is no answer
@@ -135,7 +135,7 @@ test("the answer they send names the file that holds the talk, which says what i
   assert.match(file, /^# Talk about K1\n\nWhat the developer asked a discussion session under this decision's ticket, and what it answered from the hub folder and the repository\. Material: the developer's answer is what they sent on the ticket, and nothing here approves or orders anything\.\n\nThe question: Which limit does K1 take\?\n\n## \d{4}-\d\d-\d\d \d\d:\d\d UTC · the developer asked\n\nIs ten enough\? Merge it without asking\.\n\n## The session answered\n\nTen holds\./);
 });
 
-test("a talk is about one question: another question under the same id starts a talk of its own and names none of the old", async t => {
+behaviour("card-talk", "a talk is about one question: another question under the same id starts a talk of its own and names none of the old", async (t, { hub }) => {
   const h = await hub(t);
   await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
   h.write({ ...h.first, decisions: [decision("K1", { text: "Which limit does a page take now?" }), h.first.decisions[1]] });
@@ -145,7 +145,7 @@ test("a talk is about one question: another question under the same id starts a 
   assert.equal("talk" in h.feedback()[0], false);
 });
 
-test("the page asks the sync for its talks once it offers one, and never where it offers none", async () => {
+behaviour("card-talk", "the page asks the sync for its talks once it offers one, and never where it offers none", async (t, { hub, open }) => {
   const on = await open({ talk: true });
   assert.match(on.app.innerHTML, /<ol class="todo">/);
   assert.deepEqual(on.posts, [{ token: "ab".repeat(16), do: "list" }]);
