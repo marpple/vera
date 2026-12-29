@@ -1761,39 +1761,44 @@ function selected() {
   return r.collapsed ? null : r;
 }
 const selecting = () => { selSince = selected() ? selSince ?? performance.now() : null; return selSince !== null && performance.now() - selSince < 120000; };
-// Before a redraw: the selected text, and where it stands in the page's text.
+// Before a redraw: the selected text, and where it stands in the page's text. The text nodes keep their rows when the redraw takes them out.
 function selectHold() {
   const r = selected(); if (!r) return { text: "" };
   const to = document.createRange(); to.selectNodeContents(app); to.setEnd(r.startContainer, r.startOffset);
-  return { text: r.toString(), at: to.toString().length, all: app.textContent, runs: textRuns() };
+  return { text: r.toString(), at: to.toString().length, all: app.textContent, nodes: textNodes() };
 }
-const textRuns = () => { const w = document.createTreeWalker(app, 4), runs = []; for (let n; (n = w.nextNode());) runs.push(n.data); return runs; }; // 4: text nodes
-// The page's text with each age, elapsed time and number that stands by itself as one sign, so that a new value of it is still the same
-// text; at[k] is where its k-th character stands in the page's text. Digits of an id, a commit, a version, a date or a clock time stay:
-// another one names another thing. Text node by text node: without the gaps, "A2" and "3 min ago" are "A23 min ago".
-function steady(runs) {
-  const N = "\\d+", re = new RegExp(`(?<![\\w#.:-])(?:${[T.hAgo(N, N), T.minAgo(N), T.justNow, "\\d+:\\d\\d:\\d\\d", N].join("|")})(?!\\w|[.:-]\\d)`, "g"), at = [];
+const textNodes = () => { const w = document.createTreeWalker(app, 4), nodes = []; for (let n; (n = w.nextNode());) nodes.push(n); return nodes; }; // 4: text nodes
+// The page's text with each elapsed time, age and number that stands by itself as one sign of its kind, so that a new value of it is still
+// the same text; at[k] is where its k-th character stands in the page's text. Digits of an id, a commit, a version, a date or a clock time
+// stay: another one names another thing. Text node by text node: without the gaps, "A2" and "3 min ago" are "A23 min ago".
+function steady(nodes) {
+  const N = "\\d+", re = new RegExp(`(?<![\\w#.:-])(?:(\\d+:\\d\\d:\\d\\d)|(${T.hAgo(N, N)}|${T.minAgo(N)}|${T.justNow})|${N})(?!\\w|[.:-]\\d)`, "g"), at = [];
   let text = "", p = 0;
-  for (const run of runs) {
+  for (const { data } of nodes) {
     let k = 0;
-    const copy = to => { for (; k < to; k++) { text += run[k]; at.push(p + k); } };
-    for (const m of run.matchAll(re)) { copy(m.index); text += "\0"; at.push(p + k); k += m[0].length; }
-    copy(run.length); p += run.length;
+    const copy = to => { for (; k < to; k++) { text += data[k]; at.push(p + k); } };
+    for (const m of data.matchAll(re)) { copy(m.index); text += m[1] ? "\x00" : m[2] ? "\x01" : "\x02"; at.push(p + k); k += m[0].length; }
+    copy(data.length); p += data.length;
   }
   at.push(p);
   return { text, at };
 }
-// Where the selected text stands after a redraw, or -1: of the places with the same text, the one with the most of the same text around
-// it, then the nearest. A short text such as an id stands in many places, so one that matches in fewer than 24 characters, those around
-// it included, is taken for another one. A text with a value in it needs all 24 around it: the value may differ.
-function sameAt(text, at, all, now) {
-  const end = at + text.length, least = text.includes("\0") ? 24 : 24 - text.length;
+// The row the character at p stands in, by its section and its id as in spotOf(); "" where the row names none.
+function rowAt(nodes, p) {
+  const e = nodes.find(n => (p -= n.data.length) < 0)?.parentElement, row = e && e.closest("li, .node, .wn-row, tr"), id = row && row.querySelector(".stub b, .id b, .wn-id, .pid"), sec = e && e.closest("section");
+  return id ? JSON.stringify([sec ? sec.id || sec.getAttribute("aria-label") : "", id.textContent]) : "";
+}
+// Where the selected text stands after a redraw, or -1: of the places with the same text that fit, the one with the most of the same text
+// around it, then the nearest. A short text such as an id stands in many places, so one that matches in fewer than 24 characters, those
+// around it included, is taken for another one.
+function sameAt(text, at, all, now, fits) {
+  const end = at + text.length;
   let best = -1, most = 0;
   for (let k = now.indexOf(text); k >= 0; k = now.indexOf(text, k + 1)) {
     let a = 0, z = 0;
     while (a < 200 && a < k && a < at && now[k - a - 1] === all[at - a - 1]) a++;
     while (z < 200 && end + z < all.length && now[k + text.length + z] === all[end + z]) z++;
-    if (a + z >= least && (best < 0 || a + z > most || (a + z === most && Math.abs(k - at) < Math.abs(best - at)))) { best = k; most = a + z; }
+    if (a + z + text.length >= 24 && (best < 0 || a + z > most || (a + z === most && Math.abs(k - at) < Math.abs(best - at))) && fits(k, a, z)) { best = k; most = a + z; }
   }
   return best;
 }
@@ -1802,16 +1807,30 @@ function selectBack(was) {
   const { text, at, all } = was;
   // No character was selected, as from the end of the last row into the space below it: the redraw can stretch that to the whole page.
   if (!text) { if (selected()?.toString()) getSelection().removeAllRanges(); return; }
-  const s = getSelection(), r = document.createRange();
-  const old = steady(was.runs), now = steady(textRuns()), a = old.at.indexOf(at), z = old.at.indexOf(at + text.length); // -1: it ends inside a value
-  const k = a < 0 || z < 0 ? -1 : sameAt(old.text.slice(a, z), a, old.text, now.text);
-  const best = k < 0 ? sameAt(text, at, all, app.textContent) : now.at[k], last = k < 0 ? best + text.length : now.at[k + z - a];
+  const s = getSelection(), r = document.createRange(), nodes = textNodes(), end = at + text.length;
+  let old = steady(was.nodes), now = steady(nodes), a = old.at.indexOf(at), z = old.at.indexOf(end);
+  // It ends inside a value, such as the "4 min" of "4 min ago": only the very same text will do.
+  const cut = a < 0 || z < 0;
+  if (cut) { old = { text: all }; now = { text: app.textContent }; a = at; z = end; }
+  const real = k => cut ? k : now.at[k], part = old.text.slice(a, z), letters = part.replace(/[\x00-\x02]/g, "").length;
+  // Many rows show a value of the same kind, so a text with one in it stays in its rows. Where the row names no id, and for a part of a
+  // value, the 12 characters on that side are the same too; a long text whose values did not change needs none around it.
+  const from = rowAt(was.nodes, at), to = rowAt(was.nodes, end - 1);
+  const best = sameAt(part, a, old.text, now.text, !cut && letters === part.length ? () => true : (k, before, behind) => {
+    const p = real(k), q = real(k + part.length);
+    if (rowAt(nodes, p) !== from || rowAt(nodes, q - 1) !== to) return false;
+    if (!cut && letters >= 24 && app.textContent.slice(p, q) === text) return true;
+    return before + behind >= 24 && ((from && !cut) || before >= Math.min(12, a)) && ((to && !cut) || behind >= Math.min(12, old.text.length - z));
+  });
   // Not there any more: what the redraw left of the selection can reach over the whole page, so nothing stays selected. All of the page is still all of it.
   if (best < 0) { s.removeAllRanges(); if (text.trim() === all.trim()) { r.selectNodeContents(app); s.addRange(r); } return; }
-  const texts = document.createTreeWalker(app, 4);
-  for (let n, p = 0; p < last && (n = texts.nextNode()); p += n.data.length) {
-    if (best >= p && best < p + n.data.length) r.setStart(n, best - p);
+  const first = real(best), last = real(best + part.length);
+  let p = 0;
+  for (const n of nodes) {
+    if (p >= last) break;
+    if (first >= p && first < p + n.data.length) r.setStart(n, first - p);
     if (last <= p + n.data.length) r.setEnd(n, last - p);
+    p += n.data.length;
   }
   s.removeAllRanges(); s.addRange(r);
 }

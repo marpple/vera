@@ -959,12 +959,27 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
 
 // Text the developer had selected was gone within half a minute: each redraw replaces the elements it stands in. A page whose text nodes
 // are the words between the tags, with the parts of a document a selection needs; `at` moves the page's clock.
+// The texts of a page, each with the elements it stands in, as far as closest() and querySelector() with classes, tags and one step down need them.
+function textsOf(html) {
+  const fits = (e, one) => one.split(".").every((x, k) => !x || (k ? e.cls.includes(x) : e.tag === x)), out = [];
+  const element = (tag, attrs, up) => ({ tag, id: (attrs.match(/ id="([^"]*)"/) || [])[1] || "", cls: ((attrs.match(/ class="([^"]*)"/) || [])[1] || "").split(" "), up, texts: [], all: [],
+    getAttribute: name => (attrs.match(new RegExp(` ${name}="([^"]*)"`)) || [])[1] ?? null, get textContent() { return this.texts.join(""); },
+    closest(q) { for (let e = this; e; e = e.up) if (q.split(", ").some(x => fits(e, x))) return e; return null; },
+    querySelector(q) { return this.all.find(e => q.split(", ").some(x => { const [last, first] = x.split(" ").reverse(); return fits(e, last) && (!first || !!e.up.closest(first)); })) || null; } });
+  let at = null;
+  for (const [, close, tag, attrs, data] of html.matchAll(/<(\/?)([a-z][\w-]*)((?:"[^"]*"|[^">])*)>|([^<]+)/gi)) {
+    if (data) { out.push({ data, parentElement: at }); for (let e = at; e; e = e.up) e.texts.push(data); }
+    else if (close) { let e = at; while (e && e.tag !== tag) e = e.up; if (e) at = e.up; }
+    else { const e = element(tag, attrs, at); for (let x = at; x; x = x.up) x.all.push(e); if (!attrs.endsWith("/") && !/^(input|br|img|hr)$/.test(tag)) at = e; }
+  }
+  return out;
+}
 async function selectable(html, state, live) {
   // after: an element behind #app, as the page's scroll bars are. A redraw takes the end of a selection that stands in #app, and leaves the other one.
   const after = {}, all = () => app.textContent.length, before = (n, o) => n === after ? all() : n === app ? (o ? all() : 0) : app.nodes.slice(0, app.nodes.indexOf(n)).reduce((sum, x) => sum + x.data.length, 0) + o;
   const app = { nodes: [], draws: 0, html: "", get innerHTML() { return this.html; }, querySelector: () => null, querySelectorAll: () => [], contains: n => n === app || app.nodes.includes(n),
     get childNodes() { return this.nodes; }, get textContent() { return this.nodes.map(n => n.data).join(""); },
-    set innerHTML(v) { this.html = v; this.draws++; if (sel.range && app.contains(sel.range.startContainer)) { sel.range.setStart(app, 0); if (app.contains(sel.range.endContainer)) sel.range = null; } this.nodes = v.split(/<[^>]*>/).filter(Boolean).map(data => ({ data })); } };
+    set innerHTML(v) { this.html = v; this.draws++; if (sel.range && app.contains(sel.range.startContainer)) { sel.range.setStart(app, 0); if (app.contains(sel.range.endContainer)) sel.range = null; } this.nodes = textsOf(v); } };
   const newRange = () => ({ setStart(n, o) { this.startContainer = n; this.startOffset = o; }, setEnd(n, o) { this.endContainer = n; this.endOffset = o; }, selectNodeContents(n) { this.setStart(n, 0); this.setEnd(n, 1); },
     get commonAncestorContainer() { return this.startContainer === this.endContainer ? this.startContainer : this.endContainer === after ? {} : app; }, get collapsed() { return !this.toString(); },
     cloneRange() { const r = newRange(); r.setStart(this.startContainer, this.startOffset); r.setEnd(this.endContainer, this.endOffset); return r; }, toString() { return app.textContent.slice(before(this.startContainer, this.startOffset), before(this.endContainer, this.endOffset)); } });
@@ -1110,6 +1125,41 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     await p.read(540);
     assert.ok(p.app.innerHTML.includes("see A3 for"));
     assert.strictEqual(p.sel.toString(), "");
+  });
+
+  // Every row shows an age, and they share most of their words: with its own row gone the selection went to a count or to another worker's age.
+  test(`${channel}: a selected age never leaves its row, also when the row is gone or only a part of the age is selected`, async () => {
+    const worker = id => ({ lane: "base", item: id, worktree: `wt-${id.toLowerCase()}`, path: `/w/wt-${id.toLowerCase()}`, state: "coding", tone: "active" });
+    const lanes = status => [{ name: "base", countsAsPr: true, items: [item("A2", status, { phases: status === "merged" ? 8 : 2 }), item("A9", "active")] }];
+    const state = (status, ...ids) => ({ ...EN, ask: "", needs: [], decisions: [], lanes: lanes(status), workers: ids.map(worker) });
+    const live = (sec, ages) => ({ at: ago(-sec / 60), workers: Object.fromEntries(Object.entries(ages).map(([id, m]) => [id, { state: "working", say: "Reading the rules of the repo", at: ago(m) }])) });
+    const ids = n => { const row = n.parentElement.closest("li, .node, .wn-row"); return row && row.querySelector(".stub b, .id b, .wn-id").textContent; };
+    const count = (await selectable(html(), state("active", "A2", "A9"), live(0, { A2: 4, A9: 10 }))).app.nodes.filter(n => n.data === "4 min ago").length;
+    assert.ok(count >= 2, "in the list of workers and on the card");
+    for (let nth = 0; nth < count; nth++) for (const [name, words, ages, next, end] of [
+      ["the worker is gone", "4 min ago", { A2: 4, A9: 10 }, state("active", "A9"), { A9: 10 }],
+      ["the item merged", "4 min ago", { A2: 4, A9: 10 }, state("merged", "A9"), { A9: 10 }],
+      ["a part of the age", "4 min", { A2: 4, A9: 2 }, null, { A2: 4, A9: 2 }]]) {
+      const p = await selectable(html(), state("active", "A2", "A9"), live(0, ages)), n = p.select(words, nth);
+      assert.strictEqual(ids(n), "A2");
+      await p.read(5);
+      if (next) p.state = next;
+      p.live = live(130, end);
+      await p.read(130);
+      assert.ok(p.app.nodes.some(x => x.data === (next ? "12 min ago" : "4 min ago")), "drawn");
+      assert.strictEqual(p.sel.toString(), "", `${name}, place ${nth}`);
+    }
+  });
+
+  // A new entry changes what stands around the older ones; the entry itself is the same.
+  test(`${channel}: a long text with a number in it stays selected when only what stands around it changed`, async () => {
+    const said = "10:15 · All 12 tests of the night hours pass now", p = await selectable(html(), { ...EN, log: [said, "10:00 · Started"] }, { at: ago(0) });
+    p.select("All 12 tests of the night hours pass now");
+    await p.read(5);
+    p.state = { ...EN, log: ["10:40 · A2 is in review", said, "10:00 · Started"] };
+    await p.read(130);
+    assert.ok(p.app.innerHTML.includes("A2 is in review"));
+    assert.strictEqual(p.sel.toString(), "All 12 tests of the night hours pass now");
   });
 
   // A drag from the end of the last row into the space below it: Chrome ends that selection behind #app too.
