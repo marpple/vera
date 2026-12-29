@@ -1017,6 +1017,30 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       assert.deepStrictEqual([!!w.wait, w.tool, w.state], [wait, tool, "working"], what);
     })();
   });
+
+  // Made-up lines: that Claude Code leaves a started call without a result, when its session ended during the command, was not seen.
+  test(`${channel}: live.js shows a later turn's wait and stop though a call of an earlier turn started and never got a result`, () => {
+    const min = 60000, call = (ago, id, command) => part(iso(ago), `m-${id}`, bash(id, command));
+    const lost = [call(30 * min, "a", "node --test"), started(iso(30 * min), "a", "node --test")], push = call(10 * min, "b", "git push");
+    const line = (content, more = {}) => ({ type: "user", timestamp: iso(11 * min), ...more, message: { content } });
+    const prompt = line("Go on."), peer = line("Go on.", { isMeta: true, origin: { kind: "peer" } }), woke = line(notice("bg0"), { origin: { kind: "task-notification" } });
+    for (const [what, lines, wait, tool, state] of [
+      ["the developer's prompt", [prompt, push], true, "Bash: git push", "working"],
+      ["the hub's message", [peer, push], true, "Bash: git push", "working"],
+      ["the notice of a task's end", [woke, push], true, "Bash: git push", "working"],
+      ["a new turn with no call yet", [prompt], false, null, "working"],
+      ["a new turn that ended", [prompt, part(iso(10 * min), "m-c", { type: "text", text: "Stuck." }, "end_turn")], false, null, "idle"],
+      ["a message into the turn that runs the call", [queued(iso(11 * min), { prompt: "Go on.", commandMode: "prompt" })], false, "Bash: node --test", "working"],
+      ["a local command while the call runs", [line("<command-name>/cost</command-name>")], false, "Bash: node --test", "working"]
+    ]) inLab(iso(60 * min), l => {
+      bgStart(l, iso(31 * min), "bgone", "bash");
+      l.s1(...lost, ...lines);
+      const w = l.live().workers.S1;
+      assert.deepStrictEqual([!!w.wait, w.tool, w.state, w.background], [wait, tool, state, 1], what);
+      bgEnd(l, iso(10 * min), "bgone", "enqueue");
+      assert.strictEqual(/ stopped S1: Stuck\./.test(waitNow(l).stdout), state === "idle", what);
+    })();
+  });
 }
 
 test("live.js counts the worker's running background tasks, and the dashboard does not call such a worker stopped", () => {

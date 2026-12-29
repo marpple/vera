@@ -879,6 +879,9 @@ function addVera(c, v, call = false) {
   c.vera.push(v);
   c.turnVera = v;
 }
+// A line that starts a turn (never a message into the turn that runs, which is an attachment) ends every call before it: one
+// still without a result then gets none (its session ended during the command, say), so it neither runs nor waits.
+const dropCalls = c => { c.open.clear(); c.runs.clear(); };
 const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reason (end_turn, max_tokens, refusal, …) ends the turn
 function readTranscript(file) {
   let c = transcripts.get(file);
@@ -936,12 +939,15 @@ function readTranscript(file) {
         const from = typeof o.origin === "string" ? o.origin : o.origin && o.origin.kind;
         if (from === "task-notification") bgEnded(c, text, 0);
         if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; } // an interrupt ends the turn
-        else if (from === "peer") { c.ended = false; c.turnVera = null; } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
+        else if (from === "peer") { c.ended = false; c.turnVera = null; dropCalls(c); } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
         else if (!o.isMeta && !/^\s*<(command-name|local-command-)/.test(text)) {
           c.ended = false; // local slash commands start no turn
           // A prompt starts a new turn. A task notification does too, but a worker that wakes for one while it waits on the hub still waits.
           // A compaction's summary is no prompt either: the worker still waits on what it asked.
-          if (from !== "task-notification" && !o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) c.turnVera = null;
+          if (!o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) {
+            dropCalls(c);
+            if (from !== "task-notification") c.turnVera = null;
+          }
         }
         c.heard = []; // the assistant message before this line is over
         continue;
