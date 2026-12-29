@@ -20,7 +20,7 @@
 //             the root that is no hub and no project file; this copy behind the latest version where it is a git checkout, or a copy in a client's plugin cache while an install of a client is current
 //   note:     what needs nothing now: an open hub of an older layout, or with copies of the templates that are not this
 //             copy's (the next resume sees to both), a folder over --mb (a closed hub's with the command that lists what
-//             of it is not the record), and what could not be looked up or compared
+//             of it is not the record), the sync of a Claude app hub that closed a moment ago, and what could not be looked up or compared
 // Installs: the copy this file runs from, each scope Claude Code records in plugins/installed_plugins.json of its
 // configuration folder, and each Codex home, whose config.toml names the plugin and whose plugin cache holds its version.
 // Both are read as files: `claude plugin list` writes into a folder it has not set up yet, and `codex plugin list` can
@@ -41,6 +41,9 @@ const USAGE = "usage: node doctor.cjs [--days <n>] [--mb <n>] [--claude-home <di
 const ID = "vera-canary@mco", [PLUGIN, MARKET] = ID.split("@");
 const SKILL = path.join(__dirname, ".."), PLUGIN_ROOT = path.join(SKILL, "..", "..");
 const DAY_MS = 24 * 60 * 60 * 1000, MB = 1024 * 1024;
+// How long after its close a Claude app hub's sync may still run: the cycle that sees the close and CLOSED_CYCLES more, of
+// CYCLE_MS each (templates/sync.cjs), and 30 s for cycles that take longer. tests/doctor.test.cjs holds it to those numbers.
+const CLOSING_MS = (5 + 1) * 15000 + 30000;
 
 const opt = { days: 7, mb: 200, claude: [], codex: [] }, roots = [];
 {
@@ -186,7 +189,8 @@ function has(dir, f) {
   try { fs.statSync(path.join(dir, f)); return true; }
   catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR" ? false : e; }
 }
-const daysSince = file => { try { return Math.floor((Date.now() - fs.statSync(file).mtimeMs) / DAY_MS); } catch { return 0; } };
+const msSince = file => { try { return Date.now() - fs.statSync(file).mtimeMs; } catch { return 0; } };
+const daysSince = file => Math.floor(msSince(file) / DAY_MS);
 // What a state file or archive.js gives under `key`, or why it gives nothing. Only a regular file is opened.
 function data(file, key) {
   try {
@@ -241,7 +245,9 @@ function checkHub(dir, S) {
   }
   if (closed) {
     hubs.closed++;
-    if (pid) say("warn", dir, `the hub is closed, and its sync still runs (pid ${pid}): \`node ${quote(path.join(dir, "sync.cjs"))} --stop\``);
+    // The close is the hub's last write to state.js. A time far ahead of the clock says nothing about it.
+    if (pid && S.runtime === "claude-app" && Math.abs(msSince(path.join(dir, "state.js"))) < CLOSING_MS) say("note", dir, `the hub closed a moment ago, and its sync (pid ${pid}) serves the open pages until they have read the close: it ends by itself`);
+    else if (pid) say("warn", dir, `the hub is closed, and its sync still runs (pid ${pid}): \`node ${quote(path.join(dir, "sync.cjs"))} --stop\``);
     const left = [...new Set([...workers, ...archived].map(w => w.path).filter(p => typeof p === "string" && p && p !== S.hubWorktree && isDir(p)))];
     if (left.length) say("warn", dir, `the hub is closed, and ${count(left.length, "worktree")} of its workers ${left.length === 1 ? "is" : "are"} still there (${some(left)}): clean up as step 1 of cleanup.md, "Closing the hub", does, unless a later hub took the folder`);
     return;

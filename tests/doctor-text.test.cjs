@@ -41,10 +41,10 @@ test("every kind of line the script prints has a group in the reference", () => 
   for (const name of ["One right answer", "The developer's call", "Something is broken", "Nothing to do now"]) assert.ok(groups.includes(`| ${name} |`), name);
   for (const kind of ["An install behind the latest version", "a plugin from another marketplace", "this copy behind an install that is current", "An open hub that was left", "an open hub whose items are all merged",
     "a hub prepared and not started", "a closed hub whose sync runs or whose workers' worktrees are still there", "only `state.good.js` left", "a folder or a file that is no hub",
-    "cannot be read as data", "cannot be reached", "Copies of the templates", "an older layout", "a closed hub's folder over the size limit", "a folder over the size limit whose line names no command", "what could not be looked up"]) assert.ok(groups.includes(kind), kind);
+    "cannot be read as data", "cannot be reached", "Copies of the templates", "an older layout", "a closed hub's folder over the size limit", "a folder over the size limit whose line names no command", "the sync of a hub that closed a moment ago", "what could not be looked up"]) assert.ok(groups.includes(kind), kind);
   // The words the script uses for each state: a line the reference has no place for would be dropped in silence.
   const src = read("skills", "hub", "scripts", "doctor.cjs");
-  for (const said of ["is out:", "comes from another marketplace", "is installed on this machine", "every one of its", "no sync runs", "whose worktree is gone", "its sync still runs", "still there",
+  for (const said of ["is out:", "comes from another marketplace", "is installed on this machine", "every one of its", "no sync runs", "whose worktree is gone", "its sync still runs", "the hub closed a moment ago", "still there",
     "a saved copy is left", "has not started", "it is no hub folder", "this is neither", "cannot be listed", "cannot be reached", "it is a hub folder itself", "older version of this skill", "copied from this skill's templates", "it holds ${"]) assert.ok(src.includes(said), `doctor.cjs says: ${said}`);
 });
 
