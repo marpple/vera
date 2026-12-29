@@ -215,6 +215,47 @@ test("a press on the ticket's question, an option, a field or the open talk leav
   }
 });
 
+// Opening a box asks the sync for its talk, and another tab may have asked there since the page last listed the talks.
+test("a talk that is read when its box opens brings the press over the list, and one that is gone takes it away", async () => {
+  for (const [channel, page] of [["Canary", PAGE], ["Stable", read("skills/hub/templates/dashboard.html")]]) {
+    const load = page.match(/\nfunction qaLoad\(id\) \{\n[\s\S]*?\n\}\n/);
+    assert.ok(load, channel);
+    for (const [n, reply, now] of [[0, { ok: true, json: () => ({ turns: [{ q: "a" }, { q: "b" }] }) }, 2], [2, { ok: false }, 0]]) {
+      const t = { n, turns: null, loading: false }, saw = [];
+      const ctx = { AbortSignal, qaOf: () => t, qaAt: () => ({}), qaPost: async () => reply, qaBox() {}, qaCard() {}, qaAllSync: () => saw.push(t.n) };
+      vm.runInNewContext(`${load[0]} qaLoad("K1")`, ctx);
+      for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
+      assert.equal(t.loading, false, channel);
+      assert.deepEqual(saw, [now], channel);
+    }
+  }
+});
+
+// The page's own function and handler over a stand-in list. A box that is open with nothing asked in it is no talk: the line
+// that folds the talks came with it, moved the list down, and said that one was open.
+test("the press over the list is there only while a ticket has a talk, and counts and folds talks alone, not a box with nothing asked yet", () => {
+  for (const [channel, page] of [["Canary", PAGE], ["Stable", read("skills/hub/templates/dashboard.html")]]) {
+    const sync = page.match(/\n(?:const qaTalks = [^\n]*\n)?function qaAllSync\(\) \{\n[\s\S]*?\n\}\n/), press = page.match(/\n  (if \(\(b = on\("\[data-qa-all\]"\)\)\) \{ [^\n]* return; \})/);
+    assert.ok(sync && press, channel);
+    const list = { before: b => { list.bar = b; b.nextElementSibling = list; } }, tickets = ["K1", "K2"].map(qa => ({ dataset: { qa } }));
+    const ctx = { QA: { K1: { n: 0 }, K2: { n: 0 } }, QA_OPEN: new Set(), T: { qaAllOpen: n => `open ${n}`, qaAllShut: n => `shut ${n}` }, app: { querySelector: () => list, querySelectorAll: () => tickets },
+      document: { createElement: () => ({ firstChild: { dataset: {}, textContent: "" }, remove() { list.bar = this.nextElementSibling = null; } }) } };
+    vm.createContext(ctx);
+    vm.runInContext(`let qaAll = null; ${sync[0]}\nfunction qaToggle(id, on) { on ? QA_OPEN.add(id) : QA_OPEN.delete(id); }\nfunction press(b) { const on = () => b; ${press[1]} }`, ctx);
+    const shows = (talks, open) => { ctx.QA.K1.n = talks[0]; ctx.QA.K2.n = talks[1]; ctx.QA_OPEN = new Set(open); ctx.qaAllSync(); return list.bar ? list.bar.firstChild.textContent : null; };
+    const pressed = () => { ctx.press(list.bar.firstChild); return [...ctx.QA_OPEN].sort(); };
+    assert.equal(shows([0, 0], []), null, channel);
+    assert.equal(shows([0, 0], ["K1"]), null, `${channel}: an open box with nothing asked`);
+    assert.equal(shows([2, 0], ["K1", "K2"]), "shut 1", `${channel}: a talk and an open box`);
+    assert.deepEqual(pressed(), ["K2"], `${channel}: the box they are about to write in stays`);
+    assert.equal(shows([2, 0], ["K2"]), "open 1", channel);
+    assert.deepEqual(pressed(), ["K1", "K2"], channel);
+    assert.equal(shows([2, 1], []), "open 2", channel);
+    assert.deepEqual(pressed(), ["K1", "K2"], channel);
+    assert.equal(shows([0, 0], ["K1"]), null, `${channel}: gone again with the last talk`);
+  }
+});
+
 test("the hub's rules say what to write down for a decision and how to read a talk, and Stable has the same", () => {
   const dash = read("canary/skills/hub/references/dashboard.md");
   assert.match(dash, /\n## What you know about a decision\n\n[^\n]*`live\.js` then holds `talk`[^\n]*\n\nSo when you add a decision to `state\.js`, whoever asked it, first write `decisions\/<id>\.md` in the hub folder/);
