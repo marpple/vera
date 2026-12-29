@@ -1043,6 +1043,22 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       l.s1(text(words, null), call(null));
       assert.strictEqual(waitNow(l).stdout, lines, `a text written while its message still ran: ${what}`);
     })();
+    inLab("2026-11-23T00:01:07Z", l => { // a line of another worker was handled at 01:07
+      l.s1(part("2026-11-23T00:01:10Z", "m1", { type: "text", text: short }, null), call(null));
+      assert.strictEqual(waitNow(l).stdout, line(full).replace("01:05Z", "01:10Z"), "the clock was set back before the call: the time never goes back");
+    })();
+  });
+
+  // Only a text can be a summary of the echo call: what a SendMessage call carried is a report of its own.
+  test(`${channel}: sync.cjs --wait prints a report sent with SendMessage and another one that the same message holds in an echo call`, () => {
+    const one = "VERA status S1 phase=red: the first report", two = "VERA status S1 phase=red: the second report", sent = { type: "tool_use", id: "s", name: "SendMessage", input: { to: "local_hub", message: one } };
+    for (const [what, after, echoAt, lines] of [
+      ["in order", "2026-11-23T00:00:00Z", "2026-11-23T00:01:15Z", `2026-11-23T00:01:15Z ${one}\n2026-11-23T00:01:15Z ${two}\n`],
+      ["the clock was set back before the echo", "2026-11-23T00:01:07Z", "2026-11-23T00:01:05Z", `2026-11-23T00:01:10Z ${one}\n`]
+    ]) inLab(after, l => {
+      l.s1(part("2026-11-23T00:01:09Z", "m1", sent), resultOf("2026-11-23T00:01:10Z", "s", "sent"), part(echoAt, "m1", echoOf("e", two)));
+      assert.strictEqual(waitNow(l).stdout, lines, what);
+    })();
   });
 
   // The hub cannot be told what a report it cannot read says, but its loss must not be silent: sync.log gets what this writes to stderr.
@@ -1050,6 +1066,7 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     const text = t => ({ type: "text", text: t }), at = n => `2026-11-23T00:0${n}:00Z`;
     const once = () => spawnSync(process.execPath, [path.join(l.hub, "sync.cjs"), "--once"], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(l.dir, "projects") }, encoding: "utf8", timeout: 20000 }).stderr;
     l.s1(part(at(1), "m1", echoOf("a", "VERA status S1 phase=purple: no such phase, and no SUMMARY")), part(at(2), "m2", text("I read what a VERA status line is.")),
+      part(at(2), "m8", text("Vera done with the first part, now the rest")), part(at(2), "m9", text("VERA status lines are parsed in sync.cjs")),
       part(at(2), "m3", bash("b", "grep -n 'VERA status S1 red' notes.md")));
     assert.strictEqual(waitNow(l).stdout, `${at(1)} VERA status S1 phase=purple: no such phase, and no SUMMARY\n`);
     assert.strictEqual(once(), "", "the hub gets the first, and the others are no reports");
@@ -1062,6 +1079,8 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     const loop = `const { syncAppWorkers } = require(${JSON.stringify(path.join(l.hub, "sync.cjs"))}), S = { workers: [{ item: "S1", path: "/w/app/.claude/worktrees/s1" }] };
       console.log([1, 2].map(() => syncAppWorkers(S, []).lost.length).join());`;
     assert.strictEqual(execFileSync(process.execPath, ["-e", loop], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(l.dir, "projects") }, encoding: "utf8" }), "4,0\n", "a loop's next cycle says none of them again");
+    l.s1(...Array.from({ length: 8 }, (_, i) => part(at(7), `n${i}`, text("VERA status S1 red"))));
+    assert.match(once(), /^(?:.*\n){5}\S+ transcript S1: and 7 more\n$/, "a worker gets five lines and a count in one cycle");
   }));
 
   // The app writes a line about a tenth of a second after its time, so another worker's older line can still be on its way.

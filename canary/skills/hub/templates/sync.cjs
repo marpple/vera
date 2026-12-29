@@ -848,8 +848,11 @@ function echoedVera(b, at) {
   return VERA.test(text.split("\n")[0].trim()) ? parseVera(text, at) : null;
 }
 // The line of a text, or the start of an echo command, that was meant as a VERA message and is not in its form, so that no reader
-// above takes it: a missing colon, bold, double quotes. It is only named in sync.log, since what it says is a guess.
-const NEAR_VERA = /^[\s>*_`-]*VERA\s+(status|ask|question|done)\s/i, NEAR_ECHO = /^echo\s+["']?VERA\s+(status|ask|question|done)\s/i;
+// above takes it: a missing colon, bold, double quotes. It is only named in sync.log, since what it says is a guess. isReport:
+// the worker's item, a phase or an outcome follows the kind, which a sentence about such a line does not have.
+const NEAR_VERA = /^[\s>*_`-]*VERA\s+(status|ask|question|done)\s/, NEAR_ECHO = /^echo\s+["']?VERA\s+(status|ask|question|done)\s/;
+const isReport = (said, item) => { const rest = said.replace(/^.*?VERA\s+\w+\s+/, ""); return rest.split(/[^A-Za-z0-9_-]/)[0] === item || /^(\S+\s+)?(phase|outcome)\s*=/.test(rest); };
+const LOST_MAX = 5; // lines for one worker in one cycle
 const nearVera = b => b.type === "text" ? b.text.split("\n").find(l => NEAR_VERA.test(l))
   : b.name === "Bash" ? [String((b.input || {}).command || "").trim()].find(l => NEAR_ECHO.test(l)) : null;
 
@@ -875,13 +878,14 @@ const transcripts = new Map();
 const ENDS_TURN = new Set(["ask", "question", "done"]);
 // One assistant message can hold a status twice: in the echo call of rule 0 and as a text, which a worker on the old rule 0
 // writes and which may be the model's summary of the call. It counts once, in the call's words, and at the call's time when the
-// text had others: the hub may have handled that text already, when its line was written before the message was over.
+// text had others: the hub may have handled that text already, when its line was written before the message was over. Never an
+// earlier time, when the clock was set back. call is null for a SendMessage call: no text is a summary of it, so it joins nothing.
 function addVera(c, v, call = false) {
   const t = c.turnVera;
   if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
-  const i = c.heard.findIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
-  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: v.at }); return; }
-  c.heard.push({ v, call });
+  const i = call === null ? -1 : c.heard.findIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
+  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: ms(v.at) > ms(twin.at) ? v.at : twin.at }); return; }
+  if (call !== null) c.heard.push({ v, call });
   c.vera.push(v);
   c.turnVera = v;
 }
@@ -941,7 +945,7 @@ function readTranscript(file) {
           const sent = c.sent.get(b.tool_use_id);
           if (sent && !b.is_error) {
             if (t > ms(sent.v.at)) sent.v.at = o.timestamp; // never back, when the clock was set back
-            addVera(c, sent.v);
+            addVera(c, sent.v, null);
             if (sent.whole && sent.msg && sent.msg === c.msg) c.msgVera.push(sent.v);
           }
           c.sent.delete(b.tool_use_id);
@@ -1016,8 +1020,9 @@ function syncAppWorkers(S, errors) {
       if (found.count > 1 && w.tone !== "done") errors.push(`transcript ${w.item}: ${found.count} transcripts in its folder; showing the newest`);
       const c = readTranscript(found.file);
       vera.push(...c.vera.filter(v => v.item === w.item)); // a worker reports only on its own item
-      for (const v of c.vera) if (v.item !== w.item && !v.lost) { v.lost = true; c.lost.push({ at: v.at, said: `VERA ${v.kind} ${v.item}: ${v.subject}` }); }
-      lost.push(...c.lost.splice(0).map(l => `transcript ${w.item}: the report of ${l.at} did not reach the hub, not in the form of rule 0 or for another item: ${oneLine(l.said, 120)}`));
+      for (const v of c.vera) if (v.item !== w.item && !v.lost) { v.lost = true; c.lost.push({ at: v.at, said: `VERA ${v.kind} ${v.item}: ${v.subject}`, other: true }); }
+      const unread = c.lost.splice(0).filter(l => l.other || isReport(l.said, w.item)), more = unread.length - LOST_MAX;
+      lost.push(...unread.slice(0, LOST_MAX).map(l => `transcript ${w.item}: the report of ${l.at} did not reach the hub, not in the form of rule 0 or for another item: ${oneLine(l.said, 120)}`), ...(more > 0 ? [`transcript ${w.item}: and ${more} more`] : []));
       if (w.tone === "done") continue;
       // The call that runs, else the newest one. While one runs, the others of its message wait for their turn, not at a prompt.
       const runs = [...c.open.keys()].find(id => c.runs.has(id));
