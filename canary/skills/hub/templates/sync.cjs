@@ -447,6 +447,7 @@ function discover(S, workerList, taskList, ids) {
 
 // The "SUMMARY: <sentence>" line (protocol rule 7), also indented, in a list, or in bold.
 const SUMMARY_LINE = /^[ \t>*\-\d.]*SUMMARY:[ \t*]*(.+)$/im;
+const NOTE_CHARS = 500; // it is one sentence, which the page shows whole: this only bounds what is none
 
 // Each item's newest "SUMMARY: <sentence>" line from its worker's status and worker_done messages (protocol rule 7):
 // the card shows what the PR does so far without waiting for the hub. Uses every fetched message, handled or not.
@@ -456,7 +457,7 @@ function notes(inbox, itemOf, after) {
     const hit = SUMMARY_LINE.exec(String(m.body || ""));
     const item = hit && itemOf(m);
     // fresh: the hub has not handled this message yet, so its own `done` in state.js is older than this line.
-    if (item) out[item] = { text: oneLine(hit[1], 200), at: m.created_at, fresh: m.sequence > after };
+    if (item) out[item] = { text: oneLine(hit[1], NOTE_CHARS), at: m.created_at, fresh: m.sequence > after };
   }
   return out;
 }
@@ -1044,7 +1045,7 @@ function appPending(S, vera) {
     e.last = { type: VERA_TYPE[v.kind], subject: oneLine(`${v.item}: ${v.subject}`, 100), at: v.at };
     if (v.kind === "status" && PHASE_NUM[v.phase] && (!e.phase || PHASE_NUM[v.phase] >= PHASE_NUM[e.phase])) e.phase = v.phase;
   }
-  for (const v of msgs) if ((v.kind === "status" || v.kind === "done") && v.summary) notesOut[v.item] = { text: oneLine(v.summary, 200), at: v.at, fresh: ms(v.at) > after };
+  for (const v of msgs) if ((v.kind === "status" || v.kind === "done") && v.summary) notesOut[v.item] = { text: oneLine(v.summary, NOTE_CHARS), at: v.at, fresh: ms(v.at) > after };
   return { count: fresh.length, more: false, oldestAt: fresh.length ? fresh[0].at : null, items, notes: notesOut };
 }
 
