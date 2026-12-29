@@ -369,6 +369,86 @@ test("a hub whose last turn ended in an API error is woken, and is late with tha
   assert.strictEqual((await h.see(4)).say, "N1: pr-open", "an error that left no text");
 });
 
+// A session whose turn ended on a usage limit, with the fields of the row recorded in issue 538. 6pm in Seoul is 09:00 on this clock.
+const HIT = "You've hit your Fable limit · resets 6pm (Asia/Seoul)", NO_TIME = "You've hit your Fable limit", LIMITS = NO_TIME + " · resets 8pm (Asia/Seoul)";
+const limited = (m, message = HIT, o = {}) => agent("term_hub", { state: "done", outcome: "failure", failure: { error: "rate_limit", message }, stateStartedAt: at(m) }, { interrupted: false, activity: { status: "failed" }, paneKey: "tab:hub", ...o });
+const waits = (m, until, say = HIT) => ({ state: "waiting", since: isoAt(m), say, wakes: NO_WAKES, cause: "limit", until: until === null ? null : isoAt(until) });
+const cut = (count, m, due, state = "late") => ({ state, since: isoAt(due), say: "사용 한도로 멈춘 턴이 남아 있습니다", wakes: { count, at: isoAt(m) } });
+
+test("a hub that a usage limit stopped waits for it, with no wake and no notification until a minute after it is lifted, and one more limit is waited for anew", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1));
+  for (const [m, s] of [[2], [4], [20], [60], [60, 59]]) assert.deepStrictEqual([await h.see(m, s), h.wakes().length], [waits(1, 60), 0], `at ${m} minutes`);
+  h.is(limited(1, HIT, { activity: null, agentWait: null }));
+  assert.deepStrictEqual([await h.see(61), h.wakes().length], [cut(1, 61, 61), 1]);
+  assert.match(h.wakes()[0], /: your turn that a usage limit cut off, since 2026-12-24T08:01:00\.000Z; 1 worker message, the oldest since /, "one wake names the turn and what waits beside it");
+  assert.match(h.wakes()[0], /Go on with that turn first, as references\/handover\.md, "After a usage limit", says\. Handle it now/);
+  h.is(limited(62, LIMITS));
+  for (const m of [63, 70, 120, 180]) assert.deepStrictEqual([await h.see(m), h.wakes().length], [waits(62, 180, LIMITS), 1], `at ${m} minutes`);
+  assert.deepStrictEqual([await h.see(181), h.wakes().length, h.tried()], [cut(1, 181, 181), 2, 0]);
+});
+
+test("a hub with nothing overdue is woken after its limit too, by a sync that started since, and a turn that ended well ends it", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1), HANDLED);
+  assert.deepStrictEqual(await h.see(5), waits(1, 60));
+  await h.ended("SIGTERM");
+  h.is(agent("term_hub", { state: "done", stateStartedAt: at(1) }, { lastAssistantMessage: "On it." }));
+  h.start();
+  assert.deepStrictEqual([await h.see(30), h.wakes().length], [waits(1, 60, "On it."), 0], "Orca forgot how the turn ended, and wakes.json did not");
+  assert.deepStrictEqual([await h.see(61), h.wakes().length], [cut(1, 61, 61), 1]);
+  h.is(done(62));
+  assert.deepStrictEqual([await h.see(90), h.wakes().length], [{ state: "waiting", since: isoAt(62), say: "N1 is in review.", wakes: NO_WAKES }, 1]);
+});
+
+test("a developer who goes on before the limit is lifted, there or in a terminal that Orca opened again, ends the wait", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1));
+  assert.strictEqual((await h.see(2)).cause, "limit");
+  h.is(agent("term_hub", { state: "working", stateStartedAt: at(3) }, { updatedAt: at(3), paneKey: "tab:hub" }));
+  assert.strictEqual((await h.see(3)).state, "working");
+  h.is(limited(4));
+  assert.deepStrictEqual(await h.see(5), waits(4, 60));
+  h.is(agent("term_new", { state: "done", stateStartedAt: at(6) }, { paneKey: "tab:hub" }));
+  assert.deepStrictEqual([await h.see(7), h.wakes().length], [late(1, 7), 1], "the message is overdue as before");
+});
+
+test("a limit that names no time is tried after 30 minutes, and every 60 after that", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1, NO_TIME));
+  assert.deepStrictEqual([await h.see(30, 59), h.wakes().length], [waits(1, null, NO_TIME), 0]);
+  assert.deepStrictEqual([await h.see(31), h.wakes().length], [cut(1, 31, 31), 1]);
+  h.is(agent("term_hub", { state: "done", stateStartedAt: at(32) }, { activity: { status: "failed" }, lastAssistantMessage: NO_TIME }));
+  assert.deepStrictEqual([await h.see(91, 59), h.wakes().length], [waits(32, null, NO_TIME), 1], "an Orca that names no kind of error: the text says it");
+  assert.deepStrictEqual([await h.see(92), h.wakes().length], [cut(1, 92, 92), 2]);
+});
+
+test("a hub that gives no answer once its limit is lifted is stalled as any other, and what lay there before the limit makes it so no sooner", { timeout: 180000 }, async t => {
+  const h = await undone(t);
+  for (const m of [3, 8]) await h.see(m);
+  assert.strictEqual((await h.see(13)).state, "stalled");
+  assert.strictEqual((await h.notices()).length, 1);
+  h.is(limited(14));
+  assert.deepStrictEqual(await h.see(15), waits(14, 60));
+  assert.deepStrictEqual([await h.see(61), h.wakes().length], [cut(1, 61, 61), 3]);
+  assert.strictEqual((await h.see(66)).state, "late");
+  assert.strictEqual((await h.see(70, 59)).state, "late");
+  assert.strictEqual((await h.notices()).length, 1);
+  assert.deepStrictEqual(await h.see(71), cut(2, 66, 61, "stalled"));
+  assert.strictEqual((await h.notices()).length, 2);
+});
+
+test("the time a limit is lifted is read in its own zone, and one that cannot be right is no time", () => {
+  for (const file of [SYNC, path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs")]) {
+    const [, code] = /\n(const RESETS = [\s\S]*?\nfunction resetAt\([\s\S]*?\n}\n)/.exec(fs.readFileSync(file, "utf8")) || [], read = vm.runInNewContext(`${code}; resetAt`);
+    const from = Date.parse("2026-12-29T09:44:19+09:00"), is = (text, want, since = from) => assert.strictEqual(read("You've hit your limit · " + text, since), want && Date.parse(want), text);
+    is("resets Jan 2, 2027 at 11am (Asia/Seoul)", "2027-01-02T11:00:00+09:00");
+    is("resets Jan 2 at 11am (Asia/Seoul)", "2027-01-02T11:00:00+09:00");
+    is("resets 9am (Asia/Seoul)", "2026-12-30T09:00:00+09:00");
+    is("resets 9:50am (Asia/Seoul)", "2026-12-29T09:50:00+09:00");
+    is("resets 12am (Asia/Seoul)", "2026-12-30T00:00:00+09:00");
+    is("resets 12pm (Asia/Seoul). Switch to another model", "2026-12-29T12:00:00+09:00");
+    is("resets Mar 14 at 5am (America/New_York)", "2027-03-14T05:00:00-04:00", Date.parse("2027-03-13T20:00:00-05:00")); // the clocks change that night
+    for (const text of ["resets Dec 28 at 3am (Asia/Seoul)", "resets Jan 2, 2026 at 11am (Asia/Seoul)", "resets 9am (Mars/Base)", "resets Foo 2 at 9am (Asia/Seoul)", "resets soon", ""]) is(text, undefined);
+  }
+});
+
 test("things overdue together give one message that names them all, on the clock of the oldest; the page's things have a clock of their own once it is handled", { timeout: 120000 }, async t => {
   const state = { ...STATE, ...decision("Q1") };
   const h = await undone(t, IDLE, state);
@@ -948,7 +1028,7 @@ test("the instructions tell the hub what to do with the wake, when to write look
   for (const word of ["`hubSession`", "`working`", "`waiting`", "`late`", "`stalled`", "`lookAgain`"]) assert.ok(page.includes(word), word);
   const sync = read("templates/sync.cjs");
   assert.match(sync, /state\.js has a hubSession of its own: the hub's session id on the Claude app/);
-  assert.match(sync, /cause: "gone" \| "silent" \(optional\) \}/, "the shape of hubSession");
+  assert.match(sync, /cause: "gone" \| "silent" \| "limit" \(optional\),\n\s+until: /, "the shape of hubSession");
   assert.doesNotMatch(page + sync, /nothing writes it yet/);
   assert.match(page, /`late`: something of yours is overdue \([^)]*a place under `workerCap` that stayed free for 10 minutes while an item waits/);
   for (const [text, when] of [[page, /13 minutes after the thing became yours \(10 after a free place was due\) and your session closed or fell silent/], [sync, /13 since the\n\s+thing became its own \(10 since a free place was due\) and the silence began/]]) assert.match(text, when);

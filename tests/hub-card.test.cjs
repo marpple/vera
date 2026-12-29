@@ -94,6 +94,23 @@ test("the card says in words and in colour whether the hub works, waits, is late
   assert.equal(bodyOf(await draw({}, session("waiting", { since: null })))[1], body("[wait]Waiting", say), "no time to count from");
 });
 
+test("a hub that a usage limit stopped says until when it waits and what helps sooner, and is no to-do", async () => {
+  const two = n => String(n).padStart(2, "0"), hm = d => `${two(d.getHours())}:${two(d.getMinutes())}`, far = new Date(Date.parse(ago(0)) + 4 * 86400000), near = new Date(Date.parse(ago(0)) + 60000);
+  const today = near.toDateString() === new Date(Date.parse(ago(0))).toDateString();
+  for (const [lang, until, text] of [
+    ["ko", far, `사용 한도에 걸려 기다립니다. ${far.getMonth() + 1}월 ${far.getDate()}일 ${hm(far)}에 풀리면 스스로 이어 갑니다. 더 일찍 이어 가려면 계정이나 모델을 바꿔 주세요.`],
+    ["en", far, `It hit a usage limit and waits. The limit is lifted at ${far.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${hm(far)}, and the hub then goes on by itself. To go on sooner, change the account or the model.`],
+    ...(today ? [["ko", near, `사용 한도에 걸려 기다립니다. ${hm(near)}에 풀리면 스스로 이어 갑니다. 더 일찍 이어 가려면 계정이나 모델을 바꿔 주세요.`]] : []),
+    ["ko", null, "사용 한도에 걸려 기다립니다. 풀리는 시각은 알 수 없어, 때때로 다시 시도합니다. 더 일찍 이어 가려면 계정이나 모델을 바꿔 주세요."],
+    ["en", null, "It hit a usage limit and waits. When the limit is lifted is not known, so the hub tries again from time to time. To go on sooner, change the account or the model."],
+  ]) {
+    const html = await draw({ lang }, session("waiting", { cause: "limit", until: until && until.toISOString(), say: "You've hit your Fable limit" }));
+    assert.deepEqual(bodyOf(html), ["s-waiting", body(lang === "ko" ? "[wait]사용 한도가 풀리기를 기다리는 중" : "[wait]Waiting for a usage limit", text, lang === "ko" ? "<b>12</b>분째" : "for <b>12</b> min")]);
+    assert.equal(headOf(html), lang === "ko" ? "HUB 한도 대기 12분째" : "HUB waiting for a limit for 12 min");
+    assert.ok(!html.includes('<ol class="todo">'), "nothing asks the developer");
+  }
+});
+
 test("a hub that does not answer is the first to-do: for how long and why, what helps in each case, and how many messages wait; its stub opens the session", async () => {
   const rows = html => ((signs(html).match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("</li>").slice(0, -1), Q1 = { id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] };
   const next = html => (signs(html).match(/<a class="next" href="#requests"><span>(.*?)<\/span><b[^>]*>(\d+)<\/b>/) || []).slice(1), inBar = html => (html.match(/<a class="todo" href="#requests">(.*?) ↘/) || [])[1];
