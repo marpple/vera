@@ -277,6 +277,8 @@ const L10N = {
     diffNotYet: "이 파일의 변경 내용을 아직 만들지 않았습니다. 허브가 walkcheck를 돌리면 나타납니다.",
     diffOmitted: n => `변경이 ${n}줄이라 여기서는 생략합니다.`,
     diffBinary: "글자가 아닌 파일이라 내용을 보여 줄 수 없습니다.",
+    diffWasBinary: "바뀌기 전 파일은 글자가 아닌 파일이라 내용을 보여 줄 수 없습니다.",
+    diffNowBinary: "바뀐 뒤 파일은 글자가 아닌 파일이라 내용을 보여 줄 수 없습니다.",
     diffAdded: "빈 파일이 추가되었습니다.",
     diffDeleted: "빈 파일이 삭제되었습니다.",
     diffMode: "내용은 그대로이고 파일 속성만 바뀌었습니다.",
@@ -454,6 +456,8 @@ const L10N = {
     diffNotYet: "The diff of this file is not made yet. It appears when the hub runs walkcheck.",
     diffOmitted: n => `The diff has ${n} lines, so it is left out here.`,
     diffBinary: "This is not a text file, so its content cannot be shown.",
+    diffWasBinary: "The file before this change is not a text file, so its content cannot be shown.",
+    diffNowBinary: "The file after this change is not a text file, so its content cannot be shown.",
     diffAdded: "An empty file was added.",
     diffDeleted: "An empty file was deleted.",
     diffMode: "The content is the same; only the file mode changed.",
@@ -983,7 +987,8 @@ function fileItem(f, told) {
   const onPr = me()?.pr ? T.diffOnPr : "";
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld + onPr : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) + onPr
     : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : d.note === "added" ? T.diffAdded : d.note === "deleted" ? T.diffDeleted : T.diffMode) : null;
-  return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${codeHtml(rowsOf(f.path), f.path)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
+  const side = (note, says) => d.note === note ? `<p class="nodiff">${says}</p>` : ""; // a binary file that became a link, or a link that became one
+  return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${side("wasBinary", T.diffWasBinary)}${codeHtml(rowsOf(f.path), f.path)}${side("nowBinary", T.diffNowBinary)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
 // The rule a decision follows: a file this PR changed opens on this page, any other file of the repo on GitHub as it stood under the change.
 function ruleRef(rule) {

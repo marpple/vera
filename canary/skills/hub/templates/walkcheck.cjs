@@ -290,7 +290,10 @@ const diffFiles = [...patches.values()].map((own, i) => {
   const lines = own.flatMap(ls => { const at = ls.findIndex(l => l.startsWith("@@")); return at < 0 ? [] : ls.slice(at); });
   const has = head => own.flat().some(l => l.startsWith(head)); // without a hunk every line is of the header
   if (!lines.length) return { path, note: has("Binary files") ? "binary" : has("new file mode") ? "added" : has("deleted file mode") ? "deleted" : "mode" };
-  return lines.length > MAX_LINES ? { path, omitted: lines.length } : { path, lines };
+  if (lines.length > MAX_LINES) return { path, omitted: lines.length };
+  // Beside a patch with lines, one without them for a binary file: the page says on which side of the change that file is.
+  const bin = own.find(ls => ls.some(l => l.startsWith("Binary files")));
+  return { path, ...(bin && { note: bin.some(l => l.startsWith("deleted file mode")) ? "wasBinary" : "nowBinary" }), lines };
 });
 const out = file.replace(/\.js$/, "") + ".diff.js";
 try {
