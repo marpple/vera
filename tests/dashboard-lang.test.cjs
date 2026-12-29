@@ -959,13 +959,15 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
 
 // Text the developer had selected was gone within half a minute: each redraw replaces the elements it stands in. A page whose text nodes
 // are the words between the tags, with the parts of a document a selection needs; `at` moves the page's clock.
-// The texts of a page, each with the elements it stands in, as far as closest() and querySelector() with classes, tags and one step down need them.
+// The texts of a page, each with the elements it stands in, as far as the page's selectors need them: tags, classes, the start of an
+// attribute, and steps down.
 function textsOf(html) {
-  const fits = (e, one) => one.split(".").every((x, k) => !x || (k ? e.cls.includes(x) : e.tag === x)), out = [];
-  const element = (tag, attrs, up) => ({ tag, id: (attrs.match(/ id="([^"]*)"/) || [])[1] || "", cls: ((attrs.match(/ class="([^"]*)"/) || [])[1] || "").split(" "), up, texts: [], all: [],
-    getAttribute: name => (attrs.match(new RegExp(` ${name}="([^"]*)"`)) || [])[1] ?? null, get textContent() { return this.texts.join(""); },
-    closest(q) { for (let e = this; e; e = e.up) if (q.split(", ").some(x => fits(e, x))) return e; return null; },
-    querySelector(q) { return this.all.find(e => q.split(", ").some(x => { const [last, first] = x.split(" ").reverse(); return fits(e, last) && (!first || !!e.up.closest(first)); })) || null; } });
+  const one = (e, q) => q.match(/\[[^\]]*\]|[.#]?[\w-]+/g).every(x => x[0] === "." ? e.cls.includes(x.slice(1)) : x[0] === "#" ? e.id === x.slice(1) : x[0] === "[" ? (([, name, start = ""]) => (e.getAttribute(name) ?? "\0").startsWith(start))(x.match(/^\[([\w-]+)(?:\^="(.*)")?\]$/)) : e.tag === x);
+  const fits = (e, steps) => { const q = steps.at(-1), rest = steps.slice(0, -1); if (!one(e, q)) return false; if (!rest.length) return true;
+    if (rest.at(-1) === ">") return !!e.up && fits(e.up, rest.slice(0, -1)); for (let u = e.up; u; u = u.up) if (fits(u, rest)) return true; return false; };
+  const out = [], element = (tag, attrs, up) => ({ tag, id: (attrs.match(/ id="([^"]*)"/) || [])[1] || "", cls: ((attrs.match(/ class="([^"]*)"/) || [])[1] || "").split(" "), up, texts: [], all: [],
+    getAttribute: name => (attrs.match(new RegExp(` ${name}="([^"]*)"`)) || [])[1] ?? null, get textContent() { return this.texts.join(""); }, matches(q) { return q.split(", ").some(x => fits(this, x.split(" "))); },
+    closest(q) { for (let e = this; e; e = e.up) if (e.matches(q)) return e; return null; }, querySelector(q) { return this.all.find(e => e.matches(q)) || null; } });
   let at = null;
   for (const [, close, tag, attrs, data] of html.matchAll(/<(\/?)([a-z][\w-]*)((?:"[^"]*"|[^">])*)>|([^<]+)/gi)) {
     if (data) { out.push({ data, parentElement: at }); for (let e = at; e; e = e.up) e.texts.push(data); }
@@ -1088,9 +1090,9 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
   // The value is the page's own and goes on; the selection was dropped with the old one.
   test(`${channel}: a selection with an age or a number in it is kept with the new value, and never moves to another row`, async () => {
     const row = (id, more) => ({ lane: "base", item: id, worktree: `wt-${id.toLowerCase()}`, state: "coding", tone: "active", ...more });
-    const state = (...summary) => ({ ...EN, summary, workers: [row("A2"), row("A9")] });
+    const state = text => ({ ...EN, decisions: [{ id: "Q3", status: "answered", text, answer: "hub" }], workers: [row("A2"), row("A9")] });
     const live = (sec, a2, a9) => ({ at: ago(-sec / 60), workers: { A2: { state: "working", say: "Reading the rules", at: ago(a2) }, A9: { state: "working", say: "Reading the rules", at: ago(a9) } } });
-    const p = await selectable(html(), state("Of the night hours 5 tests pass today.", "Ends."), live(0, 4, 2));
+    const p = await selectable(html(), state("Of the night hours 5 tests pass today."), live(0, 4, 2));
     const nodes = () => p.app.nodes, ages = () => nodes().filter(n => /^\d+ min ago$/.test(n.data));
     const a2 = ages().findIndex(n => n.data === "4 min ago"), count = ages().length;
     // The other worker's age is now what this one's was: the row decides, not the value.
@@ -1104,7 +1106,7 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     p.sel.removeAllRanges(); await p.read(130);
     p.select("hours 5 tests");
     await p.read(135);
-    p.state = state("Of the night hours 12 tests pass today.", "Ends.");
+    p.state = state("Of the night hours 12 tests pass today.");
     p.live = live(260, 4, 2);
     await p.read(260);
     assert.strictEqual(p.sel.toString(), "hours 12 tests");
@@ -1118,10 +1120,10 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     assert.notStrictEqual(p.sel.toString(), was, "the ages went on");
     assert.strictEqual(p.sel.toString().replace(/\d+ min ago/g, "AGE"), was.replace(/\d+ min ago/g, "AGE"));
     // The digits of an id name another thing.
-    p.sel.removeAllRanges(); p.state = state("Of the night hours see A2 for the rest.", "Ends."); await p.read(405);
+    p.sel.removeAllRanges(); p.state = state("Of the night hours see A2 for the rest."); await p.read(405);
     p.select("see A2 for");
     await p.read(410);
-    p.state = state("Of the night hours see A3 for the rest.", "Ends.");
+    p.state = state("Of the night hours see A3 for the rest.");
     await p.read(540);
     assert.ok(p.app.innerHTML.includes("see A3 for"));
     assert.strictEqual(p.sel.toString(), "");
@@ -1151,6 +1153,45 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     }
   });
 
+  // Each place shows a value beside another row that is drawn in the same words. What was selected is gone after the redraw, and the other row
+  // stays: the selection went there. `on` finds the text the selection starts in.
+  const W = (id, say, m) => ({ [id]: { state: "working", say, at: ago(m) } }), base = { ...EN, ask: "", needs: [], decisions: [], log: [], summary: [] };
+  const two = (status, a = "A2", b = "A9") => [{ name: "base", countsAsPr: true, items: [item(a, status, { phases: status === "merged" ? 8 : 2 }), item(b, "active")] }];
+  const wk = id => ({ lane: "base", item: id, worktree: `wt-${id}`, path: `/w/${id}`, state: "coding", tone: "active" });
+  const pair = (say2, say9) => ({ workers: { ...(say2 && W("A2", say2, 4)), ...W("A9", say9, 10) } });
+  const waits = (...ms) => ({ workers: { A2: { state: "waiting", at: ago(1), waits: ms.map(([terminal, m]) => ({ terminal, wait: { since: NOW - m * 60000 } })) } } });
+  const sent = (...of) => ({ walk: { port: 4567, token: "a".repeat(32) }, answers: of.map(([k, m]) => ({ kind: "note", ref: `need:${k}`, option: "no", at: ago(m) })) });
+  const active = { ...base, lanes: two("active"), workers: [wk("A2"), wk("A9")] }, merged = { ...base, lanes: two("merged"), workers: [wk("A9")] };
+  const dec = (id, text) => ({ id, status: "answered", text, answer: "hub" });
+  for (const [name, words, on, s0, l0, s1, l1, there] of [
+    ["a part of a prompt's wait, and the prompt is answered", "4 min", "Waiting for input 4 min", active, waits(["t1", 4], ["t2", 10]), null, waits(["t2", 10]), "Waiting for input 12 min"],
+    ["the number of a prompt's wait", "4", "Waiting for input 4 min", active, waits(["t1", 4], ["t2", 10]), null, waits(["t2", 10]), "Waiting for input 12 min"],
+    ["all of a prompt's wait", "Waiting for input 4 min", "Waiting for input 4 min", active, waits(["t1", 4], ["t2", 10]), null, waits(["t2", 10]), "Waiting for input 12 min"],
+    ["the age of an answer, and the next to-do takes the number of the first", "4 min ago", " · 4 min ago", { ...base, needs: ["Log in to the first server.", "Log in to the other server."] }, "first", { ...base, needs: ["Log in to the other server."] }, "other", " · 12 min ago"],
+    ["a number a worker says, and the item merges", "3", "Running the tests, 3 of 8", active, pair("Running the tests, 3 of 8 files done", "Running the tests, 5 of 8 files done"), merged, pair("", "Running the tests, 5 of 8 files done"), "Running the tests, 5 of 8"],
+    ["a number a worker says, and only its sentence changes", "3", "Running the tests, 3 of 8", active, pair("Running the tests, 3 of 8 files done", "Running the tests, 5 of 8 files done"), null, pair("Opening the change", "Running the tests, 5 of 8 files done"), "Running the tests, 5 of 8"],
+    ["an id that is a number", "646", "646", { ...base, lanes: two("active", "646", "647") }, {}, { ...base, lanes: [{ name: "base", countsAsPr: true, items: [item("647", "active")] }] }, {}, "647"],
+    ["a number in a log entry", "Round 2", "Round 2", { ...base, log: ["10:15 · Round 2 of the review", "10:15 · Round 3 of the review"] }, {}, { ...base, log: ["10:15 · Round 3 of the review"] }, {}, "Round 3"],
+    ["a number in a decision", "80 rows", "80 rows", { ...base, decisions: [dec("D2", "The page shows 80 rows at most."), dec("D1", "The page shows 50 rows at most.")] }, {}, { ...base, decisions: [dec("D1", "The page shows 50 rows at most.")] }, {}, "50 rows"],
+    ["a plain word beside a number", "unit", "12 unit tests", active, pair("Running the 12 unit tests of the repo", "Running the 7 unit tests of the repo"), merged, pair("", "Running the 7 unit tests of the repo"), "7 unit tests"],
+    ["a plain word between numbers", "tests,", "Ran 12 tests,", active, pair("Ran 12 tests, 3 failed, 2 to go", "Ran 7 tests, 1 failed, 4 to go"), merged, pair("", "Ran 7 tests, 1 failed, 4 to go"), "Ran 7 tests,"]])
+    test(`${channel}: a selection does not go to another row: ${name}`, async () => {
+      const liveOf = (l, sec) => ({ ...(typeof l === "string" ? sent([l === "first" ? s0.needs[0] : s0.needs[1], l === "first" ? 4 : 10], ...(l === "first" ? [[s0.needs[1], 10]] : [])) : l), at: ago(-sec / 60) });
+      const start = async () => selectable(html(), s0, liveOf(l0, 0)), places = (await start()).app.nodes.filter(n => n.data.includes(on)).length;
+      assert.ok(places, "on the page");
+      for (let nth = 0; nth < places; nth++) {
+        const p = await start(), n = p.app.nodes.filter(x => x.data.includes(on))[nth], o = n.data.indexOf(words, n.data.indexOf(on));
+        p.select(words); p.sel.range.setStart(n, o); p.sel.range.setEnd(n, o + words.length);
+        assert.strictEqual(p.sel.toString(), words);
+        await p.read(5);
+        if (s1) p.state = s1;
+        p.live = liveOf(l1, 130);
+        await p.read(130);
+        assert.ok(p.app.nodes.some(x => x.data.includes(there)), "the other row is drawn");
+        assert.strictEqual(p.sel.toString(), "", `place ${nth} of ${places}`);
+      }
+    });
+
   // A new entry changes what stands around the older ones; the entry itself is the same.
   test(`${channel}: a long text with a number in it stays selected when only what stands around it changed`, async () => {
     const said = "10:15 · All 12 tests of the night hours pass now", p = await selectable(html(), { ...EN, log: [said, "10:00 · Started"] }, { at: ago(0) });
@@ -1160,6 +1201,12 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     await p.read(130);
     assert.ok(p.app.innerHTML.includes("A2 is in review"));
     assert.strictEqual(p.sel.toString(), "All 12 tests of the night hours pass now");
+    // Also a short one, with a like entry above it.
+    p.sel.removeAllRanges(); p.state = { ...EN, log: ["10:15 · Round 2 of the review"] }; await p.read(135);
+    const old = p.select("Round 2 of the review"); await p.read(140);
+    p.state = { ...EN, log: ["10:40 · Round 2 of the review", "10:15 · Round 2 of the review"] }; await p.read(270);
+    assert.strictEqual(p.sel.toString(), old.data);
+    assert.strictEqual(p.sel.range.startContainer, p.app.nodes.filter(n => n.data === old.data)[1], "the older entry");
   });
 
   // A drag from the end of the last row into the space below it: Chrome ends that selection behind #app too.

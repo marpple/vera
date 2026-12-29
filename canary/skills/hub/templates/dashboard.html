@@ -1768,69 +1768,74 @@ function selectHold() {
   return { text: r.toString(), at: to.toString().length, all: app.textContent, nodes: textNodes() };
 }
 const textNodes = () => { const w = document.createTreeWalker(app, 4), nodes = []; for (let n; (n = w.nextNode());) nodes.push(n); return nodes; }; // 4: text nodes
-// The page's text with each elapsed time, age and number that stands by itself as one sign of its kind, so that a new value of it is still
-// the same text; at[k] is where its k-th character stands in the page's text. Digits of an id, a commit, a version, a date or a clock time
-// stay: another one names another thing. Text node by text node: without the gaps, "A2" and "3 min ago" are "A23 min ago".
-function steady(nodes) {
-  const N = "\\d+", re = new RegExp(`(?<![\\w#.:-])(?:(\\d+:\\d\\d:\\d\\d)|(${T.hAgo(N, N)}|${T.minAgo(N)}|${T.justNow})|${N})(?!\\w|[.:-]\\d)`, "g"), at = [];
-  let text = "", p = 0;
-  for (const { data } of nodes) {
-    let k = 0;
-    const copy = to => { for (; k < to; k++) { text += data[k]; at.push(p + k); } };
-    for (const m of data.matchAll(re)) { copy(m.index); text += m[1] ? "\x00" : m[2] ? "\x01" : "\x02"; at.push(p + k); k += m[0].length; }
-    copy(data.length); p += data.length;
-  }
-  at.push(p);
-  return { text, at };
+// The values the page draws anew in a text node, as [where, what]: elapsed times, ages, and numbers that stand by themselves. The digits of
+// an id, a commit, a version, a date or a clock time are none: another one names another thing.
+const NAMES = '.stub b, .id, .wn-id, .pid, .chip, .did, .day, .rn-n b, [href^="#i-"]';
+const agesRe = () => `\\d+:\\d\\d:\\d\\d|${T.hAgo("\\d+", "\\d+")}|${T.minAgo("\\d+")}|${T.waitMin("\\d+")}|${T.justNow}`;
+const valuesIn = n => n.parentElement?.closest(NAMES) ? [] : [...n.data.matchAll(new RegExp(`(?<![\\w#.:-])(?:${agesRe()}|\\d+)(?!\\w|[.:-]\\d)`, "g"))].map(m => [m.index, m[0]]);
+// The text of a node without its values: what stays of it while they go on. An age and a number leave different signs.
+const steady = n => { let k = 0, text = ""; for (const [at, v] of valuesIn(n)) { text += n.data.slice(k, at) + (/^\d+$/.test(v) ? "\x02" : "\x01"); k = at + v.length; } return text + n.data.slice(k); };
+// The rows that can be told apart, each with what names it: an id in it, all of its text (null), or nothing where the page has only one ("").
+// A to-do's stub can be its place in the list, so its question names it, with the key of the prompt it stands for. A name with an age in
+// it names nothing.
+const ROWS = [[".node", ".id b"], [".wn-row", ".wn-id"], ["tr", ".pid"], ["li.dec", ".did"], [".rn-n li", "b a"], ["ol.todo > li", ".q"], [".sr", ".sr-t"], [".stage", ".lbl"], [".lane-t", "b"], [".rn-fh", "span"], ["li", null], [".tk-body p", null], [".figs", ""], [".pulse", ""], [".mini .line", ""], [".hb", ""], [".hnow .end", ""], [".wn-h", ""], ["#requests h2", ""]];
+function rowOf(n) {
+  const row = n.parentElement?.closest(ROWS.map(r => r[0]).join(", ")), kind = row ? ROWS.findIndex(r => row.matches(r[0])) : -1;
+  if (kind < 0) return null;
+  const by = ROWS[kind][1], name = by === "" ? "one" : ((by ? row.querySelector(by) : row)?.textContent || "").trim();
+  return name && !new RegExp(agesRe()).test(name) ? { row, key: JSON.stringify([kind, name, row.querySelector("[data-receipt]")?.getAttribute("data-receipt")]) } : null;
 }
-// The row the character at p stands in, by its section and its id as in spotOf(); "" where the row names none.
-function rowAt(nodes, p) {
-  const e = nodes.find(n => (p -= n.data.length) < 0)?.parentElement, row = e && e.closest("li, .node, .wn-row, tr"), id = row && row.querySelector(".stub b, .id b, .wn-id, .pid"), sec = e && e.closest("section");
-  return id ? JSON.stringify([sec ? sec.id || sec.getAttribute("aria-label") : "", id.textContent]) : "";
+// The text node that is n after the redraw, or undefined: the only one with its text in the only row with its name, on both pages.
+function nodeAgain(before, now, n) {
+  const own = rowOf(n), text = steady(n);
+  const only = nodes => {
+    const there = nodes.map(x => [x, rowOf(x)]).filter(([, r]) => r && r.key === own.key), same = there.filter(([x]) => steady(x) === text);
+    return new Set(there.map(([, r]) => r.row)).size === 1 && same.length === 1 ? same[0][0] : undefined;
+  };
+  return own && only(before) ? only(now) : undefined;
 }
-// Where the selected text stands after a redraw, or -1: of the places with the same text that fit, the one with the most of the same text
-// around it, then the nearest. A short text such as an id stands in many places, so one that matches in fewer than 24 characters, those
-// around it included, is taken for another one.
-function sameAt(text, at, all, now, fits) {
-  const end = at + text.length;
+// Where a place in a text node is once its values changed, or -1: inside a value only while the text is the same.
+function placeIn(old, now, at) {
+  if (old.data === now.data) return at;
+  const was = valuesIn(old), is = valuesIn(now);
+  if (was.some(([k, v]) => at > k && at < k + v.length)) return -1;
+  return was.reduce((sum, [k, v], x) => k < at ? sum + is[x][1].length - v.length : sum, at);
+}
+// After a redraw, for a selection with a value in it: other rows show such values too, so it comes back only where the page can tell that it
+// is the same place, and else it is dropped. undefined: no value in it.
+function valueBack(was, now) {
+  const from = was.at + was.text.search(/\S/), to = was.at + was.text.trimEnd().length, picked = [];
+  let p = 0;
+  for (const n of was.nodes) { if (p < to && p + n.data.length > from) picked.push([n, Math.max(0, from - p), Math.min(n.data.length, to - p)]); p += n.data.length; }
+  // The words of a value without its digits, such as "min ago", are text as any other.
+  const holds = ([n, a, z]) => valuesIn(n).some(([k, v]) => (a <= k && k + v.length <= z) || /\d/.test(n.data.slice(Math.max(a, k), Math.min(z, k + v.length))));
+  if (!picked.some(holds)) return undefined;
+  const [a, z] = [picked[0], picked.at(-1)], first = now.indexOf(nodeAgain(was.nodes, now, a[0])), last = now.indexOf(nodeAgain(was.nodes, now, z[0]));
+  if (first < 0 || last - first !== picked.length - 1 || picked.some(([n], k) => steady(n) !== steady(now[first + k]) || rowOf(n)?.key !== rowOf(now[first + k])?.key)) return null;
+  const start = placeIn(a[0], now[first], a[1]), end = placeIn(z[0], now[last], z[2]);
+  return start < 0 || end < 0 ? null : [now[first], start, now[last], end];
+}
+// After it: of the places with the same text, the one with the most of the same text around it, then the nearest. A short text such as an
+// id stands in many places, so one that matches in fewer than 24 characters, those around it included, is taken for another one.
+function selectBack(was) {
+  // No character was selected, as from the end of the last row into the space below it: the redraw can stretch that to the whole page.
+  if (!was.text) { if (selected()?.toString()) getSelection().removeAllRanges(); return; }
+  const { text, at, all } = was, now = app.textContent, end = at + text.length, whole = text.trim() === all.trim(), value = whole ? undefined : valueBack(was, textNodes());
   let best = -1, most = 0;
-  for (let k = now.indexOf(text); k >= 0; k = now.indexOf(text, k + 1)) {
+  if (value === undefined) for (let k = now.indexOf(text); k >= 0; k = now.indexOf(text, k + 1)) {
     let a = 0, z = 0;
     while (a < 200 && a < k && a < at && now[k - a - 1] === all[at - a - 1]) a++;
     while (z < 200 && end + z < all.length && now[k + text.length + z] === all[end + z]) z++;
-    if (a + z + text.length >= 24 && (best < 0 || a + z > most || (a + z === most && Math.abs(k - at) < Math.abs(best - at))) && fits(k, a, z)) { best = k; most = a + z; }
+    if (a + z + text.length >= 24 && (best < 0 || a + z > most || (a + z === most && Math.abs(k - at) < Math.abs(best - at)))) { best = k; most = a + z; }
   }
-  return best;
-}
-// After it: the same text again, its ages and numbers as they are now.
-function selectBack(was) {
-  const { text, at, all } = was;
-  // No character was selected, as from the end of the last row into the space below it: the redraw can stretch that to the whole page.
-  if (!text) { if (selected()?.toString()) getSelection().removeAllRanges(); return; }
-  const s = getSelection(), r = document.createRange(), nodes = textNodes(), end = at + text.length;
-  let old = steady(was.nodes), now = steady(nodes), a = old.at.indexOf(at), z = old.at.indexOf(end);
-  // It ends inside a value, such as the "4 min" of "4 min ago": only the very same text will do.
-  const cut = a < 0 || z < 0;
-  if (cut) { old = { text: all }; now = { text: app.textContent }; a = at; z = end; }
-  const real = k => cut ? k : now.at[k], part = old.text.slice(a, z), letters = part.replace(/[\x00-\x02]/g, "").length;
-  // Many rows show a value of the same kind, so a text with one in it stays in its rows. Where the row names no id, and for a part of a
-  // value, the 12 characters on that side are the same too; a long text whose values did not change needs none around it.
-  const from = rowAt(was.nodes, at), to = rowAt(was.nodes, end - 1);
-  const best = sameAt(part, a, old.text, now.text, !cut && letters === part.length ? () => true : (k, before, behind) => {
-    const p = real(k), q = real(k + part.length);
-    if (rowAt(nodes, p) !== from || rowAt(nodes, q - 1) !== to) return false;
-    if (!cut && letters >= 24 && app.textContent.slice(p, q) === text) return true;
-    return before + behind >= 24 && ((from && !cut) || before >= Math.min(12, a)) && ((to && !cut) || behind >= Math.min(12, old.text.length - z));
-  });
+  const s = getSelection(), r = document.createRange();
+  if (value) { r.setStart(value[0], value[1]); r.setEnd(value[2], value[3]); s.removeAllRanges(); s.addRange(r); return; }
   // Not there any more: what the redraw left of the selection can reach over the whole page, so nothing stays selected. All of the page is still all of it.
-  if (best < 0) { s.removeAllRanges(); if (text.trim() === all.trim()) { r.selectNodeContents(app); s.addRange(r); } return; }
-  const first = real(best), last = real(best + part.length);
-  let p = 0;
-  for (const n of nodes) {
-    if (p >= last) break;
-    if (first >= p && first < p + n.data.length) r.setStart(n, first - p);
+  if (best < 0) { s.removeAllRanges(); if (whole) { r.selectNodeContents(app); s.addRange(r); } return; }
+  const texts = document.createTreeWalker(app, 4), last = best + text.length; // 4: text nodes
+  for (let n, p = 0; p < last && (n = texts.nextNode()); p += n.data.length) {
+    if (best >= p && best < p + n.data.length) r.setStart(n, best - p);
     if (last <= p + n.data.length) r.setEnd(n, last - p);
-    p += n.data.length;
   }
   s.removeAllRanges(); s.addRange(r);
 }
