@@ -95,13 +95,16 @@ test("a sync that no longer owns sync.pid exits and leaves the file to its owner
 
 test("the sync keeps running when state.js is missing for a moment, and exits when it stays missing", { timeout: 120000 }, async t => {
   const h = hub(t);
-  const k = h.start("250"); // it leaves after 4 cycles (1 s) without state.js: room for a slow machine
+  // It leaves in the fourth cycle without state.js. The test puts the file back once a cycle missed it, so a slow machine has
+  // the three cycles after that one to do it: they are long for that.
+  const k = h.start("1000");
+  const cycle = o => { assert.strictEqual(k.code, undefined, `the sync exited after a moment without state.js: ${k.out}`); const l = readLive(h.dir); return l && o(l.errors.some(e => e.startsWith("state.js: ")), l); };
   await until("the first cycle", () => fs.existsSync(path.join(h.dir, "live.js")));
   fs.rmSync(path.join(h.dir, "state.js"));
-  await sleep(350); // at least one cycle sees no state.js
+  await until("a cycle that sees no state.js", () => cycle(missed => missed));
   fs.writeFileSync(path.join(h.dir, "state.js"), STATE(false));
-  await sleep(1300);
-  assert.strictEqual(k.code, undefined, `the sync exited after a moment without state.js: ${k.out}`);
+  const read = new Set();
+  await until("four cycles that read state.js again", () => cycle((missed, l) => { if (!missed) read.add(l.at); return read.size >= 4; }));
   fs.rmSync(path.join(h.dir, "state.js"));
   assert.strictEqual(await k.done, 0);
   assert.strictEqual(h.pid(), 0, "sync.pid is removed");
@@ -136,28 +139,39 @@ for (const channel of [".", "canary"]) test(`${channel}: a starting sync removes
 for (const channel of [".", "canary"]) test(`${channel}: on the Claude app a closed hub's sync serves its pages for five more cycles, so that an open page reads the close, and then exits`, { timeout: 120000 }, async t => {
   const h = hub(t);
   fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), path.join(h.dir, "sync.cjs"));
-  const k = h.start("400"), port = await until("sync.port", () => { try { return Number(fs.readFileSync(path.join(h.dir, "sync.port"), "utf8")); } catch { return 0; } });
+  // The sync asks gh in its first cycle and in every fourth one after it, and a cycle waits for the answer while the server goes on.
+  // Each call waits here until the test lets it go, so the test asks for the page in a cycle it knows, however slow the machine is.
+  const bin = path.join(h.dir, "bin"), calls = path.join(bin, "calls"), go = n => fs.writeFileSync(path.join(bin, `go-${n}`), "");
+  const asked = n => () => { assert.strictEqual(k.code, undefined, `the sync ended before gh call ${n}: ${k.out}`); return fs.existsSync(calls) && fs.readFileSync(calls, "utf8").length >= n; };
+  const withPr = closed => `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items: [{ id: "N1", status: "pr", pr: 7 }] }] }).slice(0, -1)}${closed ? ", closed: true" : ""}};\n`;
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf x >> "$BIN/calls"\nn=$(($(wc -c < "$BIN/calls")))\nwhile [ -d "$BIN" ] && [ ! -f "$BIN/go-$n" ]; do sleep 0.05; done\necho '{}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(h.dir, "state.js"), withPr(false));
+  go(1);
+  const k = h.start("400", { PATH: bin + path.delimiter + process.env.PATH, BIN: bin }), port = await until("sync.port", () => { try { return Number(fs.readFileSync(path.join(h.dir, "sync.port"), "utf8")); } catch { return 0; } });
+  await until("the second gh call", asked(2)); // in a cycle that read state.js before the close
   const closedAt = Date.now();
-  fs.writeFileSync(path.join(h.dir, "state.js"), STATE(true));
-  await sleep(1200); // three cycles
-  assert.strictEqual(k.code, undefined, "the sync ended with the first cycle that saw the close");
+  fs.writeFileSync(path.join(h.dir, "state.js"), withPr(true));
+  go(2);
+  await until("the third gh call", asked(3)); // three cycles saw the close, and the fourth waits for gh
   assert.match((await get(port, "/state.js")).body, /closed: true/);
+  go(3);
   assert.strictEqual(await k.done, 0);
   assert.ok(Date.now() - closedAt >= 1900, "five cycles of 400 ms, less what a timer may round off");
   assert.deepStrictEqual([h.pid(), fs.existsSync(path.join(h.dir, "sync.port"))], [0, false]);
   // Started on a hub that is closed already, it serves nothing and leaves at once. An Orca hub's pages are files and need no server.
+  fs.writeFileSync(path.join(h.dir, "state.js"), STATE(true)); // with no pull request to ask gh about
   const late = h.start("60000");
   assert.strictEqual(await late.done, 0);
   assert.doesNotMatch(late.out, /serving/);
   fs.writeFileSync(path.join(h.dir, "state.js"), "window.HUB_STATE = { v: 2, lanes: [] };\n");
-  fs.mkdirSync(path.join(h.dir, "bin"));
-  fs.writeFileSync(path.join(h.dir, "bin", "orca"), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
-  const orca = h.start("1500", { PATH: path.join(h.dir, "bin") + path.delimiter + process.env.PATH });
+  fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\n[ "$1 $2" = "worktree ps" ] && printf x >> "$BIN/cycles"\necho '{}'\n`, { mode: 0o755 });
+  const orca = h.start("400", { PATH: bin + path.delimiter + process.env.PATH, BIN: bin }), cycles = () => fs.readFileSync(path.join(bin, "cycles"), "utf8").length; // each asks Orca once
   await until("the Orca hub's sync to serve", () => orca.out.includes("serving"));
-  const at = Date.now();
   fs.writeFileSync(path.join(h.dir, "state.js"), "window.HUB_STATE = { v: 2, lanes: [], closed: true };\n");
+  const before = cycles();
   assert.strictEqual(await orca.done, 0);
-  assert.ok(Date.now() - at < 7000, "an Orca hub's sync leaves with the first cycle that sees the close");
+  assert.ok(cycles() - before <= 2, "an Orca hub's sync leaves with the first cycle that sees the close: at most one that read state.js before it, and that one");
 });
 
 test("the page server gives only this machine the hub folder's own pages", { timeout: 120000 }, async t => {
