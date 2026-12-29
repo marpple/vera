@@ -19,14 +19,15 @@ const staticTitle = html => html.match(/<title>([^<]*)<\/title>/)[1];
 
 // Runs the page at walkthrough.html?w=<w>#s<hash>. files: { "<src>": [value per tick] } (undefined = file missing,
 // null = the file loaded but assigned nothing, a syntax error). Returns what the page shows after the last tick.
-async function render(html, { w, files, hash }) {
+// fetch: what the page's fetch does; no server answers without it. protocol: how the page was opened.
+async function render(html, { w, files, hash, protocol = "http:", fetch = async () => { throw new TypeError("Failed to fetch"); } }) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const ticks = Math.max(1, ...Object.values(files).map(v => v.length));
   let tickFn = null, n = 0;
-  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, navigator: { platform: "" }, setInterval: fn => { tickFn = fn; }, addEventListener() {} };
+  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, navigator: { platform: "" }, setInterval: fn => { tickFn = fn; }, addEventListener() {}, fetch };
   ctx.window = ctx;
-  ctx.location = { search: w === undefined ? "" : `?w=${w}`, hash: `#s${hash}` };
-  const globals = { "state.js": "HUB_STATE" };
+  ctx.location = { protocol, search: w === undefined ? "" : `?w=${w}`, hash: `#s${hash}` };
+  const globals = { "state.js": "HUB_STATE", "archive.js": "HUB_ARCHIVE" };
   ctx.document = {
     title: staticTitle(html), documentElement: { lang: "ko" }, addEventListener() {},
     getElementById: k => k === "app" ? app : null,
@@ -204,5 +205,26 @@ test("a diff file whose lines are not a list of strings still renders its sectio
     const r = await render(current(), { ...at([FULL], [bad], [{ ...lane("walk", { walkthrough: ID }), lang: "en" }]), hash: 4 });
     assert.strictEqual(r.html.match(/<section class="sec"/g).length, 6);
     assert.ok(!r.html.includes(r.table.en.badPart("").trim()), "no section gave up");
+  }
+});
+
+// On the Claude app the hub's sync serves the page, and it ends with the hub. The item merged, so archive.js holds its pull request.
+for (const folder of ["skills", "canary/skills"]) test(`${folder}: a Claude app walkthrough page that read closed: true and then loses its server says that the hub closed`, async () => {
+  const html = fs.readFileSync(path.join(ROOT, folder, "hub/templates/walkthrough.html"), "utf8"), PR = "https://github.com/o/r/pull/41";
+  const archive = { items: { A4: { pr: 41, prUrl: PR, walkthrough: ID } } };
+  for (const [lang, closes] of [["en", /^This hub is closed/], ["ko", /^이 허브는 닫혔습니다/]]) {
+    const state = { v: 2, runtime: "claude-app", closed: true, lang, title: "Night", lanes: [{ name: "b", items: [{ id: "A4", title: "Night", status: "merged" }] }] };
+    const warns = r => [...r.html.matchAll(/<div class="warn">([^<]*)<\/div>/g)].map(m => m[1]);
+    const draw = (last, first = state, more = {}) => render(html, { w: ID, hash: 1, ...more, files: Object.fromEntries(Object.entries({ [`walkthroughs/${ID}.js`]: FULL, "state.js": first, "archive.js": archive }).map(([f, v]) => [f, [v, last.includes(f) ? v : undefined]])) });
+    const all = [`walkthroughs/${ID}.js`, "state.js", "archive.js"], served = await draw(all), gone = await draw([]);
+    assert.deepStrictEqual([warns(served), served.html.includes(PR)], [[], true], lang + ": while the closed hub's sync still serves the page");
+    assert.strictEqual(warns(gone).length, 1, lang + ": one notice");
+    assert.match(warns(gone)[0], closes, lang);
+    assert.ok(gone.html.includes(PR), lang + ": the pull request archive.js named is still there");
+    assert.deepStrictEqual(warns(await draw([], { ...state, closed: false })), [], lang + ": a hub that is not closed");
+    assert.deepStrictEqual(warns(await draw([], { ...state, runtime: undefined })), [], lang + ": an Orca hub's page is a file");
+    assert.deepStrictEqual(warns(await draw(all.slice(0, 2), state, { fetch: async () => ({ ok: false, status: 404 }) })), [], lang + ": a hub that archived nothing, whose sync still answers");
+    // The final report links the page as a file, which has no server to lose.
+    assert.deepStrictEqual(warns(await draw(all.slice(0, 2), state, { protocol: "file:" })), [], lang + ": the file the final report links, of a hub that archived nothing");
   }
 });

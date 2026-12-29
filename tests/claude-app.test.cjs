@@ -1108,6 +1108,30 @@ test("claude-app.md never starts a second session for an item whose session fail
 // What "Starting a worker" has the hub write for a session that failed to start, given to the two scripts that read it.
 // The first text of this rule kept the item `active` and put the new session's id into the old row: startcheck.cjs holds
 // that start. It also wrote the held items' to-do into `ask`, where statecheck.cjs warns and any other ticket hides it.
+for (const [channel, hub] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
+  const part = name => { const m = read(path.join(hub, "references", "claude-app.md")).match(new RegExp(`\\n## ${name}\\n([\\s\\S]*?)(?=\\n## |$)`)); assert.ok(m, `claude-app.md has no '## ${name}' section`); return m[1]; };
+
+  // `ask` is empty with exactly one to-do (dashboard.md), and a row in `needs` alone never sets it.
+  test(`${channel}: claude-app.md marks the hub's session unread whenever the developer has a to-do, a row in needs included`, () => {
+    const mark = part("Sidebar");
+    assert.ok(mark.includes('mark the hub\'s session unread with `mcp__ccd_sidebar__set_unread` (`"self"`, `true`) while the dashboard lists a to-do, one alone included, read (`false`) with none.'), mark);
+    assert.match(mark, /A row in `needs` is such a to-do too:[^\n]*"Which turns can start a worker"[^\n]*"Trust the repository so <id> can start"[^\n]*`ask` stays empty/);
+    assert.doesNotMatch(mark, /when `ask` is not empty/);
+  });
+
+  test(`${channel}: claude-app.md links the walkthroughs of a closed hub's final report as files, since its server ended`, () => {
+    const pages = part("Pages");
+    assert.match(pages, /"Closing the hub"[^\n]*final report[^\n]*`<hub>\/report\.md`[^\n]*`file:\/\/<hub>\/walkthrough\.html\?w=<round>`/);
+  });
+
+  test(`${channel}: claude-app.md reads sync.port once the file is there again, and opens the pages again after every restart of the sync`, () => {
+    const pages = part("Pages");
+    assert.doesNotMatch(pages, /Wait a second/);
+    assert.match(pages, /a starting sync removes the `sync\.port` an earlier one left/);
+    assert.match(pages, /After every restart of the sync[^\n]*\(\[dashboard\.md\]\(dashboard\.md\), "A page left open"\)/);
+  });
+}
+
 test("the state a failed start leaves passes statecheck.cjs, and startcheck.cjs lets the item start again only from todo", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hub-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
