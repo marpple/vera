@@ -636,6 +636,155 @@ test("a Canary file the root already held, a file of the preview alone, and a pr
   }
 });
 
+// The packager lays an experiment's patch over the root file: the preview's copy differs from the root's on the patch's
+// lines, and a shared change lands in both. `lines` are the words of the root file; the preview's holds two lines more.
+const WORDS = ["one", "two", "three", "four", "five", "six", "seven"];
+const shared = (change = {}, preview = {}) => {
+  const text = (now) => WORDS.map((word) => `${now[word] ?? word}\n`).join("");
+  return { [ALLOW]: text(change), [`canary/${ALLOW}`]: text({ two: "two\nthe experiment's line", six: "six, as the experiment has it", ...change, ...preview }) };
+};
+// A pull request from a main that holds both copies: `change` are the words it changes in both, `preview` in the preview's alone.
+const copies = (change, preview, also = () => {}) => {
+  const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) r.write(file, text); };
+  r.git("checkout", "-q", "main");
+  put(shared());
+  r.commit("both copies on main");
+  r.git("checkout", "-q", "-B", "pr");
+  put(shared(change, preview));
+  also(r);
+  return { ...r, head: r.commit("a shared change") };
+};
+
+test("the Stable run stands for a Canary file that an experiment patches on other lines, when it takes the same change as its root file", () => {
+  for (const [name, change] of [["a line changed", { four: "FOUR" }], ["a line added and one taken out", { one: "one\nnew", four: "" }], ["two places", { one: "ONE", four: "FOUR" }]]) {
+    const r = copies(change);
+    const res = r.run(body(...evidence("Sandbox run", r.head)));
+    assert.strictEqual(res.code, 0, `${name}: ${res.out}`);
+    assert.match(res.out, /changes 1 file\(s\) of the packaged preview, each the same as the root file it changes or changed by the same lines as that file: "### Sandbox run" stands for them\.\n/, name);
+    const none = r.run(body("Tests passed."));
+    fails(none, /"### Sandbox run" stands for them once it passes\./, `${name}, without the Stable part`);
+    assert.strictEqual((none.out.match(/::error|It needs a run before the merge/g) || []).length, 1, "one failure, for Stable");
+    assert.strictEqual(r.run(body(...evidence("Sandbox run", r.head), ...evidence("Canary sandbox run", r.head))).code, 0, "a part of its own is judged as before");
+    fails(r.run(body(...evidence("Sandbox run", r.head), "### Canary sandbox run", "Not run.")), /names no commit/, "a part that is there names a run");
+  }
+  // Beside a file that is the root's byte for byte.
+  const both = copies({ four: "FOUR" }, {}, (r) => { r.write("skills/hub/scripts/prune.cjs", "shared"); r.write("canary/skills/hub/scripts/prune.cjs", "shared"); });
+  assert.strictEqual(both.run(body(...evidence("Sandbox run", both.head))).code, 0);
+});
+
+test("a Canary file whose change differs from its root file's, or whose changed lines an experiment's patch touches, keeps the Canary part", () => {
+  for (const [name, change, preview, also] of [
+    ["another word in the preview", { four: "FOUR" }, { four: "FOUR, said otherwise" }],
+    ["a space more in the preview", { four: "FOUR" }, { four: "FOUR " }],
+    ["one more place in the preview", { four: "FOUR" }, { seven: "SEVEN" }],
+    ["one place less in the preview", { one: "ONE", four: "FOUR" }, { four: "four" }],
+    ["a line the patch changed, which the pull request changes", { six: "SIX" }, { six: "SIX" }],
+    ["a line beside the patch's new line, taken out with it", { two: "" }, { two: "" }],
+    ["the same lines at another place", { three: "moved", five: "five" }, { three: "three", five: "moved" }],
+    ["a mode", { four: "FOUR" }, {}, (r) => fs.chmodSync(path.join(r.dir, `canary/${ALLOW}`), 0o755)],
+    ["a file of the preview alone beside it", { four: "FOUR" }, {}, (r) => r.write("canary/hooks/only.cjs", "x")],
+    ["a promotion", { four: "FOUR" }, {}, (r) => r.write("tools/canary/profile.json", "{}")],
+  ]) {
+    const r = copies(change, preview, also);
+    fails(r.run(body(...evidence("Sandbox run", r.head))), /no "### Canary sandbox run" part/, name);
+    assert.strictEqual(r.run(body(...evidence("Sandbox run", r.head), ...evidence("Canary sandbox run", r.head))).code, 0, `${name}, with its own run`);
+  }
+  // The same change to the preview's copy alone: the root file ran in no hub with it.
+  const alone = copies({ four: "FOUR" }, {}, (r) => r.write(ALLOW, shared()[ALLOW]));
+  fails(alone.run(body("Tests passed.")), /no "### Canary sandbox run" part/, "the root file unchanged");
+});
+
+// Three pull requests stacked on one another, #1 under #2 under #3, each one line of the same file, and one hub that ran
+// the tip. Returns the head of each and a run of the check for the one asked, whose base is main unless `on` names another.
+const stack = (root = "") => {
+  const r = repo(), file = `${root}skills/hub/SKILL.md`;
+  const text = (now) => WORDS.map((word) => `${now[word] ?? word}\n`).join("");
+  r.git("checkout", "-q", "main");
+  if (root) { r.write(file, text({})); r.commit("the preview's file on main"); }
+  r.git("checkout", "-q", "-B", "pr");
+  const heads = [{ one: "ONE" }, { one: "ONE", four: "FOUR" }, { one: "ONE", four: "FOUR", seven: "SEVEN" }].map((now, k) => { r.write(file, text(now)); return r.commit(`#${k + 1}`); });
+  const heading = root ? "Canary sandbox run" : "Sandbox run";
+  return { ...r, file, text, heads, tip: heads[2], heading, check: (head, ...lines) => r.run(body(`### ${heading}`, ...lines, "One hub ran the three together."), r.git("rev-parse", "main"), head) };
+};
+
+test("a run of several pull requests together stands for each one whose changes the commit holds, when the part names the others", () => {
+  for (const root of ["", "canary/"]) {
+    const s = stack(root);
+    for (const [k, others] of [[0, "#2, #3"], [1, "#1 and #3"]]) {
+      const res = s.check(s.heads[k], `Ran on: ${s.tip}`, `Ran with: ${others}`);
+      assert.strictEqual(res.code, 0, `${root}#${k + 1}: ${res.out}`);
+      assert.ok(res.out.includes(`on ${s.tip}, holds every change this pull request makes there, beside changes its "Ran with:" line gives to ${others.replace(" and", ",")}: passed.`), res.out);
+      assert.match(res.out, /The check compared this pull request's changes alone: a reader checks that the rest of that commit is theirs/);
+    }
+    // The tip's own run needs no line, and one changes nothing.
+    assert.match(s.check(s.tip, `Ran on: ${s.tip}`).out, /holds the same changes there: passed/);
+    assert.match(s.check(s.tip, `Ran on: ${s.tip}`, "Ran with: #1, #2").out, /holds the same changes there: passed/);
+    // Once #1 merged as a squash commit, #2 is rebased onto main, and its run is still the tip's.
+    s.git("checkout", "-q", "main");
+    s.write(s.file, s.text({ one: "ONE" }));
+    s.commit("#1 (#1)");
+    s.git("checkout", "-q", "-B", "pr");
+    s.write(s.file, s.text({ one: "ONE", four: "FOUR" }));
+    const rebased = s.commit("#2, rebased");
+    assert.strictEqual(s.check(rebased, `Ran on: ${s.tip}`, "Ran with: #1, #3").code, 0, `${root}#2 after the merge of #1`);
+  }
+});
+
+test("a pull request stacked on another's branch keeps its run when the commit under it changed, and the one that changed needs a new run", () => {
+  const s = stack();
+  // #1 gets a fix after the run, on another line, and #2 is rebased onto it: its own change is as the hub ran it.
+  s.git("checkout", "-q", "-B", "parent", s.heads[0]);
+  s.write(s.file, s.text({ one: "ONE", six: "SIX" }));
+  const parent = s.commit("#1, fixed after the run");
+  s.git("checkout", "-q", "-B", "pr");
+  s.write(s.file, s.text({ one: "ONE", six: "SIX", four: "FOUR" }));
+  const child = s.commit("#2 on the fixed #1");
+  const part = (...lines) => body("### Sandbox run", ...lines, "One hub ran the three together.");
+  const res = s.run(part(`Ran on: ${s.tip}`, "Ran with: #1, #3"), parent, child);
+  assert.strictEqual(res.code, 0, res.out);
+  fails(s.run(part(`Ran on: ${s.tip}`), parent, child), /name them under it on a line Ran with/, "without the line");
+  fails(s.run(part(`Ran on: ${s.tip}`, "Ran with: #2, #3"), s.git("rev-parse", "main"), parent), /"Ran with:" line does not help: that commit does not hold every change of this pull request as its head has it/, "the pull request that changed");
+});
+
+test("a commit that holds more than the pull request does not count without the line, nor one that lacks a change of it or holds it otherwise", () => {
+  const s = stack();
+  const silent = s.check(s.heads[0], `Ran on: ${s.tip}`);
+  fails(silent, /its changes in this channel differ from this pull request's\./, "no line");
+  assert.match(silent.out, /That commit holds every change of this pull request, and more: where the rest belongs to other pull requests the hub ran together, name them under it on a line Ran with: #<number>, #<number>\./);
+  for (const [name, why, lines] of [
+    ["a line that names no pull request", /name them under it on a line Ran with/, ["Ran with: the two above it"]],
+    ["numbers without the mark", /name them under it on a line Ran with/, ["Ran with: 2, 3"]],
+    ["the line in a code block", /name them under it on a line Ran with/, ["```", "Ran with: #2, #3", "```"]],
+    ["the line indented", /name them under it on a line Ran with/, ["    Ran with: #2, #3"]],
+  ]) fails(s.check(s.heads[0], `Ran on: ${s.tip}`, ...lines), why, name);
+  fails(s.run(body("### Sandbox run", `Ran on: ${s.tip}`, "Ran with: #2, #3"), s.git("rev-parse", "main"), s.heads[0]), /says nothing of what the hub did/, "the two lines alone");
+  // A change of #1 made after the run: one more line, another word, a line taken back.
+  for (const [name, now] of [["one more line", { one: "ONE", two: "TWO" }], ["another word", { one: "ONE, said otherwise" }], ["a space", { one: "ONE " }]]) {
+    s.git("checkout", "-q", "-B", "pr", s.heads[0]);
+    s.write(s.file, s.text(now));
+    fails(s.check(s.commit(name), `Ran on: ${s.tip}`, "Ran with: #2, #3"), /"Ran with:" line does not help/, name);
+  }
+  // A commit above it rewrote its line, or took it back: the hub did not run the line as the pull request has it.
+  for (const [name, now] of [["rewritten above", { one: "ONE, as #2 has it", four: "FOUR" }], ["taken back above", { four: "FOUR" }]]) {
+    s.git("checkout", "-q", "-B", "pr", s.heads[0]);
+    s.write(s.file, s.text(now));
+    fails(s.check(s.heads[0], `Ran on: ${s.commit(name)}`, "Ran with: #2"), /"Ran with:" line does not help/, name);
+  }
+  // main itself holds none of it, and a commit of another history is no run of this repo's.
+  fails(s.check(s.heads[0], `Ran on: ${s.git("rev-parse", "main")}`, "Ran with: #2"), /"Ran with:" line does not help/, "main");
+  s.git("checkout", "-q", "--orphan", "lone");
+  s.write(s.file, s.text({ one: "ONE", four: "FOUR" }));
+  fails(s.check(s.heads[0], `Ran on: ${s.commit("no shared history")}`, "Ran with: #2"), /shares no history/, "another history");
+});
+
+test("a release names a run of its own files, with or without a Ran with line", () => {
+  const s = stack();
+  s.git("checkout", "-q", "-B", "pr", s.heads[0]);
+  s.write("skills/hub/VERSION", "1.2.3");
+  const release = s.commit("a release");
+  fails(s.check(release, `Ran on: ${s.tip}`, "Ran with: #2, #3"), /a release names a run of the files its head holds/, "a release");
+});
+
 test("Canary releases check the actual packaged files, including changes from main", () => {
   const r = repo();
   r.write("canary/skills/hub/VERSION", "1.2.3");

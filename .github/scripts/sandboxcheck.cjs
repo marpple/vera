@@ -3,8 +3,11 @@
 // is always risky; any other change runs at the next release of its channel, with or without a part that says so. A new
 // experiment of the preview that is only seen may wait too, but only with a part that says so.
 // Two parts may be left out. The Canary part, when every Canary file the pull request changes is the root file it also
-// changes, byte for byte: the Stable part stands for it. A release's run, when its part names every pull request merged
-// since the last release of its channel as one that ran before its merge ("Each ran: #12, #15").
+// changes, byte for byte, or takes the same change as that root file (the same lines removed and added): the Stable part
+// stands for it. A release's run, when its part names every pull request merged since the last release of its channel as
+// one that ran before its merge ("Each ran: #12, #15").
+// A run may be one of several pull requests together: a commit that holds every change of this one in the channel, and
+// more, counts when the part names the pull requests the rest belongs to ("Ran with: #12, #15").
 // A release may name a run on a commit that holds its head's files but for the version: the release changes no other line.
 // The check compares commits; a reader still checks what the hub did (tests/AGENTS.md).
 //
@@ -117,6 +120,16 @@ function replays(base, ran, head, channel = STABLE) {
   return without ? { why: "", without } : { why: "its changes in this channel do not apply to this pull request's base without a conflict." };
 }
 
+// True when the commit the hub ran holds every change this pull request makes in the channel: laying the pull request's
+// change since its fork point onto that commit changes nothing there, and conflicts with nothing. So each line the pull
+// request adds or takes out is in that commit as the head has it; a line changed after the run, or one that another change
+// in that commit rewrote, is not. What else the commit holds is not judged here: the part names whose it is.
+function holds(base, ran, head, channel) {
+  if (!forkPoint(base, ran)) return false;
+  const tree = laid(forkPoint(base, head), head, ran, channel);
+  return Boolean(tree) && sameWatched(tree, ran, channel);
+}
+
 // The lines a reader sees, each marked when it sits in a fenced code block. A comment is taken out as GitHub hides it:
 // a whole comment anywhere; one that opens a line, up to its end or the end of the body; and one that opens inside a
 // line, up to its end or a blank line. The template carries an example of the part inside a comment, and a body left
@@ -171,6 +184,7 @@ function bodyOf(env) {
 const RAN = /^\s*Ran on:\s*`?([0-9a-f]+)`?\s*$/i;
 const LATER = /^Run at release:(.*)$/;
 const EACH = /^Each ran:(.*)$/;
+const WITH = /^Ran with:(.*)$/;
 // The words the pull request template leaves on the line, for any change and for a new experiment.
 const TEMPLATE_REASONS = ["what the release's run has to reach", "why none of the five points applies, and what the release's run has to look at"];
 // The reason on a "Run at release:" line, or "" when it holds no word of its own that a reader sees.
@@ -184,18 +198,42 @@ const how = (section) => `Under "## Verification", add a "${section}" part: a li
   "See \"Trying a change in a real hub\" in tests/AGENTS.md. Without access to the sandbox repo, say so in that part: " +
   "a maintainer runs the hub and fills it in. A release whose every pull request since the last release of its channel ran before its merge names them " +
   "instead, on one line at the start of a line, outside a comment and a code block: \"Each ran: #<number>, #<number>\". " +
+  "A run of several pull requests together names a commit that holds this one's changes, and the others on the next line: \"Ran with: #<number>, #<number>\". " +
   "A change that needs no run before the merge needs no part, unless it adds a Canary experiment; in a part, the line \"Run at release: <reason>\" says what the release's run has to reach.";
 
-// True when every Canary file the pull request changes is, at its head, the root file of the same path, which the pull
-// request changes too: then the run of the Stable part ran these bytes. The preview's manifest, its VERSION and a file an
-// experiment patches differ from the root's, and a change to the profile is a promotion or a release.
+// The change a pull request makes to one file, as the lines it takes out and adds in each place, in their order and
+// without the line numbers; "" when git shows none (a binary file, a mode alone).
+const hunks = (from, head, file) => {
+  const text = git(["diff", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", from, head, "--", `:(literal)${file}`]);
+  const start = text.search(/^@@ /m);
+  return start < 0 ? "" : text.slice(start).replace(/^@@ .*$/gm, "@@");
+};
+// True when the pull request makes the same change to both files: each is a plain file of the same mode before and after,
+// and the same lines go and come in the same places one after another. A file an experiment patches differs from the
+// root's on other lines; where the patch touches a line the pull request changes, the lines that go or come differ.
+const sameChange = (from, head, file, root) => {
+  const kind = (commit, path) => git(["ls-tree", commit, "--", path]).split(/\s/).slice(0, 2).join(" ");
+  if (![from, head].every((commit) => /^100\d{3} blob$/.test(kind(commit, file)) && kind(commit, file) === kind(commit, root))) return false;
+  const change = hunks(from, head, file);
+  return change !== "" && change === hunks(from, head, root);
+};
+
+// How the Canary files the pull request changes repeat the root files it also changes: "same" when each is, at its head,
+// the root file of the same path, byte for byte, so that the run of the Stable part ran these bytes; "change" when each
+// that is not takes the same change as its root file; "" when one does neither. The preview's manifest and its VERSION
+// have no root file under the watched folders, and a change to the profile is a promotion or a release.
 function repeatsRoot(files, stableFiles, from, head) {
-  if (changedFiles(from, head, icase([PROFILE])).length) return false;
+  if (changedFiles(from, head, icase([PROFILE])).length) return "";
   const at = (file) => git(["ls-tree", head, "--", file]).replace(/\t.*$/s, "");
-  return files.every((file) => {
+  let how = "same";
+  for (const file of files) {
     const root = file.slice(CANARY.root.length);
-    return stableFiles.includes(root) && at(file) === at(root);
-  });
+    if (!stableFiles.includes(root)) return "";
+    if (at(file) === at(root)) continue;
+    if (!sameChange(from, head, file, root)) return "";
+    how = "change";
+  }
+  return how;
 }
 
 // The sync holds its copy's version in one line, which a release changes with the version: true when that line is all a pull request changes in the file.
@@ -233,8 +271,9 @@ function main(env, say) {
   let result = 0;
   const stable = changes.find((c) => c.channel === STABLE);
   for (const { channel, files } of changes) {
-    if (channel === CANARY && stable && !part(body, CANARY) && repeatsRoot(files, stable.files, from, HEAD_SHA)) {
-      say(`This pull request changes ${files.length} file(s) of the packaged preview, each the same as the root file it changes: "### ${STABLE.heading}" stands for them${result ? " once it passes" : ""}.`);
+    const repeats = channel === CANARY && stable && !part(body, CANARY) ? repeatsRoot(files, stable.files, from, HEAD_SHA) : "";
+    if (repeats) {
+      say(`This pull request changes ${files.length} file(s) of the packaged preview, each ${repeats === "same" ? "the same as the root file it changes" : "the same as the root file it changes or changed by the same lines as that file"}: "### ${STABLE.heading}" stands for them${result ? " once it passes" : ""}.`);
       continue;
     }
     if (checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from)) result = 1;
@@ -321,7 +360,9 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const unique = [...new Set(named.filter((s) => /^[0-9a-f]{40}$/.test(s)))];
   const full = unique.slice(0, MAX_NAMED);
   if (!full.length) return fail(say, `${changed} Its "${section}" part names no commit by its full 40-character hash.${both} ${how(section)}`);
-  if (!lines.some((l) => l.text.trim() && (l.code || !(RAN.test(l.text) || LATER.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
+  if (!lines.some((l) => l.text.trim() && (l.code || !(RAN.test(l.text) || LATER.test(l.text) || WITH.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
+  // The pull requests a run of several together names beside this one. A release names a run of its own files.
+  const others = release ? [] : [...new Set(said.map((l) => l.text.match(WITH)).filter(Boolean).flatMap((m) => m[1].match(/#\d+/g) || []))];
   const notes = [];
   for (const sha of full) {
     if (!fetched(sha)) { notes.push(`${sha}: not found. Push the commit the hub ran before you name it.`); continue; }
@@ -339,7 +380,16 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
       say(`${changed} The sandbox run named in its body, on ${sha}, holds the same ${version ? "files there but for the version" : `changes there${parents}`}: passed.`);
       return 0;
     }
-    notes.push(`${sha}: ${why} A change made after the run needs a new run: run the hub again on the current head and name that commit.`);
+    let held = false;
+    if (!release) {
+      try { held = holds(BASE_SHA, sha, HEAD_SHA, channel); } catch (e) { notes.push(`${sha}: git could not compare it: ${e.message.split("\n")[0]}`); continue; }
+    }
+    if (held && others.length) {
+      say(`${changed} The sandbox run named in its body, on ${sha}, holds every change this pull request makes there, beside changes its "Ran with:" line gives to ${others.slice(0, MAX_NAMED).join(", ")}: passed. ` +
+        "The check compared this pull request's changes alone: a reader checks that the rest of that commit is theirs, and that what the run found was put to the pull request it belongs to.");
+      return 0;
+    }
+    notes.push(`${sha}: ${why} A change made after the run needs a new run: run the hub again on the current head and name that commit.${held ? " That commit holds every change of this pull request, and more: where the rest belongs to other pull requests the hub ran together, name them under it on a line Ran with: #<number>, #<number>." : others.length ? " Its \"Ran with:\" line does not help: that commit does not hold every change of this pull request as its head has it." : ""}`);
   }
   if (unique.length > MAX_NAMED) notes.push(`Only the first ${MAX_NAMED} of the ${unique.length} commits named were judged.`);
   return fail(say, `${changed} No commit named under "${section}" holds this pull request's changes there.${both}\n${notes.join("\n")}`);
