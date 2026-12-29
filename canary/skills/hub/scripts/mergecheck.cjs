@@ -24,7 +24,8 @@
 //   holds the PR to every rule. It is for a merge the developer approved: at high, where none is asked, it changes nothing.
 // Exit 1: one "refused: <reason>" per reason. The item must not be merged as it is. A method the repo does not allow is one.
 //   A check is named with its conclusion, "test (CANCELLED)", or while it runs with its status, "test IN_PROGRESS", as
-//   checkswait.cjs names them: a cancelled one is run again, and any other failure is the worker's.
+//   checkswait.cjs names them: a cancelled one is run again, one that waits for a person's approval (ACTION_REQUIRED) is
+//   that person's, and any other failure is the worker's.
 // Exit 2: "cannot check: <reason>": the command, state.js, git, or gh did not answer, or did not within MERGECHECK_TIMEOUT_MS
 //   (120000 by default), or GitHub has not worked out whether the PR can merge (UNKNOWN); it says nothing about the item.
 // Its gh calls ask as the account state.js names in `ghUser`, where it names one, and as gh's active account otherwise.

@@ -685,7 +685,8 @@ test("merging.md has the hub run the script before it asks and before it merges,
       "You merge nothing past a check that failed, required or not"],
     "- A check still runs": ["the line names each with its status, `test IN_PROGRESS`.", "Every check it names is `EXPECTED`: [no-ci.md](no-ci.md) comes first",
       "start `checkswait.cjs` as the `BEHIND` bullet below starts it, without `--after`, and go on by its line as steps 2 to 8 there say, the bound counted from that log line.",
-      "Nothing was updated here, so on `behind:` run the preflight again in place of step 4."],
+      "Nothing was updated here, so on `behind:` run the preflight again in place of step 4.",
+      "A check that stays `EXPECTED` beside ones that reported ends that wait in `blocked`: no flag passes over it, and a PR that the developer wants merged as it is, they merge on GitHub."],
     "- GitHub's head of the PR is not S": ["Run it again a minute later, five times at most; then the item is `blocked`, with the line as its reason."],
     [FIELD]: ["the item is not `ready`, has `reviewPending` or `walkPending`, has no `walkApproved` or `reviewedDiff`, is stacked or on another base, has no `pr` or `branch`, or the hashes are in the old form",
       "Do that step. A stacked item waits until its parent merged (\"Merging the bottom of a stack\"). Never write a field to make this check pass."],
@@ -729,7 +730,7 @@ test("merging.md has the hub run the script before it asks and before it merges,
     assert.match(stack, /\n1\. Record the head SHA of every branch built on A[^\n]*The notes of A's preflight name each of them\.[^\n]*pass each to A's run with `--for-merge` as `--child <branch>=<head>`\.\n/, root);
     says(stack, "\n2. `gh pr merge A --repo <repo> --<method> --match-head-commit <old-A>`, as the `merge:` line of that run prints it,");
     says(section(text, "Merge method"), "pass it to the preflight as `--method <method>`: it refuses one the repo does not allow.");
-    says(section(text, "At High"), "The preflight then prints `ok:` with no `merge:` line, and the only notes that hold the line back are that review and `mergeStateStatus: BLOCKED`. Before it, check the rest yourself", "as if both were required. Once the checks below hold, run it again with `--admin`: its `merge:` line then ends in `--admin`. Run that line only when this run's `ok:` names the S you checked and its review note still says `REVIEW_REQUIRED`: for another S or another review, the checks below start over.");
+    says(section(text, "At High"), "The preflight then prints `ok:` with no `merge:` line, and the only notes that hold the line back are that review and `mergeStateStatus: BLOCKED`. Before it, check the rest yourself", "as if both were required. Once the checks below hold, run the preflight again with `--admin`: its `merge:` line then ends in `--admin`. Run that line only when this run's `ok:` names the S you checked and its review note still says `REVIEW_REQUIRED`: for another S or another review, the checks below start over.");
     says(read("no-ci.md"), "or the merge preflight notes that no check has reported or refuses for checks that are all `EXPECTED`.", "The preflight's run for that merge takes `--queue` in place of `--admin`.");
   }
 });
