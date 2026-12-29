@@ -225,7 +225,7 @@ if (!["APPROVED", ""].includes(pr.reviewDecision)) note(`#${it.pr} has no approv
 // rebases that branch, so its head is not asked for, but the walk goes on through it to what is built there.
 const rows = Array.isArray(state.workers) ? state.workers.filter(w => w && typeof w === "object") : [];
 const idle = i => { const own = rows.filter(w => String(w.item) === String(i.id)); return i.status === "todo" && own.length > 0 && own.every(w => w.tone === "done"); };
-const waits = i => items.every(o => o.branch !== i.branch || o.status === "merged" || idle(o)); // every item on the branch
+const waits = i => items.every(o => o.branch !== i.branch || o.status === "merged" || idle(o)); // every unmerged item on the branch waits
 const kids = [], seen = new Set([it.branch]);
 for (const queue = [it.branch]; queue.length;) {
   const b = queue.shift(), list = ask(`gh pr list --base ${b}`, "gh", ["pr", "list", ...on, "--base", b, "--state", "open", "--json", "number,headRefName"], [0], repoPath);
