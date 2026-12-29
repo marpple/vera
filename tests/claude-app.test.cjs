@@ -1049,7 +1049,7 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     })();
   });
 
-  // A join may cost a repeat, never a report: it reaches no further than the nearest text, and never over a call's result.
+  // A join may cost a repeat, never a report: it needs the same words or a single text, and never goes over a call's result.
   test(`${channel}: sync.cjs --wait prints every report of one message that is no copy of its echo call`, () => {
     const say = (at, words, stop) => part(`2026-11-23T00:01:${at}Z`, "m1", { type: "text", text: `VERA status S1 phase=red: ${words}` }, stop);
     const echo = (at, id, words) => part(`2026-11-23T00:01:${at}Z`, "m1", echoOf(id, `VERA status S1 phase=red: ${words}`)), result = (at, id) => resultOf(`2026-11-23T00:01:${at}Z`, id);
@@ -1057,7 +1057,11 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       ["a text after the call's result", "00:00", [echo("00", "e", "one"), result("02", "e"), say("10", "two")], ["10 one", "10 two"]],
       ["the same, with the call handled", "01:00", [echo("00", "e", "one"), result("02", "e"), say("10", "two")], ["10 one", "10 two"]],
       ["a result between two texts", "00:00", [say("00", "A"), part("2026-11-23T00:01:01Z", "m1", bash("a", "ls")), result("02", "a"), say("03", "B"), echo("05", "e", "B in full")], ["05 A", "05 B in full"]],
-      ["two texts and no result", "00:00", [say("00", "A"), say("03", "B"), echo("05", "e", "B in full")], ["05 A", "05 B in full"]]
+      ["two texts, and the second in full", "00:00", [say("00", "A"), say("03", "B"), echo("05", "e", "B in full")], ["05 A", "05 B", "05 B in full"]],
+      ["two texts, and the first in full", "00:00", [say("00", "A"), say("03", "B"), echo("05", "e", "A in full")], ["05 A", "05 B", "05 A in full"]],
+      ["two texts, and the first again", "00:00", [say("00", "A"), say("03", "B"), echo("05", "e", "A")], ["05 A", "05 B"]],
+      ["two texts and another report", "00:00", [say("00", "A"), say("03", "B"), echo("05", "e", "C")], ["05 A", "05 B", "05 C"]],
+      ["the same, and one more text", "00:00", [say("00", "A"), say("03", "B"), echo("05", "e", "C"), say("07", "D")], ["07 A", "07 B", "07 C", "07 D"]]
     ]) inLab(`2026-11-23T00:${after}Z`, l => {
       l.s1(...lines);
       assert.deepStrictEqual(waitNow(l).stdout.trim().split("\n"), said.map(x => `2026-11-23T00:01:${x.slice(0, 2)}Z VERA status S1 phase=red: ${x.slice(3)}`), what);
@@ -1086,7 +1090,7 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     assert.strictEqual(waitNow(l).stdout, `${at(1)} VERA status S1 phase=purple: no such phase, and no SUMMARY\n`);
     assert.strictEqual(once(), "", "the hub gets the first, and the others are no reports");
     l.s1(part(at(3), "m4", echoOf("c", "VERA status S1 phase=red the test fails\nSUMMARY: It fails")), part(at(4), "m5", bash("d", 'echo "VERA status S1 phase=red: red"')),
-      part(at(5), "m6", text("Done so far:\n**VERA status S1 phase=green: green**")), part(at(6), "m7", echoOf("e", "VERA status s1 phase=green: green")), part(at(6), "m10", text("Vera status S1 phase=red: red")));
+      part(at(5), "m6", text("Done so far:\nVERA status lines follow:\n**VERA status S1 phase=green: green**")), part(at(6), "m7", echoOf("e", "VERA status s1 phase=green: green")), part(at(6), "m10", text("Vera status S1 phase=red: red")));
     const lost = [[3, "echo 'VERA status S1 phase=red the test fails"], [4, 'echo "VERA status S1 phase=red: red"'], [5, "**VERA status S1 phase=green: green**"], [6, "Vera status S1 phase=red: red"], [6, "VERA status s1: green"]];
     const wait = waitNow(l);
     assert.deepStrictEqual([wait.stdout.split("\n").length, wait.stderr], [2, ""], "the wait prints none of them, and its own output holds no log");

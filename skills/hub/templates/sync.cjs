@@ -853,8 +853,8 @@ function echoedVera(b, at) {
 const NEAR_VERA = /^[\s>*_`-]*VERA\s+(status|ask|question|done)\s/i, NEAR_ECHO = /^echo\s+["']?VERA\s+(status|ask|question|done)\s/i;
 const isReport = (said, item) => { const rest = said.replace(/^.*?VERA\s+\w+\s+/i, ""); return rest.split(/[^A-Za-z0-9_-]/)[0] === item || /^(\S+\s+)?(phase|outcome)\s*=/.test(rest); };
 const LOST_MAX = 5; // lines for one worker in one cycle
-const nearVera = b => b.type === "text" ? b.text.split("\n").find(l => NEAR_VERA.test(l))
-  : b.name === "Bash" ? [String((b.input || {}).command || "").trim()].find(l => NEAR_ECHO.test(l)) : null;
+const nearVera = (b, at) => (b.type === "text" ? b.text.split("\n").filter(l => NEAR_VERA.test(l))
+  : b.name === "Bash" ? [String((b.input || {}).command || "").trim()].filter(l => NEAR_ECHO.test(l)) : []).map(said => ({ at, said }));
 
 // The worker's transcript: the newest top-level .jsonl in its worktree's project folder, and how many there are.
 function transcriptOf(worktree) {
@@ -879,15 +879,17 @@ const ENDS_TURN = new Set(["ask", "question", "done"]);
 // One assistant message can hold a status twice: in the echo call of rule 0 and as a text, which a worker on the old rule 0
 // writes and which may be the model's summary of the call. It counts once, in the call's words, and at the call's time when the
 // text had others: the hub may have handled that text already, when its line was written before the message was over. Never an
-// earlier time, when the clock was set back. A call joins the nearest text, and no result of a call may stand between the two: a
-// report that is printed twice costs less than another one that is lost. call is null for a SendMessage call: no text is a summary
+// earlier time, when the clock was set back. No result of a call may stand between the two, and a call that could be the copy of
+// several texts joins none: a report that is printed twice costs less than another one that is lost. call is null for a SendMessage call: no text is a summary
 // of it, so it joins nothing.
 function addVera(c, v, call = false) {
   const t = c.turnVera;
   if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
-  const i = call === null ? -1 : c.heard.findLastIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
-  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) c.joined.push(Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: ms(v.at) > ms(twin.at) ? v.at : twin.at })); return; }
-  if (call !== null) c.heard.push({ v, call });
+  const near = call === null ? [] : c.heard.filter(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
+  const copy = near.find(h => h.v.subject === v.subject && h.v.body === v.body) // the one with the same words
+    || (call && near.length > 1 ? null : near[0]); // else a call takes the only one there is
+  if (copy) { c.heard.splice(c.heard.indexOf(copy), 1); const twin = copy.v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) c.joined.push(Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: ms(v.at) > ms(twin.at) ? v.at : twin.at })); return; }
+  if (call !== null && !near.length) c.heard.push({ v, call }); // a call that joined none of several is no copy of a later text either
   c.vera.push(v);
   c.turnVera = v;
 }
@@ -977,13 +979,13 @@ function readTranscript(file) {
           c.say = flat(b.text, 200);
           const v = parseVera(b.text, o.timestamp); // a worker that ends its turn with the VERA message as its text
           if (v) addVera(c, v);
-          else if (nearVera(b)) c.lost.push({ at: o.timestamp, said: nearVera(b) });
+          else c.lost.push(...nearVera(b, o.timestamp));
         }
         if (b.type !== "tool_use") continue;
         c.open.set(b.id, { name: b.name, input: b.input || {}, t });
         const said = echoedVera(b, o.timestamp);
         if (said) addVera(c, said, true);
-        else if (nearVera(b)) c.lost.push({ at: o.timestamp, said: nearVera(b) });
+        else c.lost.push(...nearVera(b, o.timestamp));
         if (/SendMessage$/.test(b.name || "")) {
           const v = parseVera(b.input && b.input.message, o.timestamp);
           if (v) c.sent.set(b.id, { v, msg: msg.id, whole: !!msg.stop_reason });
