@@ -332,6 +332,24 @@ test("each state a hub folder was left in has its line", async t => {
   assert.strictEqual(of(longer, "warn").length, 8);
 });
 
+// On the Claude app a closed hub's sync serves its pages for CLOSED_CYCLES more cycles after the one that saw the close, and
+// then ends. The numbers are read from the template, so that the doctor's limit cannot drift from the period they give.
+test("a Claude app hub's sync within its closing period is a note, and one that runs longer is a warning", async t => {
+  const sync = fs.readFileSync(path.join(HUB, "templates", "sync.cjs"), "utf8");
+  const number = re => { const found = sync.match(re); assert.ok(found, `sync.cjs holds ${re}`); return Number(found[1]); };
+  const period = (number(/\bCLOSED_CYCLES = (\d+)/) + 1) * number(/\bCYCLE_MS = Number\(process\.env\.VERA_CYCLE_MS\) \|\| (\d+)/);
+  const m = machine(), dir = put(m.root, "closing", { "state.js": state({ closed: true, runtime: "claude-app" }) }), pid = runSync(t, dir);
+  const closedFor = ms => { const at = new Date(Date.now() - ms); fs.utimesSync(path.join(dir, "state.js"), at, at); return doctor(m, [m.root]); };
+  for (const ms of [0, period]) {
+    const r = await closedFor(ms);
+    assert.deepStrictEqual(r.lines, ["ok: 1 install and 1 hub folder (0 open, 1 closed) checked, nothing to look at", NOT_LOOKED_UP,
+      `note: ${dir}: the hub closed a moment ago, and its sync (pid ${pid}) serves the open pages until they have read the close: it ends by itself`], `${ms} ms after the close`);
+  }
+  const late = await closedFor(period + 60000);
+  assert.deepStrictEqual(of(late, "warn"), [`warn: ${dir}: the hub is closed, and its sync still runs (pid ${pid}): \`node ${q(path.join(dir, "sync.cjs"))} --stop\``]);
+  assert.deepStrictEqual(of(late, "note"), [NOT_LOOKED_UP]);
+});
+
 test("no line tells anyone to resume a hub whose sync runs", async t => {
   const m = machine();
   const hub = name => put(m.root, name, { "state.js": state({ lanes: lane(item("N1", "merged")), workers: [{ item: "N1", tone: "support", path: path.join(m.base, "gone") }] }) }, { days: 30 });
