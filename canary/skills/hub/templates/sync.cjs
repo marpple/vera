@@ -504,6 +504,10 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
 
 const readAgents = () => run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]);
 const toolOf = a => a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null;
+// What an agent said last, as Orca holds it, once its own turn has ended. Orca empties that field when a turn begins and, until the
+// turn ends, sets it only to the output of a tool call that failed. mainAgent is the agent's own turn: its row can work on after it.
+const ended = a => ["done", "idle"].includes((a.mainAgent || {}).state || a.state);
+const saidLast = a => ended(a) && a.lastAssistantMessage || "";
 async function syncWorkers(S, ps, discovered, errors) {
   const watched = [
     ...arr(S.workers).filter(w => w.tone !== "done" && w.path),
@@ -521,7 +525,7 @@ async function syncWorkers(S, ps, discovered, errors) {
     const entry = {
       at: iso(Math.max(a.updatedAt || 0, row.lastActivityAt || 0)),
       state: a.state || row.status || null,
-      say: a.lastAssistantMessage ? flat(a.lastAssistantMessage, 200) : null,
+      say: flat(saidLast(a), 200) || null,
       tool: toolOf(a),
       wait: a.agentWait || null
     };
@@ -688,7 +692,7 @@ function hubState(ps, handle, open, sure, read, lang) {
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
   const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state, prompt } = a || {}, main = mainAgent || {}, failure = main.failure || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
-  const turn = main.stateStartedAt || stateStartedAt, failed = main.outcome === "failure" || (programStatus || {}).state === "error" || (activity || {}).status === "failed", said = String(failed && failure.message || lastAssistantMessage || "").trim(); // how its last turn ended: Orca drops the first after a while
+  const turn = main.stateStartedAt || stateStartedAt, failed = main.outcome === "failure" || (programStatus || {}).state === "error" || (activity || {}).status === "failed", said = String(failed && failure.message || a && saidLast(a) || "").trim(); // how its last turn ended: Orca drops the first after a while
   // A session that was opened again and has taken no turn is done too, with neither a prompt nor a message. That ends no limit.
   const cutOff = () => wakes.limit && unanswered(wakes.limit.at) ? wakes.limit : null, fresh = prompt === "" && !lastAssistantMessage && !main.outcome;
   if (idle && failed) keep("failed", turn);
@@ -724,7 +728,7 @@ function hubState(ps, handle, open, sure, read, lang) {
     return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : begun), say: oldest.say + (failed && said && !cut ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
   return [a ? { state: works ? "working" : "waiting", since: iso(turn),
-    say: (works ? flat(said, 200) : oneLine(said, 200)) || null, wakes: woken } : null, []];
+    say: oneLine(said, 200) || null, wakes: woken } : null, []];
 }
 
 // Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due
