@@ -782,7 +782,7 @@ test("the template starts a hub at a limit of 15, and its sample passes both che
   assert.match(template, /^  planLimit: 15, +\/\/ how many PR items may pass through this hub: [^\n]*CUT-<k>[^\n]*references\/staging\.md, "Stage review"\)$/m);
   assert.match(template, /^    \/\/ CUT-<k>: a stage review's conclusion[^\n]*verdict \("base" \| "keep" \| "move" \| "insert"\), count, limit,$/m);
   assert.match(template, /^    \/\/ STAGE-REVIEW: \{ id: "STAGE-REVIEW", status: "watching", cut: "CUT-<k>", text: "<what you review>" \}[^\n]*cut is the id\n    \/\/   its record takes\./m);
-  assert.strictEqual(read("templates/state.js", STABLE), template, "Stable's template is the same");
+  assert.strictEqual(require("./helpers.cjs").asPreview("templates/state.js"), template, "Stable's template is the same, but for what an experiment of the profile adds to it");
   const { top } = folders(t), sample = (name, from) => { const dir = path.join(top, name); fs.mkdirSync(dir); fs.copyFileSync(path.join(from, "templates", "state.js"), path.join(dir, "state.js")); return dir; };
   const mine = sample("preview", HUB), theirs = sample("stable", STABLE);
   assert.strictEqual(check(mine)[1], "ok: 5 items in 3 lanes, 2 worker rows, 2 decisions");

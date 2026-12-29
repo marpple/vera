@@ -74,7 +74,7 @@ test("its styles stand in a sheet of their own, after the page's, and the rows s
   assert.match(own[0], /\.hb-slots \.load i \{ width: 10px;/);
   // The preview's other sheets reach none of the words this one adds to the card.
   for (const name of ["heard", "said", "ids", "free", "rest", "hb-slots"]) for (const other of all.slice(1).filter(s => s !== own[0])) assert.doesNotMatch(other, new RegExp("\\." + name + "\\b"), name);
-  assert.deepEqual(sheets(STABLE), all, "Stable's page has the same sheets");
+  assert.deepEqual(sheets(require("./helpers.cjs").asPreview("templates/dashboard.html")), all, "Stable's page has the same sheets, but for what an experiment of the profile adds to one");
 });
 
 test("Stable's card is the preview's: the count on the stub, and the foot in rows", async () => {

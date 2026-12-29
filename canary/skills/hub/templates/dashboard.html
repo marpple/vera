@@ -3040,7 +3040,7 @@ L10N.ko.qaAsk = "물어보기"; L10N.en.qaAsk = "Ask"; L10N.ko.qaTalk = n => `�
 L10N.ko.qaAria = (id, n, open, st) => `${id}에 대해 ${n ? `나눈 대화 ${n}회 ${open ? "접기" : "펼치기"}` : open ? "묻기 닫기" : "물어보기"}${st === "new" ? ", 새 답 있음" : st === "wait" ? ", 답변 중" : ""}`;
 L10N.en.qaAria = (id, n, open, st) => `${n ? `${open ? "Fold" : "Open"} the talk about ${id}, ${n === 1 ? "1 question" : n + " questions"}` : open ? `Close the question about ${id}` : `Ask about ${id}`}${st === "new" ? ", new answer" : st === "wait" ? ", answering" : ""}`;
 L10N.ko.qaWriting = "답을 쓰고 있습니다"; L10N.en.qaWriting = "Writing an answer"; L10N.ko.qaLoading = "대화를 불러오는 중"; L10N.en.qaLoading = "Loading the talk"; L10N.ko.qaReading = "맥락을 읽는 중"; L10N.en.qaReading = "Reading the context";
-L10N.ko.qaTool = { read: "읽는 중", search: "검색 중", find: "찾는 중" }; L10N.en.qaTool = { read: "Reading", search: "Searching", find: "Looking for" };
+L10N.ko.qaTool = { read: "읽는 중", search: "검색 중", find: "찾는 중", web: "웹에서 찾는 중" }; L10N.en.qaTool = { read: "Reading", search: "Searching", find: "Looking for", web: "Looking up on the web" };
 L10N.ko.qaCount = n => `문답 ${n}개`; L10N.en.qaCount = n => `${n} questions`; L10N.ko.qaFold = "모두 접기"; L10N.en.qaFold = "Fold all"; L10N.ko.qaUnfold = "모두 펼치기"; L10N.en.qaUnfold = "Unfold all";
 L10N.ko.qaAllOpen = n => `대화 ${n}개 모두 펼치기`; L10N.en.qaAllOpen = n => n === 1 ? "Unfold the talk" : `Unfold all ${n} talks`; L10N.ko.qaAllShut = n => `열린 대화 ${n}개 모두 접기`; L10N.en.qaAllShut = n => n === 1 ? "Fold the open talk" : `Fold the ${n} open talks`;
 L10N.ko.qaField = "이 결정에 대해 물어보세요"; L10N.en.qaField = "Ask about this decision"; L10N.ko.qaFieldSent = "이미 보낸 결정입니다"; L10N.en.qaFieldSent = "This decision was sent";
@@ -3055,6 +3055,24 @@ L10N.ko.qaSugg = (many, items, rec, recShort) => ["이 질문을 쉽게 설명�
 L10N.en.qaSugg = (many, items, rec, recShort) => ["Explain this question in plain words", many ? `What changes ${items ? "in " + items + " " : ""}with each option?` : items ? `What starts in ${items} once this is answered?` : "Why does the hub ask this?",
   rec ? (recShort ? `Does the code support the suggestion "${rec}"?` : "Does the code support the hub's suggestion?") : many ? "Which option is easier to change later?" : "", rec ? "Is there a reason against the suggestion?" : ""];
 const QA = {};                                     // by decision id: n (questions asked), gist (how the last answer began), busy, unread, turns (once read), loading
+// An approval's ticket has a talk too: the plan and a change before its commit are decisions (PLAN, CODE-<item>), a change after
+// its review and a merge are "walk.<item>" and "merge.<item>" for the sync. The talk approves nothing, and says so under its field.
+L10N.ko.qaFieldAp = "이 승인에 대해 물어보세요"; L10N.en.qaFieldAp = "Ask about this approval"; L10N.ko.qaGoneAp = "이 승인은 이미 닫혔습니다."; L10N.en.qaGoneAp = "This approval is closed.";
+L10N.ko.qaApNote = "대화는 아무것도 승인하지 않습니다. 승인은 위 카드에서 보냅니다."; L10N.en.qaApNote = "A talk approves nothing. The approval is sent on the ticket above.";
+L10N.ko.qaSuggAp = { plan: ["이 계획을 쉽게 설명해 주세요", "위험이 가장 큰 항목은 무엇인가요?", "다르게 나눌 수 있는 부분이 있나요?"], code: ["이 변경이 무엇을 하는지 쉽게 설명해 주세요", "작업 명세와 어긋나는 부분이 있나요?", "승인 전에 무엇을 확인해야 하나요?"],
+  walk: ["이 변경이 무엇을 하는지 쉽게 설명해 주세요", "리뷰에서 무엇이 나왔나요?", "승인 전에 무엇을 확인해야 하나요?"], merge: ["병합하면 무엇이 시작되나요?", "리뷰에서 무엇이 나왔나요?", "이 풀 리퀘스트에 아직 열린 것이 있나요?"] };
+L10N.en.qaSuggAp = { plan: ["Explain this plan in plain words", "Which item carries the most risk?", "What could be split another way?"], code: ["What does this change do, in plain words?", "Does anything differ from the task spec?", "What should I check before I approve?"],
+  walk: ["What does this change do, in plain words?", "What did the review find?", "What should I check before I approve?"], merge: ["What starts once this is merged?", "What did the review find?", "Is anything still open on this pull request?"] };
+const qaKind = id => /^walk\./.test(id) ? "walk" : /^merge\./.test(id) ? "merge" : id === "PLAN" ? "plan" : id.startsWith("CODE-") ? "code" : "";
+const qaName = id => id.replace(/^(walk|merge)\./, ""); // what the page calls the ticket: the item of an approval, the id of a decision
+// The short lines under a talk's field: what holds for this talk beyond what is asked in it.
+// A decision that follows from another goes on from that one's talk (live.js `talkFrom`): the session knows it already.
+L10N.ko.qaFrom = id => `${id}에 대한 대화에서 이어집니다. 이미 설명한 내용은 다시 말하지 않아도 됩니다.`; L10N.en.qaFrom = id => `Goes on from the talk about ${id}: what was said there need not be said again.`;
+const qaFrom = id => { const p = L && L.talkFrom && L.talkFrom[id]; return typeof p === "string" && okId(p) ? p : ""; };
+// Web lookups are off unless the developer turned them on where the sync starts (live.js `talkWeb`). A talk has them if it began so.
+L10N.ko.qaWeb = "웹 검색이 켜져 있습니다. 세션이 공개 문서를 찾아볼 수 있습니다."; L10N.en.qaWeb = "Web lookups are on: the session may search public documentation.";
+const qaWeb = id => { const t = QA[id]; return t && t.web != null ? t.web === true : !!(L && L.talkWeb === true); };
+const qaNotes = id => [qaKind(id) ? T.qaApNote : "", qaFrom(id) ? T.qaFrom(qaFrom(id)) : "", qaWeb(id) ? T.qaWeb : ""].filter(Boolean);
 const QA_OPEN = new Set(), QA_SHUT = new Set();    // the talks that are open, and those that are sliding shut
 const QA_FOLD = new Map(), QA_BOX = new Map(), QA_CHIP = new Map(); // what they folded by "id:turn"; each talk's element and each stub's button, which live through a redraw
 let qaListed = "", qaPaintT = 0, qaHeld = null, qaAll = null;
@@ -3073,7 +3091,7 @@ function qaList() {
   qaListed = key;
   qaPost({ do: "list" }, { signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j || !j.talks) return;
-    for (const [id, b] of Object.entries(j.talks)) { const t = qaOf(id); if (t.busy) continue; if (t.turns && t.turns.length !== b.turns) t.turns = null; t.n = b.turns; t.gist = b.gist || ""; }
+    for (const [id, b] of Object.entries(j.talks)) { const t = qaOf(id); if (t.busy) continue; if (t.turns && t.turns.length !== b.turns) t.turns = null; t.n = b.turns; t.gist = b.gist || ""; t.web = b.web === true; }
     qaDraw();
   }).catch(() => { qaListed = ""; });
 }
@@ -3096,6 +3114,7 @@ function qaAnswer(x) {
 // What a ticket offers to ask first, made from its own decision with no call to a model: the suggested answer and the items
 // that wait are named, so a press sends a question that stands by itself.
 function qaSugg(id) {
+  if (qaKind(id)) return T.qaSuggAp[qaKind(id)];
   const d = S.decisions.find(x => String(x.id) === id) || {}, opts = optsOf(d), rec = d.recommend != null && opts.includes(String(d.recommend)) ? String(d.recommend) : "";
   return T.qaSugg(opts.length > 1, (Array.isArray(d.items) ? d.items : d.items ? [d.items] : []).slice(0, 2).join(", "), rec, rec.length <= 18).filter(Boolean);
 }
@@ -3153,19 +3172,22 @@ function qaBoxOf(id) {
 function qaBox(id) {
   const el = QA_BOX.get(id); if (!el) return;
   const t = qaOf(id), li = qaLi(id), sent = !!(li && li.querySelector(".sent:not(.fail)")), m = el.firstChild, form = el.lastChild, turns = t.turns || [];
-  const key = [document.documentElement.lang, turns.length, t.busy ? 1 : 0, t.turns ? 1 : 0, sent ? 1 : 0].join("|");
+  const key = [document.documentElement.lang, turns.length, t.busy ? 1 : 0, t.turns ? 1 : 0, sent ? 1 : 0, ...qaNotes(id)].join("|");
   if (el.dataset.key === key) return;
   const h0 = el.isConnected && el.dataset.key ? el.getBoundingClientRect().height : -1; // -1: its first drawing, which the opening slides
   el.dataset.key = key;
   const stick = el._stick !== false;
-  m.setAttribute("aria-label", T.qaThread(id));
+  m.setAttribute("aria-label", T.qaThread(qaName(id)));
   m.innerHTML = !t.turns ? `<div class="qa-now"><i></i><span>${T.qaLoading}</span></div>` : turns.map((x, i) => { const k = `${id}:${i}`, o = QA_FOLD.has(k) ? QA_FOLD.get(k) : i === turns.length - 1;
     return `<details class="qa-t" data-qa-turn="${k}"${o ? ' open data-o="1"' : ' data-o="0"'}><summary class="qa-q"><span>${esc(x.q)}</span></summary><div class="qa-a"${x.live ? " data-live" : ""}><div class="qa-ab">${qaAnswer(x)}</div></div></details>`; }).join("");
   el.children[1].innerHTML = turns.length > 1 ? `<span>${T.qaCount(turns.length)}</span><button type="button" class="qa-fold" data-qa-fold="${id}"></button>` : "";
   qaFoldLabel(el);
   form.firstChild.innerHTML = t.turns && !turns.length && !sent ? qaSugg(id).map(x => `<button type="button" data-qa-say="${esc(x)}">${esc(x)}</button>`).join("") : "";
   const ta = form.querySelector("textarea"), go = form.querySelector(".qa-go");
-  ta.disabled = sent; ta.placeholder = sent ? T.qaFieldSent : T.qaField; ta.setAttribute("aria-label", T.qaFieldOf(id));
+  ta.disabled = sent; ta.placeholder = sent ? T.qaFieldSent : qaKind(id) ? T.qaFieldAp : T.qaField; ta.setAttribute("aria-label", T.qaFieldOf(qaName(id)));
+  let note = form.querySelector(".qa-note"); const notes = qaNotes(id);
+  if (notes.length && !note) { note = document.createElement("div"); note.className = "qa-note"; form.appendChild(note); }
+  if (note) { if (notes.length) note.innerHTML = notes.map(x => `<span>${esc(x)}</span>`).join(""); else note.remove(); }
   go.innerHTML = t.busy ? QA_STOP : QA_UP; go.type = t.busy ? "button" : "submit"; go.disabled = sent && !t.busy;
   if (t.busy) go.dataset.qaStop = id; else delete go.dataset.qaStop;
   go.setAttribute("aria-label", t.busy ? T.qaStop : T.qaSend);
@@ -3189,8 +3211,8 @@ function qaChip(li, id) {
   if (!b) { b = document.createElement("button"); b.type = "button"; b.dataset.qa = id; QA_CHIP.set(id, b); }
   if (!links) { links = document.createElement("span"); links.className = "links"; stub.appendChild(links); }
   if (b.parentNode !== links) links.appendChild(b);
-  const label = t.n ? T.qaTalk(t.n) : T.qaAsk, key = [st, open, label].join("|");
-  if (b.dataset.key !== key) { b.dataset.key = key; b.className = "qa-chip" + (st ? " " + st : ""); b.setAttribute("aria-expanded", String(open)); b.setAttribute("aria-label", T.qaAria(id, t.n, open, st)); b.textContent = label; }
+  const label = t.n ? T.qaTalk(t.n) : T.qaAsk, from = qaFrom(id) ? T.qaFrom(qaFrom(id)) : "", key = [st, open, label, from].join("|");
+  if (b.dataset.key !== key) { b.dataset.key = key; b.title = from; b.className = "qa-chip" + (st ? " " + st : ""); b.setAttribute("aria-expanded", String(open)); b.setAttribute("aria-label", T.qaAria(qaName(id), t.n, open, st)); b.textContent = label; }
 }
 // The one line of a closed talk: how its last answer began.
 function qaPeek(wrap, id) {
@@ -3198,7 +3220,7 @@ function qaPeek(wrap, id) {
   if (!t.n) { if (e) e.remove(); return null; }
   if (!e) { e = document.createElement("button"); e.type = "button"; e.dataset.qa = id; e.setAttribute("aria-expanded", "false"); e.innerHTML = '<b></b><span></span><i aria-hidden="true"></i>'; wrap.append(e); }
   const gist = st === "wait" ? T.qaWriting : t.gist, key = [st, t.n, gist].join("|");
-  if (e.dataset.key !== key) { e.dataset.key = key; e.className = "qa-peek" + (st ? " " + st : ""); e.setAttribute("aria-label", T.qaAria(id, t.n, false, st)); e.firstChild.textContent = T.qaTalk(t.n); e.children[1].textContent = gist; }
+  if (e.dataset.key !== key) { e.dataset.key = key; e.className = "qa-peek" + (st ? " " + st : ""); e.setAttribute("aria-label", T.qaAria(qaName(id), t.n, false, st)); e.firstChild.textContent = T.qaTalk(t.n); e.children[1].textContent = gist; }
   return e;
 }
 // One ticket's talk as it should stand, with nothing moving. A redraw uses it for every ticket, and a slide at its end.
@@ -3231,14 +3253,16 @@ function qaAllSync() {
 // After a redraw: every ticket that can have a talk gets its button, its line or its talk back. A talk whose decision left the list is forgotten.
 function qaDraw() {
   if (!qaAt()) return;
-  // The tickets that can have a talk: an open decision the page can answer, an approval of a plan or of a change left out.
+  // The tickets that can have a talk: an open decision the page can answer, the approval of a plan and of a change before its
+  // commit among them, and the approval of a change after its review and of a merge, each by the item it is about.
   for (const li of app.querySelectorAll("ol.todo > li")) {
     const f = li.querySelector("form.say[data-ans]"), a = f && ACTS[f.dataset.ans], d = a && a.kind === "decision" && S.decisions.find(x => String(x.id) === String(a.ref));
-    if (d && !firstOnly(d) && okId(d.id) && String(d.id).length <= 40) li.dataset.qa = String(d.id);
+    if (d && okId(d.id) && String(d.id).length <= 40) li.dataset.qa = String(d.id);
+    else if (a && ["walk", "merge"].includes(a.kind) && okId(a.ref) && String(a.ref).length <= 40) li.dataset.qa = `${a.kind}.${a.ref}`;
   }
   qaList();
   const ids = new Set([...app.querySelectorAll("ol.todo > li[data-qa]")].map(l => l.dataset.qa));
-  const open = new Set(S.decisions.filter(d => d.status === "open").map(d => String(d.id))); // a ticket whose answer is on its way has no talk drawn, and keeps what is known of it
+  const open = new Set([...S.decisions.filter(d => d.status === "open").map(d => String(d.id)), ...S.lanes.flatMap(l => l.items).flatMap(i => i.status === "walk" ? ["walk." + i.id] : i.status === "ready" ? ["merge." + i.id] : [])]); // a ticket whose answer is on its way has no talk drawn, and keeps what is known of it
   for (const id of Object.keys(QA)) if (!open.has(id) && !QA[id].busy) { delete QA[id]; QA_OPEN.delete(id); QA_SHUT.delete(id); QA_BOX.delete(id); QA_CHIP.delete(id); }
   for (const id of ids) qaCard(id);
   qaAllSync();
@@ -3289,6 +3313,7 @@ async function qaAsk(id, text) {
   if (!text || t.busy || !qaAt()) return;
   t.turns = t.turns || [];
   const x = { q: text, a: "", live: true, now: "" };
+  if (t.web == null) t.web = !!(L && L.talkWeb === true); // its first question: the talk begins as the sync is set now
   t.turns.push(x); t.busy = true; t.unread = false; t.n = t.turns.length;
   const el = QA_BOX.get(id); if (el) el._stick = true;
   qaBox(id); qaCard(id); qaAllSync();
@@ -3296,12 +3321,12 @@ async function qaAsk(id, text) {
   const on = m => {
     if (m.t === "d") { x.a += m.s; x.now = ""; }
     else if (m.t === "tool") { x.now = `${T.qaTool[m.what] || T.qaTool.read} · ${m.arg || ""}`; if (x.a && !x.a.endsWith("\n")) x.a += "\n\n"; }
-    else if (m.t === "done") { x.stopped = !!m.stopped; x.error = !!m.error; kept = m.kept !== false; if (m.brief) t.gist = m.brief.gist || ""; }
+    else if (m.t === "done") { x.stopped = !!m.stopped; x.error = !!m.error; kept = m.kept !== false; if (m.brief) { t.gist = m.brief.gist || ""; t.web = m.brief.web === true; } }
     if (!qaPaintT) qaPaintT = setTimeout(() => { qaPaintT = 0; qaPaint(id); }, 50);
   };
   try {
     const r = await qaPost({ do: "ask", ref: id, text });
-    if (!r.ok || !r.body) { let why = ""; try { why = (await r.json()).why; } catch {} x.why = T.qaWhy[why] || T.qaWhy.off; throw Error(why || "off"); }
+    if (!r.ok || !r.body) { let why = ""; try { why = (await r.json()).why; } catch {} x.why = why === "gone" && qaKind(id) ? T.qaGoneAp : T.qaWhy[why] || T.qaWhy.off; throw Error(why || "off"); }
     const rd = r.body.getReader(), dec = new TextDecoder();
     for (let buf = "";;) {
       const { value, done } = await rd.read();
@@ -3488,6 +3513,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
 .qa-a { min-width: 0; padding: 0 0 10px 19px; } .qa-txt { white-space: pre-wrap; overflow-wrap: anywhere; } .qa-txt code { font: 400 .92em/1.4 var(--mono); padding: 0 3px; background: #ffffff14; border-radius: 3px; }
 .qa-now { display: flex; gap: 7px; align-items: center; font: 400 12px/1.5 var(--sans); color: var(--text-3); } .qa-now span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .qa-now i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--check); animation: qa-blink 1.1s steps(2, end) infinite; }
+.qa-note { display: grid; gap: 2px; font: 400 12px/1.5 var(--sans); color: var(--text-3); }
 .qa-end { font: 400 12px/1.5 var(--sans); color: var(--text-3); margin-top: 2px; } .qa-end.bad { color: var(--bad); }
 /* A sentence the talk worded for the ticket's own field: one press puts it there, and the developer sends it as their word. */
 .qa-put { display: flex; align-items: center; gap: 8px; margin: 7px 0 0; padding: 6px 8px 6px 10px; border-left: 2px solid var(--check); background: color-mix(in srgb, var(--check) 7%, transparent); font-size: 13px; line-height: 1.45; }
