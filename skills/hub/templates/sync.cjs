@@ -879,8 +879,8 @@ function addVera(c, v, call = false) {
   c.vera.push(v);
   c.turnVera = v;
 }
-// A line that starts a turn (never a message into the turn that runs, which is an attachment) ends every call before it: one
-// still without a result then gets none (its session ended during the command, say), so it neither runs nor waits.
+// A line that starts a turn (never a message into the turn that runs, which is an attachment), an interrupt or a resume ends every
+// call before it: one still without a result then gets none (its session ended during the command, say), so it neither runs nor waits.
 const dropCalls = c => { c.open.clear(); c.runs.clear(); };
 const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reason (end_turn, max_tokens, refusal, …) ends the turn
 function readTranscript(file) {
@@ -934,7 +934,7 @@ function readTranscript(file) {
           // message's last line when that is still to come (below).
           const sent = c.sent.get(b.tool_use_id);
           if (sent && !b.is_error) {
-            if (t) sent.v.at = o.timestamp;
+            if (t > ms(sent.v.at)) sent.v.at = o.timestamp; // never back, when the clock was set back
             addVera(c, sent.v);
             if (sent.whole && sent.msg && sent.msg === c.msg) c.msgVera.push(sent.v);
           }
@@ -943,8 +943,9 @@ function readTranscript(file) {
         const text = typeof content === "string" ? content : arr(content).filter(b => b.type === "text").map(b => b.text || "").join("");
         const from = typeof o.origin === "string" ? o.origin : o.origin && o.origin.kind;
         if (from === "task-notification") bgEnded(c, text, 0);
-        if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; } // an interrupt ends the turn
+        if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; dropCalls(c); } // an interrupt ends the turn
         else if (from === "peer") { c.ended = false; c.turnVera = null; dropCalls(c); } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
+        else if (o.isMeta && /^Continue from where you left off\./.test(text)) dropCalls(c); // the line Claude Code writes when it resumes a session: no prompt, but no call before it runs
         else if (!o.isMeta && !/^\s*<(command-name|local-command-)/.test(text)) {
           c.ended = false; // local slash commands start no turn
           // A prompt starts a new turn. A task notification does too, but a worker that wakes for one while it waits on the hub still waits.
