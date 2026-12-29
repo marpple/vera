@@ -19,8 +19,9 @@ const current = () => fs.readFileSync(path.join(ROOT, REL), "utf8");
 const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 // Runs the page script. states: what state.js assigns on each tick (undefined = file missing).
-// fetch: what the page's fetch does. The result's click(target) fires the page's click handlers.
-async function render(html, { states, live, ticks = states.length, fetch }) {
+// reads: in place of states and live, what each tick finds: { state, live, archive }, a missing key a file that does not load.
+// fetch: what the page's fetch does; no server answers without it. The result's click(target) fires the page's click handlers.
+async function render(html, { reads, states = reads.map(r => r.state), live, ticks = states.length, fetch = async () => { throw new TypeError("Failed to fetch"); } }) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, on = [];
   let tickFn = null, n = 0;
   const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; }, addEventListener() {}, fetch };
@@ -30,7 +31,7 @@ async function render(html, { states, live, ticks = states.length, fetch }) {
     head: { appendChild(el) {
       const file = el.src.split("?")[0];
       // No archive.js: these hubs never ran scripts/archive.cjs (tests/archive.test.cjs draws one that did).
-      const v = file === "state.js" ? states[Math.min(n++, states.length - 1)] : file === "live.js" ? live : undefined;
+      const v = file === "state.js" ? states[Math.min(n++, states.length - 1)] : reads ? reads[n - 1][file.slice(0, -3)] : file === "live.js" ? live : undefined;
       const g = file === "state.js" ? "HUB_STATE" : file === "live.js" ? "HUB_LIVE" : "HUB_ARCHIVE";
       queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[g] = structuredClone(v); el.onload(); });
     } }
@@ -773,6 +774,72 @@ test("a stopped sync gets a banner, and no warning worked out from the age of wh
     assert.ok(!closed.html.includes("warnbar"), lang + ": a closed run's sync ended on purpose");
   }
 });
+
+// A sync that stopped, on the pages of both channels. On the Claude app the sync serves the page: once it is gone, no file loads.
+// P1 waits at a prompt in a terminal, P2 works, two messages of P2 wait for the hub, and archive.js holds M1's pull request.
+const HELD = lang => ({ ...openState({ lang }), lanes: [{ name: "b", countsAsPr: true, items: [item("P1", "active"), item("P2", "active"), item("M1", "merged", { phases: 8 })] }],
+  workers: ["P1", "P2"].map(id => ({ lane: "b", item: id, worktree: "wt", state: "coding", tone: "active", path: "/w/" + id })) });
+const HELD_LIVE = { at: ago(0.2), focus: FOCUS, prs: {}, hub: { count: 2, oldestAt: ago(20), items: { P2: { last: { type: "status" } } } },
+  workers: { P1: { state: "working", at: ago(1), wait: "Allow push?", terminal: "term_p1" }, P2: { state: "working", at: ago(1), say: "Writing" } } };
+const HELD_ARCHIVE = { items: { M1: { pr: 41, prUrl: "https://github.com/o/r/pull/41" } }, decisions: [], workers: [] };
+const LINK = '<a href="https://github.com/o/r/pull/41"', bars = html => [...html.matchAll(/<div class="ask warnbar">([^<]*)<\/div>/g)].map(m => m[1]);
+// The page as each reading of live.js leaves it: a hub stops its own sync with --stop and starts it again while the page is open.
+const redraw = (page, state, ...lives) => render(page, { reads: lives.map(live => ({ state, live })) });
+const BOTH = [["Stable", "skills"], ["Canary", "canary/skills"]].map(([channel, folder]) => [channel, fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8")]);
+for (const [channel, page] of BOTH) {
+  test(`${channel}: a Claude app page whose sync is gone keeps its to-do and its links, and says that the sync stopped and how to get it back`, async () => {
+    for (const [lang, stopped, ask] of [["en", /sync has stopped/, /Ask the hub to start the sync again/], ["ko", /동기화가 멈춰/, /허브에게 동기화를 다시 시작해 달라고/]]) {
+      const all = { state: { ...HELD(lang), runtime: "claude-app" }, live: HELD_LIVE, archive: HELD_ARCHIVE }, draw = (...reads) => render(page, { reads });
+      const before = await draw(all), t = before.table[lang], wait = [`${t.kWait} P1`], late = t.hubLag(2, undefined, t.minAgo(20));
+      assert.deepStrictEqual([todoRows(before.html), before.html.includes(LINK)], [wait, true], lang + ": while the sync runs");
+      const { html } = await draw(all, {});
+      assert.deepStrictEqual([todoRows(html), html.includes(LINK)], [wait, true], lang + ": the rows and the links it had");
+      const [bar, ...more] = bars(html);
+      assert.ok(stopped.test(bar) && ask.test(bar) && !more.length, `${lang}: one notice of its own: ${[bar, ...more].join(" | ")}`);
+      assert.deepStrictEqual(nowRows(html).filter(x => x.live).map(x => x.id), [], lang + ": no worker counts as running from the last reading");
+      // A sync that ends between two files of one reading leaves the page as one that ended before it.
+      for (const half of [{ state: all.state }, { state: all.state, archive: all.archive }])
+        assert.strictEqual((await draw(all, half, {})).html, html, `${lang}: gone after ${Object.keys(half).join(" and ")}`);
+      // A state.js that does not load, or holds half a file, while the others load is a file being edited; and a closed run's sync ended on purpose.
+      for (const state of [undefined, null]) assert.deepStrictEqual(bars((await draw(all, { ...all, state })).html), [late, t.stateBroken], lang + ": the hub edits state.js");
+      // While state.js cannot be read the sync serves no file, but it still answers: that is the last good screen, and no stopped sync.
+      const kept = await render(page, { reads: [all, {}], fetch: async () => ({ ok: false, status: 404 }) });
+      assert.deepStrictEqual([bars(kept.html), todoRows(kept.html), kept.html.includes(LINK)], [[late, t.stateBroken], wait, true], lang + ": a sync that answers 404");
+      assert.deepStrictEqual(nowRows(kept.html).filter(x => x.live).map(x => x.id), ["P2"], lang + ": what it had, as it was");
+      const closed = { ...all, state: { ...all.state, closed: true } };
+      assert.ok(!stopped.test(bars((await draw(closed, {})).html).join()), lang + ": closed");
+      // An Orca hub's page is a file: a folder that is gone is no stopped sync.
+      assert.deepStrictEqual(bars((await draw({ ...all, state: HELD(lang) }, {})).html), [t.stateBroken], lang + ": Orca");
+    }
+  });
+
+  test(`${channel}: with a stopped sync no button opens a session, and a to-do still names its terminal`, async () => {
+    const at = async live => (await render(page, { states: [HELD("en")], live: { ...HELD_LIVE, ...live } })).html, ids = html => [...html.matchAll(/<button [^>]*data-focus="(\w+)"[^>]*>/g)].map(m => [m[1], (/class="([\w-]+)/.exec(m[0]) || [])[1]].join(" ")).sort();
+    assert.deepStrictEqual(ids(await at()), ["P1 send", "P1 sess", "P1 sess", "P1 wn-id", "P2 sess", "P2 sess", "P2 wn-id"], "a fresh one: the to-do, each card's id and title, each agent");
+    const html = await at({ at: ago(10) });
+    assert.deepStrictEqual(ids(html), []);
+    assert.ok(html.includes("<code>term_p1</code>") && cardOf(html, "P1").includes("<b>P1</b>") && cardOf(html, "P1").includes("Title P1"), "the terminal, the id and the title stay as text");
+    const again = await redraw(page, HELD("en"), HELD_LIVE, { ...HELD_LIVE, at: ago(10) }, HELD_LIVE);
+    assert.strictEqual(ids(again.html).length, 7, "they come back with the first reading of a sync that runs again");
+  });
+
+  test(`${channel}: with a stopped sync no warning says that the hub has not handled a worker's message`, async () => {
+    for (const lang of ["ko", "en"]) {
+      const s = HELD(lang), draw = async (...lives) => { const r = await redraw(page, s, ...lives); return r.html.includes(r.table[lang].hubLag(2, undefined, r.table[lang].minAgo(20))); };
+      assert.strictEqual(await draw(HELD_LIVE), true, lang + ": a live sync and a late hub");
+      for (const [why, live] of [["stopped", { ...HELD_LIVE, at: ago(12) }], ["stopped while the hub worked", { ...HELD_LIVE, at: ago(12), hubSession: { state: "working", since: ago(15), say: "Reading" } }], ["missing", undefined]])
+        assert.deepStrictEqual([await draw(live), await draw(HELD_LIVE, live), await draw(HELD_LIVE, live, HELD_LIVE)], [false, false, true], `${lang}: ${why}, and back once the sync runs again`);
+      const app = { state: { ...s, runtime: "claude-app" }, live: HELD_LIVE }, gone = await render(page, { reads: [app, {}] });
+      assert.ok(!gone.html.includes(gone.table[lang].hubLag(2, undefined, gone.table[lang].minAgo(20))), lang + ": gone with the Claude app's page");
+    }
+  });
+
+  // No page test measures a width: these rules let the header's line break where a long error stands in it, and the error itself.
+  test(`${channel}: a long sync error wraps in the header, so that a narrow window does not scroll sideways`, () => {
+    for (const rule of [/\n\.pulse \{ display: flex; flex-wrap: wrap;/, /\n\.sync \{ display: inline-flex; flex-wrap: wrap;/, /\nmain \.pill \{[^}]* white-space: normal; \}/, /\nbody \{[^}]* overflow-wrap: anywhere;/])
+      assert.match(page, rule);
+  });
+}
 
 test("a PR that gh could not read keeps its CI pill, muted, with the time it was read", async () => {
   const pills = async prs => { const r = await render(current(), { states: [QUIET], live: { at: ago(0.2), workers: working(1), prs } }); return [cardOf(r.html, "C1"), r.table.en]; };
