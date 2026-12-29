@@ -755,7 +755,7 @@ const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+
 const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "worker_done" }; // VERA kind → Orca type
 const ms = t => { const v = Date.parse(t || ""); return Number.isFinite(v) ? v : 0; };
 
-// One VERA message (references/claude-app.md, "Worker to hub") from a worker's text or a SendMessage call, or null.
+// One VERA message (references/claude-app.md, "Worker to hub") from a worker's text, its echo call, or a SendMessage call, or null.
 // The message starts at the block's first VERA line, so a summary the worker wrote above it does not hide it.
 function parseVera(text, at) {
   const all = String(text || "").split("\n");
@@ -769,6 +769,17 @@ function parseVera(text, at) {
   const subject = raw.startsWith(`${m[2]}:`) ? raw.slice(m[2].length + 1).trim() : raw; // Orca subjects already start with the id
   const body = lines.slice(1).join("\n").trim();
   return { kind: m[1], item: m[2], phase: opts.phase || null, outcome: opts.outcome || null, subject, at, summary: hit ? hit[1].trim() : null, body };
+}
+
+// A status the worker keeps working after comes in a Bash call whose whole command is echo and the message in one pair of
+// single quotes, each ' in it written '\'' (references/claude-app.md, rule 0): the transcript keeps a call's input as it was
+// written, while a text before a tool call can come back as a summary of it, or not at all. The VERA line is the message's
+// first line, so the same words in another command, or after other words, are not a message.
+const ECHO = /^echo '((?:[^']|'\\'')*)'$/;
+function echoedVera(b, at) {
+  const m = b.name === "Bash" && ECHO.exec(String((b.input || {}).command || "").trim());
+  const text = m ? m[1].replace(/'\\''/g, "'") : "";
+  return VERA.test(text.split("\n")[0].trim()) ? parseVera(text, at) : null;
 }
 
 // The worker's transcript: the newest top-level .jsonl in its worktree's project folder, and how many there are.
@@ -791,9 +802,14 @@ const transcripts = new Map();
 // again (a Stop hook asked it to rewrite its text, say), whatever its subject: keep the first one's time, so a hub that
 // handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts.
 const ENDS_TURN = new Set(["ask", "question", "done"]);
-function addVera(c, v) {
+// One assistant message can hold a status twice: in the echo call of rule 0 and as a text, which a worker on the old rule 0
+// writes and which may be the model's summary of the call. It counts once, at the first one's time and in the call's words.
+function addVera(c, v, call = false) {
   const t = c.turnVera;
   if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
+  const i = c.heard.findIndex(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
+  if (i >= 0) { const twin = c.heard.splice(i, 1)[0].v; if (call) Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary }); return; }
+  c.heard.push({ v, call });
   c.vera.push(v);
   c.turnVera = v;
 }
@@ -801,7 +817,7 @@ const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reas
 function readTranscript(file) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, heard: [] };
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -854,6 +870,7 @@ function readTranscript(file) {
           // A compaction's summary is no prompt either: the worker still waits on what it asked.
           if (from !== "task-notification" && !o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) c.turnVera = null;
         }
+        c.heard = []; // the assistant message before this line is over
         continue;
       }
       for (const b of arr(content)) {
@@ -864,6 +881,8 @@ function readTranscript(file) {
         }
         if (b.type !== "tool_use") continue;
         c.open.set(b.id, { name: b.name, input: b.input || {}, t });
+        const said = echoedVera(b, o.timestamp);
+        if (said) addVera(c, said, true);
         if (/SendMessage$/.test(b.name || "")) {
           const v = parseVera(b.input && b.input.message, o.timestamp);
           if (v) c.sent.set(b.id, v);
