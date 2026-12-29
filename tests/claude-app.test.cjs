@@ -1011,6 +1011,15 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     })();
   });
 
+  // The computer's clock can be set back while the call runs: its result then has an earlier time than the call.
+  test(`${channel}: sync.cjs --wait prints a status that a SendMessage call carried though the clock was set back before its result`, inLab("2026-11-23T00:00:58Z", l => {
+    const status = "VERA status S1 phase=red: red", call = { type: "tool_use", id: "e", name: "SendMessage", input: { to: "local_hub", message: status } };
+    l.s1(part("2026-11-23T00:01:00Z", "m1", call), resultOf("2026-11-23T00:00:55Z", "e", "sent"));
+    assert.strictEqual(waitNow(l).stdout, `2026-11-23T00:01:00Z ${status}\n`);
+    l.handled("2026-11-23T00:01:00Z");
+    assert.strictEqual(waitNow(l).stdout, "");
+  }));
+
   // A line with no stop_reason was written before its message was over: the hub may have handled it already, at its own time.
   test(`${channel}: sync.cjs --wait prints a status once whose line was written while its message still ran`, inLab("2026-11-23T00:00:00Z", l => {
     l.s1(part("2026-11-23T00:01:00Z", "m1", { type: "text", text: "VERA status S1 phase=red: red" }, null));
@@ -1066,6 +1075,28 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       assert.deepStrictEqual([!!w.wait, w.tool, w.state, w.background], [wait, tool, state, 1], what);
       bgEnd(l, iso(10 * min), "bgone", "enqueue");
       assert.strictEqual(/ stopped S1: Stuck\./.test(waitNow(l).stdout), state === "idle", what);
+    })();
+  });
+
+  // The interrupt's text is the one sync.cjs reads. The two lines of a resume are as public reports of Claude Code show them
+  // (anthropics/claude-code#65969 and #60802). That either follows a call without a result is made up, as above.
+  test(`${channel}: live.js and --wait show a worker as stopped after an interrupt or a resume, though a call before it never got a result`, () => {
+    const min = 60000, user = (text, more = {}) => ({ type: "user", timestamp: iso(11 * min), ...more, message: { content: [{ type: "text", text }] } });
+    const call = part(iso(30 * min), "m-a", bash("a", "node --test")), runs = started(iso(30 * min), "a", "node --test");
+    const push = part(iso(10 * min), "m-b", bash("b", "git push")), resumed = user("Continue from where you left off.", { isMeta: true });
+    const noReply = part(iso(11 * min), "m-r", { type: "text", text: "No response requested." }, "stop_sequence");
+    for (const [what, lines, wait, tool, state] of [
+      ["an interrupt of the call that runs", [call, runs, user("[Request interrupted by user for tool use]")], false, null, "idle"],
+      ["an interrupt of a call at its prompt", [call, user("[Request interrupted by user for tool use]")], false, null, "idle"],
+      ["an interrupt of the turn", [call, runs, user("[Request interrupted by user]")], false, null, "idle"],
+      ["a resume", [call, runs, resumed, noReply], false, null, "idle"],
+      ["a resume that goes on", [call, runs, resumed, push], true, "Bash: git push", "working"],
+      ["a skill's text while the call runs", [call, runs, user("Base directory for this skill: skills/x", { isMeta: true })], false, "Bash: node --test", "working"]
+    ]) inLab(iso(60 * min), l => {
+      l.s1(...lines);
+      const w = l.live().workers.S1;
+      assert.deepStrictEqual([!!w.wait, w.tool, w.state], [wait, tool, state], what);
+      assert.strictEqual(/ stopped S1: /.test(waitNow(l).stdout), state === "idle", what);
     })();
   });
 }
