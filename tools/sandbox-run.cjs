@@ -50,11 +50,33 @@
 //     under _hub or _hub-canary, a frozen copy that is not a detached worktree of this repo, a hub folder whose
 //     sync.pid names a live process (--even-live: remove it anyway), and a branch that a worktree of the sandbox still
 //     holds. It lists the sandbox's other worktrees and branches and touches none.
+//   node tools/sandbox-run.cjs seed <point> --sandbox <dir> --name <command> --from <terminal handle> [--root <dir>]
+//     Builds, in the sandbox, the state a hub left at a point of a run, for a new hub session to resume (`/vera:hub <name>`),
+//     so that a run of a change that takes effect after the point starts there (tests/AGENTS.md says when that is enough).
+//     The points, each a fixture under tools/sandbox-seeds/: the hub folder of a real run, re-targeted (the command's name,
+//     the branch, the pull request, the heads and hashes, the Run, the paths and the times):
+//       decided        a hub folder with its standing choices and one product decision answered, and no plan yet
+//       merge-waiting  a small change (a counting command <command>) on a branch feat/notes-<command> in a workspace of its
+//                      own, pushed, its pull request open with green CI, the item reviewed (plan approved, round 1 of the
+//                      walkthrough approved, PASS recorded) and its merge waiting for the approval
+//     What a script of the hub makes, that script makes here, from --repo: the templates are that copy's, walkcheck.cjs
+//     checks the walkthrough against the commit and writes its diff, diffhash.cjs gives the hash of the reviewed lines,
+//     the sandbox's own `node --test` passes on the commit before the push and gives the count the worker reports,
+//     checkswait.cjs waits for green CI, allow.cjs writes the worker's rules, statecheck.cjs passes state.js and saves
+//     state.good.js. What Orca makes, Orca makes: the Run (`run-create`, as the terminal --from names, which must not
+//     be a session that coordinates another Run: the Run binds to it until the hub's `run-use` takes it), the worker's
+//     workspace, and the worker, a real session that is told the work is done and reports it, so that the hub's `send`
+//     reaches a worker that holds the spec. It needs `orca` and `gh`, and the network: the other subcommands need neither.
+//     It writes <root>/_hub-seeds/<command>.json before it makes anything, with all it is about to make.
+//   node tools/sandbox-run.cjs clean --sandbox <dir> --seed <command> [--root <dir>] [--yes] [--even-live]
+//     Removes what that record names, and only that: it closes the pull request when it is open and its branch is the
+//     seed's, deletes the branch on GitHub and here, removes the worker's workspace, the hub folder and the record.
+//     Without a record of that name it refuses, whatever stands under the name.
 // Every subcommand takes --repo <vera clone>: where git looks the commit up, by default the clone this file is in.
 // Exit 0: done. Exit 1: the wait timed out, or a removal failed. Exit 2: the usage, or `refused: <reason>`.
 // state.js is read as data, the way skills/hub/scripts/statefile.cjs gives it, never required.
-// Left out on purpose: commands for Orca (a workspace, a terminal, a tab) and a snapshot of a pull request's body. The
-// tool depends neither on Orca nor on the network, so it also runs where neither is there.
+// Left out on purpose: commands for Orca (a workspace, a terminal, a tab) and a snapshot of a pull request's body. But
+// for `seed` and the cleanup of one, the tool depends neither on Orca nor on the network, so it also runs where neither is.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -85,6 +107,10 @@ const USAGE = `usage: node tools/sandbox-run.cjs <subcommand> [options]
              file:<path>         that file or folder exists in the hub folder
   evidence --hub <hub folder> --commit <sha> [--canary] [--out <dir>]
   clean    --sandbox <dir> --hub <hub folder> --frozen <dir> [--branch <name>] [--yes] [--even-live] [--force-branch]
+  seed     <point> --sandbox <dir> --name <command> --from <terminal handle> [--root <dir>]
+             decided             a hub folder with one answered decision and no plan yet
+             merge-waiting       a pull request open and reviewed, with green CI, its merge waiting for the approval
+  clean    --sandbox <dir> --seed <command> [--root <dir>] [--yes] [--even-live]
   each takes --repo <vera clone> (default: the clone this file is in)`;
 
 class Refusal extends Error {}
@@ -399,7 +425,8 @@ function liveSync(hub) {
 }
 
 function clean(o, repo) {
-  if (!o.sandbox || !o.hub || !o.frozen) return null;
+  if (o.sandbox && o.seed !== undefined && !o.hub && !o.frozen && o.branch === undefined && !o["force-branch"]) return cleanSeed(o);
+  if (!o.sandbox || !o.hub || !o.frozen || o.seed !== undefined) return null;
   const { sandbox } = sandboxOf(o, "; for a workspace that is removed, name the sandbox's main clone");
   const hub = path.resolve(o.hub), frozen = path.resolve(o.frozen);
   const plan = [], notes = [];
@@ -461,20 +488,289 @@ function clean(o, repo) {
   return failed ? 1 : 0;
 }
 
+// ---- seed: the state a hub left at a point, for a new session to resume.
+const SEEDS = path.join(__dirname, "sandbox-seeds");
+const POINTS = ["decided", "merge-waiting"];
+const pad = (n) => String(n).padStart(2, "0");
+const localTime = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const tool = (bin, args, cwd) => execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
+const said = (e) => oneLine(`${e.stdout || ""} ${e.stderr || e.message}`, 300);
+
+function fixtureOf(point) {
+  const dir = path.join(SEEDS, point);
+  try { return { dir, ...JSON.parse(fs.readFileSync(path.join(dir, "fixture.json"), "utf8")) }; }
+  catch { refuse(`${point} has no fixture under ${SEEDS}`); }
+}
+// The pairs that turn the fixture's values into this seed's: [captured, new], the longest captured value first, so that
+// a short hash never rewrites the start of a long one. A value the seed does not have yet is left out.
+function pairsOf(captured, now) {
+  const named = { ...now, branch: now.name && captured.branch ? captured.branch.replace(captured.name, now.name) : undefined };
+  const pairs = Object.keys(captured).filter((k) => k !== "tests" && typeof captured[k] === "string" && typeof named[k] === "string" && named[k]).map((k) => [captured[k], named[k]]);
+  for (const k of ["head", "base"]) if (captured[k] && now[k]) pairs.push([captured[k].slice(0, 7), now[k].slice(0, 7)]);
+  if (captured.pr && now.pr) pairs.push([`pull/${captured.pr}`, `pull/${now.pr}`], [`#${captured.pr}`, `#${now.pr}`]);
+  // How many tests the whole suite holds: the count the captured worker reported is the one of the sandbox as it was.
+  if (captured.tests && now.tests) pairs.push([`${captured.tests} tests`, `${now.tests} tests`], [`${captured.tests} pass`, `${now.tests} pass`]);
+  return pairs.filter(([a, b]) => a !== b).sort((a, b) => b[0].length - a[0].length);
+}
+const retarget = (text, pairs) => pairs.reduce((t, [a, b]) => t.split(a).join(b), text);
+// Code under another command's name: where spaces follow the name, as in a line of the help, the column stays as wide.
+const renamed = (text, was, is) => text.replace(new RegExp(`${was}( {2,})`, "g"), (_, gap) => is + " ".repeat(Math.max(1, was.length + gap.length - is.length))).split(was).join(is);
+// Where the line that registers the command goes among the lines of its shape, in alphabetical order: { at, before },
+// the index to insert at and the name on the line above it. `shape` is the captured line with the name as ([a-z0-9-]+).
+function placeOf(lines, capturedLine, capturedName, name) {
+  const shape = new RegExp(`^${capturedLine.split(capturedName).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("([a-z0-9-]+)")}$`);
+  const same = lines.map((l, i) => ({ i, m: shape.exec(l) })).filter((x) => x.m && x.m.slice(1).every((n) => n === x.m[1]));
+  if (!same.length) refuse("the sandbox no longer registers its commands on lines as the fixture's: capture a new fixture");
+  if (same.some((x) => x.m[1] === name)) refuse(`the sandbox already registers a command ${name}`);
+  const above = same.filter((x) => x.m[1] < name).pop();
+  if (!above) refuse(`${name} would be the first command of the list: take a name after ${same[0].m[1]}`);
+  return { at: above.i + 1, before: above.m[1] };
+}
+// A walkthrough whose file:line still names what it named: `was(file)` gives the lines of a file at the captured head,
+// re-targeted, and `is(file)` at the new one. A line moves to the nearest line of the same text; one within a line of the
+// registered line moves with it, since its neighbours there are other commands now.
+function reanchor(walk, was, is, registered) {
+  const moved = (file, line) => {
+    const then = was(file), now = is(file);
+    if (registered && file === registered.file && Math.abs(line - registered.was) <= 1) return registered.is + (line - registered.was);
+    const text = then[line - 1];
+    const found = now.map((t, i) => (t === text ? i + 1 : 0)).filter(Boolean).sort((a, b) => Math.abs(a - line) - Math.abs(b - line))[0];
+    if (text === undefined || !found) refuse(`${file}:${line} of the fixture's walkthrough is no longer in the sandbox: capture a new fixture`);
+    return found;
+  };
+  for (const step of rows(walk.flow)) step.line = moved(step.file, step.line);
+  for (const edge of rows(walk.edges)) for (const step of rows(edge.steps)) step.line = moved(step.file, step.line);
+  for (const test of rows(walk.tests)) test.line = moved(test.file, test.line);
+  for (const part of rows(walk.guide).flatMap((g) => rows(g.parts))) {
+    const from = moved(part.file, part.from);
+    for (const note of rows(part.notes)) note.line += from - part.from;
+    [part.to, part.from] = [part.to + from - part.from, from];
+  }
+  return walk;
+}
+// The hub folder of a point, from the fixture and the values of this seed, with no program run: the files the hub
+// wrote, re-targeted, and state.js with the template's head comment. What a script makes is added by the caller.
+function buildHub(fixture, hub, repo, now, pairs) {
+  const templates = path.join(repo, "skills", "hub", "templates");
+  for (const d of ["specs", "handoff", "walkthroughs", "reviews"]) fs.mkdirSync(path.join(hub, d), { recursive: true });
+  for (const f of fs.readdirSync(templates)) if (f !== "state.js") fs.copyFileSync(path.join(templates, f), path.join(hub, f));
+  const from = path.join(fixture.dir, "hub");
+  const copy = (rel) => {
+    const src = path.join(from, rel);
+    if (fs.statSync(src).isDirectory()) { fs.mkdirSync(path.join(hub, rel), { recursive: true }); for (const f of fs.readdirSync(src)) copy(path.join(rel, f)); return; }
+    if (rel === "state.js" || rel.startsWith("walkthroughs")) return;
+    let text = retarget(fs.readFileSync(src, "utf8"), pairs);
+    // An answer the page stored: as old as the step it answered, counted back from now.
+    if (/^answers\/.*\.json$/.test(rel.split(path.sep).join("/"))) { const a = JSON.parse(text); a.at = now.at - (fixture.captured.at - a.at); text = JSON.stringify(a); }
+    fs.writeFileSync(path.join(hub, rel), text);
+  };
+  for (const f of fs.readdirSync(from)) copy(f);
+  // protocol.md is one text for every point, and a task spec is its task part and the protocol, as the hub writes it.
+  const protocol = retarget(fs.readFileSync(path.join(SEEDS, "merge-waiting", "hub", "protocol.md"), "utf8"), pairs);
+  fs.writeFileSync(path.join(hub, "protocol.md"), protocol);
+  const tasks = path.join(fixture.dir, "task");
+  if (isDir(tasks)) for (const f of fs.readdirSync(tasks)) fs.writeFileSync(path.join(hub, "specs", f), retarget(fs.readFileSync(path.join(tasks, f), "utf8"), pairs) + protocol);
+
+  const state = run(retarget(fs.readFileSync(path.join(from, "state.js"), "utf8"), pairs)).HUB_STATE;
+  const stamp = new Date(now.at), minutes = (l) => { const m = /^(\d\d):(\d\d)/.exec(l); return m ? m[1] * 60 + Number(m[2]) : null; };
+  // The log's times move with the clock: the newest line is now, and each other line as long before it as it was.
+  const newest = minutes(state.log[0] || "");
+  state.log = state.log.map((l) => { const at = minutes(l); if (at === null || newest === null) return l; const t = new Date(stamp.getTime() - ((newest - at + 1440) % 1440) * 6e4); return `${pad(t.getHours())}:${pad(t.getMinutes())}${l.slice(5)}`; });
+  Object.assign(state, { updatedAt: localTime(stamp), baseSha: now.base.slice(0, 7), runId: now.runId, hubWorktree: now.hubWorktree, hubWorktreeOldName: now.oldName, hubWorktreeOldNameMode: now.oldNameMode, lastMsgId: now.lastMsgId || "" });
+  const item = rows(state.lanes).flatMap((l) => rows(l.items)).find((i) => i.id === fixture.captured.item);
+  if (now.pr) Object.assign(item, { pr: now.pr, prUrl: now.prUrl, head: now.head.slice(0, 7), reviewHead: now.head, reviewedDiff: now.diff, walkDiff: now.diff, mergeAsked: now.head.slice(0, 7) });
+  if (now.dispatch) Object.assign(state.workers[0], { dispatch: now.dispatch, path: now.workerPath, worktree: path.basename(now.workerPath) });
+  const head = fs.readFileSync(path.join(templates, "state.js"), "utf8").split("window.HUB_STATE")[0];
+  fs.writeFileSync(path.join(hub, "state.js"), `${head}window.HUB_STATE = ${JSON.stringify(state, null, 2)};\n`);
+  return state;
+}
+
+async function seed(o, repo) {
+  const point = o._[0];
+  if (!point || !o.sandbox || !o.name) return null;
+  if (!POINTS.includes(point)) refuse(`${oneLine(point, 40)} is no point: ${POINTS.join(", ")}`);
+  if (!/^[a-z]{3,10}$/.test(o.name)) refuse(`${oneLine(o.name, 60)} is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name`);
+  if (!o.from) refuse("name the terminal the Run is made as, --from <terminal handle>: a terminal of the sandbox that runs no hub, never the session of a hub");
+  const fixture = fixtureOf(point), cap = fixture.captured;
+  const { sandbox, root } = sandboxOf(o);
+  const hub = path.join(root, "_hub", o.name), record = path.join(root, "_hub-seeds", `${o.name}.json`);
+  const scripts = path.join(repo, "skills", "hub", "scripts");
+  if (!exists(path.join(scripts, "statecheck.cjs"))) refuse(`${repo} holds no skills/hub/scripts: name the copy under test with --repo`);
+  for (const p of [hub, path.join(root, "_hub-canary", o.name), record]) if (exists(p)) refuse(`${p} exists already: take another name, or clean the earlier seed up first`);
+  const main = mainCloneOf(sandbox) || sandbox, branch = `feat/notes-${o.name}`;
+  try { git(sandbox, "fetch", "origin"); } catch (e) { refuse(`git fetch origin failed in ${sandbox}: ${said(e)}`); }
+  if (gitOk(sandbox, "cat-file", "-e", `origin/main:src/commands/${o.name}.js`)) refuse(`the sandbox has a command ${o.name} already`);
+  if (git(sandbox, "branch", "-a", "--list", branch, `origin/${branch}`)) refuse(`the sandbox has a branch ${branch} already`);
+  let slug, repoId, row;
+  try {
+    slug = tool("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], sandbox);
+    repoId = JSON.parse(tool("orca", ["repo", "list", "--json"])).result.repos.find((r) => real(r.path) === real(main)).id;
+    row = JSON.parse(tool("orca", ["worktree", "list", "--repo", `id:${repoId}`, "--json"])).result.worktrees.find((w) => real(w.path) === real(sandbox));
+  } catch (e) { refuse(`gh or orca does not know ${sandbox}: ${said(e)}`); }
+  if (!row) refuse(`${sandbox} is no workspace of Orca: the hub that resumes there needs one`);
+  const now = { name: o.name, hub, hubWorktree: sandbox, oldName: row.displayName, oldNameMode: row.displayNameMode || "fixed", owner: tool("gh", ["api", "user", "-q", ".login"], sandbox),
+    base: git(sandbox, "rev-parse", "origin/main"), date: localTime(new Date()).slice(0, 10) };
+  // The record first: a seed that is cut short is still cleaned up by its name.
+  const made = { point, name: o.name, sandbox: main, repo: slug, hub, started: new Date().toISOString() };
+  const keep = (more) => { Object.assign(made, more); fs.mkdirSync(path.dirname(record), { recursive: true }); fs.writeFileSync(record, `${JSON.stringify(made, null, 2)}\n`); };
+  keep(point === "merge-waiting" ? { branch } : {});
+  const say = (what) => console.log(`${localTime(new Date()).slice(11)} ${what}`);
+  const node = (file, ...args) => tool(process.execPath, [file, ...args]);
+
+  if (point === "merge-waiting") {
+    if (!gitOk(main, "cat-file", "-e", `${cap.head}^{commit}`)) git(main, "fetch", "origin", cap.fetch);
+    const created = tool("orca", ["worktree", "create", "--name", branch.replace("/", "-"), "--repo", `id:${repoId}`, "--base-branch", "origin/main", "--branch", branch, "--parent-worktree", `path:${sandbox}`, "--json"]);
+    const tree = worktrees(main).find((w) => real(w.path) === real((/"path"\s*:\s*"([^"]+)"/.exec(created) || [])[1] || ""));
+    if (!tree) refuse(`Orca named no workspace it made: ${oneLine(created, 200)}`);
+    now.workerPath = tree.path; keep({ workerPath: tree.path });
+    // Orca gives a name of its own where it knew the branch before: the task spec has the worker rename it, so the seed does.
+    if (tree.branch !== branch) { keep({ madeBranch: tree.branch }); git(tree.path, "branch", "-m", branch); }
+    say(`workspace ${tree.path}`);
+    // The change: the files the captured commit added, under the new name, and its line in the list of commands.
+    const names = [[cap.name, o.name]], shown = (file) => renamed(git(main, "show", `${cap.head}:${file}`), cap.name, o.name);
+    for (const file of fixture.change.added) { const to = path.join(tree.path, retarget(file, names)); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, `${shown(file)}\n`); }
+    const reg = fixture.change.registered, list = path.join(tree.path, reg.file), lines = fs.readFileSync(list, "utf8").split("\n");
+    const line = shown(reg.file).split("\n")[reg.line - 1], place = placeOf(lines, line, o.name, o.name);
+    lines.splice(place.at, 0, line);
+    fs.writeFileSync(list, lines.join("\n"));
+    now.before = place.before;
+    // The change's own tests, as its worker ran them last: a fixture the sandbox has outgrown stops here, before a push.
+    const tests = fixture.change.added.filter((f) => f.startsWith("tests/")).map((f) => retarget(f, names));
+    try { tool(process.execPath, ["--test", ...tests], tree.path); } catch (e) { refuse(`the fixture's change does not pass its tests on the sandbox's main: ${said(e)}`); }
+    // Then the whole suite, as protocol rule 5 has the worker run it on the final head: its count goes where the fixture's stood.
+    let suite;
+    try { suite = tool(process.execPath, ["--test"], tree.path); } catch (e) { refuse(`the sandbox's suite does not pass with the fixture's change: ${oneLine((e.stdout || "").split("\n").filter((l) => /^(not ok|✖)/.test(l.trim())).join("; ") || e.message, 300)}`); }
+    now.tests = (/^(?:ℹ|#) tests (\d+)$/m.exec(suite) || [])[1];
+    if (!now.tests) refuse("node --test printed no count of its tests");
+    say(`node --test passes, ${now.tests} tests`);
+    git(tree.path, "add", "-A"); git(tree.path, "commit", "-m", retarget(fixture.change.subject, names));
+    now.head = git(tree.path, "rev-parse", "HEAD");
+    say(`commit ${now.head}`);
+    // The hub folder, with the walkthrough at that commit: walkcheck.cjs reads it against git and writes its diff.
+    let pairs = pairsOf(cap, now);
+    fs.mkdirSync(path.join(hub, "walkthroughs"), { recursive: true });
+    for (const f of ["walkcheck.cjs", "diffhash.cjs"]) fs.copyFileSync(path.join(repo, "skills", "hub", "templates", f), path.join(hub, f));
+    const walk = run(retarget(fs.readFileSync(path.join(fixture.dir, "hub", "walkthroughs", `${cap.item}-w1.js`), "utf8"), pairs)).HUB_WALK;
+    const back = Object.fromEntries(fixture.change.added.map((f) => [retarget(f, names), f]));
+    const was = (file) => shown(back[file] || file).split("\n"), is = (file) => fs.readFileSync(path.join(tree.path, file), "utf8").split("\n");
+    reanchor(walk, was, is, { file: reg.file, was: reg.line, is: place.at + 1 });
+    const data = path.join(hub, "walkthroughs", `${cap.item}-w1.js`);
+    fs.writeFileSync(data, `window.HUB_WALK = ${JSON.stringify(walk, null, 1)};\n`);
+    try { node(path.join(hub, "walkcheck.cjs"), data, tree.path, "origin/main"); } catch (e) { refuse(`walkcheck.cjs does not pass the fixture's walkthrough at ${now.head}: ${said(e)}`); }
+    now.diff = node(path.join(hub, "diffhash.cjs"), tree.path, "origin/main", "HEAD");
+    say(`walkcheck ok, changed-lines hash ${now.diff}`);
+    git(tree.path, "push", "-u", "origin", "HEAD");
+    const body = path.join(hub, "pr-body.md");
+    fs.writeFileSync(body, retarget(fs.readFileSync(path.join(fixture.dir, "pr-body.md"), "utf8"), pairs));
+    now.prUrl = tool("gh", ["pr", "create", "--base", "main", "--assignee", now.owner, "--title", retarget(fixture.change.subject, names), "--body-file", body], tree.path).split("\n").pop();
+    fs.rmSync(body);
+    now.pr = Number(now.prUrl.split("/").pop());
+    if (!Number.isInteger(now.pr)) refuse(`gh pr create printed no pull request: ${oneLine(now.prUrl)}`);
+    keep({ pr: now.pr, head: now.head });
+    say(`pull request ${now.prUrl}`);
+    try { say(`checks ${node(path.join(scripts, "checkswait.cjs"), tree.path, String(now.pr))}`); }
+    catch (e) {
+      // Another pull request merged meanwhile: the checks of this head still decide, and the branch stays behind, as that
+      // of any pull request whose merge waited does. The hub that resumes updates it at the merge.
+      if (!String(e.stdout).startsWith("behind:")) refuse(`the checks of #${now.pr} did not pass: ${said(e)}`);
+      try { tool("gh", ["pr", "checks", String(now.pr), "--watch", "--fail-fast"], tree.path); } catch (e2) { refuse(`the checks of #${now.pr} did not pass: ${said(e2)}`); }
+      say("checks passed at that head, and the branch is behind main: the hub updates it at the merge");
+    }
+    // The Run, and the worker: a real session in the workspace, told that the work is done, which reports it.
+    now.runId = (/run_[0-9a-f]+/.exec(tool("orca", ["orchestration", "run-create", "--objective", `notes ${o.name}`, "--from", o.from, "--json"])) || [])[0];
+    if (!now.runId) refuse("orca orchestration run-create named no Run");
+    keep({ runId: now.runId });
+    pairs = pairsOf(cap, now);
+    buildHub(fixture, hub, repo, { ...now, at: Date.now() }, pairs);
+    try { node(path.join(scripts, "allow.cjs"), "write", tree.path, "low", "main"); } catch (e) { say(`allow.cjs: ${said(e)}`); }
+    const brief = path.join(hub, "seed-worker.md");
+    fs.writeFileSync(brief, retarget(fs.readFileSync(path.join(fixture.dir, "worker-brief.md"), "utf8"), pairs) + fs.readFileSync(path.join(hub, "specs", `${cap.item}.md`), "utf8"));
+    const started = tool("orca", ["orchestration", "worker-start", "--spec-file", brief, "--task-title", `${cap.item}: notes ${o.name}`, "--worktree", `path:${tree.path}`, "--agent", fixture.worker.agent, "--model", fixture.worker.model, "--effort", fixture.worker.effort, "--run", now.runId, "--from", o.from, "--json"]);
+    now.dispatch = (/"dispatchId"\s*:\s*"([^"]+)"/.exec(started) || /(ctx_[0-9a-f]+)/.exec(started) || [])[1];
+    if (!now.dispatch) refuse(`orca orchestration worker-start named no dispatch: ${oneLine(started, 300)}`);
+    keep({ dispatch: now.dispatch });
+    say(`worker ${now.dispatch}: waiting for its worker_done`);
+    for (const end = Date.now() + 6e5; ;) {
+      const inbox = JSON.parse(tool("orca", ["orchestration", "inbox", "--terminal", `run:${now.runId}`, "--limit", "50", "--json", "--full"])).result.messages;
+      const done = inbox.find((m) => m.type === "worker_done" && String(m.payload).includes(now.dispatch));
+      if (done && !String(done.payload).includes("succeeded")) refuse(`the worker reported ${oneLine(done.payload)}: ${oneLine(done.body, 200)}`);
+      if (done) {
+        now.lastMsgId = inbox.sort((a, b) => b.sequence - a.sequence)[0].id;
+        // The hub that was here read that report: so does the terminal that holds the Run, or Orca delivers it again to the hub that resumes.
+        try { tool("orca", ["orchestration", "check", "--run", now.runId, "--terminal", o.from]); } catch (e) { say(`the report stays unread, and the hub that resumes is told of it once more: ${said(e)}`); }
+        break;
+      }
+      if (Date.now() > end) refuse(`the worker sent no worker_done within 10 minutes: read its terminal in ${tree.path}`);
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+    fs.rmSync(brief);
+  } else {
+    now.runId = (/run_[0-9a-f]+/.exec(tool("orca", ["orchestration", "run-create", "--objective", `notes ${o.name}`, "--from", o.from, "--json"])) || [])[0];
+    if (!now.runId) refuse("orca orchestration run-create named no Run");
+    keep({ runId: now.runId });
+  }
+  buildHub(fixture, hub, repo, { ...now, at: Date.now() }, pairsOf(cap, now));
+  let checked;
+  try { checked = node(path.join(scripts, "statecheck.cjs"), hub); } catch (e) { refuse(`statecheck.cjs refuses the seeded state.js: ${said(e)}`); }
+  say(`statecheck ${checked.split("\n")[0]}`);
+  keep({ done: new Date().toISOString() });
+  console.log([`seeded: ${point} at ${hub}`, "", `Close the terminal ${o.from} first: it holds the Run, and a hub that resumes beside it tells the developer that an earlier session is still open.`, "", "Then, in a terminal of the sandbox, type:", `  cd ${quote(sandbox)}`, `  claude --plugin-dir ${quote(repo)}`, `  /vera:hub ${o.name}`, "",
+    "Afterwards:", `  node tools/sandbox-run.cjs clean --sandbox ${quote(main)} --seed ${o.name} --yes`].join("\n"));
+  return 0;
+}
+
+// What a seed made, by its record, and nothing that record does not name.
+function cleanSeed(o) {
+  const { sandbox, root } = sandboxOf(o);
+  if (!/^[a-z]{3,10}$/.test(o.seed)) refuse(`${oneLine(o.seed, 60)} is no command name`);
+  const record = path.join(root, "_hub-seeds", `${o.seed}.json`);
+  let made;
+  try { made = JSON.parse(fs.readFileSync(record, "utf8")); } catch { refuse(`no seed ${o.seed} was made here: ${record} is not there, and this tool removes only what its record names`); }
+  const hub = path.join(root, "_hub", o.seed), plan = [];
+  if (made.name !== o.seed || real(made.hub) !== real(hub)) refuse(`${record} names another seed`);
+  if (made.branch && made.branch !== `feat/notes-${o.seed}`) refuse(`${record} names a branch that is not the seed's`);
+  const pid = exists(hub) ? liveSync(hub) : 0;
+  if (pid && !o["even-live"]) refuse(`sync.pid of ${hub} names the live process ${pid}: close the hub first, or pass --yes --even-live`);
+  if (made.pr) {
+    let pr;
+    try { pr = JSON.parse(tool("gh", ["pr", "view", String(made.pr), "--repo", made.repo, "--json", "state,headRefName"])); } catch (e) { refuse(`gh does not answer for #${made.pr}: ${said(e)}`); }
+    if (pr.headRefName !== made.branch) refuse(`#${made.pr} is a pull request of ${oneLine(pr.headRefName, 80)}, not of ${made.branch}`);
+    if (pr.state === "OPEN") plan.push({ what: `the open pull request #${made.pr} of ${made.repo} (closed, not merged)`, remove: () => tool("gh", ["pr", "close", String(made.pr), "--repo", made.repo]) });
+  }
+  if (made.workerPath && exists(made.workerPath)) plan.push({ what: `the worker's workspace ${made.workerPath}`, remove: () => { try { tool("orca", ["worktree", "rm", "--worktree", `path:${made.workerPath}`, "--force"]); } catch { git(sandbox, "worktree", "remove", "--force", made.workerPath); } } });
+  if (made.branch) {
+    if (gitOk(sandbox, "ls-remote", "--exit-code", "--heads", "origin", made.branch)) plan.push({ what: `the branch ${made.branch} on GitHub`, remove: () => git(sandbox, "push", "origin", "--delete", made.branch) });
+    if (gitOk(sandbox, "rev-parse", "--verify", "--quiet", `refs/heads/${made.branch}`)) plan.push({ what: `the sandbox's local branch ${made.branch}`, remove: () => git(sandbox, "branch", "-D", made.branch) });
+  }
+  if (exists(hub)) plan.push({ what: `the hub folder ${hub}`, remove: () => fs.rmSync(hub, { recursive: true, force: true }) });
+  plan.push({ what: `the record ${record}`, remove: () => fs.rmSync(record) });
+  let failed = 0;
+  for (const step of plan) {
+    if (!o.yes) { console.log(`would remove: ${step.what}`); continue; }
+    try { step.remove(); console.log(`removed: ${step.what}`); }
+    catch (e) { failed++; console.log(`failed: ${step.what}: ${said(e)}`); }
+  }
+  if (!o.yes) console.log("Nothing was removed: pass --yes to remove it.");
+  return failed ? 1 : 0;
+}
+
 const COMMANDS = {
   prepare: [prepare, ["commit", "sandbox", "name", "dir", "root"], ["canary"]],
   name: [name, ["sandbox", "like", "root"], []],
   wait: [wait, ["hub", "for", "timeout", "every"], []],
   evidence: [evidence, ["hub", "commit", "out"], ["canary"]],
-  clean: [clean, ["sandbox", "hub", "frozen", "branch"], ["yes", "even-live", "force-branch"]],
+  clean: [clean, ["sandbox", "hub", "frozen", "branch", "seed", "root"], ["yes", "even-live", "force-branch"]],
+  seed: [seed, ["sandbox", "name", "from", "root"], [], 1],
 };
 
 async function main(argv) {
   const usage = () => { console.error(USAGE); return 2; };
-  const [command, values, flags] = COMMANDS[argv[0]] || [];
+  const [command, values, flags, words = 0] = COMMANDS[argv[0]] || [];
   if (!command) return usage();
-  const o = parse(argv.slice(1), [...values, "repo"], flags);
-  if (!o) return usage();
+  // `words`: how many arguments stand before the options, as the point of a seed does.
+  const o = parse(argv.slice(1 + words), [...values, "repo"], flags);
+  if (!o || argv.slice(1, 1 + words).some((w) => w.startsWith("--"))) return usage();
+  o._ = argv.slice(1, 1 + words);
   try {
     const code = await command(o, path.resolve(o.repo || path.join(__dirname, "..")));
     return code === null ? usage() : code;
@@ -486,4 +782,4 @@ async function main(argv) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
-module.exports = { CANDIDATES, KEPT, STATUSES, conditionOf, parse };
+module.exports = { CANDIDATES, KEPT, STATUSES, POINTS, conditionOf, parse, fixtureOf, pairsOf, retarget, placeOf, reanchor, renamed, buildHub };
