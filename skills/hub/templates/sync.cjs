@@ -2114,7 +2114,8 @@ function talkSnapshot(s) {
   const lang = s.lang === "ko" ? "Korean, the formal polite style whose sentences end in -습니다" : s.lang && s.lang !== "en" ? `the language with the code ${String(s.lang).slice(0, 12)}` : "English";
   const inferred = s.lang === "ko" ? "추정:" : "Inferred:", unknown = s.lang === "ko" ? "알 수 없음:" : "Unknown:";
   const dline = d => `- ${talkRef(d) || "(no id)"}: ${d.text}\n  options: ${arr(Array.isArray(d.options) ? d.options : [d.options]).filter(o => o != null).join(" / ")}${d.recommend ? `\n  the hub recommends: ${d.recommend}` : ""}${arr(d.items).length ? `\n  items that wait for it: ${arr(d.items).join(", ")}` : ""}`;
-  const open = rows(s.decisions).filter(d => d.status === "open"), done = rows(s.decisions).filter(d => d.status !== "open" && d.answer);
+  const open = rows(s.decisions).filter(d => d.status === "open");
+  const done = rows(s.decisions).filter(d => d.status !== "open" && d.answer && d.id !== "HIGH-TOLD"); // that the developer was told what High allows: a record, and no decision
   const items = rows(s.lanes).flatMap(l => rows(l.items).map(i => `## ${i.id} (${l.name}) · ${i.title} · ${i.status}${i.pr ? ` · #${i.pr}` : ""}${i.branch ? ` · branch ${i.branch}` : ""}\n${[i.done, i.ext, i.waiting].filter(Boolean).join(" ")}\n${/^[A-Za-z0-9_-]+$/.test(String(i.id)) ? clip(file(`specs/${i.id}.md`).replace(/^# .*\n+/, ""), 2400, `specs/${i.id}.md in the hub folder`) : ""}`.trim())).join("\n\n");
   return `You are the discussion partner in a development hub's dashboard. A hub agent runs a feature with worker agents and asks the developer decisions, each on a ticket. Under a ticket the developer talks ONE decision through with you before they answer it. The hub does not hear this talk while it goes on; with the developer's answer it gets the file that holds the talk, as material.
 
