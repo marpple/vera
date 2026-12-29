@@ -485,6 +485,31 @@ test("a hub whose every turn after the limit runs and ends on an error is told o
   }
 });
 
+test("a hub that closed or hung over something older stays stalled for that when its limit is lifted", { timeout: 180000 }, async t => {
+  for (const [row, o] of [[agent("term_other", { state: "done", stateStartedAt: at(0) }), GONE], [agent("term_hub", { state: "working", stateStartedAt: at(10) }, { updatedAt: at(10), paneKey: "tab:hub" }), SILENT]]) {
+    const h = await undone(t, limited(1));
+    assert.strictEqual((await h.see(9)).cause, "limit");
+    h.is(row);
+    await h.see(10);
+    for (const m of [24, 59, 61, 74]) assert.deepStrictEqual(await h.see(m), stalled(0, 0, o), `at ${m} minutes`);
+    assert.strictEqual((await h.notices()).length, 1);
+  }
+});
+
+test("a session opened again after a stall starts anew, also with a limit still waited for, so a new stall is told", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1));
+  await h.see(9);
+  h.is(agent("term_hub", { state: "working", stateStartedAt: at(10) }, { updatedAt: at(10), paneKey: "tab:hub" }));
+  await h.see(10);
+  assert.deepStrictEqual([(await h.see(24)).state, (await h.notices()).length], ["stalled", 1]);
+  h.is(opened(41, "term_new"));
+  assert.strictEqual((await h.see(41)).cause, "limit");
+  assert.deepStrictEqual([(await h.see(42)).state, h.wakes().length], ["late", 1]);
+  await h.see(47);
+  assert.deepStrictEqual([(await h.see(51, 59)).state, (await h.notices()).length], ["late", 1]);
+  assert.deepStrictEqual([(await h.see(52)).state, (await h.notices()).length], ["stalled", 2]);
+});
+
 test("a turn that Orca says ended well ends the wait, whatever its row leaves out, and so it does for a limit noted without its terminal", { timeout: 180000 }, async t => {
   const h = await undone(t, limited(1), HANDLED), file = path.join(h.dir, "wakes.json");
   await h.see(2);

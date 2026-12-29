@@ -657,12 +657,16 @@ const CUT = { ko: "사용 한도로 멈춘 턴이 남아 있습니다", en: "A t
 // In a row without a kind the text decides alone.
 const HIT = /\byou(?:'|’)ve hit your (?:[\w'’-]+ )*limit\b/i;
 const isLimit = ({ error }, said) => error === "usage_limit_exceeded" || (error ? error === "rate_limit" && (HIT.test(said) || RESETS.test(said)) : said.search(HIT) === 0);
-// Noted once for each turn: Orca can forget how a turn ended. What the wakes before it say of a hub that did not answer is over.
+// What the wakes say of a hub that did not answer before that time is over: a new stall has a clock and a notification of its own.
+function anew(before = Infinity) {
+  for (const name of ["stalled", "refused", "told"]) if (wakes[name] < before) keep(name);
+  for (const w of Object.values(wakes)) if (w && w.open < before) { delete w.open; keepWakes(); }
+}
+// Noted once for each turn: Orca can forget how a turn ended.
 function noteLimit(at, said, resets, handle) {
   const last = wakes.limit, until = ahead(resets, at) ? resets : resetAt(said, at);
   if (last && last.at === at) return;
-  for (const name of ["stalled", "refused", "told"]) delete wakes[name];
-  for (const w of Object.values(wakes)) if (w && w.open) delete w.open;
+  anew();
   keep("limit", { at, until, due: until ? Math.max(until, at) + LIFTED_MS : at + UNKNOWN_MS[last && !last.until && unanswered(last.at) ? 1 : 0], handle });
 }
 
@@ -694,10 +698,12 @@ function hubState(ps, handle, open, sure, read, lang) {
   // something says that the limit may be over: a later turn ended on another error, or Orca opened the session again in another
   // terminal, as it does under another account. A limit that still stands ends that turn too and is noted anew.
   let limit = cutOff(); // read after what this cycle noted
+  if (idle && limit && fresh && turn > limit.at) anew(turn);
   if (idle && limit && turn > limit.at && turn + LIFTED_MS < limit.due && (turn === wakes.failed || fresh && a.address !== limit.handle)) keep("limit", limit = { ...limit, due: turn + LIFTED_MS });
   const cut = limit && limit.at === turn;
   if (idle && limit && now < limit.due) return [{ state: "waiting", since: iso(limit.at), say: oneLine(said, 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
-  if (limit) open = [{ key: LIMIT + limit.at, at: limit.at, due: limit.due, from: limit.due, what: "your turn that a usage limit cut off,", say: CUT[lang] || CUT.ko }, ...open];
+  // First for a hub that can go on with it. One that is closed or hung is late for what it left first.
+  if (limit) open = [{ key: LIMIT + limit.at, at: limit.at, due: limit.due, from: limit.due, what: "your turn that a usage limit cut off,", say: CUT[lang] || CUT.ko }, ...open].sort((x, y) => idle ? 0 : x.from - y.from);
   // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, a free place, whose
   // items can wait for a merge, and the move of an update, which the session that holds the Run can only check, are over with the
   // first turn that ended well after a wake for them. Until such a turn the wake comes again, and a hub that does not answer is stalled.
@@ -708,12 +714,12 @@ function hubState(ps, handle, open, sure, read, lang) {
   const cause = !a ? "gone" : works && !ASKS.includes(toolName) && now - updatedAt >= (toolName ? TOOL_MS : LATE_MS) ? "silent" : null;
   if (!oldest && read) for (const name of ["stalled", "refused", "told"]) keep(name); // what comes next has clocks and a notification of its own
   if (oldest && (idle || cause && now - oldest.at >= LATE_MS)) {
-    const due = idle && (overdue.some(t => t.key.startsWith(LOOK) && !wakes[t.key]) || now >= (sent ? sent.at + WAKE_GAPS[Math.min(sent.count, WAKE_GAPS.length) - 1] : oldest.due));
-    const over = (from, ms) => now - Math.max(from, awake) >= ms, since = Math.max(limit ? oldest.from : oldest.at, wakes.turn || 0);
+    const begun = oldest.key.startsWith(LIMIT) ? oldest.from : oldest.at, due = idle && (overdue.some(t => t.key.startsWith(LOOK) && !wakes[t.key]) || now >= (sent ? sent.at + WAKE_GAPS[Math.min(sent.count, WAKE_GAPS.length) - 1] : oldest.due));
+    const over = (from, ms) => now - Math.max(from, awake) >= ms, since = Math.max(begun, wakes.turn || 0);
     const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.from, wakes.gone || updatedAt), STALLED_MS)
       : sent && unanswered(sent.open) && over(sent.open, WAKE_GAPS[0]) || unanswered(wakes.refused) && over(wakes.refused, REFUSED_MS));
     if (stalled && cause !== "gone" && !unanswered(wakes.stalled)) keep("stalled", now); // a session that is listed again starts anew
-    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : limit ? oldest.from : oldest.at), say: oldest.say + (failed && said && !cut ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
+    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : begun), say: oldest.say + (failed && said && !cut ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
   return [a ? { state: works ? "working" : "waiting", since: iso(turn),
     say: (works ? flat(said, 200) : oneLine(said, 200)) || null, wakes: woken } : null, []];
