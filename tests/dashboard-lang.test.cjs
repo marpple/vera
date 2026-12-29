@@ -1070,6 +1070,63 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     }
   });
 
+  // The value is the page's own and goes on; the selection was dropped with the old one.
+  test(`${channel}: a selection with an age or a number in it is kept with the new value, and never moves to another row`, async () => {
+    const row = (id, more) => ({ lane: "base", item: id, worktree: `wt-${id.toLowerCase()}`, state: "coding", tone: "active", ...more });
+    const state = (...summary) => ({ ...EN, summary, workers: [row("A2"), row("A9")] });
+    const live = (sec, a2, a9) => ({ at: ago(-sec / 60), workers: { A2: { state: "working", say: "Reading the rules", at: ago(a2) }, A9: { state: "working", say: "Reading the rules", at: ago(a9) } } });
+    const p = await selectable(html(), state("Of the night hours 5 tests pass today.", "Ends."), live(0, 4, 2));
+    const nodes = () => p.app.nodes, ages = () => nodes().filter(n => /^\d+ min ago$/.test(n.data));
+    const a2 = ages().findIndex(n => n.data === "4 min ago"), count = ages().length;
+    // The other worker's age is now what this one's was: the row decides, not the value.
+    p.select("4 min ago");
+    await p.read(5);
+    p.live = live(126, 4, 2);
+    await p.read(126);
+    assert.strictEqual(ages().length, count);
+    assert.strictEqual(p.sel.toString(), "6 min ago");
+    assert.strictEqual(ages().indexOf(p.sel.range.startContainer), a2, "in the same row");
+    p.sel.removeAllRanges(); await p.read(130);
+    p.select("hours 5 tests");
+    await p.read(135);
+    p.state = state("Of the night hours 12 tests pass today.", "Ends.");
+    p.live = live(260, 4, 2);
+    await p.read(260);
+    assert.strictEqual(p.sel.toString(), "hours 12 tests");
+    // Several texts, with ages between the ends.
+    const from = nodes().find(n => n.data === "6 min ago" || n.data === "8 min ago"), to = nodes().findLast(n => n.data.includes("11:50 started") || n.data === "started");
+    p.sel.range.setStart(from, 0); p.sel.range.setEnd(to, to.data.length);
+    const was = p.sel.toString();
+    await p.read(265);
+    p.live = live(400, 4, 2);
+    await p.read(400);
+    assert.notStrictEqual(p.sel.toString(), was, "the ages went on");
+    assert.strictEqual(p.sel.toString().replace(/\d+ min ago/g, "AGE"), was.replace(/\d+ min ago/g, "AGE"));
+    // The digits of an id name another thing.
+    p.sel.removeAllRanges(); p.state = state("Of the night hours see A2 for the rest.", "Ends."); await p.read(405);
+    p.select("see A2 for");
+    await p.read(410);
+    p.state = state("Of the night hours see A3 for the rest.", "Ends.");
+    await p.read(540);
+    assert.ok(p.app.innerHTML.includes("see A3 for"));
+    assert.strictEqual(p.sel.toString(), "");
+  });
+
+  // A drag from the end of the last row into the space below it: Chrome ends that selection behind #app too.
+  test(`${channel}: a selection without a character at the end of the page does not grow to the whole page`, async () => {
+    for (const inside of [n => [n, n.data.length], (_, app) => [app, app.childNodes.length]]) {
+      const p = await open(), last = p.app.nodes.at(-1);
+      p.select(last.data);
+      p.sel.range.setStart(...inside(last, p.app)); p.sel.range.setEnd(p.after, 0);
+      assert.strictEqual(p.sel.toString(), "");
+      await p.read(5);
+      p.state = { ...EN, summary: ["News.", ...EN.summary] };
+      await p.read(130);
+      assert.ok(p.app.innerHTML.includes("News."));
+      assert.strictEqual(p.sel.toString(), "");
+    }
+  });
+
   // An answer refused because its row changed asks for a draw in any case: until then its buttons are those of the earlier change.
   test(`${channel}: a draw the page itself asked for does not wait for a selection`, async () => {
     const p = await open();
