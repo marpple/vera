@@ -399,15 +399,75 @@ test("a hub with nothing overdue is woken after its limit too, by a sync that st
   assert.deepStrictEqual([await h.see(90), h.wakes().length], [{ state: "waiting", since: isoAt(62), say: "N1 is in review.", wakes: NO_WAKES }, 1]);
 });
 
-test("a developer who goes on before the limit is lifted, there or in a terminal that Orca opened again, ends the wait", { timeout: 180000 }, async t => {
+test("a turn that ends well before the limit is lifted ends the wait", { timeout: 180000 }, async t => {
   const h = await undone(t, limited(1));
   assert.strictEqual((await h.see(2)).cause, "limit");
   h.is(agent("term_hub", { state: "working", stateStartedAt: at(3) }, { updatedAt: at(3), paneKey: "tab:hub" }));
   assert.strictEqual((await h.see(3)).state, "working");
   h.is(limited(4));
   assert.deepStrictEqual(await h.see(5), waits(4, 60));
-  h.is(agent("term_new", { state: "done", stateStartedAt: at(6) }, { paneKey: "tab:hub" }));
+  h.is(done(6));
   assert.deepStrictEqual([await h.see(7), h.wakes().length], [late(1, 7), 1], "the message is overdue as before");
+});
+
+// A session that was opened again and has taken no turn: the row of a real one (issue 538, Orca 1.4.324, Claude Code 2.1.358).
+const opened = (m, address = "term_hub") => agent(address, { state: "done", stateStartedAt: at(m) }, { prompt: "", programStatus: { state: "idle" }, activity: { listed: false, unread: true }, paneKey: "tab:hub" });
+
+test("a session opened again takes no turn, so the limit is still waited for: in its terminal until it is lifted, in another one, as under another account, for a minute", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1), HANDLED);
+  assert.strictEqual((await h.see(2)).cause, "limit");
+  h.is(opened(6));
+  for (const m of [7, 30, 60]) assert.deepStrictEqual([await h.see(m), h.wakes().length], [waits(1, 60, null), 0], `at ${m} minutes`);
+  assert.deepStrictEqual([await h.see(61), h.wakes().length], [cut(1, 61, 61), 1]);
+  h.is(limited(62, LIMITS));
+  assert.deepStrictEqual(await h.see(63), waits(62, 180, LIMITS));
+  h.is(opened(64, "term_new"));
+  assert.deepStrictEqual([await h.see(64, 59), h.wakes().length], [waits(62, 180, null), 1]);
+  assert.deepStrictEqual([await h.see(65), h.wakes().length], [cut(1, 65, 65), 2]);
+  assert.match(h.wakes()[1], /your turn that a usage limit cut off, since 2026-12-24T09:02:00\.000Z/);
+  h.is(limited(66, LIMITS, { address: "term_new" }));
+  assert.deepStrictEqual([await h.see(70), h.wakes().length], [waits(66, 180, LIMITS), 2], "still the same account: the limit is waited for again");
+});
+
+test("a refusal that is no usage limit keeps the rules of any other error: a hub it stops is woken and then stalled, with a notification", { timeout: 180000 }, async t => {
+  for (const said of ["API Error: Request rejected (429) · Too many requests", "API Error: Server is temporarily limiting requests (not your usage limit)"]) {
+    const h = await undone(t, limited(1, said));
+    assert.deepStrictEqual([await h.see(3), h.wakes().length], [late(1, 3, { say: "N1: pr-open · " + said }), 1], said);
+    h.is(limited(4, said));
+    assert.deepStrictEqual([(await h.see(8)).state, h.wakes().length], ["late", 2]);
+    h.is(limited(9, said));
+    assert.strictEqual((await h.see(13)).state, "stalled");
+    assert.strictEqual((await h.notices()).length, 1);
+  }
+});
+
+test("a Codex hub waits for its usage limit too, until the time Orca gives as a number, and without one it is tried from time to time", { timeout: 180000 }, async t => {
+  const said = "You've hit your usage limit. Upgrade to Pro, or try again later.", codex = (m, resetsAt) => agent("term_hub", { state: "done", outcome: "failure", failure: { error: "usage_limit_exceeded", message: said, ...(resetsAt ? { resetsAt } : {}) }, stateStartedAt: at(m) }, { agentType: "codex", paneKey: "tab:hub" });
+  const h = await undone(t, codex(1, at(60)));
+  for (const m of [3, 13, 60]) assert.deepStrictEqual([await h.see(m), h.wakes().length], [waits(1, 60, said), 0], `at ${m} minutes`);
+  assert.deepStrictEqual([await h.see(61), h.wakes().length], [cut(1, 61, 61), 1]);
+  h.is(codex(62, at(62) / 1000));
+  assert.deepStrictEqual(await h.see(63), waits(62, null, said), "a number that cannot be the time is none");
+});
+
+test("the turn a limit cut off stays overdue until one ends well, also when the next one ends on another error", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1), HANDLED), other = m => agent("term_hub", { state: "done", stateStartedAt: at(m) }, { ...FAILED, paneKey: "tab:hub" });
+  assert.deepStrictEqual([await h.see(61), h.wakes().length], [cut(1, 61, 61), 1]);
+  h.is(other(62));
+  const says = (count, m, state) => ({ ...cut(count, m, 61, state), say: "사용 한도로 멈춘 턴이 남아 있습니다 · API Error: 529" });
+  assert.deepStrictEqual([await h.see(66), h.wakes().length], [says(2, 66), 2]);
+  h.is(other(67));
+  assert.deepStrictEqual([await h.see(71), (await h.notices()).length], [says(2, 66, "stalled"), 1]);
+  h.is(done(72, { paneKey: "tab:hub" }));
+  assert.deepStrictEqual(await h.see(120), { state: "waiting", since: isoAt(72), say: "N1 is in review.", wakes: NO_WAKES });
+});
+
+test("another error before the limit is lifted says that the hub got past it, so it is woken a minute later", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1), HANDLED);
+  assert.strictEqual((await h.see(2)).cause, "limit");
+  h.is(agent("term_hub", { state: "done", stateStartedAt: at(10) }, { ...FAILED, paneKey: "tab:hub" }));
+  assert.deepStrictEqual([(await h.see(10, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([(await h.see(11)).state, h.wakes().length], ["late", 1]);
 });
 
 test("a limit that names no time is tried after 30 minutes, and every 60 after that", { timeout: 180000 }, async t => {
@@ -445,6 +505,8 @@ test("the time a limit is lifted is read in its own zone, and one that cannot be
     is("resets 12am (Asia/Seoul)", "2026-12-30T00:00:00+09:00");
     is("resets 12pm (Asia/Seoul). Switch to another model", "2026-12-29T12:00:00+09:00");
     is("resets Mar 14 at 5am (America/New_York)", "2027-03-14T05:00:00-04:00", Date.parse("2027-03-13T20:00:00-05:00")); // the clocks change that night
+    is("resets 6pm (Asia/Seoul)", "2026-12-29T18:00:00+09:00", Date.parse("2026-12-29T18:00:05+09:00")); // stopped as it was lifted: not tomorrow's
+    is("resets 6pm (Asia/Seoul)", "2026-12-30T18:00:00+09:00", Date.parse("2026-12-29T18:06:00+09:00"));
     for (const text of ["resets Dec 28 at 3am (Asia/Seoul)", "resets Jan 2, 2026 at 11am (Asia/Seoul)", "resets 9am (Mars/Base)", "resets Foo 2 at 9am (Asia/Seoul)", "resets soon", ""]) is(text, undefined);
   }
 });

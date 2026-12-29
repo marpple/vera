@@ -36,8 +36,10 @@
    cause, in late and stalled, says why no wake can reach it: "gone", Orca does not list the session, or "silent", it says working
    and gives no sign. In waiting, "limit" says that a usage limit ended the hub's last turn, whatever is overdue: until is when the
    limit is lifted, null when its message names no time that can be read. No wake goes out before a minute after that time, or 30
-   minutes after a stop without one and 60 after each further one. From then on the turn the limit cut off is overdue itself, before all
-   else, and has the wakes and the states of any other thing. A turn that ended well, or another session, ends it sooner.
+   minutes after a stop without one and 60 after each further one; a minute after Orca opened the session again in another terminal, or
+   after a later turn that ended on another error, since the limit may be over then. From then on the turn the limit cut off is overdue
+   itself, before all else, and has the wakes and the states of any other thing. A turn that ended well, or another session, ends it.
+   A session that was opened again and took no turn yet does not. A refusal of a busy server is no usage limit (isLimit).
    state.js has a hubSession of its own: the hub's session id on the Claude app.
    The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
    page, a state.js lookAgain ({ at: <local time>, why }) whose time came, or a place under workerCap that an item in todo could
@@ -601,7 +603,7 @@ function undone(S, hub, found) {
 // good turn followed }. Beside them, each a time: `turn` and `failed`, the hub's last turn that ended well and that did not; `gone`,
 // the first cycle that did not list its session; `refused`, the first wake that did not go out since one did; `stalled`, since when
 // it does not answer; `told`, when the developer was last told so; `pane`, the pane key of the agent last seen at the
-// coordinator's handle. `limit`: the usage limit that ended the turn `at`, { at, until: when it is lifted, if known, due: when the hub is woken }. And `free`: which items wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
+// coordinator's handle. `limit`: the usage limit that ended the turn `at`, { at, until: when it is lifted, if known, due: when the hub is woken, handle: the terminal it was in }. And `free`: which items wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
 const WAKES = path.join(HUB, "wakes.json");
 let wakes = {};
 try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
@@ -628,8 +630,10 @@ function holds(ps, handle) {
 
 // When a usage limit is lifted, from the words of the error, the one place that says so: "resets 9am (Asia/Seoul)", "resets Dec 28 at
 // 3am (Asia/Seoul)", "resets Jan 2, 2027 at 11am (Asia/Seoul)". from: when the turn ended. undefined for what cannot be read, and for a
-// time that is not ahead of the turn or is over a month away: a wrong one would leave the hub asleep.
+// time that is not ahead of the turn or is over a month away: a wrong one would leave the hub asleep. A turn that ended as the limit was
+// lifted names a time that has just passed.
 const RESETS = /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i, MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const ahead = (ms, from) => ms > from - 5 * 60000 && ms - from < 32 * 86400000;
 function resetAt(text, from) {
   const [, mon, day, year, hour, minute, half, zone] = RESETS.exec(text) || [], month = mon && MONTHS.indexOf(mon.toLowerCase());
   if (!hour || month === -1 || !Number.isFinite(from)) return;
@@ -643,20 +647,23 @@ function resetAt(text, from) {
     const real = w => { const guess = w - (wall(w) - w); return guess - (wall(guess) - w); }; // the second step is for a change of the clocks in between
     const now = new Date(wall(from)), y = Number(year) || now.getUTCFullYear(), h = Number(hour) % 12 + (half.toLowerCase() === "pm" ? 12 : 0);
     const on = k => real(mon ? Date.UTC(y + k, month, Number(day), h, Number(minute || 0)) : Date.UTC(y, now.getUTCMonth(), now.getUTCDate() + k, h, Number(minute || 0)));
-    return [on(0), ...(year ? [] : [on(1)])].find(ms => ms > from && ms - from < 32 * 86400000); // with no year or no day: the next one
+    return [on(0), ...(year ? [] : [on(1)])].find(ms => ahead(ms, from)); // with no year or no day: the next one
   } catch {} // a zone this Node does not know
 }
 const LIMIT = "limit ", LIFTED_MS = 60000, UNKNOWN_MS = [30 * 60000, 60 * 60000]; // how long after the limit is lifted the hub is woken; without a time, after the first stop and after each further one
 const CUT = { ko: "사용 한도로 멈춘 턴이 남아 있습니다", en: "A turn that a usage limit cut off" };
-// Orca names the kind of the error (mainAgent.failure). Its text decides only in a row without that.
-const isLimit = (failure, said) => failure ? failure.error === "rate_limit" : /^You(?:'|’)ve hit your (?:[\w-]+ )*limit\b/i.test(said);
+// Orca names the kind of the error (mainAgent.failure): Codex has one for its usage limit. Claude Code's rate_limit is any refusal with
+// a 429, also a short one of a busy server that says nothing of the account, so there the text has to name the limit or its reset.
+// In a row without a kind the text decides alone.
+const HIT = /\byou(?:'|’)ve hit your (?:[\w'’-]+ )*limit\b/i;
+const isLimit = ({ error }, said) => error === "usage_limit_exceeded" || (error ? error === "rate_limit" && (HIT.test(said) || RESETS.test(said)) : said.search(HIT) === 0);
 // Noted once for each turn: Orca can forget how a turn ended. What the wakes before it say of a hub that did not answer is over.
-function noteLimit(at, said) {
-  const last = wakes.limit, until = resetAt(said, at);
+function noteLimit(at, said, resets, handle) {
+  const last = wakes.limit, until = ahead(resets, at) ? resets : resetAt(said, at);
   if (last && last.at === at) return;
   for (const name of ["stalled", "refused", "told"]) delete wakes[name];
   for (const w of Object.values(wakes)) if (w && w.open) delete w.open;
-  keep("limit", { at, until, due: until ? until + LIFTED_MS : at + UNKNOWN_MS[last && !last.until && unanswered(last.at) ? 1 : 0] });
+  keep("limit", { at, until, due: until ? Math.max(until, at) + LIFTED_MS : at + UNKNOWN_MS[last && !last.until && unanswered(last.at) ? 1 : 0], handle });
 }
 
 // The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
@@ -673,18 +680,24 @@ function hubState(ps, handle, open, sure, read, lang) {
   if (at && at.paneKey) keep("pane", at.paneKey);
   if (!a && !sure) return [handle ? hubSession : null, []];
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
-  const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state } = a || {}, main = mainAgent || {};
+  const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state, prompt } = a || {}, main = mainAgent || {}, failure = main.failure || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
-  const turn = main.stateStartedAt || stateStartedAt, failed = main.outcome === "failure" || (programStatus || {}).state === "error" || (activity || {}).status === "failed", said = String(failed && (main.failure || {}).message || lastAssistantMessage || "").trim(); // how its last turn ended: Orca drops the first after a while
+  const turn = main.stateStartedAt || stateStartedAt, failed = main.outcome === "failure" || (programStatus || {}).state === "error" || (activity || {}).status === "failed", said = String(failed && failure.message || lastAssistantMessage || "").trim(); // how its last turn ended: Orca drops the first after a while
+  // A session that was opened again and has taken no turn is done too, with neither a prompt nor a message. That ends no limit.
+  const cutOff = !!wakes.limit && unanswered(wakes.limit.at), fresh = prompt === "" && !lastAssistantMessage;
   if (idle && failed) keep("failed", turn);
-  else if (idle && unanswered(turn) && turn !== wakes.failed) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
-  if (idle && failed && isLimit(main.failure, said)) noteLimit(turn, said);
+  else if (idle && unanswered(turn) && turn !== wakes.failed && !(cutOff && fresh)) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
+  if (idle && failed && isLimit(failure, said)) noteLimit(turn, said, failure.resetsAt, a.address);
   keep("gone", a ? undefined : wakes.gone || now);
-  // The turn a usage limit ended: the hub waits for the limit, and then that turn is the first thing it left undone. Its clock starts
-  // there, so nothing that lay there all the while makes a hub late or stalled at once.
-  const limit = idle && wakes.limit && wakes.limit.at === turn && unanswered(turn) ? wakes.limit : null;
-  if (limit && now < limit.due) return [{ state: "waiting", since: iso(turn), say: oneLine(said, 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
-  if (limit) open = [{ key: LIMIT + turn, at: turn, due: limit.due, from: limit.due, what: "your turn that a usage limit cut off,", say: CUT[lang] || CUT.ko }, ...open];
+  // The turn a usage limit ended: the hub waits for the limit, and then that turn is the first thing it left undone, until one ends well.
+  // Its clock starts there, so nothing that lay there all the while makes a hub late or stalled at once. The hub is woken sooner once
+  // something says that the limit may be over: a later turn ended on another error, or Orca opened the session again in another
+  // terminal, as it does under another account. A limit that still stands ends that turn too and is noted anew.
+  let limit = idle && wakes.limit && unanswered(wakes.limit.at) ? wakes.limit : null;
+  if (limit && turn > limit.at && turn + LIFTED_MS < limit.due && (turn === wakes.failed || fresh && a.address !== limit.handle)) keep("limit", limit = { ...limit, due: turn + LIFTED_MS });
+  const cut = limit && limit.at === turn;
+  if (limit && now < limit.due) return [{ state: "waiting", since: iso(limit.at), say: oneLine(said, 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
+  if (limit) open = [{ key: LIMIT + limit.at, at: limit.at, due: limit.due, from: limit.due, what: "your turn that a usage limit cut off,", say: CUT[lang] || CUT.ko }, ...open];
   // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, a free place, whose
   // items can wait for a merge, and the move of an update, which the session that holds the Run can only check, are over with the
   // first turn that ended well after a wake for them. Until such a turn the wake comes again, and a hub that does not answer is stalled.
@@ -700,7 +713,7 @@ function hubState(ps, handle, open, sure, read, lang) {
     const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.from, wakes.gone || updatedAt), STALLED_MS)
       : sent && unanswered(sent.open) && over(sent.open, WAKE_GAPS[0]) || unanswered(wakes.refused) && over(wakes.refused, REFUSED_MS));
     if (stalled && cause !== "gone" && !unanswered(wakes.stalled)) keep("stalled", now); // a session that is listed again starts anew
-    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : limit ? oldest.from : oldest.at), say: oldest.say + (failed && said && !limit ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
+    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : limit ? oldest.from : oldest.at), say: oldest.say + (failed && said && !cut ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
   return [a ? { state: works ? "working" : "waiting", since: iso(turn),
     say: (works ? flat(said, 200) : oneLine(said, 200)) || null, wakes: woken } : null, []];
