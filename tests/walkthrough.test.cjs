@@ -802,32 +802,50 @@ test("an empty file that was added or deleted is shown as that, and a note the p
     for (const lang of ["en", "ko"]) assert.equal(await noLines({ note }, { lang }), says[lang], `${note}, ${lang}`);
 });
 
-// git writes such a change as two patches with one path, the file removed and the link added: the diff file is walkcheck's own here.
-test("a file that became a link shows the lines of the link, after those of the file, and the sync takes a request on them", async t => {
+// A round whose files change from what `was` puts in the worktree to what `is` puts there, open on the page with walkcheck's own diff file.
+async function roundOf(t, was, is, files, lang = "en") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vera-walk-")), wt = path.join(root, "wt"), walks = path.join(root, "hub", "walkthroughs"), file = path.join(walks, "S9-w1.js");
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(wt); fs.mkdirSync(walks, { recursive: true });
   fs.writeFileSync(path.join(root, "hub", "state.js"), 'window.HUB_STATE = { lanes: [{ items: [{ id: "S9" }] }] };\n');
   git(wt, "init", "-q", "-b", "main");
-  fs.writeFileSync(path.join(wt, "empty"), ""); fs.writeFileSync(path.join(wt, "full"), "old\n");
-  git(wt, "add", "."); git(wt, "commit", "-qm", "base"); git(wt, "branch", "base");
-  for (const f of ["empty", "full"]) { fs.rmSync(path.join(wt, f)); fs.symlinkSync("target", path.join(wt, f)); }
-  git(wt, "add", "."); git(wt, "commit", "-qm", "links");
-  const data = { ...good(), head: git(wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files: [{ path: "empty", added: 1, removed: 0, role: "r" }, { path: "full", added: 1, removed: 1, role: "r" }] };
+  const put = all => { for (const [f, v] of Object.entries(all)) { const at = path.join(wt, f); fs.rmSync(at, { force: true }); if (v.target) fs.symlinkSync(v.target, at); else fs.writeFileSync(at, v); } git(wt, "add", "."); };
+  put(was); git(wt, "commit", "-qm", "base"); git(wt, "branch", "base");
+  put(is); git(wt, "commit", "-qm", "change");
+  const data = { ...good(), head: git(wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files };
   fs.writeFileSync(file, "window.HUB_WALK = " + JSON.stringify(data) + ";\n");
   const r = spawnSync(process.execPath, [path.join(HUB, "templates", "walkcheck.cjs"), file, wt, "base"], { env, encoding: "utf8" });
   assert.equal(r.stdout + r.stderr, "ok\n");
   const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(walks, "S9-w1.diff.js"), "utf8"), ctx);
-  const p = await open(data, { diff: ctx.window.HUB_DIFF, state: EN });
+  const p = await open(data, { diff: ctx.window.HUB_DIFF, state: { ...EN, lang } });
+  return { root, data, item: f => { p.click({ f }); return p.code().split(`data-file="${f}"`)[1].split('<li class="fi')[0]; } };
+}
+// git writes such a change as two patches with one path, the file removed and the link added.
+test("a file that became a link shows the lines of the link, after those of the file, and the sync takes a request on them", async t => {
+  const link = { target: "target" }, { root, data, item: itemOf } = await roundOf(t, { empty: "", full: "old\n" }, { empty: link, full: link }, [{ path: "empty", added: 1, removed: 0, role: "r" }, { path: "full", added: 1, removed: 1, role: "r" }]);
   const source = read("templates/sync.cjs").match(/\nfunction shownLine\(id, d, file, line\) \{\n[\s\S]*?\n\}\n/)[0];
   const shownLine = new Function("fs", "path", "HUB", "arr", source + "; return shownLine;")(fs, path, path.join(root, "hub"), x => Array.isArray(x) ? x : []);
   for (const [f, before] of [["empty", []], ["full", ["old"]]]) {
-    p.click({ f });
-    const item = p.code().split(`data-file="${f}"`)[1].split('<li class="fi')[0];
+    const item = itemOf(f);
     assert.doesNotMatch(item, /class="nodiff"/, f);
     const at = [...before, "target"].map(x => item.indexOf(x));
     assert.ok(at.every((x, k) => x > 0 && (!k || x > at[k - 1])), `${f}: ${item}`);
     assert.equal(shownLine("S9-w1", data, f, 1), "target", f);
+  }
+});
+
+test("a binary file that became a link, or a link that became one, is named beside the link's line, on its side of it", async t => {
+  const link = { target: "target" }, bin = Buffer.from([0, 1, 2]);
+  const was = { en: "The file before this change is not a text file, so its content cannot be shown.", ko: "바뀌기 전 파일은 글자가 아닌 파일이라 내용을 보여 줄 수 없습니다." };
+  const now = { en: "The file after this change is not a text file, so its content cannot be shown.", ko: "바뀐 뒤 파일은 글자가 아닌 파일이라 내용을 보여 줄 수 없습니다." };
+  const files = [{ path: "from", added: 0, removed: 0, role: "r" }, { path: "text", added: 1, removed: 1, role: "r" }, { path: "to", added: 0, removed: 0, role: "r" }];
+  for (const lang of ["en", "ko"]) {
+    const { item } = await roundOf(t, { from: bin, text: link, to: link }, { from: link, text: "new\n", to: bin }, files, lang);
+    for (const [f, parts] of [["from", [was[lang], "target"]], ["text", ["target", "new"]], ["to", ["target", now[lang]]]]) {
+      const html = item(f), at = parts.map(x => html.indexOf(x));
+      assert.ok(at[0] > 0 && at[1] > at[0], `${f}, ${lang}: ${html}`);
+      assert.equal(html.split('class="nodiff"').length - 1, f === "text" ? 0 : 1, `${f}, ${lang}`);
+    }
   }
 });
 

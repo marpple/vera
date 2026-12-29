@@ -426,6 +426,21 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     assert.deepStrictEqual(diffFiles(r.diff).map(f => [f.path, f.lines.filter(l => l.startsWith("@@"))]), [["app.js", ["@@ -1,2 +0,0 @@", "@@ -0,0 +1 @@"]], ["lib.js", ["@@ -0,0 +1 @@"]]]);
   });
 
+  test(`${channel}: walkcheck says on which side of a change to or from a link a binary file is`, t => {
+    const s = { ...setup(t), script }, at = f => path.join(s.wt, f), link = f => { fs.rmSync(at(f), { force: true }); fs.symlinkSync("lib.js", at(f)); }, put = (f, v) => { fs.rmSync(at(f), { force: true }); fs.writeFileSync(at(f), v); };
+    const commit = m => { git(s.wt, "add", "-A"); git(s.wt, "commit", "-qm", m); }, bin = Buffer.from([0, 1, 2]), end = "\\ No newline at end of file";
+    git(s.wt, "reset", "-q", "--hard", "origin/main");
+    put("from", bin); link("text"); link("to"); commit("base"); git(s.wt, "update-ref", "refs/remotes/origin/main", "HEAD");
+    link("from"); put("text", "new\n"); put("to", bin); commit("feature");
+    Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files: [{ path: "from", added: 0, removed: 0 }, { path: "text", added: 1, removed: 1 }, { path: "to", added: 0, removed: 0 }] });
+    const r = walkcheck(s, s.data);
+    assert.strictEqual(r.out, "ok\n");
+    assert.deepStrictEqual(diffFiles(r.diff), [
+      { path: "from", note: "wasBinary", lines: ["@@ -0,0 +1 @@", "+lib.js", end] },
+      { path: "text", lines: ["@@ -1 +0,0 @@", "-lib.js", end, "@@ -0,0 +1 @@", "+new"] },
+      { path: "to", note: "nowBinary", lines: ["@@ -1 +0,0 @@", "-lib.js", end] }]);
+  });
+
   test(`${channel}: walkcheck counts the lines of a file that became a link together with the link's`, t => {
     const s = { ...setup(t), script };
     git(s.wt, "reset", "-q", "--hard", "origin/main");
