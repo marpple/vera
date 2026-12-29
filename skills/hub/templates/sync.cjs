@@ -684,19 +684,19 @@ function hubState(ps, handle, open, sure, read, lang) {
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
   const turn = main.stateStartedAt || stateStartedAt, failed = main.outcome === "failure" || (programStatus || {}).state === "error" || (activity || {}).status === "failed", said = String(failed && failure.message || lastAssistantMessage || "").trim(); // how its last turn ended: Orca drops the first after a while
   // A session that was opened again and has taken no turn is done too, with neither a prompt nor a message. That ends no limit.
-  const cutOff = !!wakes.limit && unanswered(wakes.limit.at), fresh = prompt === "" && !lastAssistantMessage;
+  const cutOff = () => wakes.limit && unanswered(wakes.limit.at) ? wakes.limit : null, fresh = prompt === "" && !lastAssistantMessage && !main.outcome;
   if (idle && failed) keep("failed", turn);
-  else if (idle && unanswered(turn) && turn !== wakes.failed && !(cutOff && fresh)) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
+  else if (idle && unanswered(turn) && turn !== wakes.failed && !(fresh && cutOff())) keep("turn", turn); // noted, since a later turn can fail, and Orca can forget that one did
   if (idle && failed && isLimit(failure, said)) noteLimit(turn, said, failure.resetsAt, a.address);
   keep("gone", a ? undefined : wakes.gone || now);
   // The turn a usage limit ended: the hub waits for the limit, and then that turn is the first thing it left undone, until one ends well.
   // Its clock starts there, so nothing that lay there all the while makes a hub late or stalled at once. The hub is woken sooner once
   // something says that the limit may be over: a later turn ended on another error, or Orca opened the session again in another
   // terminal, as it does under another account. A limit that still stands ends that turn too and is noted anew.
-  let limit = idle && wakes.limit && unanswered(wakes.limit.at) ? wakes.limit : null;
-  if (limit && turn > limit.at && turn + LIFTED_MS < limit.due && (turn === wakes.failed || fresh && a.address !== limit.handle)) keep("limit", limit = { ...limit, due: turn + LIFTED_MS });
+  let limit = cutOff(); // read after what this cycle noted
+  if (idle && limit && turn > limit.at && turn + LIFTED_MS < limit.due && (turn === wakes.failed || fresh && a.address !== limit.handle)) keep("limit", limit = { ...limit, due: turn + LIFTED_MS });
   const cut = limit && limit.at === turn;
-  if (limit && now < limit.due) return [{ state: "waiting", since: iso(limit.at), say: oneLine(said, 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
+  if (idle && limit && now < limit.due) return [{ state: "waiting", since: iso(limit.at), say: oneLine(said, 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
   if (limit) open = [{ key: LIMIT + limit.at, at: limit.at, due: limit.due, from: limit.due, what: "your turn that a usage limit cut off,", say: CUT[lang] || CUT.ko }, ...open];
   // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, a free place, whose
   // items can wait for a merge, and the move of an update, which the session that holds the Run can only check, are over with the

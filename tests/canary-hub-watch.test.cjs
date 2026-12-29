@@ -448,7 +448,8 @@ test("a Codex hub waits for its usage limit too, until the time Orca gives as a 
   for (const m of [3, 13, 60]) assert.deepStrictEqual([await h.see(m), h.wakes().length], [waits(1, 60, said), 0], `at ${m} minutes`);
   assert.deepStrictEqual([await h.see(61), h.wakes().length], [cut(1, 61, 61), 1]);
   h.is(codex(62, at(62) / 1000));
-  assert.deepStrictEqual(await h.see(63), waits(62, null, said), "a number that cannot be the time is none");
+  assert.deepStrictEqual([await h.see(91, 59), h.wakes().length], [waits(62, null, said), 1], "a number that cannot be the time is none");
+  assert.deepStrictEqual([await h.see(92), h.wakes().length], [cut(1, 92, 92), 2]);
 });
 
 test("the turn a limit cut off stays overdue until one ends well, also when the next one ends on another error", { timeout: 180000 }, async t => {
@@ -461,6 +462,40 @@ test("the turn a limit cut off stays overdue until one ends well, also when the 
   assert.deepStrictEqual([await h.see(71), (await h.notices()).length], [says(2, 66, "stalled"), 1]);
   h.is(done(72, { paneKey: "tab:hub" }));
   assert.deepStrictEqual(await h.see(120), { state: "waiting", since: isoAt(72), say: "N1 is in review.", wakes: NO_WAKES });
+});
+
+test("a hub whose every turn after the limit runs and ends on an error is told of once, and so is one that closes or hangs", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1), HANDLED), works = (m, o) => agent("term_hub", { state: "working", stateStartedAt: at(m) }, { updatedAt: at(m), paneKey: "tab:hub", ...o });
+  await h.see(61);
+  for (const [m, next] of [[61, 66], [66, 76], [76, 96], [96, 136]]) {
+    h.is(works(m + 1));
+    assert.strictEqual((await h.see(m + 1)).state, "working");
+    h.is(agent("term_hub", { state: "done", stateStartedAt: at(m + 2) }, { ...FAILED, paneKey: "tab:hub" }));
+    await h.see(m + 3);
+    await h.see(next);
+  }
+  assert.deepStrictEqual([h.wakes().length, (await h.notices()).length], [5, 1]);
+  for (const [row, o] of [[agent("term_other", { state: "done", stateStartedAt: at(0) }), GONE], [works(62), SILENT]]) {
+    const one = await undone(t, limited(1), HANDLED);
+    await one.see(61);
+    one.is(row);
+    await one.see(62);
+    assert.deepStrictEqual(await one.see(66), { ...cut(1, 61, 61), ...o });
+    assert.deepStrictEqual([await one.see(76), (await one.notices()).length], [{ ...cut(1, 61, 61, "stalled"), ...o }, 1]);
+  }
+});
+
+test("a turn that Orca says ended well ends the wait, whatever its row leaves out, and so it does for a limit noted without its terminal", { timeout: 180000 }, async t => {
+  const h = await undone(t, limited(1), HANDLED), file = path.join(h.dir, "wakes.json");
+  await h.see(2);
+  await h.ended("SIGTERM");
+  const { limit: { handle, ...limit }, ...rest } = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.strictEqual(handle, "term_hub");
+  fs.writeFileSync(file, JSON.stringify({ ...rest, limit }));
+  h.start();
+  assert.deepStrictEqual(await h.see(3), waits(1, 60));
+  h.is(agent("term_hub", { state: "done", outcome: "success", stateStartedAt: at(4) }, { prompt: "", paneKey: "tab:hub" }));
+  assert.deepStrictEqual([await h.see(70), h.wakes().length], [{ state: "waiting", since: isoAt(4), say: null, wakes: NO_WAKES }, 0]);
 });
 
 test("another error before the limit is lifted says that the hub got past it, so it is woken a minute later", { timeout: 180000 }, async t => {
