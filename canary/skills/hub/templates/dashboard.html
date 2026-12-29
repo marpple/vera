@@ -3116,7 +3116,7 @@ function qaLoad(id) {
   if (t.turns || t.loading || !qaAt()) return;
   t.loading = true;
   qaPost({ do: "read", ref: id }, { signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : { turns: [] }).then(j => { if (!t.turns) { t.turns = (j.turns || []).map(x => ({ q: x.q, a: x.a || "", stopped: !!x.stopped, error: !!x.error })); t.n = t.turns.length; } })
-    .catch(() => { t.turns = t.turns || []; }).then(() => { t.loading = false; qaBox(id); qaCard(id); });
+    .catch(() => { t.turns = t.turns || []; }).then(() => { t.loading = false; qaBox(id); qaCard(id); qaAllSync(); });
 }
 // One answer as it is drawn. A last line that begins with the pencil is a sentence for the ticket's own field: they send it, so it is their word.
 function qaAnswer(x) {
@@ -3256,14 +3256,15 @@ function qaCard(id) {
     const pk = wrap.querySelector(".qa-peek"); if (pk && !pk._anim) pk.remove(); // a row that is crossing over is left to its slide
   } else { if (box && box.isConnected) box.remove(); qaPeek(wrap, id); }
 }
-// The one press over the list that unfolds every talk, or folds the open ones. There only while a ticket has a talk.
+// The one press over the list that unfolds every talk, or folds the open ones. There only while a ticket has a talk: a box
+// that is open with nothing asked in it yet is none, so it is not counted, brings no line over the list, and is not folded.
+const qaTalks = () => [...app.querySelectorAll("ol.todo > li[data-qa]")].map(l => l.dataset.qa).filter(id => (QA[id] || {}).n);
 function qaAllSync() {
-  const ids = [...app.querySelectorAll("ol.todo > li[data-qa]")].map(l => l.dataset.qa), nOpen = ids.filter(id => QA_OPEN.has(id)).length, nTalk = ids.filter(id => (QA[id] || {}).n).length;
-  const list = app.querySelector("ol.todo"), want = list && (nOpen || nTalk);
-  if (!want) { if (qaAll) qaAll.remove(); return; }
+  const ids = qaTalks(), nOpen = ids.filter(id => QA_OPEN.has(id)).length, list = app.querySelector("ol.todo");
+  if (!list || !ids.length) { if (qaAll) qaAll.remove(); return; }
   if (!qaAll) { qaAll = document.createElement("div"); qaAll.className = "qa-all"; qaAll.innerHTML = '<button type="button" class="qa-fold"></button>'; }
   if (qaAll.nextElementSibling !== list) list.before(qaAll);
-  const b = qaAll.firstChild, label = nOpen ? T.qaAllShut(nOpen) : T.qaAllOpen(nTalk);
+  const b = qaAll.firstChild, label = nOpen ? T.qaAllShut(nOpen) : T.qaAllOpen(ids.length);
   if (b.textContent !== label) { b.dataset.qaAll = nOpen ? "shut" : "open"; b.textContent = label; }
 }
 // After a redraw: every ticket that can have a talk gets its button, its line or its talk back. A talk whose decision left the list is forgotten.
@@ -3364,7 +3365,7 @@ document.addEventListener("click", e => {
   const on = sel => e.target && e.target.closest ? e.target.closest(sel) : null; let b;
   if ((b = on("summary.qa-q"))) { e.preventDefault(); const d = b.parentNode; qaFoldTurn(d, d.dataset.o !== "1"); return qaFoldLabel(d.closest(".qa")); } // folded here and not by the browser, so that the answer's height moves
   if ((b = on("[data-qa-fold]"))) { const box = b.closest(".qa"), ds = [...box.querySelectorAll("details.qa-t")], want = !ds.every(d => d.dataset.o === "1"); for (const d of ds) if ((d.dataset.o === "1") !== want) qaFoldTurn(d, want); return qaFoldLabel(box); }
-  if ((b = on("[data-qa-all]"))) { const want = b.dataset.qaAll === "open", ids = [...app.querySelectorAll("ol.todo > li[data-qa]")].map(l => l.dataset.qa).filter(id => want ? (QA[id] || {}).n && !QA_OPEN.has(id) : QA_OPEN.has(id)); for (const id of ids) qaToggle(id, want, true); return; }
+  if ((b = on("[data-qa-all]"))) { const want = b.dataset.qaAll === "open"; for (const id of qaTalks()) if (QA_OPEN.has(id) !== want) qaToggle(id, want, true); return; }
   if ((b = on("[data-qa-stop]"))) { qaPost({ do: "stop", ref: b.dataset.qaStop }).catch(() => {}); return; }
   if ((b = on("[data-qa-say]"))) { const f = b.closest("form[data-qa-form]"); if (f) qaAsk(f.dataset.qaForm, b.dataset.qaSay); return; }
   if ((b = on("[data-qa-put]"))) {
