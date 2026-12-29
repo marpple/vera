@@ -117,6 +117,21 @@ test("C5 the static <title> shown before the first render has no Korean", () => 
   assert.ok(!HANGUL.test(title), `static title: ${title}`);
 });
 
+// Korean writes a particle onto the word before it, a Latin word or a number included: "PR은", "state.js를", never "PR 은", "state.js 를".
+// After a placeholder, whose last sound would decide between two forms ("N1이", "A2가"), the label is worded so that none follows it.
+test("no Korean label sets a particle apart from the word before it, or onto a placeholder that decides its form", async () => {
+  const labels = current().split("\n").filter(l => HANGUL.test(l)).join("\n");
+  assert.ok(labels.length > 10000);
+  const particle = "의|가|이|은|는|을|를|에서|에게|에|로|으로|와|과|도|만|라고";
+  assert.deepStrictEqual(labels.match(new RegExp(`[A-Za-z0-9)>}] (?:${particle})(?=[ .,"\`<):!?]|$)`, "gm")) || [], []);
+  // "을" and "이" after a count of messages follow "건" or "이상", and "으로" a level's name, which all end in a consonant.
+  const after = (labels.match(/\$\{[^}]*\}(?:은|는|이|가|을|를|와|과|로|으로)(?=[ .,"`<):!?]|$)/gm) || []).sort();
+  assert.deepStrictEqual(after, ['${more ? " 이상" : ""}을', '${more ? " 이상" : ""}이', "${n}으로"].sort());
+  const { table } = await renderVariant(current(), VARIANTS.full, "ko");
+  // A syllable with a final consonant: (code - 0xAC00) % 28 is the final's number, and 0 is none.
+  for (const name of Object.values(table.ko.levelName)) assert.ok((name.charCodeAt(name.length - 1) - 0xAC00) % 28 > 0, name);
+});
+
 // The Korean render of every variant, frozen from the template at BASE_SHA ("as today"). To change it on purpose:
 //   KO_FIXTURE_FROM=<git ref> node --test tests/dashboard-lang.test.cjs   (renders that ref's template and rewrites the file)
 const FIXTURE = path.join(__dirname, "fixtures", "dashboard-ko.json");

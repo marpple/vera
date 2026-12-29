@@ -75,7 +75,7 @@ test("every to-do has one look, and the first is not lit", () => {
 test("a walkthrough to-do says approve under its id in Korean, and its line is short in both locales", async () => {
   const ko = await draw(CANARY, "ko"), en = await draw();
   assert.match(read(ko), /<b>N1<\/b><small>승인<\/small>/);
-  assert.ok(ko.includes('<div class="how">워크스루를 읽고 허브 대화에서 승인하거나 질문하세요. 승인하면 PR 이 열립니다.</div>'));
+  assert.ok(ko.includes('<div class="how">워크스루를 읽고 허브 대화에서 승인하거나 질문하세요. 승인하면 PR이 열립니다.</div>'));
   assert.ok(en.includes('<div class="how">Read the walkthrough, then approve or ask in the hub chat. The PR opens once you approve.</div>'));
   for (const lang of ["ko", "en"]) assert.strictEqual(await draw("skills/hub", lang), lang === "ko" ? ko : en, "Stable says the same");
 });

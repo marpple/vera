@@ -1184,7 +1184,7 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
     // N4 is on hold: their words stand where its button was.
     assert.match(app.innerHTML, /<div class="how">[^<]*until &lt;Friday&gt;[^<]*<\/div>/);
     // N5's PR is open already, so its approval opens none.
-    assert.match(app.innerHTML, lang === "en" ? /The PR is open already\./ : /PR 은 이미 열려 있습니다\./);
+    assert.match(app.innerHTML, lang === "en" ? /The PR is open already\./ : /PR은 이미 열려 있습니다\./);
     if (sent.length) return app.innerHTML.match(/<div class="sent" role="status">([^<]*)</)[1];
     return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>(?:<span>)?([^<]*)</g)].filter(m => !m[0].includes('class="opt unsure"')).map(m => m[1]); // the buttons that answer
   };

@@ -124,7 +124,7 @@ test("a hub that does not answer is the first to-do: for how long and why, what 
   const rows = html => ((signs(html).match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("</li>").slice(0, -1), Q1 = { id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] };
   const next = html => (signs(html).match(/<a class="next" href="#requests"><span>(.*?)<\/span><b[^>]*>(\d+)<\/b>/) || []).slice(1), inBar = html => (html.match(/<a class="todo" href="#requests">(.*?) ↘/) || [])[1];
   const ticket = (stub, kind, q, how, tail) => `<li class="tn-bad">${stub}<b>HUB</b><small>[lost: ${kind}]</small></${stub.slice(1).split(" ")[0]}><div class="request-body"><div class="q">${q}</div><div class="how">${how}${tail && `<span class="tail">${tail}</span>`}</div></div>`;
-  const button = (title, name) => `<button type="button" class="stub opens" data-hub title="${title}" aria-label="${name}">`, en = button("Shows the hub's worktree in Orca", "HUB, open session"), ko = button("Orca 에서 HUB 의 워크트리를 엽니다", "HUB, 세션 열기");
+  const button = (title, name) => `<button type="button" class="stub opens" data-hub title="${title}" aria-label="${name}">`, en = button("Shows the hub's worktree in Orca", "HUB, open session"), ko = button("Orca에서 HUB의 워크트리를 엽니다", "HUB, 세션 열기");
   const TYPE = 'Open its session and type "continue": it goes on from there.', GOON = 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.';
   const stalled = o => session("stalled", { since: ago(89), say: "N4: ci-green", wakes: { count: 2, at: ago(81) }, ...o }), bad = 'API Error: <img src=x onerror="1">', safe = "API Error: &lt;img src=x onerror=&quot;1&quot;&gt;";
   for (const [lang, o, q, how] of [
@@ -286,7 +286,7 @@ test("a live.js of an older sync draws no card and a list without a trunk, and a
 
 test("the HUB's stub asks the sync for the hub's own session, and is no button where no sync serves it", async () => {
   const stub = html => cardOf(html).match(/^<div class="tk hb s-\w+" role="group" aria-label="HUB">(<[^>]*>)<b>HUB<\/b><svg class="mk"/)[1];
-  for (const [lang, title, name] of [["en", "Shows the hub's worktree in Orca", "HUB, open session"], ["ko", "Orca 에서 HUB 의 워크트리를 엽니다", "HUB, 세션 열기"]])
+  for (const [lang, title, name] of [["en", "Shows the hub's worktree in Orca", "HUB, open session"], ["ko", "Orca에서 HUB의 워크트리를 엽니다", "HUB, 세션 열기"]])
     assert.equal(stub(await draw({ lang }, session("working"))), `<button type="button" class="tk-stub opens" data-hub title="${title}" aria-label="${name}">`);
   for (const [why, state, live] of [["no sync", {}, { focus: undefined }], ["a sync that stopped", {}, { at: ago(20) }], ["no worktree", { hubWorktree: "" }, {}], ["the Claude app", { runtime: "claude-app" }, {}]])
     assert.equal(stub(await draw(state, { ...session("waiting"), ...live })), '<div class="tk-stub">', why);
