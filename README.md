@@ -341,7 +341,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 |---|---|
 | A problem | An install behind the latest version or from another marketplace, a `state.js` that cannot be read |
 | Your call | A hub left open for a week, a hub whose items are all merged and that was never closed, a hub prepared and never started, a folder in a hub root that is no hub |
-| A note | A hub folder over 200 MB, copies the next resume refreshes |
+| A note | A hub folder over 200 MB (for a closed hub it then asks what to delete, as the close does), copies the next resume refreshes |
 
 A hub folder is the only copy of a hub's record (its specs, reviews, decisions and log), and it is in no repository, so the doctor deletes one only after you said yes to that folder. It never touches a hub whose live sync runs. To run the check alone, with no questions: `node <the skill's folder>/scripts/doctor.cjs <hub root>...`, which prints one line per finding and exits 1 when there is a problem.
 

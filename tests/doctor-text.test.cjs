@@ -39,7 +39,7 @@ test("every kind of line the script prints has a group in the reference", () => 
   for (const name of ["One right answer", "The developer's call", "Something is broken", "Nothing to do now"]) assert.ok(groups.includes(`| ${name} |`), name);
   for (const kind of ["An install behind the latest version", "a plugin from another marketplace", "this copy behind an install that is current", "An open hub that was left", "an open hub whose items are all merged",
     "a hub prepared and not started", "a closed hub whose sync runs or whose workers' worktrees are still there", "only `state.good.js` left", "a folder or a file that is no hub",
-    "cannot be read as data", "cannot be reached", "Copies of the templates", "an older layout", "a folder over the size limit", "what could not be looked up"]) assert.ok(groups.includes(kind), kind);
+    "cannot be read as data", "cannot be reached", "Copies of the templates", "an older layout", "a closed hub's folder over the size limit", "a folder over the size limit whose hub is not closed", "what could not be looked up"]) assert.ok(groups.includes(kind), kind);
   // The words the script uses for each state: a line the reference has no place for would be dropped in silence.
   const src = read("skills", "hub", "scripts", "doctor.cjs");
   for (const said of ["is out:", "comes from another marketplace", "is installed on this machine", "every one of its", "no sync runs", "whose worktree is gone", "its sync still runs", "still there",
@@ -55,6 +55,8 @@ test("nothing is deleted on the script's line alone", () => {
   assert.match(ask, /With `taken\.md`, or `spec\.md` alone, a session may still be at it: ask the developer whether that session is open before anything else/);
   assert.match(ask, /once the developer said that no session still runs this hub/);
   assert.match(ask, /its project then reads the stage as not started/);
+  assert.match(ask, /\| Closed, its folder over the size limit \| Delete what the developer names of what the line's command lists, by the rules of step 6 of \[cleanup\.md\]\(cleanup\.md\), "Closing the hub", and with `prune\.cjs --delete` alone\./);
+  assert.match(ask, /For a closed hub's large folder: what the line's command prints\./);
   assert.match(ask, /First find whose it is now: a later hub or the developer may have taken the folder/);
   assert.match(ask, /Deleting it is a choice only after you named each item that is not merged, and each patch or bundle under `handoff\/`/);
   for (const rule of [
