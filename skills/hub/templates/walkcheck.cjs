@@ -281,16 +281,15 @@ const MAX_LINES = 800;
 // Only a header follows a line feed with "diff --git ": git starts each line of a file with a sign, and \r or U+2028 ends no line of git's.
 const chunks = gitWith(DIFF_CONF, ...DIFF, ...PATCH, `${base}...HEAD`).split(/(?<=\n)(?=diff --git )/).filter(Boolean).map(chunk => chunk.replace(/\n$/, "").split("\n"));
 // A header quotes an odd path, so the path comes from the counts, which name the same files in the same order. A file that
-// became a link has two patches under one header, and one row there.
-const headers = [...new Set(chunks.map(ls => ls[0]))], paths = [...diff.keys()];
+// became a link has two patches under one header, and one row there. It gets one entry with the lines of both, in git's order: the page
+// and the sync (shownLine) look a file up by its path and read one entry.
+const patches = Map.groupBy(chunks, ls => ls[0]), headers = [...patches.keys()], paths = [...diff.keys()];
 if (headers.length !== paths.length) cannot(`git names ${headers.length} files in the patch and ${paths.length} in the counts of ${base}...HEAD`);
-const pathOf = new Map(headers.map((h, i) => [h, paths[i]]));
-const diffFiles = chunks.map(ls => {
-  const path = pathOf.get(ls[0]);
-  const at = ls.findIndex(l => l.startsWith("@@"));
-  const has = head => ls.some(l => l.startsWith(head)); // without a hunk every line is of the header
-  if (at < 0) return { path, note: has("Binary files") ? "binary" : has("new file mode") ? "added" : has("deleted file mode") ? "deleted" : "mode" };
-  const lines = ls.slice(at);
+const diffFiles = [...patches.values()].map((own, i) => {
+  const path = paths[i];
+  const lines = own.flatMap(ls => { const at = ls.findIndex(l => l.startsWith("@@")); return at < 0 ? [] : ls.slice(at); });
+  const has = head => own.flat().some(l => l.startsWith(head)); // without a hunk every line is of the header
+  if (!lines.length) return { path, note: has("Binary files") ? "binary" : has("new file mode") ? "added" : has("deleted file mode") ? "deleted" : "mode" };
   return lines.length > MAX_LINES ? { path, omitted: lines.length } : { path, lines };
 });
 const out = file.replace(/\.js$/, "") + ".diff.js";

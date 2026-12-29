@@ -793,6 +793,35 @@ test("an empty file that was added or deleted is shown as that, and a note the p
     for (const lang of ["en", "ko"]) assert.equal(await noLines({ note }, { lang }), says[lang], `${note}, ${lang}`);
 });
 
+// git writes such a change as two patches with one path, the file removed and the link added: the diff file is walkcheck's own here.
+test("a file that became a link shows the lines of the link, after those of the file, and the sync takes a request on them", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vera-walk-")), wt = path.join(root, "wt"), walks = path.join(root, "hub", "walkthroughs"), file = path.join(walks, "S9-w1.js");
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(wt); fs.mkdirSync(walks, { recursive: true });
+  fs.writeFileSync(path.join(root, "hub", "state.js"), 'window.HUB_STATE = { lanes: [{ items: [{ id: "S9" }] }] };\n');
+  git(wt, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(wt, "empty"), ""); fs.writeFileSync(path.join(wt, "full"), "old\n");
+  git(wt, "add", "."); git(wt, "commit", "-qm", "base"); git(wt, "branch", "base");
+  for (const f of ["empty", "full"]) { fs.rmSync(path.join(wt, f)); fs.symlinkSync("target", path.join(wt, f)); }
+  git(wt, "add", "."); git(wt, "commit", "-qm", "links");
+  const data = { ...good(), head: git(wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files: [{ path: "empty", added: 1, removed: 0, role: "r" }, { path: "full", added: 1, removed: 1, role: "r" }] };
+  fs.writeFileSync(file, "window.HUB_WALK = " + JSON.stringify(data) + ";\n");
+  const r = spawnSync(process.execPath, [path.join(HUB, "templates", "walkcheck.cjs"), file, wt, "base"], { env, encoding: "utf8" });
+  assert.equal(r.stdout + r.stderr, "ok\n");
+  const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(walks, "S9-w1.diff.js"), "utf8"), ctx);
+  const p = await open(data, { diff: ctx.window.HUB_DIFF, state: EN });
+  const source = read("templates/sync.cjs").match(/\nfunction shownLine\(id, d, file, line\) \{\n[\s\S]*?\n\}\n/)[0];
+  const shownLine = new Function("fs", "path", "HUB", "arr", source + "; return shownLine;")(fs, path, path.join(root, "hub"), x => Array.isArray(x) ? x : []);
+  for (const [f, before] of [["empty", []], ["full", ["old"]]]) {
+    p.click({ f });
+    const item = p.code().split(`data-file="${f}"`)[1].split('<li class="fi')[0];
+    assert.doesNotMatch(item, /class="nodiff"/, f);
+    const at = [...before, "target"].map(x => item.indexOf(x));
+    assert.ok(at.every((x, k) => x > 0 && (!k || x > at[k - 1])), `${f}: ${item}`);
+    assert.equal(shownLine("S9-w1", data, f, 1), "target", f);
+  }
+});
+
 test("the note of a file left out, or of a round without a diff, names the PR page only when there is a PR", async () => {
   const at = { en: " See it on the PR page.", ko: " PR 화면에서 보세요." };
   for (const [entry, old, says] of [[{ omitted: 900 }, false, { en: "The diff has 900 lines, so it is left out here.", ko: "변경이 900줄이라 여기서는 생략합니다." }],
