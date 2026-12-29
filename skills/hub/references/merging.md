@@ -118,6 +118,7 @@ For a stack `<baseBranch> ← A ← B ← C`, plus `A ← D` where D's worker ha
    - Grandchild (C), after B's force-push lands: `git rebase --onto origin/<B-branch> <old-B> <C-branch>`, `git push --force-with-lease`. Its PR base stays `<B-branch>`.
    - Direct child without a PR yet (D): the same rebase as B, re-verify, and no push (protocol rule 9); say that its PR's base is now `<baseBranch>`, and that it opens the PR only after its walkthrough is approved (protocol rule 6).
    - Each direct child, with or without a PR: set its `base` to `<baseBranch>` in `state.js` together with the message that sends its rebase. Not earlier: until then it sits on A's old commits. Not later: the dashboard and the merge preflight take only a `ready` item whose `base` is `<baseBranch>`.
+   - A child that waits for a new worker, as the preflight's note says: nobody is on its old branch, so there is no head to record and no command to send. Its `base` changes when the new worker starts ([worker-model.md](worker-model.md), "A replacement worker").
    - Once a rebase has gone out, what the child sent before running it (a report, a "ready for review" ask) is about its old commits: check it, and answer the ask, once the child's head holds the merge (`git -C <worktree path> merge-base --is-ancestor <A's mergeSha> HEAD` exits 0).
    - Any child with a reason to wait: hold its command ("A held rebase" below).
 4. Clean up A once its children have their instructions ([cleanup.md](cleanup.md); its step 5 deletes A's remote branch once no open PR is based on it).

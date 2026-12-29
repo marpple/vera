@@ -359,6 +359,39 @@ test("an item or an open PR built on its branch, directly or not, is named in a 
   okWith(h.merge("--method", "squash", ...stack.flatMap(child)), ...stack.map(kept), `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S}`);
 });
 
+// worker-model.md, "A replacement worker": such an item is `todo`, its rows are all `done`, and `branch` still names the old worker's.
+test("an item that waits for a new worker holds no merge back, and what is built on its old branch still does", t => {
+  const h = setup(t), S = h.S(), old = { id: "N2", status: "todo", base: "feature", branch: "feature-2" }, done = { item: "N2", tone: "done" };
+  const line = `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S}`;
+  const waits = "note: N2 on feature-2 is built on feature: it waits for a new worker, so nobody rebases that branch and its head is not needed";
+  const ask = (who, branch, on) => `note: ${who} on ${branch} is built on ${on}: record its head and pass it with --child ${branch}=<head> (merging.md, "Merging the bottom of a stack")`;
+  const merge = (...flags) => h.merge("--method", "squash", ...flags), child = (branch, n) => ["--child", `${branch}=${String(n).repeat(40)}`];
+  h.state({}, { workers: [done, { ...done }, { item: "N9", tone: "active" }] }, [old]);
+  okWith(merge(), waits, line);
+
+  // a live item and an open PR on the old branch are still found, and each still needs its head
+  h.state({}, { workers: [done, { item: "N3", tone: "active" }] }, [old, { id: "N3", status: "active", base: "feature-2", branch: "feature-3" }]);
+  h.list([{ number: 44, headRefName: "feature-4" }], "feature-2");
+  okWith(merge(), waits, ask("N3", "feature-3", "feature-2"), ask("#44", "feature-4", "feature-2"));
+  const kept = (who, branch, n) => `note: ${who} on ${branch} is built on feature-2: its head is recorded as ${String(n).repeat(40)}`;
+  okWith(merge(...child("feature-3", 3), ...child("feature-4", 4)), waits, kept("N3", "feature-3", 3), kept("#44", "feature-4", 4), line);
+  h.list([], "feature-2");
+
+  // not waiting: a live row, a row with no tone, no row at all, another status, or the old pull request still open
+  for (const [workers, item] of [[[done, { item: "N2", tone: "active" }]], [[done, { item: "N2" }]], [[]], [undefined], [[done], { status: "active" }], [[done], { status: "pr" }]]) {
+    h.state({}, { workers }, [{ ...old, ...item }]);
+    okWith(merge(), ask("N2", "feature-2", "feature"));
+  }
+  h.state({}, { workers: [done] }, [old]);
+  h.list([{ number: 42, headRefName: "feature-2" }], "feature");
+  okWith(merge(), ask("N2", "feature-2", "feature"));
+  h.list([], "feature");
+
+  // an item that never had a worker has no branch: nothing is built there
+  h.state({}, { workers: [] }, [{ id: "N5", status: "todo", base: "feature" }]);
+  okWith(merge(), line);
+});
+
 test("the merge line uses the method asked for, refuses one the repo does not allow, and has --admin only when the hub passed it", t => {
   const h = setup(t), line = m => `merge: gh pr merge 41 --repo acme/app --${m} --match-head-commit ${h.S()}`;
   okWith(h.merge("--method", "merge"), line("merge"));
