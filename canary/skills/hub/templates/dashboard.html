@@ -1763,15 +1763,60 @@ function selected() {
 const selecting = () => { selSince = selected() ? selSince ?? performance.now() : null; return selSince !== null && performance.now() - selSince < 120000; };
 // Before a redraw: the selected text, and where it stands in the page's text.
 function selectHold() {
-  const r = selected(); if (!r) return null;
+  const r = selected(); if (!r) return { text: "" };
   const to = document.createRange(); to.selectNodeContents(app); to.setEnd(r.startContainer, r.startOffset);
-  return { text: r.toString(), at: to.toString().length, all: app.textContent };
+  const text = r.toString(), at = to.toString().length;
+  return { text, at, all: app.textContent, item: itemHold(text, at) };
+}
+// The row of a worker or the card of an item that a text node stands in, and its name: the section and the id it shows.
+const itemRow = n => n.parentElement?.closest(".wn-row, .node") || null;
+const itemName = row => { const id = row && row.querySelector(".wn-id, .id b"), sec = row && row.closest("section"); return id ? JSON.stringify([sec && (sec.id || sec.getAttribute("aria-label")), id.textContent]) : ""; };
+const textNodes = () => { const w = document.createTreeWalker(app, 4), nodes = []; for (let n; (n = w.nextNode());) nodes.push(n); return nodes; }; // 4: text nodes
+// The ages and the numbers in a text node as [where, how long]: what goes on while the rest of its row stays. The digits of an id, a commit,
+// a version, a date or a clock time are none. steady(): the text with one sign in place of each.
+const valuesIn = n => n.parentElement.closest(".wn-id, .id, a[href]") ? [] : [...n.data.matchAll(new RegExp(`(?<![\\w#.:-])(?:${T.hAgo("\\d+", "\\d+")}|${T.minAgo("\\d+")}|${T.justNow}|\\d+)(?!\\w|[.:-]\\d)`, "g"))].map(m => [m.index, m[0].length]);
+const steady = n => valuesIn(n).reduceRight((text, [k, len]) => text.slice(0, k) + "\0" + text.slice(k + len), n.data);
+// The text nodes that say these texts one after the other in the row with this name, or null: the page has no such row or place, or more than one.
+function itemRun(name, texts) {
+  const nodes = textNodes().filter(n => itemName(itemRow(n)) === name), at = nodes.map((_, k) => k).filter(k => texts.every((t, x) => nodes[k + x] && steady(nodes[k + x]) === t));
+  return at.length === 1 && new Set(nodes.map(itemRow)).size === 1 ? nodes.slice(at[0], at[0] + texts.length) : null;
+}
+// For a selection that stands in one such row, what selectBack() needs of it; null for any other. It is read before the redraw, which can
+// put an element of the old page into the new one.
+function itemHold(text, at) {
+  if (!text.trim()) return null;
+  const from = at, to = at + text.trimEnd().length, picked = [];
+  let p = 0;
+  for (const n of textNodes()) { if (p < to && p + n.data.length > from) picked.push([n, Math.max(0, from - p), Math.min(n.data.length, to - p)]); p += n.data.length; }
+  const row = itemRow(picked[0][0]), name = itemName(row);
+  if (!name || picked.some(([n]) => itemRow(n) !== row)) return null;
+  // The words of an age without its digits, such as "min ago", are text as any other.
+  const value = picked.some(([n, a, z]) => valuesIn(n).some(([k, len]) => (a <= k && k + len <= z) || /\d/.test(n.data.slice(Math.max(a, k), Math.min(z, k + len)))));
+  const texts = picked.map(([n]) => steady(n)), end = (n, at) => ({ data: n.data, values: valuesIn(n), at });
+  return { name, value, texts, once: !!itemRun(name, texts), start: end(picked[0][0], picked[0][1]), end: end(picked.at(-1)[0], picked.at(-1)[2]) };
+}
+// Where an end of the selection is in the text node with the new values, or -1: it stood inside a value that went on.
+function endIn(n, { data, values, at }) {
+  if (n.data === data) return at;
+  if (values.some(([k, len]) => at > k && at < k + len)) return -1;
+  return valuesIn(n).reduce((sum, [, len], x) => values[x][0] < at ? sum + len - values[x][1] : sum, at);
+}
+// The range of a selection with a value in it after the redraw, or null. The rows of other items show such values too, so only the same
+// item's row is looked at, and there only the one place that says the same apart from its values.
+function itemBack({ name, texts, once, start, end }) {
+  const run = once && itemRun(name, texts), a = run ? endIn(run[0], start) : -1, z = run ? endIn(run.at(-1), end) : -1;
+  if (a < 0 || z < 0) return null;
+  const r = document.createRange(); r.setStart(run[0], a); r.setEnd(run.at(-1), z); return r;
 }
 // After it: of the places with the same text, the one with the most of the same text around it, then the nearest. A short text such as an
 // id stands in many places, so one that matches in fewer than 24 characters, those around it included, is taken for another one.
 function selectBack(was) {
-  if (!was || !was.text) return;
-  const { text, at, all } = was, now = app.textContent, end = at + text.length;
+  // No character was selected, as from the end of the last row into the space below it: the redraw can stretch that to the whole page.
+  if (!was.text) { if (selected()?.toString()) getSelection().removeAllRanges(); return; }
+  const { text, at, all, item } = was;
+  const back = item?.value ? itemBack(item) : null;
+  if (back) { getSelection().removeAllRanges(); getSelection().addRange(back); return; }
+  const now = app.textContent, end = at + text.length;
   let best = -1, most = 0;
   for (let k = now.indexOf(text); k >= 0; k = now.indexOf(text, k + 1)) {
     let a = 0, z = 0;
@@ -1787,7 +1832,9 @@ function selectBack(was) {
     if (best >= p && best < p + n.data.length) r.setStart(n, best - p);
     if (last <= p + n.data.length) r.setEnd(n, last - p);
   }
-  s.removeAllRanges(); s.addRange(r);
+  s.removeAllRanges();
+  // What was selected in an item's row is not selected anywhere outside that row, also not in the same item's row in another section.
+  if (!item || itemName(itemRow(r.startContainer)) === item.name) s.addRange(r);
 }
 async function tick() {
   const s = await load("state.js", "HUB_STATE");

@@ -959,12 +959,29 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
 
 // Text the developer had selected was gone within half a minute: each redraw replaces the elements it stands in. A page whose text nodes
 // are the words between the tags, with the parts of a document a selection needs; `at` moves the page's clock.
+// The texts of a page, each with the elements it stands in, as far as the page's selectors need them: tags, classes, the start of an
+// attribute, and steps down.
+function textsOf(html) {
+  const one = (e, q) => q.match(/\[[^\]]*\]|[.#]?[\w-]+/g).every(x => x[0] === "." ? e.cls.includes(x.slice(1)) : x[0] === "#" ? e.id === x.slice(1) : x[0] === "[" ? (([, name, start = ""]) => (e.getAttribute(name) ?? "\0").startsWith(start))(x.match(/^\[([\w-]+)(?:\^="(.*)")?\]$/)) : e.tag === x);
+  const fits = (e, steps) => { const q = steps.at(-1), rest = steps.slice(0, -1); if (!one(e, q)) return false; if (!rest.length) return true;
+    if (rest.at(-1) === ">") return !!e.up && fits(e.up, rest.slice(0, -1)); for (let u = e.up; u; u = u.up) if (fits(u, rest)) return true; return false; };
+  const out = [], element = (tag, attrs, up) => ({ tag, id: (attrs.match(/ id="([^"]*)"/) || [])[1] || "", cls: ((attrs.match(/ class="([^"]*)"/) || [])[1] || "").split(" "), up, texts: [], all: [],
+    getAttribute: name => (attrs.match(new RegExp(` ${name}="([^"]*)"`)) || [])[1] ?? null, get textContent() { return this.texts.join(""); }, matches(q) { return q.split(", ").some(x => fits(this, x.split(" "))); },
+    closest(q) { for (let e = this; e; e = e.up) if (e.matches(q)) return e; return null; }, querySelector(q) { return this.all.find(e => e.matches(q)) || null; } });
+  let at = null;
+  for (const [, close, tag, attrs, data] of html.matchAll(/<(\/?)([a-z][\w-]*)((?:"[^"]*"|[^">])*)>|([^<]+)/gi)) {
+    if (data) { out.push({ data, parentElement: at }); for (let e = at; e; e = e.up) e.texts.push(data); }
+    else if (close) { let e = at; while (e && e.tag !== tag) e = e.up; if (e) at = e.up; }
+    else { const e = element(tag, attrs, at); for (let x = at; x; x = x.up) x.all.push(e); if (!attrs.endsWith("/") && !/^(input|br|img|hr)$/.test(tag)) at = e; }
+  }
+  return out;
+}
 async function selectable(html, state, live) {
   // after: an element behind #app, as the page's scroll bars are. A redraw takes the end of a selection that stands in #app, and leaves the other one.
   const after = {}, all = () => app.textContent.length, before = (n, o) => n === after ? all() : n === app ? (o ? all() : 0) : app.nodes.slice(0, app.nodes.indexOf(n)).reduce((sum, x) => sum + x.data.length, 0) + o;
   const app = { nodes: [], draws: 0, html: "", get innerHTML() { return this.html; }, querySelector: () => null, querySelectorAll: () => [], contains: n => n === app || app.nodes.includes(n),
     get childNodes() { return this.nodes; }, get textContent() { return this.nodes.map(n => n.data).join(""); },
-    set innerHTML(v) { this.html = v; this.draws++; if (sel.range && app.contains(sel.range.startContainer)) { sel.range.setStart(app, 0); if (app.contains(sel.range.endContainer)) sel.range = null; } this.nodes = v.split(/<[^>]*>/).filter(Boolean).map(data => ({ data })); } };
+    set innerHTML(v) { this.html = v; this.draws++; if (sel.range && app.contains(sel.range.startContainer)) { sel.range.setStart(app, 0); if (app.contains(sel.range.endContainer)) sel.range = null; } this.nodes = textsOf(v); } };
   const newRange = () => ({ setStart(n, o) { this.startContainer = n; this.startOffset = o; }, setEnd(n, o) { this.endContainer = n; this.endOffset = o; }, selectNodeContents(n) { this.setStart(n, 0); this.setEnd(n, 1); },
     get commonAncestorContainer() { return this.startContainer === this.endContainer ? this.startContainer : this.endContainer === after ? {} : app; }, get collapsed() { return !this.toString(); },
     cloneRange() { const r = newRange(); r.setStart(this.startContainer, this.startOffset); r.setEnd(this.endContainer, this.endOffset); return r; }, toString() { return app.textContent.slice(before(this.startContainer, this.startOffset), before(this.endContainer, this.endOffset)); } });
@@ -1067,6 +1084,96 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       await p.read(sec);
       assert.ok(p.app.innerHTML.includes(fact));
       assert.strictEqual(p.sel.toString(), p.app.textContent, fact);
+    }
+  });
+
+  // In a worker's row and on an item's card the page can tell whose value it is: there a selected age or number goes on with its new value, or is
+  // dropped. Each case runs at every place that shows the words; `now` is what is selected after the redraw.
+  const says = (id, m, say = "Reading the rules of the repo") => ({ [id]: { state: "working", say, at: ago(m) } }), wk = id => ({ lane: "base", item: id, worktree: `wt-${id}`, path: `/w/${id}`, state: "coding", tone: "active" });
+  const run = (status, ...ids) => ({ ...EN, ask: "", needs: [], decisions: [], lanes: [{ name: "base", countsAsPr: true, items: [item("A2", status, { phases: status === "merged" ? 8 : 2 }), item("A9", "active")] }], workers: ids.map(wk) });
+  const both = run("active", "A2", "A9"), cardOf = n => n.parentElement?.closest(".wn-row, .node"), idOf = n => cardOf(n)?.querySelector(".wn-id, .id b").textContent;
+  for (const [name, words, s0, w0, s1, w1, now] of [
+    ["an age goes on, also when another worker's row shows the old one by then", "4 min ago", both, { ...says("A2", 4), ...says("A9", 2) }, both, { ...says("A2", 4), ...says("A9", 2) }, "6 min ago"],
+    ["a number in a longer text goes on", "3 of 8 files", both, { ...says("A2", 4, "Read 3 of 8 files"), ...says("A9", 2) }, both, { ...says("A2", 4, "Read 12 of 80 files"), ...says("A9", 2) }, "12 of 80 files"],
+    ["the worker left", "4 min ago", both, { ...says("A2", 4), ...says("A9", 10) }, run("active", "A9"), says("A9", 10), ""],
+    ["the item merged", "4 min ago", both, { ...says("A2", 4), ...says("A9", 10) }, run("merged", "A9"), says("A9", 10), ""],
+    ["a part of an age", "4 min", both, { ...says("A2", 4), ...says("A9", 2) }, both, { ...says("A2", 4), ...says("A9", 2) }, ""],
+    ["the hub adds a sentence", "Moved 3 of the 7 fields.", both, { ...says("A2", 4, "Moved 3 of the 7 fields."), ...says("A9", 2) }, both, { ...says("A2", 4, "Moved 3 of the 7 fields. Now the tests."), ...says("A9", 2) }, "Moved 3 of the 7 fields."],
+    ["a second card with the same id appears", "waits for step 3 since round 2", both, { ...says("A2", 4, "waits for step 3 since round 2"), ...says("A9", 2) }, { ...both, lanes: [{ ...both.lanes[0], items: [...both.lanes[0].items, item("A2", "active")] }] }, { ...says("A2", 4, "waits for step 3 since round 2"), ...says("A9", 2) }, "waits for step 3 since round 2"],
+    ["the same words in another item's row", "Reading the rules of the repo", both, { ...says("A2", 4), ...says("A9", 10) }, run("merged", "A9"), says("A9", 10), ""],
+    ["a word beside a number", "unit", both, { ...says("A2", 4, "Running the 12 unit tests"), ...says("A9", 10, "Running the 7 tests of a unit") }, run("merged", "A9"), says("A9", 10, "Running the 7 unit tests"), ""]])
+    test(`${channel}: a selection in an item's row stays in it or is dropped: ${name}`, async () => {
+      const start = () => selectable(html(), s0, { at: ago(0), workers: w0 }), shows = p => p.app.nodes.filter(n => n.data.includes(words) && cardOf(n) && idOf(n) === "A2");
+      const places = shows(await start()).length;
+      assert.ok(places >= 2, "in the row and on the card");
+      for (let k = 0; k < places; k++) {
+        const p = await start(), n = shows(p)[k], o = n.data.indexOf(words), row = cardOf(n).cls[0];
+        p.select(words); p.sel.range.setStart(n, o); p.sel.range.setEnd(n, o + words.length);
+        await p.read(5);
+        p.state = s1; p.live = { at: ago(-130 / 60), workers: w1 };
+        await p.read(130);
+        assert.strictEqual(p.app.draws, 2);
+        assert.strictEqual(p.sel.toString(), now, `place ${k}`);
+        if (now) assert.deepStrictEqual([idOf(p.sel.range.startContainer), cardOf(p.sel.range.startContainer).cls[0]], ["A2", row]);
+      }
+    });
+
+  test(`${channel}: a selected age is dropped when two rows show the same id, or when it reaches over two rows`, async () => {
+    const live = sec => ({ at: ago(-sec / 60), workers: { ...says("A2", 4), ...says("A9", 2) } }), ages = p => p.app.nodes.filter(n => cardOf(n)?.cls[0] === "node" && / min ago$/.test(n.data));
+    for (const [items, to] of [[[item("A2", "active"), item("A2", "active"), item("A9", "active")], 0], [[item("A2", "active"), item("A9", "active")], 1]]) {
+      const state = { ...both, lanes: [{ name: "base", countsAsPr: true, items }] }, p = await selectable(html(), state, live(0)), [from, end] = [ages(p)[0], ages(p)[to]];
+      p.select(from.data); p.sel.range.setStart(from, 0); p.sel.range.setEnd(end, end.data.length);
+      await p.read(5);
+      p.live = live(130);
+      await p.read(130);
+      assert.strictEqual(p.app.draws, 2);
+      assert.strictEqual(p.sel.toString(), "");
+    }
+  });
+
+  // Everywhere else the page's own text decides, as for any words: a value that went on is dropped, and one that stayed is kept.
+  test(`${channel}: outside the items' rows a selected number is kept while its text stays, and never goes to another number`, async () => {
+    const plan = (status, a, b) => [{ name: "base", countsAsPr: true, items: [{ ...item(a, status), title: "Part 1 of the parser" }, { ...item(b, status === "merged" ? "active" : "todo", { after: [a] }), title: "Part 2 of the parser" }] }];
+    const hub = say => ({ at: ago(0), workers: {}, hubSession: { state: "working", since: ago(1), say } }), ask = { id: "D1", status: "open", text: "Should the hub keep the logs for 30 days, as the plan says?", options: ["yes", "no"], items: ["A2"] };
+    const inHub = n => n.parentElement?.closest(".hb");
+    for (const [words, where, s0, l0, s1, l1, now] of [
+      ["Part 1 of the parser", inHub, { ...both, lanes: plan("active", "A1", "A2"), workers: [wk("A1")] }, hub(""), { ...both, lanes: plan("merged", "A1", "A2"), workers: [wk("A2")] }, hub(""), ""],
+      ["Round 2 of the review", inHub, both, hub("Round 2 of the review"), both, hub("Round 3 of the review"), ""],
+      ["keep the logs for 30 days, as the plan says", n => n.parentElement.closest("ol.todo"), { ...both, decisions: [ask] }, hub(""), { ...both, decisions: [ask] }, hub(""), "keep the logs for 30 days, as the plan says"]]) {
+      const p = await selectable(html(), s0, l0), n = p.app.nodes.find(x => x.data.includes(words) && where(x));
+      assert.ok(n, words);
+      const o = n.data.indexOf(words); p.select(words); p.sel.range.setStart(n, o); p.sel.range.setEnd(n, o + words.length);
+      await p.read(5);
+      p.state = s1; p.live = { ...l1, at: ago(-130 / 60) };
+      await p.read(130);
+      assert.strictEqual(p.app.draws, 2);
+      assert.strictEqual(p.sel.toString(), now, words);
+    }
+  });
+
+  test(`${channel}: a selected space beside a number does not grow to the number`, async () => {
+    const p = await selectable(html(), both, { at: ago(0), workers: says("A2", 4) }), n = p.app.nodes.find(x => x.data === "4 min ago");
+    p.select("4 min ago"); p.sel.range.setStart(n, 1); p.sel.range.setEnd(n, 2);
+    assert.strictEqual(p.sel.toString(), " ");
+    await p.read(5);
+    p.live = { at: ago(-130 / 60), workers: says("A2", 4) };
+    await p.read(130);
+    assert.strictEqual(p.app.draws, 2);
+    assert.strictEqual(p.sel.toString().trim(), "");
+  });
+
+  // A drag from the end of the last row into the space below it: Chrome ends that selection behind #app too.
+  test(`${channel}: a selection without a character at the end of the page does not grow to the whole page`, async () => {
+    for (const inside of [n => [n, n.data.length], (_, app) => [app, app.childNodes.length]]) {
+      const p = await open(), last = p.app.nodes.at(-1);
+      p.select(last.data);
+      p.sel.range.setStart(...inside(last, p.app)); p.sel.range.setEnd(p.after, 0);
+      assert.strictEqual(p.sel.toString(), "");
+      await p.read(5);
+      p.state = { ...EN, summary: ["News.", ...EN.summary] };
+      await p.read(130);
+      assert.ok(p.app.innerHTML.includes("News."));
+      assert.strictEqual(p.sel.toString(), "");
     }
   });
 
