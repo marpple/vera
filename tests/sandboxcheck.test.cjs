@@ -1039,6 +1039,80 @@ test("any other change to the profile, and a new experiment that changes more th
   }
 });
 
+// A promotion of the experiment "a" from a main whose history `history` wrote: each entry is a commit on main, with its
+// subject and the files it writes. The patch of an experiment holds the lines it adds, between lines of the root file.
+const patch = (own, around = "one") => `--- a/skills/hub/templates/sync.cjs\n+++ b/skills/hub/templates/sync.cjs\n@@ -1,2 +1,3 @@\n ${around}\n+${own}\n two\n`;
+const SYNC = "skills/hub/templates/sync.cjs", PATCH_A = "tools/canary/a.patch";
+// The pull request that added the experiment: its name, its patch and what the patch makes of the preview's sync.
+const ADDED = ["Add the experiment a (#21)", { [PROFILE]: profile(["a", "b"]), [PATCH_A]: patch("talk()"), [`canary/${SYNC}`]: "one\ntalk()\ntwo\n" }];
+const promotion = (history = [ADDED], change = {}) => {
+  const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) text === null ? fs.rmSync(path.join(r.dir, file)) : r.write(file, text); };
+  r.git("checkout", "-q", "main");
+  put({ [PROFILE]: profile(["b"]), "tools/canary/b.patch": patch("other()"), [SYNC]: "one\ntwo\n", [`canary/${SYNC}`]: "one\ntwo\n" });
+  r.commit("Start the preview (#20)");
+  for (const [subject, files] of history) { put(files); r.commit(subject); }
+  r.git("checkout", "-q", "-B", "pr");
+  put({ [PROFILE]: profile(["b"]), [PATCH_A]: null, [SYNC]: "one\ntalk()\ntwo\n", ...change });
+  r.commit("Promote a");
+  return { ...r, part: (...lines) => r.run(body("### Sandbox run", ...lines)) };
+};
+
+test("a promotion that leaves the preview as it was needs no run when its part names each pull request that changed the experiment and ran it in the preview", () => {
+  const r = promotion();
+  const ok = r.part("Experiments ran: #21");
+  assert.strictEqual(ok.code, 0, ok.out);
+  assert.match(ok.out, /It promotes a and leaves the packaged preview as it was, and its "### Sandbox run" names every pull request that changed that experiment \(#21\), each held for a run of the preview before its merge: passed\. A reader checks each of those runs, and that the tests of what was promoted run both copies\./);
+  assert.strictEqual(r.part("Experiments ran: #21, in the preview, before its merge.").code, 0, "with words on the line");
+  // Without the line it runs, as before; with a run named, the run decides.
+  fails(r.run(body("Tests passed.")), /It needs a run before the merge: a change to tools\/canary\/profile\.json is a promotion[^]*Experiments ran: #<number>, #<number>/, "no part");
+  fails(r.run(BOTH), /may not put its run off to the release/, "put off");
+  fails(r.part("```", "Experiments ran: #21", "```"), /names no commit by its full 40-character hash/, "in a code block");
+  const head = r.git("rev-parse", "HEAD");
+  assert.match(r.part(`Ran on: ${head}`, "The hub merged a feature.", "Experiments ran: #99").out, /The sandbox run named in its body/);
+  // A later pull request that changed the experiment's own lines, with a file of the preview that always runs: it is named too.
+  const fixed = [ADDED, ["Fix the experiment a (#22)", { [PATCH_A]: patch("talk(1)"), [`canary/${SYNC}`]: "one\ntalk(1)\ntwo\n", "canary/skills/hub/scripts/allow.cjs": "x" }]];
+  const two = promotion(fixed, { [SYNC]: "one\ntalk(1)\ntwo\n" });
+  assert.strictEqual(two.part("Experiments ran: #21 and #22").code, 0);
+  fails(two.part("Experiments ran: #21"), /it leaves out #22, which changed the experiment a\. Run a real hub on the promotion/, "one left out");
+  // A pull request that only laid the patch over a root file that moved changed nothing of the experiment: it is not asked for.
+  const moved = promotion([ADDED, ["Change the sync (#23)", { [SYNC]: "ONE\ntwo\n", [`canary/${SYNC}`]: "ONE\ntalk()\ntwo\n", [PATCH_A]: patch("talk()", "ONE") }]], { [SYNC]: "ONE\ntalk()\ntwo\n" });
+  assert.strictEqual(moved.part("Experiments ran: #21").code, 0);
+  fails(moved.part("Experiments ran: #21, #23"), /it names #23, which changed no experiment this pull request promotes/, "a pull request that changed no experiment");
+  // An experiment of that name from before: only what changed the patch since it was added last counts.
+  const again = promotion([["Add a (#11)", { [PATCH_A]: patch("old()") }], ["Withdraw a (#12)", { [PATCH_A]: null }], ADDED]);
+  assert.strictEqual(again.part("Experiments ran: #21").code, 0);
+});
+
+test("the line of a promotion is refused where the history cannot show a run of the preview, and where the pull request is more than such a promotion", () => {
+  const seen = { [PROFILE]: profile(["a", "b"]), [PATCH_A]: patch("talk()"), [`canary/${PAGE}`]: "a card" };
+  for (const [name, why, history, change, line = "Experiments ran: #21"] of [
+    ["an experiment that was only seen, whose run could wait", /#21, which changed the experiment a, is no pull request this check held for a run of the preview before its merge, so the history cannot show that it ran/, [["Add a card (#21)", seen]]],
+    ["a later change to the experiment that the check let wait", /#22, which changed the experiment a, is no pull request this check held/, [ADDED, ["Fix a (#22)", { [PATCH_A]: patch("talk(1)"), [`canary/${SYNC}`]: "one\ntalk(1)\ntwo\n" }]], {}, "Experiments ran: #21, #22"],
+    ["a later change in a Canary release", /#22, which changed the experiment a, is no pull request this check held/, [ADDED, ["Release Canary (#22)", { [PATCH_A]: patch("talk(1)"), [`canary/${SYNC}`]: "one\ntalk(1)\ntwo\n", "canary/skills/hub/VERSION": "2", [PROFILE]: profile(["a", "b"], { version: "1.0.1" }) }]], { [PROFILE]: profile(["b"], { version: "1.0.1" }) }, "Experiments ran: #21, #22"],
+    ["a patch changed with no change to the preview", /#22, which changed the experiment a, is no pull request this check held/, [ADDED, ["Reword a (#22)", { [PATCH_A]: patch("talk(1)") }]], {}, "Experiments ran: #21, #22"],
+    ["a commit that is no pull request", /a commit that changed the experiment a is no pull request: A push without a number/, [["A push without a number", ADDED[1]]]],
+    ["no pull request named", /it leaves out #21/, [ADDED], {}, "Experiments ran: 21, as the preview"],
+    ["one more named", /it names #99, which changed no experiment/, [ADDED], {}, "Experiments ran: #21, #99"],
+    ["the preview changed", /it is for a promotion that leaves the packaged preview as it was, and this one changes canary\/skills\/hub\/templates\/sync\.cjs/, [ADDED], { [`canary/${SYNC}`]: "one\ntalk()\ntwo\nmore\n" }],
+    ["a file that is always risky", /this promotion changes what is always risky \(skills\/hub\/scripts\/allow\.cjs\)/, [ADDED], { [ALLOW]: "x" }],
+    ["the patch kept", /the patch of a \(tools\/canary\/a\.patch\) is not taken out with its name/, [ADDED], { [PATCH_A]: patch("talk()") }],
+    ["the patch kept, with other lines", /the patch of a \(tools\/canary\/a\.patch\) is not taken out with its name/, [ADDED], { [PATCH_A]: patch("talk(2)") }],
+    ["a new experiment beside it", /does more or other to tools\/canary\/profile\.json than take experiments out/, [ADDED], { [PROFILE]: profile(["b", "c"]) }],
+    ["the version beside it", /does more or other to/, [ADDED], { [PROFILE]: profile(["b"], { version: "1.0.1" }) }],
+    ["the names in another order", /does more or other to/, [["Add a (#21)", { ...ADDED[1], [PROFILE]: profile(["a", "b", "c"]) }]], { [PROFILE]: profile(["c", "b"]) }],
+    ["no name taken out", /does more or other to/, [ADDED], { [PROFILE]: profile(["a", "b"]) }],
+  ]) {
+    const r = promotion(history, change);
+    const res = r.part(line);
+    fails(res, why, name);
+    assert.match(res.out, /Its "Experiments ran:" line does not stand for a run: [^]*Run a real hub on the promotion and name the run with a line Ran on: <full 40-character hash>\./, name);
+  }
+  // The line is a promotion's: a risky change names its run, and a part of the preview holds no such line.
+  const risky = pages((r) => r.write(ALLOW, "changed"));
+  fails(risky.run(body("### Sandbox run", "Experiments ran: #21")), /does more or other to tools\/canary\/profile\.json than take experiments out/, "no promotion");
+  fails(risky.run(body(...evidence("Sandbox run", risky.head), "### Canary sandbox run", "Experiments ran: #21")), /"Experiments ran:" is a line of "### Sandbox run"/, "in the Canary part");
+});
+
 test("every file on the always risky list exists and refuses the line, in its own channel only", () => {
   assert.ok(RISKY.length >= 18, "the script names no list of files that are always risky");
   const r = pages();

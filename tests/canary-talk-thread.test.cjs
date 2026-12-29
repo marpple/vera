@@ -13,14 +13,14 @@ const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
 const { until } = require("./helpers.cjs");
 const { stableHas, whileExperiment } = require("./channel.cjs");
-const { ROOT, read, PAGE, decision, hub } = require("./talk.cjs");
+const { ROOT, read, PAGE, decision, behaviour } = require("./talk.cjs");
 
 const NAME = "talk-thread";
 const two = (parent = {}, child = {}) => ({ decisions: [decision("K1", parent), decision("K2", { text: "Does a page over the limit fail or get cut?", options: ["Fail", "Cut"], recommend: undefined, from: "K1", ...child })] });
 const bytes = h => ["K1.json", "K1.md"].map(n => fs.readFileSync(path.join(h.dir, "talks", n), "utf8"));
 const GOES_ON = "[This talk goes on from your talk about K1]";
 
-test("the first question under a decision that follows from another starts a fork of that one's session, which is left as it was", async t => {
+behaviour(NAME, "the first question under a decision that follows from another starts a fork of that one's session, which is left as it was", async (t, { hub }) => {
   const h = await hub(t, { state: two() });
   await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
   const [c1] = h.calls(), parent = c1.v("--session-id"), before = bytes(h);
@@ -53,7 +53,7 @@ test("the first question under a decision that follows from another starts a for
   assert.deepEqual(h.live().talkFrom, { K2: "K1" }); // it began so, and stays so
 });
 
-test("the usual case: the first decision is answered by the time the second is asked, and the session is told its answer", async t => {
+behaviour(NAME, "the usual case: the first decision is answered by the time the second is asked, and the session is told its answer", async (t, { hub }) => {
   const h = await hub(t, { state: two() });
   await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
   const before = bytes(h);
@@ -67,7 +67,7 @@ test("the usual case: the first decision is answered by the time the second is a
   assert.deepEqual(await h.one({ do: "ask", ref: "K1", text: "x" }), { status: 409, why: "gone" }); // an answered decision takes no question, as before
 });
 
-test("without a talk to go on from, nothing differs: no fork, no line on the page", async t => {
+behaviour(NAME, "without a talk to go on from, nothing differs: no fork, no line on the page", async (t, { hub }) => {
   const plain = async (why, state, first) => {
     const h = await hub(t, { state });
     if (first) await first(h);
@@ -90,7 +90,7 @@ test("without a talk to go on from, nothing differs: no fork, no line on the pag
   await plain("the stored talk is another id's", two(), stored({ ref: "K7", started: true, turns: [{ q: "Is ten enough?", a: "Ten holds.", at: 1 }] }));
 });
 
-test("the other talk is found by the decision's id: after the hub shortened the answered decision and dropped its options, and for one that is no longer open", async t => {
+behaviour(NAME, "the other talk is found by the decision's id: after the hub shortened the answered decision and dropped its options, and for one that is no longer open", async (t, { hub }) => {
   // What a sandbox run showed: the hub rewrote the parent once it was answered, and the follow-up's talk started from nothing.
   const rewritten = { status: "answered", answer: "Ten", text: "Limit: ten.", options: undefined, recommend: undefined };
   for (const [why, parent, told] of [["answered, then shortened and without options", rewritten, ", and then answered it: Ten"], ["answered and no longer open, as it was asked", { status: "answered", answer: "Ten" }, ", and then answered it: Ten"],
@@ -112,7 +112,7 @@ test("the other talk is found by the decision's id: after the hub shortened the 
   }
 });
 
-test("a decision that follows from the plan goes on from the plan's last talk, in the file that talk has", async t => {
+behaviour(NAME, "a decision that follows from the plan goes on from the plan's last talk, in the file that talk has", async (t, { hub }) => {
   const state = cap => ({ workerCap: cap, decisions: [decision("PLAN", { text: "Approve the work plan?", options: ["Approve"], recommend: undefined, items: [] }), decision("K2", { text: "Does a page over the limit fail or get cut?", options: ["Fail", "Cut"], recommend: undefined, from: "PLAN" })] });
   const h = await hub(t, { state: state(2) });
   await h.talk({ do: "ask", ref: "PLAN", text: "Why one item?" });
@@ -132,7 +132,7 @@ test("a decision that follows from the plan goes on from the plan's last talk, i
   assert.deepEqual(files(), before);
 });
 
-test("a session that cannot be gone on from leaves no turn, and the next question starts from nothing; one that is still answering is waited for", async t => {
+behaviour(NAME, "a session that cannot be gone on from leaves no turn, and the next question starts from nothing; one that is still answering is waited for", async (t, { hub }) => {
   const h = await hub(t, { state: two() });
   await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
   const before = bytes(h);
