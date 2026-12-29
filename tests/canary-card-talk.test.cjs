@@ -67,6 +67,19 @@ test("a question starts a read-only Claude Code of its own, outside the reposito
   assert.deepEqual(got.turns.map(x => [x.q, x.a]), [["Is ten enough?", "Ten holds. \n\n`src/limit.js` caps a page at ten.\n\u270e Keep ten, and log a page that asks for more."], ["And twenty?", "Ten holds. \n\n`src/limit.js` caps a page at ten.\n\u270e Keep ten, and log a page that asks for more."]]);
 });
 
+// HIGH-TOLD records that the developer was told what High allows (SKILL.md): it has the form of an answered decision, and is none.
+test("what the talk knows as already answered leaves out the record that the developer was told what High allows", async t => {
+  const told = { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
+  const system = async decisions => {
+    const h = await hub(t, { state: { autonomy: "high", decisions } });
+    await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
+    return h.calls()[0].v("--system-prompt");
+  };
+  const both = await system([decision("K1"), told, decision("K3", { status: "answered", answer: "Twenty" })]);
+  assert.equal(both.split("# Decisions already answered\n\n")[1].split("\n\n# The hub's record")[0], "- K3: Which limit does K3 take? -> Twenty");
+  assert.ok(!(await system([decision("K1"), told])).includes("# Decisions already answered"), "no heading over the record alone");
+});
+
 test("the talk is refused to anyone but this hub's own page, and for a decision that is not open", async t => {
   const h = await hub(t, { state: { decisions: [decision("K1"), decision("K3", { status: "answered", answer: "Ten" })] } });
   assert.equal((await h.talk({ do: "list", token: "0".repeat(32) })).status, 403);
