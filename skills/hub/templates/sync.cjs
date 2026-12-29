@@ -927,9 +927,14 @@ function readTranscript(file) {
           if (b.type !== "tool_result") continue;
           c.open.delete(b.tool_use_id);
           c.runs.delete(b.tool_use_id);
-          // A VERA message counts once its SendMessage returned without an error.
-          const v = c.sent.get(b.tool_use_id);
-          if (v && !b.is_error) addVera(c, v);
+          // A VERA message counts once its SendMessage returned without an error, so it has the time of this line, or of its
+          // message's last line when that is still to come (below).
+          const sent = c.sent.get(b.tool_use_id);
+          if (sent && !b.is_error) {
+            if (t) sent.v.at = o.timestamp;
+            addVera(c, sent.v);
+            if (sent.whole && sent.msg && sent.msg === c.msg) c.msgVera.push(sent.v);
+          }
           c.sent.delete(b.tool_use_id);
         }
         const text = typeof content === "string" ? content : arr(content).filter(b => b.type === "text").map(b => b.text || "").join("");
@@ -959,16 +964,17 @@ function readTranscript(file) {
         if (said) addVera(c, said, true);
         if (/SendMessage$/.test(b.name || "")) {
           const v = parseVera(b.input && b.input.message, o.timestamp);
-          if (v) c.sent.set(b.id, v);
+          if (v) c.sent.set(b.id, { v, msg: msg.id, whole: !!msg.stop_reason });
         }
       }
       // The lines of one message are written together once it is over, each with the time its block ended: a status before a long file is
       // recorded long after its own time, when the hub may have handled a newer line of another worker. So a VERA message has the time of
-      // its message's last line. The result of a call can stand between two lines of one message: only the id tells where it ends.
+      // its message's last line, or of its SendMessage's result when that is later. The result of a call can stand between two lines of
+      // one message: only the id tells where it ends.
       if (!msg.id || msg.id !== c.msg) c.msgVera = [];
       c.msg = msg.id;
       if (msg.stop_reason) c.msgVera.push(...c.vera.slice(had)); // without one the line was written before the message was over, at its own time
-      if (o.timestamp) for (const v of c.msgVera) v.at = o.timestamp;
+      if (o.timestamp) for (const v of c.msgVera) if (t > ms(v.at)) v.at = o.timestamp;
       // Each content block is its own line, carrying its message's stop_reason. The turn is over unless the model goes on to a
       // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
       c.ended = o.isApiErrorMessage === true || (!!msg.stop_reason && !TURN_GOES_ON.has(msg.stop_reason));

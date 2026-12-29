@@ -67,7 +67,7 @@ test("sync.cjs --once on a claude-app hub reads a worker's transcript into live.
     assert.strictEqual(live.hub.items.S1.last.type, "ask");
     assert.strictEqual(live.hub.items.S1.last.subject, "S1: ready for review: w1. Head abc.", "the id shows once");
     assert.strictEqual(live.hub.items.S1.phase, "green");
-    assert.deepStrictEqual(live.hub.notes.S1, { text: "시험 6건이 통과합니다", at: "2026-11-17T05:01:00Z", fresh: true });
+    assert.deepStrictEqual(live.hub.notes.S1, { text: "시험 6건이 통과합니다", at: "2026-11-17T05:01:01Z", fresh: true }, "a sent message has the time of its result");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -981,6 +981,33 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       l.handled("2026-11-23T00:01:26Z");
       l.s1(resultOf("2026-11-23T00:01:27Z", "w"), part("2026-11-23T00:02:00Z", "m2", bash("t", "node --test")));
       assert.strictEqual(waitNow(l).stdout, "", "the next message moves no time");
+    })();
+  });
+
+  // A worker on the earlier rule 0 sends its status with SendMessage: it counts once the call's result is read, which is after its
+  // message's last line or, for a quick call, between two of its lines.
+  test(`${channel}: sync.cjs --wait prints a status once that a SendMessage call carried, though the hub handled a newer message of another worker`, () => {
+    const file = { type: "tool_use", id: "w", name: "Write", input: { file_path: "night.js", content: "long" } }, status = "VERA status S1 phase=red: red";
+    const call = stop => part("2026-11-23T00:01:00Z", "m1", { type: "tool_use", id: "e", name: "SendMessage", input: { to: "local_hub", message: status } }, stop);
+    const wrote = stop => part("2026-11-23T00:01:26Z", "m1", file, stop), sent = at => resultOf(at, "e", "sent");
+    for (const [what, at, lines] of [
+      ["the result after the message", "2026-11-23T00:01:27Z", [call(), wrote(), sent("2026-11-23T00:01:27Z")]],
+      ["the result between two lines of the message", "2026-11-23T00:01:26Z", [call(), sent("2026-11-23T00:01:01Z"), wrote()]],
+      ["a call that waited at a prompt", "2026-11-23T00:03:00Z", [call(), sent("2026-11-23T00:03:00Z")]]
+    ]) inLab("2026-11-23T00:01:10Z", l => { // the hub handled a line of S2
+      l.s1(...lines);
+      assert.strictEqual(waitNow(l).stdout, `${at} ${status}\n`, what);
+      l.handled(at);
+      l.s1(resultOf("2026-11-23T00:03:01Z", "w"), part("2026-11-23T00:04:00Z", "m2", bash("t", "node --test")));
+      assert.strictEqual(waitNow(l).stdout, "", `${what}: the next message moves no time`);
+    })();
+    // Lines written while the message still ran: the hub handled the status at its result, and a later line does not bring it back.
+    inLab("2026-11-23T00:00:00Z", l => {
+      l.s1(call(null), sent("2026-11-23T00:01:01Z"));
+      assert.strictEqual(waitNow(l).stdout, `2026-11-23T00:01:01Z ${status}\n`);
+      l.handled("2026-11-23T00:01:01Z");
+      l.s1(wrote(null));
+      assert.strictEqual(waitNow(l).stdout, "");
     })();
   });
 
