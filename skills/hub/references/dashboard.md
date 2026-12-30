@@ -32,6 +32,8 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 When GitHub shows another head for an approved item's PR than the `head` you recorded, commits were pushed that you have not handled: the card says so beside the check of the new head, which reads as having no result until one reports. The merge's ticket says the same, and that a check still runs; its button stays, since the sync refuses the answer only for a failed check.
 
+An owed stage review makes you `late` after 10 minutes too.
+
 When the sync stops, the page says so in a banner, keeps what `live.js` last said, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. When Orca does not answer `orca worktree ps`, what the workers did last stays, and none counts as running, stopped, or long on one step because of it. None of these needs a field from you. The banner asks the developer to have you start the sync again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
 
 **What moves.** A state is a sign with its words under the pointer. An agent's line and a card's reached checkpoint say the same, from `status`, `hold`, `askId`, `waiting`, and `live.js`:
