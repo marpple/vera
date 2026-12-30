@@ -1,0 +1,6 @@
+# GitHub folds these in a diff: node tools/package-canary.cjs writes them from the root files, the profile and the patches.
+# Folded does not mean checked: AGENTS.md, "Issues, branches, and review", says when a reviewer may skip them.
+# Only GitHub reads this attribute. Add none here that changes what git itself shows, merges or checks out.
+/canary/** linguist-generated
+# Written by hand.
+/canary/README.md -linguist-generated

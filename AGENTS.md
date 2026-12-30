@@ -1,6 +1,6 @@
 # Working in this repo
 
-Vera ships the hub skill for Claude Code and Codex as the stable plugin and a separate opt-in Canary plugin. Users get a stable change only through a release: see "Releasing" in `README.md`.
+Vera ships the hub skill for Claude Code and Codex as the stable plugin and a separate opt-in Canary plugin. An existing install gets a stable change only through a release: see "Releasing" in `README.md`.
 
 ## Channel changes
 
@@ -86,6 +86,8 @@ The steps a person follows are in `CONTRIBUTING.md`. These are the rules, and Gi
 - **`main` has at most one running and one waiting run of `ci`.** A run that started goes on to its end. Of the runs that wait only the newest stays, and it stands for every merge since the run before it; GitHub shows the ones it replaced as cancelled. A release needs a green run of the newest `main` on Node 26: wait for that run.
 - **A red `main` can stand for several merges.** `gh run list --workflow ci --branch main` shows the red commit and the last green one before it, and `git log --oneline <green>..<red>` the merges between them. In a worktree of your own, run the test file that failed at each of those commits, oldest first: the first that fails is the one to fix. Do not re-run an older commit's run while a newer one waits, since it would take that one's place.
 - **An approval is not required to merge.** Ask for a review when the change is risky or you want a second reader, and resolve what the reviewer raises before the merge.
+- **GitHub folds the packaged Canary copy in a diff, and folded does not mean checked.** `.gitattributes` marks the files that `tools/package-canary.cjs` writes under `canary/`. A reviewer may skip them only where the log of the `sandbox` check, for the head under review, holds a line that begins with `This pull request changes <n> file(s) of the packaged preview, each the same as the root file it changes`. The line may go on with `or changed by the same lines as that file`.
+- **In every other case, open the folded files and read them**, above all where a patch under `tools/canary/` or the profile changed. The check prints the line for all the changed files of the preview together or not at all: one file that does not repeat its root file, a changed profile, or a `### Canary sandbox run` part in the body leaves it out, though other files repeat theirs. It never covers `canary/LICENSE`, which the check does not count. Do not go by the line where the pull request changes the check itself, which then runs as the pull request has it.
 - **As an agent, never approve a pull request, and never merge one unless the developer asks you to in this conversation.** When a rule blocks a merge, say which one and stop: do not use `--admin`, change the ruleset, or push to `main` another way.
 - **Only a maintainer merges**: an MCO developer with write access. Anyone else opens a pull request from a fork.
 
