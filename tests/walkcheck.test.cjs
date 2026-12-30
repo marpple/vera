@@ -470,9 +470,7 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files });
     // The hunk of an emptied file is known by its counts, so the number of lines around a change is never git's setting, nor its variable: with none, a line cut from the top has that hunk too.
     git(s.wt, "config", "diff.context", "0");
-    process.env.GIT_DIFF_OPTS = "-u0";
-    t.after(() => { delete process.env.GIT_DIFF_OPTS; });
-    const r = walkcheck(s, s.data);
+    const r = walkcheck(s, s.data, "origin/main", { GIT_DIFF_OPTS: "-u0" });
     assert.strictEqual(r.out, "ok\n");
     assert.deepStrictEqual(diffFiles(r.diff), [
       { path: "cut", lines: ["@@ -1,2 +1 @@", "-a", " b"] },
