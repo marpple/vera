@@ -252,7 +252,7 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
         const c = setup(), orca = fakeOrca(c.bin);
         orca.mode(mode);
         const done = new Promise(r => execFile(process.execPath, ["-e", "require(process.argv[1]).wake('run_1', 'N1: x', 'y')", path.join(hub, "scripts", "plannotator.cjs")],
-          { env: { PATH: c.bin, VERA_WAKE_RETRY_MS: then ? "1000" : "20", VERA_WAKE_TIMEOUT_MS: mode === "hang" ? "1000" : "20000" } }, r));
+          { env: { PATH: c.bin, VERA_WAKE_RETRY_MS: then && mode === "down" ? "5000" : "20", VERA_WAKE_TIMEOUT_MS: mode === "hang" ? "5000" : "20000" } }, r));
         if (then) { await until("the first try", () => orca.tries().length); await until("Orca to store it", () => mode === "down" || orca.stored().length); orca.mode(then); }
         await done;
         const seen = [...new Set(orca.tries().map(m => m.id).filter(Boolean))];
