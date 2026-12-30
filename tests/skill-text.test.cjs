@@ -285,6 +285,8 @@ test("a developer who chooses high is told once what it lets the hub and its wor
     // #143: allow-list.md says the hub tells the developer that a refused command spelled another way runs.
     "they are refused `gh pr merge`, a push to `<baseBranch>`, `main`, or `master`, and a plain force push, by the text of the command only, so one inside a wrapper or a script, or spelled another way (a longer flag bundle, a quoted ref), runs;",
     "a worker asks you before a step of the stop list;",
+    // #758: the hub answers a mistaken refusal without asking, so the developer is told that it does.
+    "after a mistaken refusal you by yourself let a worker run a harmless `rm`, one command at a time;",
     "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review (which passes over a required CODEOWNERS review and the required reviewers too), and before a step the repo requires that you cannot do yourself;",
     "you answer product decisions by your recommendation and overrule a finding that is not severe after it blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
     // Every level lets an rm run outside the worktree, refuses a few literal targets, and Claude Code's own rm checks still ask.

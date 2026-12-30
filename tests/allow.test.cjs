@@ -1201,7 +1201,7 @@ for (const f of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFile
   assert.ok(!/ZEBRA|__pycache__|touch/.test(JSON.stringify(started)));
 });
 
-for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the protocol keeps an rm alone, passes no dot as a worktree, and the hub answers a refused line only on the first answer`, () => {
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the protocol keeps an rm alone, passes no dot as a worktree, and a refused line stops an item only where it cannot go on without it`, () => {
   const text = (...p) => fs.readFileSync(path.join(path.dirname(script), "..", ...p), "utf8");
   const spec = text("references", "worker-spec.md"), rule13 = spec.slice(spec.indexOf("\n13. AUTONOMY: "), spec.indexOf("\n14. "));
   // No command that a reference hands a worker passes `.` as its worktree: walkcheck.cjs and diffhash.cjs are the two that take one.
@@ -1219,7 +1219,14 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the 
   assert.match(part, /never for a line with `gh pr merge`, a push, or anything the stop list names/);
   assert.match(part, /with your file tool, never through a shell command[^\n]*`node <this skill's folder>\/scripts\/allow\.cjs explain <its path> <file>`/);
   assert.match(part, new RegExp(`\\n- \`${WHOLE}:\`: at every level, \`reply\` [^\\n]*one by one[^\\n]*the \`rm\` alone, with literal paths inside its worktree`));
-  assert.match(part, new RegExp(`\\n- \`${PROTECTED}:\`, \`${UNKNOWN}:\`, or anything else: the refusal holds[^\\n]*"Precedence"`));
+  assert.match(part, new RegExp(`\\n- \`${PROTECTED}:\`, \`${UNKNOWN}:\`, or anything else: the refusal holds[^\\n]*never reply that the worker may run it because of this script`));
+  // A refused reply is not sent again and stops no record; the item goes on without the line where it can, and only else does the developer decide.
+  assert.match(part, /\n\*\*Your reply\.\*\* Write `state\.js` first, and send the reply as a command of its own[^\n]*stops no record[^\n]*When your own session refuses the reply that lets the commands run, do not send it again in any form/);
+  assert.match(part, /\n- The item can go on without the line[^\n]*`reply` that the worker leaves the whole line undone[^\n]*out of its commits[^\n]*Log it[^\n]*what is left over[^\n]*block nothing[^\n]*allows nothing/);
+  assert.match(part, /\n- It cannot: an `open` decision[^\n]*the developer's to answer at every level, `high` included[^\n]*the line, what the script said, and the reason the check gave[^\n]*allow the commands one by one, or leave the line undone[^\n]*lets you send that reply once/);
+  assert.match(part, /\n- It cannot:[^\n]*When the refusal of the line itself holds, there is nothing to allow: the developer runs the line themselves or names another way/);
+  // The worker does not stand still meanwhile, and runs nothing of the line.
+  assert.match(rule13, /\n   When Claude Code refuses a command[^\n]*Until the reply, run nothing of that line and go on with every part of the task that needs none of it[^\n]*start the wait once nothing else is left[^\n]*leave the line undone[^\n]*out of your commits/);
   assert.match(part, /only for Claude Code's rules[^\n]*Codex/);
   assert.match(allow, /\*\*What a rule is compared with\.\*\*[^\n]*Claude Code 2\.1\.358[^\n]*default, auto and bypassPermissions mode[^\n]*With `Bash\(rm \*\)` beside it[^\n]*that line runs[^\n]*each protected target[^\n]*stays refused[^\n]*refused with both/);
   assert.match(allow, /by its bare name \(`Bash`, [^)]*\)[^\n]*and `Bash\(rm \*\)` beside them/);
