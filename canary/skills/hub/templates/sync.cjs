@@ -25,7 +25,8 @@
    again in its pane (after a usage limit, under another account) has another terminal and is still the hub to Orca, by its pane, while
    the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
    then, and the next wake tells it to bind the Run again. null: Orca lists no such
-   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is null, since
+   session and nothing is overdue, the Run names no coordinator and never did or an agent is in the pane of the last one, state.js has
+   no runId, or the runtime is "claude-app". working: in its own turn, say is null, since
    Orca holds no sentence of a turn that runs. waiting: its turn ended, say is the first line of its last message, as plain text, or it is at a prompt
    in the middle of its turn, say is null. late: something is
    overdue, and the session is idle, is gone, or says working and gave no sign for 3 minutes, for 15 while Orca names a tool, which it
@@ -2639,7 +2640,7 @@ async function syncOnce(withGh) {
   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
-  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
+  if (ps && S.runId && (runShow || hubHandle)) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";

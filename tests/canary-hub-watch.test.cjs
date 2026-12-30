@@ -762,6 +762,9 @@ test("a cycle whose run-show failed or held no Run says nothing new of the sessi
   assert.deepStrictEqual([await h.see(32), await h.see(44, 59), await h.notices()], [late(2, 8, GONE), late(2, 8, GONE), []]);
   assert.deepStrictEqual(await h.see(45), stalled(2, 8, GONE));
   await until("the notification", h.tried);
+  h.orca("run-show", null);
+  await h.next();
+  assert.deepStrictEqual(await h.see(45, 30), stalled(2, 8, GONE), "a cycle without an answer takes nothing back");
   h.is(agent("term_new", { state: "working", stateStartedAt: at(46) }, { updatedAt: at(46), paneKey: "tab:hub" }));
   h.orca("run-show", coordinator("term_new"));
   assert.strictEqual((await h.see(46)).state, "working", "another session took the hub");
