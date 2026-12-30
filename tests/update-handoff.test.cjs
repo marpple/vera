@@ -49,12 +49,29 @@ async function hub(t, skill, more = {}) {
   put(path.join(bin, "orca"), `#!/bin/sh\necho "$*" >> "${log}"\nf="${bin}/$2.json"\n[ -f "$f" ] || { echo '{}'; exit 0; }\n[ -s "$f" ] || { echo "error: runtime_unavailable: no" >&2; exit 1; }\ncat "$f"\n`, 0o755);
   put(path.join(bin, "gh"), "#!/bin/sh\necho '{}'\n", 0o755);
   put(path.join(bin, "osascript"), `#!/bin/sh\necho "$*" >> "${path.join(top, "notices")}"\n`, 0o755); // the one notification the sync shows: the hub does not answer
-  put(path.join(bin, "machine.cjs"), `const fs = require("fs"), now = Date.now;\nDate.now = () => { try { return Number(fs.readFileSync(${JSON.stringify(path.join(bin, "time"))}, "utf8")) || now(); } catch { return now(); } };\n`);
+  put(path.join(bin, "machine.cjs"), `const fs = require("fs"), now = Date.now;\nDate.now = () => { try { return Number(fs.readFileSync(${JSON.stringify(path.join(bin, "time"))}, "utf8")) || now(); } catch { return now(); } };
+const held = () => { try { return fs.readFileSync(${JSON.stringify(path.join(bin, "hold"))}, "utf8"); } catch { return ""; } };
+const later = setTimeout, between = loop => held() ? (fs.writeFileSync(${JSON.stringify(path.join(bin, "stands"))}, held()), later(between, 5, loop)) : loop();
+setTimeout = (f, ...more) => f.name === "loop" ? later(between, more[0], f) : later(f, ...more); // sync.cjs starts each cycle but the first this way
+`);
   const own = fs.readFileSync(path.join(skill, "VERSION"), "utf8").trim(), [major, minor, patch] = own.split(".").map(Number), newer = `${major}.${minor}.${patch + 1}`;
   const file = path.join(dir, "sync.cjs"), source = fs.readFileSync(path.join(skill, "templates", "sync.cjs"), "utf8");
   put(file, source);
-  const orca = (name, answer) => put(path.join(bin, name + ".json"), answer === null ? "" : JSON.stringify(answer));
-  const clock = ms => put(path.join(bin, "time"), String(ms));
+  // A cycle that read what Orca says before a change and the clock after it, or the other way around, notes a time that is not the change's.
+  // So a change of orca() waits while the loop runs: see() makes it together with the new time, and next() alone, both while the sync stands
+  // between two cycles. A command of the test's own (runAs) and clock() do not make it: called with a change that still waits, they fail.
+  let kid = null, held = 0;
+  const gone = () => !kid || kid.exitCode !== null || kid.signalCode !== null, changes = [];
+  const change = () => { for (const f of changes.splice(0)) f(); };
+  const orca = (name, answer) => { changes.push(() => put(path.join(bin, name + ".json"), answer === null ? "" : JSON.stringify(answer))); if (gone()) change(); };
+  const made = () => assert.strictEqual(changes.length, 0, "a change of orca() waits: call see() or next() first");
+  const time = ms => put(path.join(bin, "time"), String(ms)), clock = ms => { made(); time(ms); };
+  const between = async f => {
+    const stands = () => { try { return fs.readFileSync(path.join(bin, "stands"), "utf8"); } catch { return ""; } };
+    if (!gone()) { put(path.join(bin, "hold"), String(++held)); await until("the sync to stand between two cycles", () => gone() || stands() === String(held)); }
+    f();
+    fs.rmSync(path.join(bin, "hold"), { force: true });
+  };
   put(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Item", status: "active" }] }], workers: [], decisions: [], needs: [], log: [], ...more })};\n`);
   orca("run-show", coordinator("term_hub"));
   orca("ps", worktrees(idle(-1)));
@@ -62,18 +79,17 @@ async function hub(t, skill, more = {}) {
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, VERA_CYCLE_MS: "50", VERA_TRANSCRIPTS: top, VERA_NAP_MS: "1e12", VERA_UPDATE_CHECK: "0" };
   delete env.ORCA_TERMINAL_HANDLE; // the terminal a command runs in is the test's to say, never the one the tests run in
   const args = () => ["-r", path.join(bin, "machine.cjs"), file];
-  let kid = null;
-  const gone = () => !kid || kid.exitCode !== null || kid.signalCode !== null;
-  const stop = async () => { if (!gone()) kid.kill("SIGKILL"); await until("the sync to exit", gone); };
+  const stop = async () => { if (!gone()) kid.kill("SIGKILL"); await until("the sync to exit", gone); change(); };
   atEnd(t, async () => { await stop(); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const live = () => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); } catch { return null; } };
   // first(): what the first cycle of a loop that starts wrote. With a long cycle it stands long enough to be read.
   const first = async (more = {}) => { fs.rmSync(path.join(dir, "live.js"), { force: true }); kid = spawn(process.execPath, args(), { env: { ...env, ...more }, stdio: "ignore" }); return until("the first live.js", live); };
   const start = async () => { await first(); await until("the loop to take answers", () => live()?.walk); };
-  const next = async () => { for (const _ of "12") { const last = live()?.at; await until("a cycle", () => live() && live().at !== last); } return live(); };
-  const see = async (m, s) => { clock(at(m, s)); await next(); return next(); };
+  const cycles = async n => { while (n--) { const last = live()?.at; await until("a cycle", () => live() && live().at !== last); } return live(); };
+  const next = async () => { if (changes.length) await between(change); return cycles(2); };
+  const see = async (m, s) => { await between(() => { change(); time(at(m, s)); }); return cycles(3); }; // the first sends what is due, and the last shows it
   // A copy that does not know a command takes it for a start of its loop, which never returns: the limit ends that one.
-  const runAs = (handle, ...a) => execFileSync(process.execPath, [...args(), ...a], { encoding: "utf8", env: handle ? { ...env, ORCA_TERMINAL_HANDLE: handle } : env, stdio: "pipe", timeout: 30000, killSignal: "SIGKILL" });
+  const runAs = (handle, ...a) => made() || execFileSync(process.execPath, [...args(), ...a], { encoding: "utf8", env: handle ? { ...env, ORCA_TERMINAL_HANDLE: handle } : env, stdio: "pipe", timeout: 30000, killSignal: "SIGKILL" });
   const run = (...a) => runAs("", ...a);
   const calls = () => { try { return fs.readFileSync(log, "utf8").trim().split("\n"); } catch { return []; } };
   const wakes = () => calls().filter(c => c.includes(" --subject hub: overdue "));
