@@ -698,7 +698,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .tablewrap th a { color: inherit; text-decoration: none; } .tablewrap th a:hover { color: var(--clay); }
 .tablewrap .pid { display: inline-block; font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-top: 5px; white-space: nowrap; } /* the face sits high in its line */
 @supports (text-box: trim-both cap alphabetic) { .tablewrap .pid { padding-top: 0; text-box: trim-both cap alphabetic; } }
-.tablewrap td > a { display: inline-flex; }
+.tablewrap td > a { display: inline-flex; width: 24px; height: 24px; margin-inline: -3px; align-items: center; justify-content: center; vertical-align: middle; } /* keep the 18px mark centered in narrow columns */
 /* a checkpoint in progress: white, as the part of the progress bar that is reached and not merged, with a ring that spreads */
 .box.now { position: relative; background: var(--text); outline-color: var(--text); }
 .box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out infinite; }
