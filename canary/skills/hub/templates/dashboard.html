@@ -2888,10 +2888,12 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); drawLevel('[data-lv="open"]'); } });
 document.addEventListener("focusin", e => { lvIn = !!(e.target && e.target.closest && e.target.closest("#lv")); });
 
-// How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.
+// How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws. It stands still at the close, which
+// is the hub's last edit of state.js: as the sync read it, or as the hub typed it where the sync ended before that edit. A time ahead is neither.
 const two = n => String(n).padStart(2, "0");
 function clock() {
-  const from = Date.parse((L && L.startedAt) || ""), s = Math.max(0, Math.floor((Date.now() - from) / 1000));
+  const now = Date.now(), ends = S && S.closed ? [L && L.stateAt, S.updatedAt].map(t => Date.parse(t || "")).filter(t => t <= now) : [];
+  const from = Date.parse((L && L.startedAt) || ""), s = Math.max(0, Math.floor(((ends.length ? Math.max(...ends) : now) - from) / 1000));
   const t = Number.isFinite(from) ? `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : "";
   for (const e of app.querySelectorAll(".since b")) e.textContent = t;
 }

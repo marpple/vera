@@ -1,0 +1,51 @@
+"use strict";
+// The elapsed time in the dashboard's header and in the bar that stays: it runs each second while the hub is open, and stands still at the
+// close, at what the work took, on a page left open and on one opened later. The time of the close is what the data holds already: `stateAt` of
+// `live.js`, the time of the hub's last edit of `state.js`, and `updatedAt` of `state.js` where the sync wrote nothing after that edit.
+// The page is drawn from data (`page.cjs`), in both copies: skills/hub/templates/dashboard.html and canary/skills/hub/templates/dashboard.html.
+require("./git-env.cjs");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { draw, DASHBOARDS } = require("./page.cjs");
+
+const two = n => String(n).padStart(2, "0");
+// A time of the day the run was on, in the clock of this machine, as the hub types it (`updatedAt`) and as the sync reads it.
+const at = (h, m, s = 0) => new Date(2026, 11, 30, h, m, s), typed = d => `2026-12-30 ${two(d.getHours())}:${two(d.getMinutes())}`;
+
+// The page at `now`, with an element for each place the time stands in; what they show, now and `ms` later.
+async function clockOf(file, { state = {}, live = {}, now }) {
+  const p = await draw(file, { state, live: { startedAt: at(9, 0).toISOString(), ...live }, now }), places = [{ textContent: "" }, { textContent: "" }];
+  p.app.querySelectorAll = q => q === ".since b" ? places : [];
+  const shown = () => { assert.equal(places[0].textContent, places[1].textContent); return places[0].textContent; };
+  return { p, after: async ms => { await p.tick(ms); return shown(); } };
+}
+
+for (const file of DASHBOARDS) {
+  test(`${file}: the elapsed time runs while the hub is open, and stands still at the close`, async () => {
+    // Open: each second is counted, however long ago the hub wrote.
+    const open = await clockOf(file, { state: { updatedAt: typed(at(9, 30)) }, live: { stateAt: at(9, 30, 12).toISOString() }, now: at(9, 42, 11) });
+    assert.deepEqual([await open.after(1000), await open.after(1000)], ["00:42:12", "00:42:13"]);
+
+    // The hub closes while the page is open: the time goes to the close and no further.
+    const end = at(9, 42, 12), closed = { closed: true, updatedAt: typed(end) };
+    open.p.set({ state: closed, live: { startedAt: at(9, 0).toISOString(), stateAt: end.toISOString() } });
+    await open.p.tick(5000);
+    assert.deepEqual([await open.after(1000), await open.after(1000)], ["00:42:12", "00:42:12"]);
+
+    // A page opened the next day says the same.
+    const later = await clockOf(file, { state: closed, live: { stateAt: end.toISOString() }, now: new Date(+end + 86400000) });
+    assert.equal(await later.after(1000), "00:42:12");
+  });
+
+  test(`${file}: the close is timed by state.js where the sync wrote nothing after it, and never lies ahead`, async () => {
+    const now = at(11, 0), end = at(9, 42, 12), of = async (updatedAt, stateAt) => (await clockOf(file, { state: { closed: true, updatedAt }, live: { stateAt }, now })).after(1000);
+    // A sync that ended before the close read an older edit: the hub's own time of the close counts, to the minute.
+    assert.equal(await of(typed(end), at(9, 10).toISOString()), "00:42:00");
+    assert.equal(await of(typed(end), undefined), "00:42:00");
+    // A state.js whose time cannot be read leaves the sync's.
+    assert.equal(await of("", end.toISOString()), "00:42:12");
+    // A typed time ahead of the clock is no time of a close that was. With no other, the time runs on, as nothing says when it ended.
+    assert.equal(await of(typed(at(15, 0)), end.toISOString()), "00:42:12");
+    assert.equal(await of(typed(at(15, 0)), undefined), "02:00:01");
+  });
+}
