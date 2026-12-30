@@ -2321,7 +2321,7 @@ function render() {
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
   const [hubState, hubSay] = HS ? [limited ? HK.limit : HK.state[late && woken ? "woken" : HS.state], limitSay || hubSaid] : ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
   // Every PR is merged and the hub closes itself, which a closed session cuts off: the card says so while that session is there. The Claude app's is never read (HS).
-  const closing = allMerged && !S.closed && !stale && (HS ? HS.cause !== "gone" : S.runtime === "claude-app") ? `<div class="hb-say whole">${HK.closing}</div>` : "";
+  const closing = allMerged && !S.closed && !openDecisions.length && !stale && (HS ? HS.cause !== "gone" : S.runtime === "claude-app") ? `<div class="hb-say whole">${HK.closing}</div>` : "";
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
   const mark = (n, k) => { // n places around the HUB from the top on, the first k filled. The HUB sends a wave (wv), and each worker answers it (ans)
     const r = n <= 4 ? 4.2 : n <= 6 ? 3.6 : 3, arms = draw => Array.from({ length: n }, (_, j) => `<g transform="rotate(${+(j * 360 / n).toFixed(2)} 30 30)" style="--j: ${j}">${draw(j < k)}</g>`).join("");

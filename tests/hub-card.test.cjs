@@ -135,6 +135,7 @@ test("once every PR is merged the card says that the hub is closing and that its
       ["the Claude app", { runtime: "claude-app" }, { hubSession: null }]]) assert.equal(await says(state, live), 1, `${file}, ${lang}: ${why}`);
     // Not before the last merge, not without a PR, not once the hub is closed, and not where the session is closed already or nobody knows what it does.
     for (const [why, state, live] of [["an item is open", { lanes: own("merged", "ready") }, session("working")], ["no item", { lanes: [theirs] }, session("working")], ["closed", { closed: true }, session("working")],
+      ["the hub asks about work to add", { decisions: [{ id: "CUT-1", status: "open", text: "Go on up to 20?", options: ["Yes", "No"] }] }, session("waiting")],
       ["its session is closed", {}, session("late", { cause: "gone" })], ["the same, for long", {}, session("stalled", { cause: "gone" })], ["no session is listed", {}, { hubSession: null }], ["a sync that stopped", {}, { ...session("working"), at: ago(20) }]]) assert.equal(await says(state, live), 0, `${file}, ${lang}: ${why}`);
   }
 });
