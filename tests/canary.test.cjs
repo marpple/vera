@@ -633,7 +633,7 @@ both("a card says that commits came after the approval, with the check of the ne
   const ko = await draw({ head: NEW, ci: "pending", pass: 1, pending: 2 }, "ko");
   assert.deepEqual(card(ko), ["watch 승인 뒤 커밋 추가됨", "watch CI 진행 중 1/3"]);
   assert.ok(ticket(ko).includes('<div class="how">승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.</div>'));
-  assert.ok(ticket(await draw({ head: OLD, ci: "pending", pass: 1, pending: 2 }, "ko")).includes('<div class="how">CI 가 아직 끝나지 않았습니다.</div>'));
+  assert.ok(ticket(await draw({ head: OLD, ci: "pending", pass: 1, pending: 2 }, "ko")).includes('<div class="how">CI가 아직 끝나지 않았습니다.</div>'));
   assert.deepEqual(card(await draw({ head: NEW, ci: "none" }, "ko")), ["watch 승인 뒤 커밋 추가됨", "watch CI 결과 아직 없음"]);
   // What the sync does with the answer, as the ticket assumes: it refuses a merged, closed, conflicting or failed pull request.
   assert.match(hub("templates/sync.cjs"), /const mergeStopped = i => \{ const p = lastPr\(i\); return !!p && \(p\.state === "MERGED" \|\| p\.state === "CLOSED" \|\| p\.merge === "DIRTY" \|\| p\.ci === "fail"\); \};/);
@@ -780,7 +780,7 @@ both("the id and the title of a card on the dashboard open its worker's session 
     return [html.match(/<span class="id">(.*?) ?<\/span>/)[1], html.match(/<div class="t">(.*?)<\/div>/)[1]];
   };
   const T1 = "Rows &lt;b&gt;&quot;x&quot;&lt;/b&gt;", plain = ["<b>N1</b>", T1];
-  for (const [lang, open, tip] of [["en", "Open session", "Shows this worker's worktree in Orca"], ["ko", "세션 열기", "Orca 에서 이 작업자의 워크트리를 엽니다"]]) {
+  for (const [lang, open, tip] of [["en", "Open session", "Shows this worker's worktree in Orca"], ["ko", "세션 열기", "Orca에서 이 작업자의 워크트리를 엽니다"]]) {
     const b = (name, body) => `<button type="button" class="sess" data-focus="N1" title="${tip}" aria-label="${name}, ${open.toLowerCase()}" data-tip="${open}">${body}</button>`;
     assert.deepEqual(await card({}, {}, {}, lang), [b("N1", "<b>N1</b>"), b(T1, T1)], lang);
   }

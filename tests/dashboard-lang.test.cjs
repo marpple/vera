@@ -117,6 +117,24 @@ test("C5 the static <title> shown before the first render has no Korean", () => 
   assert.ok(!HANGUL.test(title), `static title: ${title}`);
 });
 
+// Korean writes a particle onto the word before it, also a Latin word, a number, a tag or a quotation: "PR은", "state.js를",
+// `"계속"이라고`, never "PR 은", "state.js 를". After a placeholder, whose last sound would decide between two forms ("N1이", "A2가"),
+// the label is worded so that none follows it. A hit on "이" can be the word for "this" before a noun: reword, or leave no bracket before it.
+test("no Korean label sets a particle apart from the word before it, or onto a placeholder that decides its form", async () => {
+  const lines = current().split("\n").filter(l => HANGUL.test(l));
+  assert.ok(lines.length > 100);
+  // What a match stands in, so that a failure says where: some characters before it and a few after.
+  const found = re => lines.flatMap(l => Array.from(l.matchAll(re), m => l.slice(Math.max(0, m.index - 24), m.index + m[0].length + 6)));
+  const particle = "이라고|라고|에서|에게|부터|까지|보다|처럼|입니다|으로|이나|의|가|이|은|는|을|를|에|로|와|과|도|만|나";
+  assert.deepStrictEqual(found(new RegExp(`[A-Za-z0-9)>}\\]"'’”」] (?:${particle})(?:는|은|도|만|의)?(?![가-힣])`, "g")), [], "a particle stands apart from the word before it");
+  // "을" and "이" after a count of messages follow "건" or "이상", and "으로" a level's name: every value ends in a consonant other than ㄹ.
+  const after = lines.flatMap(l => Array.from(l.matchAll(/(?:\$\{[^{}]*)?\}(?:<\/[a-z]+>|["'’”」)\]])*(?:이라고|라고|으로|이나|이라|은|는|이|가|을|를|와|과|로|나|라)(?![가-힣])/g), m => m[0])).sort();
+  assert.deepStrictEqual(after, ['${more ? " 이상" : ""}을', '${more ? " 이상" : ""}이', "${n}으로"].sort(), "a particle whose form the last sound decides follows a placeholder: check every value it takes, then name it here");
+  const { table } = await renderVariant(current(), VARIANTS.full, "ko");
+  // The final consonant of a syllable is (code - 0xAC00) % 28: 0 is none, and 8 is ㄹ, which takes "로".
+  for (const name of Object.values(table.ko.levelName)) assert.ok(![0, 8].includes((name.charCodeAt(name.length - 1) - 0xAC00) % 28), name);
+});
+
 // The Korean render of every variant, frozen from the template at BASE_SHA ("as today"). To change it on purpose:
 //   KO_FIXTURE_FROM=<git ref> node --test tests/dashboard-lang.test.cjs   (renders that ref's template and rewrites the file)
 const FIXTURE = path.join(__dirname, "fixtures", "dashboard-ko.json");
