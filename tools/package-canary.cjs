@@ -3,7 +3,6 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { version, features } = require("./canary/profile.json");
 const root = path.resolve(__dirname, "..");
 const [command, ...args] = process.argv.slice(2);
 function fail(message) { throw Error(message); }
@@ -12,6 +11,26 @@ const files = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry 
   if (entry.isSymbolicLink()) fail("Unexpected symlink: " + file);
   return entry.isDirectory() ? files(file) : [file];
 });
+
+// What the preview is built from. A build from a file that a merge left open would be wrong, and nothing would show it, so
+// --write refuses one: git waits for its `git add`, or it holds a conflict marker, in a patch also as a line the patch adds.
+const SOURCES = ["LICENSE", "hooks", "skills/hub", ".claude-plugin/plugin.json", "tools/canary"];
+function refuseOpenSources() {
+  let rows = "";
+  try {
+    rows = execFileSync("git", ["ls-files", "--unmerged", "-z", "--", ...SOURCES], { cwd: root, encoding: "utf8", stdio: "pipe", env: { ...process.env, LC_ALL: "C" } });
+  } catch (error) {
+    if (!/not a git repository/.test(error.stderr)) fail("Git cannot say which sources are unmerged: " + (error.stderr || error.message));
+  }
+  const unmerged = [...new Set(rows.split("\0").filter(Boolean).map(row => row.split("\t")[1]))];
+  if (unmerged.length) fail("Solve these sources and git add them first, they are unmerged: " + unmerged.join(", "));
+  const marked = SOURCES.flatMap(name => fs.statSync(path.join(root, name)).isDirectory() ? files(path.join(root, name)) : [path.join(root, name)])
+    .filter(file => /^\+?(?:[<|>]{7} |[<|=>]{7}\r?$)/m.test(fs.readFileSync(file, "utf8"))).map(file => path.relative(root, file));
+  if (marked.length) fail("Solve these sources first, they hold conflict markers: " + marked.join(", "));
+}
+// Before the profile is loaded, which is one of them.
+if (command === "--write" && !args.length) refuseOpenSources();
+const { version, features } = require("./canary/profile.json");
 
 // Git is told that there is no repository, wherever `cwd` is: in a folder below the top of a work tree, `git apply` leaves
 // out each path that is not below that folder and exits 0, also with --no-index (#729). GIT_DIR holds for every spelling
@@ -85,6 +104,36 @@ function check(dest) {
   console.error("Canary " + version + " matches " + expected.length + " generated files");
 }
 
+// Makes canary/ the build in dest, but for README.md, which is written by hand. What does not belong there goes first: on a
+// disk that ignores case, a file whose name changed only its case would else go after it was written. A link goes and is
+// never followed, and a file is replaced, not written into: either may lead to a root source.
+function put(dest) {
+  const current = path.join(root, "canary");
+  if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) fail("Unexpected symlink: " + current);
+  fs.mkdirSync(current, { recursive: true });
+  const names = files(dest).map(file => path.relative(dest, file)), changed = [], added = [], removed = [];
+  (function clear(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name), name = path.relative(current, file);
+      if (name === "README.md" || (entry.isFile() && names.includes(name))) continue;
+      if (entry.isDirectory() && names.some(other => other.startsWith(name + path.sep))) { clear(file); continue; }
+      if (entry.isDirectory()) fs.rmSync(file, { recursive: true });
+      else fs.unlinkSync(file);
+      removed.push(name);
+    }
+  })(current);
+  for (const name of names) {
+    const [from, to] = [path.join(dest, name), path.join(current, name)], had = fs.existsSync(to);
+    if (had && fs.statSync(to).mode === fs.statSync(from).mode && fs.readFileSync(to).equals(fs.readFileSync(from))) continue;
+    fs.rmSync(to, { force: true });
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    (had ? changed : added).push(name);
+  }
+  const did = Object.entries({ changed, added, removed }).filter(([, list]) => list.length).map(([what, list]) => what + " " + list.join(", "));
+  console.error("Canary " + version + (did.length ? " written: " + did.join("; ") : " already matches " + names.length + " generated files"));
+}
+
 function patch(name) {
   if (!/^[a-z][a-z0-9-]*$/.test(name) || !features.includes(name)) fail("Unknown feature: " + name);
   const file = path.join(__dirname, "canary", name + ".patch");
@@ -97,11 +146,12 @@ function patch(name) {
   return file;
 }
 
-function verify() {
+// Builds in a temporary folder and hands it to use(), so that a build that fails has touched nothing.
+function withBuild(use) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vera-preview-"));
   try {
     build(tmp, features.map(patch));
-    check(tmp);
+    use(tmp);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -111,7 +161,7 @@ if (command === "--promotion") {
   if (!args.length || new Set(args).size !== args.length) fail("Select distinct features");
   // In the profile's order, as build() applies them: a later patch may change the lines an earlier one wrote.
   const selected = args.map(patch).sort((a, b) => features.indexOf(path.basename(a, ".patch")) - features.indexOf(path.basename(b, ".patch")));
-  verify();
+  withBuild(check);
   // Applied for real, to a copy: `git apply --check` with several files tries each one on the untouched tree.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vera-promotion-"));
   try {
@@ -122,10 +172,12 @@ if (command === "--promotion") {
   }
   for (const file of selected) process.stdout.write(fs.readFileSync(file));
 } else if (command === "--check" && !args.length) {
-  verify();
+  withBuild(check);
+} else if (command === "--write" && !args.length) {
+  withBuild(put);
 } else {
   if (!command || command.startsWith("-") || args.length || fs.existsSync(command))
-    fail("Pass --check, --promotion <features...>, or a new directory");
+    fail("Pass --check, --write, --promotion <features...>, or a new directory");
   const dest = path.resolve(command);
   if (["skills", "hooks", "canary"].some(dir => dest.startsWith(path.join(root, dir) + path.sep)))
     fail("Build outside source and package directories");
