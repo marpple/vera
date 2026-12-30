@@ -2777,7 +2777,7 @@ document.addEventListener("click", e => {
   if (!b.dataset.more) return;
   b.textContent = open ? T.foldLess : b.dataset.more;
   // Folding a long list would leave the window far below it.
-  if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: lessMotion() ? "auto" : "smooth" });
+  if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: pageStill() ? "auto" : "smooth" });
 });
 // The summary of a lane, or of all of them from the button beside the head line: which lanes are summarized is the page's own too (SUM). A summarized lane
 // draws no card, so the page is drawn again, and a link to a card of such a lane shows the lane in full first: the rows are such links, and so are the ids
@@ -3077,6 +3077,8 @@ function inPhase() {
 // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
 // With "Some" of the display settings only the developer's own turn moves: seen() then reads the to-dos alone, and moved() moves nothing it did not read.
 const lessMotion = () => typeof matchMedia !== "function" || chosen("motion") === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
+// Whether the page itself goes at once to where it is scrolled: under "Some" as well, where only the to-dos and the mascot move. For a link the sheet of the display settings says so.
+const pageStill = () => lessMotion() || chosen("motion") === "mid";
 const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
 // What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section, and
 // that of a chip on the stage track inside its station while it stays there, else on the track: from one station to another it hops.
@@ -3168,7 +3170,7 @@ function notOnItsWay(li, key) {
 }
 // A jump to a card: its outline closes in on it once.
 addEventListener("hashchange", () => {
-  const e = !lessMotion() && chosen("motion") !== "mid" && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  const e = !pageStill() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));
   if (e && e.animate) e.animate([{ outlineOffset: "14px", outlineColor: "transparent" }, { outlineOffset: "2px", offset: .3 }, { outlineOffset: "6px", offset: .55 }, { outlineOffset: "2px" }], { duration: 1200, easing: EASE });
 });
 // The answer field is as tall as its text, up to the height its style allows.
@@ -3445,7 +3447,7 @@ function qaToggle(id, on, quiet) {
     const ta = el.querySelector("textarea");
     if (ta && !ta.disabled) ta.focus({ preventScroll: true });
     const over = el.getBoundingClientRect().top + H - room();
-    if (over > 0) scrollBy({ top: over, behavior: lessMotion() ? "instant" : "smooth" });
+    if (over > 0) scrollBy({ top: over, behavior: pageStill() ? "instant" : "smooth" });
     // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
     setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
   } else {
@@ -3644,6 +3646,7 @@ html:not([data-view="m"]) #vera-update .up-b { font-size: 13px; } /* the strip o
 /* How much moves. "high" is the page as it is, "mid" leaves only what is the developer's turn (their to-dos, and the marks of what waits for them) and
    the mascot, and "off" is the page of who asked for less motion. The page makes its parts anew every few seconds, so a movement cannot play once and
    rest: it is there or it is not. Against rules of every weight, hence !important, as in the page's own rules for less motion. */
+html[data-motion="mid"] { scroll-behavior: auto; }
 html[data-motion="mid"] *:not(ol.todo *, .you .si *, .k-you .si *, .bot, .bot *) { &, &::before, &::after { animation: none !important; } }
 html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animation: none !important; transition: none !important; } }
 

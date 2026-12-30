@@ -266,8 +266,24 @@ for (const { name, root } of copies(NAME)) {
     assert.match(script, /const botCalm = \(\) => chosen\("motion"\) === "off" \|\|/, "the mascot's own steps");
     assert.match(script, /const lessMotion = \(\) => typeof matchMedia !== "function" \|\| chosen\("motion"\) === "off" \|\|/, "what slides when the page is drawn again");
     assert.match(script, /setInterval\(\(\) => \{\n  if \(\["mid", "off"\]\.includes\(chosen\("motion"\)\)\) return;[^\n]*\n  boardTurn\(\);/, "the lists of articles and their line turn by themselves in neither");
-    assert.ok(!/scrollIntoView\([^)]*behavior: matchMedia/.test(script), "a scroll the script does asks lessMotion()");
-    assert.match(script, /const e = !lessMotion\(\) && chosen\("motion"\) !== "mid" && \/\^#i-\//, "the outline of the card a link leads to");
+    assert.match(script, /const e = !pageStill\(\) && \/\^#i-\//, "the outline of the card a link leads to");
+  });
+
+  test(`${name}: the page is scrolled smoothly under "high" alone: "mid" moves the to-dos and the mascot, not the way through the page`, async () => {
+    // A link within the page, "Back to top" and a scroll with behavior "auto" ask the sheet, whose rule for a choice outweighs the page's own.
+    assert.match(html, /@media \(prefers-reduced-motion: no-preference\) \{\s*html \{ scroll-behavior: smooth; \}/);
+    const says = cssRules(css).filter(r => /scroll-behavior/.test(r.body)).map(r => [r.at, r.selector, r.body.match(/scroll-behavior: (\w+)/)[1]]);
+    assert.deepEqual(says, [[[], 'html[data-motion="mid"]', "auto"], [[], 'html[data-motion="off"]', "auto"]]);
+    // A scroll the script starts asks pageStill().
+    const smooth = [...html.matchAll(/behavior: ([^{}]*"smooth")/g)].map(m => m[1]);
+    assert.ok(smooth.length >= 2 && smooth.every(x => /^pageStill\(\) \? "(?:auto|instant)" : "smooth"$/.test(x)), smooth.join(" | "));
+    const p = await open(file), went = {}, list = { classList: { toggle() {} } };
+    const more = { dataset: { open: "log", more: "3 more" }, setAttribute() {}, closest: sel => sel === "button[data-open]" ? more : { scrollIntoView: o => { went[p.root.motion] = o.behavior; } } };
+    p.ctx.document.getElementById = () => list;
+    for (const motion of MOTIONS) { p.root.motion = motion; for (let k = 0; k < 2; k++) p.listener("click", 'closest("button[data-open]")')({ target: more }); }
+    assert.deepEqual(went, { high: "smooth", mid: "auto", off: "auto" }, "a long list folded back");
+    p.root.motion = "high"; p.ask.matches = true;
+    assert.equal(p.run("pageStill()"), true, "who asked their system for less motion");
   });
 
   test(`${name}: what changed between two drawings moves all over the page under "high", in the to-dos alone under "mid", and nowhere under "off"`, async () => {
