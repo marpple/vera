@@ -830,13 +830,15 @@ const hubApproves = () => ["medium", "high"].includes(S?.autonomy);
 function hubReviews(i) { return i?.status === "walk" && hubApproves(); }
 function banner() {
   const i = me(), merged = i && i.status === "merged", line = (t, stop) => `<div class="say${stop ? " stop" : ""}">${t}</div>`;
-  const latest = i && i.walkthrough && i.walkthrough !== id && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
+  // The worker writes the next round before the hub records it as the item's, which waits for its review: a page newer than the recorded round is no earlier one, and nobody can approve it yet.
+  const nth = w => Number(String(w).split("-w").pop()), newer = !!i && ID_RE.test(String(i.walkthrough || "")) && nth(id) > nth(i.walkthrough);
+  const latest = i && i.walkthrough && i.walkthrough !== id && !newer && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
   if (i && i.walkApproved === id) return line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
   if (latest) return line(`${T.older}${latest}`);
   if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : S?.autonomy === "high" ? line(`${T.afterOpenHigh} ${prLink(i)}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
   if (merged) return line(`${prLink(i)} ${T.mergedDot}`); // merged on GitHub while its round waited
   if (hubApproves()) return line(i?.pr ? `${T.hubReviewPr} ${prLink(i)}` : T.hubReview);
-  if (i && i.status === "walk") return line(`${T.owner(esc(D.owner))}${i.pr ? T.prOpen(prLink(i)) : inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet}`, true);
+  if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${i.pr ? T.prOpen(prLink(i)) : inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet}`, true);
   // Not approved and not waiting for the developer. A PR can be open before that (walkthrough.md, "An open PR without an approved walkthrough"),
   // and the round the hub asks about can be a later one than this page's: the sentence names neither a PR to open nor a round.
   return line(i?.pr ? `${T.pendingPr} ${T.prOpen(prLink(i))}` : T.pending);

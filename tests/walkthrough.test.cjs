@@ -780,6 +780,28 @@ test("a round written after the approval does not say who approved the one befor
   }
 });
 
+// The worker writes the next round's file, and the hub records it as the item's `walkthrough` only once its review passed: until then the page of that round is newer than the recorded one.
+test("a round newer than the recorded one is no earlier round, links to no older one as the latest, and waits for its review", async () => {
+  const older = { en: "This is an earlier round.", ko: "이전 회차입니다." }, latest = { en: "See the latest round", ko: "최신 회차 보기" }, changed = { en: "The code changed after the walkthrough was approved.", ko: "워크스루가 승인된 뒤 코드가 바뀌었습니다." };
+  const review = { low: { en: "Once the independent review passes, the hub explains this page and asks you to approve opening the PR.", ko: "독립 리뷰를 통과하면 허브가 이 문서로 설명하고 PR 생성 승인을 요청합니다." },
+    high: { en: "After independent review passes, the hub proceeds with PR creation. No approval is needed at this step.", ko: "독립 리뷰를 통과하면 허브가 PR 생성을 진행합니다. 이 단계에서는 별도 승인이 필요하지 않습니다." } };
+  const link = (n, lang) => ` <a href="walkthrough.html?w=S9-w${n}">${latest[lang]}</a>`;
+  for (const lang of ["en", "ko"]) for (const level of ["low", "high"]) {
+    const says = async (round, recorded, o = {}, change = {}) => saysOf(await render(walk(d => { d.round = round; Object.assign(d, change); }), { id: `S9-w${round}`, diff: DIFF, state: stateAt(level, lang, { status: "active", pr: undefined, walkthrough: `S9-w${recorded}`, ...o }) })).trim();
+    // After a change the developer asked for. The item can still be at `walk`, which is about the recorded round: nobody can approve this one yet.
+    for (const status of ["active", "review", "walk"]) for (const [round, recorded] of [[3, 2], [10, 9]]) assert.equal(await says(round, recorded, { status }), review[level][lang], `${level}, ${lang}, ${status}: round ${round} after ${recorded}`);
+    // With the PR open already, it is not merged before that approval, at the level where the developer gives it.
+    if (level === "low") assert.ok((await says(3, 2, { status: "walk", pr: 7 })).startsWith({ en: "Once the independent review passes, the hub explains the walkthrough and asks for your approval.", ko: "독립 리뷰를 통과하면 허브가 워크스루로 설명하고 승인을 요청합니다." }[lang]), `${lang}: the PR is open`);
+    // After a change to the approved code.
+    assert.ok((await says(3, 2, { status: "pr", walkApproved: "S9-w2", pr: 7 }, { afterApproval: true })).includes(changed[lang]), `${level}, ${lang}: a round after the approval`);
+    // A round before the recorded one is an earlier round, also by its number and not by its text.
+    for (const [round, recorded] of [[1, 2], [9, 10]]) assert.equal(await says(round, recorded), `${older[lang]}${link(recorded, lang)}`, `${level}, ${lang}: round ${round} before ${recorded}`);
+    assert.ok((await says(2, 3, { status: "pr", walkApproved: "S9-w2" })).endsWith(link(3, lang)), `${level}, ${lang}: the approved round links to the one after it`);
+    // The recorded round waits for the developer where they approve it.
+    assert.equal((await says(2, 2, { status: "walk" })).startsWith("<b>Dev</b>"), level === "low", `${level}, ${lang}: the recorded round`);
+  }
+});
+
 test("the first section of a round speaks of an approval to come only at a level where the developer gives one", async () => {
   const before = { en: "Only what you must judge yourself before you approve.", ko: "승인하기 전에 직접 판단해야 하는 내용만 모았습니다." }, done = { en: "What to keep in mind about this PR.", ko: "이 PR을 읽을 때 주의할 내용입니다." };
   const leadOf = async (level, lang, afterApproval, o) => (await render(walk(d => { d.afterApproval = afterApproval; }), { diff: DIFF, state: stateAt(level, lang, o) })).match(/<div class="lead"><b>.*?<\/b><span>(.*?)<\/span>/)[1];
