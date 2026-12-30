@@ -75,10 +75,12 @@ function seen(t, ...agents) {
   return h.once().hubSession;
 }
 
-test("a hub in its turn works, since its turn began, and says what it said last and never the tool it runs", t => {
-  const turn = { state: "working", stateStartedAt: min(2) };
-  assert.deepStrictEqual(seen(t, agent("term_hub", turn, { lastAssistantMessage: "Reading the review\n\nof N2.", toolName: "Bash", toolInput: "git fetch" })),
-    { state: "working", since: "2026-12-24T08:02:00.000Z", say: "Reading the review of N2.", wakes: NO_WAKES });
+// Orca empties an agent's last message when its turn begins and, until that turn ends, sets it only to the output of a tool call, such
+// as a command that failed. The hub's sentences in between never get there (Orca 1.4.324, Claude Code): the card shows the state and how long the turn lasts.
+test("a hub in its turn works, since its turn began, and says neither what Orca holds as its last message then nor the tool it runs", t => {
+  const turn = { state: "working", stateStartedAt: min(2) }, failed = "Exit code 1\n[] ok: 4 items in 3 lanes\nTraceback (most recent call last):";
+  assert.deepStrictEqual(seen(t, agent("term_hub", turn, { lastAssistantMessage: failed, toolName: "Bash", toolInput: "git fetch" })),
+    { state: "working", since: "2026-12-24T08:02:00.000Z", say: null, wakes: NO_WAKES });
   assert.strictEqual(seen(t, agent("term_hub", turn, { toolName: "Bash", toolInput: "git fetch\ngit log" })).say, null, "a tool and its input are a piece of a command, not a sentence for the card");
   assert.strictEqual(seen(t, agent("term_hub", turn)).say, null, "nothing said and no tool yet");
   assert.strictEqual(seen(t, agent("term_hub", null, { state: "working" })).since, "2026-12-24T08:01:00.000Z", "a row that does not name its own turn");
@@ -97,6 +99,7 @@ test("a hub at a prompt or a question for the developer waits", t => {
   const agentWait = { source: "hook", since: min(4) };
   assert.strictEqual(seen(t, agent("term_hub", { state: "waiting", stateStartedAt: min(4) }, { agentWait })).state, "waiting");
   assert.strictEqual(seen(t, agent("term_hub", { state: "working", stateStartedAt: min(2) }, { agentWait })).state, "waiting", "a permission prompt in the middle of a turn");
+  for (const state of ["waiting", "working"]) assert.strictEqual(seen(t, agent("term_hub", { state, stateStartedAt: min(2) }, { agentWait, lastAssistantMessage: "Exit code 1\nfatal: not a git repository" })).say, null, "its turn has not ended: that is a tool's output");
 });
 
 // The hub at term_hub works, beside an agent that waits and that Orca lists first, and the loop runs.
