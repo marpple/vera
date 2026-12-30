@@ -25,8 +25,9 @@
    again in its pane (after a usage limit, under another account) has another terminal and is still the hub to Orca, by its pane, while
    the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
    then, and the next wake tells it to bind the Run again. null: Orca lists no such
-   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is what it said last, null
-   before it said anything. waiting: its turn ended or it is at a prompt, say is the first line of its last message. late: something is
+   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is null, since
+   Orca holds no sentence of a turn that runs. waiting: its turn ended, say is the first line of its last message, or it is at a prompt
+   in the middle of its turn, say is null. late: something is
    overdue, and the session is idle, is gone, or says working and gave no sign for 3 minutes, for 15 while Orca names a tool, which it
    also does after the tool ended (never one that asks the developer); since is when that thing became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
    it and when last. stalled: as late, once the hub does not answer: 5 minutes passed since its second wake or a later one with no
@@ -505,7 +506,8 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
 const readAgents = () => run("orca", ["worktree", "ps", "--agent-wait", "--json", "--limit", "200"]);
 const toolOf = a => a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.replace(/: $/, "") : null;
 // What an agent said last, as Orca holds it, once its own turn has ended. Orca empties that field when a turn begins and, until the
-// turn ends, sets it only to the output of a tool call that failed. mainAgent is the agent's own turn: its row can work on after it.
+// turn ends, sets it only to the output of a tool call, such as a command that failed. mainAgent is the agent's own turn: its row can
+// work on after it, for a subagent or a command in the background.
 const ended = a => ["done", "idle"].includes((a.mainAgent || {}).state || a.state);
 const saidLast = a => ended(a) && a.lastAssistantMessage || "";
 async function syncWorkers(S, ps, discovered, errors) {

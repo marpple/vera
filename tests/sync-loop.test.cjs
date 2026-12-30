@@ -207,13 +207,13 @@ function readLive(dir) {
   return ctx.window.HUB_LIVE || null;
 }
 
-// Orca empties an agent's last message when its turn begins and, until that turn ends, sets it only to the output of a tool call that
-// failed: "Exit code 1" and what the command printed. The agent's sentences in between never get there (Orca 1.4.324, Claude Code).
+// Orca empties an agent's last message when its turn begins and, until that turn ends, sets it only to the output of a tool call, such
+// as a command that failed: "Exit code 1" and what it printed. The agent's sentences in between never get there (Orca 1.4.324, Claude Code).
 for (const channel of [".", "canary"]) test(`${channel}: sync takes Orca's last message for a worker's sentence only once the worker's own turn has ended`, { timeout: 120000 }, async t => {
   const h = hub(t), file = name => path.join(h.dir, name), failed = "Exit code 1\nTraceback (most recent call last):";
   fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), file("sync.cjs"));
   const worker = (item, dispatch) => ({ item, path: "/" + item, tone: "active", ...(dispatch ? { dispatch } : {}) });
-  fs.writeFileSync(file("state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, lanes: [], workers: [worker("N1", "ctx_1"), worker("N2"), worker("N3"), worker("N4", "ctx_4"), worker("N5")] })};\n`);
+  fs.writeFileSync(file("state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, lanes: [], workers: [worker("N1", "ctx_1"), worker("N2"), worker("N3"), worker("N4", "ctx_4"), ...["N5", "N6", "N7", "N8"].map(id => worker(id))] })};\n`);
   fs.writeFileSync(file("orca"), `#!/bin/sh
 case "$*" in
   "worktree ps"*) cat "$FIXTURE/agents.json" ;;
@@ -227,12 +227,16 @@ esac
     { path: "/N2", agents: [agent("done", "N2 is pushed.\nIts PR is open.")] },
     { path: "/N3", agents: [agent("done", "Waiting for CI.", { state: "working" })] }, // its row works on for a background command
     { path: "/N4", agents: [agent("working", failed)] },
-    { path: "/N5", agents: [agent("working", failed, { agentWait: { source: "hook" }, toolName: "AskUserQuestion" })] } // a question in the middle of its turn
+    { path: "/N5", agents: [agent("working", failed, { agentWait: { source: "hook" }, toolName: "AskUserQuestion" })] }, // a question in the middle of its turn
+    { path: "/N6", agents: [agent("idle", "Nothing left to do.")] },
+    { path: "/N7", agents: [agent("done", "Opened by hand.", { mainAgent: undefined })] }, // Orca names no turn: the row's state says it
+    // Two agents whose own turns ended, and a subagent of the first asks: the line is the one that asks, not the other's.
+    { path: "/N8", agents: [agent("done", "The review runs.", { state: "waiting", agentWait: { source: "hook" }, toolName: "AskUserQuestion" }), agent("done", "The code is ready.")] }
   ] } }));
   h.start("100", { PATH: h.dir + path.delimiter + process.env.PATH, FIXTURE: h.dir });
-  const live = await until("the workers", () => { const l = readLive(h.dir); return l?.workers?.N5 && l; });
+  const live = await until("the workers", () => { const l = readLive(h.dir); return l?.workers?.N8 && l; });
   assert.deepStrictEqual(Object.fromEntries(Object.entries(live.workers).map(([id, w]) => [id, w.say])),
-    { N1: null, N2: "N2 is pushed. Its PR is open.", N3: "Waiting for CI.", N4: "Reading the spec.", N5: null });
+    { N1: null, N2: "N2 is pushed. Its PR is open.", N3: "Waiting for CI.", N4: "Reading the spec.", N5: null, N6: "Nothing left to do.", N7: "Opened by hand.", N8: "The review runs." });
 });
 
 for (const channel of [".", "canary"]) test(`${channel}: sync follows each prompting terminal in a shared worktree and rechecks it before switching`, { timeout: 120000 }, async t => {

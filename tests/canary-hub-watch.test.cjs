@@ -75,8 +75,8 @@ function seen(t, ...agents) {
   return h.once().hubSession;
 }
 
-// Orca empties an agent's last message when its turn begins and, until that turn ends, sets it only to the output of a tool call that
-// failed. The hub's sentences in between never get there (Orca 1.4.324, Claude Code): the card shows the state and how long the turn lasts.
+// Orca empties an agent's last message when its turn begins and, until that turn ends, sets it only to the output of a tool call, such
+// as a command that failed. The hub's sentences in between never get there (Orca 1.4.324, Claude Code): the card shows the state and how long the turn lasts.
 test("a hub in its turn works, since its turn began, and says neither what Orca holds as its last message then nor the tool it runs", t => {
   const turn = { state: "working", stateStartedAt: min(2) }, failed = "Exit code 1\n[] ok: 4 items in 3 lanes\nTraceback (most recent call last):";
   assert.deepStrictEqual(seen(t, agent("term_hub", turn, { lastAssistantMessage: failed, toolName: "Bash", toolInput: "git fetch" })),
