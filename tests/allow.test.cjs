@@ -1220,6 +1220,11 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the 
   assert.match(part, /with your file tool, never through a shell command[^\n]*`node <this skill's folder>\/scripts\/allow\.cjs explain <its path> <file>`/);
   assert.match(part, new RegExp(`\\n- \`${WHOLE}:\`: at every level, \`reply\` [^\\n]*one by one[^\\n]*the \`rm\` alone, with literal paths inside its worktree`));
   assert.match(part, new RegExp(`\\n- \`${PROTECTED}:\`, \`${UNKNOWN}:\`, or anything else: the refusal holds[^\\n]*never reply that the worker may run it because of this script`));
+  // What High allows says that the final report lists this reply; the report takes the decisions the hub recorded as its own, and only one that went out.
+  assert.match(part, new RegExp(`\\n- \`${WHOLE}:\`:[^\\n]*At \`high\`, once it is sent, record it as a decision you took alone \\(\\[SKILL\\.md\\]\\(\\.\\./SKILL\\.md\\), "Decisions you take alone"\\), so that the final report lists it`));
+  assert.match(text("SKILL.md"), /\n\*\*Decisions you take alone\*\* \(High\): record [^\n]*list them in the final report/);
+  // A deny rule holds whatever the developer answers, so an option to allow would promise what cannot happen.
+  assert.match(part, /\n- It cannot:[^\n]*When a deny rule of the developer's refused the reply, offer no option to allow it, since it holds whatever they answer[^\n]*"Precedence"[^\n]*which rule it is[^\n]*change it, or give the worker the answer themselves/);
   // A refused reply is not sent again and stops no record; the item goes on without the line where it can, and only else does the developer decide.
   assert.match(part, /\n\*\*Your reply\.\*\* Write `state\.js` first, and send the reply as a command of its own[^\n]*stops no record[^\n]*When your own session refuses the reply that lets the commands run, do not send it again in any form/);
   assert.match(part, /\n- The item can go on without the line when nothing in its scope, tests or commits needs the deletion, and what the line deletes is the worker's own and git does not track it[^\n]*A tracked file[^\n]*takes the other branch/);

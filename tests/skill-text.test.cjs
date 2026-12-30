@@ -2102,7 +2102,7 @@ test("a hub never runs again a command its own session refused, at any level", (
   assert.ok(read(path.join(refDir, "merging.md")).includes('or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), "Precedence"), set the item `blocked` and report it with the reason.'),
     "merging.md does not block an --admin merge the hub's session refused");
   // #143: the README said nothing of it, so a developer could not know why a high hub waits.
-  assert.ok(read(path.join(root, "README.md")).includes("A command that the hub's own session refuses (a deny rule of yours, auto mode's classifier, a prompt you answer No without saying what to do instead) stays refused at every level: the hub does not try it another way, what the command was for waits, and the hub tells you the command and the reason; a deny rule holds until you change it or run the command yourself."),
+  assert.ok(read(path.join(root, "README.md")).includes("A command that the hub's own session refuses (a deny rule of yours, auto mode's classifier, a prompt you answer No without saying what to do instead) stays refused at every level: the hub does not try it another way, what the command was for waits (only a worker's refused `rm` that its item can do without is left undone, and the item goes on), and the hub tells you the command and the reason; a deny rule holds until you change it or run the command yourself."),
     "the README does not say that a refusal by the hub's own session holds");
 });
 
