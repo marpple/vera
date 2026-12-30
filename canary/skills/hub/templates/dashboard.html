@@ -1989,8 +1989,9 @@ function render() {
   const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
   const openDecisions = S.decisions.filter(d => d.status === "open");
   // One question, one ticket: a held item that an open decision names waits for that answer first, and its own ticket has no button under a hold.
-  // Its card then says the hold without the way to lift it in the chat (foot).
+  // Its card, and its row in a summarized lane, then say the hold without the way to lift it in the chat (holdOf).
   const ownTicket = i => !i.hold || !openDecisions.some(d => list(d.items).map(String).includes(String(i.id)));
+  const holdOf = i => held(i, ownTicket(i) ? T.heldHow : T.heldIs);
   // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
   const waiting = waitingRows(W);
   const promptHow = (id, terminal) => {
@@ -2233,7 +2234,7 @@ function render() {
   // and the hub's words say where the item stands.
   const brief = i => {
     const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
-    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
     const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
     return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
   };
@@ -2249,7 +2250,7 @@ function render() {
     const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
     const session = (body, name) => opens(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
-    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i, ownTicket(i) ? T.heldHow : T.heldIs)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
+    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${holdOf(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
