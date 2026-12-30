@@ -447,17 +447,30 @@ function discover(S, workerList, taskList, ids) {
 
 // The "SUMMARY: <sentence>" line (protocol rule 7), also indented, in a list, or in bold.
 const SUMMARY_LINE = /^[ \t>*\-\d.]*SUMMARY:[ \t*]*(.+)$/im;
-const NOTE_CHARS = 500; // it is one sentence, which the page shows whole: this only bounds what is none
+const NOTE_CHARS = 500; // it is one sentence, which the page shows whole: a longer one is none
+// Where its first sentence ends: some workers write their whole report on this line. A mark of a script that puts no space
+// between two sentences ends one by itself. A period after a list number or one of these short forms ends none.
+const SENTENCE_END = /(?:(?<![.\s])[.!?](?=[)\]"'”’»*_`]*(?:\s|$))|[。！？])[)\]"'”’»」』*_`]*/gu;
+const NO_END = /^\d+$|(?:^|[\s(])(?:\p{L}\.\p{L}|vs|cf|no|approx|incl)$/iu;
+const NOT_FOR_CARD = /https?:\/\/|\b(?=[a-f]*\d)(?=\d*[a-f])[\da-f]{7,40}\b/; // an address or a commit hash
+
+// What the card can show of a SUMMARY line, its first sentence, or "": the card then keeps what it has until the hub wrote its own.
+function firstSentence(line) {
+  const text = flat(line, Infinity);
+  const end = [...text.matchAll(SENTENCE_END)].find(m => m[0][0] !== "." || !NO_END.test(text.slice(0, m.index)));
+  const first = end ? text.slice(0, end.index + end[0].length) : text;
+  return first.length > NOTE_CHARS || NOT_FOR_CARD.test(first) ? "" : first;
+}
 
 // Each item's newest "SUMMARY: <sentence>" line from its worker's status and worker_done messages (protocol rule 7):
 // the card shows what the PR does so far without waiting for the hub. Uses every fetched message, handled or not.
 function notes(inbox, itemOf, after) {
   const out = {};
   for (const m of rows(result(inbox).messages).filter(m => ["status", "worker_done"].includes(m.type)).sort((a, b) => a.sequence - b.sequence)) {
-    const hit = SUMMARY_LINE.exec(String(m.body || ""));
-    const item = hit && itemOf(m);
+    const hit = SUMMARY_LINE.exec(String(m.body || "")), text = hit && firstSentence(hit[1]);
+    const item = text && itemOf(m);
     // fresh: the hub has not handled this message yet, so its own `done` in state.js is older than this line.
-    if (item) out[item] = { text: oneLine(hit[1], NOTE_CHARS), at: m.created_at, fresh: m.sequence > after };
+    if (item) out[item] = { text, at: m.created_at, fresh: m.sequence > after };
   }
   return out;
 }
@@ -1068,7 +1081,10 @@ function appPending(S, vera) {
     e.last = { type: VERA_TYPE[v.kind], subject: oneLine(`${v.item}: ${v.subject}`, 100), at: v.at };
     if (v.kind === "status" && PHASE_NUM[v.phase] && (!e.phase || PHASE_NUM[v.phase] >= PHASE_NUM[e.phase])) e.phase = v.phase;
   }
-  for (const v of msgs) if ((v.kind === "status" || v.kind === "done") && v.summary) notesOut[v.item] = { text: oneLine(v.summary, NOTE_CHARS), at: v.at, fresh: ms(v.at) > after };
+  for (const v of msgs) {
+    const text = (v.kind === "status" || v.kind === "done") && v.summary && firstSentence(v.summary);
+    if (text) notesOut[v.item] = { text, at: v.at, fresh: ms(v.at) > after };
+  }
   return { count: fresh.length, more: false, oldestAt: fresh.length ? fresh[0].at : null, items, notes: notesOut };
 }
 

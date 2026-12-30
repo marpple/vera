@@ -55,6 +55,50 @@ test("a SUMMARY of one long sentence reaches the page whole", () => {
   assert.strictEqual(run([msg(1, "status", "S1", `SUMMARY: ${long}`)]).S1.text, long);
 });
 
+// Two workers of the release runs of 2026-12-30 wrote their whole report on this line. The card has room for its first sentence.
+const REPORT = "PR: https://github.com/acme/app/pull/250 Branch: feat/takas-count. Base SHA (origin/main): 9cdbb4f. Head SHA: 6d7eaf9. Files: bin/notes.js +1.";
+const noteOf = line => (run([msg(1, "status", "S1", `SUMMARY: ${line}`)]).S1 || {}).text;
+
+test("a report on the SUMMARY line gives the card its first sentence", () => {
+  for (const [first, rest] of [
+    ["The command counts the marks of 2.5 and v1.2 notes, and 10 tests pass.", REPORT],
+    ["The command counts the marks.", "branch feat/takas-count, head 6d7eaf9"],
+    ["notes takas 명령을 만들었고, --json도 지원합니다.", REPORT],
+    ["밑줄 바로 뒤의 R을 세지 않도록 고쳤습니다.", "follow-up: changes"],
+    ["通知の設定を追加し、テストが通りました。", REPORT],
+    ["Does the limit hold?", `It does! ${REPORT}`],
+    ["The command says \"no notes.\"", REPORT],
+  ]) {
+    assert.strictEqual(noteOf(`${first} ${rest}`), first);
+    assert.strictEqual(noteOf(first), first, "one sentence stays as it is");
+  }
+  assert.strictEqual(noteOf(`通りました。${REPORT}`), "通りました。", "no space follows this full stop");
+});
+
+test("a report on the SUMMARY line of a Claude app worker gives the card its first sentence too", () => {
+  const S = { lastMsgAt: "2026-12-30T01:00:30Z", lanes: [{ items: [{ id: "S1" }] }] };
+  const vera = (at, kind, summary) => ({ kind, item: "S1", subject: "x", at: `2026-12-30T01:0${at}:00Z`, summary });
+  const notes = (...said) => require(SYNC).appPending(S, said).notes;
+  const last = vera(2, "done", `The command counts the marks. ${REPORT}`);
+  assert.deepStrictEqual(notes(vera(1, "status", "It is red."), last), { S1: { text: "The command counts the marks.", at: last.at, fresh: true } });
+  assert.strictEqual(notes(vera(1, "status", "It is red."), vera(2, "done", `The command is written, ${REPORT}`)).S1.text, "It is red.");
+});
+
+test("a period inside a sentence does not end it", () => {
+  for (const line of ["It counts marks, e.g. Rp and KSh, in every note.", "The U.S. Dollar sign is counted, vs. Euro and Yen before.", "1. The table is added and 4 tests pass.",
+    "The file src/a.js reads app.config.json and ... Every test passes", "Rule No. 5 holds with 6 tests"]) assert.strictEqual(noteOf(line), line);
+});
+
+test("a first sentence with an address or a commit hash, or one with no end in sight, is left out: the line before it stands, or none", () => {
+  const bad = [`The command is written, ${REPORT}`, "PR #226 passes all checks at head 36c6530.", "승인된 커밋 3864f64를 원격 브랜치에 올리려고 합니다.", "The command is written, ".repeat(30)];
+  for (const line of bad) {
+    assert.strictEqual(noteOf(line), undefined, line);
+    const out = run([msg(1, "status", "S1", "SUMMARY: The command is written."), msg(2, "worker_done", "S1", `SUMMARY: ${line}`)], 1);
+    assert.deepStrictEqual(out.S1, { text: "The command is written.", at: "t1", fresh: false }, line);
+  }
+  assert.strictEqual(noteOf("The facade of 1234567 notes is added"), "The facade of 1234567 notes is added", "a word and a number are no hash");
+});
+
 test("notes ignores other message types and bodies without the line", () => {
   const out = run([
     msg(1, "status", "S1", "SUMMARY: 남습니다"),
