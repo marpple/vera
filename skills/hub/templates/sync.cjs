@@ -499,6 +499,16 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
     ...rows(result(workerList).workers).map(w => [w.dispatchId, itemOfPath.get(pathOf(w.workspace))]).filter(([, i]) => i)
   ]);
   const itemOf = m => { const p = payload(m); return itemOfDispatch.get(p.dispatchId) || itemOfTitle(titleOf.get(p.taskId), ids) || itemOfTitle(m.subject, ids); };
+  // Sent by a worker of the item that was cleaned up: its row stays, as `done`, when a new worker starts the item again, and what
+  // it wrote is about code the new one does not have. A status names no dispatch, only the terminal it came from.
+  const byGone = (m, item) => {
+    const id = payload(m).dispatchId || (/^dispatch:(.+)$/.exec(m.from_handle) || [])[1];
+    const sender = rows(result(workerList).workers).find(w => id ? w.dispatchId === id : w.terminal && w.terminal === m.from_handle) || {};
+    const dispatch = id || sender.dispatchId, at = pathOf(sender.workspace);
+    const sent = w => (dispatch && w.dispatch === dispatch) || (at && w.path === at);
+    const own = arr(S.workers).filter(w => w.item === item);
+    return own.some(w => w.tone === "done" && sent(w)) && ![...own.filter(w => w.tone !== "done"), discovered[item] || {}].some(sent);
+  };
   const items = {};
   for (const m of fresh) {
     const p = payload(m);
@@ -511,7 +521,8 @@ function pending(S, inbox, workerList, taskList, ids, discovered) {
   }
   return {
     count: fresh.length, more: !last && !!S.lastMsgId && all.length >= INBOX_LIMIT,
-    oldestAt: fresh.length ? fresh[0].created_at : null, oldest: fresh.length ? { id: fresh[0].id, subject: oneLine(fresh[0].subject, 200) } : null, items, notes: notes(inbox, itemOf, after)
+    oldestAt: fresh.length ? fresh[0].created_at : null, oldest: fresh.length ? { id: fresh[0].id, subject: oneLine(fresh[0].subject, 200) } : null, items,
+    notes: notes(inbox, m => { const item = itemOf(m); return byGone(m, item) ? null : item; }, after)
   };
 }
 
@@ -1038,7 +1049,8 @@ function syncAppWorkers(S, errors) {
       }
       if (found.count > 1 && w.tone !== "done") errors.push(`transcript ${w.item}: ${found.count} transcripts in its folder; showing the newest`);
       const c = readTranscript(found.file);
-      vera.push(...c.vera.filter(v => v.item === w.item)); // a worker reports only on its own item
+      // A worker reports only on its own item. One that was cleaned up gives the item's card no sentence: a new worker may have the item now.
+      vera.push(...c.vera.filter(v => v.item === w.item).map(v => w.tone === "done" ? { ...v, summary: null } : v));
       for (const v of c.vera) if (v.item !== w.item && !v.lost) { v.lost = true; c.lost.push({ at: v.at, said: `VERA ${v.kind} ${v.item}: ${v.subject}`, other: true }); }
       const unread = c.lost.splice(0).filter(l => l.other || isReport(l.said, w.item)), more = unread.length - LOST_MAX;
       lost.push(...unread.slice(0, LOST_MAX).map(l => `transcript ${w.item}: the report of ${l.at} did not reach the hub, not in the form of rule 0 or for another item: ${oneLine(l.said, 120)}`), ...(more > 0 ? [`transcript ${w.item}: and ${more} more`] : []));

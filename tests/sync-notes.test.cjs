@@ -158,6 +158,35 @@ test("a follow-up dispatch whose task title names another item still counts for 
   assert.strictEqual(out.items.N2.phase, "green");
 });
 
+// As Orca 1.4.324 gives them: a status names no dispatch, only the terminal it was sent from, which the worker list has too.
+test("after an item's worker was replaced, only what its present worker wrote counts", () => {
+  const list = (...rows) => ({ result: { workers: rows.map(([dispatchId, terminal, path, state = "ready"]) => ({ dispatchId, taskId: `t_${dispatchId}`, terminal, state, workspace: `repo-id::${path}` })) } });
+  const OLD = ["ctx_old", "term_old", "/w/a1", "stopped"], NEW = ["ctx_new", "term_new", "/w/a1-again"];
+  const tasks = { result: { tasks: [{ id: "t_ctx_old", title: "A1: add the command" }, { id: "t_ctx_new", title: "A1: add the command" }, { id: "t_ctx_more", title: "CHANGES" }] } };
+  const mail = (sequence, terminal, text, o = {}) => ({ id: `m${sequence}`, sequence, type: "status", subject: "A1: pr-open", body: `SUMMARY: ${text}`, from_handle: terminal, created_at: `t${sequence}`, payload: '{"phase":"pr-open"}', ...o });
+  const done = (sequence, terminal, dispatchId, text) => mail(sequence, terminal, text, { type: "worker_done", payload: JSON.stringify({ dispatchId, taskId: `t_${dispatchId}` }) });
+  const oldRow = { item: "A1", dispatch: "ctx_old", path: "/w/a1", tone: "done" }, newRow = { item: "A1", dispatch: "ctx_new", path: "/w/a1-again", tone: "active" };
+  const { pending, discover } = require(SYNC), ids = new Set(["A1", "B1"]);
+  const noteOf = (rows, workers, messages) => {
+    const S = { lastMsgId: "m2", workers: rows }, workerList = list(...workers);
+    return (pending(S, { result: { messages } }, workerList, tasks, ids, discover(S, workerList, tasks, ids)).notes.A1 || {}).text;
+  };
+  const before = [mail(1, "term_old", "The command is written."), mail(2, "term_old", "The PR is open.")];
+  assert.strictEqual(noteOf([{ ...oldRow, tone: "support" }], [OLD], before), "The PR is open.", "before it is replaced");
+  assert.strictEqual(noteOf([oldRow], [OLD], before), undefined, "cleaned up, and no new worker yet");
+  assert.strictEqual(noteOf([oldRow], [NEW, OLD], before), undefined, "the new worker is not in state.js yet");
+  assert.strictEqual(noteOf([oldRow, newRow], [NEW, OLD], before), undefined, "the new worker wrote nothing yet");
+  assert.strictEqual(noteOf([oldRow, newRow], [NEW, OLD], [...before, mail(3, "term_new", "The test is red.")]), "The test is red.");
+  assert.strictEqual(noteOf([oldRow], [NEW, OLD], [...before, mail(3, "term_new", "The test is red.")]), "The test is red.", "also before the hub recorded it");
+  assert.strictEqual(noteOf([oldRow, newRow], [NEW, OLD], [done(1, "term_old", "ctx_old", "All is done."), mail(2, "dispatch:ctx_old", "The PR is open.")]), undefined, "named by its dispatch");
+  // A follow-up has a dispatch of its own, in the worktree of its worker.
+  const MORE = ["ctx_more", "term_old", "/w/a1", "succeeded"], AGAIN = ["ctx_more", "term_new", "/w/a1-again"];
+  assert.strictEqual(noteOf([oldRow, newRow], [NEW, MORE, OLD], [done(1, "term_old", "ctx_more", "The change is in.")]), undefined, "the old worker's follow-up");
+  assert.strictEqual(noteOf([oldRow, newRow], [AGAIN, NEW, OLD], [done(3, "term_new", "ctx_more", "The change is in.")]), "The change is in.", "the present worker's follow-up");
+  // A worker nobody lists any more cannot be told apart: its line counts, as it did.
+  assert.strictEqual(noteOf([oldRow, newRow], [NEW], [mail(3, "term_gone", "The test is red.")]), "The test is red.");
+});
+
 test("pending says more may be waiting when the fetched window is full, whatever the message types", () => {
   const messages = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, sequence: i + 1, type: i % 2 ? "status" : "dispatch", subject: "x", body: "", created_at: "t" }));
   const out = require(SYNC).pending({ lastMsgId: "gone", workers: [] }, { result: { messages } }, { result: { workers: [] } }, { result: { tasks: [] } }, new Set(), {});

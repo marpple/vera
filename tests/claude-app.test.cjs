@@ -71,6 +71,34 @@ test("sync.cjs --once on a claude-app hub reads a worker's transcript into live.
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("after an item's worker was replaced in the app, its card takes only what the present worker wrote", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hub-"));
+  try {
+    const hub = path.join(dir, "hub"), projects = path.join(dir, "projects"), OLD = "/w/app/.claude/worktrees/s1", NEW = "/w/app/.claude/worktrees/s1-again";
+    fs.mkdirSync(hub);
+    fs.copyFileSync(path.join(skillDir, "templates", "sync.cjs"), path.join(hub, "sync.cjs"));
+    const say = (worktree, at, text) => {
+      const folder = path.join(projects, worktree.replace(/[^A-Za-z0-9]/g, "-"));
+      fs.mkdirSync(folder, { recursive: true });
+      fs.appendFileSync(path.join(folder, "t.jsonl"), JSON.stringify({ type: "assistant", timestamp: at, message: { stop_reason: "end_turn", content: [{ type: "text", text }] } }) + "\n");
+    };
+    const noteOf = (...workers) => {
+      fs.writeFileSync(path.join(hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ runtime: "claude-app", lastMsgAt: "2026-11-17T05:00:30Z", workers, lanes: [{ items: [{ id: "S1", status: "active" }] }] })};`);
+      execFileSync(process.execPath, [path.join(hub, "sync.cjs"), "--once"], { env: { ...process.env, VERA_TRANSCRIPTS: projects }, encoding: "utf8" });
+      const live = new Function("window", `${read(path.join(hub, "live.js"))}; return window.HUB_LIVE;`)({});
+      return (live.hub.notes.S1 || {}).text;
+    };
+    const old = { item: "S1", path: OLD, tone: "done" }, present = { item: "S1", path: NEW, tone: "active" };
+    say(OLD, "2026-11-17T05:00:00Z", "VERA status S1 phase=pr-open: pr-open\nSUMMARY: The PR is open.");
+    assert.strictEqual(noteOf({ ...old, tone: "support" }), "The PR is open.", "before it is replaced");
+    assert.strictEqual(noteOf(old), undefined, "cleaned up, and no new worker yet");
+    say(NEW, "2026-11-17T05:10:00Z", "The work starts.");
+    assert.strictEqual(noteOf(old, present), undefined, "the new worker wrote nothing yet");
+    say(NEW, "2026-11-17T05:11:00Z", "VERA status S1 phase=red: red\nSUMMARY: The test is red.");
+    assert.strictEqual(noteOf(old, present), "The test is red.");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("readTranscript decodes a Korean character split across two reads", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tr-"));
   try {
