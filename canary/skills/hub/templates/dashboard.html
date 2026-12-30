@@ -1174,7 +1174,7 @@ const L10N = {
     msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
     hnNow: "지금", hnNext: "다음", hnAfter: id => `${id} 다음에 시작`, hnNone: "대기 중인 항목 없음", hnLoad: "슬롯",
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
-    onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
+    onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`, heldIs: w => `보류 중입니다: ${w}.`,
     waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
     walkLink: "워크스루", openPr: "PR 열기", specLink: "작업명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
     justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
@@ -1238,6 +1238,7 @@ const L10N = {
     hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
       limit: "사용 한도가 풀리기를 기다리는 중", limitHead: "HUB 한도 대기", limitDay: (d, at) => `${d.getMonth() + 1}월 ${d.getDate()}일 ${at}`, limitSay: at => `사용 한도에 걸려 기다립니다. ${at ? `${at}에 풀리면 스스로 이어 갑니다.` : "풀리는 시각은 알 수 없어, 때때로 다시 시도합니다."} 더 일찍 이어 가려면 계정이나 모델을 바꾸고 세션에 "계속"이라고 입력해 주세요.`,
       lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, handling: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}을 처리하는 중${ids && ` (${ids})`}`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
+      closing: "PR이 모두 병합되어 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요.",
       last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", slots: "슬롯", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca에서 HUB의 워크트리를 엽니다",
       check: "HUB 확인", mute: (t, why) => `HUB가 ${t} 응답하지 않습니다${why && ": " + why}`, cause: { gone: "세션이 닫혔습니다", silent: "작업 중이라고 하지만 아무 신호가 없습니다" },
       help: { gone: "새 세션을 열어 허브를 다시 시작해 주세요.", silent: "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다.", type: 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.' } },
@@ -1256,7 +1257,7 @@ const L10N = {
     msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
     hnNow: "Now", hnNext: "Next", hnAfter: id => `after ${id}`, hnNone: "Nothing else waits", hnLoad: "Slots",
     dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
-    onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
+    onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`, heldIs: w => `On hold: ${w}.`,
     waitsInput: "Waiting for input", waitsMerge: "Waiting for merge OK", needWalk: "Needs walkthrough", needReview: "Needs review",
     walkLink: "Walkthrough", openPr: "Open PR", specLink: "Task spec", specDoc: "Feature spec", protocolDoc: "Worker protocol",
     justNow: "just now", minAgo: m => `${m} min ago`, hAgo: (h, m) => `${h} h ${m} min ago`,
@@ -1321,6 +1322,7 @@ const L10N = {
     hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
       limit: "Waiting for a usage limit", limitHead: "HUB waiting for a limit", limitDay: (d, at) => `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${at}`, limitSay: at => `It hit a usage limit and waits. ${at ? `The limit is lifted at ${at}, and the hub then goes on by itself.` : "When the limit is lifted is not known, so the hub tries again from time to time."} To go on sooner, change the account or the model and type "continue" in its session.`,
       lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, handling: (n, more, ids) => `Handling ${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"}${ids && ` (${ids})`}`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
+      closing: "Every PR is merged, and the hub is closing. Keep its session open until its final report.",
       last: a => `Last updated ${a}`, foot: "HUB progress", slots: "Slots", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
       check: "Check the hub", mute: (t, why) => `The hub has not answered ${t}${why && ": " + why}`, cause: { gone: "its session is closed", silent: "it says that it works, and gives no sign" },
       help: { gone: "Open a new session and start the hub again.", silent: "Look at its session: it goes on by itself once its connection is back.", type: 'Open its session and type "continue": it goes on from there.' } },
@@ -1384,7 +1386,7 @@ const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i
 // code, so the item stays the developer's to-do, and its label says that the approval in the hub chat is what is left.
 const asked = i => { const a = L && L.walkAsked && Object.hasOwn(L.walkAsked, i.id) && L.walkAsked[i.id]; return !!a && i.status === "walk" && typeof a.round === "string" && a.round === i.walkthrough && !hubLed(i); };
 // The developer's words of a hold, and how to lift it. A blocked item stays "Blocked": how to unblock it is still theirs to say.
-const held = i => T.heldHow(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
+const held = (i, say = T.heldHow) => say(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
 // [what the state is called, its tone, its key in T.badge]
 const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch", "hold"] : hubLed(i) ? [T.hubGoes, "clay", "hub"] : asked(i) ? [T.walkAsked, "bad", "sent"] : waitsApproval(i) ? [T.waitsMerge, "bad", "merge"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad", "reread"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad", "rereview"]
   : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
@@ -1836,9 +1838,10 @@ function selectBack(was) {
   // What was selected in an item's row is not selected anywhere outside that row, also not in the same item's row in another section.
   if (!item || itemName(itemRow(r.startContainer)) === item.name) s.addRange(r);
 }
+let openAt = 0; // when this page last began a reading that found the hub open: its close is later (clock)
 async function tick() {
-  const s = await load("state.js", "HUB_STATE");
-  if (s) { raw = s; stateBroken = false; } else stateBroken = true;
+  const began = Date.now(), s = await load("state.js", "HUB_STATE");
+  if (s) { raw = s; stateBroken = false; if (!s.closed) openAt = began; } else stateBroken = true;
   // After state.js, which archive.cjs writes second: a pair read while it runs can show a moved entry twice, never lose one.
   // A missing archive.js is a hub that moved nothing; one that does not run keeps the last good read.
   const a = await load("archive.js", "HUB_ARCHIVE");
@@ -1978,7 +1981,7 @@ function render() {
   const stale = gone || !S.closed && !liveMissing && syncM !== null && syncM >= SYNC_STALE_MIN;
   const own = S.lanes.filter(l => l.countsAsPr);
   const prs = own.flatMap(l => l.items);
-  const merged = prs.filter(i => i.status === "merged").length;
+  const merged = prs.filter(i => i.status === "merged").length, allMerged = merged === prs.length && prs.length;
   const reviewing = prs.filter(i => i.status === "review").length;
   const approvals = prs.filter(yours);
   const walks = prs.filter(i => i.status === "walk" && !hubLed(i));
@@ -1988,6 +1991,10 @@ function render() {
   const ACT = new Set([...walks, ...approvals]); // approvals on the developer's to-do list: their cards' bands say so
   const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
   const openDecisions = S.decisions.filter(d => d.status === "open");
+  // One question, one ticket: a held item that an open decision names waits for that answer first, and its own ticket has no button under a hold.
+  // Its card, and its row in a summarized lane, then say the hold without the way to lift it in the chat (holdOf).
+  const ownTicket = i => !i.hold || !openDecisions.some(d => list(d.items).map(String).includes(String(i.id)));
+  const holdOf = i => held(i, ownTicket(i) ? T.heldHow : T.heldIs);
   // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
   const waiting = waitingRows(W);
   const promptHow = (id, terminal) => {
@@ -2078,8 +2085,8 @@ function render() {
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
       act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
-    ...walks.map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
-    ...approvals.map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
+    ...walks.filter(ownTicket).map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
+    ...approvals.filter(ownTicket).map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
   for (const x of todo) oneSend(x.act);
@@ -2101,11 +2108,11 @@ function render() {
     tickets.sort((a, b) => a.id.localeCompare(b.id) || a.terminal.localeCompare(b.terminal));
     todo.splice(0, waiting.length, ...tickets.map(t => t.row));
   }
-  const rowSays = new Set([...walks, ...approvals, ...openDecisions.map(heldCode)]);
+  const rowSays = new Set([...[...walks, ...approvals].filter(ownTicket), ...openDecisions.map(heldCode)]);
   let todoN = todo.length || (ask ? 1 : 0);
   // The page has one headline, once everything is merged. Before that the to-do list says what there is to do, and its
   // absence that there is nothing. The header names the feature on its first line, so the headline leaves it out.
-  const headline = merged === prs.length && prs.length ? T.headAllMerged(S.title, prs.length) : "";
+  const headline = allMerged ? T.headAllMerged(S.title, prs.length) : "";
   const cut = String(S.title) + ": ", bare = headline.startsWith(cut) ? headline.slice(cut.length) : headline;
   const head = bare.charAt(0).toUpperCase() + bare.slice(1);
   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
@@ -2230,7 +2237,7 @@ function render() {
   // and the hub's words say where the item stands.
   const brief = i => {
     const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
-    const says = done ? "" : i.hold && !rowSays.has(i) ? held(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
     const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
     return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
   };
@@ -2246,7 +2253,7 @@ function render() {
     const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
     const session = (body, name) => opens(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
-    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
+    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${holdOf(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
@@ -2318,6 +2325,8 @@ function render() {
   const workM = HS && HS.state === "working" ? mins(HS.since) : null, hubFor = lasts || (workM ? HK.lasts(Math.floor(workM / 60), workM % 60) : "");
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
   const [hubState, hubSay] = HS ? [limited ? HK.limit : HK.state[late && woken ? "woken" : HS.state], limitSay || hubSaid] : ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
+  // Every PR is merged and the hub closes itself, which a closed session cuts off: the card says so while that session is there. The Claude app's is never read (HS).
+  const closing = allMerged && !S.closed && !openDecisions.length && !stale && (HS ? HS.cause !== "gone" : S.runtime === "claude-app") ? `<div class="hb-say whole">${HK.closing}</div>` : "";
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
   const mark = (n, k) => { // n places around the HUB from the top on, the first k filled. The HUB sends a wave (wv), and each worker answers it (ans)
     const r = n <= 4 ? 4.2 : n <= 6 ? 3.6 : 3, arms = draw => Array.from({ length: n }, (_, j) => `<g transform="rotate(${+(j * 360 / n).toFixed(2)} 30 30)" style="--j: ${j}">${draw(j < k)}</g>`).join("");
@@ -2340,7 +2349,7 @@ function render() {
     + (later.length ? `<div class="later"><dt>${HK.later}</dt><dd><div class="rest">${ids(later)}</div></dd></div>` : "");
   const boxes = `<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span>`;
   const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}${slots ? `<span class="hb-slots"><span class="n"><b>${used}</b>/${slots}</span>${boxes}<small>${HK.slots}</small></span>` : ""}`;
-  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon({ working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${hubSay && `<div class="hb-say${limitSay ? " whole" : ""}">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
+  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon({ working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${closing}${hubSay && `<div class="hb-say${limitSay ? " whole" : ""}">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
     + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span class="heard">${HK.load(used, slots)}</span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}<span class="said">${esc(just[2])}</span></dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<div><span class="ids"><b>${esc(id)}</b></span><small>${esc(items[id] && items[id].title || "")}</small></div>`).join("") : `<span class="free">${HK.none}</span>`}</dd></div>${ahead}</dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
@@ -2348,7 +2357,6 @@ function render() {
   const beat = on && L && L.at !== lastBeat; if (on && L) lastBeat = L.at;
   const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
   const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
-  const allMerged = merged === prs.length && prs.length;
   // Overall progress: a merged PR counts all 8 checkpoints; floor, so 100 only when every PR is merged.
   const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
   const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
@@ -2888,10 +2896,13 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); drawLevel('[data-lv="open"]'); } });
 document.addEventListener("focusin", e => { lvIn = !!(e.target && e.target.closest && e.target.closest("#lv")); });
 
-// How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws.
+// How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws. It stands still at the close, the hub's
+// last edit of state.js: the sync's reading of its time (stateAt), once it wrote after the close. Until then, or where it ended before, that reading is
+// of an older edit, and the later of what the hub typed, to the minute, and of the page's last look at an open hub is nearer. A time ahead is none.
 const two = n => String(n).padStart(2, "0");
 function clock() {
-  const from = Date.parse((L && L.startedAt) || ""), s = Math.max(0, Math.floor((Date.now() - from) / 1000));
+  const now = Date.now(), ends = raw && raw.closed ? [Date.parse((L && L.stateAt) || ""), Date.parse(raw.updatedAt || ""), openAt || NaN].filter(t => t <= now) : [];
+  const from = Date.parse((L && L.startedAt) || ""), s = Math.max(0, Math.floor(((ends.length ? Math.max(...ends) : now) - from) / 1000));
   const t = Number.isFinite(from) ? `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : "";
   for (const e of app.querySelectorAll(".since b")) e.textContent = t;
 }

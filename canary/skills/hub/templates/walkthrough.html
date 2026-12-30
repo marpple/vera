@@ -260,6 +260,8 @@ const L10N = {
     approvedAny: "이 회차는 승인되었습니다.",
     bye: { left: n => `이 탭은 ${n}초 뒤에 닫힙니다.`, stay: "열어 두기", now: "지금 닫기", self: "브라우저가 이 탭을 닫지 못했습니다. 직접 닫아 주세요.", ok: "확인" },
     mergedDot: "병합됨.",
+    closedDot: "병합 없이 닫힘.",
+    parked: pr => `보류 중인 항목입니다. ${pr}도 항목을 다시 시작할 때까지 그대로 둡니다.`,
     changedLater: " 승인 뒤 코드가 바뀌었습니다.",
     askAnytime: " 궁금한 점은 언제든 허브 대화에서 물어보세요.",
     older: "이전 회차입니다.",
@@ -444,6 +446,8 @@ const L10N = {
     approvedAny: "This round was approved.",
     bye: { left: n => `This tab closes in ${n} second${n === 1 ? "" : "s"}.`, stay: "Keep it open", now: "Close now", self: "The browser did not close this tab. Close it yourself.", ok: "OK" },
     mergedDot: "Merged.",
+    closedDot: "Closed without a merge.",
+    parked: pr => `This item is on hold. ${pr} stays as it is until the item goes on.`,
     changedLater: " The code changed after approval.",
     askAnytime: " Ask anything in the hub chat at any time.",
     older: "This is an earlier round.",
@@ -831,17 +835,24 @@ const fileHead = (path, more) => `<div class="fh" title="${esc(path)}">${esc(bas
 const hubApproves = () => ["medium", "high"].includes(S?.autonomy);
 function hubReviews(i) { return i?.status === "walk" && hubApproves(); }
 function banner() {
-  const i = me(), merged = i && i.status === "merged", line = (t, stop) => `<div class="say${stop ? " stop" : ""}">${t}</div>`;
-  const latest = i && i.walkthrough && i.walkthrough !== id && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
-  if (i && i.walkApproved === id) return line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
+  // What GitHub says of the item's PR (live.js) holds before state.js does: a dropped item keeps its `pr`, and one can be merged there before the hub recorded it.
+  const i = me(), on = prOf(i)?.state, merged = i && (i.status === "merged" || on === "MERGED"), shut = !merged && on === "CLOSED", line = (t, stop) => `<div class="say${stop ? " stop" : ""}">${t}</div>`;
+  // The worker writes the next round before the hub records it as the item's, which before the approval waits for its review: a page newer than the recorded round is no earlier one, and nobody can approve it yet.
+  const nth = w => Number(String(w).split("-w").pop()), newer = !!i && ID_RE.test(String(i.walkthrough || "")) && nth(id) > nth(i.walkthrough);
+  const latest = i && i.walkthrough && i.walkthrough !== id && !newer && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
+  if (i && i.walkApproved === id) return line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : shut ? T.closedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
   if (latest) return line(`${T.older}${latest}`);
+  // A dropped item is over with its PR. Any other goes on without it, so what is said of an item with no PR follows, the request to approve included.
+  const open = i?.pr && !shut, gone = shut ? `${prLink(i)} ${T.closedDot} ` : "";
+  if (gone && (i.status === "todo" || D.afterApproval)) return line(gone.trim());
+  if (i?.pr && i.status === "todo" && !merged) return line(T.parked(prLink(i))); // only an item the developer parked or dropped is back at todo with a PR (cleanup.md)
   if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : S?.autonomy === "high" ? line(`${T.afterOpenHigh} ${prLink(i)}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
   if (merged) return line(`${prLink(i)} ${T.mergedDot}`); // merged on GitHub while its round waited
-  if (hubApproves()) return line(i?.pr ? `${T.hubReviewPr} ${prLink(i)}` : T.hubReview);
-  if (i && i.status === "walk") return line(`${T.owner(esc(D.owner))}${i.pr ? T.prOpen(prLink(i)) : inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet}`, true);
+  if (hubApproves()) return line(open ? `${T.hubReviewPr} ${prLink(i)}` : gone + T.hubReview);
+  if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${open ? T.prOpen(prLink(i)) : gone + (inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet)}`, true);
   // Not approved and not waiting for the developer. A PR can be open before that (walkthrough.md, "An open PR without an approved walkthrough"),
   // and the round the hub asks about can be a later one than this page's: the sentence names neither a PR to open nor a round.
-  return line(i?.pr ? `${T.pendingPr} ${T.prOpen(prLink(i))}` : T.pending);
+  return line(open ? `${T.pendingPr} ${T.prOpen(prLink(i))}` : gone + T.pending);
 }
 
 // ---- the six sections. Everything that is listed has one anatomy: a stub of 80px, what it says, what stands at its end.
@@ -1002,7 +1013,7 @@ function fileItem(f, told) {
   const onPr = me()?.pr ? T.diffOnPr : "";
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld + onPr : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) + onPr
     : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : d.note === "added" ? T.diffAdded : d.note === "deleted" ? T.diffDeleted : T.diffMode) : null;
-  const side = (note, says) => d.note === note ? `<p class="nodiff">${says}</p>` : ""; // a binary or an empty file that became a link, or a link that became one
+  const side = (note, says) => d.note === note ? `<p class="nodiff">${says}</p>` : ""; // a binary or an empty file that became a link, or a link that became one, and a file that is there on both sides and empty on one
   return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${side("wasBinary", T.diffWasBinary)}${side("wasEmpty", T.diffWasEmpty)}${codeHtml(rowsOf(f.path), f.path)}${side("nowBinary", T.diffNowBinary)}${side("nowEmpty", T.diffNowEmpty)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
 // The rule a decision follows: a file this PR changed opens on this page, any other file of the repo on GitHub as it stood under the change.
@@ -1461,11 +1472,11 @@ async function tick() {
   hubGone = a === undefined && !!raw?.closed && raw.runtime === "claude-app" && location.protocol !== "file:" && !(await fetch("state.js", { method: "HEAD", cache: "no-store" }).then(() => true, () => false));
   if (a) A = a; else if (a === undefined && !hubGone) A = null;
   S = withArchive(raw, A);
-  const key = JSON.stringify([D, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved])]);
+  const live = ID_RE.test(id) ? await load("live.js", "HUB_LIVE") : null;
+  if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
+  const key = JSON.stringify([D, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new
   if (dock && ID_RE.test(id)) {
-    const live = await load("live.js", "HUB_LIVE");
     bridge = live?.walk;
-    prs = live?.prs || {};
     const next = Array.isArray(live?.answers) ? live.answers : null;
     // The buttons also hang on the item (a hold set or lifted, a new head) and on what GitHub says about its PR.
     const pr = prOf(me()), drawn = JSON.stringify([next, me(), pr && [pr.state, pr.merge, pr.ci]]);
