@@ -40,6 +40,9 @@ The two lines above for a run at the release and for a release work here in the 
 Run at release: <what the release's run has to reach>
 A new experiment that is only seen (AGENTS.md, "Check") needs that line, and says on it:
 Run at release: <why none of the five points applies, and what the release's run has to look at>
+A Canary release may name under its own run the pull requests of files both copies share that the Stable release's run stands for, and then the ones its own run reached:
+Stable ran: <#number, #number> on <full commit hash of the Stable run>
+Ran with: <#number, #number>
 -->
 
 ## Checklist

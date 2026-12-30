@@ -41,7 +41,7 @@ test("the pull request template asks for what AGENTS.md says a body holds", () =
   }
   // The sandbox part sits in a comment, so a body left as the template is does not pass the sandbox check.
   assert.match(template, /<!-- A release, a promotion, and a change to one of the five points in AGENTS\.md, "Check", add this part[^]*?\n### Sandbox run\nRan on: [^\n]+\n[^\n]+\n[^\n]+\nRan with: <[^\n]+>\nAny other change to skills\/ or hooks\/ runs at the next release and needs no part, except for a new Canary experiment \(below\)\.[^\n]+\nRun at release: <[^\n]+>\n[^\n]+\nEach ran: <[^\n]+>\n[^\n]+\nExperiments ran: <[^\n]+>\n[^\n]+\nPage test: <[^\n]+>\n[^\n]+\nPage tested: <[^\n]+>\n-->/);
-  assert.match(template, /\n### Canary sandbox run\nRan on: [^\n]+\n[^\n]+\n[^\n]+\nRun at release: <[^\n]+>\nA new experiment that is only seen [^\n]+\nRun at release: <why none of the five points applies, [^\n]+>\n-->/);
+  assert.match(template, /\n### Canary sandbox run\nRan on: [^\n]+\n[^\n]+\n[^\n]+\nRun at release: <[^\n]+>\nA new experiment that is only seen [^\n]+\nRun at release: <why none of the five points applies, [^\n]+>\nA Canary release [^\n]+ under its own run[^\n]+\nStable ran: <#number, #number> on <[^\n]+>\nRan with: <[^\n]+>\n-->/);
   assert.match(template, /unless every changed Canary file is, byte for byte, the root file this pull request also changes, or takes the same change as that root file/);
   assert.ok(template.includes("- [ ] Where this pull request changes `skills/` or `hooks/`, a real hub ran it in the sandbox repo and `### Sandbox run` names that commit, or this is no release and no promotion and none of the five points in `AGENTS.md`, \"Check\", applies, so its run waits for the release."),
     "the checklist does not ask for the sandbox run");
@@ -142,7 +142,7 @@ test("the sandbox check runs on every push and body edit, with read rights only,
 const between = (text, from, to) => { const start = text.indexOf(from); return start < 0 ? "" : text.slice(start, text.indexOf(to, start + 1) < 0 ? undefined : text.indexOf(to, start + 1)); };
 const checkSection = () => between(read("AGENTS.md"), "\n## Check\n", "\n## ");
 const LINES = { "Ran on": "<full hash>", "Ran with": "#<number>, #<number>", "Run at release": "<reason>", "Each ran": "#<number>, #<number>",
-  "Page tested": "#<number>, #<number>", "Experiments ran": "#<number>, #<number>", "Page test": "tests/<file>.test.cjs" };
+  "Page tested": "#<number>, #<number>", "Stable ran": "#<number>, #<number> on <full hash>", "Experiments ran": "#<number>, #<number>", "Page test": "tests/<file>.test.cjs" };
 const linesIn = (text) => [...text.matchAll(new RegExp(`\\b(${Object.keys(LINES).join("|")}):`, "g"))].map((m) => m[1]);
 
 test("\"Check\" says in one table when a real hub runs and which line the part holds, with the five points under it", () => {
@@ -153,7 +153,7 @@ test("\"Check\" says in one table when a real hub runs and which line the part h
   assert.deepStrictEqual(head, ["Kind of change", "When a real hub runs", "Line of the part"]);
   // In the order they are read: the first row that fits holds. Each with what its "when" has to say, and its lines.
   const kinds = [
-    ["A release", ["Before the merge", "None is needed when it changes nothing but its version and every pull request since the last release of its channel ran before its merge or is a change the page decides alone"], ["Ran on", "Each ran", "Page tested"]],
+    ["A release", ["Before the merge", "None is needed when it changes nothing but its version and every pull request since the last release of its channel ran before its merge or is a change the page decides alone"], ["Ran on", "Stable ran", "Each ran", "Page tested"]],
     ["A promotion from Canary", ["Before the merge", "None is needed when the preview already ran what it moves: it leaves the packaged preview byte for byte as it was, changes no file that is always risky, the tests of what it promotes run both copies (`copies` in `tests/channel.cjs`), and the `sandbox` check held every pull request that changed the promoted experiments for a run of the preview before its merge"], ["Ran on", "Ran with", "Experiments ran"]],
     ["One of the five points below, or a file the `sandbox` check lists as always risky", ["Before the merge"], ["Ran on", "Ran with"]],
     ["A new Canary experiment that is only seen (below)", ["May wait for the next Canary release"], ["Run at release"]],
@@ -253,6 +253,7 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "every Canary file the pull request changes is, byte for byte, the root file it also changes", "or takes the same change as that root file: the same lines removed and added, in the same order", "The Stable part stands for those files.",
     "where the patch touches a line the pull request changes, or the preview's file changes in one more place, the Canary section stays",
     "A Canary release and a change to `tools/canary/profile.json` keep their own run, with two exceptions: a promotion that needs no run (above), and a new experiment that is only seen (the next two points).",
+    "The run of a Canary release need not reach again what the Stable release's run reached of a pull request whose Canary files repeat the root files it also changed (the one case above): the part names both runs (the table), and every pull request since the last Canary release stands on one of its lines.",
     "report it under `### Canary sandbox run` with the same format and the same rule for when it runs", "A change to both runtimes needs both sections, including for releases; each is judged apart.",
     "the check cannot tell: the reviewer reads it, and such a change runs", "`### Sandbox run` part under `## Verification`",
     "A new Canary experiment that is only seen may wait for the next Canary release.", "The pull request then does nothing to the profile but add names, changes no file under `skills/` or `hooks/`, and changes nothing of the packaged preview but three files in `canary/skills/hub/`",
@@ -273,7 +274,11 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     "**Rebase a stacked pull request once its parent merged**, also without a conflict", "git rebase --onto origin/main <last commit of the parent in this branch>",
     "Without access to the sandbox repo, a contributor says so in that part, and a maintainer runs the hub and fills it in.", "The check cannot see the run itself: what the part says is the evidence",
     "**A release.**", "names each pull request since the last release of that channel that had no run of its own", "What it could not reach it says plainly.", "A pull request that a page test showed is no such case either: the run has nothing to reach for it, and it has a line of its own.", "the release waits until a run reached what its line names", "the fix is a pull request of its own, and the release waits for it",
+    "**Both channels from the same `main`.**", "Release Stable first", "its experiments, its command, its hook, its hub folder and the version its pages show",
     // What each line must name.
+    "the pull requests since the last Canary release that the run of a Stable release stands for, and the commit that run names on its own `Ran on:` line", "never in place of it",
+    "Every pull request since the last Canary release then stands once, on this line, on `Ran with:` when the preview's own run reached it, on `Each ran:` or on `Page tested:`; the check fails and names each one that stands nowhere.",
+    "every Canary file it changed repeats the root file it also changed", "it changed neither the profile nor a patch", "it merged before that Stable release", "the check does not see whether a Stable hub ran there",
     "names the commit of this pull request that the copy under test held", "each pull request names its own commit", "Push that commit before you name it", "The check asks for a run of a release, a promotion, a new Canary experiment that is not only seen, and a change to a file on its always risky list: there, where the table asks for a run, it fails until the part names a commit whose changes under `skills/` and `hooks/` are the pull request's own.",
     "It passes any other change, also one to one of the five points, and its author and reviewer read it against them;", "so only a change made after the run needs a new run",
     "A release names its head, or a commit whose files in that channel are its head's except for the version", "A commit that differs in any other line is refused.",
@@ -294,10 +299,12 @@ test("the rule documents say when a change to the hub needs a sandbox run before
   for (const text of [section, github, template, read("README.md"), read("canary/README.md")]) assert.match(text, /Each ran: <?#/, "missing the line of a release that needs no run of its own");
   for (const text of [contributing, section, github, template, channels]) assert.match(text, /Ran with: <?#/, "missing the line of a run that several pull requests share");
   for (const text of [contributing, section, github, template, channels, read("canary/README.md")]) assert.match(text, /Experiments ran: <?#/, "missing the line of a promotion that needs no run of its own");
+  for (const text of [section, github, template]) assert.match(text, /Stable ran: <?#/, "missing the line of a Canary release that names the Stable run");
+  assert.ok(channels.includes("A Canary release may leave to the Stable release's run the pull requests whose files both copies share"), "docs/maintaining-channels.md does not say what a Canary release's run may leave out");
   for (const text of [contributing, section, github, template]) assert.match(text, /Page test: <?`?tests\//, "missing the line of a change that the page's script decides alone");
   for (const text of [contributing, channels]) assert.ok(text.includes("tests/AGENTS.md#the-lines-of-the-part"), "a pointer does not lead to what a line must name");
   assert.ok(fs.existsSync(path.join(root, "tests/page.cjs")), "the helper the rule names is gone");
-  for (const line of ["Page test: tests/<file>.test.cjs", "Each ran: #<number>, #<number>", "Run at release: <reason>", "Ran with: #<number>, #<number>", "Experiments ran: #<number>, #<number>"]) assert.ok(read(".github/scripts/sandboxcheck.cjs").includes(line), `the check does not say how the line is written: ${line}`);
+  for (const line of ["Page test: tests/<file>.test.cjs", "Each ran: #<number>, #<number>", "Run at release: <reason>", "Ran with: #<number>, #<number>", "Experiments ran: #<number>, #<number>", "Stable ran: #<number>, #<number> on <full 40-character hash>"]) assert.ok(read(".github/scripts/sandboxcheck.cjs").includes(line), `the check does not say how the line is written: ${line}`);
   assert.ok(read(".github/scripts/sandboxcheck.cjs").includes("Run at release: <reason>"), "the check does not say how the line is written");
   for (const rel of ["CONTRIBUTING.md", "docs/maintaining-channels.md"])
     assert.match(read(rel), /a release, a promotion,? (and|or) a change to one of the five points/i, `${rel} does not say what runs before the merge`);
