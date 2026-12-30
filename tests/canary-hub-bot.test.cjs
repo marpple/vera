@@ -250,8 +250,8 @@ test("when the stub's layout changes under it, it takes a place of its new room 
 test("the stub keeps its size at every width of the page, and the header's lines shorten in place of wrapping", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1], narrow = css.match(/@media \(max-width: 460px\) \{ \.ticket \{ --stub: 128px; \}[^\n]*/)[0];
   // What the page changes on a narrow one, each undone by a rule that holds against it.
-  for (const [was, rule] of [[".ticket { --stub: 128px; }", ".top .ticket { --stub: 150px; }"], [".pct { font-size: 78px; }", ".figs .pct { font-size: 92px; }"], [".figs { padding: 12px 11px 9px; }", ".ticket .figs { padding: 20px 14px 10px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; }"],
-    [".about { padding: 11px 12px 12px; }", ".ticket .about { padding-block: 12px 13px; }"], [".identity { font-size: 22px; }", ".about .identity { font-size: 25px; }"], [".top .docs { padding: 5px 7px; }", ".top .pulse .docs { padding: 5px 9px; }"]]) {
+  for (const [was, rule] of [[".ticket { --stub: 128px; }", ".top .ticket { --stub: 150px; }"], [".pct { font-size: 78px; }", ".figs .pct { font-size: 92px; }"], [".figs { padding: 14px 13px 10px; }", ".ticket .figs { padding: 23px 16px 12px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; }"],
+    [".about { padding: 13px 14px 14px; }", ".ticket .about { padding-block: 12px 13px; }"], [".identity { font-size: 22px; }", ".about .identity { font-size: 25px; }"], [".top .docs { padding: 6px 8px; }", ".top .pulse .docs { padding: 6px 10px; }"]]) {
     assert.ok(narrow.includes(was), `the page still narrows ${was}`); assert.ok(css.includes(rule), rule);
   }
   assert.ok(css.includes(".about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync { flex-wrap: nowrap; }"), "a sync line with a notice wraps as before: an error is read whole");
