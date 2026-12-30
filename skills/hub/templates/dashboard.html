@@ -1174,7 +1174,7 @@ const L10N = {
     msg: { worker_done: "작업자 완료 보고", ask: "작업자 질문", question: "작업자 질문", escalation: "작업자 멈춤 알림" },
     hnNow: "지금", hnNext: "다음", hnAfter: id => `${id} 다음에 시작`, hnNone: "대기 중인 항목 없음", hnLoad: "슬롯",
     dec: { open: "결정 필요", watching: "확인 중", answered: "답함" },
-    onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`,
+    onHold: "보류", heldHow: w => `보류 중입니다: ${w}. 풀려면 허브 대화에서 말합니다.`, heldIs: w => `보류 중입니다: ${w}.`,
     waitsInput: "입력 대기", waitsMerge: "병합 승인 대기", needWalk: "워크스루 필요", needReview: "독립 리뷰 필요",
     walkLink: "워크스루", openPr: "PR 열기", specLink: "작업명세", specDoc: "기능 명세", protocolDoc: "작업자 규약",
     justNow: "방금", minAgo: m => `${m}분 전`, hAgo: (h, m) => `${h}시간 ${m}분 전`,
@@ -1256,7 +1256,7 @@ const L10N = {
     msg: { worker_done: "Worker done", ask: "Worker question", question: "Worker question", escalation: "Worker blocked" },
     hnNow: "Now", hnNext: "Next", hnAfter: id => `after ${id}`, hnNone: "Nothing else waits", hnLoad: "Slots",
     dec: { open: "Needs decision", watching: "Checking", answered: "Answered" },
-    onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`,
+    onHold: "On hold", heldHow: w => `On hold: ${w}. To lift it, say so in the hub chat.`, heldIs: w => `On hold: ${w}.`,
     waitsInput: "Waiting for input", waitsMerge: "Waiting for merge OK", needWalk: "Needs walkthrough", needReview: "Needs review",
     walkLink: "Walkthrough", openPr: "Open PR", specLink: "Task spec", specDoc: "Feature spec", protocolDoc: "Worker protocol",
     justNow: "just now", minAgo: m => `${m} min ago`, hAgo: (h, m) => `${h} h ${m} min ago`,
@@ -1384,7 +1384,7 @@ const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i
 // code, so the item stays the developer's to-do, and its label says that the approval in the hub chat is what is left.
 const asked = i => { const a = L && L.walkAsked && Object.hasOwn(L.walkAsked, i.id) && L.walkAsked[i.id]; return !!a && i.status === "walk" && typeof a.round === "string" && a.round === i.walkthrough && !hubLed(i); };
 // The developer's words of a hold, and how to lift it. A blocked item stays "Blocked": how to unblock it is still theirs to say.
-const held = i => T.heldHow(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
+const held = (i, say = T.heldHow) => say(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
 // [what the state is called, its tone, its key in T.badge]
 const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch", "hold"] : hubLed(i) ? [T.hubGoes, "clay", "hub"] : asked(i) ? [T.walkAsked, "bad", "sent"] : waitsApproval(i) ? [T.waitsMerge, "bad", "merge"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad", "reread"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad", "rereview"]
   : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
@@ -1988,7 +1988,8 @@ function render() {
   const ACT = new Set([...walks, ...approvals]); // approvals on the developer's to-do list: their cards' bands say so
   const list = x => Array.isArray(x) ? x : typeof x === "string" && x ? [x] : [];
   const openDecisions = S.decisions.filter(d => d.status === "open");
-  // One question, one ticket: an open decision that names a held item asks what becomes of it, and the item's own ticket has no button under a hold.
+  // One question, one ticket: a held item that an open decision names waits for that answer first, and its own ticket has no button under a hold.
+  // Its card then says the hold without the way to lift it in the chat (foot).
   const ownTicket = i => !i.hold || !openDecisions.some(d => list(d.items).map(String).includes(String(i.id)));
   // Older syncs and Claude app sessions expose one wait. Orca can have several per item.
   const waiting = waitingRows(W);
@@ -2248,7 +2249,7 @@ function render() {
     const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
     const session = (body, name) => opens(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
-    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
+    const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${held(i, ownTicket(i) ? T.heldHow : T.heldIs)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
     return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.

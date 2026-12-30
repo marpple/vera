@@ -1,7 +1,7 @@
 "use strict";
 // One question, one ticket: while an open decision names an item on hold, the item's own ticket (its merge or its walkthrough), which has no
-// button under a hold, does not stand beside it in the dashboard's to-do list. The item's card says the words of the hold in its place, and
-// still waits for the developer. The page is drawn from data (`page.cjs`), in both copies: skills/hub/templates/dashboard.html and
+// button under a hold, does not stand beside it in the dashboard's to-do list. The item's card says the words of the hold in its place, without
+// sending the developer to the chat for it, and still waits for them. The page is drawn from data (`page.cjs`), in both copies: skills/hub/templates/dashboard.html and
 // canary/skills/hub/templates/dashboard.html.
 require("./git-env.cjs");
 const test = require("node:test");
@@ -21,8 +21,9 @@ async function list(file, { lang, autonomy, items, decisions }) {
     return `${id} ${Object.keys(T).find(k => /^k[A-Z]/.test(k) && T[k] === kind)} ${(li.match(/data-ans="\d+" data-opt=/g) || []).length}`;
   });
   const badge = id => html.match(new RegExp(`<div class="node k-(\\w+)" id="i-${id}">`))[1];
-  assert.ok(html.includes(`aria-label="${T.askHead("D")} · ${rows.length}"`), "the count over the list is that of its tickets");
-  return { rows, badge, holds: html.split(HOLD).length - 1, onCard: id => html.split(`id="i-${id}"`)[1].split('class="node')[0].includes(T.heldHow(HOLD)) };
+  if (rows.length) assert.ok(html.includes(`aria-label="${T.askHead("D")} · ${rows.length}"`), "the count over the list is that of its tickets");
+  const card = id => html.split(`id="i-${id}"`)[1].split('class="node')[0];
+  return { rows, badge, holds: html.split(HOLD).length - 1, onCard: id => ["heldHow", "heldIs"].filter(k => card(id).includes(`<div>${T[k](HOLD)}</div>`)).join(" ") };
 }
 
 for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) for (const autonomy of ["very-low", "low", "medium", "high"])
@@ -36,7 +37,7 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) for (const auton
       // A decision that names it: one ticket, with its buttons. The words of the hold stand on the card, once, and the card still waits for them.
       for (const items of [["N1"], "N1", ["N9", "N1"]]) {
         const asked = await of([held], [asks(items)]);
-        assert.deepEqual([asked.rows, asked.badge("N1"), asked.holds, asked.onCard("N1")], [["01 kDec 3"], "you", 1, true], `${status}: ${JSON.stringify(items)}`);
+        assert.deepEqual([asked.rows, asked.badge("N1"), asked.holds, asked.onCard("N1")], [["01 kDec 3"], "you", 1, "heldIs"], `${status}: ${JSON.stringify(items)}`);
       }
       // One about another item, one that names none, and one that is answered or that the hub checks leave the item's ticket.
       for (const d of [asks(["N2"]), asks(undefined), asks(["N1"], { status: "answered", answer: "Wait" }), asks(["N1"], { status: "watching" })]) {
@@ -44,6 +45,10 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) for (const auton
         assert.deepEqual(other.rows, [...(d.status === "open" ? ["01 kDec 3"] : []), `N1 ${kind} 0`], `${status}: ${d.status} ${d.items}`);
       }
     }
+    // An id that is a number, in the item or in the decision, is the same id.
+    for (const [id, items] of [[7, ["7"]], ["7", [7]]]) assert.deepEqual((await of([item(id, { hold: HOLD })], [asks(items)])).rows, ["01 kDec 3"], `${typeof id} id`);
+    // An item with no ticket of its own says on its card how a hold is lifted, as long as no open decision asks about it.
+    for (const [decisions, says] of [[[], "heldHow"], [[asks(["N1"])], "heldIs"]]) assert.equal((await of([item("N1", { status: "active", hold: HOLD })], decisions)).onCard("N1"), says, `active, ${says}`);
     // Without a hold the merge's ticket carries the approval, so it stands beside a decision that names the item, where the developer approves merges.
     const free = await of([item("N1")], [asks(["N1"])]);
     assert.deepEqual(free.rows, ["01 kDec 3", ...(autonomy === "high" ? [] : ["N1 kMerge 3"])], "no hold");
