@@ -21,4 +21,9 @@ function clearGitEnv(env = process.env) {
   return cleared;
 }
 
+// A sync.cjs that this process starts, by whatever command, ends once this process is gone, also by SIGKILL (#723): it
+// watches the process named here. An inherited value names the run around this one, so it is replaced. It is set here since
+// every test file loads this first; an environment that a test writes from nothing has to hand it on (sync-ends.test.cjs).
+process.env.VERA_TEST_PID = String(process.pid);
+
 module.exports = { clearGitEnv, cleared: clearGitEnv() };
