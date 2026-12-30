@@ -191,8 +191,11 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: what the folded lines say stands on one set of columns: a chip has no width of its own, and a sentence has a row of its own under the chips`, async () => {
     const rules = cssRules(sheet.slice(7, -8)), of = s => rules.filter(r => !r.at.length && r.selector === s).map(r => r.body).join(" ");
     assert.match(of(".fd-l > div"), /display: grid; grid-template-columns: repeat\(auto-fill, minmax\(var\(--fd\), 1fr\)\);/);
-    assert.match(of(".fd-c"), /display: grid; grid-template-columns: minmax\(0, 1fr\) auto; grid-auto-flow: column;/, "in it the number and what follows stand at its right end");
+    assert.match(of(".fd-c"), /display: grid; grid-template-columns: minmax\(0, 1fr\) auto; grid-auto-flow: column;/);
     assert.deepEqual(rules.filter(r => /\.fd-c(?![\w-])[^ ]*$/.test(r.selector) && /(?:^|[; ])(?:(?:min-|max-)?width|flex|justify-self): (?!0)/.test(r.body)).map(r => r.selector), [".fit > .fd-c"], "only while it is measured");
+    assert.match(of('html[data-view="s"] .fd-l > div'), /^--fd: 116px;/, "at a glance they are narrower");
+    assert.match(of(".fd-c:has(> small:not([hidden]))"), /^grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, max-content\) auto;$/, "what is short of room is that of the ids, never the name");
+    assert.deepEqual([of(".fd-c > small"), of(".fd-c > .fd-p"), of(".fd-c > b")].map(s => s.match(/order: \d/)?.[0]), ["order: 1", "order: 1", "order: 2"], "the number stands last in every chip, and is read out right after the name");
     assert.match(of(".fd-s"), /^grid-column: 1 \/ -1;/);
     // The sentence is the last thing of each line, but for the one that asks something of the developer, which is red and leads it.
     const over = { lanes: [{ ...lanes[0], items: [item("N1", "merged", 8), item("N2", "merged", 8)] }], decisions: [], workers: [] };
@@ -204,17 +207,19 @@ for (const { name, root } of copies(NAME)) {
     }
   });
 
-  test(`${name}: a chip that needs more room than a column takes two of them, and the ids in a line have one width`, async () => {
+  test(`${name}: a chip that needs more room than a column takes two of them for its own need alone, and one of the work status leaves out its ids first`, async () => {
     const p = await open(file, { folds: ALL });
-    // Lines of so many columns of 150px, with chips as wide as their text and the ids in some of them.
-    const line = (cols, chips) => { const on = new Set(), vars = {}, l = { on, vars, style: { setProperty: (k, v) => { vars[k] = v; }, removeProperty: k => { delete vars[k]; } }, classList: { add: c => on.add(c), remove: c => on.delete(c) }, columns: Array(cols).fill("150px").join(" ") };
-      l.chips = chips.map(([wide, ids]) => { const small = ids && { getBoundingClientRect: () => ({ width: on.has("fit") ? ids : 1 }) }, c = { style: { gridColumn: "span 2" }, getBoundingClientRect: () => ({ width: on.has("fit") && !c.style.gridColumn ? wide : 150 }), querySelector: q => q === "small" ? small || null : null }; return c; });
+    // Lines of so many columns of 150px, with chips as wide as their text: [its width, that of its ids, whether these may go].
+    const line = (cols, chips) => { const on = new Set(), l = { on, classList: { add: c => on.add(c), remove: c => on.delete(c) }, columns: Array(cols).fill("150px").join(" ") };
+      l.chips = chips.map(([wide, ids, spare]) => { const small = ids && { hidden: true, dataset: spare ? { spare: "" } : {}, getBoundingClientRect: () => ({ width: small.hidden ? 0 : on.has("fit") ? ids : 1 }) }, c = { small, style: { gridColumn: "span 2" }, getBoundingClientRect: () => ({ width: on.has("fit") && !c.style.gridColumn ? wide - (small && small.hidden ? ids + 6 : 0) : 150 }), querySelector: q => q === "small" ? small || null : null }; return c; });
       l.querySelectorAll = q => q === ".fd-c" ? l.chips : []; return l; };
-    const fit = lines => { p.app.querySelectorAll = q => q === ".fd-l > div" ? lines : []; p.ctx.getComputedStyle = l => ({ gridTemplateColumns: l.columns, columnGap: "8px" }); p.run("fitFolds()"); return lines.map(l => { assert.ok(!l.on.has("fit"), "measured, and let go"); return l.chips.map(c => c.style.gridColumn); }); };
-    assert.deepEqual(fit([line(7, [[90], [150], [150.4], [151], [900]]), line(1, [[90], [900]])]), [["", "", "", "span 2", "span 2"], ["", ""]], "never more than two, nor more than there are");
-    const ids = line(7, [[140, 40.2], [145, 60.5], [100]]);
-    assert.deepEqual([fit([ids])[0], ids.vars["--ids"]], [["span 2", "", ""], "61px"], "the first has the room of the widest ids too");
-    assert.deepEqual(fit([line(2, [[160, 60], [100, 60], [100]]), line(3, [[160, 60], [100, 60], [100]])]), [["span 2", "span 2", ""], ["span 2", "", ""]], "of two columns, one such chip takes both and so do the others with ids: else each stood beside a gap");
+    // What each chip got: its columns, and whether its ids show.
+    const fit = (...lines) => { p.app.querySelectorAll = q => q === ".fd-l > div" ? lines : []; p.ctx.getComputedStyle = l => ({ gridTemplateColumns: l.columns }); p.run("fitFolds()"); return lines.map(l => { assert.ok(!l.on.has("fit"), "measured, and let go"); return l.chips.map(c => (c.style.gridColumn ? "2" : "1") + (c.small ? c.small.hidden ? "-" : "+" : "")).join(" "); }); };
+    assert.deepEqual(fit(line(7, [[90], [150], [150.4], [151], [900]]), line(1, [[90], [900]])), ["1 1 1 2 2", "1 1"], "never more than two, nor more than there are");
+    assert.deepEqual(fit(line(2, [[160, 60], [100, 40]]), line(2, [[160, 60, true], [100, 30, true], [149, 60, true], [300, 60, true]])), ["2+ 1+", "1- 1+ 1+ 2+"], "ids that name what waits stay; those of a stage go before it grows, but where its name alone takes two columns");
+    assert.deepEqual(fit(line(2, Array.from({ length: 8 }, (_, k) => [k % 3 ? 120 : 190, k % 3 ? 30 : 90, true]))), ["1- 1+ 1+ 1- 1+ 1+ 1- 1+"], "eight stages stand in four rows of two, however long the ids of some are");
+    const marks = html => [...html.matchAll(/<small( data-spare)?>/g)].map(m => !!m[1]);
+    assert.deepEqual(["ask", "status", "flow"].map(k => marks(p.sec(k).html.match(/<div class="fd-l">[\s\S]*/)[0])), [[false], [true, true, true], [false]]);
     for (const at of ["resize", "render", "fold"]) {
       const ran = [];
       p.ctx.fitFolds = () => ran.push(at);
