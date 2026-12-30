@@ -5,12 +5,19 @@ Read this when a new hub has passed step 1 of [SKILL.md](../SKILL.md), "Start or
 Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 
 2. **Read the repo, then capture the spec.** A new hub passes [SKILL.md](../SKILL.md), "Is a hub worth it here?", first. Then read what the plan will depend on: the repo's `AGENTS.md`/`CLAUDE.md` (check commands, PR rules, where product specs live, its feature workflow, who answers technical questions the rules do not), the data model and the existing modules the feature touches (for example: is stock per option, is there a push sender). From those documents and the documents and skills they point to, also read what a merge into `<baseBranch>` (step 5) sets off (for example a production deploy that starts by itself) and what the repo requires before a merge (each repo asks for something different, such as a check on a stage deploy or another team's sign-off, and many ask for nothing). Then write `<hub>/spec.md` from this conversation and the documents it named, in these sections, every line with an ID so plans, specs, reviews, and the report cite the same handle: goal (G1), who (W1…), flows (F1…), decided policies (P1…), completion criteria (C1…, sentences someone can check by looking), test scenarios (T1…, each naming the C it shows), not in this feature (N1…), constraints (K1…: order, other owners' paths, deploy steps, and always one line for what a merge sets off and one for what the repo requires before a merge; where the documents do not say, write `unknown`, never a guess), open questions (Q1…), standing choices (S1…: what the developer answered in step 3, with the autonomy level, and the number of workers at a time when they named one), notes for the plan (H1…: what this conversation found or settled about how to build it: the order and why, the files and modules, an approach chosen or rejected and why, work that exists already, quirks of the checks). The session that plans the items may not have seen this conversation ([handover.md](handover.md)), so a note that is not in this file is lost. Write only what was decided; anything you would be guessing goes under open questions. A question the developer deliberately put off ("let's not decide that yet") goes under not-in-this-feature with their words and is not asked again. A technical unknown that belongs to someone other than you and the developer (a new external service, infrastructure, security design) goes under open questions marked for the person the repo's rules name; you write the question the developer forwards. Workers never see this conversation: each task part pastes the spec lines its PR implements.
-3. **Confirm the spec and the standing choices.** Follow the repo's own feature workflow where it has one (for example, a rule to show the spec's link and summary whenever you ask for confirmation). Ask at most 4 questions per AskUserQuestion call, in this order:
-   - Where approvals are shown, before anything else and in a call of its own, when Plannotator is installed: [approvals.md](approvals.md), "Where, asked once".
+3. **Confirm the spec and the standing choices.** Follow the repo's own feature workflow where it has one (for example, a rule to show the spec's link and summary whenever you ask for confirmation). Ask by subject, one subject at a time, in the order of the four below:
+   - **One subject in a call.** Never put questions of two subjects into one question call, nor into one message where you ask without a question tool. Questions of one subject share a call, unless one says that it has a call of its own.
+   - **Wait for the answer.** Ask the next subject only after the answer to the one before it, once that answer is in `spec.md`. A skipped question means what its own text says, and never a yes: a merge line stays `unknown`, the level is `low`.
+   - **Say where they are.** Each question opens with its subject and its place among the subjects you ask, in the developer's language: "What a merge does (2 of 4): …". So they see what the question is about and how many subjects are left.
+   - **Ask nothing twice.** What the developer already answered, in the conversation or to an earlier question, is not asked again. A subject with nothing left to ask is left out, and the count follows. The discussion does not confirm the spec: its summary is asked.
+   - **The same in every client.** Codex asks each question in a prompt of its own ([codex.md](codex.md), "Questions"), and a runtime with no question tool sends one message for each subject, with a message of its own for a question that has a call of its own.
+
+   **Subject 1: What is built.**
+   - Where approvals are shown, when Plannotator is installed, first and in a call of its own, because the spec's page needs the answer: say so in the question, in a few words ("The spec would open there first"). [approvals.md](approvals.md), "Where, asked once".
    - Is the spec summary right? Put the summary (3-6 lines, plus the open questions) in the question itself, never only in your message before it ([SKILL.md](../SKILL.md), "Asking without stalling"). With the spec open in Plannotator (below), ask instead whether `spec.md` is right as they approved or annotated it in that tab, with the summary still in the question. Each line says what it is about, then the fact, for example for a command that counts notes:
 
      ```
-     Is this spec right?
+     What is built (1 of 4): is this spec right?
 
      What it does: "notes count" prints how many notes there are.
      What counts: done, pinned, and archived notes too.
@@ -19,10 +26,16 @@ Quoted strings in this file are examples, in English: write the same meaning in 
      Open questions: none.
      ```
    - The open questions that the first items depend on (2-4 options each, with impact on users, operations, and revenue, and your recommendation).
+
+   **Subject 2: What a merge does.**
    - What a merge sets off and what comes before one: show the two constraint lines with the document each came from in the question itself, and ask whether they are right. For one that is `unknown`, ask it here: does a merge into `<baseBranch>` deploy by itself, and what must be done before one? When the developer says nothing is required, write `none`, and never ask about a step again in that hub. A skipped question or "I don't know" leaves the line `unknown`, and every merge question says so and asks it again. Every merge question you ask later opens with the answer ([merging.md](merging.md), "What a merge sets off").
+
+   **Subject 3: How much you check.**
    - The autonomy level, as "The settings questions" below asks it: what the developer checks themselves and what goes on without them ([SKILL.md](../SKILL.md), "Autonomy levels"). Unless the answer is `high`, do [approvals.md](approvals.md), "When it is not installed", right after it. When it is `high`, the message that shows the plan ("At `medium` and `high`" below) opens with what High allows, once, with nothing to answer ([SKILL.md](../SKILL.md), "Telling the developer what High allows"); the option text of this question is a summary, not that telling.
+
+   **Subject 4: How the work runs.**
    - The other defaults in one question, as "The settings questions" below asks it.
-   When these do not fit in one call, the level and the other defaults go together in the last one.
+
    Record the answers in `spec.md`; step 5 writes them into `state.js` as `answered` decisions and into `protocol.md`.
 
    **The spec in Plannotator.** [Plannotator](https://github.com/backnotprop/plannotator) is optional, and the skill never installs it without a yes. When the developer has it and chose it for approvals, they can read the whole `spec.md` and annotate its lines before they answer. With the choice `"chat"`, skip this paragraph and its steps. Otherwise, before you ask about the spec, run `node <this skill's folder>/scripts/specreview.cjs start <hub> --title "<feature>: spec"`. It runs the same way on every runtime: the page runs detached, and you read its decision only when the developer answers in the chat, so you wait on nothing and no runtime needs a way to wake you. Act on its first word:
@@ -35,7 +48,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
    | `decision:` | You |
    |---|---|
    | `approved` | The spec is confirmed. Lines after `feedback:` are the developer's words: change now what they ask to change, and show it; keep the rest as notes for the plan (H lines) where it matters |
-   | `annotated` | Apply each note after `feedback:` to `spec.md`, or make it an open question (a Q line) when it needs a decision, and run `start` again for the next round. Ask the summary question again with what changed, in a few lines, at the top of the question itself. Ask again only that question and what the change left open, together with any question of this step you have not asked yet |
+   | `annotated` | Apply each note after `feedback:` to `spec.md`, or make it an open question (a Q line) when it needs a decision, and run `start` again for the next round. Ask the summary question again with what changed, in a few lines, at the top of the question itself. Ask again only that question and what the change left open: the next subject waits until the spec is confirmed |
    | `pending` | The page is still open, and the developer may still be writing notes in it. When their chat answer confirms the spec, run `stop`. When it asks for changes, make them and run `start` again: it ends the old page and opens the new text as the next round. Otherwise (a question, or "still reading"), answer, leave the page open, and run `read` again with their next answer |
    | `dismissed` or `none` | The page gave no answer: the developer's chat answer to the summary question decides, as without Plannotator |
 
@@ -98,7 +111,7 @@ After a resume or a compaction with `PLAN` still open, show the plan again and w
 
 ## The settings questions
 
-Step 3 asks these two. A running hub never asks them again by itself: it shows the settings when the developer asks to see them, and changes what they name ([SKILL.md](../SKILL.md), "Autonomy levels").
+Step 3 asks these two, each in a subject of its own. A running hub never asks them again by itself: it shows the settings when the developer asks to see them, and changes what they name ([SKILL.md](../SKILL.md), "Autonomy levels").
 
 **The autonomy level.** The developer compares the levels by this table:
 

@@ -28,6 +28,7 @@ test("in Codex every question is a prompt of its own that waits for the answer",
   assert.match(q, /ask with Codex's own prompt, `request_user_input`/);
   assert.match(q, /`request_user_input_async` is another tool: it only prints the question and returns at once, so do not ask with it\./);
   assert.match(q, /use it wherever the skill asks with AskUserQuestion, one question in each call, and the next one only after the answer\./);
+  assert.match(q, /then the four subjects of \[start\.md\]\(start\.md\), step 3, in their order, each question in a prompt of its own whose `question` opens with the subject and its place\./);
   // The pragma must be the first line of the script, and the call one that exec accepts as JavaScript.
   const js = q.match(/```js\n(\/\/ @exec: [^\n]+)\n([\s\S]*?)```/);
   assert.deepStrictEqual(JSON.parse(js[1].slice("// @exec: ".length)), { yield_time_ms: 3600000 });

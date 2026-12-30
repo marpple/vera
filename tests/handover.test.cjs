@@ -28,6 +28,11 @@ test("a new hub is handed over after the spec is confirmed and before anything r
   assert.match(read("SKILL.md"), /a fresh session then runs the hub \(references\/handover\.md\)/);
 });
 
+test("a start that is taken up again asks only the subjects that spec.md does not answer", () => {
+  assert.match(section(handover(), "A handover that was cut short"), /go on here with step 3 of \[start\.md\]\(start\.md\), telling them what `spec\.md` does not say: ask by its subjects, without what `spec\.md` already answers\./);
+  assert.match(section(handover(), "Taking the hub"), /Do not repeat steps 2 and 3: the developer confirmed the spec\./);
+});
+
 test("a fresh session, a resume, a taken handover, and a later stage do not hand over", () => {
   const who = section(handover(), "Who hands over");
   assert.match(who, /^\| A new hub, and this conversation held anything before the developer invoked this skill[^|]*\| Prepare it, then hand it over/m);
