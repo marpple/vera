@@ -1,6 +1,8 @@
 # Vera Canary
 
-A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests, and it names nothing today: every experiment the preview held is part of Stable, and [Vera's own guide](../README.md#more-that-the-pages-and-the-hub-do) says what each one does. Until the next experiment the preview is Stable under its own names, with its own hub folders and its own version.
+A public, opt-in preview for testing features before they reach Stable. [The profile](../tools/canary/profile.json) names what it tests. Every experiment the preview held before is part of Stable, and [Vera's own guide](../README.md#more-that-the-pages-and-the-hub-do) says what each one does. But for the one below, the preview is Stable under its own names, with its own hub folders and its own version.
+
+`view-settings` lets the developer choose on the dashboard how much moves and how the page is laid out. A button at the right of the header opens two rows. **Motion**: *Full* is the page as before, *Some* moves only what waits for the developer and the mascot, *None* nothing. A system that asks for less motion gets none, whatever is chosen. **View**: *At a glance* shows the most on one screen, with a line for each item and two columns from 1320px on; *Regular* is the page as before; *Roomy* gives the question the width of its card and each choice a button of its own; *Large*, the first one, has the largest words and large choice buttons side by side, with the field under them. A choice holds at once and is kept in that browser alone: the hub does not see it, and what an answer sends is the same in every view. A window narrower than 360px scrolls sideways.
 
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.

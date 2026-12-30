@@ -201,7 +201,7 @@ test("the card holds a list for each kind of item there is, one showing, and the
   assert.ok(ko.includes("<em>N3 뒤</em>") && ko.includes("<em>보류</em>"));
   // The beat: that of the folded line. In place, and never while the card is under the pointer or has the focus, nor for who asked for less motion.
   const css = file(CANARY, "dashboard.html");
-  assert.match(css, /setInterval\(\(\) => \{\n  boardTurn\(\);\n/);
+  assert.match(css, /setInterval\(\(\) => \{\n(?:  if [^\n]*chosen\("motion"\)[^\n]*\n)?  boardTurn\(\);\n/); // the preview's display settings may hold both turns (canary-view-settings.test.cjs)
   assert.match(css, /if \(ps\.length < 2 \|\| w\.parentNode\.matches\(":hover, :focus-within"\) \|\| \(typeof matchMedia === "function" && matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\)\) return;/);
   // The turn itself, over stand-ins for the card: the next list, the last one back to the first, and a redraw in between that left the list out.
   const el = (list, on) => { const c = new Set(on ? ["on"] : []); return { dataset: { list, board: list }, pressed: "", classList: { contains: k => c.has(k), add: k => c.add(k), remove: (...k) => k.forEach(x => c.delete(x)), toggle: (k, v) => v ? c.add(k) : c.delete(k) }, setAttribute(k, v) { this.pressed = v; }, has: k => c.has(k) }; };
@@ -331,7 +331,8 @@ test("the list starts folded on every page: one line is left through which the u
   assert.match((await open(f, { stored, folded: true })).box(), /<div class="nw shut">/, "the next tab starts folded again");
   p.read("hide");
   assert.deepStrictEqual(stored, { "vera-reading-hidden": "0" }, "the page keeps nothing");
-  assert.doesNotMatch(file(CANARY, "dashboard.html"), /localStorage|vera-reading-hidden/);
+  assert.doesNotMatch(file(CANARY, "dashboard.html"), /vera-reading-hidden/);
+  assert.doesNotMatch(file(CANARY, "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], /localStorage/); // what the page does keep, the display settings, is not this script's (canary-view-settings.test.cjs)
   const out = 'target="_blank" rel="noopener noreferrer"';
   assert.ok(p.box().includes(`<div class="nw shut"><div class="nw-h"><b>Articles</b><div class="nw-s"><a class="nw-p" href="https://www.example.com/2" ${out} data-story="2" data-from="hn">Story 2</a><div class="nw-g"><button `), "the first unread one of the first list");
   assert.match(p.box(), /<div class="nw-f"><span>Hacker News · Fetched 1 h 0 min ago<\/span><button type="button" data-read="show" aria-expanded="false">Unfold<svg /);

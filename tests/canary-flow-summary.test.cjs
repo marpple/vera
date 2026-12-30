@@ -142,7 +142,7 @@ test("Stable's dashboard has the summary exactly when flow-summary is promoted",
 });
 
 test("the summary's styles stand in a sheet of their own, and a row that waits or is stuck is drawn like the others", () => {
-  const sheets = [...page(PREVIEW).matchAll(/<style>\n([\s\S]*?)<\/style>/g)].map(m => m[1]), own = sheets.filter(s => /\.sm-b\b/.test(s));
+  const sheets = [...page(PREVIEW).matchAll(/<style>\n([\s\S]*?)<\/style>/g)].map(m => m[1]), own = sheets.filter(s => /\.sm-b\b/.test(s) && !s.startsWith("/* The display settings")); // the preview's views set its sizes again, in the sheet of view-settings
   assert.equal(page(STABLE).match(/<style>([\s\S]*?)<\/style>/)[1], page(PREVIEW).match(/<style>([\s\S]*?)<\/style>/)[1], "the page's own sheet is Stable's");
   assert.equal(own.length, 1);
   assert.match(own[0], /^\.rows \{ display: grid; grid-template-columns: max-content max-content minmax\(0, 1fr\) auto auto;/m, "the rows share the lane's columns");
