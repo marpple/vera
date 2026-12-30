@@ -466,7 +466,7 @@ li.logrow time { display: grid; place-items: center; padding: 14px 5px; border-r
 .node .links { display: grid; gap: 7px; border-top: 1px dashed var(--perf); margin-top: 9px; padding: 12px 1px 0; }
 .node .links > * { padding: .125rem 0; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--text-2); font: 600 13px/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; } .node .links a:is(:hover, :focus-visible) { color: var(--clay); border-color: currentColor; }
 /* a to-do's pull request and walkthrough stand in its stub, in the boxes the work flow's items have, and not in its title */
-ol.todo .stub .links { display: grid; gap: 7px; margin: 12px 6px 0; padding-top: 12px; border-top: 1px dashed var(--edge, var(--perf)); }
+ol.todo .stub .links { display: grid; gap: 7px; margin: 12px 6px 0; padding-top: 12px; border-top: 1px dashed var(--edge, var(--perf)); } @media (max-width: 600px) { ol.todo .stub .links { margin-inline: 2px; } }
 ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 13px/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
 ol.todo .stub .links a { transition: background-color 120ms, color 120ms; } ol.todo .stub .links a:is(:hover, :focus-visible) { background: var(--on-solid); border-color: var(--on-solid); color: var(--text); }
 /* Every to-do is the developer's turn alike, so each has the stub in the colour the status list gives that turn, and none is
@@ -493,7 +493,7 @@ ol.todo.todo .opts > button.opt:is(:hover, :focus-visible)::before, ol.todo.todo
 ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; background: none; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
 ol.todo.todo .opts > button.opt.rec::after { background: var(--clay); box-shadow: none; } ol.todo.todo .opts > button.opt.go .tag { color: inherit; } /* the hub's choice is pressed as the others are */
 /* The stub is narrow, and an English word under the id is long: there the narrow face of the id holds it on one line. */
-:lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 13px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; } @media (max-width: 600px) { :lang(en) ol.todo .stub .links { margin-inline: 0; } :lang(en) ol.todo .stub .links > * { letter-spacing: 0; } }
+:lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; } @media (max-width: 600px) { :lang(en) ol.todo .stub .links { margin-inline: 0; } :lang(en) ol.todo .stub .links > * { letter-spacing: 0; } }
 ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 /* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
 ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }

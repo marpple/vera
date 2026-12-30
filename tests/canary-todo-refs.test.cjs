@@ -92,7 +92,7 @@ test("the stub names what the to-do asks for: a problem, an approval, a question
   assert.deepEqual(tones(await draw(CANARY, "en", { decisions: own.decisions, autonomy: "very-low" })).filter(([id]) => /CODE|PLAN/.test(id)).sort(), [["CODE-N1", "ok"], ["PLAN", "ok"]]);
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
   // In English the long word under an id stands in the narrow face of the id, on one line.
-  assert.match(css, /^:lang\(en\) ol\.todo \.stub small, :lang\(en\) ol\.todo \.stub \.links > \* \{ font: 600 13px\/1\.4 var\(--display\); letter-spacing: \.02em; \} :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 2px; \} @media \(max-width: 600px\) \{ :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 0; \} :lang\(en\) ol\.todo \.stub \.links > \* \{ letter-spacing: 0; \} \}$/m);
+  assert.match(css, /^:lang\(en\) ol\.todo \.stub small, :lang\(en\) ol\.todo \.stub \.links > \* \{ font: 600 12px\/1\.4 var\(--display\); letter-spacing: \.02em; \} :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 2px; \} @media \(max-width: 600px\) \{ :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 0; \} :lang\(en\) ol\.todo \.stub \.links > \* \{ letter-spacing: 0; \} \}$/m);
   // The red of a problem is the rule every stub has: the three others stand after it and weigh more.
   assert.match(css, /^ol\.todo\.todo > li\.tn-go > \.stub \{ background: var\(--clay\); --edge: #7a6a00; \} ol\.todo\.todo > li:is\(\.tn-ask, \.tn-ok\) > \.stub \{ background: var\(--check\); --edge: #3f6690; \} ol\.todo\.todo > li\.tn-do > \.stub \{ background: var\(--text-3\); --edge: #55574f; \}$/m);
   assert.ok(css.indexOf("li.tn-go > .stub") > css.indexOf("ol.todo.todo > li:nth-child(n) > .stub"));
