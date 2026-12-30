@@ -120,6 +120,25 @@ test("a hub that a usage limit stopped says until when it waits and what helps s
   }
 });
 
+// The hub closes itself after the last merge, and nobody asked it to: a developer who sees every item merged may close its session in the middle of that.
+test("once every PR is merged the card says that the hub is closing and that its session stays open, until the hub is closed", async () => {
+  const SAYS = { en: "Every PR is merged, and the hub is closing. Keep its session open until its final report.", ko: "PR이 모두 병합되어 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요." };
+  const own = (...statuses) => [{ name: "Lane", countsAsPr: true, items: statuses.map((status, k) => item("N" + (k + 1), status)) }], theirs = { name: "On hold", countsAsPr: false, items: [item("P1", "todo")] };
+  for (const lang of ["en", "ko"]) for (const file of page.DASHBOARDS) {
+    const says = async (state, live) => {
+      const html = (await page.draw(file, { state: { ...STATE, lang, lanes: own("merged", "merged"), workers: [worker("N1", "done"), worker("N2", "support")], ...state }, live: { ...LIVE, discovered: {}, ...live }, now: NOW })).html();
+      assert.equal(count(html, SAYS[lang]), count(html, `</div><div class="hb-say whole">${SAYS[lang]}</div>`), "it stands on the card, under the state, and is never cut");
+      return count(html, SAYS[lang]);
+    };
+    // While the hub works at the close or waits, or does not answer though its session is there; and on the Claude app, whose hub has no session to read.
+    for (const [why, state, live] of [["at work", {}, session("working")], ["its turn ended", {}, session("waiting")], ["late", {}, session("late")], ["not answering", {}, session("stalled", { cause: "silent" })], ["an item on hold in a lane of its own", { lanes: [...own("merged"), theirs] }, session("working")],
+      ["the Claude app", { runtime: "claude-app" }, { hubSession: null }]]) assert.equal(await says(state, live), 1, `${file}, ${lang}: ${why}`);
+    // Not before the last merge, not without a PR, not once the hub is closed, and not where the session is closed already or nobody knows what it does.
+    for (const [why, state, live] of [["an item is open", { lanes: own("merged", "ready") }, session("working")], ["no item", { lanes: [theirs] }, session("working")], ["closed", { closed: true }, session("working")],
+      ["its session is closed", {}, session("late", { cause: "gone" })], ["the same, for long", {}, session("stalled", { cause: "gone" })], ["no session is listed", {}, { hubSession: null }], ["a sync that stopped", {}, { ...session("working"), at: ago(20) }]]) assert.equal(await says(state, live), 0, `${file}, ${lang}: ${why}`);
+  }
+});
+
 test("a hub that does not answer is the first to-do: for how long and why, what helps in each case, and how many messages wait; its stub opens the session", async () => {
   const rows = html => ((signs(html).match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("</li>").slice(0, -1), Q1 = { id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] };
   const next = html => (signs(html).match(/<a class="next" href="#requests"><span>(.*?)<\/span><b[^>]*>(\d+)<\/b>/) || []).slice(1), inBar = html => (html.match(/<a class="todo" href="#requests">(.*?) ↘/) || [])[1];
