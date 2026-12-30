@@ -1,4 +1,4 @@
 {
   "version": "0.1.21",
-  "features": ["view-settings"]
+  "features": ["view-settings", "fold-sections"]
 }

@@ -13,10 +13,12 @@
 //   p.set({ state, live }); await p.tick()                           other files, and the page's next reading
 //   p.run("QA_OPEN")              a name of the page's script, which `const` keeps off the window
 //
-// What its sheets say is read apart: `cssRules(css)` gives a sheet's rules, and `everyView(css)` leaves out those of a view.
+// What its sheets say is read apart: `cssRules(css)` gives a sheet's rules, `everyView(css)` leaves out those of a view, and `hidesAnswer(rule)` says
+// whether one hides what an answer is given with. `ASKS` is a hub with a to-do of every kind, and `answers(p)` gives every answer its page can send.
 //
 // The stand-in has no layout and no elements: what a step measures or looks up in the document it does not show. A
 // change that needs those is looked at in a browser, as before.
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -42,7 +44,7 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
     "state.js": ["HUB_STATE", () => given.state && { ...STATE, ...given.state }],
     "live.js": ["HUB_LIVE", () => given.live && { at: iso(), stateAt: iso(), prs: {}, workers: {}, discovered: {}, answers: [], focus: { port: 4321, token: TOKEN }, walk: { port: 4321, token: TOKEN }, ...given.live }] };
   const body = text => { try { return JSON.parse(text); } catch { return text; } };
-  const ctx = { console, performance, AbortSignal, URL, URLSearchParams, queueMicrotask, Date: Clock, navigator: { platform: "" }, location: { search: "", hash: "" }, innerHeight: height,
+  const ctx = { console, performance, AbortSignal, URL, URLSearchParams, queueMicrotask, Date: Clock, navigator: { platform: "" }, location: { pathname: "/dashboard.html", search: "", hash: "" }, innerHeight: height,
     setTimeout: (fn, ms = 0) => timers.push({ fn, ms }), clearTimeout() {}, setInterval: (fn, ms) => intervals.push({ fn, ms }), clearInterval() {}, addEventListener() {},
     matchMedia: () => ({ matches: calm }), localStorage: { getItem: k => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
     fetch: (url, o = {}) => { posts.push({ url, method: o.method, body: body(o.body) }); return Promise.resolve(fetch ? fetch(url, o) : { ok: true, status: 202, json: async () => ({}) }); } };
@@ -112,5 +114,42 @@ function viewsOf({ first }) {
 }
 // A sheet without the rules of a view: as it is written when it has none, else the rules that are left, written out.
 const everyView = css => !css.includes("[data-view=") ? css : cssRules(css).filter(r => !viewsOf(r)).map(r => `${r.selector} { ${r.body} }`).join("\n");
+// Whether a rule hides something, and that is, by the last part of its selector, a thing an answer is given with or something around it.
+const HIDES = /(?:^|[;\s])(?:display: none|content-visibility: hidden|visibility: (?:hidden|collapse)|opacity: 0(?![.\d])|pointer-events: none|(?:max-)?(?:width|height|inline-size|block-size): 0(?![.\d])|font-size: 0|clip-path:|transform: scale[XY]?\(0|scale: 0)/;
+const lastPart = s => { const bare = s.replace(/:(?:not|has)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, ""); let deep = 0, k = bare.length; while (k-- > 0) { if (bare[k] === ")") deep++; else if (bare[k] === "(") deep--; else if (!deep && /[\s>~+]/.test(bare[k])) break; } return bare.slice(k + 1); };
+const ANSWER = /^(?:\*|main|ol|li|form|button|textarea)(?![\w-])|\.(?:sec|sec-b|todo|request-body|opts|opt|say|send)(?![\w-])|#(?:app|requests)(?![\w-])/;
+const hidesAnswer = r => HIDES.test(r.body) && ANSWER.test(lastPart(r.selector));
 
-module.exports = { draw, cssRules, viewsOf, everyView, DASHBOARD, DASHBOARDS, STATE, TOKEN };
+// The page without what the preview's fold-sections adds to one with no section folded: the button and the mark on each section's stub, and the list of the to-dos there.
+const noFolds = html => html.replace(/<button type="button" class="fd-b"[^>]*><\/button>|<i class="fd-m"[^>]*><\/i>/g, "")
+  .replace(/<div class="rail-t">(<h2>.*?<\/h2>)<nav class="td-nav"[^>]*>(?:<button [^>]*><b>[^<]*<\/b><\/button>)+<\/nav><\/div>/, "$1");
+
+// A hub with a to-do of every kind that is answered with buttons or words, and a permission prompt.
+const item = (id, status, phases, o = {}) => ({ id, title: `Item ${id}`, status, phases, base: "main", ...o }), KEY32 = "5".repeat(32), CLOCK = "2026-12-30T10:01:00.000Z";
+const ASKS = { clock: CLOCK, state: { needs: [{ text: "Add the secret" }], decisions: [{ id: "PLAN", status: "open", text: "Approve the plan?", options: ["Approve"] }, { id: "K1", status: "open", text: "Which one?", options: ["This", "That"], recommend: "That" }, { id: "CODE-N5", status: "open", unit: 2, text: "Commit it?", options: ["Approve", "Ask for changes"], items: ["N5"] }],
+  lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "walk", 4, { walkthrough: "N1-w1", reviewedDiff: "d1" }), item("N2", "ready", 7, { pr: 7, prUrl: "https://github.com/a/b/pull/7", head: "abc1234", walkthrough: "N2-w1", walkApproved: "N2-w1" }), item("N3", "blocked", 2, { ext: "No key" }), item("N5", "active", 2)] }],
+  workers: [{ item: "N5", worktree: "w5", path: "/w/5", state: "", tone: "active" }] },
+  live: { walkReady: ["N1"], prs: { N2: { pr: 7, ci: "pass", pass: 3, head: "abc1234" } }, workers: { N5: { at: "2026-12-30T10:00:00.000Z", state: "waiting", waits: [{ wait: { since: 1 }, terminal: "term_5", prompts: [{ terminal: "term_5", key: KEY32, permission: true, actions: ["allow", "deny"], command: "rm -rf build", effects: [{ op: "rm", paths: ["build"], recursive: true }] }] }] } } } };
+// Every control of the to-do list as it is drawn: its tag with all that it carries.
+const controls = html => [...html.match(/<ol class="todo">([\s\S]*?)<\/ol>/)[1].matchAll(/<(?:button|form|textarea|input|summary)\b[^>]*>/g)].map(m => m[0]);
+// What is posted for each answer the drawn list can give: each row alone and with words, then the words alone. The sync of the stand-in takes none of
+// them, so the same to-do is answered again.
+async function answers(p) {
+  const near = (sel, e) => ({ target: { closest: q => q === sel ? e : null }, preventDefault() {} }), sent = [];
+  const pick = (ans, opt) => p.listener("click", "button[data-ans][data-opt]")(near("button[data-ans][data-opt]", { dataset: { ans, opt } }));
+  const send = async (ans, value, row) => {
+    const from = p.posts.length;
+    p.listener("submit", "form.say[data-ans]")(near("form.say[data-ans]", { dataset: { ans }, elements: { t: { value } } }));
+    await p.settle();
+    const out = p.posts.slice(from);
+    assert.deepEqual(out.map(x => [x.method, x.url]), [["POST", "http://127.0.0.1:4321/answer"]], `one answer for to-do ${ans}`);
+    sent.push({ ...row, words: !!value, body: out[0].body });
+  };
+  for (const [, unsure, ans, opt] of [...p.html().matchAll(/<button type="button" class="opt ?(unsure)?[^"]*" data-ans="(\d+)" data-opt="(\d+)"/g)]) {
+    pick(ans, opt); await send(ans, "", { unsure: !!unsure }); await send(ans, "In my words", { unsure: !!unsure }); pick(ans, opt);
+  }
+  for (const [, ans] of [...p.html().matchAll(/<form class="say" data-ans="(\d+)"/g)]) await send(ans, "In my words", { unsure: false });
+  return sent;
+}
+
+module.exports = { draw, cssRules, viewsOf, everyView, HIDES, hidesAnswer, noFolds, item, ASKS, controls, answers, DASHBOARD, DASHBOARDS, STATE, TOKEN };

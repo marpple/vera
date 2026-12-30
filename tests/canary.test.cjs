@@ -140,7 +140,7 @@ both("a redraw of the dashboard keeps the focus on the same button, and a scroll
   // A few buttons and links as the page would find them: in a section or the bar, on a row, by text, link, or data.
   const el = ({ section = "requests", label, bar, row, first, text = "", href, open, focus, title }) => {
     const e = { dataset: { ...(open && { open }), ...(focus && { focus }) }, textContent: text, focused: 0, focus() { e.focused++; }, getAttribute: () => href,
-      matches: sel => sel === "a[href], button" || (sel === "a[href]" && !!href) || (sel === ".t .sess" && !!title),
+      matches: sel => sel.startsWith("a[href], button") || (sel === "a[href]" && !!href) || (sel === ".t .sess" && !!title),
       closest: sel => sel === ".mini" ? (bar ? {} : null) : sel === "section" ? (label ? { id: "", getAttribute: () => label } : { id: section }) : row ? { querySelector: q => /\.stub b/.test(q) ? { textContent: row } : first ? { childNodes: [].concat(first).map(textContent => ({ textContent })).concat({ textContent: "2 min ago", matches: sel => sel === ".opts" }) } : null } : null };
     return e;
   };
@@ -434,7 +434,8 @@ async function drawPage(state, live, press = [], again = false, page = {}) {
   vm.createContext(ctx);
   vm.runInContext(hub("templates/dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
-  if (page.had) { ctx.document.activeElement = page.had; app.contains = () => true; app.querySelectorAll = sel => sel === "a[href], button" ? page.after : []; }
+  // The preview looks for the fields of the to-dos as well, after the links and buttons.
+  if (page.had) { ctx.document.activeElement = page.had; app.contains = () => true; app.querySelectorAll = sel => sel.startsWith("a[href], button") ? page.after : []; }
   if (bar) { on.scroll(); bar.first = bar.on; bar.bottom = 0; on.scroll(); }
   if (again) ctx.render();
   if (page.click) { for (const fn of clicks) fn({ target: page.click }); await settle(); }
@@ -576,7 +577,7 @@ both("the dashboard lists each agent that still exists once", async () => {
 both("each section of the dashboard has its title on a stub at the left that stays in view", async () => {
   const at = new Date().toISOString(), page = hub("templates/dashboard.html");
   const html = await drawPage(quiet({ workers: [{ item: "B", tone: "active", state: "Writing" }], decisions: [{ id: "Q1", status: "open", text: "Now?", options: ["Yes", "No"] }] }), { at, workers: {}, prs: {} });
-  assert.deepEqual([...html.matchAll(/<section class="sec"[^>]*><div class="rail-h"><i><\/i><i><\/i><h2><svg [^>]*>.*?<\/svg>(.*?)<\/h2><\/div><div class="sec-b">/g)].map(m => m[1].replace(/<[^>]*>/g, " ").trim()),
+  assert.deepEqual([...html.matchAll(/<section class="sec"[^>]*><div class="rail-h"><i><\/i><i><\/i>(?:<button type="button" class="fd-b"[^>]*><\/button>)?<h2>(?:<i class="fd-m"[^>]*><\/i>)?<svg [^>]*>.*?<\/svg>(.*?)<\/h2><\/div><div class="sec-b">/g)].map(m => m[1].replace(/<[^>]*>/g, " ").trim()),
     ["To do 1", "Work status", "Agents", "Work flow", "Steps per PR", "Decided so far", "Log"]);
   assert.match(page, /\.rail-h h2 \{[^}]*position: sticky;/);
 });

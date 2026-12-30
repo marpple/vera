@@ -54,8 +54,9 @@ const signs = html => html.replace(/<svg class="si si-\w+( still)?"[^>]*>(?:<tit
 const dot = (row, sign) => assert.match(row, new RegExp(`<span class="wn-dot(?: \\w+)?" role="img" aria-label="([^"]+)" title="\\1">\\[${sign}\\]</span>`));
 const cardOf = html => { const m = html.match(/<div class="sec-b">(<div class="tk hb [\s\S]*?<\/dl><\/div><\/div>)/); assert.ok(m, "no section starts with a HUB card"); return m[1]; };
 const bodyOf = html => (signs(cardOf(html)).match(/^<div class="tk hb (s-\w+)"[\s\S]*?<div class="tk-body">([\s\S]*?)<\/div><div class="tk-foot">/) || []).slice(1);
-// The page without the button of the preview's display settings (view-settings), which is all that they add to the header.
-const noSettings = html => html.replace(/<span class="vw-g">(.*?)<button type="button" class="vw-b"[^>]*>.*?<\/button><\/span>/, "$1");
+// The page without the button of the preview's display settings (view-settings), which is all that they add to the header, and without what fold-sections adds to
+// the stubs of a page with no section folded.
+const noSettings = html => page.noFolds(html.replace(/<span class="vw-g">(.*?)<button type="button" class="vw-b"[^>]*>.*?<\/button><\/span>/, "$1"));
 const headOf = html => noSettings(html).match(/<\/svg>(?:<b[^>]*>[^<]*<\/b>)?<span>(.*?)<\/span><\/span><button/)[1];
 const body = (state, say, time = "", ...small) => `<div class="hb-text"><div class="hb-state">${state}</div>${say && `<div class="hb-say">${say}</div>`}${small.map(x => `<div class="hb-woke">${x}</div>`).join("")}</div>${time && `<span class="hb-time">${time}</span>`}`;
 
@@ -579,7 +580,7 @@ test("every first column of the page has one width, 56 px and in two steps 64 an
   // fitIds makes what is still wider smaller, which it cannot see of a word that breaks; a time with its day takes two lines.
   assert.deepEqual([the(".tk-stub > b", "white-space"), the(".tk-stub > b", "max-width"), the(".tablewrap .pid", "white-space"), the("li.logrow time", "white-space")], ["nowrap", "100%", "nowrap", ""]);
   const script = fs.readFileSync(PAGE, "utf8");
-  assert.match(script, /querySelectorAll\("\.figs \.pct, \.tk-stub > b"\)/); assert.match(script, /querySelectorAll\("ol\.todo \.stub b, \.node \.id b, \.wn-id b, \.tablewrap \.pid, \.plan dd b"\)/);
+  assert.match(script, /querySelectorAll\("\.figs \.pct, \.tk-stub > b"\)/); assert.match(script, /querySelectorAll\("ol\.todo \.stub b, (?:\.td-nav b, )?\.node \.id b, \.wn-id b, \.tablewrap \.pid, \.plan dd b"\)/);
   assert.deepEqual([the(".tablewrap th:first-child", "text-align"), the(".tablewrap th:first-child", "padding-inline"), the(".tablewrap thead th:first-child", "text-align")], ["center", "0", ""], "the ids stand centred under PR");
 });
 
