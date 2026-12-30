@@ -67,8 +67,9 @@ const FORCE_HIGH = ["--force", "-f", "-ff", ...BUNDLED.flatMap((c) => [`-f${c}`,
 const PUSH_FLAGS = [...FORCE_HIGH, "--mirror", "--all", "--branches"];
 const PUSHES = ["git push", "git -C * push"];
 const pushTo = (p, b) => [` ${b}`, `:${b}`, `:refs/heads/${b}`, ` refs/heads/${b}`].flatMap((t) => [`Bash(${p} *${t})`, `Bash(${p} *${t} *)`]);
-// Bash(rm *) allows nothing that Bash does not. With Bash alone Claude Code also compares the rm rules with a whole line that it can take apart,
-// and refuses a harmless rm for a dot of a later command (#758; measured on 2.1.358, references/allow-list.md).
+// With Bash alone Claude Code also compares the rm rules with a whole line that it can take apart, and refuses a harmless rm for a dot of a later
+// command (#758; measured on 2.1.358, references/allow-list.md): so Bash(rm *) stands beside it. Outside auto mode it allows nothing more. Auto mode
+// drops the blanket Bash and keeps a narrow rule, so there an rm that no deny rule and no critical path check stops can run without the classifier.
 const HIGH = {
   allow: ["Bash", "Bash(rm *)", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"],
   ask: [],
@@ -403,19 +404,26 @@ const pattern = (body) => {
 const exact = (rule, text) => new RegExp(`^${pattern(rule.slice(5, -1))}$`).test(text);
 const loose = (body, text) => new RegExp(`(?<![\\w-])${pattern(body)}(?![\\w-])`).test(text);
 const plain = (text) => text.replace(/\\\n|['"\\]/g, "").replace(/[ \t]+/g, " "); // what quotes hide is found too
-// The parts of a line: a gap, a cut between two commands, output that goes nowhere, a word that means itself, and the odd rest.
-const PART = /([ \t]+)|(&&|\|\||[;|&()\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^']*'|"[^"$`\\]*")+)|(\\[^]|"(?:[^"\\]|\\[^])*"|[^])/gu;
+// The forms explain reads, and no other: a gap, a cut between two commands, output that goes nowhere, a word that means itself, and, outside an
+// rm, a value (NAME=, $NAME, "text $NAME", $( and its end). Whatever else a line holds (a redirection to a file, a lone &, a backslash, a
+// comment, a glob, a here-document) could move the end of a command, so it is the last part, and one of it makes the whole line unreadable.
+const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^'\\]*'|"[^"$`\\]*")+)|(\$\(|\))|(=|\$[A-Za-z_]\w*|"(?:[^"$`\\]|\$[A-Za-z_]\w*)*")|([^])/gu;
 function commands(line) {
-  const all = [{ words: [], raw: "", odd: false }];
-  for (const [part, gap, cut, nowhere, word] of line.matchAll(PART)) {
-    const now = all.at(-1);
-    if (cut === "(" && now.raw.trim()) now.odd = true; // a glob of zsh, a function or a substitution
-    if (cut) { all.push({ words: [], raw: "", odd: false }); continue; }
+  const open = [], start = () => { all.push({ words: [], raw: "", odd: false }); return all.at(-1); }, all = [];
+  let now = start(), unread = null;
+  for (const [part, gap, cut, nowhere, word, sub, value, other] of line.matchAll(PART)) {
+    if (cut) { now = start(); continue; }
+    if (other || (sub === ")" && !open.length)) unread ??= part;
+    if (sub === ")" && open.length) now = open.pop(); // the command that holds the substitution goes on
     now.raw += part;
     if (word) now.words.push(word.replace(/'([^']*)'|"([^"]*)"/g, "$1$2"));
-    else if (!gap && !nowhere) now.odd = true;
+    if (sub || value || other) now.odd = true;
+    if (sub === "$(") { open.push(now); now = start(); }
   }
-  return all.map((c) => ({ ...c, raw: c.raw.trim() }));
+  if (open.length) unread ??= "$(";
+  // A command whose name is a value could be any command, an rm too.
+  if (all.some((c) => /^\s*(?:[A-Za-z_]\w*=\S*\s+)*[^\s=]*\$/.test(c.raw))) unread ??= "$";
+  return { all: all.map((c) => ({ ...c, raw: c.raw.trim() })), unread };
 }
 // The deny and ask rules that write did not add, with the file of each. Claude Code reads a worktree's local file from the main checkout.
 function developersRules(here, added) {
@@ -444,23 +452,24 @@ function mayMatch(rule, line, paths) {
 
 function explain() {
   let line, added;
-  try { line = fs.readFileSync(level, "utf8").trim(); } catch { unsure("no file holds the line: write it to a file and pass the file's path"); }
+  try { line = fs.readFileSync(level, "utf8").replace(/^[ \t\n]+|[ \t\n]+$/g, ""); } catch { unsure("no file holds the line: write it to a file and pass the file's path"); }
   try { added = claudeHalf(JSON.parse(fs.readFileSync(record, "utf8"))).added; } catch { /* the next line says so */ }
   if (!added) unsure("there is no record of Claude Code rules that allow.cjs wrote for this worktree");
   const here = fs.realpathSync(wt), theirs = developersRules(here, added);
   const now = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")).permissions?.deny || [] : [];
   const ours = added.deny.filter((r) => r.startsWith("Bash(") && now.includes(r)), text = plain(line);
-  const rms = commands(line).filter((c) => c.words[0] === "rm");
-  const seen = text.match(/(?<![\p{L}\p{N}_.-])rm(?![\p{L}\p{N}_./-])/gu) || []; // each rm the text names, also one that no command here starts with
+  const { all, unread } = commands(line), rms = all.filter((c) => c.words[0] === "rm");
+  const seen = text.match(/(?<![\p{L}\p{N}_.-])rm(?![\p{L}\p{N}_./-])/giu) || []; // each rm the text names, also one that no command here starts with; macOS finds RM too
   if (!seen.length) unsure("there is no rm in the line");
   for (const c of rms) {
     const hit = ours.filter((r) => exact(r, c.raw) || (!c.odd && exact(r, c.words.join(" "))));
     if (hit.length) answer(1, `${JSON.stringify(c.raw)} alone matches ${hit.join(", ")}`);
   }
+  if (unread) unsure(`the line cannot be read for sure: it holds ${JSON.stringify(unread)} in a form this script does not read`);
   const paths = [];
   for (const c of rms) {
     const end = c.words.indexOf("--"), names = c.words.slice(1).filter((w, i) => (end > 0 && i + 1 > end) || !w.startsWith("-"));
-    if (c.odd || !names.length) unsure(`${JSON.stringify(c.raw)} cannot be read for sure: a variable, a glob, a tilde, a substitution, a quote, or no path`);
+    if (c.odd || !names.length) unsure(`${JSON.stringify(c.raw)} cannot be read for sure: a variable, a substitution, a =, or no path`);
     paths.push(...names);
   }
   if (rms.length !== seen.length) unsure("an rm in the line cannot be read for sure: no command that this script can read starts with it");

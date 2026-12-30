@@ -418,8 +418,8 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
   for (const part of ["What still asks a Claude Code worker at `high`: the developer's own ask rules (below); an edit of a protected path such as `.git` or `.claude`; an `rm` of a critical path (the root, the home folder, the working folder),",
     'a command Claude Code flags "Dangerous rm operation not ruled out", which "You can\'t approve … with a `Bash` or `Bash(*)` allow rule" (code.claude.com/docs/en/permission-modes);',
     "an MCP tool, which no rule allows for every server; and a network prompt of a sandbox.",
-    'In auto mode the allow rules of `high` do not decide: "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped, including: Blanket `Bash(*)`"',
-    "so Claude Code's classifier decides each command, and the deny rules still refuse. On the Claude app a worker inherits the hub's mode ([claude-app.md](claude-app.md))"])
+    'In auto mode the allow rules of `high` do not decide, except for `rm`: "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped, including: Blanket `Bash(*)`"',
+    "so Claude Code's classifier decides each other command, and the deny rules still refuse. On the Claude app a worker inherits the hub's mode ([claude-app.md](claude-app.md))"])
     assert.ok(allow.includes(part), `allow-list.md does not say: ${part}`);
   assert.match(allow, /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\), or spelled another way \([^)]*\), runs without a prompt, where at `medium` it asks/);
 });

@@ -1097,21 +1097,28 @@ for (const level of ["very-low", "low", "medium", "high"]) test(`explain gives e
   await l.is(UNKNOWN, FOLDERS, "no rule that allow.cjs wrote matches the whole line");
 });
 
-test("explain calls every protected target protected, in each form, alone and beside other commands", async () => {
-  const l = explainLab(), cases = [];
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain calls every protected target protected, in each form, alone and beside other commands`, async () => {
+  const l = explainLab({ script }), cases = [];
   for (const target of ["/", "~", "~/", ".", "./", "..", "../", ".git", ".git/", "./.git", "./.git/", ".git/hooks", "./.git/hooks", '"."', "'..'", '".git"'])
     for (const rm of [`rm ${target}`, `rm -rf ${target} src`, `rm -r src -- ${target}`]) for (const line of [rm, rm + TAIL, `rm -r a; ${rm}${TAIL}`]) cases.push(line);
+  // A redirection with & ends no command: what follows it is still a target of the rm.
+  for (const target of [".", "..", ".git"]) for (const to of ["&>/dev/null", "&> log", "&>>log"]) cases.push(`rm -r a ${to} ${target}${TAIL}`, `rm -r a; rm -r b ${to} ${target}${TAIL}`);
+  // A backslash at the end of a comment joins no line: the rm below it is a command.
+  for (const rm of ["rm -rf . y", "rm -rf $HOME . y"]) cases.push(`rm -r a; echo hi # foo\\\n${rm}${TAIL}`);
   await each(cases, (line) => l.is(PROTECTED, line));
 });
 
-test("explain never gives the first answer for an rm it cannot read, or one whose target may be protected in another form", async () => {
-  const l = explainLab(), cases = [];
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain never gives the first answer for an rm it cannot read, or one whose target may be protected in another form`, async () => {
+  const l = explainLab({ script }), cases = [];
   fs.symlinkSync(".git", path.join(l.wt, "link"));
   await l.is(WHOLE, `rm -rf -- 'a b' "c" ./d ${l.wt}/e 2>/dev/null${TAIL}`); // what it does read: quotes with plain text, options, a path in the worktree
   for (const [says, ...rms] of [
     ["cannot be read", 'rm -r "$DIR"', "rm -r $DIR/x", "rm -r ${DIR}", "rm -r a/*", "rm -r a?", "rm -r [ab]", "rm -r {a,.}", "rm -r a(.)", "rm -r ~/x", "rm -r ~me", "rm -r $(cat list)", "rm -r `cat list`",
       "rm -r a\\ b", "rm -r a \\\n .x", 'rm -r "a\\"b"', "rm -r 'a", "rm -r a > b", "rm -r a #x", "rm -r =ls", "rm -rf"],
     ["cannot be read", "bash -c 'rm -rf .'", "sudo rm -rf .", "/bin/rm -rf .", "\\rm -rf .", "r\\m -rf .", "X=1 rm -r a", "{ rm -r a; }", "find a | xargs rm", "for f in a; do rm $f; done", "cat <<X\nit's\nX\nrm -r x '.'"],
+    // A character outside the forms it reads can move the end of a command: a redirection with &, a backslash before a new line, a comment.
+    ["cannot be read", ...["$DIR", "b/*", "/etc"].flatMap((t) => [`rm -r a &>/dev/null ${t}`, `rm -r a &> log ${t}`, `rm -r a &>>log ${t}`]), "echo hi # foo\\\nrm -rf $HOME y",
+      "echo b\\\\\nrm -r c; sudo rm -rf .", "bash -c '# foo\\\nrm -rf .'", "RM -rf .", "x=r; y=m; $x$y -rf .", "x=1 $y -rf .", "rm -r a$(echo b) c", "echo b)", "echo $(rm -r c", ...["&", "<", ">", "(", "`", "#", "\\", "'", '"', "\r", "\u00a0", "$'x'", "$(("].flatMap((c) => [`rm -r a ${c} b`, `echo a${c}b`])],
     ["not plainly", "rm -r a/..", "rm -r a/../..", "rm -rf //", `rm -r ${l.wt}`, `rm -r ${l.root}`, "rm -r /tmp/x", `rm -r ${l.wt}/.git`, "rm -r .GIT", "rm -r sub/.git", "rm -r .claude", "rm -r link/", "rm -r link/hooks", 'rm -r ""'],
     ["not plainly", "cd .git && rm -r hooks", "pushd ..; rm -r x"],
     ["pushes", "git push origin main", "gh pr merge 3", "git -C x push"],
@@ -1167,7 +1174,7 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
   const l = explainLab({ script }), log = path.join(l.root, "started.txt"), spy = path.join(l.root, "spy.cjs");
   fs.writeFileSync(spy, `const cp = require("node:child_process"), { appendFileSync } = require("node:fs");
 for (const f of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) { const was = cp[f]; cp[f] = (...a) => { appendFileSync(${JSON.stringify(log)}, JSON.stringify([f, ...a]) + "\\n"); return was(...a); }; }`);
-  const line = `${FOLDERS}; x=$(touch ZEBRA . ) && \`touch ZEBRA\` . "$x"`, file = path.join(l.root, "line.txt");
+  const line = `${FOLDERS}; x=$(touch ZEBRA . ) && echo $(touch ZEBRA) . "$x"`, file = path.join(l.root, "line.txt");
   fs.mkdirSync(path.join(l.wt, "a", "__pycache__"), { recursive: true });
   fs.writeFileSync(path.join(l.wt, "a", "__pycache__", "x"), "");
   fs.writeFileSync(file, line);
@@ -1204,5 +1211,8 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the 
   assert.match(part, /only for Claude Code's rules[^\n]*Codex/);
   assert.match(allow, /\*\*What a rule is compared with\.\*\*[^\n]*Claude Code 2\.1\.358[^\n]*default, auto and bypassPermissions mode[^\n]*With `Bash\(rm \*\)` beside it[^\n]*that line runs[^\n]*each protected target[^\n]*stays refused[^\n]*refused with both/);
   assert.match(allow, /by its bare name \(`Bash`, [^)]*\)[^\n]*and `Bash\(rm \*\)` beside them/);
+  // In auto mode a narrow rule stands before the classifier, which the blanket Bash does not: no text may call the rule free of effect there.
+  assert.match(allow, /\`Bash\(rm \*\)\` beside them, which allows nothing more outside auto mode[^\n]*/);
+  assert.match(allow, /In auto mode the allow rules of \`high\` do not decide, except for \`rm\`:[^\n]*an \`rm\` that no deny rule and no critical path check stops can run without its judgement/);
   assert.match(rule13, /Claude Code can compare a refusal with the whole line too/);
 });
