@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hub</title>
+<script id="vw-first">
+/* The display settings: how much of the page moves, and how the page is laid out. They are the developer's own, kept in this browser under one key,
+   and put on <html> before anything is drawn, so that the page does not jump. A choice that is missing or broken is the default, and so is every one
+   where the browser keeps nothing. Who asked their system for less motion gets none, whatever is kept. The panel at the end of the page changes them.
+   read() gives the choices that are kept and hold, and nothing where none was ever kept or what is kept is broken. */
+const VIEW = { key: "vera-view", first: { motion: "high", view: "l" }, all: { motion: ["high", "mid", "off"], view: ["s", "m", "r", "l"] }, kept: {}, less: matchMedia("(prefers-reduced-motion: reduce)"),
+  of: k => k === "motion" && VIEW.less.matches ? "off" : VIEW.kept[k] || VIEW.first[k],
+  put() { for (const k in VIEW.all) document.documentElement.dataset[k] = VIEW.of(k); },
+  read() { try { const kept = JSON.parse(localStorage.getItem(VIEW.key)); return kept && Object.fromEntries(Object.keys(VIEW.all).filter(k => VIEW.all[k].includes(kept[k])).map(k => [k, kept[k]])); } catch {} } };
+VIEW.kept = VIEW.read() || {};
+VIEW.put();
+</script>
 <style>
 :root {
   color-scheme: dark;
@@ -985,6 +997,8 @@ let BAR = false; // the one-line bar is showing: a redraw then draws it in place
 const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
 const SUM = {}; // the lanes of the work flow the developer summarized, by name: the page's own, as OPEN is
 let FLOW = []; // the lanes the work flow drew last, which a summary button names by its place
+// The display settings as they stand on <html> (VIEW, in the head of the page): how much moves, and the view. At a glance (view "s") a lane starts summarized.
+const chosen = k => document.documentElement?.dataset?.[k], summed = l => SUM[l.name] ?? chosen("view") === "s";
 let lastBeat = "";
 // Something to read while there is no to-do, under the card that says so while the hub works on: on a Korean page the newest stories of
 // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
@@ -1117,6 +1131,7 @@ function boardTurn() {
 // For who asked for less motion the line stands still, on the first unread title.
 // The title that stands there leaves first (.out), then the next one comes in its place (.in): a redraw in between shows the next one at once.
 setInterval(() => {
+  if (["mid", "off"].includes(chosen("motion"))) return; // nothing that only passes the time turns by itself
   boardTurn();
   if (selected()) return;
   const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
@@ -1168,6 +1183,9 @@ const L10N = {
     lang: "ko", docTitle: t => `${t} 진행`,
     noState: "state.js를 읽지 못했습니다. 같은 폴더에 state.js가 있는지, 문법 오류가 없는지 확인하세요.",
     toTop: "맨 위로",
+    view: { name: "화면 설정", first: "기본값으로", still: "시스템에서 움직임을 줄이도록 설정했습니다. 그동안에는 아무것도 움직이지 않습니다.", next: p => `다음: ${p}`, all: "모두 끝났습니다", unsure: "잘 모르겠음",
+      motion: ["움직임", { high: ["많이", "상태 아이콘과 진행 표시가 모두 움직입니다."], mid: ["조금", "내 차례인 항목과 마스코트만 움직입니다."], off: ["없음", "아무것도 움직이지 않습니다. 가장 가볍습니다."] }],
+      view: ["보기", { s: ["한눈에", "두 단으로 나누고 항목을 한 줄씩 보여 줍니다. 한 화면에 가장 많이 보입니다."], m: ["보통", "선택지 목록 옆에 입력칸을 두고, 카드를 세로로 쌓아서 보여 줍니다."], r: ["넉넉하게", "질문을 카드 폭 전체에 쓰고, 선택지를 하나씩 버튼으로 나눠서 보여 줍니다."], l: ["큼직하게", "질문을 크게 쓰고, 큰 선택 버튼을 나란히 놓고 입력칸을 그 아래에 둡니다."] }] },
     phases: ["테스트 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
     st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
     badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
@@ -1251,6 +1269,9 @@ const L10N = {
     lang: "en", docTitle: t => `${t} progress`,
     noState: "Could not read state.js. Check that state.js is in this folder and has no syntax error.",
     toTop: "Back to top",
+    view: { name: "Display settings", first: "Reset", still: "Your system asks for less motion. While it does, nothing moves.", next: p => `Next: ${p}`, all: "All done", unsure: "Not sure",
+      motion: ["Motion", { high: ["Full", "The signs of the states and the progress all move."], mid: ["Some", "Only what waits for you and the mascot move."], off: ["None", "Nothing moves. The lightest for your computer."] }],
+      view: ["View", { s: ["At a glance", "Two columns with a line for each item: the most on one screen."], m: ["Regular", "The field stands beside the list of choices, and the cards under each other."], r: ["Roomy", "The question takes the width of the card, and each choice is a button of its own."], l: ["Large", "The question is large, with large choice buttons side by side and the field under them."] }] },
     phases: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"],
     st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
     badge: { todo: "Waiting", hold: "On hold", active: "Working", hub: "Hub goes on", review: "In review", pr: "PR open · CI", walk: "Walkthrough", sent: "Sent", merge: "Merge OK?", reread: "Read again", rereview: "Review again", input: "Needs input", ready: "Ready", merged: "Merged", blocked: "Blocked" },
@@ -2086,7 +2107,7 @@ function render() {
     // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
     if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
       const no = T.ansNo[kind], ask = T.ansExplain || T.ansAsk;
-      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
+      buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${chosen("view") === "s" ? T.view.unsure : ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
       say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
     }
     // An answer that is out counts for what it answered: another question can come back under the same id.
@@ -2113,7 +2134,7 @@ function render() {
     ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
-      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
+      act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${chosen("view") === "s" ? T.view.unsure : T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
     ...walks.filter(ownTicket).map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
     ...approvals.filter(ownTicket).map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
@@ -2281,9 +2302,11 @@ function render() {
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
     const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
+    // With room for it, how far the item is and what comes next stand in words beside that line, which a reader who hears the page does not hear.
+    const steps = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), step = ["r", "l"].includes(chosen("view")) ? `<div class="vw-step"><b>${steps}<i>/8</i></b> ${steps < 8 ? T.view.next(T.phases[steps]) : T.view.all}</div>` : "";
     const session = (body, name) => opens(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
     const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${holdOf(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
-    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
+    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${step}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
   const cellOf = (i, k) => {
@@ -2429,7 +2452,7 @@ function render() {
   const botIs = S.closed || allMerged ? "done" : stale || liveMissing ? "sleep" : botHub === "stalled" ? "stalled" : botHub === "late" ? "late" : todoN ? "ask" : botHub === "working" || !botHub && Object.values(W).some(isWorking) ? "working" : "waiting";
   const botAct = BOT_ACTS[botIs][0][0], bot = `<div class="bot b-${botIs} a-${botAct}${botMark(botIs, botAct)}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="ba"></b><b class="be"></b><b class="bm"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bi"></b><b class="bx"></b></div>`;
   BOT.n = [reached, merged]; // what botShow compares with the redraw before
-  const sinceFig = bot + (ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "");
+  const sinceFig = (chosen("view") === "s" ? "" : bot) + (ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "");
   const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
   // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
   // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
@@ -2500,7 +2523,7 @@ function render() {
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
   const was = seen();
   const had = document.activeElement, spot = had && had !== app && app.contains(had) && had.matches("a[href], button") ? spotOf(had) : "";
-  app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>
+  app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 ${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
@@ -2511,8 +2534,8 @@ ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
 ${track}`)}
 ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
-${sec("flow", T.flowH, `${FLOW.length ? sumBtn('class="sm-b sm-all" data-sum-all', FLOW.every(l => SUM[l.name]), T.sumAll) : ""}${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
-  ${FLOW.map((l, at) => `<div class="lane${SUM[l.name] ? " sm" : ""}"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span>${sumBtn(`class="sm-b" data-sum="${at}"`, SUM[l.name], T.sumOne)}</div>${SUM[l.name] ? `<div class="rows">${l.items.map(brief).join("")}</div>` : `<div class="flow">${l.items.map(node).join("")}</div>`}</div>`).join("")}`)}
+${sec("flow", T.flowH, `${FLOW.length ? sumBtn('class="sm-b sm-all" data-sum-all', FLOW.every(summed), T.sumAll) : ""}${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
+  ${FLOW.map((l, at) => `<div class="lane${summed(l) ? " sm" : ""}"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span>${sumBtn(`class="sm-b" data-sum="${at}"`, summed(l), T.sumOne)}</div>${summed(l) ? `<div class="rows">${l.items.map(brief).join("")}</div>` : `<div class="flow">${l.items.map(node).join("")}</div>`}</div>`).join("")}`)}
 ${sec("check", T.checkH, `<div class="tablewrap"><table>
     <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody>
@@ -2529,9 +2552,32 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   drawLevel();
   clock();
   inPhase();
+  columns();
   moved(was);
   if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
   selectBack(picked);
+}
+// At a glance, a wide page is two columns: the to-dos and the work flow at the left (data-col), the others at the right in their order. Its rows are 1px high, and each section is
+// told here at which row it starts and how many it takes, again whenever one changes its height. What stands before the sections takes a row of its own height each (--over).
+// Narrow, the page's sheet reads none of it. In that view a title may be cut to its line, and what a summarized lane says of an item has no room: the pointer shows both.
+const grown = typeof ResizeObserver === "function" ? new ResizeObserver(() => stack()) : null;
+function stack() {
+  const over = [...app.children].filter(e => !e.matches(".sec, .mini")).length, next = [over + 1, over + 1], secs = [...app.children].filter(e => e.matches(".sec"));
+  app.style.setProperty("--over", over);
+  for (const e of secs) e.dataset.col = e.id === "requests" || e.querySelector(".lane") ? 0 : 1; // all of them first: the height follows the width
+  for (const e of secs) {
+    const at = Number(e.dataset.col), high = Math.ceil(e.getBoundingClientRect().height);
+    e.style.setProperty("--from", next[at]); e.style.setProperty("--high", high);
+    next[at] += high;
+  }
+  return secs;
+}
+function columns() {
+  if (chosen("view") !== "s") return;
+  for (const e of app.querySelectorAll(".wn-what, .wn-say, .sr-t span")) e.title = e.textContent.trim();
+  for (const e of app.querySelectorAll(".sr")) { const says = e.querySelector(".sr-l > span:not(.pills)"); if (says) e.title = says.textContent.trim(); }
+  if (grown) grown.disconnect();
+  for (const e of stack()) if (grown) grown.observe(e);
 }
 // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
 // next to-do's button could stand there by now, and Enter would approve that one.
@@ -2608,7 +2654,7 @@ function botPut(el) {
 // Whether a place is in its room: on a strip, not past its end or the head of the way at its right, where a new state can find it in the middle of a step, or on a way beside the digits, between the two strips.
 const botIn = (x, y, rows, ways, maxX) => rows.includes(y) ? x <= Math.max(maxX, ...ways) : ways.includes(x) && y > rows[0] && y < rows[rows.length - 1];
 // For who asked for less motion it does nothing, also when they ask while it lives.
-const botCalm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const botCalm = () => chosen("motion") === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 function botTick() {
   clearTimeout(BOT.timer);
   const el = app.querySelector(".bot");
@@ -2731,7 +2777,7 @@ document.addEventListener("click", e => {
   if (!b.dataset.more) return;
   b.textContent = open ? T.foldLess : b.dataset.more;
   // Folding a long list would leave the window far below it.
-  if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  if (!open) b.closest(".sec").scrollIntoView({ block: "nearest", behavior: pageStill() ? "auto" : "smooth" });
 });
 // The summary of a lane, or of all of them from the button beside the head line: which lanes are summarized is the page's own too (SUM). A summarized lane
 // draws no card, so the page is drawn again, and a link to a card of such a lane shows the lane in full first: the rows are such links, and so are the ids
@@ -2739,7 +2785,7 @@ document.addEventListener("click", e => {
 document.addEventListener("click", e => {
   const at = e.target && e.target.closest ? e.target : null, b = at && at.closest("button[data-sum], button[data-sum-all]"), to = !b && at && at.closest('a[href^="#i-"]');
   if (to) {
-    const href = to.getAttribute("href"), lane = FLOW.find(l => SUM[l.name] && l.items.some(i => "#i-" + i.id === href));
+    const href = to.getAttribute("href"), lane = FLOW.find(l => summed(l) && l.items.some(i => "#i-" + i.id === href));
     if (!lane) return;
     e.preventDefault(); // the link itself is drawn again
     SUM[lane.name] = false;
@@ -2981,7 +3027,7 @@ async function sendAnswer(n, body, label, el, quick) {
   if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
   const { li } = sending;
   sending = null;
-  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (document.activeElement && document.activeElement.blur && !document.getElementById("vw")?.contains(document.activeElement)) document.activeElement.blur(); // not in the open display settings
   // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
   if (why === "changed") {
     lastKey = ""; movedAt = Infinity;
@@ -3029,7 +3075,10 @@ function inPhase() {
 }
 // What changed between two drawings moves once, for who did not ask for less motion: seen() reads the page before the redraw and
 // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
-const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
+// With "Some" of the display settings only the developer's own turn moves: seen() then reads the to-dos alone, and moved() moves nothing it did not read.
+const lessMotion = () => typeof matchMedia !== "function" || chosen("motion") === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
+// Whether the page itself goes at once to where it is scrolled: under "Some" as well, where only the to-dos and the mascot move. For a link the sheet of the display settings says so.
+const pageStill = () => lessMotion() || chosen("motion") === "mid";
 const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
 // What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section, and
 // that of a chip on the stage track inside its station while it stays there, else on the track: from one station to another it hops.
@@ -3042,13 +3091,13 @@ const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
 let booted = false;
 function seen() {
   if (!booted || lessMotion()) return null;
-  const at = new Map(), groups = new Set();
-  KEYED.forEach(([q, name], g) => { for (const e of app.querySelectorAll(q)) { groups.add(g); at.set(g + ":" + name(e), placeOf(e)); } });
+  const at = new Map(), groups = new Set(), all = q => chosen("motion") === "mid" && !q.startsWith("ol.todo") ? [] : [...app.querySelectorAll(q)];
+  KEYED.forEach(([q, name], g) => { for (const e of all(q)) { groups.add(g); at.set(g + ":" + name(e), placeOf(e)); } });
   return { at, groups,
-    nums: [...app.querySelectorAll(NUMS)].map(e => { const t = numOf(e); return t ? parseInt(t.data, 10) : null; }),
-    bars: [...app.querySelectorAll(BARS)].map(e => e.style.width),
-    nodes: new Map([...app.querySelectorAll(".node[id]")].map(e => [e.id, { kind: kindOfNode(e), tone: getComputedStyle(e).getPropertyValue("--s"), on: e.querySelectorAll(".rail i.on").length }])),
-    boxes: new Map([...app.querySelectorAll(".tablewrap tbody tr")].map(r => [txt(r, ".pid"), [...r.querySelectorAll(".box")].map(b => b.className.split(" "))])),
+    nums: all(NUMS).map(e => { const t = numOf(e); return t ? parseInt(t.data, 10) : null; }),
+    bars: all(BARS).map(e => e.style.width),
+    nodes: new Map(all(".node[id]").map(e => [e.id, { kind: kindOfNode(e), tone: getComputedStyle(e).getPropertyValue("--s"), on: e.querySelectorAll(".rail i.on").length }])),
+    boxes: new Map(all(".tablewrap tbody tr").map(r => [txt(r, ".pid"), [...r.querySelectorAll(".box")].map(b => b.className.split(" "))])),
     sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => txt(e, ".stub b"))) };
 }
 function roll(t, from, to) {
@@ -3121,7 +3170,7 @@ function notOnItsWay(li, key) {
 }
 // A jump to a card: its outline closes in on it once.
 addEventListener("hashchange", () => {
-  const e = !lessMotion() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  const e = !pageStill() && /^#i-/.test(location.hash) && document.getElementById(location.hash.slice(1));
   if (e && e.animate) e.animate([{ outlineOffset: "14px", outlineColor: "transparent" }, { outlineOffset: "2px", offset: .3 }, { outlineOffset: "6px", offset: .55 }, { outlineOffset: "2px" }], { duration: 1200, easing: EASE });
 });
 // The answer field is as tall as its text, up to the height its style allows.
@@ -3398,7 +3447,7 @@ function qaToggle(id, on, quiet) {
     const ta = el.querySelector("textarea");
     if (ta && !ta.disabled) ta.focus({ preventScroll: true });
     const over = el.getBoundingClientRect().top + H - room();
-    if (over > 0) scrollBy({ top: over, behavior: lessMotion() ? "instant" : "smooth" });
+    if (over > 0) scrollBy({ top: over, behavior: pageStill() ? "instant" : "smooth" });
     // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
     setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
   } else {
@@ -3573,6 +3622,203 @@ setInterval(tick, POLL_MS);
 })();
 </script>
 <style>
+/* The display settings, in a sheet of its own: their button and panel, how much moves, and the four views of the page. "m" (Regular) is the page as the
+   sheets above lay it out: no rule of a view reaches it. It has the button, which adds no height to the line it stands in, and on a phone the words of the
+   sync beside it are cut sooner. The others change its measures and how its parts stand: "s" (At a glance) shows the most on one screen, "r" (Roomy) and
+   "l" (Large, the first one) give each thing more room. What a view does stands under its own name on <html>, which also gives its rules the weight to
+   hold against those above. In every view the page stops shrinking at 360px: a narrower window scrolls sideways. */
+html { min-width: 360px; }
+html:not([data-view="m"]) #vera-update .up-b { font-size: 13px; } /* the strip over the page is set smaller than any word of it */
+.vw-b { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-block: -6px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); cursor: pointer; }
+.vw-b:is(:hover, [aria-expanded="true"]) { border-color: var(--clay); color: var(--clay); } .vw-b:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.vw-b svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .vw-g { flex: none; display: flex; align-items: center; gap: inherit; margin-left: auto; } @media (max-width: 460px) { .vw-g { gap: 5px; } }
+#vw { position: absolute; z-index: 60; width: min(328px, calc(100vw - 16px)); padding: 10px 12px 11px; border: 1px solid var(--clay); border-radius: var(--r-ctl); background: var(--soft); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 13px/1.4 var(--sans); } #vw[hidden] { display: none; }
+#vw:lang(en) { width: min(364px, calc(100vw - 16px)); }
+#vw button { border: 0; background: none; color: var(--text-2); font: 600 13px/1.2 var(--sans); cursor: pointer; } #vw button:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--text); outline-offset: 2px; }
+.vw-h { display: flex; align-items: center; justify-content: space-between; min-height: 20px; margin-bottom: 8px; } .vw-h b { font-weight: 800; }
+#vw .vw-h button { padding: 2px 0; color: var(--text-3); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; } #vw .vw-h button:hover { color: var(--clay); }
+.vw-r { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 10px; } .vw-r + .vw-r { margin-top: 6px; } .vw-r > span { color: var(--text-2); font-weight: 600; }
+.vw-r > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line); } #vw .vw-r button { display: grid; place-items: center; gap: 5px; min-height: 28px; padding: 5px 2px; letter-spacing: -.02em; } #vw .vw-r button + button { border-left: 1px solid var(--line); }
+#vw .vw-r button:enabled:hover { background: #ffffff10; color: var(--text); } #vw .vw-r button[aria-pressed="true"] { background: var(--clay); color: var(--on-solid); } #vw .vw-r button:disabled:not([aria-pressed="true"]) { color: var(--text-3); cursor: default; }
+.vw-r svg { width: 40px; height: 26px; fill: currentColor; } .vw-r rect + rect { opacity: .5; } .vw-r [aria-pressed="true"] rect + rect { opacity: 1; }
+#vw p { min-height: calc(2.8em + 8px); margin: 9px 0 0; padding-top: 7px; border-top: 1px dashed var(--perf); color: var(--text-3); }
+
+/* How much moves. "high" is the page as it is, "mid" leaves only what is the developer's turn (their to-dos, and the marks of what waits for them) and
+   the mascot, and "off" is the page of who asked for less motion. The page makes its parts anew every few seconds, so a movement cannot play once and
+   rest: it is there or it is not. Against rules of every weight, hence !important, as in the page's own rules for less motion. */
+html[data-motion="mid"] { scroll-behavior: auto; }
+html[data-motion="mid"] *:not(ol.todo *, .you .si *, .k-you .si *, .bot, .bot *) { &, &::before, &::after { animation: none !important; } }
+html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* The size of the words. The page writes most of them in four sizes, 13 to 17px, and each view has its own for these. */
+html[data-view="s"] { --f13: 12px; --f14: 13px; --f15: 14px; --f17: 14px; } html[data-view="r"] { --f13: 14px; --f14: 14px; --f15: 15px; --f17: 17px; } html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; }
+html:not([data-view="m"]) {
+  main .pill, .figs span, .sync, .next b, .top .docs, .facts, .hnow .k, .hnow .end, .hnow .w.on small, .mini .name small, ol.todo .stub small, ol.todo .tag, .bk-l .tag, .wn-age, .now .age, .plan time, .hb-slots small, .sum small, .sm-b, .node > .st, .sr-p, .sr-l .pill.pill,
+  .node .id .sess:disabled::after, .node .t .sess[data-fail]::after, .opens[data-fail]::after, .rail i > span, .tablewrap thead th + th, li.logrow time, .rn-s, .nw-m, .nw-n, .nw-f, .nw-f button, .nw-h button i,
+  .qa-fold, .qa-peek, .qa-head, .qa-now, .qa-note, .qa-end, .qa-put small, .qa-put button, .qa-sugg button { font-size: var(--f13); }
+  .pill, .identity b, .hnow, .docs-list > *, .mini .since, .mini .todo, .bk, .bk button, ol.todo button.opt, ol.todo form.say textarea, ol.todo .prompt-info, ol.todo .how, ol.todo .sent.fail, .stage .lbl, .wn-h, .wn-what + .wn-say, .tk-foot, .hb-woke, .hb-time, .plan small,
+  .lane-t > span, .node .sofar, .node .now, .node .foot, .sr-l, .tablewrap table, ul.items li, ul.decs .dq, ul.decs .ds, .fold, .rn-f, .nw, .nw button, .qa-put { font-size: var(--f14); }
+  .next, button.send, .wn-text, .hb-say, .hb .plan :is(small, .said), .sum p, .sr-t span, .bk-l label b, ul.items li.logrow, ul.decs .da, .rn-b > p, .nw-h > b, .qa, .qa-field textarea { font-size: var(--f15); }
+  .mini .name, .lane-t b, .sec-b h3, .ask, ol.todo .sent:not(.fail) { font-size: var(--f17); }
+  /* the talk of a to-do and the words of the links keep to their column */
+  :is(ol.todo .stub, .node) .links > * { font-size: var(--f13); letter-spacing: -.05em; }
+}
+@media (min-width: 461px) { html:not([data-view="m"]) .rail-h h2 { font-size: var(--f13); } }
+@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } }
+
+/* What the three have in common. The stages stand in a row, and the way of the work runs along the width: the rows of a station are those of the track,
+   so the counts, the names and the ids of all of them stand on one line each. */
+html:not([data-view="m"]) {
+  .track { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: repeat(4, auto); }
+  .track::before { grid-area: 1 / 1 / 2 / -1; align-self: start; width: auto; height: 2px; margin: 5px calc(50% / var(--n)) 0; }
+  .stage { grid-area: 1 / var(--at) / span 4; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); place-items: start center; min-height: 0; padding: 0 3px; box-shadow: none; text-align: center; }
+  .stage .n { padding: 0; text-align: center; } .stage .what { justify-self: stretch; display: grid; grid-row: 3 / span 2; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); place-items: start center; } .stage .lbl { display: grid; justify-items: center; } .stage .ids { justify-content: center; }
+  .beam { grid-area: 1 / var(--at); align-self: start; width: 100%; height: 2px; margin: 5px 0 0 50%; } .beam::before { transform: scaleX(0); transform-origin: left; } .beam::after { left: auto; right: -4px; bottom: -3px; }
+  /* A list of to-dos that is not the container the tight tickets ask for their two columns: how its parts stand is the view's own. */
+  ol.todo.todo { container-name: vw-todo; }
+  ol.todo.todo > li > .request-body > .how { text-align: left; }
+  /* An answer that is out keeps the page's own order: the question, quiet, then what was sent, then under the perforation what becomes of it. */
+  ol.todo.todo > li:has(.sent:not(.fail)) > .request-body { > .q { font-size: var(--f14); } > .how { order: 7; flex: 1 1 100%; margin: 0 calc(-1 * var(--pad)); } }
+}
+@media (max-width: 600px) { html:not([data-view="m"]) { .track { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
+/* On a phone the header gives what runs now and what comes next a line each, and its buttons a line under that of the sync. A column of the checkpoints is
+   narrower there than the longest word over it, and the name of the last checkpoint would reach past the page. */
+@media (max-width: 460px) {
+  html:not([data-view="m"]) { .about .pulse.pulse:not(:has(.pill)), .about .hnow { flex-wrap: wrap; } .about .hnow { gap: 2px 7px; } .tablewrap:lang(ko) .ph { width: auto; overflow-wrap: anywhere; } .rail i:last-child > span { left: 0; } }
+  html:is([data-view="r"], [data-view="l"]) .hnow .arr { flex-basis: 100%; height: 0; }
+}
+@media (max-width: 400px) { html:not([data-view="m"]) .hnow .arr { flex-basis: 100%; height: 0; } }
+/* How far an item is and what comes next, in words, beside its line of checkpoints. */
+.vw-step { color: var(--text-2); font: 600 14px/1.4 var(--sans); } .vw-step b { margin-right: 6px; color: var(--s); font: bold 20px/1 var(--display); } .k-wait .vw-step b { color: var(--text-2); } .vw-step i { color: var(--text-3); font-style: normal; font-size: .72em; }
+
+/* ---- Roomy: the page's own arrangement with more room. The question takes the width of the card with what waits for it right under it, each choice is a
+   button of its own, and the field stands beside them, two choices high. */
+html[data-view="r"] {
+  --cut: 12px; --gap: 4px; --pad: 20px; ol.todo { --pad: 22px; }
+  .top .about { padding: 15px 20px; } .top .about .identity { font-size: 27px; }
+  ol.todo { gap: 8px; } ol.todo.todo .stub { padding-top: 17px; }
+  ol.todo.todo > li > .request-body {
+    gap: 12px 16px; padding: 16px var(--pad) 18px;
+    > * { order: 5; } > .q { order: 1; max-width: 46em; font-size: 18px; line-height: 1.45; text-wrap: pretty; } > .how { order: 2; margin-top: -6px; } > .opts { order: 3; margin-top: 8px; } > form.say { order: 4; margin-top: 8px; }
+  }
+  ol.todo.todo > li:has(button.send) > .request-body { padding-right: calc(var(--send) + var(--pad)); }
+  ol.todo.todo .opts:has(button) { gap: 6px; overflow: visible; border: 0; background: none; }
+  ol.todo.todo > li .opts > button.opt { min-height: 42px; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); font-size: 15px; &:hover { border-color: var(--text-3); } &::before { width: 21px; height: 21px; } }
+  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 42px; padding: 10px 14px 8px; font-size: 15px; &:not(:focus):placeholder-shown { height: 42px !important; } }
+  @container vw-todo (min-width: 900px) {
+    ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body { grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr); align-items: start; > * { grid-column: 1 / -1; } > .opts { grid-column: 1; } > form.say { grid-column: 2; } > form.say textarea { min-height: 90px; } }
+  }
+  button.send svg { width: 24px; height: 24px; }
+  .sum .tk-body { padding: 20px 24px; } .sum p { line-height: 1.55; } .sum .lead { font-size: 19px; }
+  .track { margin-top: 6px; padding: 19px 12px 17px; } .stage { gap: 11px 0; } .stage .n { font-size: 30px; } .stage .lbl { gap: 6px; } .stage .what { gap: 8px 0; }
+  .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); } .wn-main { padding: 14px 18px; } .wn-text { gap: 3px 12px; font-size: 16px; }
+  .lane + .lane { margin-top: 12px; } .lane-t { padding: 12px 18px; } .flow { gap: 6px; } .sm-b { padding: 5px 12px; }
+  .node .hd { padding-top: 18px; } .node .bd { padding: 16px 22px 13px; } .node .foot { margin: 0 22px 14px; } .node .t { font-size: 18px; } .node .sofar { line-height: 1.55; }
+  .node .rail { display: inline-flex; width: min(220px, 100% - 18px); margin-right: 18px; vertical-align: middle; } .vw-step { display: inline-block; vertical-align: middle; }
+  .sr { padding: 10px 18px 12px 14px; } .tablewrap tbody :is(th, td) { height: 43px; } .tablewrap thead th { padding-top: 13px; }
+}
+@media (min-width: 461px) { html[data-view="r"] .sec { --rail: 64px; } } @media (min-width: 901px) { html[data-view="r"] { --col: 78px; --send: 88px; } }
+@media (max-width: 600px) { html[data-view="r"] { --col: 64px; ol.todo { --pad: 14px; } ol.todo.todo > li > .request-body { padding-block: 13px 15px; } } }
+
+/* ---- Large: one thing after the other, large enough to read and to hit. A to-do is its question at reading size, each choice a large button beside the
+   others, the field under them, and Send down the whole right edge. */
+html[data-view="l"] {
+  --cut: 16px; --gap: 4px; --pad: 21px; --col: 84px; ol.todo { --pad: 26px; }
+  :is(main, .mini > .line, .mini > div, #vs, #vc) { max-width: 1280px; }
+  .ticket .figs { padding: 28px 20px 14px; } .figs span b { font-size: 22px; } .top .about { padding: 18px 24px; } .top .about .identity { margin-bottom: 20px; font-size: 30px; } .facts { margin-bottom: 20px; }
+  ol.todo { gap: 12px; } ol.todo.todo .stub { padding-top: 22px; }
+  ol.todo.todo > li > .request-body {
+    gap: 16px; padding: 22px var(--pad) 24px;
+    > * { order: 5; } > .q { order: 1; max-width: 44em; font-size: 20px; line-height: 1.45; text-wrap: pretty; } > .how { order: 2; margin-top: -10px; line-height: 1.5; } > .opts { order: 3; margin-top: 8px; } > form.say { order: 4; margin-top: 8px; }
+  }
+  ol.todo.todo > li:has(button.send) > .request-body { padding-right: calc(var(--send) + var(--pad)); }
+  ol.todo.todo .opts:has(button) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; overflow: visible; border: 0; background: none; }
+  ol.todo.todo > li.tn-ask .opts:has(button) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+  ol.todo.todo > li .opts > button.opt { min-height: 52px; gap: 12px; padding: 11px 14px; border: 1px solid var(--line); font-size: 16px; &:hover { border-color: var(--text-3); } &::before { width: 24px; height: 24px; } }
+  /* the way out of a question is none of its answers: it never stands alone in half a row */
+  ol.todo.todo > li.tn-ask .opts > button.opt.unsure:nth-child(odd) { grid-column: 1 / -1; min-height: 44px; }
+  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 52px; padding: 14px 16px 10px; &:not(:focus):placeholder-shown { height: 52px !important; } }
+  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { grid-template-columns: repeat(2, minmax(0, 1fr)); > .unsure { grid-column: 1 / -1; } } }
+  @container vw-todo (max-width: 420px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { grid-template-columns: minmax(0, 1fr); } }
+  button.send svg { width: 26px; height: 26px; }
+  .sum .tk-stub { gap: 8px; padding-block: 16px; } .sum .tk-body { gap: 17px; padding: 24px 28px; } .sum p { padding-left: 17px; line-height: 1.6; } .sum .lead { font-size: 20px; }
+  .track { margin-top: 10px; padding: 24px 14px 22px; } .stage { gap: 14px 0; } .stage .n { font-size: 34px; } .stage .lbl { gap: 8px; } .stage .what { gap: 8px 0; } .stage .ids { gap: 6px; } .chip { padding: 7px 11px 2px; font-size: 18px; }
+  .wn { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 10px; } .wn-h { grid-column: 1 / -1; margin: 0; padding: 8px 14px 7px; }
+  .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); } .wn-row + .wn-row { margin-top: 0; } .wn-main { align-items: flex-start; padding: 16px 20px; } .wn-text { gap: 4px 12px; }
+  .lane-h { padding-left: 14px; } .lane + .lane { margin-top: 18px; } .lane-t { padding: 13px 20px; } .flow { gap: 10px; } .sm-b { padding: 6px 13px; }
+  .node .hd { padding-top: 20px; } .node .bd { padding: 20px 26px 16px; } .node .foot { margin: 0 26px 18px; } .node .t { font-size: 19px; } .node .sofar { line-height: 1.6; }
+  .sr { padding: 11px 20px 13px 15px; } .sr-t b { font-size: 22px; } .tablewrap tbody :is(th, td) { height: 48px; } .tablewrap thead th { padding: 14px 2px 11px; }
+  li.logrow :is(time, span), ul.decs .db { padding-block: 18px; }
+}
+@media (min-width: 461px) { html[data-view="l"] .sec { --rail: 70px; } } @media (min-width: 901px) { html[data-view="l"] { --send: 108px; } }
+/* a card of the work flow: what it is at the left; at the right, past a perforation, how far it is and what holds it */
+@media (min-width: 900px) {
+  html[data-view="l"] .node .bd { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-rows: auto auto auto 1fr; column-gap: 44px;
+    &::after { content: ""; position: absolute; top: 44px; bottom: 14px; right: 318px; border-left: 1px dashed var(--perf); }
+    > * { grid-column: 1; } > .t { padding-right: 0; } > .rail { grid-area: 2 / 2; max-width: none; margin: 10px 0 12px; } > .vw-step { grid-area: 3 / 2; } > .pills { grid-area: 4 / 2; align-self: start; } > .sofar { grid-area: 2 / 1 / span 2; margin-top: 8px; } > .now { grid-area: 4 / 1; margin-top: 10px; }
+  }
+}
+@media (max-width: 600px) { html[data-view="l"] { --col: 70px; ol.todo { --pad: 14px; } ol.todo.todo > li > .request-body { padding-block: 16px 18px; } } }
+/* narrow: Send lies along the foot of the ticket, and the mark of the hub's choice under its words */
+@media (max-width: 460px) {
+  html[data-view="r"] { --col: 56px; --box: 31px; } html[data-view="l"] { --col: 58px; --box: 36px; }
+  html[data-view="r"] ol.todo.todo { > li:has(button.send) > .request-body { padding: 13px var(--pad) 56px; } button.send { height: 42px; } } html[data-view="l"] ol.todo.todo { > li:has(button.send) > .request-body { padding: 16px var(--pad) 62px; } button.send { height: 46px; } }
+  html:is([data-view="r"], [data-view="l"]) ol.todo.todo > li .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 5px; > span { flex: 1 1 calc(100% - 44px); } > .tag { margin-left: calc(var(--box) + 2px); } }
+}
+
+/* ---- At a glance: the most on one screen. The header is two lines, and whatever can be a line is one. */
+html[data-view="s"] {
+  --col: 60px; --pad: 12px;
+  :is(main, .mini > .line, .mini > div, #vs, #vc) { max-width: 1760px; } .sec { --rail: 56px; }
+  .top .ticket { --stub: 212px; } .ticket .figs { flex-direction: row; align-items: center; gap: 14px; min-height: 0; padding: 12px 12px 10px; > div { flex: 1; min-width: 0; } span { margin-top: 3px; padding-top: 3px; } } .ticket .figs .pct { margin: 0; padding: 0; font-size: 60px; }
+  .top .about { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(62%); align-items: center; gap: 6px 18px; padding: 10px 14px; > * { margin: 0; } > .identity { order: 1; font-size: 21px; b { display: inline; margin-right: 10px; } } > .pulse { order: 2; gap: 8px; } > .facts { order: 3; } > :is(.next, .hnow) { order: 4; min-height: 0; padding: 0; border: 0; } }
+  .top .pulse .docs { padding: 5px 7px; } .next b { padding-inline: 6px; } .bk-lead { padding: 7px 10px; } .bk button { padding: 5px 12px; }
+  /* A to-do is two lines: what it is and what waits for it, then its choices in a row, with the field on what is left of that row. Its stub holds the id over its links. */
+  ol.todo { --send: 52px; gap: 3px; align-content: start; } ol.todo.todo .stub { padding: 8px 3px 7px; }
+  ol.todo .stub:has(.links) small { display: none; } ol.todo .stub small:has(.si) { --si: 18px; margin-top: 5px; } ol.todo .stub .links { gap: 3px; margin: 6px 1px 0; padding: 0; border: 0; > * { padding: 3px 0; } }
+  ol.todo.todo > li > .request-body {
+    display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 6px 10px; padding: 8px var(--pad);
+    &::before { content: ""; order: 3; flex: 0 0 100%; margin-top: -6px; } > * { order: 6; flex: 1 1 100%; }
+    > .q { order: 1; flex: 0 1 auto; align-self: baseline; max-width: 100%; font-size: 15px; line-height: 1.35; } > .how { order: 2; flex: 1 1 auto; align-self: baseline; margin-left: 4px; font-size: 12px; }
+    > .opts:has(button) { order: 4; flex: 0 1 auto; display: flex; gap: 4px; margin-top: 5px; overflow: visible; border: 0; background: none; } > form.say { order: 5; flex: 1 1 220px; margin-top: 5px; }
+    &:not(:has(form.say)) > :is(.q, .how) { flex-basis: 100%; margin-left: 0; }
+  }
+  ol.todo.todo > li:has(button.send) > .request-body { padding-right: calc(var(--send) + var(--pad)); }
+  ol.todo.todo > li .opts > button.opt { gap: 6px; padding: 4px 9px 4px 6px; border: 1px solid var(--line); &:hover { border-color: var(--text-3); } > .tag { margin: 0; padding: 1px 5px; } }
+  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 30px; padding: 4px 9px; &:not(:focus):placeholder-shown { height: 30px !important; } }
+  button.send { .face { gap: 4px; } .face > span { writing-mode: horizontal-tb; letter-spacing: 0; font-size: 13px; } svg { width: 18px; height: 18px; } } button.send:enabled kbd { display: none; }
+  .sum .tk-stub { gap: 10px; padding-block: 8px; svg { display: none; } } .sum small { padding-top: 8px; } .sum .tk-body { gap: 10px; padding: 9px 14px; } .sum p { padding: 1px 0 1px 10px; font-size: 13px; line-height: 1.45; } .sum .lead { font-size: 14px; }
+  .track { padding: 11px 6px 10px; } .stage { gap: 6px 0; padding: 0 1px; } .stage .what { gap: 5px 0; } .stage .lbl { font-size: 12px; line-height: 1.25; svg { display: none; } } .stage .ids { gap: 3px; } .chip { padding: 6px 6px 3px; font-size: 15px; }
+  .wn-h { gap: 6px; padding: 5px 8px 4px; } .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); container-type: inline-size; } .wn-id { min-height: 34px; padding: 3px 2px 0; } .wn-id b { font-size: 21px; }
+  .wn-main { flex-wrap: nowrap; gap: 2px 14px; padding: 5px 12px; } .wn-age { flex: none; } .wn-text { gap: 0 8px; font-size: 13.5px; line-height: 1.35; } .wn-what + .wn-say { font-size: 12px; }
+  @container (min-width: 860px) { .wn-text { grid-template-columns: auto minmax(0, 1fr) fit-content(44%); align-items: center; .wn-dot { margin: 0; } } .wn-what, .wn-say { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .wn-say { grid-column: 3; } }
+  .tablewrap thead th { padding: 6px 2px 5px; } .tablewrap tbody :is(th, td) { height: 28px; } ul.items li.logrow { font-size: 13px; } li.logrow time { padding: 5px 4px; } li.logrow span { padding: 5px 12px; } .fold { padding: 7px 10px; }
+  .rail-h h2 { padding: 15px 1px 20px; } .sec-b h3 { padding: 6px 12px; } ul.decs .did { padding: 8px 4px 5px; } ul.decs .db { padding: 7px 12px; } ul.decs .ds { margin-top: 7px; .lv-btn { padding: 5px 12px; } }
+  /* The work flow starts as the page's own summary of each lane, so the buttons that say so are quiet. A title is whole, and the item's marks stand under it. */
+  .sec-b:has(> .sm-all) { position: relative; } .sm-b { gap: 5px; padding: 3px 7px; } .sm-b.sm-all { position: absolute; top: var(--cut); right: 0; float: none; margin: 0; }
+  .sm-b.sm-b[aria-pressed="true"] { border-color: var(--text-3); background: none; color: var(--text-2); } .lane-t .sm-b.sm-b[aria-pressed="true"] { color: var(--gh-ink); }
+  .lane-h { min-height: 29px; margin: 0 0 6px; padding: 4px 110px 0 8px; font-size: 16px; } .lane { margin-bottom: 4px; } .lane-t { gap: 3px 11px; padding: 5px 8px; }
+  .rows { grid-template-columns: max-content max-content minmax(0, 1fr) auto 58px 40px; gap: 2px 10px; } .sr { min-height: 34px; padding: 6px 12px 6px 9px; row-gap: 4px; } .sr.k-wait .sr-t b { color: var(--text-3); } .sr-t b { font-size: 18px; } .sr-t span { overflow: visible; white-space: normal; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+  .sr-l:not(:has(.pills)), .sr-l > span:not(.pills) { display: none; } .sr-l .pills { flex-wrap: wrap; gap: 4px; } .sr-l .pill.pill { padding: 0 6px; }
+  /* a lane in full: its cards beside each other, as low as they can be */
+  .flow { grid-template-columns: repeat(auto-fit, minmax(min(100%, 262px), 1fr)); } .node .hd { padding: 8px 2px; } .node .id b { font-size: 22px; line-height: 1; } .node .links { gap: 3px; margin-top: 6px; padding-top: 6px; }
+  .node .bd { padding: 8px 10px; } .node .t { padding-right: 42px; font-size: 14px; line-height: 1.35; } .node > .st { min-width: 0; padding: 3px 7px; svg.si { width: 18px; height: 18px; } } .node .rail { max-width: 170px; margin: 8px 0; } .node .foot { margin: 0 10px 7px; padding-top: 5px; } .node .now { margin-top: 4px; } .now .age { display: none; } .node .pills { margin-top: 5px; }
+}
+@media (max-width: 700px) { html[data-view="s"] { .top .ticket { --stub: 128px; } .ticket .figs { flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; > div { flex: none; } } .top .about { grid-template-columns: minmax(0, 1fr); > .pulse { order: 0; } } .lane-h { padding-right: 8px; } .sm-b.sm-all { position: static; float: right; margin: 0 0 6px 12px; } } }
+@media (max-width: 600px) { html[data-view="s"] { --col: 56px; ol.todo.todo > li > .request-body { > .q { flex-basis: 100%; } > .how { flex: 1 1 100%; margin-left: 0; } } ol.todo.todo > li .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 3px; padding-left: 32px; &::before { position: absolute; inset: 0 auto 0 6px; margin-block: auto; } } .sr-t span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } } }
+@media (max-width: 460px) { html[data-view="s"] { .sec { --rail: 42px; } ol.todo.todo > li:has(button.send) > .request-body { padding: 8px var(--pad) 46px; } } }
+/* Wide, it is two columns, each as high as its own sections: at the left the to-dos and the work flow, at the right the others in their order. The rows are
+   1px high, and a section takes as many as it is high, which the page's script counts (columns). What stands before the sections, as the header, runs over both. */
+@media (min-width: 1320px) {
+  html[data-view="s"] {
+    #app { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: repeat(var(--over, 1), auto); grid-auto-rows: 1px; column-gap: 12px; > * { grid-column: 1 / -1; } }
+    #app > .sec { grid-column: 2; grid-row: var(--from, auto) / span var(--high, 1); align-self: start; margin-top: 0; } #app > .sec[data-col="0"] { grid-column: 1; } #app > :not(.sec, .mini) { margin-bottom: 6px; }
+    /* the first of the right column joins nothing above it */
+    #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) { > * { border-top: 0; } > .rail-h > i { display: none; } > .sec-b { padding-top: 0; } }
+  }
+}
+</style>
+<style>
 /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
    under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
    stub of a decision: yellow stays the colour of what goes to the hub. */
@@ -3639,5 +3885,74 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
 @media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } .qa-put { flex-wrap: wrap; } .qa-put span { flex-basis: 100%; order: 2; } .qa-put button { order: 3; margin-left: auto; } }
 @media (prefers-reduced-motion: reduce) { .qa-chip::before, .qa-now i { animation: none !important; } .qa-chip, .qa-fold { transition: none !important; } }
 </style>
+<div id="vw" role="dialog" tabindex="-1" hidden></div>
+<script>
+// The panel of the display settings (VIEW, in the head of the page), under its button in the header. It stands outside #app, so a redraw neither
+// closes it nor takes its focus; the button is drawn with the page, which gives it the focus back. A choice holds at once and is kept.
+(() => {
+  const pop = document.getElementById("vw"), button = () => app.querySelector("#vw-b"), root = document.documentElement, at = k => pop.querySelector(`[data-k="${k}"][aria-pressed="true"]`);
+  // What a view does to the page, drawn small: two columns of lines, a list beside its field, the question over them, large cards.
+  const art = { s: [[1, 1, 21, 4], [1, 7, 21, 4], [1, 13, 21, 4], [1, 19, 21, 4], [25, 1, 14, 4], [25, 7, 14, 4], [25, 13, 14, 4], [25, 19, 14, 4]], m: [[4, 1, 19, 6], [25, 1, 11, 6], [4, 9, 19, 6], [25, 9, 11, 6], [4, 17, 19, 6], [25, 17, 11, 6]],
+    r: [[4, 1, 32, 3], [4, 6, 19, 2.5], [4, 10, 19, 2.5], [25, 6, 11, 6.5], [4, 15, 32, 3], [4, 20, 19, 2.5], [25, 20, 11, 5]], l: [[4, 1, 32, 5], [4, 9, 15, 7], [21, 9, 15, 7], [4, 19, 32, 5]] };
+  let lang = "";
+  const draw = () => {
+    lang = T.lang;
+    pop.setAttribute("aria-label", T.view.name);
+    pop.innerHTML = `<div class="vw-h"><b>${T.view.name}</b><button type="button" data-first>${T.view.first}</button></div>${Object.keys(VIEW.all).map(k => { const [name, says] = T.view[k];
+      return `<div class="vw-r"><span>${name}</span><div role="group" aria-label="${name}">${VIEW.all[k].map(v => `<button type="button" data-k="${k}" data-v="${v}">${k === "view" ? `<svg viewBox="0 0 40 26" aria-hidden="true">${art[v].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")}</svg>` : ""}<span>${says[v][0]}</span></button>`).join("")}</div></div>`; }).join("")}<p aria-live="polite"></p>`;
+  };
+  // The line at the foot says what the choice under the pointer or the focus does, and else what the chosen view does.
+  const say = b => { const { k, v } = b?.dataset || {}, line = VIEW.less.matches && k !== "view" ? T.view.still : T.view[k || "view"][1][k ? v : VIEW.of("view")][1], p = pop.querySelector("p"); if (p.textContent !== line) p.textContent = line; };
+  const mark = () => {
+    for (const b of pop.querySelectorAll("[data-k]")) { b.setAttribute("aria-pressed", String(b.dataset.v === VIEW.of(b.dataset.k))); b.disabled = b.dataset.k === "motion" && VIEW.less.matches; }
+    pop.querySelector("[data-first]").hidden = Object.keys(VIEW.all).every(k => (VIEW.kept[k] || VIEW.first[k]) === VIEW.first[k]);
+  };
+  const place = () => {
+    const b = button();
+    if (!b) pop.hidden = true;
+    if (b) b.setAttribute("aria-expanded", String(!pop.hidden));
+    if (pop.hidden) return;
+    if (lang !== T.lang) { const { k, v } = pop.contains(document.activeElement) ? document.activeElement.dataset : {}; draw(); mark(); say(); if (k) pop.querySelector(`[data-k="${k}"][data-v="${v}"]`).focus({ preventScroll: true }); }
+    const r = b.getBoundingClientRect(), wide = pop.offsetWidth;
+    pop.style.top = `${r.bottom + scrollY + 8}px`;
+    pop.style.left = `${Math.max(8, Math.min(r.right + scrollX - wide, root.clientWidth + scrollX - wide - 8))}px`;
+  };
+  const open = on => {
+    pop.hidden = !on;
+    if (on) { draw(); mark(); say(); }
+    place();
+    if (on) at("view").focus({ preventScroll: true });
+  };
+  const put = () => { VIEW.put(); if (!pop.hidden) { mark(); say(); } };
+  // A choice is kept beside what is kept by now: another tab may have chosen in the other row since this one was opened. The page is drawn again in
+  // the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.
+  pop.addEventListener("click", e => {
+    const b = e.target.closest("button"), was = root.dataset.view, { k, v } = b?.dataset || {};
+    if (!b) return;
+    const kept = k ? { ...(VIEW.read() || VIEW.kept), [k]: v } : {};
+    if (k) VIEW.kept[k] = v; else VIEW.kept = {};
+    try { localStorage.setItem(VIEW.key, JSON.stringify(kept)); } catch {}
+    put();
+    if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name];
+    if (S) render();
+    if (!k) at("view").focus({ preventScroll: true });
+    say(b.hidden ? null : b);
+  });
+  for (const type of ["mouseover", "focusin", "mouseleave"]) pop.addEventListener(type, e => say(e.target.closest("[data-k]")));
+  // Open, it keeps the focus: Tab goes round in it, also from its own words or where the focus was lost, the arrows go along a row, and Escape gives the
+  // focus back to the button.
+  document.addEventListener("keydown", e => {
+    if (pop.hidden) return;
+    if (e.key === "Escape") { open(false); button()?.focus({ preventScroll: true }); return; }
+    const on = document.activeElement, step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], can = [...pop.querySelectorAll("button")].filter(b => !b.disabled && !b.hidden && (!step || b.dataset.k === on?.dataset?.k)), n = can.indexOf(on);
+    if (e.key === "Tab" && (n < 0 || n === (e.shiftKey ? 0 : can.length - 1))) { e.preventDefault(); can[e.shiftKey ? can.length - 1 : 0].focus(); }
+    else if (step && n >= 0) { e.preventDefault(); can[(n + step + can.length) % can.length].focus(); }
+  });
+  document.addEventListener("click", e => { if (e.target.closest?.("#vw-b")) open(pop.hidden); else if (!pop.hidden && !pop.contains(e.target)) open(false); });
+  addEventListener("resize", place);
+  new MutationObserver(place).observe(app, { childList: true });
+  VIEW.less.addEventListener("change", put); // no redraw: the page's next reading brings it, and waits for a text that is being typed
+})();
+</script>
 </body>
 </html>

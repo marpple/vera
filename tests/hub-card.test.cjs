@@ -54,7 +54,9 @@ const signs = html => html.replace(/<svg class="si si-\w+( still)?"[^>]*>(?:<tit
 const dot = (row, sign) => assert.match(row, new RegExp(`<span class="wn-dot(?: \\w+)?" role="img" aria-label="([^"]+)" title="\\1">\\[${sign}\\]</span>`));
 const cardOf = html => { const m = html.match(/<div class="sec-b">(<div class="tk hb [\s\S]*?<\/dl><\/div><\/div>)/); assert.ok(m, "no section starts with a HUB card"); return m[1]; };
 const bodyOf = html => (signs(cardOf(html)).match(/^<div class="tk hb (s-\w+)"[\s\S]*?<div class="tk-body">([\s\S]*?)<\/div><div class="tk-foot">/) || []).slice(1);
-const headOf = html => html.match(/<\/svg>(?:<b[^>]*>[^<]*<\/b>)?<span>(.*?)<\/span><\/span><button/)[1];
+// The page without the button of the preview's display settings (view-settings), which is all that they add to the header.
+const noSettings = html => html.replace(/<span class="vw-g">(.*?)<button type="button" class="vw-b"[^>]*>.*?<\/button><\/span>/, "$1");
+const headOf = html => noSettings(html).match(/<\/svg>(?:<b[^>]*>[^<]*<\/b>)?<span>(.*?)<\/span><\/span><button/)[1];
 const body = (state, say, time = "", ...small) => `<div class="hb-text"><div class="hb-state">${state}</div>${say && `<div class="hb-say">${say}</div>`}${small.map(x => `<div class="hb-woke">${x}</div>`).join("")}</div>${time && `<span class="hb-time">${time}</span>`}`;
 
 test("the card says in words and in colour whether the hub works, waits, is late or does not answer, on what and for how long, and the header says the same", async () => {
@@ -293,7 +295,7 @@ const noSummary = html => html.replace(/<button type="button" class="sm-b[^"]*" 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
   const banner = /2 worker messages are not yet in the hub/;
   const before = await draw({}, lag);
-  assert.equal(before, await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
+  assert.equal(noSettings(before), await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>.*?<\/span><\/p><div class="wn-row /);
   assert.equal(listOf(before)[1], "Workers 5<span>0 working · 2 waiting · 3 unknown</span>");
   assert.match(before, banner);
