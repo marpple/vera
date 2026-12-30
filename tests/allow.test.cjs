@@ -1113,6 +1113,7 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
   fs.symlinkSync(".git", path.join(l.wt, "link"));
   // What it does read: quotes with plain text, options, a path in the worktree, and beside the rm the few commands that run nothing else.
   await l.is(WHOLE, `rm -rf -- 'a b' "c" ./d ${l.wt}/e 2>/dev/null${TAIL}`);
+  for (const rm of ["rm a", "rm -r -f a b", "rm -dfiRrv a", "rm -- a", "rm '-r' a"]) await l.is(WHOLE, rm + TAIL);
   for (const rest of ['x="a b"; echo "$x" $x c=$x . y', "ls a 2>&1 | head -n 3 | tail -1 | wc -l; cat . y", "printf '%s' $x . y", "x=$(basename $(dirname $y)); mkdir b; touch b/c && pwd || true; false . y"]) await l.is(WHOLE, `rm -r a; ${rest}`);
   for (const [says, ...rms] of [
     ["cannot be read", 'rm -r "$DIR"', "rm -r $DIR/x", "rm -r ${DIR}", "rm -r a/*", "rm -r a?", "rm -r [ab]", "rm -r {a,.}", "rm -r a(.)", "rm -r ~/x", "rm -r ~me", "rm -r $(cat list)", "rm -r `cat list`",
@@ -1122,6 +1123,8 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
     ["cannot be read", ...["$DIR", "b/*", "/etc"].flatMap((t) => [`rm -r a &>/dev/null ${t}`, `rm -r a &> log ${t}`, `rm -r a &>>log ${t}`]), "echo hi # foo\\\nrm -rf $HOME y",
       "echo b\\\\\nrm -r c; sudo rm -rf .", "bash -c '# foo\\\nrm -rf .'", "RM -rf .", "x=r; y=m; $x$y -rf .", "x=1 $y -rf .", "rm -r a$(echo b) c", "echo b)", "echo $(rm -r c", ...["&", "<", ">", "(", "`", "#", "\\", "'", '"', "\r", "\u00a0", "$'x'", "$(("].flatMap((c) => [`rm -r a ${c} b`, `echo a${c}b`])],
     ["not plainly", "rm -r a/..", "rm -r a/../..", "rm -rf //", `rm -r ${l.wt}`, `rm -r ${l.root}`, "rm -r /tmp/x", `rm -r ${l.wt}/.git`, "rm -r .GIT", "rm -r sub/.git", "rm -r .claude", "rm -r link/", "rm -r link/hooks", 'rm -r ""'],
+    // The rm of macOS ends its options at the first path: what follows is a path, whatever it starts with. Before it, only known options are read.
+    ["cannot be read", "rm -r b; mkdir -- -x; rm -r a -x/../.git", "rm -r a -x/../..", "rm -r a -x", "rm -r a -f b", "rm -r a -- b", "rm -r -- -x", "rm -r -- -x/../.git", "rm -r -- -- b", "rm - a", "rm -rfx a", "rm -P a", "rm -x/../.git a", "rm --recursive a", "rm --no-preserve-root a", "rm -r --", "rm '-r' a '-x'"],
     // Any command but the few that run nothing else: it could move, push or delete, or run another rm.
     ["cannot be read", "cd .git && rm -r hooks", "pushd ..; rm -r x", "git push origin main", "gh pr merge 3", "git -C x push", "find . -delete", "git clean -fdx .", "git checkout .", "rmdir x", "unlink x", "node x.cjs", "sh x.sh"],
     // A name that a value makes, wherever it stands: after an assignment, a redirection, or a word that runs the next one.
@@ -1147,9 +1150,12 @@ test("explain never explains away a rule of the developer's own, wherever it sta
     l.put(file, "{ not json");
     await l.is(UNKNOWN, line, "cannot be read");
     fs.rmSync(file);
+    fs.mkdirSync(file); // there, and not to be read
+    await l.is(UNKNOWN, line, "cannot be read");
+    fs.rmdirSync(file);
     await l.is(WHOLE, line);
   }
-  for (const kind of ["deny", "ask"]) for (const rule of ["Bash", "*", "Bash(*)", "Bash(rm:*)", "Bash(rm * . *)", "Bash(echo hi *)", "Bash(* origin/main)", "Edit", "Edit(a/**)", "Edit(/a/__pycache__/keep)", "Read(**/__pycache__/**)", "Edit([ab]/**)"]) {
+  for (const kind of ["deny", "ask"]) for (const rule of ["Bash", "*", "Bash(*)", "Bash(rm:*)", "Bash(rm * . *)", "Bash(echo hi *)", "Bash(* origin/main)", "Edit", "Edit(a/**)", "Edit(/a/__pycache__/keep)", "Read(**/__pycache__/**)", "Edit([ab]/**)", " Bash (rm *)", "bash(rm *)", "edit(a/**)"]) {
     l.put(user, { permissions: { [kind]: [rule] } });
     await l.is(UNKNOWN, line, rule);
   }

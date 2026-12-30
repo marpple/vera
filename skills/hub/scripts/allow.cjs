@@ -434,16 +434,18 @@ function commands(line) {
   return { all, unread: unread ?? all.find((c) => !readable(c))?.raw };
 }
 // The deny and ask rules that write did not add, with the file of each. Claude Code reads a worktree's local file from the main checkout.
+const found = (f, read) => { try { return read(); } catch (e) { return ["ENOENT", "ENOTDIR"].includes(e.code) ? null : unsure(`${f} cannot be read: ${e.code}`); } };
 function developersRules(here, added) {
   const main = path.dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.trim());
   const policy = process.platform === "darwin" ? "/Library/Application Support/ClaudeCode" : "/etc/claude-code";
   const parts = path.join(policy, "managed-settings.d");
   const files = [...[here, main].flatMap((d) => ["settings.json", "settings.local.json"].map((n) => path.join(d, ".claude", n))),
     ...[process.env.CLAUDE_CONFIG_DIR, path.join(os.homedir(), ".claude")].filter(Boolean).flatMap((d) => ["settings.json", "remote-settings.json"].map((n) => path.join(d, n))),
-    path.join(policy, "managed-settings.json"), "/Library/Managed Preferences/com.anthropic.claudecode.plist",
-    ...(fs.existsSync(parts) ? fs.readdirSync(parts).filter((n) => n.endsWith(".json")).map((n) => path.join(parts, n)) : [])];
-  return [...new Set(files)].filter((f) => fs.existsSync(f)).flatMap((f) => {
-    const text = fs.readFileSync(f, "utf8");
+    path.join(policy, "managed-settings.json"), ...["", os.userInfo().username].map((u) => path.join("/Library/Managed Preferences", u, "com.anthropic.claudecode.plist")),
+    ...(found(parts, () => fs.readdirSync(parts)) || []).filter((n) => n.endsWith(".json")).map((n) => path.join(parts, n))];
+  return [...new Set(files)].flatMap((f) => {
+    const text = found(f, () => fs.readFileSync(f, "utf8"));
+    if (text === null) return [];
     if (!validSettings(text)) unsure(`${f} cannot be read as settings`);
     const p = JSON.parse(text).permissions || {}, ours = f === path.join(here, ".claude", "settings.local.json") ? added : {};
     return ["deny", "ask"].flatMap((k) => (p[k] || []).filter((r) => !(ours[k] || []).includes(r)).map((r) => ({ rule: String(r), f })));
@@ -452,8 +454,8 @@ function developersRules(here, added) {
 // A rule for files may reach a command that names one: it counts when the line names all of its folders and files, or an rm one of them.
 function mayMatch(rule, line, paths) {
   const [, tool, body] = rule.match(/^([^(]*)(?:\(([^]*)\))?$/) || [rule, "*"];
-  if (tool === "Bash" || tool.includes("*")) return body === undefined || loose(body, line) || loose(plain(body), plain(line));
-  if (!["Read", "Edit", "Write", "NotebookEdit", "MultiEdit"].includes(tool)) return false;
+  if (/^\s*Bash\s*$/i.test(tool) || tool.includes("*")) return body === undefined || loose(body, line) || loose(plain(body), plain(line));
+  if (!/^\s*(Read|Edit|Write|NotebookEdit|MultiEdit)\s*$/i.test(tool)) return false; // a rule for another tool reaches no command
   const names = (body || "").split(/[/*]+/).filter((n) => n && !/^[.~]+$/.test(n));
   return /[?[{\\]/.test(body) || names.every((n) => (plain(line) + wt).includes(n)) || paths.some((p) => p.split("/").some((n) => names.includes(n)));
 }
@@ -475,8 +477,12 @@ function explain() {
   if (!rms.length) unsure("there is no rm in the line");
   const paths = [];
   for (const c of rms) {
-    const end = c.words.indexOf("--"), names = c.words.slice(1).filter((w, i) => (end > 0 && i + 1 > end) || !w.startsWith("-"));
-    if (/[vseo]/.test(c.form) || !names.length) unsure(`${JSON.stringify(c.raw)} cannot be read for sure: a variable, a substitution, a =, or no path`);
+    // Known options, then at most one --, then paths: the rm of macOS takes every word after the first path as a path too, whatever it starts with.
+    const names = c.words.slice(1);
+    while (/^-[dfiRrv]+$/.test(names[0])) names.shift();
+    if (names[0] === "--") names.shift();
+    if (/[vseo]/.test(c.form) || !names.length || names.some((n) => n.startsWith("-")))
+      unsure(`${JSON.stringify(c.raw)} cannot be read for sure: a variable, a substitution, a =, no path, or a word with a - that is no known option before the first path`);
     paths.push(...names);
   }
   for (const p of paths) {
