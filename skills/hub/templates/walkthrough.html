@@ -840,15 +840,17 @@ function banner() {
   const latest = i && i.walkthrough && i.walkthrough !== id && !newer && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
   if (i && i.walkApproved === id) return line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : shut ? T.closedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
   if (latest) return line(`${T.older}${latest}`);
-  if (shut) return line(`${prLink(i)} ${T.closedDot}`);
+  // A dropped item is over with its PR. Any other goes on without it, so what is said of an item with no PR follows, the request to approve included.
+  const open = i?.pr && !shut, gone = shut ? `${prLink(i)} ${T.closedDot} ` : "";
+  if (gone && (i.status === "todo" || D.afterApproval)) return line(gone.trim());
   if (i?.pr && i.status === "todo" && !merged) return line(T.parked(prLink(i))); // only an item the developer parked or dropped is back at todo with a PR (cleanup.md)
   if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : S?.autonomy === "high" ? line(`${T.afterOpenHigh} ${prLink(i)}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
   if (merged) return line(`${prLink(i)} ${T.mergedDot}`); // merged on GitHub while its round waited
-  if (hubApproves()) return line(i?.pr ? `${T.hubReviewPr} ${prLink(i)}` : T.hubReview);
-  if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${i.pr ? T.prOpen(prLink(i)) : inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet}`, true);
+  if (hubApproves()) return line(open ? `${T.hubReviewPr} ${prLink(i)}` : gone + T.hubReview);
+  if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${open ? T.prOpen(prLink(i)) : gone + (inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet)}`, true);
   // Not approved and not waiting for the developer. A PR can be open before that (walkthrough.md, "An open PR without an approved walkthrough"),
   // and the round the hub asks about can be a later one than this page's: the sentence names neither a PR to open nor a round.
-  return line(i?.pr ? `${T.pendingPr} ${T.prOpen(prLink(i))}` : T.pending);
+  return line(open ? `${T.pendingPr} ${T.prOpen(prLink(i))}` : gone + T.pending);
 }
 
 // ---- the six sections. Everything that is listed has one anatomy: a stub of 80px, what it says, what stands at its end.
@@ -1470,7 +1472,7 @@ async function tick() {
   S = withArchive(raw, A);
   const live = ID_RE.test(id) ? await load("live.js", "HUB_LIVE") : null;
   if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
-  const key = JSON.stringify([D, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), prOf(me())?.state]);
+  const key = JSON.stringify([D, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new
   if (dock && ID_RE.test(id)) {
     bridge = live?.walk;
     const next = Array.isArray(live?.answers) ? live.answers : null;

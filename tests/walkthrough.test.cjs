@@ -276,7 +276,7 @@ const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // The page's own script with a document that only holds what it writes, as in walkthrough-lang.test.cjs. `click` presses a
 // button with that data, `follow` a link; each returns what section 4 then shows.
 async function open(walk, { diff, state, live, library, id = "S9-w1", hash = "" } = {}) {
-  const given = { state, live }, polls = [], parts = {}, heard = {}, scrolled = [], copied = [], app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  const given = { state, live }, polls = [], parts = {}, heard = {}, scrolled = [], copied = [], app = { drawn: 0, now: "", get innerHTML() { return this.now; }, set innerHTML(v) { this.now = v; this.drawn++; }, querySelector: () => null, querySelectorAll: () => [] };
   const part = k => parts[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView: () => scrolled.push(k) };
   const ctx = { console: { ...console, error() {} }, queueMicrotask, URLSearchParams, setInterval: f => { polls.push(f); }, addEventListener: (k, f) => { heard[k] = f; }, CSS: { escape: x => x },
     navigator: { platform: "", clipboard: { writeText: async t => { copied.push(t); } } }, location: { search: `?w=${id}`, pathname: "/hub/walkthrough.html", hash } };
@@ -297,7 +297,7 @@ async function open(walk, { diff, state, live, library, id = "S9-w1", hash = "" 
   const press = target => { scrolled.length = 0; heard.click({ target }); };
   // next: the page's next reading, with other files beside it
   const next = async o => { Object.assign(given, o); for (const f of polls) f(); await settle(); return app.innerHTML; };
-  return { html: app.innerHTML, next, scrolled, copied, go: to => { scrolled.length = 0; ctx.location.hash = to; heard.hashchange(); }, code: () => part("b4").innerHTML,
+  return { html: app.innerHTML, next, draws: () => app.drawn, scrolled, copied, go: to => { scrolled.length = 0; ctx.location.hash = to; heard.hashchange(); }, code: () => part("b4").innerHTML,
     click: (data, near = {}) => press({ closest: q => q === "button" ? { dataset: data, closest: x => near[x] ?? null } : null }),
     follow: href => press({ closest: q => q.startsWith("a[") ? { getAttribute: () => href } : null }) };
 }
@@ -817,7 +817,10 @@ test("the line under the title says of a PR that is closed or merged on GitHub w
   for (const lang of ["en", "ko"]) for (const level of ["very-low", "low", "medium", "high"]) {
     const says = async (live, o, change = {}) => text(await render(walk(d => { Object.assign(d, change); }), { diff: DIFF, live, state: stateAt(level, lang, { status: "review", ...o }) })), at = `${level}, ${lang}`;
     for (const status of ["todo", "active", "review", "walk"]) {
-      assert.equal(await says(on("CLOSED"), { status }), closed[lang], `${at}, ${status}: closed`);
+      // A dropped item is over. Any other goes on without that PR, so what is said of an item without one follows, a request to approve included.
+      const none = await says(undefined, { status, pr: undefined }), [, owner, rest] = none.match(/^(<b>Dev<\/b>(?::|님:) |)(.*)$/s), shut = await render(walk(), { diff: DIFF, live: on("CLOSED"), state: stateAt(level, lang, { status }) });
+      assert.equal(text(shut), status === "todo" ? closed[lang] : `${owner}${closed[lang]} ${rest}`, `${at}, ${status}: closed`);
+      assert.equal(shut.includes('class="say stop"'), status === "walk" && level.endsWith("low"), `${at}, ${status}: whether it asks the developer`);
       assert.equal(await says(on("MERGED"), { status }), merged[lang], `${at}, ${status}: merged`);
       if (level.endsWith("low")) assert.equal((await says(on("OPEN"), { status })).endsWith(opened[lang]), status !== "todo", `${at}, ${status}: open`);
     }
@@ -833,10 +836,15 @@ test("the line under the title says of a PR that is closed or merged on GitHub w
 });
 
 test("the line follows GitHub on an open page, and keeps what it said when live.js cannot be read once", async () => {
-  const live = state => ({ prs: { S9: { pr: 7, state } } }), page = await open(walk(), { diff: DIFF, live: live("OPEN"), state: stateAt("low", "en", { status: "review" }) }), text = html => saysOf(html).replace(/<\/?a\b[^>]*>/g, "");
+  const live = state => ({ prs: { S9: { pr: 7, state } } }), page = await open(walk(), { diff: DIFF, live: {}, state: stateAt("low", "en", { status: "review" }) }), text = html => saysOf(html).replace(/<\/?a\b[^>]*>/g, "");
   assert.ok(text(page.html).endsWith("PR #7 is already open and is not merged before you approve."));
-  assert.equal(text(await page.next({ live: live("CLOSED") })), "PR #7 Closed without a merge.");
-  assert.equal(text(await page.next({ live: undefined })), "PR #7 Closed without a merge.");
+  // The first reading of an open PR changes nothing on the page, so it draws nothing: what the developer selected there stays.
+  const drawn = page.draws();
+  assert.ok(text(await page.next({ live: live("OPEN") })).endsWith("PR #7 is already open and is not merged before you approve."));
+  assert.equal(page.draws(), drawn, "it drew again for nothing");
+  const closed = await page.next({ live: live("CLOSED") });
+  assert.ok(text(closed).startsWith("PR #7 Closed without a merge. ") && page.draws() > drawn, text(closed));
+  assert.equal(await page.next({ live: undefined }), closed);
   assert.equal(text(await page.next({ live: live("MERGED") })), "PR #7 Merged.");
 });
 
