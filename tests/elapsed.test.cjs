@@ -56,4 +56,15 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) {
     assert.equal(await of(typed(at(15, 0)), end.toISOString()), "00:42:12");
     assert.equal(await of(typed(at(15, 0)), undefined), "02:00:01");
   });
+
+  test(`${file}, ${lang}: the time stops at the close also while a text is being typed, which holds the page's redraw`, async () => {
+    const live = { startedAt: at(9, 0).toISOString(), stateAt: at(9, 30, 12).toISOString() }, end = at(9, 42, 42);
+    const h = await clockOf(file, { state: { lang, updatedAt: typed(at(9, 30)) }, live, now: at(9, 42, 33) }), before = h.p.html();
+    h.p.run('lastInput = Date.now(); document.activeElement = { matches: q => q === "form.say textarea" };');
+    h.p.set({ state: { lang, closed: true, updatedAt: typed(end) }, live: { ...live, stateAt: end.toISOString() } });
+    await h.p.tick(5000);
+    await h.p.tick(5000);
+    assert.equal(h.p.html(), before, "not drawn again: the text would be lost");
+    assert.deepEqual([await h.after(1000), await h.after(1000)], ["00:42:42", "00:42:42"]);
+  });
 }
