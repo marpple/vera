@@ -12,7 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { stableHas } = require("./channel.cjs");
-const { everyView } = require("./page.cjs");
+const { everyView, noFolds } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const page = hub => fs.readFileSync(path.join(ROOT, hub, "templates/dashboard.html"), "utf8");
@@ -133,10 +133,11 @@ test("Stable's dashboard has the summary exactly when flow-summary is promoted",
   assert.equal(/sumAll|\.sm-b/.test(page(STABLE)), has);
   assert.equal(d.lanes().length, 2, "its lanes are drawn in either case");
   if (!has) return;
-  assert.equal(d.flow(), p.flow(), "every lane in full at first");
+  const flow = drawn => noFolds(drawn.flow()); // without what the preview's fold-sections adds to the section's stub
+  assert.equal(flow(d), flow(p), "every lane in full at first");
   d.press(0); p.press(0);
   assert.equal(d.lanes()[0].sum, true);
-  assert.equal(d.flow(), p.flow(), "and a summarized lane drawn as the preview draws it");
+  assert.equal(flow(d), flow(p), "and a summarized lane drawn as the preview draws it");
   // The packager adds the preview's strip under the body tag, and moves the place of the update notice into it. Stable's
   // page is taken as the preview packages it: with the experiments of the profile, which are not this feature's.
   assert.equal(page(PREVIEW).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), require("./helpers.cjs").asPreview("templates/dashboard.html").replace(/\n<style>#vs\{.*\n<div id="vs">.*/, ""), "the two pages differ by the channel's strip and the profile's experiments alone");

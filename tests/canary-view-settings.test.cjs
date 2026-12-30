@@ -9,12 +9,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { draw, cssRules, viewsOf, DASHBOARD } = require("./page.cjs");
+const { draw, cssRules, viewsOf, HIDES, hidesAnswer, noFolds, item, ASKS, controls, answers, DASHBOARD } = require("./page.cjs");
 const { copies, stableHas, whileExperiment } = require("./channel.cjs");
 
 const NAME = "view-settings", KEY = "vera-view", ROOT = path.join(__dirname, ".."), read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
 const FIRST = /<script id="vw-first">([\s\S]*?)<\/script>/, PANEL = /<div id="vw" role="dialog" tabindex="-1" hidden><\/div>\n<script>([\s\S]*?)<\/script>/, SHEET = /<style>\n\/\* The display settings, in a sheet of its own[\s\S]*?<\/style>/;
-const VIEWS = ["s", "m", "r", "l"], MOTIONS = ["high", "mid", "off"];
+const VIEWS = ["s", "m", "r", "l"], MOTIONS = ["high", "mid", "off"], CLOCK = ASKS.clock;
 const WORDS = {
   ko: { name: "화면 설정", first: "기본값으로", motion: ["움직임", "많이", "조금", "없음"], view: ["보기", "한눈에", "보통", "넉넉하게", "큼직하게"], unsure: "잘 모르겠음", explain: "잘 모르겠음. 더 자세히 쉽게 설명해줘", next: "다음: 전체 검증", all: "모두 끝났습니다" },
   en: { name: "Display settings", first: "Reset", motion: ["Motion", "Full", "Some", "None"], view: ["View", "At a glance", "Regular", "Roomy", "Large"], unsure: "Not sure", explain: "Not sure. Explain it more simply", next: "Next: Full check", all: "All done" } };
@@ -22,7 +22,7 @@ const WORDS = {
 // The script in the head of the page, in a window that keeps `stored` under the page's key and may ask for less motion.
 function first(html, { stored, calm = false, throws = false } = {}) {
   const root = { dataset: {} }, ask = { matches: calm, addEventListener() {} };
-  const ctx = { document: { documentElement: root }, matchMedia: q => { assert.equal(q, "(prefers-reduced-motion: reduce)"); return ask; },
+  const ctx = { document: { documentElement: root }, location: { pathname: "/dashboard.html", hash: "" }, matchMedia: q => { assert.equal(q, "(prefers-reduced-motion: reduce)"); return ask; },
     localStorage: { getItem: k => { if (throws) throw Error("no storage here"); return k === KEY ? stored ?? null : null; } } };
   vm.createContext(ctx);
   vm.runInContext(html.match(FIRST)[1], ctx);
@@ -56,37 +56,10 @@ async function open(file, { lang = "en", stored = {}, calm = false, live = {}, s
   p.run(html.match(PANEL)[1]);
   // An event as the browser hands it on, to the panel first and then to the document's listeners that are the panel's; the reply says whether it was prevented.
   const fire = (type, e) => { let prevented = false; e.preventDefault = () => { prevented = true; }; for (const fn of [...(pop.contains(doc.activeElement) && on[type] || []), ...p.listeners.filter(l => l.type === type && /#vw-b|pop\.hidden/.test(String(l.fn))).map(l => l.fn)]) fn(e); return prevented; };
-  return { ...p, pop, ask, stored, root: doc.documentElement.dataset, line: () => line.textContent, focus: () => doc.activeElement, buttons: () => inside, button: now,
+  // `buttons`: without those of fold-sections, whose row stands under the two of this experiment; `every`: with them.
+  return { ...p, pop, ask, stored, root: doc.documentElement.dataset, line: () => line.textContent, focus: () => doc.activeElement, buttons: () => inside.filter(b => b.dataset.k !== "fold"), every: () => inside, button: now,
     press: () => fire("click", { target: now() }), away: () => fire("click", { target: { closest: () => null } }), key: (key, shiftKey = false) => fire("keydown", { key, shiftKey }),
     choose: v => { const b = inside.find(e => e.dataset.v === v || (v === "first" && "first" in e.dataset)); b.focus(); for (const fn of on.click) fn({ target: b }); }, redraw: () => { p.run("render()"); for (const fn of observers) fn(); } };
-}
-
-// A hub with a to-do of every kind that is answered with buttons or words, and a permission prompt.
-const item = (id, status, phases, o = {}) => ({ id, title: `Item ${id}`, status, phases, base: "main", ...o }), KEY32 = "5".repeat(32), CLOCK = "2026-12-30T10:01:00.000Z";
-const ASKS = { clock: CLOCK, state: { needs: [{ text: "Add the secret" }], decisions: [{ id: "PLAN", status: "open", text: "Approve the plan?", options: ["Approve"] }, { id: "K1", status: "open", text: "Which one?", options: ["This", "That"], recommend: "That" }, { id: "CODE-N5", status: "open", unit: 2, text: "Commit it?", options: ["Approve", "Ask for changes"], items: ["N5"] }],
-  lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "walk", 4, { walkthrough: "N1-w1", reviewedDiff: "d1" }), item("N2", "ready", 7, { pr: 7, prUrl: "https://github.com/a/b/pull/7", head: "abc1234", walkthrough: "N2-w1", walkApproved: "N2-w1" }), item("N3", "blocked", 2, { ext: "No key" }), item("N5", "active", 2)] }],
-  workers: [{ item: "N5", worktree: "w5", path: "/w/5", state: "", tone: "active" }] },
-  live: { walkReady: ["N1"], prs: { N2: { pr: 7, ci: "pass", pass: 3, head: "abc1234" } }, workers: { N5: { at: "2026-12-30T10:00:00.000Z", state: "waiting", waits: [{ wait: { since: 1 }, terminal: "term_5", prompts: [{ terminal: "term_5", key: KEY32, permission: true, actions: ["allow", "deny"], command: "rm -rf build", effects: [{ op: "rm", paths: ["build"], recursive: true }] }] }] } } } };
-// Every control of the to-do list as it is drawn: its tag with all that it carries.
-const controls = html => [...html.match(/<ol class="todo">([\s\S]*?)<\/ol>/)[1].matchAll(/<(?:button|form|textarea|input|summary)\b[^>]*>/g)].map(m => m[0]);
-// What is posted for each answer the drawn list can give: each row alone and with words, then the words alone. The sync of the stand-in takes none of
-// them, so the same to-do is answered again.
-async function answers(p) {
-  const near = (sel, e) => ({ target: { closest: q => q === sel ? e : null }, preventDefault() {} }), sent = [];
-  const pick = (ans, opt) => p.listener("click", "button[data-ans][data-opt]")(near("button[data-ans][data-opt]", { dataset: { ans, opt } }));
-  const send = async (ans, value, row) => {
-    const from = p.posts.length;
-    p.listener("submit", "form.say[data-ans]")(near("form.say[data-ans]", { dataset: { ans }, elements: { t: { value } } }));
-    await p.settle();
-    const out = p.posts.slice(from);
-    assert.deepEqual(out.map(x => [x.method, x.url]), [["POST", "http://127.0.0.1:4321/answer"]], `one answer for to-do ${ans}`);
-    sent.push({ ...row, words: !!value, body: out[0].body });
-  };
-  for (const [, unsure, ans, opt] of [...p.html().matchAll(/<button type="button" class="opt ?(unsure)?[^"]*" data-ans="(\d+)" data-opt="(\d+)"/g)]) {
-    pick(ans, opt); await send(ans, "", { unsure: !!unsure }); await send(ans, "In my words", { unsure: !!unsure }); pick(ans, opt);
-  }
-  for (const [, ans] of [...p.html().matchAll(/<form class="say" data-ans="(\d+)"/g)]) await send(ans, "In my words", { unsure: false });
-  return sent;
 }
 
 test("Stable's page has none of it before a promotion", () => {
@@ -100,13 +73,13 @@ whileExperiment(NAME, "the experiment changes the dashboard alone, in the previe
 });
 
 // The rules of the sheet are the other half, below: none of a view's reaches Regular, at any width.
-whileExperiment(NAME, "Regular draws what the page without the experiment draws, but for the button in the header", async () => {
+whileExperiment(NAME, "Regular draws what the page without the experiment draws, but for the button in the header, and on the stubs what fold-sections adds to an unfolded page", async () => {
   const idle = { state: { lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "active", 2), item("N2", "todo", 0, { ext: "After N1." })] }] } }, over = { state: { lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "merged", 8)] }] } };
   for (const [what, o] of Object.entries({ asks: ASKS, idle, over })) for (const lang of ["en", "ko"]) {
     const p = await open("canary/" + DASHBOARD, { clock: CLOCK, ...o, lang, stored: { [KEY]: '{"view":"m"}' } }), without = await draw(DASHBOARD, { ...o, state: { ...o.state, lang }, now: CLOCK });
     without.run("render()"); // drawn twice, as the other: the sign of a new reading shows once
     assert.equal(p.root.view, "m");
-    assert.equal(p.html().replace(/<span class="vw-g">(.*?)<button type="button" class="vw-b"[^>]*>.*?<\/button><\/span>/, "$1"), without.html(), `${what}, ${lang}`);
+    assert.equal(noFolds(p.html()).replace(/<span class="vw-g">(.*?)<button type="button" class="vw-b"[^>]*>.*?<\/button><\/span>/, "$1"), without.html(), `${what}, ${lang}`);
   }
 });
 
@@ -129,7 +102,7 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: who asked their system for less motion gets none, and their choice again when they stop asking`, () => {
     const p = first(html, { stored: '{"motion":"high","view":"m"}', calm: true });
     assert.deepEqual(chosen(p), { motion: "off", view: "m" });
-    assert.deepEqual(p.again(false), { motion: "high", view: "m" });
+    assert.deepEqual(chosen(p.again(false)), { motion: "high", view: "m" });
   });
 
   for (const lang of ["ko", "en"]) test(`${name}: the button in the header opens the panel with its three levels of motion and four views (${lang})`, async () => {
@@ -141,7 +114,7 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(p.pop.hidden, false);
     assert.equal(p.button().getAttribute("aria-expanded"), "true");
     assert.equal(p.pop.getAttribute("aria-label"), w.name);
-    assert.deepEqual([...p.pop.innerHTML.matchAll(/role="group" aria-label="([^"]*)"/g)].map(m => m[1]), [w.motion[0], w.view[0]]);
+    assert.deepEqual([...p.pop.innerHTML.matchAll(/role="group" aria-label="([^"]*)"/g)].map(m => m[1]).slice(0, 2), [w.motion[0], w.view[0]]);
     assert.deepEqual(p.buttons().map(b => [b.dataset.k, b.dataset.v, b.text]), [[undefined, undefined, w.first], ...MOTIONS.map((v, k) => ["motion", v, w.motion[k + 1]]), ...VIEWS.map((v, k) => ["view", v, w.view[k + 1]])]);
     assert.deepEqual(p.buttons().filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v), ["high", "l"], "the defaults");
     assert.equal(p.buttons()[0].hidden, true, "nothing to put back");
@@ -196,34 +169,36 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: open, the panel keeps the keyboard: Tab goes round in it, the arrows along a row, from wherever the focus is`, async () => {
-    const p = await open(file), at = () => p.focus() === p.pop ? "panel" : p.focus()?.dataset.v ?? (p.focus() && "first" in p.focus().dataset ? "first" : null), on = v => p.buttons().find(b => b.dataset.v === v || v === "first" && "first" in b.dataset).focus();
+    // The last control is the last view, or with fold-sections the one that folds every section.
+    const p = await open(file), at = () => p.focus() === p.pop ? "panel" : p.focus()?.dataset.v ?? (p.focus() && "first" in p.focus().dataset ? "first" : null), on = v => p.every().find(b => b.dataset.v === v || v === "first" && "first" in b.dataset).focus();
     assert.deepEqual([p.key("Tab"), p.key("ArrowRight"), at()], [false, false, null], "shut, it takes no key");
     p.press();
+    const end = p.every().at(-1).dataset.v;
     // From where, the key, and where the focus then is. Between the two ends Tab is the browser's own: not prevented, and nothing is moved by the page.
-    for (const [from, key, shift, to, taken = true] of [["l", "Tab", false, "high"], ["high", "Tab", true, "l"], ["mid", "Tab", false, "mid", false], ["mid", "Tab", true, "mid", false], ["l", "Tab", true, "l", false],
+    for (const [from, key, shift, to, taken = true] of [[end, "Tab", false, "high"], ["high", "Tab", true, end], ["mid", "Tab", false, "mid", false], ["mid", "Tab", true, "mid", false], [end, "Tab", true, end, false],
       ["high", "ArrowRight", false, "mid"], ["off", "ArrowRight", false, "high"], ["high", "ArrowLeft", false, "off"], ["s", "ArrowDown", false, "m"], ["l", "ArrowRight", false, "s"], ["s", "ArrowUp", false, "l"], ["r", "ArrowLeft", false, "m"]]) {
       on(from);
       assert.deepEqual([p.key(key, shift), at()], [taken, to], `${key}${shift ? " with Shift" : ""} from ${from}`);
     }
     // A press on the panel's own words gives the focus to the panel, which has a tabindex for it; a control that was disabled under the focus leaves it on the body.
-    for (const lose of [() => p.pop.focus(), () => { p.ctx.document.activeElement = null; }]) for (const [shift, to] of [[false, "high"], [true, "l"]]) {
+    for (const lose of [() => p.pop.focus(), () => { p.ctx.document.activeElement = null; }]) for (const [shift, to] of [[false, "high"], [true, end]]) {
       lose();
       assert.deepEqual([p.key("Tab", shift), at()], [true, to], "Tab leads back in");
       lose();
       assert.equal(p.key("ArrowRight"), false, "an arrow scrolls the page, as ever");
     }
-    p.choose("s"); on("l");
+    p.choose("s"); on(end);
     p.key("Tab");
     assert.equal(at(), "first", "the reset is the first control while there is something to put back");
     const calm = await open(file, { calm: true });
-    calm.press();
+    calm.press(); calm.every().at(-1).focus();
     assert.deepEqual([calm.key("Tab"), calm.focus().dataset.v], [true, "s"], "a level that cannot be pressed is passed over");
   });
 
   for (const lang of ["en", "ko"]) test(`${name}: in every view each answer sends what it sends on the page without one, and no control of it is missing (${lang})`, async () => {
     const state = { ...ASKS.state, lang }, page = await draw(DASHBOARD, { ...ASKS, state, now: CLOCK }), all = controls(page.html()), usual = await answers(page);
     assert.deepEqual([usual.length, usual.filter(a => a.unsure).length, all.filter(c => /class="send"/.test(c)).length], [39, 12, 7], "seven to-dos, six of them with buttons, each with the way out of its question");
-    assert.ok(all.some(c => c.includes(KEY32)), "and the buttons of the prompt");
+    assert.ok(all.some(c => c.includes(ASKS.live.workers.N5.waits[0].prompts[0].key)), "and the buttons of the prompt");
     for (const view of VIEWS) {
       const p = await open(file, { ...ASKS, lang, stored: { [KEY]: JSON.stringify({ view }) } });
       assert.equal(p.root.view, view);
@@ -315,14 +290,11 @@ for (const { name, root } of copies(NAME)) {
     // At any width: the button and its panel, the words beside the checkpoints that Regular does not draw, how much moves, and the narrowest page.
     assert.deepEqual(shared.filter(r => !/^(\.vw-|\.k-wait \.vw-step|#vw(?![\w-])|html\[data-motion="(mid|off)"\])/.test(r.selector)).map(r => `${r.at.join(" ")}${r.selector} { ${r.body} }`), ["html { min-width: 360px; }"]);
     assert.match(shared.find(r => r.selector === ".vw-b").body, /height: 32px; margin-block: -6px;/, "and the button adds no height to its line");
-    // What is hidden, by the last part of its selector: nothing an answer is given with, nor anything around it.
-    const hides = /(?:^|[;\s])(?:display: none|content-visibility: hidden|visibility: (?:hidden|collapse)|opacity: 0(?![.\d])|pointer-events: none|(?:max-)?(?:width|height|inline-size|block-size): 0(?![.\d])|font-size: 0|clip-path:|transform: scale[XY]?\(0|scale: 0)/;
-    const last = s => { const bare = s.replace(/:(?:not|has)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, ""); let deep = 0, k = bare.length; while (k-- > 0) { if (bare[k] === ")") deep++; else if (bare[k] === "(") deep--; else if (!deep && /[\s>~+]/.test(bare[k])) break; } return bare.slice(k + 1); };
-    const answer = /^(?:\*|main|ol|li|form|button|textarea)(?![\w-])|\.(?:sec|sec-b|todo|request-body|opts|opt|say|send)(?![\w-])|#(?:app|requests)(?![\w-])/;
-    for (const s of ["ol.todo.todo > li .opts > button.opt", 'html[data-view="l"] button.send', "ol.todo .opts:has(button)", "#app > .sec:not(.a > .b)"]) assert.match(last(s), answer, s);
-    const hidden = rules.filter(r => viewsOf(r) && hides.test(r.body));
+    // What is hidden: nothing an answer is given with, nor anything around it.
+    for (const s of ["ol.todo.todo > li .opts > button.opt", 'html[data-view="l"] button.send', "ol.todo .opts:has(button)", "#app > .sec:not(.a > .b)"]) assert.ok(hidesAnswer({ selector: s, body: "display: none;" }), s);
+    const hidden = rules.filter(r => viewsOf(r) && HIDES.test(r.body));
     assert.ok(hidden.length > 5, "some things are hidden");
-    assert.deepEqual(hidden.filter(r => answer.test(last(r.selector))).map(r => r.selector), []);
+    assert.deepEqual(hidden.filter(hidesAnswer).map(r => r.selector), []);
   });
 
   test(`${name}: on a narrow page the hub's mark goes under the words of its choice in each view that gives a choice a box, and the words of a station keep to its column`, () => {
