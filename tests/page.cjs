@@ -13,6 +13,8 @@
 //   p.set({ state, live }); await p.tick()                           other files, and the page's next reading
 //   p.run("QA_OPEN")              a name of the page's script, which `const` keeps off the window
 //
+// What its sheets say is read apart: `cssRules(css)` gives a sheet's rules, and `everyView(css)` leaves out those of a view.
+//
 // The stand-in has no layout and no elements: what a step measures or looks up in the document it does not show. A
 // change that needs those is looked at in a browser, as before.
 const fs = require("node:fs");
@@ -79,4 +81,36 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
     tick: async (ms = 5000) => { if (at.now !== null) at.now += ms; for (const i of intervals.filter(i => i.ms === ms)) await i.fn(); await settle(); } };
 }
 
-module.exports = { draw, DASHBOARD, DASHBOARDS, STATE, TOKEN };
+// The rules of a page's sheet, read as text: [{ at, selector, first, body }], one for each branch of a selector list, with the nesting written out.
+// `at` holds the @-rules around it, `first` the outermost selector it is nested in, and `body` its own declarations. For the sheets as the templates
+// write them: no brace, comma or semicolon inside a string.
+function cssRules(css) {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, ""), rules = [];
+  const branches = list => { let deep = 0, from = 0; const out = []; for (let k = 0; k <= list.length; k++) { const c = list[k]; if (c === "(") deep++; else if (c === ")") deep--; else if (k === list.length || c === "," && !deep) { out.push(list.slice(from, k).trim()); from = k + 1; } } return out; };
+  const join = (outer, s) => !outer ? { selector: s, first: s } : { selector: s.includes("&") ? s.replaceAll("&", outer.selector) : `${outer.selector} ${s}`, first: outer.first };
+  const block = (k, at, outer) => {
+    let from = k, body = "";
+    for (; k < text.length && text[k] !== "}"; k++) {
+      if (text[k] === ";") { body += text.slice(from, k + 1); from = k + 1; }
+      else if (text[k] === "{") {
+        const head = text.slice(from, k).trim();
+        k = head.startsWith("@") ? block(k + 1, [...at, head], outer) : block(k + 1, at, (outer.length ? outer : [null]).flatMap(o => branches(head).map(s => join(o, s))));
+        from = k + 1;
+      }
+    }
+    body = (body + text.slice(from, k)).trim();
+    if (body) for (const o of outer) rules.push({ at, ...o, body });
+    return k;
+  };
+  block(0, [], []);
+  return rules;
+}
+// The views of the display settings (view-settings) that a rule is for, by the outermost selector it is nested in: null for a rule of every view.
+function viewsOf({ first }) {
+  const named = first.match(/^html(?::is\()?((?:\[data-view="\w"\](?:, )?)+)/);
+  return first.startsWith('html:not([data-view="m"])') ? ["s", "r", "l"] : named ? [...named[1].matchAll(/"(\w)"/g)].map(m => m[1]) : null;
+}
+// A sheet without the rules of a view: as it is written when it has none, else the rules that are left, written out.
+const everyView = css => !css.includes("[data-view=") ? css : cssRules(css).filter(r => !viewsOf(r)).map(r => `${r.selector} { ${r.body} }`).join("\n");
+
+module.exports = { draw, cssRules, viewsOf, everyView, DASHBOARD, DASHBOARDS, STATE, TOKEN };

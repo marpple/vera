@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { everyView } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, ".."), page = dir => fs.readFileSync(path.join(ROOT, dir, "skills/hub/templates/dashboard.html"), "utf8"), CANARY = page("canary"), STABLE = page(".");
 const TOKEN = "ab".repeat(16), item = (id, status, o = {}) => ({ id, title: "Title " + id, status, phases: status === "active" ? 2 : 0, base: "main", ...o });
@@ -64,7 +65,7 @@ test("the foot is one row for each part in the order of time: an id or the entry
 });
 
 test("its styles stand in a sheet of their own, after the page's, and the rows share three columns", () => {
-  const sheets = html => [...html.matchAll(/<style>\n([\s\S]*?)<\/style>/g)].map(m => m[1]), views = s => s.startsWith("/* The display settings"), all = sheets(CANARY), own = all.filter(s => s.includes(".hb-slots") && !views(s));
+  const sheets = html => [...html.matchAll(/<style>\n([\s\S]*?)<\/style>/g)].map(m => m[1]), all = sheets(CANARY), own = all.filter(s => everyView(s).includes(".hb-slots"));
   assert.equal(all[0], sheets(STABLE)[0], "the page's own sheet is Stable's");
   assert.ok(own.length === 1 && own[0] !== all[0]);
   assert.match(own[0], /^\.hb \.plan \{ display: grid; grid-template-columns: max-content max-content minmax\(0, 1fr\);/m);
@@ -72,8 +73,8 @@ test("its styles stand in a sheet of their own, after the page's, and the rows s
   // Four boxes to a row (four of 10px and three gaps of 3px), and fewer stand in the middle, under the count.
   assert.match(own[0], /\.hb-slots \.load \{ display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 49px;/);
   assert.match(own[0], /\.hb-slots \.load i \{ width: 10px;/);
-  // The preview's other sheets reach none of the words this one adds to the card, but for that of view-settings, whose views give them sizes of their own.
-  for (const name of ["heard", "said", "ids", "free", "rest", "hb-slots"]) for (const other of all.slice(1).filter(s => s !== own[0] && !views(s))) assert.doesNotMatch(other, new RegExp("\\." + name + "\\b"), name);
+  // The preview's other sheets reach none of the words this one adds to the card, but for the views of view-settings, which give them sizes of their own.
+  for (const name of ["heard", "said", "ids", "free", "rest", "hb-slots"]) for (const other of all.slice(1).filter(s => s !== own[0])) assert.doesNotMatch(everyView(other), new RegExp("\\." + name + "\\b"), name);
   assert.deepEqual(sheets(require("./helpers.cjs").asPreview("templates/dashboard.html")), all, "Stable's page has the same sheets, but for what an experiment of the profile adds to one");
 });
 
