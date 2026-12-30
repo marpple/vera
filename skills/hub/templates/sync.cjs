@@ -25,14 +25,15 @@
    again in its pane (after a usage limit, under another account) has another terminal and is still the hub to Orca, by its pane, while
    the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
    then, and the next wake tells it to bind the Run again. null: Orca lists no such
-   session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is null, since
+   session and nothing is overdue, the Run names no coordinator and never did or an agent is in the pane of the last one, state.js has
+   no runId, or the runtime is "claude-app". working: in its own turn, say is null, since
    Orca holds no sentence of a turn that runs. waiting: its turn ended, say is the first line of its last message, as plain text, or it is at a prompt
    in the middle of its turn, say is null. late: something is
    overdue, and the session is idle, is gone, or says working and gave no sign for 3 minutes, for 15 while Orca names a tool, which it
    also does after the tool ended (never one that asks the developer); since is when that thing became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
    it and when last. stalled: as late, once the hub does not answer: 5 minutes passed since its second wake or a later one with no
    turn that ended well since (an API error ends none well), 10 with every wake refused, or, where no wake can reach it, 13 since the
-   thing became its own (10 since a free place was due) and the silence began. It stays so until such a turn or until nothing is overdue; since is
+   thing became its own (10 since a thing that has 10 minutes was due) and the silence began. It stays so until such a turn or until nothing is overdue; since is
    when the last such turn ended, if that is later.
    cause, in late and stalled, says why no wake can reach it: "gone", Orca does not list the session, or "silent", it says working
    and gives no sign. In waiting, "limit" says that a usage limit ended the hub's last turn, whatever is overdue: until is when the
@@ -43,12 +44,12 @@
    A session that was opened again and took no turn yet does not. A refusal of a busy server is no usage limit (isLimit).
    state.js has a hubSession of its own: the hub's session id on the Claude app.
    The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
-   page, a state.js lookAgain ({ at: <local time>, why }) whose time came, or a place under workerCap that an item in todo could
-   take. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place), 5 minutes
-   later, then after 10, 20, 40 and every 60 minutes, and also at the time of a lookAgain. A lookAgain, a walkthrough request and
-   a free place are over once the hub took a turn after their wake. An update whose install is recorded is no answer left undone:
-   its move to a new session is named 10 minutes after the record at the earliest, with the next wake, and is over as those three
-   are, so a session that answered once is not asked again. The wake says which session it takes its reader for: the mark of the
+   page, a state.js lookAgain ({ at: <local time>, why }) whose time came, a place under workerCap that an item in todo could
+   take, or the close of a hub whose every item is merged. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place and the close), 5 minutes
+   later, then after 10, 20, 40 and every 60 minutes, and also at the time of a lookAgain. Only a message, an
+   answer and a turn cut off are named again once the hub took a turn after their wake. An update whose install is recorded is no answer left undone:
+   its move to a new session is named 10 minutes after the record at the earliest, with the next wake, and is over as the
+   others are, so a session that answered once is not asked again. The wake says which session it takes its reader for: the mark of the
    install holds the terminal that recorded it, and the Run's coordinator is that one or another. No wake names a move whose
    launch is recorded as failed, until another session holds the Run.
    wakes.json holds the end of the hub's last turn that ended
@@ -587,7 +588,7 @@ async function syncWorkers(S, ps, discovered, errors) {
 // goes out, from: where its clock starts, 3 minutes before that and never before `at`, what: how a wake names it, say: how the page
 // does }. The first by `from` sets the wakes, so a free place that is older than a message, and due after it, changes none of its times.
 // No text of a worker or a page goes into `what`.
-const LATE_MS = 3 * 60000, FREE_MS = 10 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk ", FREE = "free ", MOVE = "move "; // the last gap repeats
+const LATE_MS = 3 * 60000, FREE_MS = 10 * 60000, WAKE_GAPS = [5, 10, 20, 40, 60].map(m => m * 60000), LOOK = "look ", WALK = "walk ", FREE = "free ", MOVE = "move ", CLOSE = "close "; // the last gap repeats
 const REFUSED_MS = 2 * WAKE_GAPS[0], STALLED_MS = LATE_MS + REFUSED_MS; // when a hub that no wake reaches is stalled: as long as an idle one that answers neither of its first two
 const TOOL_MS = 15 * 60000, ASKS = ["AskUserQuestion", "ExitPlanMode"]; // a command in the foreground ends after 10 minutes at most; these two wait for the developer
 const NAP_MS = Number(process.env.VERA_NAP_MS) || 2 * 60000;
@@ -613,6 +614,7 @@ const ROOM = { // 이 after a digit or letter that is read with a final consonan
   ko: (n, ids) => `동시 작업에 여유가 ${n}자리 있고 ${ids}${/[013678lmnr]$/i.test(ids) ? "이" : "가"} 기다립니다`,
   en: (n, ids) => `There is room for ${n} more worker${n > 1 ? "s" : ""}, and ${ids} wait${ids.includes(",") ? "" : "s"}`
 };
+const UNCLOSED = { ko: "마무리가 끝나지 않았습니다", en: "The close is not finished" };
 function undone(S, hub, found) {
   if (S.closed) return [];
   const out = [], add = (key, at, what, say, wait = LATE_MS) => { if (Number.isFinite(at)) out.push({ key, at, due: at + wait, from: at + Math.max(wait - LATE_MS, 0), what, say }); };
@@ -641,13 +643,18 @@ function undone(S, hub, found) {
   const of = next.map(i => [i.id, ...i.done].join(" ")).sort().join(", "), same = wakes.free && wakes.free.of === of;
   if (ids ? !same : wakes.free && !(same && wakes[FREE + wakes.free.at])) keep("free", ids ? { of, at: Date.now() } : undefined);
   if (ids) add(FREE + wakes.free.at, wakes.free.at, `${free} free place${free > 1 ? "s" : ""} for ${ids}`, (ROOM[S.lang] || ROOM.ko)(free, ids), FREE_MS);
+  // The close: every PR item is merged, nobody is at work and no decision is open. The hub closes itself, so nobody else notices one that was cut off.
+  // A row left of a merged item's worker does not count as work, whatever its tone: cleaning it up is the first step of the close (references/cleanup.md, "Closing the hub").
+  const prs = ownLanes(S).flat(), ends = prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));
+  if (ends !== !!wakes.close) keep("close", ends ? Date.now() : undefined);
+  if (ends) add(CLOSE + wakes.close, wakes.close, 'the close of this hub, whose every item is merged (finish it as references/cleanup.md, "Closing the hub", says),', UNCLOSED[S.lang] || UNCLOSED.ko, FREE_MS);
   return out.sort((a, b) => a.from - b.from || a.at - b.at);
 }
 // The wakes sent, by the key of what they named: { count, at: ms of the last, open: ms of the first from the second on that no
 // good turn followed }. Beside them, each a time: `turn` and `failed`, the hub's last turn that ended well and that did not; `gone`,
 // the first cycle that did not list its session; `refused`, the first wake that did not go out since one did; `stalled`, since when
 // it does not answer; `told`, when the developer was last told so; `pane`, the pane key of the agent last seen at the
-// coordinator's handle. `limit`: the usage limit that ended the turn `at`, { at, until: when it is lifted, if known, due: when the hub is woken, handle: the terminal it was in }. And `free`: which items wait beside a free place and since when, { of, at }. In a file too, so a sync that starts again goes on from there.
+// coordinator's handle. `limit`: the usage limit that ended the turn `at`, { at, until: when it is lifted, if known, due: when the hub is woken, handle: the terminal it was in }. `free`: which items wait beside a free place and since when, { of, at }. And `close`, since when only the close is left. In a file too, so a sync that starts again goes on from there.
 const WAKES = path.join(HUB, "wakes.json");
 let wakes = {};
 try { wakes = JSON.parse(fs.readFileSync(WAKES, "utf8")) || {}; } catch {}
@@ -716,8 +723,10 @@ function noteLimit(at, said, resets, handle) {
 
 // The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
 // workspace. null when Orca lists none there (the session is closed) or names no coordinator: some agents have no address either.
+// Orca empties the coordinator of a Run whose terminal was closed: with one seen before (`holder`), the session is gone then, unless an
+// agent is in the pane of that one. Where only the session ended, the terminal keeps the name.
 // Beside it, what a wake has to name now: nothing unless the hub's turn is over and the oldest overdue thing, or a new lookAgain, is due one.
-// sure: this cycle's run-show named the coordinator. Without that a session that Orca does not list proves nothing. read: it read the
+// sure: this cycle's run-show named the coordinator, or that there is none any more. Without that a session that Orca does not list proves nothing. read: it read the
 // inbox too. Without that a sync that starts again does not know what is overdue.
 // With nobody at the handle, the hub is the agent in the pane of the one last seen there: Orca knows a coordinator by its pane too,
 // so run-current answers that one as the hub, and no other session in the workspace is in that pane. `moved` says so.
@@ -726,7 +735,7 @@ function hubState(ps, handle, open, sure, read, lang) {
   const a = at || sure && wakes.pane && agents.find(x => x.paneKey === wakes.pane && !x.parentPaneKey);
   moved = !!a && !at;
   if (at && at.paneKey) keep("pane", at.paneKey);
-  if (!a && !sure) return [handle ? hubSession : null, []];
+  if (!a && !sure || a && !handle) return [handle ? hubSession : null, []];
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
   const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state, prompt } = a || {}, main = mainAgent || {}, failure = main.failure || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
@@ -751,7 +760,8 @@ function hubState(ps, handle, open, sure, read, lang) {
   // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, a free place, whose
   // items can wait for a merge, and the move of an update, which the session that holds the Run can only check, are over with the
   // first turn that ended well after a wake for them. Until such a turn the wake comes again, and a hub that does not answer is stalled.
-  const looked = t => [LOOK, WALK, FREE, MOVE].some(kind => t.key.startsWith(kind)) && wakes[t.key] && wakes.turn > wakes[t.key].at;
+  // So is a close, which can wait for the developer, but only for the session that was woken: once that is gone, or another took the hub, nobody finishes it.
+  const looked = t => !["message ", "answer ", LIMIT].some(kind => t.key.startsWith(kind)) && wakes[t.key] && wakes.turn > wakes[t.key].at && !(t.key.startsWith(CLOSE) && (!a || wakes[t.key].at < wakes.since));
   const overdue = open.filter(t => now >= t.due && !looked(t)), oldest = overdue[0], sent = oldest && wakes[oldest.key];
   const woken = { count: sent ? sent.count : 0, at: sent ? iso(sent.at) : null };
   // Claude Code says working too while it tries an API again that it cannot reach, with an updatedAt that stands still.
@@ -2630,7 +2640,7 @@ async function syncOnce(withGh) {
   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
-  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox, S.lang);
+  if (ps && S.runId && (runShow || hubHandle)) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";

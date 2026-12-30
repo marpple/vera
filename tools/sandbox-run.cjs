@@ -29,8 +29,8 @@
 //       item:<id>:<status>  state.js gives that item the status: todo, active, review, walk (its walkthrough waits for the
 //                      developer), pr, ready (on the base branch it waits for the merge approval), merged or blocked
 //       pr             an item of the hub's own lanes names a pull request
-//       closed         state.js says closed: true. The hub is not done then: the final report and its question about
-//                      which follow-ups to file come after it (wait for file:report.md, then read the session)
+//       closed         state.js says closed: true. The hub is not done then: report.md is saved before it, and the final
+//                      report in the chat and its question about which follow-ups to file come after it (read the session)
 //       file:<path>    that file or folder exists in the hub folder
 //     There is no condition for the number of open tickets: state.js alone does not say it. The page and the sync work
 //     it out from state.js, the level, live.js (permission prompts, the update notice) and the answers already stored.
@@ -342,7 +342,7 @@ function conditionOf(text) {
   };
   if (text === "closed") return (hub) => {
     const state = stateOf(hub);
-    // cleanup.md, "Closing the hub": closed: true is step 3, the final report step 4, the question about the follow-ups step 5.
+    // cleanup.md, "Closing the hub": report.md is saved at step 2, closed: true is step 3, the report in the chat step 4, the question about the follow-ups step 5.
     return { ok: !!state && state.closed === true, seen: !state ? "no state.js that runs" : `closed: ${state.closed === true}`,
       then: "the hub is not done yet: the final report and its question about which follow-ups to file come after this" };
   };

@@ -746,7 +746,8 @@ test("the 13 minutes count from the silence: a hub that thinks beside an old mes
   await until("the notification", h.tried);
 });
 
-test("a cycle whose run-show failed or named no coordinator says nothing new of the session, and gives no notification", { timeout: 180000 }, async t => {
+// Orca empties the coordinator of a Run once its terminal is closed, and leaves it when only the session in the terminal ended.
+test("a cycle whose run-show failed or held no Run says nothing new of the session, and one whose Run lost its coordinator says that the session is gone", { timeout: 180000 }, async t => {
   const h = await undone(t, IDLE, TITLED);
   await h.see(3);
   await h.see(8);
@@ -755,12 +756,33 @@ test("a cycle whose run-show failed or named no coordinator says nothing new of 
   assert.deepStrictEqual(await h.see(13), stalled(2, 8));
   h.is(OTHER);
   assert.deepStrictEqual(await h.see(30), stalled(2, 8), "no one is gone by an old handle");
-  h.orca("run-show", coordinator(""));
+  h.orca("run-show", { result: {} });
   assert.deepStrictEqual([await h.see(31), await h.notices()], [null, []]);
-  h.orca("run-show", coordinator("term_hub"));
+  h.orca("run-show", coordinator(null));
   assert.deepStrictEqual([await h.see(32), await h.see(44, 59), await h.notices()], [late(2, 8, GONE), late(2, 8, GONE), []]);
   assert.deepStrictEqual(await h.see(45), stalled(2, 8, GONE));
   await until("the notification", h.tried);
+  h.orca("run-show", null);
+  await h.next();
+  assert.deepStrictEqual(await h.see(45, 30), stalled(2, 8, GONE), "a cycle without an answer takes nothing back");
+  h.is(agent("term_new", { state: "working", stateStartedAt: at(46) }, { updatedAt: at(46), paneKey: "tab:hub" }));
+  h.orca("run-show", coordinator("term_new"));
+  assert.strictEqual((await h.see(46)).state, "working", "another session took the hub");
+});
+
+test("a Run that names no coordinator says nothing where none was seen before, or while an agent is in the pane of the last one", { timeout: 120000 }, async t => {
+  const never = hub(t);
+  never.clock(at(60));
+  never.orca("run-show", coordinator(null));
+  never.orca("inbox", inbox(mail(1, 0)));
+  never.orca("ps", worktrees(OTHER));
+  assert.strictEqual(never.once().hubSession, null);
+  const h = await undone(t, agent("term_hub", { state: "done", stateStartedAt: at(0) }, { paneKey: "tab:hub" }));
+  await h.see(0);
+  h.orca("run-show", coordinator(null));
+  h.is(agent("term_new", { state: "done", stateStartedAt: at(1) }, { paneKey: "tab:hub" }));
+  await h.next();
+  assert.deepStrictEqual([await h.see(30), h.wakes().length], [null, 0], "that agent need not be the hub, and nobody would get the wake");
 });
 
 test("a hub that is stalled stays so when its silent turn fails, and as soon as the next one is silent, with one notification, until a turn that ended well", { timeout: 180000 }, async t => {
@@ -1181,8 +1203,8 @@ test("the instructions tell the hub what to do with the wake, when to write look
   assert.match(sync, /state\.js has a hubSession of its own: the hub's session id on the Claude app/);
   assert.match(sync, /cause: "gone" \| "silent" \| "limit" \(optional\),\n\s+until: /, "the shape of hubSession");
   assert.doesNotMatch(page + sync, /nothing writes it yet/);
-  assert.match(page, /`late`: something of yours is overdue \([^)]*a place under `workerCap` that stayed free for 10 minutes while an item waits/);
-  for (const [text, when] of [[page, /13 minutes after the thing became yours \(10 after a free place was due\) and your session closed or fell silent/], [sync, /13 since the\n\s+thing became its own \(10 since a free place was due\) and the silence began/]]) assert.match(text, when);
+  assert.match(page, /`late`: something of yours is overdue \([^)]*a place under `workerCap` that stayed free for 10 minutes while an item waits, or, for as long, a close not finished after the last merge/);
+  for (const [text, when] of [[page, /13 minutes after the thing became yours \(20 for what has 10 minutes\) and your session closed or fell silent/], [sync, /13 since the\n\s+thing became its own \(10 since a thing that has 10 minutes was due\) and the silence began/]]) assert.match(text, when);
   assert.match(read("scripts/statecheck.cjs"), /It warns about:\n(?:\/\/ [^\n]*\n)*?\/\/   - an item in todo with an empty ext that a free place could take/);
   assert.match(skill.join("\n"), /`sync\.cjs` shows no notification of its own, except when you do not answer: /);
 });
@@ -1198,4 +1220,78 @@ test("a wake that takes longer than a cycle is not sent again meanwhile, and wit
   none.orca("ps", worktrees(IDLE));
   none.orca("inbox", inbox(mail(1, 0)));
   assert.strictEqual(none.once().hubSession, null, "the sync could not ask yet who the hub is");
+});
+
+// ---- A close that did not finish ----
+// Every PR item is merged and the hub is not closed: it closes itself, and nobody asked it to, so a session that ends in the middle leaves the rest undone.
+const closing = o => ({ ...HANDLED, lang: "en", workerCap: 2, workers: [{ item: "N1", tone: "done" }, { item: "N2", tone: "support" }], lanes: [lane(job("N1", "merged"), job("N2", "merged"))], ...o });
+const UNCLOSED = { say: "The close is not finished" };
+
+test("a hub that is not closed 10 minutes after its last item merged is woken for the close, once a turn that ended well followed no more, and one that is closed is not", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, closing());
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, UNCLOSED), 1]);
+  assert.strictEqual(names(h), 'the close of this hub, whose every item is merged (finish it as references/cleanup.md, "Closing the hub", says), since 2026-12-24T08:00:00.000Z');
+  assert.deepStrictEqual([await h.see(15), h.wakes().length], [late(2, 15, UNCLOSED), 2], "no turn yet: as for anything else");
+  h.is(done(16));
+  await h.next();
+  assert.deepStrictEqual([(await h.see(60)).state, h.wakes().length], ["waiting", 2], "it took a turn after the wake: it may wait for the developer");
+  const ko = await undone(t, IDLE, closing({ lang: "ko" }));
+  await ko.see(0);
+  assert.strictEqual((await ko.see(10)).say, "마무리가 끝나지 않았습니다");
+  const shut = await undone(t, IDLE, closing());
+  await shut.see(5);
+  shut.write(closing({ closed: true }));
+  shut.clock(at(60));
+  await shut.ended();
+  assert.strictEqual(shut.wakes().length, 0, "closed");
+});
+
+test("a close is not overdue while an item is open, a worker is at work, a decision waits for the developer, or there is no PR item, and its 10 minutes start once none of these holds", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, closing());
+  let m = 0;
+  for (const [why, o] of [["an item is open", { lanes: [lane(job("N1", "merged"), job("N2", "ready"))] }], ["a worker is at work", { workers: [{ item: "P1", tone: "active" }] }], ["a decision is open", decision("Q1")], ["no PR item", { lanes: [{ countsAsPr: false, items: [job("P1", "merged")] }] }]]) {
+    h.write(closing(o));
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m += 30)).state, h.wakes().length], ["waiting", 0], why);
+  }
+  h.write(closing({ workers: [{ item: "N2", tone: "active" }] })); // a row the hub left as it was: the work of a merged item is over
+  await h.see(m);
+  assert.deepStrictEqual([(await h.see(m + 9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(m + 10), h.wakes().length], [late(1, m + 10, { ...UNCLOSED, since: isoAt(m) }), 1]);
+});
+
+test("a hub whose session is closed before its close finished is named as gone and then stalled, also when that session had answered a wake", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, closing());
+  await h.see(0);
+  h.is();
+  await h.see(1);
+  assert.deepStrictEqual(await h.see(10), late(0, 0, { ...UNCLOSED, ...GONE }));
+  assert.deepStrictEqual([await h.see(20), h.wakes().length], [stalled(0, 0, { ...UNCLOSED, ...GONE }), 0], "nobody is there to wake");
+  const closed = await undone(t, IDLE, closing()); // the terminal closed, and not only the session in it
+  await closed.see(0);
+  closed.is();
+  closed.orca("run-show", coordinator(null));
+  await closed.see(1);
+  assert.deepStrictEqual([await closed.see(10), await closed.see(20), closed.wakes().length], [late(0, 0, { ...UNCLOSED, ...GONE }), stalled(0, 0, { ...UNCLOSED, ...GONE }), 0]);
+  const answered = await undone(t, IDLE, closing());
+  await answered.see(0);
+  await answered.see(10);
+  answered.is(done(11));
+  assert.strictEqual((await answered.see(12)).state, "waiting");
+  answered.is();
+  await answered.see(13);
+  const { state, say, cause } = await answered.see(26);
+  assert.deepStrictEqual([state, say, cause, answered.wakes().length], ["stalled", UNCLOSED.say, "gone", 1]);
+  // Another session takes the hub: what the one before answered says nothing of this one. Once it took a turn after a wake of its own, it is asked no more.
+  answered.orca("run-show", coordinator("term_two"));
+  const two = m => ({ ...done(m), address: "term_two" });
+  answered.is(two(27));
+  await answered.see(28);
+  const taken = await answered.see(29);
+  assert.deepStrictEqual([taken.state, taken.say, answered.wakes().length], ["late", UNCLOSED.say, 2]);
+  answered.is(two(30));
+  await answered.next();
+  assert.deepStrictEqual([(await answered.see(90)).state, answered.wakes().length], ["waiting", 2]);
 });
