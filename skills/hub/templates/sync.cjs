@@ -52,6 +52,7 @@
    others are, so a session that answered once is not asked again. The wake says which session it takes its reader for: the mark of the
    install holds the terminal that recorded it, and the Run's coordinator is that one or another. No wake names a move whose
    launch is recorded as failed, until another session holds the Run.
+   A stage review that is owed (owedReview) is one of the things left undone too, with the times of a free place.
    wakes.json holds the end of the hub's last turn that ended
    well, the usage limit that ended one, since when it does not answer, when the developer was last told so, the items a free place waits for, and the
    wakes sent, so a sync that starts again repeats none.
@@ -610,6 +611,17 @@ function capacity(S, found = {}) {
   for (const i of next) i.done = i.behind.filter(id => ["merged", "ready"].includes(status.get(id))).map(id => id + " " + status.get(id));
   return { free: S.closed ? 0 : Math.max((Number(S.workerCap) || 0) - taken.size, 0), next };
 }
+// Which stage review is owed (references/staging.md, "Stage review"), or "": one that STAGE-REVIEW marks, or a plan over planLimit with an item left to
+// start. Not while the plan or a CUT-<k> waits for the developer; another to-do of theirs does not hold it, since the review is the hub's own work.
+// The count is the `planned` of scripts/stageplan.cjs, by state.js alone, and what is to do scripts/startcheck.cjs says: a planLimit that no record
+// gives, statecheck.cjs refuses. None in state.js: a hub of an older version, which is never held. `review` in wakes.json: which one, and since when, { of, at }.
+const REVIEW = "review ", OWED = { ko: "스테이지 검토가 남아 있습니다", en: "A stage review is owed" };
+function owedReview(S) {
+  const own = ownLanes(S).flat(), ids = new Set(own.map(i => String(i.id))), all = rows(S.decisions), mark = all.find(d => d.id === "STAGE-REVIEW");
+  if (all.some(d => d.status === "open" && /^(PLAN|CUT-\d+)$/.test(d.id))) return "";
+  for (const w of rows(S.workers)) if (itemsOf(S).some(i => String(i.id) === String(w.item))) ids.add(String(w.item)); // a parked item that had a worker passed through too
+  return mark || Number.isInteger(S.planLimit) && ids.size > S.planLimit && own.some(i => i.status === "todo") ? ids.size + (mark ? " marked " + (mark.cut || "") : "") : "";
+}
 const ROOM = { // 이 after a digit or letter that is read with a final consonant, else 가
   ko: (n, ids) => `동시 작업에 여유가 ${n}자리 있고 ${ids}${/[013678lmnr]$/i.test(ids) ? "이" : "가"} 기다립니다`,
   en: (n, ids) => `There is room for ${n} more worker${n > 1 ? "s" : ""}, and ${ids} wait${ids.includes(",") ? "" : "s"}`
@@ -634,6 +646,9 @@ function undone(S, hub, found) {
   } catch {} // one that cannot be read, now or ever, must not hide what is listed already
   const look = S.lookAgain || {}; // at: a local time, as updatedAt is written
   if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(look.at)) add(LOOK + look.at, Date.parse(look.at.replace(" ", "T")), "lookAgain in state.js", oneLine(look.why, 200) || "lookAgain", 0);
+  const owed = owedReview(S);
+  if (owed !== (wakes.review ? wakes.review.of : "")) keep("review", owed ? { of: owed, at: Date.now() } : undefined);
+  if (owed) add(REVIEW + wakes.review.at, wakes.review.at, 'a stage review that is owed (do it as references/staging.md, "Stage review", says, from what the plan: part of scripts/startcheck.cjs names)', OWED[S.lang] || OWED.ko, FREE_MS);
   // A free place that an item could take: not while the plan is open, an open decision names the item, or as many items as places wait for the developer
   // (references/splitting.md, "Backpressure"). It lasts for as long as the same items are next behind the same merged and ready ones, whatever a decision
   // names. The time is forgotten once there is none, but not after a wake for these items: the hub answered that one (hubState).

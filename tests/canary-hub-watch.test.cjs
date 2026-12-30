@@ -1204,6 +1204,7 @@ test("the instructions tell the hub what to do with the wake, when to write look
   assert.match(sync, /cause: "gone" \| "silent" \| "limit" \(optional\),\n\s+until: /, "the shape of hubSession");
   assert.doesNotMatch(page + sync, /nothing writes it yet/);
   assert.match(page, /`late`: something of yours is overdue \([^)]*a place under `workerCap` that stayed free for 10 minutes while an item waits, or, for as long, a close not finished after the last merge/);
+  assert.match(page, /^An owed stage review makes you `late` after 10 minutes too\.$/m);
   for (const [text, when] of [[page, /13 minutes after the thing became yours \(20 for what has 10 minutes\) and your session closed or fell silent/], [sync, /13 since the\n\s+thing became its own \(10 since a thing that has 10 minutes was due\) and the silence began/]]) assert.match(text, when);
   assert.match(read("scripts/statecheck.cjs"), /It warns about:\n(?:\/\/ [^\n]*\n)*?\/\/   - an item in todo with an empty ext that a free place could take/);
   assert.match(skill.join("\n"), /`sync\.cjs` shows no notification of its own, except when you do not answer: /);
@@ -1294,4 +1295,58 @@ test("a hub whose session is closed before its close finished is named as gone a
   answered.is(two(30));
   await answered.next();
   assert.deepStrictEqual([(await answered.see(90)).state, answered.wakes().length], ["waiting", 2]);
+});
+
+// ---- A stage review that is owed ----
+// More PR items are planned through the hub than its planLimit, or a STAGE-REVIEW marks a review that was cut off (references/staging.md, "Stage review"). Every place is
+// taken, so that no free one wakes the hub first: N1 is at work, and the others wait.
+const MARK = { id: "STAGE-REVIEW", status: "watching", cut: "CUT-1", text: "N3 splits in two" };
+const staged = (n, o) => ({ ...HANDLED, lang: "en", workerCap: 1, planLimit: 3, workers: [{ item: "N1", tone: "active" }], lanes: [lane(job("N1", "active"), ...Array.from({ length: n - 1 }, (_, k) => job("N" + (k + 2), "todo", { ext: "after N1" })))], ...o });
+const OVER = { say: "A stage review is owed" };
+
+test("a hub that sits idle on a plan over its limit, or on a review that was cut off, is woken after 10 minutes, and once a turn that ended well followed, only for another count or mark", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, staged(4));
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(9, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(10), h.wakes().length], [late(1, 10, OVER), 1]);
+  assert.strictEqual(names(h), 'a stage review that is owed (do it as references/staging.md, "Stage review", says, from what the plan: part of scripts/startcheck.cjs names) since 2026-12-24T08:00:00.000Z');
+  h.is(done(11));
+  await h.next();
+  assert.deepStrictEqual([(await h.see(60)).state, h.wakes().length], ["waiting", 1], "it took a turn after the wake");
+  // The review began and was cut off: the mark is what it left.
+  h.write(staged(4, { decisions: [MARK] }));
+  await h.see(60);
+  assert.deepStrictEqual([(await h.see(69, 59)).state, h.wakes().length], ["waiting", 1]);
+  assert.deepStrictEqual([await h.see(70), h.wakes().length], [late(1, 70, { ...OVER, since: isoAt(60) }), 2]);
+  h.is(done(71));
+  // One item more is another plan. A mark alone counts too, whatever the count. The review is the hub's own work, so another to-do of the developer, such as a merge, does not hold it.
+  let count = 2;
+  for (const [m, state] of [[80, staged(5)], [100, staged(2, { decisions: [{ ...MARK, cut: undefined }] })], [120, staged(4, { ask: "Approve the merge of N1", ...decision("Q1") })]]) {
+    h.write(state);
+    await h.see(m);
+    assert.deepStrictEqual([await h.see(m + 10), h.wakes().length], [late(1, m + 10, { ...OVER, since: isoAt(m) }), ++count], m + " minutes");
+    h.is(done(m + 11));
+  }
+  const ko = await undone(t, IDLE, staged(4, { lang: "ko" }));
+  await ko.see(0);
+  assert.strictEqual((await ko.see(10)).say, "스테이지 검토가 남아 있습니다");
+});
+
+test("no review is owed inside the limit, with no planLimit, while its record or the plan waits for the developer, or with no item left to start; a parked item that had a worker counts", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, staged(3)), parked = (...workers) => ({ lanes: [...staged(3).lanes, { countsAsPr: false, items: [job("P1", "todo")] }], workers: [{ item: "N1", tone: "active" }, ...workers] });
+  const cut = status => ({ id: "CUT-1", status, text: "Go on up to 20?", options: ["Yes", "No"], items: [] });
+  let m = 0;
+  for (const [why, state] of [["inside the limit", staged(3)], ["a hub of an older version", staged(9, { planLimit: undefined })], ["its record is open", staged(4, { decisions: [MARK, cut("open")] })],
+    ["the plan is open", staged(4, { decisions: [{ id: "PLAN", status: "open", text: "Start?", options: ["Approve"], items: [] }] })],
+    ["no item is left to start", staged(4, { lanes: [lane(job("N1", "active"), ...["N2", "N3", "N4"].map(id => job(id, "review")))] })], ["another owner's item", staged(3, parked())]]) {
+    h.write(state);
+    await h.see(m);
+    assert.deepStrictEqual([(await h.see(m += 30)).state, h.wakes().length], ["waiting", 0], why);
+  }
+  h.write(staged(3, parked({ item: "P1", tone: "done" })));
+  await h.see(m);
+  assert.deepStrictEqual([await h.see(m + 10), h.wakes().length], [late(1, m + 10, { ...OVER, since: isoAt(m) }), 1], "a parked item that had a worker passed through");
+  // The count is the one of the scripts, which decide what is owed.
+  const { counts } = require(path.join(HUB, "scripts", "stageplan.cjs"));
+  for (const [state, n] of [[staged(4), 4], [staged(3, parked()), 3], [staged(3, parked({ item: "P1", tone: "done" })), 4]]) assert.strictEqual(counts(state).planned.size, n);
 });
