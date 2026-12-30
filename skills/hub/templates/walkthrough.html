@@ -14,13 +14,13 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --display: "DIN Condensed", "Arial Narrow", var(--sans);
-  --r-full: 999rem; --perf: #64665d; --pad: 18px; --gap: 3px;
+  --r-full: 999rem; --perf: #64665d; --pad: 18px; --gap: 2px;
 }
 * { box-sizing: border-box; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 html { scroll-padding: 74px 0 var(--dock, 0px); } /* what the browser scrolls into view stops under the bar at the top, and above the one at the foot */
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-main { max-width: 1200px; margin: 0 auto var(--dock, 0px); padding: 0 23px 40px; } /* --dock: the page ends above the bar at the foot of the window, or above the sheet while it is open */
+main { max-width: 1200px; margin: 0 auto var(--dock, 0px); padding: 0 20px 40px; } /* --dock: the page ends above the bar at the foot of the window, or above the sheet while it is open */
 h1, h2, h3, p, ul, ol, dl { margin: 0; padding: 0; } ul, ol { list-style: none; }
 a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 button { font: 600 14px/1.3 var(--sans); border: 1px solid var(--line); border-radius: 2px; background: var(--card); color: var(--text); padding: 7px 12px; cursor: pointer; }
@@ -31,7 +31,7 @@ button.main { background: var(--clay); border-color: var(--clay); color: var(--o
 .pill.good { background: var(--good); color: var(--on-solid); } .pill.bad { background: var(--bad); color: var(--on-solid); } .pill.watch { background: var(--amber); color: var(--on-solid); }
 .warn { background: var(--bad); color: var(--on-solid); padding: 10px var(--pad); margin-bottom: var(--gap); font-weight: 600; } .warn a { color: inherit; }
 /* header ticket */
-body { padding-top: 23px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
+body { padding-top: 20px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
 .ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); margin-bottom: 7px; }
 .ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); } .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
 .figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; padding: 14px 16px 9px; border-right: 1px dashed var(--perf); }
@@ -184,7 +184,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .fi .stub { font-size: 19px; padding-top: 15px; } .fi .stub b { display: block; font: inherit; } .fi .stub .a { color: var(--good); } .fi .stub .d { color: var(--bad); margin-top: 3px; }
 .ans { white-space: pre-wrap; } .refs { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 9px; } .log { margin: 9px 0; font-size: 14px; color: var(--good); }
 @media (max-width: 640px) { .rows > li:not(.ch, .fi), .chh { grid-template-columns: 56px minmax(0, 1fr); } .stub { grid-row: 1 / 3; } .end { grid-column: 2; padding: 0 var(--pad) 10px 14px; text-align: left; } .end:empty, .rows > li > span:empty { display: none; } .stats > div { padding: 10px 12px 9px; display: block; } .stats span { display: block; } .pf > summary { grid-template-columns: minmax(0, 1fr); gap: 0; } .st { justify-self: start; } }
-@media (max-width: 600px) { main { padding: 0 14px 28px; } h1 { font-size: 22px; } .whys { grid-template-columns: minmax(0, 1fr); gap: 0; } .nb { margin-left: 12px; } .nb.bare { min-width: 0; } .rel li { grid-template-columns: minmax(0, 1fr); gap: 5px; } .rel i { transform: none; border: 0; padding: 0; } .rel i::before { content: '↓ '; } .rel i::after { display: none; } .mini > div { padding-right: 14px; }
+@media (max-width: 600px) { main { padding: 0 12px 24px; } h1 { font-size: 22px; } .whys { grid-template-columns: minmax(0, 1fr); gap: 0; } .nb { margin-left: 12px; } .nb.bare { min-width: 0; } .rel li { grid-template-columns: minmax(0, 1fr); gap: 5px; } .rel i { transform: none; border: 0; padding: 0; } .rel i::before { content: '↓ '; } .rel i::after { display: none; } .mini > div { padding-right: 14px; }
   .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 21px; padding: 0 14px 9px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 7px; padding: 14px; font-size: 15px; } .figs > b { grid-row: 2 / span 4; align-self: center; margin: 0; padding: 7px 0 0; font-size: 44px; text-align: left; } .figs.kinded > b { grid-row: 2 / span 5; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; } /* the first figure stands under the dashed line of the link home: no second line over it */
   .sec { grid-template-columns: minmax(0, 1fr); } .rail-h { padding: 0; border-right: 0; } .rail-h::before, .rail-h::after, .rail-h h2::after, .sec + .sec > .rail-h > i { display: none; } .rail-h h2 { position: static; display: flex; align-items: center; gap: 9px; padding: 6px 14px 5px; font-size: 14px; text-align: left; } .rail-h h2 svg { width: 18px; height: 18px; margin: 0; } .rail-h h2 .w { display: none; } .rail-h h2 .n { display: inline; } .rail-h h2 b { order: -1; font-size: 24px; padding: 3px 0 0; } .sec + .sec > .sec-b { border-top: 0; } .sec-b, .sec:first-of-type > .sec-b { padding: 12px 0 16px; } .lead b { font-size: 0; } .lead small { margin: 0; font-size: 14px; }
   .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 46px minmax(0, 1fr); } .stub { font-size: 20px; } .stub small { font-size: 13px; } .stub.word, .fi.eg .stub { font-size: 13px; padding-inline: 2px; } .in { padding: 12px 14px 12px 25px; } /* 22px: the mark of a test stands 14px left of its line, clear of the stub's dashed edge */ .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 5px; } .gt { padding-left: 16px; } }

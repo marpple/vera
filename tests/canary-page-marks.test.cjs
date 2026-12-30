@@ -61,7 +61,7 @@ test("Stable's two pages have the same signs", () => {
 
 test("the walkthrough and the preview's page of a Markdown file keep the dashboard's seam between two pieces", () => {
   const DOC = page("canary/skills/hub", "doc.html"), gap = css => css.match(/--gap: ([^;]+);/)[1];
-  assert.deepEqual([DASH, WALK, DOC].map(gap), ["3px", "3px", "3px"]);
+  assert.deepEqual([DASH, WALK, DOC].map(gap), ["2px", "2px", "2px"]);
   for (const rule of [".rows { display: grid; gap: var(--gap); }", ".fold { margin-top: var(--gap); }", ".fold[open] > summary { margin-bottom: var(--gap) !important; }"]) assert.ok(WALK.includes(rule), rule);
   assert.match(WALK, /\n\.stats \{[^}]* gap: var\(--gap\); margin-bottom: var\(--gap\); \}/);
   for (const [css, name] of [[WALK, "walkthrough"], [DOC, "doc"]]) assert.match(css, /\n\.ticket \{[^}]* margin-bottom: 7px; \}/, `${name}: the first section hangs on the header as on the dashboard`);

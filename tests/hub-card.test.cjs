@@ -615,11 +615,13 @@ test("a lane is one band with its name and how many of its PRs are merged, over 
 });
 
 test("the page is one long ticket: one seam between any two pieces, and the same room on each side of the line where a section tears off", () => {
-  assert.deepEqual(["--gap", "--cut", "--pad"].map(p => the(":root", p)), [[["", "2px"]], [["", "6px"]], [["", "16px"]]]);
+  assert.deepEqual(["--gap", "--cut", "--pad"].map(p => the(":root", p)), [[["", "2px"]], [["", "6px"]], [["", "18px"]]]);
   const seam = [["", "var(--gap)"]];
   for (const [name, prop] of [[".flow", "gap"], ["ul.decs", "gap"], [".lane", "margin-bottom"], [".tk", "margin-bottom"], [".wn-row + .wn-row", "margin-top"], ["ul.items li.logrow + li", "margin-top"],
     ["ul.decs + ul.decs", "margin-top"], [".grp + .grp", "margin-top"], [".nw", "margin-top"]]) assert.deepEqual(the(name, prop), seam, `${name} ${prop}`);
-  for (const [name, prop] of [["ol.todo", "gap"], [".fold", "margin-top"]]) assert.deepEqual(the(name, prop).at(-1), seam[0], `${name} ${prop}`);
+  assert.deepEqual(the(".fold", "margin-top").at(-1), seam[0], ".fold margin-top");
+  // The to-dos alone stand further apart, 6px: each is a ticket of its own to answer, and a reader told two apart too slowly at a seam.
+  assert.deepEqual(the("ol.todo", "gap").at(-1), ["", "6px"], "ol.todo gap");
   assert.deepEqual(the(".sec-b", "padding"), [["", "var(--cut) 0 var(--cut) var(--gap)"]], "the strip at the left is a piece too, on a narrow page as on a wide one");
   assert.deepEqual(RULES.filter(r => /\.sec-b$/.test(r.name) && r.prop === "padding-left"), []);
   // A band stays a seam below the bar at the top of the window: 58px, and 6px more where the page has the code strip.
@@ -659,7 +661,7 @@ test("the badge hangs from the card's line in the status colour, takes no height
   assert.ok(lum(tones.at(-1)) < lum("var(--text-3)"), "waiting is a darker grey than the page's quiet words");
   assert.deepEqual([the(".node.chg", "animation"), the(".node.chg > .st", "animation")].flat(), ["m-line", "m-fill"].map(name => [MOTION, name + " var(--t4) var(--ease)"]), "a changed state");
   assert.deepEqual(RULES.filter(r => /@keyframes m-(line|fill)$/.test(r.at) && r.prop).map(r => [r.name, r.value]), [["from", "var(--from)"], ["from", "var(--from)"]], "comes from the colour it had");
-  assert.deepEqual([the(".node .t", "padding-right"), the(".node .t", "padding-top")], [[["", "6.4em"], ["@media (max-width: 600px)", "0"]], [["@media (max-width: 600px)", "14px"]]], "a narrow title starts under the badge");
+  assert.deepEqual([the(".node .t", "padding-right"), the(".node .t", "padding-top")], [[["", "6.4em"], ["@media (max-width: 600px)", "0"]], [["@media (max-width: 600px)", "16px"]]], "a narrow title starts under the badge");
 });
 
 test("the PR number, the walkthrough and the task spec are three buttons in that order, each only where there is one", async () => {

@@ -54,7 +54,7 @@ test("a to-do's pull request and walkthrough stand in its stub, and its title ho
 test("the boxes are the work flow's, in the colour of the stub they stand in", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.ok(css.includes("ol.todo .stub .links { display: grid; gap: 7px; margin: 12px 6px 0; padding-top: 12px; border-top: 1px dashed var(--edge, var(--perf)); }"));
-  const box = /\{ padding: \.125rem 0; border: 1px solid ([^;]+); border-radius: var\(--r-ctl\); color: ([^;]+); font: 600 13px\/1\.4 var\(--sans\); letter-spacing: -\.03em; text-decoration: none; \}/;
+  const box = /\{ padding: \.125rem 0; border: 1px solid ([^;]+); border-radius: var\(--r-ctl\); color: ([^;]+); font: 600 max\(13px, calc\(var\(--col\) \* \.19\)\)\/1\.4 var\(--sans\); letter-spacing: -\.03em; text-decoration: none; \}/;
   const flow = css.match(new RegExp("\\.node \\.links > \\* " + box.source)), todo = css.match(new RegExp("ol\\.todo \\.stub \\.links > \\* " + box.source));
   assert.ok(flow && todo, "one box, but for its two colours");
   assert.deepStrictEqual(todo.slice(1), ["color-mix(in srgb, currentColor 40%, transparent)", "inherit"], "the first to-do's stub has another colour than the others: the box takes the one it stands in");

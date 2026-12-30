@@ -37,7 +37,7 @@
 main .pill { border-radius: var(--r-ctl); padding: 2px 7px; font-size: 13px; white-space: normal; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-main { max-width: 1200px; margin: 0 auto; padding: 0 23px 23px; }
+main { max-width: 1200px; margin: 0 auto; padding: 0 20px 20px; }
 h1, h2 { margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(30px, 2.4vw + 18px, 50px); font-weight: 800; letter-spacing: -.035em; line-height: 1.1; margin-top: 28px; }
 h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; margin-bottom: 16px; }
@@ -157,9 +157,9 @@ ul.items li { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 
 ul.items li:last-child { border-bottom: 0; }
 .mono { font-family: var(--mono); font-size: 14px; }
 a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-@media (max-width: 600px) { main { padding: 0 14px 14px; } }
+@media (max-width: 600px) { main { padding: 0 12px 12px; } }
 /* the header is one ticket: the run's figures on the stub, what this is and what to do beside them. Once it scrolled away, a bar of one line keeps the figures that matter in view */
-body { padding-top: 23px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
+body { padding-top: 20px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
 .ticket { --stub: 150px; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); }
 .ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
 .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
@@ -464,10 +464,10 @@ li.logrow time { display: grid; place-items: center; padding: 14px 5px; border-r
 .node .id .sess:disabled::after { content: attr(data-tip); inset: -11px auto auto 50%; transform: translateX(-50%); background: none; font: 700 13px/1 var(--sans); letter-spacing: 0; white-space: nowrap; opacity: 1; }
 .node .t .sess[data-fail]::after { content: attr(data-fail); margin-left: 8px; font: 700 13px/1 var(--sans); color: var(--clay); }
 .node .links { display: grid; gap: 7px; border-top: 1px dashed var(--perf); margin-top: 9px; padding: 12px 1px 0; }
-.node .links > * { padding: .125rem 0; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--text-2); font: 600 13px/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; } .node .links a:is(:hover, :focus-visible) { color: var(--clay); border-color: currentColor; }
+.node .links > * { padding: .125rem 0; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--text-2); font: 600 max(13px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; } .node .links a:is(:hover, :focus-visible) { color: var(--clay); border-color: currentColor; }
 /* a to-do's pull request and walkthrough stand in its stub, in the boxes the work flow's items have, and not in its title */
 ol.todo .stub .links { display: grid; gap: 7px; margin: 12px 6px 0; padding-top: 12px; border-top: 1px dashed var(--edge, var(--perf)); } @media (max-width: 600px) { ol.todo .stub .links { margin-inline: 2px; } }
-ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 13px/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
+ol.todo .stub .links > * { padding: .125rem 0; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-ctl); color: inherit; font: 600 max(13px, calc(var(--col) * .19))/1.4 var(--sans); letter-spacing: -.03em; text-decoration: none; }
 ol.todo .stub .links a { transition: background-color 120ms, color 120ms; } ol.todo .stub .links a:is(:hover, :focus-visible) { background: var(--on-solid); border-color: var(--on-solid); color: var(--text); }
 /* Every to-do is the developer's turn alike, so each has the stub in the colour the status list gives that turn, and none is
    lit for standing first: the order says which comes first. The class twice and :nth-child(n) hold these against the rules of the first ticket, wherever they stand. */
@@ -519,7 +519,7 @@ ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(
 .box.now { border: 4px solid var(--bg); outline: 1px solid; }
 /* The page is one long ticket. --gap is the seam between two of its pieces, whatever they are: cards, rows, lanes, the strip at the left and what stands beside it.
    --cut is the room on each side of the dashed line where a section tears off, and --pad the inset of the words in a card. Words that stand on no card are inset too. */
-:root { --pad: 18px; --gap: 3px; --cut: 6px; }
+:root { --pad: 18px; --gap: 2px; --cut: 6px; }
 /* One first column for the whole page, so that every edge stands on one line: the to-dos, the empty ticket, the summary, the HUB card, the item cards, the
    checkpoint table, the decisions and the log. It grows with the page in steps, and what stands in it is a share of it. */
 :root { --col: 56px; --id: calc(var(--col) * .46); } @media (min-width: 601px) { :root { --col: 64px; } } @media (min-width: 901px) { :root { --col: 72px; } }

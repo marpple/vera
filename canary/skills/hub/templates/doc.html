@@ -13,14 +13,14 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --display: "DIN Condensed", "Arial Narrow", var(--sans);
-  --r-full: 999rem; --perf: #64665d; --pad: 18px; --gap: 3px;
+  --r-full: 999rem; --perf: #64665d; --pad: 18px; --gap: 2px;
   --ease: cubic-bezier(.2, .7, .2, 1); --t1: 120ms; --t2: 220ms; --t3: 360ms;
 }
 * { box-sizing: border-box; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 html { scroll-padding-top: 74px; }
-body { margin: 0; padding-top: 23px; background: var(--bg); color: var(--text); font: 15px/1.6 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-main { max-width: 1200px; margin: 0 auto; padding: 0 23px 40px; }
+body { margin: 0; padding-top: 20px; background: var(--bg); color: var(--text); font: 15px/1.6 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+main { max-width: 1200px; margin: 0 auto; padding: 0 20px 40px; }
 h1, h2, h3, h4, h5, p, ul, ol, blockquote, pre, table { margin: 0; padding: 0; } ul, ol { list-style: none; }
 a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .mono { font: 13px/1.5 var(--mono); }
@@ -77,7 +77,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
 .k { color: #ff9ecb; } .s { color: #b6e88d; } .n { color: #ffb77a; } .c { color: #999c91; font-style: italic; } .f { color: #8cc4ff; } .t { color: #7fdcd0; } .at { color: #ffdc7a; } .v { color: #d9c4ff; }
 .tw { overflow-x: auto; } .md table { border-collapse: collapse; font-size: 14px; } .md th, .md td { padding: 8px 14px; border: 1px solid var(--line); text-align: left; vertical-align: top; min-width: 7em; } .md th { background: var(--soft); color: var(--text); font-weight: 800; white-space: nowrap; }
 @media (max-width: 600px) {
-  main { padding: 0 14px 28px; } h1 { font-size: 22px; } .mini > div { padding-right: 14px; } .mini .home { display: none; }
+  main { padding: 0 12px 24px; } h1 { font-size: 22px; } .mini > div { padding-right: 12px; } .mini .home { display: none; }
   .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 21px; padding: 0 14px 9px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 7px; padding: 14px; font-size: 15px; } .figs > b { grid-row: 2 / span 3; align-self: center; margin: 0; padding: 7px 0 0; font-size: 44px; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; }
   .sec { --rail: 34px; } .rail-h > div b { font-size: 22px; }
 }
