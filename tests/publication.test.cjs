@@ -201,7 +201,8 @@ test("a merge of main is checked for the lines no parent holds", t => {
   git("merge", "-q", "-s", "ours", "--no-commit", binary);
   write("notes", "mine\nand more");
   const half = commit("Merge main");
-  assert.ok(check(0, push(half)).includes(`review binary content in ${half.slice(0, 12)} manually`));
+  const named = check(0, push(half));
+  assert.ok(named.includes(`review binary content in ${half.slice(0, 12)} manually`), named);
   // A binary file the merge itself changed is named too.
   git("reset", "-q", "--hard", pushed);
   write("shot", "\0one");
