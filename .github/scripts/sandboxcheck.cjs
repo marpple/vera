@@ -318,7 +318,9 @@ const inStableAlone = (commit, root) => {
 // lines is whose. Where git shows no lines of a change (a binary file, a mode), any later change in Stable alone counts.
 function stillHeld(commit, stable, release, head, root) {
   if (entry(stable, root) === entry(head, CANARY.root + root)) return true;
-  const undoes = new Set(hunks(`${commit}^`, commit, root).split("\n").filter((l) => /^[+-]/.test(l)).map((l) => (l[0] === "+" ? "-" : "+") + l.slice(1)));
+  const lines = (from, to) => hunks(from, to, root).split("\n").filter((l) => /^[+-]/.test(l));
+  // Both ways: of two lines that changed places git names one as moved, and on the way back it can name the other.
+  const undoes = new Set([...lines(commit, `${commit}^`), ...lines(`${commit}^`, commit).map((l) => (l[0] === "+" ? "-" : "+") + l.slice(1))]);
   return git(["log", "--format=%H", `${commit}..${release}`, "--", `:(literal)${root}`]).split("\n").filter(Boolean).every((later) => {
     const alone = inStableAlone(later, root);
     return alone && (!alone.length || (undoes.size > 0 && !alone.some((place) => place.split("\n").some((l) => undoes.has(l)))));
