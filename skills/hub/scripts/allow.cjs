@@ -404,26 +404,34 @@ const pattern = (body) => {
 const exact = (rule, text) => new RegExp(`^${pattern(rule.slice(5, -1))}$`).test(text);
 const loose = (body, text) => new RegExp(`(?<![\\w-])${pattern(body)}(?![\\w-])`).test(text);
 const plain = (text) => text.replace(/\\\n|['"\\]/g, "").replace(/[ \t]+/g, " "); // what quotes hide is found too
-// The forms explain reads, and no other: a gap, a cut between two commands, output that goes nowhere, a word that means itself, and, outside an
-// rm, a value (NAME=, $NAME, "text $NAME", $( and its end). Whatever else a line holds (a redirection to a file, a lone &, a backslash, a
-// comment, a glob, a here-document) could move the end of a command, so it is the last part, and one of it makes the whole line unreadable.
-const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^'\\]*'|"[^"$`\\]*")+)|(\$\(|\))|(=|\$[A-Za-z_]\w*|"(?:[^"$`\\]|\$[A-Za-z_]\w*)*")|([^])/gu;
+// The parts explain reads, and no other: a gap, a cut between two commands, output that goes nowhere, a word that means itself, a value ($NAME,
+// "text $NAME"), a = and a substitution. Whatever else a line holds (a redirection to a file, a lone &, a backslash, a comment, a glob, a
+// here-document) could move the end of a command, so it is the last part, and one of it makes the whole line unreadable.
+const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^'\\$`]*'|"[^"$`\\]*")+)|(\$\(|\))|(\$[A-Za-z_]\w*|"(?:[^"$`\\]|\$[A-Za-z_]\w*)*")|(=)|([^])/gu;
+// The commands that run nothing else, delete nothing and move nowhere. Any other could hide an rm, so a line that holds one is unreadable too.
+const KNOWN = ["rm", "echo", "printf", "ls", "cat", "head", "tail", "wc", "pwd", "true", "false", "basename", "dirname", "mkdir", "touch"];
+// A command is read when it is one assignment (not of PATH, which decides what a name runs) or starts with a known name that stands as such.
+// form holds one letter for each of its parts. printf -v assigns too, so the first argument of a printf is a word and no option.
+function readable({ words, raw, form }) {
+  if (/^ *$/.test(form)) return true;
+  if (/^ *we[wvs]? *$/.test(form)) return /^[A-Za-z_]\w*=/.test(raw) && !/^path=/i.test(raw);
+  return /^ *w(?![wvse])/.test(form) && KNOWN.includes(words[0]) && (words[0] !== "printf" || (/^ *w w/.test(form) && !words[1].startsWith("-")));
+}
 function commands(line) {
-  const open = [], start = () => { all.push({ words: [], raw: "", odd: false }); return all.at(-1); }, all = [];
+  const open = [], all = [], start = () => { all.push({ words: [], raw: "", form: "" }); return all.at(-1); };
   let now = start(), unread = null;
-  for (const [part, gap, cut, nowhere, word, sub, value, other] of line.matchAll(PART)) {
+  for (const [part, gap, cut, nowhere, word, sub, value, equals, other] of line.matchAll(PART)) {
     if (cut) { now = start(); continue; }
     if (other || (sub === ")" && !open.length)) unread ??= part;
     if (sub === ")" && open.length) now = open.pop(); // the command that holds the substitution goes on
     now.raw += part;
     if (word) now.words.push(word.replace(/'([^']*)'|"([^"]*)"/g, "$1$2"));
-    if (sub || value || other) now.odd = true;
+    if (sub !== ")") now.form += gap ? " " : nowhere ? "n" : word ? "w" : sub ? "s" : value ? "v" : equals ? "e" : "o";
     if (sub === "$(") { open.push(now); now = start(); }
   }
   if (open.length) unread ??= "$(";
-  // A command whose name is a value could be any command, an rm too.
-  if (all.some((c) => /^\s*(?:[A-Za-z_]\w*=\S*\s+)*[^\s=]*\$/.test(c.raw))) unread ??= "$";
-  return { all: all.map((c) => ({ ...c, raw: c.raw.trim() })), unread };
+  for (const c of all) c.raw = c.raw.trim();
+  return { all, unread: unread ?? all.find((c) => !readable(c))?.raw };
 }
 // The deny and ask rules that write did not add, with the file of each. Claude Code reads a worktree's local file from the main checkout.
 function developersRules(here, added) {
@@ -457,35 +465,29 @@ function explain() {
   if (!added) unsure("there is no record of Claude Code rules that allow.cjs wrote for this worktree");
   const here = fs.realpathSync(wt), theirs = developersRules(here, added);
   const now = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")).permissions?.deny || [] : [];
-  const ours = added.deny.filter((r) => r.startsWith("Bash(") && now.includes(r)), text = plain(line);
+  const ours = added.deny.filter((r) => r.startsWith("Bash(") && now.includes(r));
   const { all, unread } = commands(line), rms = all.filter((c) => c.words[0] === "rm");
-  const seen = text.match(/(?<![\p{L}\p{N}_.-])rm(?![\p{L}\p{N}_./-])/giu) || []; // each rm the text names, also one that no command here starts with; macOS finds RM too
-  if (!seen.length) unsure("there is no rm in the line");
   for (const c of rms) {
-    const hit = ours.filter((r) => exact(r, c.raw) || (!c.odd && exact(r, c.words.join(" "))));
+    const hit = ours.filter((r) => exact(r, c.raw) || (!/[vseo]/.test(c.form) && exact(r, c.words.join(" "))));
     if (hit.length) answer(1, `${JSON.stringify(c.raw)} alone matches ${hit.join(", ")}`);
   }
-  if (unread) unsure(`the line cannot be read for sure: it holds ${JSON.stringify(unread)} in a form this script does not read`);
+  if (unread) unsure(`the line cannot be read for sure: it holds ${JSON.stringify(unread)}, which this script does not read`);
+  if (!rms.length) unsure("there is no rm in the line");
   const paths = [];
   for (const c of rms) {
     const end = c.words.indexOf("--"), names = c.words.slice(1).filter((w, i) => (end > 0 && i + 1 > end) || !w.startsWith("-"));
-    if (c.odd || !names.length) unsure(`${JSON.stringify(c.raw)} cannot be read for sure: a variable, a substitution, a =, or no path`);
+    if (/[vseo]/.test(c.form) || !names.length) unsure(`${JSON.stringify(c.raw)} cannot be read for sure: a variable, a substitution, a =, or no path`);
     paths.push(...names);
   }
-  if (rms.length !== seen.length) unsure("an rm in the line cannot be read for sure: no command that this script can read starts with it");
-  const moves = /(?<![\w./-])(cd|pushd|popd|chdir|alias)(?![\w./-])/.test(text);
   for (const p of paths) {
     const full = path.resolve(here, p), root = [here, wt].find((r) => full.startsWith(r + path.sep));
     const names = root ? path.relative(root, full).split(path.sep) : [];
-    if (!root || (moves && !path.isAbsolute(p)) || p.split("/").includes("..")
+    if (!root || p.split("/").includes("..")
       || names.some((n, i) => /^\.(git|claude|codex)$/i.test(n) || isLink(path.join(root, ...names.slice(0, i + 1)))))
       unsure(`${JSON.stringify(p)} is not plainly a file or folder of the worktree's own`);
   }
   const own = theirs.find((t) => mayMatch(t.rule, line, paths));
   if (own) unsure(`a rule of the developer's own may match: ${own.rule} in ${own.f}`);
-  // Run apart, such a command would go through: the refusal of the whole line stopped it too.
-  if (/\bgit\b[^]*\b(push|clean|reset|checkout|restore|switch|stash|branch|worktree)\b|\bgh\b[^]*\bmerge\b|-delete\b|\b(rmdir|unlink|shred|trash|truncate)\b/.test(text))
-    unsure("the line also pushes, merges, or deletes in another way");
   const whole = ours.filter((r) => exact(r, line));
   if (!whole.length) unsure("no rule that allow.cjs wrote matches the whole line");
   answer(0, `${whole.join(", ")}. Alone, ${rms.map((c) => JSON.stringify(c.raw)).join(" and ")} matches none`);

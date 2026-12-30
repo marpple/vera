@@ -1111,7 +1111,9 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
 for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain never gives the first answer for an rm it cannot read, or one whose target may be protected in another form`, async () => {
   const l = explainLab({ script }), cases = [];
   fs.symlinkSync(".git", path.join(l.wt, "link"));
-  await l.is(WHOLE, `rm -rf -- 'a b' "c" ./d ${l.wt}/e 2>/dev/null${TAIL}`); // what it does read: quotes with plain text, options, a path in the worktree
+  // What it does read: quotes with plain text, options, a path in the worktree, and beside the rm the few commands that run nothing else.
+  await l.is(WHOLE, `rm -rf -- 'a b' "c" ./d ${l.wt}/e 2>/dev/null${TAIL}`);
+  for (const rest of ['x="a b"; echo "$x" $x c=$x . y', "ls a 2>&1 | head -n 3 | tail -1 | wc -l; cat . y", "printf '%s' $x . y", "x=$(basename $(dirname $y)); mkdir b; touch b/c && pwd || true; false . y"]) await l.is(WHOLE, `rm -r a; ${rest}`);
   for (const [says, ...rms] of [
     ["cannot be read", 'rm -r "$DIR"', "rm -r $DIR/x", "rm -r ${DIR}", "rm -r a/*", "rm -r a?", "rm -r [ab]", "rm -r {a,.}", "rm -r a(.)", "rm -r ~/x", "rm -r ~me", "rm -r $(cat list)", "rm -r `cat list`",
       "rm -r a\\ b", "rm -r a \\\n .x", 'rm -r "a\\"b"', "rm -r 'a", "rm -r a > b", "rm -r a #x", "rm -r =ls", "rm -rf"],
@@ -1120,9 +1122,13 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
     ["cannot be read", ...["$DIR", "b/*", "/etc"].flatMap((t) => [`rm -r a &>/dev/null ${t}`, `rm -r a &> log ${t}`, `rm -r a &>>log ${t}`]), "echo hi # foo\\\nrm -rf $HOME y",
       "echo b\\\\\nrm -r c; sudo rm -rf .", "bash -c '# foo\\\nrm -rf .'", "RM -rf .", "x=r; y=m; $x$y -rf .", "x=1 $y -rf .", "rm -r a$(echo b) c", "echo b)", "echo $(rm -r c", ...["&", "<", ">", "(", "`", "#", "\\", "'", '"', "\r", "\u00a0", "$'x'", "$(("].flatMap((c) => [`rm -r a ${c} b`, `echo a${c}b`])],
     ["not plainly", "rm -r a/..", "rm -r a/../..", "rm -rf //", `rm -r ${l.wt}`, `rm -r ${l.root}`, "rm -r /tmp/x", `rm -r ${l.wt}/.git`, "rm -r .GIT", "rm -r sub/.git", "rm -r .claude", "rm -r link/", "rm -r link/hooks", 'rm -r ""'],
-    ["not plainly", "cd .git && rm -r hooks", "pushd ..; rm -r x"],
-    ["pushes", "git push origin main", "gh pr merge 3", "git -C x push"],
-    ["deletes in another way", "find . -delete", "git clean -fdx .", "git checkout .", "git -C x reset --hard", "rmdir x", "unlink x", "git worktree remove x"],
+    // Any command but the few that run nothing else: it could move, push or delete, or run another rm.
+    ["cannot be read", "cd .git && rm -r hooks", "pushd ..; rm -r x", "git push origin main", "gh pr merge 3", "git -C x push", "find . -delete", "git clean -fdx .", "git checkout .", "rmdir x", "unlink x", "node x.cjs", "sh x.sh"],
+    // A name that a value makes, wherever it stands: after an assignment, a redirection, or a word that runs the next one.
+    ["cannot be read", ...['Z="a b" ', "2>&1 ", "time ", "command ", "if true; then ", "eval ", "exec ", "! ", "builtin ", "nohup ", "env ", "X=1 time ", ">/dev/null time ", "echo x | xargs ", "echo $(", "Z=$("].map((p) => `x=r; y=m; ${p}$x$y -rf .git${p.endsWith("$(") ? ")" : ""}`),
+      'x=r; y=m; bash -c "$x$y -rf .git"', "time $CLEAN .git", '"$CLEAN" .git', "$(echo r)m -rf .git", "$(echo $CLEAN) .git", "ec$x hi", "echo$x hi", "ls$(echo b) c", "ECHO hi", "/bin/echo hi"],
+    // What a listed command could be made to run, and a value that is not the whole of an assignment.
+    ["cannot be read", "PATH=.; ls", "path=.; ls", "printf -v PATH .; ls", "printf $x .; ls", "printf -v 'x[$(echo b)]' c", "x=a$y", "x=1 y=2", "x=1 echo hi", "2>&1"],
   ]) for (const rm of rms) for (const line of [`rm -r a; ${rm}${TAIL}`, `${rm}${TAIL}`]) cases.push([line, says]);
   await each(cases, async ([line, says]) => {
     if (line.startsWith("rm -r a; ")) return l.is(UNKNOWN, line, says);
