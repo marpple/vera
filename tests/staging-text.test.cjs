@@ -124,6 +124,14 @@ test("with the choice for Plannotator the stages open as a page, before there is
   assert.match(next, /Write `STAGES\.md` new, .*and run `start` again/);
   assert.match(compacted, /^- \*\*After a compaction\*\*, while the page is the last form you showed, take what they saw from `approvals\/STAGES\.md` and what they decided from `read`/);
 });
+// #749: a project cut into stages, and each later stage, ask by the subjects of start.md, step 3.
+test("the stages and a later stage's start ask by the subjects of start.md", () => {
+  const show = section("Showing the stages").split("\n### ")[0];
+  assert.match(show, /\nThe stages belong to the subject "What is built" of that step\. The question about where approvals are shown names that subject and its place, and so does the message that shows the stages or sends the developer to their page, right after its waiting line\. The open questions of stage 1 and the other subjects follow in their order once the stages are confirmed\.\n/);
+  const start = section("Starting a stage");
+  assert.match(start, /\n2\. Ask the developer, at every autonomy level, [^\n]* This question belongs to the subject "What is built" \(\[start\.md\]\(start\.md\), step 3\) and comes before its other questions, in a call of its own, since the answer decides what this stage can take\.\n/);
+  assert.match(start, /in step 3 ask by the same subjects in the same order: the spec-summary question for this stage's lines and its open questions/);
+});
 test("stage 1 asks nothing that the developer answered with the stages, where approvals are shown included", () => {
   const start = section("Starting a stage");
   assert.match(start, /standing choices S are copied for stage 1 only/);

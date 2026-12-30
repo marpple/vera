@@ -1028,9 +1028,62 @@ test("a new hub asks the autonomy level as its own question, after the spec and 
   const at = (s) => { const i = step3.indexOf(s); assert.ok(i >= 0, `step 3 lacks: ${s}`); return i; };
   assert.ok(at("Is the spec summary right") < at("The autonomy level"), "the spec summary is not first");
   assert.ok(at("The autonomy level") < at("The other defaults"), "the level comes after the defaults");
-  assert.match(step3, /Ask at most 4 questions per AskUserQuestion call/);
   assert.match(step3, /"The settings questions" below/);
   assert.doesNotMatch(step3, /autonomy level `low`/, "the level is still an entry of the defaults");
+});
+
+// One call could hold a question about the product, one about deploys and one about the level (#749). Step 3 now asks by
+// subject: each of its questions stands under one of the four, and a subject starts only after the answer to the one before.
+const SUBJECTS = [
+  ["What is built", ["- Where approvals are shown", "- Is the spec summary right?", "- The open questions that the first items depend on"]],
+  ["What a merge does", ["- What a merge sets off and what comes before one"]],
+  ["How much you check", ["- The autonomy level, as", '"When it is not installed", right after it']],
+  ["How the work runs", ["- The other defaults in one question"]],
+];
+const step3Text = () => { const s = startText(); return s.slice(s.indexOf("3. **Confirm the spec and the standing choices.**"), s.indexOf("4. **Plan items**")); };
+const ruleOf = (name) => { const l = step3Text().split("\n").find((x) => x.startsWith(`   - **${name}**`)); assert.ok(l, `step 3 has no rule "${name}"`); return l; };
+
+test("the start asks four subjects in order, and each question stands in exactly one of them", () => {
+  const step3 = step3Text();
+  const heads = [...step3.matchAll(/^ {3}\*\*Subject (\d): ([^*]+)\.\*\*$/gm)];
+  assert.deepStrictEqual(heads.map((m) => [m[1], m[2]]), SUBJECTS.map(([name], i) => [String(i + 1), name]));
+  const parts = heads.map((m, i) => step3.slice(m.index, i + 1 < heads.length ? heads[i + 1].index : step3.indexOf("   Record the answers in `spec.md`")));
+  SUBJECTS.forEach(([name, questions], i) => {
+    let last = -1;
+    for (const q of questions) {
+      assert.deepStrictEqual(parts.map((p) => p.split(q).length - 1), SUBJECTS.map((_, j) => (j === i ? 1 : 0)), `"${q}" belongs to "${name}" alone`);
+      assert.ok(parts[i].indexOf(q) > last, `"${q}" is out of order`);
+      last = parts[i].indexOf(q);
+    }
+    assert.strictEqual(parts[i].split("\n").filter((l) => l.startsWith("   - ")).length, questions.filter((q) => q.startsWith("- ")).length, `"${name}" holds a question this test does not know`);
+  });
+  // The spec's page opens before the summary question, so where approvals are shown cannot wait for subject 3.
+  assert.match(parts[0], /- Where approvals are shown, [^\n]*in a call of its own[^\n]*the spec's page needs the answer[^\n]*say so in the question/);
+});
+
+test("no question call at the start holds two subjects, and the next subject waits for the answer", () => {
+  assert.match(ruleOf("One subject in a call."), /Never put questions of two subjects into one question call, nor into one message where you ask without a question tool\./);
+  const wait = ruleOf("Wait for the answer.");
+  assert.match(wait, /Ask the next subject only after the answer to the one before it, once that answer is in `spec\.md`\./);
+  // What an unanswered question means is as it was.
+  assert.match(wait, /A skipped question means what its own text says, and never a yes: a merge line stays `unknown`, the level is `low`\./);
+  assert.doesNotMatch(step3Text(), /questions per|fit in one call|go together|question of this step you have not asked yet/, "step 3 still lets two subjects share a call");
+});
+
+test("each question at the start names its subject and its place, and what is answered is not asked again", () => {
+  const place = ruleOf("Say where they are.");
+  assert.match(place, /Each question opens with its subject and its place among the subjects you ask, in the developer's language: "What a merge does \(2 of 4\): /);
+  assert.match(step3Text(), /\n\s+What is built \(1 of 4\): is this spec right\?\n/, "the example of the spec question shows it");
+  const twice = ruleOf("Ask nothing twice.");
+  assert.match(twice, /What the developer already answered, in the conversation or to an earlier question, is not asked again\. A subject with nothing left to ask is left out, and the count follows\./);
+  // An approval is not read out of the discussion.
+  assert.match(twice, /The discussion does not confirm the spec: its summary is asked/);
+});
+
+test("every client asks the same subjects in the same order", () => {
+  assert.match(ruleOf("The same in every client."), /Codex asks each question in a prompt of its own \(\[codex\.md\]\(codex\.md\), "Questions"\), and a runtime with no question tool sends one message for each subject/);
+  const line = read(path.join(skillDir, "SKILL.md")).split("\n").find((l) => l.startsWith("**On a runtime without AskUserQuestion**"));
+  assert.match(line, /ask one subject \(start\.md, step 3\) per message as a numbered list with options and a recommendation, then end your turn\./);
 });
 
 test("the table the developer chooses a level from agrees with the Autonomy levels table", () => {
@@ -1347,8 +1400,8 @@ test("what the developer must read is in the question itself or in a message tha
   assert.match(step3, /Keep the summary in the question, so a developer can also answer from the chat alone\./);
   assert.match(step3, /show the two constraint lines with the document each came from in the question itself/);
   assert.match(skill.split("\n").find((l) => l.startsWith("| `question` from a worker |")), /ask the developer \(background, in the question itself,/);
-  // A first call can come back annotated before the level and the other defaults were ever asked: those still follow.
-  assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open, together with any question of this step you have not asked yet \|/);
+  // The page can come back annotated before the later subjects were ever asked: those still follow, and not in this call.
+  assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open: the next subject waits until the spec is confirmed \|/);
 });
 
 // very-low: the developer reads each change before the worker commits it (issue #81). The level is `low` plus that one

@@ -273,10 +273,11 @@ test("the hub asks once whether approvals open in Plannotator, only where it is 
   assert.match(a, /- `missing:`: do not ask this question\. Show every approval in the chat, leave the field `""`, and offer the install as below\./);
   assert.match(a, /A hub that was started before this question existed asks it right before the next approval\./);
   assert.match(a, /For a project over 12 PRs it comes before the stages, with "The scope and the stages" in place of "The spec"/);
+  assert.match(a, /In a new hub it is the first question of the subject "What is built", in a call of its own before the one about the spec, since its answer decides how the spec is shown/);
   assert.match(a, /A skipped or unclear answer is `"chat"`\./);
   const start = doc("references/start.md");
   const step3 = start.slice(start.indexOf("3. **Confirm the spec and the standing choices.**"), start.indexOf("4. **Plan items**"));
-  const order = ["Where approvals are shown, before anything else and in a call of its own", "Is the spec summary right?", "The autonomy level, as"].map(s => step3.indexOf(s));
+  const order = ["Where approvals are shown, when Plannotator is installed, first and in a call of its own", "Is the spec summary right?", "The autonomy level, as"].map(s => step3.indexOf(s));
   assert.ok(order.every(i => i > 0) && order[0] < order[1] && order[1] < order[2], String(order));
   assert.match(step3, /With the choice `"chat"`, skip this paragraph and its steps\./);
   assert.match(doc("SKILL.md"), /\*\*Where approvals are shown\.\*\* Read \[references\/approvals\.md\]\(references\/approvals\.md\) before the first approval you ask the developer for, on a resume too/);
