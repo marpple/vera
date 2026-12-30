@@ -833,7 +833,7 @@ async function roundOf(t, was, is, files, lang = "en") {
   fs.mkdirSync(wt); fs.mkdirSync(walks, { recursive: true });
   fs.writeFileSync(path.join(root, "hub", "state.js"), 'window.HUB_STATE = { lanes: [{ items: [{ id: "S9" }] }] };\n');
   git(wt, "init", "-q", "-b", "main");
-  const put = all => { for (const [f, v] of Object.entries(all)) { const at = path.join(wt, f); fs.rmSync(at, { force: true }); if (v.target) fs.symlinkSync(v.target, at); else fs.writeFileSync(at, v); } git(wt, "add", "."); };
+  const put = all => { for (const [f, v] of Object.entries(all)) { const at = path.join(wt, f); fs.rmSync(at, { force: true }); if (v === null) continue; if (v.target) fs.symlinkSync(v.target, at); else fs.writeFileSync(at, v); } git(wt, "add", "."); };
   put(was); git(wt, "commit", "-qm", "base"); git(wt, "branch", "base");
   put(is); git(wt, "commit", "-qm", "change");
   const data = { ...good(), head: git(wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files };
@@ -886,6 +886,21 @@ test("an empty file that became a link, or a link that became one, is named besi
       assert.equal(html.split('class="nodiff"').length - 1, 1, `${f}, ${lang}`);
     }
     assert.doesNotMatch(item("new"), /class="nodiff"/, `a link that was added, ${lang}`);
+  }
+});
+
+// Its lines alone are those of a file that was deleted, or of one that was added.
+test("a file that was emptied says that it is empty now, and one that was empty that it was, on that side of its lines", async t => {
+  const was = { en: "The file before this change was empty.", ko: "바뀌기 전 파일은 빈 파일이었습니다." }, now = { en: "The file after this change is empty.", ko: "바뀐 뒤 파일은 빈 파일입니다." };
+  const files = [{ path: "emptied", added: 0, removed: 1, role: "r" }, { path: "filled", added: 1, removed: 0, role: "r" }, { path: "gone", added: 0, removed: 1, role: "r" }, { path: "new", added: 1, removed: 0, role: "r" }];
+  for (const lang of ["en", "ko"]) {
+    const { item } = await roundOf(t, { emptied: "line\n", filled: "", gone: "line\n", keep: "x\n" }, { emptied: "", filled: "line\n", gone: null, new: "line\n", keep: "x\n" }, files, lang);
+    for (const [f, parts] of [["emptied", ["line", now[lang]]], ["filled", [was[lang], "line"]]]) {
+      const html = item(f), at = parts.map(x => html.indexOf(x));
+      assert.ok(at[0] > 0 && at[1] > at[0], `${f}, ${lang}: ${html}`);
+      assert.equal(html.split('class="nodiff"').length - 1, 1, `${f}, ${lang}`);
+    }
+    for (const f of ["gone", "new"]) assert.doesNotMatch(item(f), /class="nodiff"/, `${f}, ${lang}`);
   }
 });
 

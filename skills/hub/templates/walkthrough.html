@@ -1000,7 +1000,7 @@ function fileItem(f, told) {
   const onPr = me()?.pr ? T.diffOnPr : "";
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld + onPr : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) + onPr
     : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : d.note === "added" ? T.diffAdded : d.note === "deleted" ? T.diffDeleted : T.diffMode) : null;
-  const side = (note, says) => d.note === note ? `<p class="nodiff">${says}</p>` : ""; // a binary or an empty file that became a link, or a link that became one
+  const side = (note, says) => d.note === note ? `<p class="nodiff">${says}</p>` : ""; // a binary or an empty file that became a link, or a link that became one, and a file that is there on both sides and empty on one
   return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${side("wasBinary", T.diffWasBinary)}${side("wasEmpty", T.diffWasEmpty)}${codeHtml(rowsOf(f.path), f.path)}${side("nowBinary", T.diffNowBinary)}${side("nowEmpty", T.diffNowEmpty)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
 // The rule a decision follows: a file this PR changed opens on this page, any other file of the repo on GitHub as it stood under the change.

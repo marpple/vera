@@ -293,7 +293,10 @@ const diffFiles = [...patches.values()].map((own, i) => {
   if (lines.length > MAX_LINES) return { path, omitted: lines.length };
   // Beside a patch with lines, one without them, for a binary file or an empty one: the page says on which side of the change that file is.
   const bare = own.find(ls => !ls.some(l => l.startsWith("@@")));
-  return { path, ...(bare && { note: (bare.some(l => l.startsWith("deleted file mode")) ? "was" : "now") + (bare.some(l => l.startsWith("Binary files")) ? "Binary" : "Empty") }), lines };
+  let note = bare && (bare.some(l => l.startsWith("deleted file mode")) ? "was" : "now") + (bare.some(l => l.startsWith("Binary files")) ? "Binary" : "Empty");
+  // One patch alone: a file that was emptied has the hunk of a deleted one, and an empty one that was filled that of an added one. The header names those two.
+  if (own.length === 1 && !has("deleted file mode") && !has("new file mode")) note = / \+0,0 @@/.test(lines[0]) ? "nowEmpty" : /^@@ -0,0 /.test(lines[0]) ? "wasEmpty" : "";
+  return { path, ...(note && { note }), lines };
 });
 const out = file.replace(/\.js$/, "") + ".diff.js";
 try {
