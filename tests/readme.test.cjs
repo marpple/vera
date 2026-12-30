@@ -218,7 +218,9 @@ test("README says what a hub does not support", () => {
 test("README says what to do when a hub is stuck, and restarts the sync without ending a process", () => {
   const stuck = section(readme(), "When something is stuck");
   const lines = stuck.split("\n").filter((l) => l.startsWith("- "));
-  assert.strictEqual(lines.length, 9, "When something is stuck section does not have one line for each of nine cases");
+  assert.strictEqual(lines.length, 10, "When something is stuck section does not have one line for each of ten cases");
+  // The hub closes itself after the last merge: nobody who reads only the page would know that its session still has work.
+  assert.ok(lines.some((l) => l.startsWith("- **Every pull request is merged.** ") && l.includes("keep its session open until its final report") && l.includes("invoke the hub again: it finishes the close")));
   for (const needle of ["`missing:`", "inside the sandbox", "hub not updated", "`ghUser`", "**Open session**", "`/reload-plugins`", "`report.md`", "`node <skill folder>/scripts/prune.cjs <hub>`"]) {
     assert.ok(stuck.includes(needle), `When something is stuck section does not mention ${needle}`);
   }
