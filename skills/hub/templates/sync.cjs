@@ -26,7 +26,7 @@
    the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
    then, and the next wake tells it to bind the Run again. null: Orca lists no such
    session and nothing is overdue, state.js has no runId, or the runtime is "claude-app". working: in its own turn, say is null, since
-   Orca holds no sentence of a turn that runs. waiting: its turn ended, say is the first line of its last message, or it is at a prompt
+   Orca holds no sentence of a turn that runs. waiting: its turn ended, say is the first line of its last message, as plain text, or it is at a prompt
    in the middle of its turn, say is null. late: something is
    overdue, and the session is idle, is gone, or says working and gave no sign for 3 minutes, for 15 while Orca names a tool, which it
    also does after the tool ended (never one that asks the developer); since is when that thing became the hub's, say names it, with the API error that ended the hub's last turn, and wakes says how often it was woken for
@@ -120,6 +120,18 @@ const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(
 
 const oneLine = (s, n) => String(s ?? "").split("\n")[0].replace(/\s+/g, " ").trim().slice(0, n);
 const flat = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+// An agent's words without the marks of their Markdown: a link by its name, code by its words. A page shows them as text and cuts them
+// (oneLine, flat), so this comes before the cut. What only looks like a mark stays: an underscore in a name, a star in a path pattern, a
+// call after an index, a mark whose other half is on another line. What a code fence holds stays as it is.
+const MARKS = new RegExp([
+  /(?<!`)(`+)(?!`)(.*?[^`])\1(?!`)/, // code: nothing in it is a mark
+  /(?:(?<![\w)\]])|(?=!?\[[^[\]]*\]\([^)\s]*[/#]))!?\[((?:[^[\]]|\[[^[\]]*\])*)\]\((?:<[^>]*>|[^()\s]+(?:\([^()]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)/, /<(https?:\/\/[^>\s]+)>/,
+  /(?<![\w*]|(?<!\*\*)\/)\*\*(?![\s/])((?:`[^`\n]*`|(?!(?<=[\s(])\*\*)[^`\n])+?)(?<![\s(])\*\*(?!\*)/, /~~(?!\s)(.+?)(?<!\s)~{2}/,
+  /(?<![\w*/.])\*(?![\s*/.,)-])([^*\n]*[^*\s])\*(?![\w*/]|\.\w)/, /(?<![\p{L}\p{N}_])_(?![\s_])([^_\n]*[^_\s])_(?![\p{L}\p{N}_]|\.\w)/
+].map(r => r.source).join("|"), "gu");
+const bare = s => s.replace(MARKS, (_, tick, code, ...inner) => tick ? code : bare(inner.find(x => x != null)));
+const plain = s => String(s ?? "").slice(0, 4000).trim().split(/^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:`{3,}|~{3,})[^`\n]*$/m) // every second part is what a fence holds
+  .map((part, k) => k % 2 ? part : bare(part.replace(/^[ \t]*(?:#{1,6}|>)[ \t]+/gm, "").replace(k ? /$^/ : /^[-*+][ \t]+/, ""))).join("").trim();
 const iso = ms => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null);
 const arr = x => Array.isArray(x) ? x : [];
 const rows = x => arr(x).filter(e => e && typeof e === "object"); // a list from a CLI: one bad entry must not stop the cycle
@@ -391,7 +403,7 @@ function lastAssistantText(read) {
   const texts = msgs.filter(m => m.role === "assistant")
     .flatMap(m => (m.blocks || []).filter(b => b.type === "text" && b.text).map(b => ({ t: m.timestamp || 0, text: b.text })));
   texts.sort((a, b) => a.t - b.t);
-  return texts.length ? flat(texts[texts.length - 1].text, 200) : null;
+  return texts.length ? flat(plain(texts[texts.length - 1].text), 200) : null;
 }
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"];
@@ -551,7 +563,7 @@ async function syncWorkers(S, ps, discovered, errors) {
     const entry = {
       at: iso(Math.max(a.updatedAt || 0, row.lastActivityAt || 0)),
       state: a.state || row.status || null,
-      say: flat(saidLast(a), 200) || null,
+      say: flat(plain(saidLast(a)), 200) || null,
       tool: toolOf(a),
       wait: a.agentWait || null
     };
@@ -733,7 +745,7 @@ function hubState(ps, handle, open, sure, read, lang) {
   if (idle && limit && fresh && turn > limit.at) anew(turn);
   if (idle && limit && turn > limit.at && turn + LIFTED_MS < limit.due && (turn === wakes.failed || fresh && a.address !== limit.handle)) keep("limit", limit = { ...limit, due: turn + LIFTED_MS });
   const cut = limit && limit.at === turn;
-  if (idle && limit && now < limit.due) return [{ state: "waiting", since: iso(limit.at), say: oneLine(said, 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
+  if (idle && limit && now < limit.due) return [{ state: "waiting", since: iso(limit.at), say: oneLine(plain(said), 200) || null, wakes: { count: 0, at: null }, cause: "limit", until: limit.until ? iso(limit.until) : null }, []];
   // First for a hub that can go on with it. One that is closed or hung is late for what it left first.
   if (limit) open = [{ key: LIMIT + limit.at, at: limit.at, due: limit.due, from: limit.due, what: "your turn that a usage limit cut off,", say: CUT[lang] || CUT.ko }, ...open].sort((x, y) => idle ? 0 : x.from - y.from);
   // A lookAgain, also when the field still stands, a walkthrough request, which can wait for a worker's answer, a free place, whose
@@ -751,10 +763,10 @@ function hubState(ps, handle, open, sure, read, lang) {
     const stalled = cause !== "gone" && unanswered(wakes.stalled) || (cause ? over(Math.max(oldest.from, wakes.gone || updatedAt), STALLED_MS)
       : sent && unanswered(sent.open) && over(sent.open, WAKE_GAPS[0]) || unanswered(wakes.refused) && over(wakes.refused, REFUSED_MS));
     if (stalled && cause !== "gone" && !unanswered(wakes.stalled)) keep("stalled", now); // a session that is listed again starts anew
-    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : begun), say: oldest.say + (failed && said && !cut ? " · " + oneLine(said, 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
+    return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : begun), say: oldest.say + (failed && said && !cut ? " · " + oneLine(plain(said), 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
   return [a ? { state: works ? "working" : "waiting", since: iso(turn),
-    say: oneLine(said, 200) || null, wakes: woken } : null, []];
+    say: oneLine(plain(said), 200) || null, wakes: woken } : null, []];
 }
 
 // Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due
@@ -1007,7 +1019,7 @@ function readTranscript(file) {
       const had = c.vera.length;
       for (const b of arr(content)) {
         if (b.type === "text" && b.text) {
-          c.say = flat(b.text, 200);
+          c.say = flat(plain(b.text), 200);
           const v = parseVera(b.text, o.timestamp); // a worker that ends its turn with the VERA message as its text
           if (v) addVera(c, v);
           else c.lost.push(...nearVera(b, o.timestamp));
@@ -1265,6 +1277,8 @@ function messages() {
 }
 // A PR request sent before the developer asked to wait (the item's hold) approves nothing any more, and stays void once they
 // lift the hold: <id>.held beside its file takes it out of every list, as openAnswers does with a click on the dashboard.
+// Only for a state.js read just before, with no await in between: an older one can still name a hold that is lifted by now, and
+// would void what the developer approved since.
 function voidHeld(s) {
   const ids = new Set(rows(s.lanes).flatMap(l => rows(l.items)).filter(i => i.hold).map(i => i.id));
   if (ids.size) try { for (const m of messages()) if (m.action === "proceed" && ids.has(String(m.round).replace(/-w\d+$/, ""))) fs.writeFileSync(path.join(MAIL, m.id + ".held"), ""); } catch {}
@@ -1292,7 +1306,6 @@ const noticeWalks = (S, list) => tellIn(WALKS_NOTICED, S.hubSession || "", list)
 // counts (walkRequest below). The request is the developer's approval (references/walkthrough.md, "Walkthrough inbox"): the
 // dashboard says that it was sent and that the hub is handling it. An unreadable request or round lists nothing, as before.
 function walkAsked(S) {
-  voidHeld(S);
   const asked = {};
   const items = ["low", "very-low"].includes(S.autonomy || "low") ? arr(S.lanes).flatMap(l => arr(l.items))
     .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending && !i.hold) : [];
@@ -1491,12 +1504,16 @@ const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MER
 const LEVELS = ["very-low", "low", "medium", "high"];
 const levelOf = s => LEVELS.includes(s.autonomy) ? s.autonomy : "low";
 KINDS.push("level");
+// That the developer saw what the hub decided alone in a stage review, by the button under its record (CUT-<k>): it approves
+// nothing and closes no to-do. Open until the hub notes `seen` on the record, which takes the button away, or marks it.
+KINDS.push("seen");
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   if (kind === "note") { const [, about, to] = noted(ref); return about ? todoFor(s, about, to) : null; } // open as long as the to-do it is about
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
   if (kind === "level") return LEVELS.includes(ref) && ref !== level ? {} : null;
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
+  if (kind === "seen") { const d = /^CUT-\d+$/.test(ref) && rows(s.decisions).find(x => x.id === ref); return d && d.by === "hub" && d.status === "answered" && d.verdict !== "base" && !d.seen ? { d } : null; }
   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
   // An update they asked for stays open until the hub runs a copy that is not older than it: by this copy's own version, never
   // by the last lookup, so a sync that starts again, or --feedback, which looks nothing up, does not set it aside.
@@ -2579,6 +2596,7 @@ async function syncOnce(withGh) {
   try { S = readHub(); }
   // focus: what the last cycle gave the page stays, or one cycle that met the hub rewriting state.js took the way to a session from every card.
   catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, ...(lastLive?.focus ? { focus: lastLive.focus } : {}), errors: [...errors, ...ghErrors] }); return null; }
+  voidHeld(S);
   talkHere = talkOn(S);
   try { talkFromNow = talkHere ? talkFroms(S) : null; } catch { talkFromNow = null; }
   let psAt = 0; // when Orca answered ps: the calls beside it can take much longer

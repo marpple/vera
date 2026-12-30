@@ -112,6 +112,34 @@ const removed = () => {
   return [...names.matchAll(/`(\w+)`/g)].map(m => m[1]);
 };
 
+// A hub kept the first worker's review and approval for a new session that went on from its commit: "the code did not change" (#300).
+test("a new session is a new worker, also when it could go on from the old worker's commit", () => {
+  assert.match(replacement, /\nA new session is a new worker, also when the old worker's session only ended and its commit still stands in its worktree\. Never start one there to go on from that commit \(no `worker-start --retry-of`\), and never keep the review or the approval because the changed lines are the same\.\n/);
+  // One that failed to start on the Claude app wrote nothing: the item keeps its spec and its branch name.
+  assert.match(replacement, /\nA session on the Claude app that never ran is no worker, and the one after it is the item's first \(\[claude-app\.md\]\(claude-app\.md\)\)\.\n/);
+  assert.match(read("references/claude-app.md"), /The failed one wrote nothing, so this is no replacement worker/);
+});
+
+test("the result of a send to an ended session says whether the worker is the same one, and a fresh session gets no go-ahead", () => {
+  const point = name => replacement.split("\n").find(l => l.startsWith(`- **${name}`)) || assert.fail(`the section has no point "${name}"`);
+  assert.match(replacement, /\nAn ended session alone needs no new worker: `send` to it first\./);
+  // Orca gives the text of the send to the session it starts: APPROVED would have it push the old worker's commit.
+  assert.match(replacement, /when the message is a go-ahead \(`APPROVED`, a rebase, a fix to push\), end it with "If this conversation does not hold your earlier work on <item-id>, change and push nothing, and end your turn\."/);
+  assert.match(point("`follow_up` or `reopened`**"), /the same one\. Its review and approval hold as before\.$/);
+  assert.match(point("`started_fresh`**"), /: a new one, whatever it was given\..*Stop it at once \(`worker-stop`, by the new `dispatchId`\), and look whether it pushed or opened a pull request\.$/);
+  // A refusal of Orca can name `worker-start` in the old workspace, which is the session this rule forbids.
+  assert.match(point("No worker answers**"), /a refusal that says Orca has no worker to continue or that the workspace was removed, .*go on as for `started_fresh`, with nothing to stop\. Any other refusal \(.*\) says nothing about the worker: clear its cause and send again\. Never run a `worker-start` that a refusal names: a new worker starts only as below\.$/);
+  assert.match(point("No open pull request.**"), /Tell the developer that the work starts over from the base, .*Then clean up and start a new worker as below\.$/);
+  // An approved pull request that only waits for its merge is not blocked for a worker it does not need.
+  assert.match(point("An open pull request.**"), /do not do that by yourself\. Leave a `ready` item as it is: its merge needs no worker\. Set any other item `blocked`, and ask the developer whether to start over or to finish that branch themselves\.$/);
+  // The hub's text leads there: where it reads the result of a send, where a worker stopped without its report, and after a usage limit.
+  const row = name => skill.split("\n").find(l => l.startsWith(name)) || assert.fail(`no ${name} in SKILL.md`);
+  assert.match(row("- `send` to a worker that already sent `worker_done`"), /`started_fresh` is a new worker \(worker-model\.md\)\./);
+  assert.match(row("| `escalation` with `stopReason`"), /Cannot continue, or its session is gone: `orca orchestration worker-stop`, then as `worker_done` failed below\. \|$/);
+  assert.match(row("| `worker_done` failed"), /`send` the fix to the same worker \(it reopens in its worktree\).*start a new worker by references\/worker-model\.md, "A replacement worker"/);
+  assert.match(read("references/handover.md"), /`send` continues it, unless its result says `started_fresh` \(\[worker-model\.md\]\(worker-model\.md\), "A replacement worker"\)\./);
+});
+
 test("no approval and no review of the old worker's code counts for a new worker's", () => {
   assert.match(replacement, /Whatever the reason for a new worker, no approval and no review of the old worker's code counts for the new code\./);
   // Each of these says that something of the old worker's code passed, was approved, or waits for an answer.

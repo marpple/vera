@@ -111,7 +111,11 @@ for (const [channel, html] of Object.entries(PAGES)) {
   });
 
   test(`${channel}: a sign moves only for a reader who did not ask for less motion, and nothing in it moves where it stands still`, () => {
-    assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.si \* \{ animation: none; \} \}/);
+    // Each sign's own rule (".si-rot .m") weighs more than ".si *", so under that selector every sign kept moving. The class
+    // twice weighs as much as a sign's rule and stands after it.
+    assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.si\.si \* \{ animation: none; \} \}/);
+    const own = html.slice(0, html.indexOf("@media (prefers-reduced-motion: reduce) { .si.si *")).match(/\.si-[\w-]+ [^{]*\{ animation: si-/g);
+    assert.ok(own.length >= 15 && own.every(rule => !/[#>+~]|\.[\w-]+\.[\w-]+|\S \S+ \S/.test(rule.replace(/:is\([^)]*\)/, ".m").split(" {")[0])), "no sign's rule weighs more than two classes");
     assert.match(html, /\.si\.still \* \{ animation: none; \}/);
     for (const name of new Set([...html.matchAll(/animation: (si-[a-z]+) /g)].map(m => m[1]))) assert.ok(html.includes(`@keyframes ${name} {`), `${name} is defined`);
     for (const name of [...html.matchAll(/@keyframes (si-[a-z]+) \{/g)].map(m => m[1])) assert.ok(html.includes(`animation: ${name} `), `${name} is used`);

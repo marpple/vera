@@ -42,7 +42,24 @@ These do not change the choice: the item's size (an item over the size target is
 
 A running worker keeps the model and effort it started with: a `send` continues the same session. When an item gets a new worker because the first one failed at the work itself (not at the environment or a missing input), start it one step above what the first one had, still within one step of the baseline: an item that ran a step down gets the baseline, and an item at the baseline goes up. An item that was already one step up, or whose replacement also fails at the work, gets no further worker: set it `blocked` and tell the developer.
 
-Whatever the reason for a new worker, no approval and no review of the old worker's code counts for the new code. It starts from the item's base, passes a review of its own, and gets a walkthrough of its own to approve ([walkthrough.md](walkthrough.md)). For an item that had a worker before, once that worker is cleaned up ([cleanup.md](cleanup.md)):
+Whatever the reason for a new worker, no approval and no review of the old worker's code counts for the new code. It starts from the item's base, passes a review of its own, and gets a walkthrough of its own to approve ([walkthrough.md](walkthrough.md)).
+
+A new session is a new worker, also when the old worker's session only ended and its commit still stands in its worktree. Never start one there to go on from that commit (no `worker-start --retry-of`), and never keep the review or the approval because the changed lines are the same.
+
+An ended session alone needs no new worker: `send` to it first. A fresh session that Orca starts for the `send` would act on it before you can stop it, so when the message is a go-ahead (`APPROVED`, a rebase, a fix to push), end it with "If this conversation does not hold your earlier work on <item-id>, change and push nothing, and end your turn." The result says which worker you have:
+
+- **`follow_up` or `reopened`**: the same one. Its review and approval hold as before.
+- **`started_fresh`**: a new one, whatever it was given. Orca could not reopen the conversation and started a session in the old worktree with little of its task. Stop it at once (`worker-stop`, by the new `dispatchId`), and look whether it pushed or opened a pull request.
+- **No worker answers** (`ok: false` once more after you did what its `next` line names, a refusal that says Orca has no worker to continue or that the workspace was removed, or an app session that is archived or gone): go on as for `started_fresh`, with nothing to stop. Any other refusal (the Run is held elsewhere, Orca did not answer, or it cannot tell whether the worker still runs) says nothing about the worker: clear its cause and send again. Never run a `worker-start` that a refusal names: a new worker starts only as below.
+
+After the last two, what the item has decides:
+
+- **No open pull request.** Tell the developer that the work starts over from the base, that you will ask for its approval again, and that the old branch is kept. Then clean up and start a new worker as below.
+- **An open pull request.** Starting over would close it, so do not do that by yourself. Leave a `ready` item as it is: its merge needs no worker. Set any other item `blocked`, and ask the developer whether to start over or to finish that branch themselves.
+
+A session on the Claude app that never ran is no worker, and the one after it is the item's first ([claude-app.md](claude-app.md)).
+
+For an item that had a worker before, once that worker is cleaned up ([cleanup.md](cleanup.md)):
 
 - **The old pull request.** The new worker leaves it alone and opens its own after its `APPROVED` (protocol rule 6d). When the old one is open, close it before the edit below: `gh pr close <n> --comment "<reason>"`. Its branch is kept ([cleanup.md](cleanup.md), step 5), so give the new worker a branch name that is not taken, and name the old branch and pull request in the log line. For a parked item that is taken up again, first tell the developer that the work starts over from the base and that the old branch is kept.
 - A parked item that is taken up again is an added item: [staging.md](staging.md), "Stage review".

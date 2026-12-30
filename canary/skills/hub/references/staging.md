@@ -198,7 +198,7 @@ At `high`, the developer learns on the dashboard what a stage hub decided alone.
 1. The record is `answered` with `by: "hub"`: the page lists it with what you decided alone. The numbers and the reason are in its `text`.
 2. The first sentence of `summary` says the result, and what to tell you to undo it: "N14 to N21 moved to a new stage 6, which runs right after this one. Tell me "keep them here" to take that back." For a `keep`: "This stage now runs up to 20 PRs, 5 more than planned. Tell me "split it" to cut it instead." Do not repeat the record's sentence.
 3. One line in `log`.
-4. That sentence stays first in `summary` until the developer next writes in the chat or answers on the page, or the hub closes. The page does not know what they read, so this is yours to keep.
+4. That sentence stays first in `summary` until the developer presses **I have seen this** under the record (a `seen` answer: [walkthrough.md](walkthrough.md), "Answers from the pages"), writes in the chat or answers something else on the page, or the hub closes. Without one of these you do not know that they read it, so this is yours to keep. The edit that takes the sentence out sets `seen: true` on the record: the button then leaves the page. On a press, set it also when the sentence is gone already.
 5. The final report of a stage in which you kept or moved work alone starts with that, and you write it there before `closed: true`.
 
 When the work came from the developer's message, your answer to that message says where it went: "send no message" is for what you decided with nobody asking.

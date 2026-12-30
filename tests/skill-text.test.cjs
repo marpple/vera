@@ -1694,6 +1694,11 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
     assert.match(protocol, /with a body in <PR language>: what\/why, the walkthrough's `purpose` and `flow` written as Markdown/);
     assert.match(protocol, /\n {6}PR READERS\. Whoever reads that body never saw this protocol: write no item id in it, and call nothing "hub", "worker" or "walkthrough" as this protocol does \(where the repo itself uses one of those words, it stays\)\. A body already open is not rewritten for this rule\. When a later round changes a fact that body states \(its commits, a count, a line number, the verification summary\), bring that fact up to date with the `gh pr edit` of OWN BODY, still with no item id and none of those words\.\n {6}OWN BODY\. When the body of a pull request you already opened holds such a path, edit it out with `gh pr edit --body-file <name>`/);
     assert.doesNotMatch(protocol, /the hub retargets it/);
+    // The hub updates a branch that is behind right before the merge (merging.md, `BEHIND`), and nobody edits the body then: one that named the head and
+    // said that CI is still to come was wrong on the merged pull request (#685). So the body states neither, and names a commit for what stays true of it.
+    const out = protocol.split("\n").filter(l => l.startsWith("      WHAT THE BODY LEAVES OUT. "));
+    assert.equal(out.length, 1);
+    for (const said of ["states neither the pull request's present head nor CI's state", "GitHub shows both beside it", 'the one your verification ran on ("verified at a1b2c3d")', "In a body already open that states one of the two, take the sentence out with your next edit of it."]) assert.ok(out[0].includes(said), said);
   });
 }
 

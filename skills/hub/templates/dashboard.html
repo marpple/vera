@@ -113,7 +113,7 @@ ol.todo button.stub { display: flex; flex-direction: column; align-items: center
 @keyframes si-wave { 0%, 100% { opacity: .2; } 35% { opacity: 1; } } @keyframes si-fly { 50% { transform: translate(18px, -18px); } } @keyframes si-flip { 0%, 38% { transform: none; } 50%, 88% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
 @keyframes si-doze { 0%, 100% { opacity: .2; } 50% { opacity: 1; } } @keyframes si-bob { 0%, 60%, 100% { transform: none; } 72% { transform: translateY(-20px); } 84% { transform: translateY(8px); } }
 @keyframes si-stuck { 0% { transform: none; } 50% { transform: rotate(10deg); } 62% { transform: rotate(3deg); } 74% { transform: none; } } @keyframes si-cut { 0% { opacity: 1; } 30% { opacity: .2; } 38% { opacity: 1; } 46% { opacity: .2; } 85% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .si * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .si.si * { animation: none; } }
 /* where a sign stands: on a to-do's stub under its id, on a card's badge, before a worker's row in place of its dot, before a stage's name, in a pill and before the HUB's state */
 ol.todo .stub small:has(.si) { display: block; margin-top: 9px; line-height: 0; --si: 26px; } .node > .st:has(.si) { min-width: 0; padding: 7px 14px; line-height: 0; } .st svg.si { width: 22px; height: 22px; fill: currentColor; stroke: none; }
 .wn-h .cnt { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; --si: 15px; } .wn-h .cnt b { font-weight: 700; } .stage .lbl { display: inline-flex; align-items: center; gap: 9px; --si: 18px; } .stage.zero .si { opacity: .6; }
@@ -714,6 +714,7 @@ ul.decs .did { display: grid; place-items: center; padding: 14px 5px 9px; border
 ul.decs .db { padding: 12px var(--pad); } ul.decs .db .pill { margin-bottom: 5px; }
 ul.decs .dq { font-size: 14px; line-height: 1.5; color: var(--text-2); }
 ul.decs .da { position: relative; margin-top: 5px; padding-left: 23px; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--text); }
+ul.decs .ds { margin-top: 12px; font-size: 14px; color: var(--text-2); }
 ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--clay); }
 /* A state tints its surface and is written in its colour: a filled block of colour would stand above the titles beside it. */
 /* A badge is filled all the same: it is small, and hangs from the line of its card, beside no title. */
@@ -1233,7 +1234,7 @@ const L10N = {
     marks: ["완료", "진행 중", "대기", "재확인 필요"], statusH: "작업 현황", summaryH: "요약", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
     hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
     levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
-    hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`,
+    hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`, seenGo: "확인했습니다", seenSent: "허브에 알렸습니다",
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
     hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
       limit: "사용 한도가 풀리기를 기다리는 중", limitHead: "HUB 한도 대기", limitDay: (d, at) => `${d.getMonth() + 1}월 ${d.getDate()}일 ${at}`, limitSay: at => `사용 한도에 걸려 기다립니다. ${at ? `${at}에 풀리면 스스로 이어 갑니다.` : "풀리는 시각은 알 수 없어, 때때로 다시 시도합니다."} 더 일찍 이어 가려면 계정이나 모델을 바꾸고 세션에 "계속"이라고 입력해 주세요.`,
@@ -1317,7 +1318,7 @@ const L10N = {
     marks: ["Done", "In progress", "Waiting", "Recheck required"], statusH: "Work status", summaryH: "Summary", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
     hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
     levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
-    hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`,
+    hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`, seenGo: "I have seen this", seenSent: "The hub has been told",
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
     hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
       limit: "Waiting for a usage limit", limitHead: "HUB waiting for a limit", limitDay: (d, at) => `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${at}`, limitSay: at => `It hit a usage limit and waits. ${at ? `The limit is lifted at ${at}, and the hub then goes on by itself.` : "When the limit is lifted is not known, so the hub tries again from time to time."} To go on sooner, change the account or the model and type "continue" in its session.`,
@@ -1956,6 +1957,34 @@ async function sendLevel(ref, cancel) {
   if (again) { lastKey = ""; await tick().catch(e => console.error(e)); }
   drawLevel('[data-lv="open"]');
 }
+// Under a stage review's record that the hub decided alone (CUT-<k>, but for a `base`, which decides nothing): the developer says that they saw it, and the hub takes the
+// sentence off the summary (references/staging.md, "What you decided alone"). It approves nothing. seenAt: what this tab sent, until live.js lists it.
+const seenAt = {}, SEEN = /^CUT-\d+$/;
+let seenBusy = false, seenFail = "";
+function seenFoot(d) {
+  if (!SEEN.test(d.id) || d.verdict === "base" || d.seen || !lvCan()) return "";
+  const out = L.answers.find(a => a && a.kind === "seen" && a.ref === d.id);
+  if (out || Date.now() - (seenAt[d.id] || 0) < LV_SENT_MS) return `<div class="ds" role="status">${out && out.late ? T.ansLate : T.seenSent}</div>`;
+  return `<div class="ds"><button type="button" class="lv-btn" data-seen="${esc(d.id)}">${T.seenGo}</button></div>${seenFail === d.id ? `<div class="said fail" role="alert">${T.ansFail}</div>` : ""}`;
+}
+async function sendSeen(ref) {
+  const f = answerAt();
+  if (!f || seenBusy || !lvCan() || !SEEN.test(ref)) return;
+  seenBusy = true; seenFail = "";
+  try {
+    const r = await fetch(`http://127.0.0.1:${f.port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000), body: JSON.stringify({ token: f.token, kind: "seen", ref }) });
+    let why = "";
+    if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
+    if (r.status === 201 || why === "sent") seenAt[ref] = Date.now(); // "sent": the hub holds it already, from another tab
+    else if (why !== "gone") seenFail = ref; // "gone": the hub noted it meanwhile, as the next reading shows
+  } catch { seenFail = ref; }
+  seenBusy = false; lastKey = "";
+  await tick().catch(e => console.error(e));
+}
+document.addEventListener("click", e => {
+  const b = S && e.target && e.target.closest ? e.target.closest("[data-seen]") : null;
+  if (b) sendSeen(b.dataset.seen);
+});
 function render() {
   qaHold();
   const picked = selectHold();
@@ -2281,7 +2310,8 @@ function render() {
   }).join("")}</div>`;
   const steps = String(S.flowSummary || "").split(/\s*(?:→|->)\s*/).filter(Boolean); // the order of the work, as the hub wrote it with arrows
   const know = list(S.summary).slice(0, 3);
-  const decLi = d => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="did">${d.id ? esc(d.id) : ""}</span><div class="db">${st === "answered" ? "" : `<span class="pill ${DEC[st]}">${stIcon(st === "open" ? "decide" : "wait")}${T.dec[st]}</span>`}<div class="dq">${esc(d.text)}</div>${d.answer ? `<div class="da">${esc(d.answer)}</div>` : ""}</div></li>`; };
+  const decRow = (d, foot) => { const st = DEC[d.status] ? d.status : "watching"; return `<li class="dec"><span class="did">${d.id ? esc(d.id) : ""}</span><div class="db">${st === "answered" ? "" : `<span class="pill ${DEC[st]}">${stIcon(st === "open" ? "decide" : "wait")}${T.dec[st]}</span>`}<div class="dq">${esc(d.text)}</div>${d.answer ? `<div class="da">${esc(d.answer)}</div>` : ""}${foot}</div></li>`; };
+  const decLi = d => decRow(d, "");
   // A log line the hub starts with a time ("10:25 · ...") shows the time in its own column.
   const timed = x => /^(\d{1,2}:\d{2}|\d{2}-\d{2} \d{1,2}:\d{2}) · ([\s\S]+)$/.exec(String(x));
   const logLi = x => { const m = timed(x); return m ? `<li class="logrow"><time>${esc(m[1])}</time><span>${esc(m[2])}</span></li>` : `<li>${esc(x)}</li>`; };
@@ -2421,11 +2451,12 @@ function render() {
   // Newest first, FOLD of them: the rest is one press away, and the choice holds through every redraw.
   const fold = (key, rows, cls = "") => `<ul class="items${cls}">${rows.slice(0, FOLD).join("")}</ul>${rows.length > FOLD ? `${unfold(key, `<ul class="items${cls}">${rows.slice(FOLD).join("")}</ul>`)}<button type="button" class="fold" data-open="${key}" data-more="${T.foldMore(rows.length - FOLD)}" aria-expanded="${!!OPEN[key]}" aria-controls="${key}">${OPEN[key] ? T.foldLess : T.foldMore(rows.length - FOLD)}</button>` : ""}`;
   // What is still being checked is current, so it stands in front and never folds.
-  const hubLi = decLi;
+  // One the developer has yet to say they saw stands before the others, so that its button never folds away.
+  const hubLis = hubDec.map(d => [seenFoot(d), d]).reverse().sort(([a], [b]) => !!b - !!a).map(([foot, d]) => decRow(d, foot));
   const checking = other.length ? `<ul class="items decs">${other.map(decLi).join("")}</ul>` : "";
   const grp = (name, n, list) => `<div class="grp"><h3>${name}<i>${n}</i></h3>${list}</div>`;
   const decided = hubDec.length
-    ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubDec.slice().reverse().map(hubLi), " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
+    ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubLis, " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   // The empty ticket says that the hub works on only where the page knows it: the sync runs, no reading of the hub says it is late or waits for a usage limit, and an item is under way.
   const over = !!(allMerged || S.closed), RD = READ[S.lang] || READ.ko, hubBehind = ["late", "stalled"].includes(L?.hubSession?.state) || L?.hubSession?.cause === "limit";
