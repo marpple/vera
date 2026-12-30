@@ -68,7 +68,7 @@ console.log(JSON.stringify({ result: d.uncertain && op === "deny" ? {} : result 
 `);
   fs.chmodSync(file("orca"), 0o700);
   for (const n of ["sync.cjs", "dashboard.html"]) fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates", n), file(n));
-  const child = spawn(process.execPath, [file("sync.cjs")], { env: { PATH: dir, HOME: dir, VERA_CYCLE_MS: "550", VERA_UPDATE_CHECK: "0" } });
+  const child = spawn(process.execPath, [file("sync.cjs")], { env: { PATH: dir, HOME: dir, VERA_TEST_PID: process.env.VERA_TEST_PID, VERA_CYCLE_MS: "550", VERA_UPDATE_CHECK: "0" } });
   let errors = "";
   child.stderr.on("data", d => errors += d);
   atEnd(t, async () => {

@@ -2787,6 +2787,12 @@ function unregister(S) {
   for (const file of files) { try { keepRegistry(file, false); } catch {} }
 }
 
+// A sync that a test of Vera started ends with that test. Only the tests set VERA_TEST_PID, to the process id of the test: a
+// signal that ends a test skips its cleanup, and the parent of a sync is not always the test (--start). The signal is sent to
+// this process itself, so that each way it runs ends as it does when it is stopped. Without the variable nothing is watched.
+const TEST_PID = Number(process.env.VERA_TEST_PID);
+if (require.main === module && TEST_PID > 0) setInterval(() => { if (!alive(TEST_PID)) process.kill(process.pid, "SIGTERM"); }, 1000).unref();
+
 if (require.main !== module) {
   module.exports = { notes, pending, discover, parseVera, appPending, waitLines, transcriptOf, readTranscript, syncAppWorkers, capacity }; // loaded by tests and scripts/statecheck.cjs: export the pure functions, start nothing
 } else if (process.argv[2] === "--update-relaunch") {
